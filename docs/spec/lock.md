@@ -25,7 +25,8 @@ The unit is named to the desktop, and by the desktop to the server, by its uid
 |---|---|
 | The unit's uid | holds: it is derived at every start from the factory's values in the boot loader's environment, which nothing writes at power-on and a reflash of the kernel or the root does not touch. Only a wiped environment loses it, and restoring that block restores the same uid (xzii's Runtime/Supervisor) |
 | The lock's record | survives a restart once it is the deck's own record in its storage; whether it survives a reflash depends on where it lives, and a reflash that rewrites that region clears it. A lock holds against casual change, not against the unit's holder |
-| A reset after the unit restarted | pairing's key is held in memory only, so after any restart the venue's desktop has no sealed connection to the unit until it pairs again, which needs the code read off the unit by a person there. A desktop may reset over a connection it still holds; a unit that restarted overnight cannot be reset from afar. The server plans no remote reset of a unit that has restarted |
+| A reset after the unit restarted | pairing's key is held in memory only, and every attach needs a pairing or a resume, so today the venue's desktop has no connection to a unit that restarted until someone there reads the code. Proposed (below, "Gaps"): an attach proved by the lock's own key, so a venue can reset a unit that restarted overnight. Until that is designed, the server plans no remote reset of a restarted unit |
+| The reset at the unit | the unit's own recovery path clears its lock with no signature: the lock's floor. It holds against casual change, not against the unit's holder, and it is the way out when a venue's key is lost |
 
 ## Pairing is not authority
 
@@ -37,7 +38,7 @@ is held by a **key**, not by having paired (from xzii's 9P position's review):
 | Rule | |
 |---|---|
 | The lock's record carries the venue's public key (Ed25519) | kept in the unit's own record of its lock |
-| `lock` on a locked unit, and every `reset`, carry a signature by the venue's key | over the unit's uid, the connection's binding, the command and its record |
+| `lock` on a locked unit, and every `reset`, carry a signature by the venue's key | over the unit's uid, the lock record's sequence number, the connection's binding, the command and its record. The binding stops a command recorded on one connection being used on another; the sequence number stops one made for an earlier lock clearing a later one |
 | The binding | a value both ends work out from the exchange that keyed that connection: under a label, a hash of the pairing's ISK, or of the session key and the resume's `sid`. A recorded command is then useless on any other connection, with no new message. The server machine hands it to the host at `attach` with the proven peer ([ninep.md](ninep.md#the-server-machine)) |
 | A gated act | refused to every peer but one whose connection proved the venue's key |
 | A new venue desktop | gets the venue key's private half from a desktop that holds it, on their own network, and checks its public half against what the server serves; the server never holds the private half |
@@ -62,6 +63,7 @@ is held by a **key**, not by having paired (from xzii's 9P position's review):
 | Gap |
 |---|
 | The lock's record's layout, and the `lock` and `reset` commands' grammar: with the tree's files (plan step 11) |
+| An attach proved by the lock's key: a unit holding a lock accepts, in place of a code, a response signed by the lock's venue key over pairing's challenge (both uids, the `sid`, both ephemeral points), so the connection is keyed and sealed as a pairing's is and the venue is proved in the same step. It makes a remote reset of a restarted unit possible and narrows O41 to a venue that is gone. Proposed here from Runtime/Supervisor's review; pairing's records are xzii's 9P position's to extend |
 | The words for a gated act and for `venue_locked`: numbered in `Refusal` before any vector uses them |
 | Whether a library's signing key may stand in for the code when a DJ's own desktop serves the unit: not in the first build, since only the desktop that prepared a drive holds the private half |
 | A lock nobody can free: a venue that lapses, closes or loses its desktop leaves its unit locked, against Colin's "a venue that stops paying frees its hardware" ([open.md](../open.md), O41) |
