@@ -40,7 +40,9 @@ is held by a **key**, not by having paired (from xzii's 9P position's review):
 | `lock` on a locked unit, and every `reset`, carry a signature by the venue's key | over the unit's uid, the connection's binding, the command and its record |
 | The binding | a value both ends work out from the exchange that keyed that connection: under a label, a hash of the pairing's ISK, or of the session key and the resume's `sid`. A recorded command is then useless on any other connection, with no new message. The server machine hands it to the host at `attach` with the proven peer ([ninep.md](ninep.md#the-server-machine)) |
 | A gated act | refused to every peer but one whose connection proved the venue's key |
-| A new key, or a new venue desktop | any desktop holding the venue's key may reset; a new key goes in by a reset and then a new lock |
+| A new venue desktop | gets the venue key's private half from a desktop that holds it, on their own network, and checks its public half against what the server serves; the server never holds the private half |
+| A new key | goes in by a re-key: a `lock` on a locked unit carrying the new public key, signed by the old key (the unit's authority) and by the new (proof of holding it) |
+| A venue desktop revoked | still holds the venue's private key, so revoking it retires the key: the remaining desktops make a new one and re-key each unit. Until a unit is re-keyed the revoked desktop can still sign for it; for a unit no remaining desktop meets again, only O41's answer bounds that ([open.md](../open.md), O41) |
 | Anyone may still pair | right for playing from another device's library, and harmless once the lock is held by the key |
 | Until connections are sealed (plan step 15) | `lock` and `reset` are refused, never accepted in the clear |
 
