@@ -114,6 +114,17 @@ when the server's point is not one (`Refused`). `pair` and `Offer.make` return `
 
 ## How it is checked
 
+Reference vectors: what plan9port's `9p` client and its `ramfs` exchanged, in
+[`src/ninep/testdata/plan9port/`](../../src/ninep/testdata/plan9port), one connection a
+file: create, write, read, stat and remove a file, list the root, write and read 20,000
+bytes in several messages, and read a file that is not there. 158 messages: `Tversion`,
+`Tauth` refused by `Rerror`, `Tattach`, `Twalk`, `Topen`, `Tcreate`, `Tread`, `Twrite`,
+`Tclunk`, `Tremove`, `Tstat` and their replies. Each decodes, encodes back to the same
+bytes, and each reply answers its request's tag with the request's type or `Rerror`.
+They are made again by [`tools/ninep_record.py`](../../tools/ninep_record.py), which
+names the plan9port revision in each file's header and replaces the recording account's
+name with as many letters u, so no length changes.
+
 Host tests, beside the code: `Tversion`, `Tread` and `Rread` byte for byte as intro(5)
 lays them out; every one of the twenty-seven messages encoded, decoded and encoded again to
 the same bytes; each malformed case above; `NoSpace` for a short buffer and for `msize`; the
@@ -126,5 +137,5 @@ build runs the same tests ([design.md](../design.md#builds)). Pairing: the draft
 | Gap |
 |---|
 | A scalar multiplication's time on the deck's Cortex-A9, and so what a flood of `Tauth`s costs a serving deck within its bound on offers outstanding: **to measure** |
-| No vectors yet from an independent reference client and server: the byte-for-byte tests are written from the manual. Vectors recorded from one, with its name and version and how they were recorded, are owed (wire.md) |
+| The reference vectors hold no `Rauth`, `Tflush`, `Rflush`, `Twstat` or `Rwstat`: plan9port's `9p` client sends none of them. Those five are checked only against the manual |
 | `auth`'s exchange (the challenge and response over `afid`) is not here: it is a file of its own beside the codec, to come |
