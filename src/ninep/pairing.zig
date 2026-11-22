@@ -1,0 +1,640 @@
+//! Pairing: what `Tauth`'s file carries. docs/spec/ninep.md, Pairing.
+//!
+//! The serving device shows a code; the person types it on the device that wants access.
+//! The two run CPace, the balanced PAKE of draft-irtf-cfrg-cpace-21, over ristretto255
+//! with SHA-512, the server as initiator: each sends an ephemeral point on a generator
+//! derived from the code, and both reach the same key only if they used the same code. A
+//! recorder learns nothing to guess the code with offline, and an attacker in the middle
+//! gets one guess a run. Each side then proves it holds the key with a tag (the draft's
+//! confirmation, both ways), and both keep a session key, with which a connection made
+//! again resumes without the code.
+//!
+//! Pure: the random bits, the time and every buffer are the caller's.
+const std = @import("std");
+const constants = @import("../constants.zig");
+const Uid = @import("../ids.zig").Uid;
+const MonoNs = @import("../units.zig").MonoNs;
+
+const Sha512 = std.crypto.hash.sha2.Sha512;
+const HmacSha512 = std.crypto.auth.hmac.sha2.HmacSha512;
+const Ristretto255 = std.crypto.ecc.Ristretto255;
+
+/// A point as it crosses: ristretto255's encoding.
+pub const Public = [Ristretto255.encoded_length]u8;
+/// An ephemeral scalar's source: 32 random bytes the caller draws for one run and drops.
+pub const Random = [32]u8;
+/// The session id: the server's fresh nonce for one run.
+pub const Sid = [16]u8;
+/// A confirmation tag: HMAC-SHA512.
+pub const Tag = [HmacSha512.mac_length]u8;
+/// The session key both ends keep in memory after a pairing.
+pub const Key = [Sha512.digest_length]u8;
+pub const Code = [constants.ninep.pairing.code_digits]u8;
+
+/// The first byte of what crosses the auth file.
+pub const Kind = enum(u8) {
+    challenge = 1,
+    /// A response that pairs with the code.
+    by_code = 2,
+    /// A response that resumes with a session key; its point is zero and unused.
+    by_session = 3,
+    /// The server's answer to a response that checked.
+    confirmed = 4,
+
+    pub fn fromNumber(number: u8) ?Kind {
+        return std.enums.fromInt(Kind, number);
+    }
+};
+
+/// kind[1] server uid[8] sid[16] Ya[32].
+pub const challenge_bytes = 1 + 8 + 16 + 32;
+/// kind[1] Yb[32] tag[64].
+pub const response_bytes = 1 + 32 + 64;
+/// kind[1] tag[64].
+pub const confirmation_bytes = 1 + 64;
+
+/// What the server writes first. `public` is all zero when no code is shown: only a
+/// resume can answer it. A value.
+pub const Challenge = struct {
+    server: Uid,
+    sid: Sid,
+    public: Public,
+
+    pub fn encode(self: Challenge, out: *[challenge_bytes]u8) void {
+        out[0] = @backingInt(Kind.challenge);
+        std.mem.writeInt(u64, out[1..9], self.server.value(), .little);
+        out[9..25].* = self.sid;
+        out[25..57].* = self.public;
+    }
+
+    pub fn decode(bytes: *const [challenge_bytes]u8) error{Malformed}!Challenge {
+        if (Kind.fromNumber(bytes[0]) != .challenge) return error.Malformed;
+        return .{ .server = .from(std.mem.readInt(u64, bytes[1..9], .little)), .sid = bytes[9..25].*, .public = bytes[25..57].* };
+    }
+
+    fn codeShown(self: Challenge) bool {
+        return !std.mem.allEqual(u8, &self.public, 0);
+    }
+};
+
+/// What the client writes back. A value.
+pub const Response = struct {
+    kind: Kind,
+    public: Public,
+    tag: Tag,
+
+    pub fn encode(self: Response, out: *[response_bytes]u8) void {
+        out[0] = @backingInt(self.kind);
+        out[1..33].* = self.public;
+        out[33..97].* = self.tag;
+    }
+
+    pub fn decode(bytes: *const [response_bytes]u8) error{Malformed}!Response {
+        const kind = Kind.fromNumber(bytes[0]) orelse return error.Malformed;
+        if (kind != .by_code and kind != .by_session) return error.Malformed;
+        return .{ .kind = kind, .public = bytes[1..33].*, .tag = bytes[33..97].* };
+    }
+};
+
+/// What the server writes last, for the client to check. A value.
+pub const Confirmation = struct {
+    tag: Tag,
+
+    pub fn encode(self: Confirmation, out: *[confirmation_bytes]u8) void {
+        out[0] = @backingInt(Kind.confirmed);
+        out[1..65].* = self.tag;
+    }
+
+    pub fn decode(bytes: *const [confirmation_bytes]u8) error{Malformed}!Confirmation {
+        if (Kind.fromNumber(bytes[0]) != .confirmed) return error.Malformed;
+        return .{ .tag = bytes[1..65].* };
+    }
+};
+
+/// The code to show, from random bits the caller draws: `code_digits` decimal digits.
+/// The bias of taking 64 bits modulo a million is below one part in 10^13.
+pub fn codeFrom(random: u64) Code {
+    var code: Code = undefined;
+    var n = random % std.math.pow(u64, 10, code.len);
+    var i: usize = code.len;
+    while (i > 0) {
+        i -= 1;
+        code[i] = '0' + @as(u8, @intCast(n % 10));
+        n /= 10;
+    }
+    return code;
+}
+
+/// A code the server shows, and what is left of it. A value.
+///
+/// Issued only when a person asks at the serving device, never because of a request on
+/// the network: otherwise anyone could put codes on the screen, or replace the one a
+/// person is typing. Every `Tauth` while it is shown is offered it.
+pub const Shown = struct {
+    code: Code,
+    expires: MonoNs,
+    tries_left: u8,
+
+    /// A new code from random bits the caller draws, shown from `now`.
+    pub fn issue(random: u64, now: MonoNs) Shown {
+        return .{
+            .code = codeFrom(random),
+            .expires = now.after(constants.ninep.pairing.code_life_ns),
+            .tries_left = constants.ninep.pairing.code_tries,
+        };
+    }
+
+    pub const Verdict = union(enum) {
+        /// The response checked: the session key to keep for this client, and the
+        /// confirmation to write. The code is spent.
+        accepted: struct { session: Key, confirmation: Confirmation },
+        /// It did not; tries remain.
+        wrong,
+        /// The code is spent, by use, time or tries: only a person at the device shows
+        /// another.
+        spent,
+    };
+
+    /// Judges a `.by_code` response to `offer` at `now`. Changes only `self`: anything
+    /// but a response that checks costs a try, the last try spends the code, and so does
+    /// acceptance.
+    ///
+    /// The server's tag is given only here, after the client's has checked. The order is
+    /// ours (the draft's confirmation has none) and must not change: a server that sent
+    /// its tag first would let anyone take one from each `Tauth` and test guesses of the
+    /// code against it offline, without answering and so without costing a try.
+    pub fn judge(self: *Shown, offer: Offer, response: Response, now: MonoNs) Verdict {
+        if (self.tries_left == 0 or now.value() >= self.expires.value()) return .spent;
+        if (response.kind == .by_code and offer.challenge.codeShown()) {
+            if (scalarMultVfy(offer.scalar, response.public)) |k| {
+                const run = Run.of(offer.challenge, k, response.public);
+                if (std.crypto.timing_safe.eql(Tag, run.tagB(), response.tag)) {
+                    self.tries_left = 0;
+                    return .{ .accepted = .{ .session = run.session(), .confirmation = .{ .tag = run.tagA() } } };
+                }
+            } else |_| {}
+        }
+        self.tries_left -= 1;
+        return if (self.tries_left == 0) .spent else .wrong;
+    }
+};
+
+/// The server's side of one `Tauth`: the challenge it sent and the scalar behind its
+/// point. A value, dropped after the run.
+pub const Offer = struct {
+    challenge: Challenge,
+    client: Uid,
+    scalar: [32]u8,
+
+    /// An offer to `client` (its uid, from `Tauth`'s uname). With a code shown, its point
+    /// is on the code's generator; with none, it is zero and only a resume can answer.
+    /// `sid` and `random` are random bytes the caller draws; `BadRandom` when `random`
+    /// masks to a zero scalar, which only a failed random source gives.
+    ///
+    /// Each offer made while a code is shown costs a scalar multiplication, and anyone on
+    /// the network can ask for one with a `Tauth`: the caller bounds the offers it holds
+    /// outstanding.
+    pub fn make(shown: ?*const Shown, server: Uid, client: Uid, sid: Sid, random: Random) error{BadRandom}!Offer {
+        const y = sampleScalar(random);
+        var public: Public = @splat(0);
+        if (shown) |s| public = try scalarMult(y, generator(&s.code, &channel(server, client), &sid));
+        return .{ .challenge = .{ .server = server, .sid = sid, .public = public }, .client = client, .scalar = y };
+    }
+
+    /// Answers a `.by_session` response under the session key held for this client: the
+    /// confirmation to write, or null when it does not check.
+    pub fn resumeWith(self: Offer, session: *const Key, response: Response) ?Confirmation {
+        if (response.kind != .by_session) return null;
+        if (!std.crypto.timing_safe.eql(Tag, resumeTag(session, "client", self.challenge), response.tag)) return null;
+        return .{ .tag = resumeTag(session, "server", self.challenge) };
+    }
+};
+
+/// What the client holds between its response and the server's confirmation.
+pub const Pending = struct {
+    session: Key,
+    expect: Tag,
+
+    /// The session key, once the server's confirmation shows it holds the same: null
+    /// when it does not, and the client is talking to something that never saw the code.
+    pub fn confirm(self: Pending, confirmation: Confirmation) ?Key {
+        if (!std.crypto.timing_safe.eql(Tag, self.expect, confirmation.tag)) return null;
+        return self.session;
+    }
+};
+
+pub const PairError = error{
+    /// What was typed is not `code_digits` decimal digits.
+    NotACode,
+    /// The challenge carries no point: no code is shown on the serving device.
+    NoCodeShown,
+    /// The server's point is not one: an encoding that does not decode, or the identity.
+    Refused,
+    /// `random` masks to a zero scalar, which only a failed random source gives.
+    BadRandom,
+};
+
+/// The client's side of a pairing: its response under the typed code, and what to hold
+/// until the confirmation. `random` is random bytes the caller draws.
+///
+/// The client's tag goes before it has seen the server's, so something posing as the
+/// server gets one guess of the code each time a person types it there: bounded by the
+/// person, not by a counter.
+pub fn pair(typed: []const u8, challenge: Challenge, client: Uid, random: Random) PairError!struct { response: Response, pending: Pending } {
+    if (typed.len != constants.ninep.pairing.code_digits) return error.NotACode;
+    for (typed) |c| if (c < '0' or c > '9') return error.NotACode;
+    if (!challenge.codeShown()) return error.NoCodeShown;
+    const y = sampleScalar(random);
+    const yb = try scalarMult(y, generator(typed, &channel(challenge.server, client), &challenge.sid));
+    const k = scalarMultVfy(y, challenge.public) catch return error.Refused;
+    const run = Run.of(challenge, k, yb);
+    return .{
+        .response = .{ .kind = .by_code, .public = yb, .tag = run.tagB() },
+        .pending = .{ .session = run.session(), .expect = run.tagA() },
+    };
+}
+
+/// The client's resume under a session key from an earlier pairing, and the tag the
+/// server's confirmation must carry.
+pub fn @"resume"(session: *const Key, challenge: Challenge) struct { response: Response, pending: Pending } {
+    return .{
+        .response = .{ .kind = .by_session, .public = @splat(0), .tag = resumeTag(session, "client", challenge) },
+        .pending = .{ .session = session.*, .expect = resumeTag(session, "server", challenge) },
+    };
+}
+
+// CPace, draft-irtf-cfrg-cpace-21, for ristretto255 and SHA-512 (its section 8.3), the
+// server as initiator A and the client as responder B, in initiator-responder mode.
+
+const dsi = "CPaceRistretto255";
+/// SHA-512's input block: the generator string is padded to fill one.
+const s_in_bytes = 128;
+/// The associated data of each side: none; both uids are in the channel identifier.
+const ad_a = "";
+const ad_b = "";
+
+/// The channel identifier: a label and both parties' uids, as lv_cat.
+const channel_label = "zlktr 9P2000 pairing";
+const channel_bytes = 1 + channel_label.len + 1 + 8 + 1 + 8;
+
+fn channel(server: Uid, client: Uid) [channel_bytes]u8 {
+    var cat: Cat(channel_bytes) = .{};
+    cat.lv(channel_label);
+    cat.lv(&std.mem.toBytes(std.mem.nativeToLittle(u64, server.value())));
+    cat.lv(&std.mem.toBytes(std.mem.nativeToLittle(u64, client.value())));
+    std.debug.assert(cat.len == channel_bytes);
+    return cat.bytes;
+}
+
+/// The draft's sample_scalar: 32 random bytes with the bits above the group's 252
+/// cleared, read little-endian.
+fn sampleScalar(random: Random) [32]u8 {
+    var y = random;
+    y[31] &= 0x0F;
+    return y;
+}
+
+/// calculate_generator: the generator string hashed to 64 bytes and mapped to the group
+/// by ristretto255's one-way map.
+fn generator(prs: []const u8, ci: []const u8, sid: []const u8) Ristretto255 {
+    var h: [Sha512.digest_length]u8 = undefined;
+    Sha512.hash(generatorString(prs, ci, sid).slice(), &h, .{});
+    return Ristretto255.fromUniform(h);
+}
+
+/// lv_cat(DSI, PRS, zero_bytes(len_zpad), CI, sid), the zero field long enough that DSI,
+/// PRS and it fill one SHA-512 block.
+fn generatorString(prs: []const u8, ci: []const u8, sid: []const u8) Cat(256) {
+    const zpad = @max(0, @as(isize, s_in_bytes) - @as(isize, @intCast(prependLenBytes(prs.len) + prs.len)) - @as(isize, @intCast(prependLenBytes(dsi.len) + dsi.len)) - 1);
+    var cat: Cat(256) = .{};
+    cat.lv(dsi);
+    cat.lv(prs);
+    cat.lvZeros(@intCast(zpad));
+    cat.lv(ci);
+    cat.lv(sid);
+    return cat;
+}
+
+/// `BadRandom` when the scalar is zero, which only a random source that failed gives:
+/// the masked scalar is below the group's order, so any other gives a point.
+fn scalarMult(y: [32]u8, g: Ristretto255) error{BadRandom}!Public {
+    if (std.mem.allEqual(u8, &y, 0)) return error.BadRandom;
+    return (g.mul(y) catch return error.BadRandom).toBytes();
+}
+
+/// scalar_mult_vfy: the point decoded and multiplied; `Identity` for an encoding that does
+/// not decode, or a result that is the identity, as the draft's abort.
+fn scalarMultVfy(y: [32]u8, x: Public) error{Identity}!Public {
+    const point = Ristretto255.fromBytes(x) catch return error.Identity;
+    const k = (point.mul(y) catch return error.Identity).toBytes();
+    if (std.mem.allEqual(u8, &k, 0)) return error.Identity;
+    return k;
+}
+
+/// One run's secrets, from K and both points.
+const Run = struct {
+    isk: [Sha512.digest_length]u8,
+    ya: Public,
+    yb: Public,
+    sid: Sid,
+
+    fn of(challenge: Challenge, k: Public, yb: Public) Run {
+        return .{ .isk = isk(&challenge.sid, &k, &challenge.public, ad_a, &yb, ad_b), .ya = challenge.public, .yb = yb, .sid = challenge.sid };
+    }
+
+    /// The draft's confirmation (section 10.4): a MAC key from the sid and ISK, and each
+    /// side's tag over its own point and associated data.
+    fn macKey(self: Run) [Sha512.digest_length]u8 {
+        var h = Sha512.init(.{});
+        h.update("CPaceMac");
+        h.update(&self.sid);
+        h.update(&self.isk);
+        return h.finalResult();
+    }
+
+    fn tagA(self: Run) Tag {
+        return tagOver(&self.macKey(), &self.ya, ad_a);
+    }
+
+    fn tagB(self: Run) Tag {
+        return tagOver(&self.macKey(), &self.yb, ad_b);
+    }
+
+    /// What both ends keep: a hash of ISK under a label of ours.
+    fn session(self: Run) Key {
+        var h = Sha512.init(.{});
+        h.update("zlktr 9P2000 session");
+        h.update(&self.isk);
+        return h.finalResult();
+    }
+};
+
+/// ISK = H(lv_cat(DSI || "_ISK", sid, K) || transcript_ir(Ya, ADa, Yb, ADb)).
+fn isk(sid: []const u8, k: []const u8, ya: []const u8, ada: []const u8, yb: []const u8, adb: []const u8) [Sha512.digest_length]u8 {
+    var cat: Cat(256) = .{};
+    cat.lv(dsi ++ "_ISK");
+    cat.lv(sid);
+    cat.lv(k);
+    cat.lv(ya);
+    cat.lv(ada);
+    cat.lv(yb);
+    cat.lv(adb);
+    var out: [Sha512.digest_length]u8 = undefined;
+    Sha512.hash(cat.slice(), &out, .{});
+    return out;
+}
+
+fn tagOver(key: []const u8, y: []const u8, ad: []const u8) Tag {
+    var cat: Cat(128) = .{};
+    cat.lv(y);
+    cat.lv(ad);
+    var out: Tag = undefined;
+    HmacSha512.create(&out, cat.slice(), key);
+    return out;
+}
+
+fn resumeTag(session: *const Key, comptime side: []const u8, challenge: Challenge) Tag {
+    var c: [challenge_bytes]u8 = undefined;
+    challenge.encode(&c);
+    var h = HmacSha512.init(session);
+    h.update("zlktr 9P2000 resume " ++ side);
+    h.update(&c);
+    var out: Tag = undefined;
+    h.final(&out);
+    return out;
+}
+
+/// LEB128's length for `n`.
+fn prependLenBytes(n: usize) usize {
+    var bytes: usize = 1;
+    var v = n >> 7;
+    while (v != 0) : (v >>= 7) bytes += 1;
+    return bytes;
+}
+
+/// lv_cat into a fixed buffer: each field after its LEB128 length. Overflow is a bug of
+/// this file's (every field it adds is of a size known here), so it is checked by assert.
+fn Cat(comptime capacity: usize) type {
+    return struct {
+        bytes: [capacity]u8 = undefined,
+        len: usize = 0,
+
+        fn slice(self: *const @This()) []const u8 {
+            return self.bytes[0..self.len];
+        }
+
+        fn prependLen(self: *@This(), n: usize) void {
+            var v = n;
+            while (true) {
+                std.debug.assert(self.len < capacity);
+                const byte: u8 = @intCast(v & 0x7F);
+                v >>= 7;
+                self.bytes[self.len] = if (v != 0) byte | 0x80 else byte;
+                self.len += 1;
+                if (v == 0) break;
+            }
+        }
+
+        fn lv(self: *@This(), data: []const u8) void {
+            self.prependLen(data.len);
+            std.debug.assert(data.len <= capacity - self.len);
+            @memcpy(self.bytes[self.len..][0..data.len], data);
+            self.len += data.len;
+        }
+
+        fn lvZeros(self: *@This(), n: usize) void {
+            self.prependLen(n);
+            std.debug.assert(n <= capacity - self.len);
+            @memset(self.bytes[self.len..][0..n], 0);
+            self.len += n;
+        }
+    };
+}
+
+const testing = std.testing;
+
+fn hex(comptime text: []const u8) [text.len / 2]u8 {
+    var out: [text.len / 2]u8 = undefined;
+    _ = std.fmt.hexToBytes(&out, text) catch unreachable;
+    return out;
+}
+
+test "lv_cat and prepend_len, as the draft's A.1 and A.2 vectors" {
+    var a: Cat(256) = .{};
+    a.lv("");
+    try testing.expectEqualSlices(u8, &hex("00"), a.slice());
+    var b: Cat(256) = .{};
+    b.lv("1234");
+    try testing.expectEqualSlices(u8, &hex("0431323334"), b.slice());
+    var c: Cat(256) = .{};
+    var ramp: [128]u8 = undefined;
+    for (&ramp, 0..) |*x, i| x.* = @intCast(i);
+    c.lv(&ramp);
+    try testing.expectEqualSlices(u8, &hex("8001"), c.slice()[0..2]);
+    try testing.expectEqual(@as(usize, 130), c.len);
+    var d: Cat(256) = .{};
+    d.lv("1234");
+    d.lv("5");
+    d.lv("");
+    d.lv("678");
+    try testing.expectEqualSlices(u8, &hex("043132333401350003363738"), d.slice());
+}
+
+// draft-irtf-cfrg-cpace-21, B.3: ristretto255, SHA-512, initiator-responder.
+const v_prs = "Password";
+const v_ci = hex("0b415f696e69746961746f720b425f726573706f6e646572");
+const v_sid = hex("7e4b4791d6a8ef019b936c79fb7f2c57");
+const v_ya = hex("da3d23700a9e5699258aef94dc060dfda5ebb61f02a5ea77fad53f4ff0976d08");
+const v_yb = hex("d2316b454718c35362d83d69df6320f38578ed5984651435e2949762d900b80d");
+
+test "the generator: its string, its hash and its point, as the draft's B.3 vectors" {
+    // The draft's 100 bytes of zero padding.
+    const zeros_hex: [200]u8 = @splat('0');
+    const s = generatorString(v_prs, &v_ci, &v_sid);
+    try testing.expectEqualSlices(u8, &hex("11435061636552697374726574746f3235350850617373776f726464" ++ zeros_hex ++ "180b415f696e69746961746f720b425f726573706f6e646572107e4b4791d6a8ef019b936c79fb7f2c57"), s.slice());
+    var h: [64]u8 = undefined;
+    Sha512.hash(s.slice(), &h, .{});
+    try testing.expectEqualSlices(u8, &hex("da6d3ddc8802fca9058755ffd3ebde08a9c2c74945901a258482a288b6663af06bf645c93cd1c51512307199c80e84908916d983b34af77205f90851a657ee27"), &h);
+    try testing.expectEqualSlices(u8, &hex("222b6b195fe84b1652badb6f6a3ae3d24341e7306967f0b8115b40d5698c7e56"), &generator(v_prs, &v_ci, &v_sid).toBytes());
+}
+
+test "both points, K and ISK, as the draft's B.3 vectors" {
+    const g = generator(v_prs, &v_ci, &v_sid);
+    const ya = try scalarMult(v_ya, g);
+    const yb = try scalarMult(v_yb, g);
+    try testing.expectEqualSlices(u8, &hex("d6bac480f2c386c394efc7c47adb9925dcd2630b64f240c50f8d0eec482b9157"), &ya);
+    try testing.expectEqualSlices(u8, &hex("3ea7e0b19560d7c0b0f5734f63b955286dfa8232b5ebe63324e2d9e7433f7258"), &yb);
+    const ka = try scalarMultVfy(v_ya, yb);
+    const kb = try scalarMultVfy(v_yb, ya);
+    try testing.expectEqualSlices(u8, &ka, &kb);
+    try testing.expectEqualSlices(u8, &hex("80b69a8a76457ab6a4d7f887a4bf6b55a2f80ac19c333f917a05fc9887c8b40f"), &ka);
+    try testing.expectEqualSlices(u8, &hex("b69effbf61b51d56401c0f65601abe428de8206feaaf0e32198896dcae7b35cd2b38950a39dfd5d4a79164614c2984f7daa460b588c1e80c3fa2068af7900447"), &isk(&v_sid, &ka, &ya, "ADa", &yb, "ADb"));
+}
+
+test "points the draft says give the identity are refused (B.3.11)" {
+    const s = hex("7cd0e075fa7955ba52c02759a6c90dbbfc10e6d40aea8d283e407d88cf538a05");
+    try testing.expectError(error.Identity, scalarMultVfy(s, hex("2b3c6b8c4f3800e7aef6864025b4ed79bd599117e427c41bd47d93d654b4a51c")));
+    // Y_i2: the identity's own encoding.
+    try testing.expectError(error.Identity, scalarMultVfy(s, @splat(0)));
+}
+
+test "the scalar multiplication of B.3.10" {
+    const s = hex("7cd0e075fa7955ba52c02759a6c90dbbfc10e6d40aea8d283e407d88cf538a05");
+    try testing.expectEqualSlices(u8, &hex("7c13645fe790a468f62c39beb7388e541d8405d1ade69d1778c5fe3e7f6b600e"), &try scalarMultVfy(s, hex("2c3c6b8c4f3800e7aef6864025b4ed79bd599117e427c41bd47d93d654b4a51c")));
+}
+
+const t0: MonoNs = .from(1_000_000_000);
+const server_uid: Uid = .from(0x1111_2222_3333_4444);
+const client_uid: Uid = .from(0x5555_6666_7777_8888);
+
+test "a code is six digits, zero-padded" {
+    try testing.expectEqualStrings("000042", &codeFrom(42));
+    try testing.expectEqualStrings("999999", &codeFrom(999_999));
+    try testing.expectEqualStrings("000000", &codeFrom(1_000_000));
+}
+
+test "the code typed on the client pairs once; both confirm and hold the same session key" {
+    var shown = Shown.issue(123_456, t0);
+    const offer = try Offer.make(&shown, server_uid, client_uid, @splat(0xA5), @splat(0x11));
+    const client = try pair("123456", offer.challenge, client_uid, @splat(0x22));
+    const verdict = shown.judge(offer, client.response, t0.after(1));
+    const session = client.pending.confirm(verdict.accepted.confirmation) orelse return error.TestUnexpectedResult;
+    try testing.expectEqualSlices(u8, &session, &verdict.accepted.session);
+    try testing.expectEqual(Shown.Verdict.spent, shown.judge(offer, client.response, t0.after(2)));
+}
+
+test "a session key resumes, both ways confirmed; another key does not" {
+    var shown = Shown.issue(1, t0);
+    const first_offer = try Offer.make(&shown, server_uid, client_uid, @splat(1), @splat(2));
+    const client = try pair("000001", first_offer.challenge, client_uid, @splat(3));
+    const server_session = shown.judge(first_offer, client.response, t0).accepted.session;
+
+    const again = try Offer.make(null, server_uid, client_uid, @splat(4), @splat(5));
+    const r = @"resume"(&client.pending.session, again.challenge);
+    const confirmation = again.resumeWith(&server_session, r.response) orelse return error.TestUnexpectedResult;
+    try testing.expect(r.pending.confirm(confirmation) != null);
+    var other: Key = server_session;
+    other[0] ^= 1;
+    try testing.expectEqual(@as(?Confirmation, null), again.resumeWith(&other, r.response));
+}
+
+test "a wrong code costs a try and the client sees no confirmation; the third spends it; so does time" {
+    var shown = Shown.issue(111_111, t0);
+    const offer = try Offer.make(&shown, server_uid, client_uid, @splat(7), @splat(8));
+    const wrong = try pair("222222", offer.challenge, client_uid, @splat(9));
+    try testing.expectEqual(Shown.Verdict.wrong, shown.judge(offer, wrong.response, t0));
+    try testing.expectEqual(Shown.Verdict.wrong, shown.judge(offer, wrong.response, t0));
+    try testing.expectEqual(Shown.Verdict.spent, shown.judge(offer, wrong.response, t0));
+    const right = try pair("111111", offer.challenge, client_uid, @splat(9));
+    try testing.expectEqual(Shown.Verdict.spent, shown.judge(offer, right.response, t0));
+
+    var late = Shown.issue(111_111, t0);
+    try testing.expectEqual(Shown.Verdict.spent, late.judge(offer, right.response, t0.after(constants.ninep.pairing.code_life_ns)));
+}
+
+test "a client that reached something without the code sees its confirmation refused" {
+    var shown = Shown.issue(424_242, t0);
+    const offer = try Offer.make(&shown, server_uid, client_uid, @splat(1), @splat(2));
+    const client = try pair("424242", offer.challenge, client_uid, @splat(3));
+    var forged: Confirmation = .{ .tag = client.pending.expect };
+    forged.tag[0] ^= 1;
+    try testing.expectEqual(@as(?Key, null), client.pending.confirm(forged));
+}
+
+test "a response for another client, a point changed, or the identity does not pair" {
+    var shown = Shown.issue(314_159, t0);
+    const offer = try Offer.make(&shown, server_uid, client_uid, @splat(1), @splat(2));
+    const other_client = try pair("314159", offer.challenge, .from(1), @splat(3));
+    try testing.expectEqual(Shown.Verdict.wrong, shown.judge(offer, other_client.response, t0));
+    var moved = (try pair("314159", offer.challenge, client_uid, @splat(3))).response;
+    moved.public[0] ^= 1;
+    try testing.expectEqual(Shown.Verdict.wrong, shown.judge(offer, moved, t0));
+    var identity = (try pair("314159", offer.challenge, client_uid, @splat(3))).response;
+    identity.public = @splat(0);
+    try testing.expectEqual(Shown.Verdict.spent, shown.judge(offer, identity, t0));
+}
+
+test "with no code shown, pairing is refused before anything is sent; a bad code is not a code" {
+    const offer = try Offer.make(null, server_uid, client_uid, @splat(1), @splat(2));
+    try testing.expectError(error.NoCodeShown, pair("123456", offer.challenge, client_uid, @splat(3)));
+    var shown = Shown.issue(1, t0);
+    const with_code = try Offer.make(&shown, server_uid, client_uid, @splat(1), @splat(2));
+    try testing.expectError(error.NotACode, pair("12345", with_code.challenge, client_uid, @splat(3)));
+    try testing.expectError(error.NotACode, pair("12345a", with_code.challenge, client_uid, @splat(3)));
+    var bad = with_code.challenge;
+    bad.public = hex("2b3c6b8c4f3800e7aef6864025b4ed79bd599117e427c41bd47d93d654b4a51c");
+    try testing.expectError(error.Refused, pair("000001", bad, client_uid, @splat(3)));
+}
+
+test "the three records go to bytes and back; a wrong kind is malformed" {
+    var shown = Shown.issue(271_828, t0);
+    const offer = try Offer.make(&shown, server_uid, client_uid, @splat(1), @splat(2));
+    var c: [challenge_bytes]u8 = undefined;
+    offer.challenge.encode(&c);
+    try testing.expectEqual(offer.challenge, try Challenge.decode(&c));
+    const client = try pair("271828", offer.challenge, client_uid, @splat(3));
+    var r: [response_bytes]u8 = undefined;
+    client.response.encode(&r);
+    try testing.expectEqual(client.response, try Response.decode(&r));
+    const conf: Confirmation = .{ .tag = client.pending.expect };
+    var k: [confirmation_bytes]u8 = undefined;
+    conf.encode(&k);
+    try testing.expectEqual(conf, try Confirmation.decode(&k));
+    r[0] = @backingInt(Kind.confirmed);
+    try testing.expectError(error.Malformed, Response.decode(&r));
+    c[0] = 9;
+    try testing.expectError(error.Malformed, Challenge.decode(&c));
+    k[0] = @backingInt(Kind.challenge);
+    try testing.expectError(error.Malformed, Confirmation.decode(&k));
+}
+
+test "a random source that failed and gave zeros is an error, never a stop" {
+    var shown = Shown.issue(1, t0);
+    try testing.expectError(error.BadRandom, Offer.make(&shown, server_uid, client_uid, @splat(1), @splat(0)));
+    const offer = try Offer.make(&shown, server_uid, client_uid, @splat(1), @splat(2));
+    try testing.expectError(error.BadRandom, pair("000001", offer.challenge, client_uid, @splat(0)));
+    // Only the bits above 252 set: they are masked away, leaving zero.
+    var high: Random = @splat(0);
+    high[31] = 0xF0;
+    try testing.expectError(error.BadRandom, pair("000001", offer.challenge, client_uid, high));
+}

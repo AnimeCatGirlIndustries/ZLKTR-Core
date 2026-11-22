@@ -135,6 +135,15 @@ pub const ninep = struct {
     pub const msize_min = 32 * 1024;
     /// DNS-SD service a device announces.
     pub const service = "_zlktr._tcp";
+    /// The code a serving device shows and a person types on the device that wants
+    /// access (src/ninep/pairing.zig). Six digits: what a person reads off a screen and
+    /// types on a jog. Shown for a minute, and spent after three wrong responses, so a
+    /// guess on the wire has three chances in a million.
+    pub const pairing = struct {
+        pub const code_digits = 6;
+        pub const code_life_ns: u64 = 60 * std.time.ns_per_s;
+        pub const code_tries: u8 = 3;
+    };
 };
 
 /// Time.
