@@ -29,14 +29,15 @@ how the deck's disk thread mounts, reads and writes a stick stays xzii's (its
 ## A track's artwork for a deck's jog
 
 An XDJ-XZ's jog shows a 240 by 240 JPEG and the deck decodes none: it passes bytes that
-already have the jog's form. Display/GPU's and Library/Disk's, through the container plan.
+already have the jog's form. Library/Disk's and UI/Interaction's (the jog display), through
+the container plan; no graphics core draws it.
 
 | | |
 |---|---|
 | Where | an artwork asset, named by the artwork's own hash so an album's tracks share one; the track's row names it |
 | Made by | the desktop, from the art in the file (an ID3 picture frame, a FLAC picture block) or a cover beside it |
 | The form | a baseline JPEG (SOF0), exactly 240 by 240, three components at 4:2:0 (2x2, 1x1, 1x1), no restart markers. The deck's test is a header check of those fields and the length |
-| Size | at most 32 KiB; the largest seen is about 18 KB. Larger is refused by the desktop, never cut |
+| Size | at most 32 KiB, the deck's artwork slot: a choice of the deck's, not a limit known of the jog. The largest seen is 17,958 bytes. Larger is refused by the desktop, never cut |
 | With no asset | a deck may pass embedded art already of exactly that form, read from the file; anything else shows none until a desktop has made it. Nothing is scaled or encoded on a deck |
 
 ## Gaps
@@ -46,5 +47,6 @@ already have the jog's form. Display/GPU's and Library/Disk's, through the conta
 | `deck.conf` lies at the drive's root, as xzii built it, against the rule that everything of ours is in `XZII/`. To settle with Library/Disk when O9 is decided |
 | The container (O10) decides whether `analysis/` exists at all, the asset kinds, and their layouts (plan step 12, held) |
 | The artwork's form is the XDJ-XZ's jog. Another controller's display would be another asset kind; other JPEG forms are untested on the unit and unused |
+| The jog's own byte limit is not known: 32 KiB is the deck's slot, not a measure |
 | Larger artwork for the desktop's own screens has no place yet |
 | Two drives in one deck: each its own library, one disk thread serving both. Proposed in xzii, not built |
