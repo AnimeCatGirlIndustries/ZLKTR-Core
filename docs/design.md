@@ -39,7 +39,7 @@ src/
   rt.zig             the index of rt/
   rt/                ring.zig, published.zig
   ninep.zig          the index of ninep/
-  ninep/             9P2000: protocol.zig, codec.zig, header.zig
+  ninep/             9P2000: protocol.zig, codec.zig, header.zig, pairing.zig
 docs/
   spec/              one document a module
 ```

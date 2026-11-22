@@ -55,6 +55,6 @@ in a server.
 | Gap |
 |---|
 | No record's layout is defined; each comes with its vectors |
-| Pairing is decided and not merged ([open.md](../open.md), O11): a code shown and typed, checked through `Tauth` by a PAKE (CPace over ristretto255) with confirmation both ways, as pure functions in a file beside the codec; refused as `not_paired`. The port and discovery are undecided |
+| The port and discovery are undecided ([open.md](../open.md), O11). Pairing is built: [ninep.md](ninep.md) |
 | The codec's vectors from a reference are owed: to be recorded from plan9port's client and server |
 | Rows cross as records, never as the database's pages: pages would tie the wire to SQLite's file format, a page size and one writer's state, and a deck's file is written while it is read. The desktop's view; unopposed |
