@@ -32,6 +32,10 @@ and, for anything a deck thread may call, the tests in the deck's own 32-bit bui
   each landing here first through this session, then in xzii with xzii's copy deleted in
   the same change. A type xzii still defines is not written here a second time; xzii's is
   the source until its piece moves ([docs/open.md](docs/open.md), O1).
+- Merging is this session's own (Colin, 2026-11-22: "I don't ever want to approve a merge
+  again"). A branch handed over is merged once it is verified here: `zig fmt --check`,
+  `zig build` for every target, the deck's 32-bit tests run, and a read of what it changes.
+  Commits on `main` in this checkout follow the same rule. Pushing is still his to ask for.
 - A stored enum's case is never renumbered; an audio-key vector never changes. Either is a
   change of format and is Colin's to approve.
 - A number is declared once, in `src/constants.zig`.

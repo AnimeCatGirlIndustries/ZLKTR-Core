@@ -25,9 +25,11 @@ Whether something is built is here and nowhere else.
 
 ## The migration from xzii
 
-Started by Colin, 2026-11-22. Each piece lands here first, from the position that owns it
-in xzii, through this session; then in xzii through its Orchestrator, with xzii's copy
-deleted in the same change.
+Started by Colin, 2026-11-22, and redirected the same day: xzii is wound down, its `main`
+final, and its work lands in `zlktr-xz`, a fresh repository that takes this library's
+module by path ([open.md](open.md), O40). A piece this library is to hold lands here first;
+`zlktr-xz` then uses it, and never brings xzii's copy over. M1 to M4 below were written for
+xzii and now name what `zlktr-xz` takes from here instead.
 
 | | Piece | Position | Here |
 |---|---|---|---|
@@ -43,19 +45,19 @@ from plan9port ([spec/ninep.md](spec/ninep.md#how-it-is-checked)).
 
 ## The review
 
-[review.md](review.md), asked by Colin on 2026-11-22. The bugs are fixed in xzii now; this
+[review.md](review.md), asked by Colin on 2026-11-22. The bugs are fixed in `zlktr-xz`; this
 library's findings with the step named; xzii's structural findings in `zlktr-xz`
 ([open.md](open.md), O34). Each owner tells this session when one lands, and its state is
 written here.
 
 | | Findings | Where | State |
 |---|---|---|---|
-| Bugs | R1, R2, R3 | xzii, Library/Disk | fixed on xzii's branch `disk-path-fixes` (from `2d99660e`), with host tests; its emulator check to run, then `main` |
+| Bugs | R1, R2, R3 | `zlktr-xz` | R1 by never bringing xzii's seqlocks over (`rt.Published`, `rt.PublishedList`), R2 and R3 with the disk work. xzii's branch `disk-path-fixes` is kept for reference only |
 | Here | R7, R8, R9, R13, R14, R25, R29 | this library | open |
 | Here, with step 7 | R5, R6, R28 (their types) | this library | waits on O2, O3 |
 | Here, with step 8 | R4 | this library | waits on O3 |
-| With M3 | R12 (`Mailbox.zig` deleted, `Latest` for `rt.Published`), R19 (`Thread` alone), R25 (xzii's queue for `rt.Ring`): one branch, one emulator check | Runtime/Supervisor | open |
+| With M3 | R12, R25: `zlktr-xz` uses `rt.Ring` and `rt.Published` and brings none of xzii's queues over; R19 for the thread frame is done there | Runtime/Supervisor | R19's frame done in `zlktr-xz` |
 | In `zlktr-xz` | R10, R11, R12 (`model/published.zig`, with M2), R16 to R19, R21, R22, R26, R27 | the owners named in the review | at the move |
 | The engine | R15, R20, R23, R24 | Audio/Deck | **held for Colin's word** |
-| For Colin | R30 | | O33 |
+| For Colin | R30 | the engine, when it moves | O33: yes, measured first |
 
