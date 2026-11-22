@@ -1,0 +1,12 @@
+# A controller's uid: SHA-256 over the context, the address's six bytes, the serial's
+# u16 little-endian length and its bytes; the uid is the digest's first eight bytes,
+# read little-endian. docs/spec/units.md, A controller's uid.
+# Made by tools/controller_uid_vectors.py, from that text and apart from the Zig code.
+# The addresses and serials are made up: no unit's real values are ever written here.
+# address serial uid (hexadecimal; an empty serial is -)
+000000000000 - 03bc5c36093b8226
+0123456789ab 31 d4aa4497351e6099
+aabbccddeeff 41424330303031323334 bb1fc3786b7f708a
+aabbccddeeff 61626330303031323334 780e582f69bd1cb2
+aabbccddeefe 41424330303031323334 a4e6cc7c6d124932
+102030405060 20414243203030303132333420 76e9b27164684227

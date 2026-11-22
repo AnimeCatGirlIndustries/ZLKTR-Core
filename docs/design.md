@@ -19,7 +19,7 @@ a row of the settings table, which is data.
 
 | Consumer | Imports | Supplies |
 |---|---|---|
-| xzii, the deck program | nothing until Colin starts the migration; then the model, the units, the codecs and `rt` | its rings, its threads, its board's numbers as parameters |
+| xzii, the deck program | the pieces as they move, one at a time: first the 9P codec, then the library's readers and the published value, the ring, the units and the refusals ([plan.md](plan.md)) | its rings, its threads, its board's numbers as parameters |
 | zlktr-desktop | the model, the schema, the tag readers, the audio key, the codecs | `std.Io`, its allocators, its own mailboxes |
 | The website | the database module, built for WebAssembly and run in the page: it opens and edits a library the server keeps as objects it never opens ([spec/server.md](spec/server.md)) | the library's bytes, by HTTP |
 | The server | nothing: it is Elixir, speaks HTTP, and holds no library data it can read | |
@@ -150,9 +150,18 @@ zig test src/root.zig -target arm-linux-musleabihf -mcpu cortex_a9 -OReleaseSafe
 docker run --rm --platform linux/arm/v7 -v <dir>:/t:ro alpine:3 /t/core-test
 ```
 
-A consumer takes the package by path while it is developed beside this one, and pinned by
-hash once it depends on it:
-`b.dependency("zlktr_core", .{ .target = target, .optimize = optimize }).module("zlktr_core")`.
+A consumer may take the package as a dependency
+(`b.dependency("zlktr_core", .{ .target = target, .optimize = optimize }).module("zlktr_core")`),
+pinned by hash once releases are pinned. xzii does not: a `.path` in a `build.zig.zon` is
+relative to the checkout, and its worktrees lie at another depth from this repository than
+its main checkout, so xzii's build makes the module itself from `src/root.zig`, finding
+this checkout by an option, a variable or git's common directory. That holds only while:
+
+| Rule | |
+|---|---|
+| `src/root.zig` and everything it reaches import only `std` and this repository's own files | the module needs nothing from this `build.zig` |
+| The module `zlktr_core` has no imports and no build options | a module that needs C (the database module) is a module of its own, apart from it |
+| A change to either is told to xzii's 9P position before it is merged | xzii's wiring follows it |
 
 ## Gaps
 

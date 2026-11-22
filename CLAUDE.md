@@ -28,9 +28,10 @@ and, for anything a deck thread may call, the tests in the deck's own 32-bit bui
 
 - Nothing is written in another project's tree. A change another project needs is asked of
   its owner by message.
-- Nothing moves out of xzii until Colin starts the migration. Until then a type that xzii
-  also defines is written here to match xzii's, and xzii's is the source
-  ([docs/open.md](docs/open.md), O1).
+- The migration from xzii is under way (Colin, 2026-11-22): reviewed pieces one at a time,
+  each landing here first through this session, then in xzii with xzii's copy deleted in
+  the same change. A type xzii still defines is not written here a second time; xzii's is
+  the source until its piece moves ([docs/open.md](docs/open.md), O1).
 - A stored enum's case is never renumbered; an audio-key vector never changes. Either is a
   change of format and is Colin's to approve.
 - A number is declared once, in `src/constants.zig`.

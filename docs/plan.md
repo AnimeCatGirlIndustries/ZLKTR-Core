@@ -18,6 +18,20 @@ Whether something is built is here and nowhere else.
 | 12 | Asset kinds and their layouts, or the analysis-file codec | **held** by Library/Disk | | the container decision (O10) |
 
 | 13 | The sort key: the fold from text to a key, with its version and vectors ([spec/schema.md](spec/schema.md#sorting-text-a-sort-key)) | specified in draft ([spec/sort-key.md](spec/sort-key.md)), accepted by the desktop for its order and by xzii's database position for the deck's cost: ready to build; pure, and needs no SQLite | vectors the desktop reviews for order and xzii's database position for the deck's cost | |
+| 14 | A controller's uid from its factory values ([spec/units.md](spec/units.md#a-controllers-uid)) | built, with vectors made apart from the code; written into no library until Colin answers [open.md](open.md) O32 | host tests; the deck's 32-bit build | O32 |
+
+## The migration from xzii
+
+Started by Colin, 2026-11-22. Each piece lands here first, from the position that owns it
+in xzii, through this session; then in xzii through its Orchestrator, with xzii's copy
+deleted in the same change.
+
+| | Piece | Position | Here |
+|---|---|---|---|
+| M1 | xzii takes this package as a dependency; the 9P codec is its first import | 9P Streaming | nothing to move: the codec is here |
+| M2 | the tag readers, Serato's grid and markers, the `deck.conf` codec; xzii's `Published` replaced by `rt.Published` | Library/Disk | the readers move here; the grid's and the points' types are parameters, not moved (O2, O3) |
+| M3 | xzii's SPSC queue replaced by `rt.Ring` | Runtime/Supervisor | nothing to move: the ring is here. Its torn-read test runs on the emulator's four cores and then the unit, as xzii's first step |
+| M4 | xzii's musical units reconciled with `units`; xzii's refusals with `Refusal` | Timing; Library/Disk | xzii's float conversions and its lane-shaped refusals stay in xzii |
 
 Next for this session: step 13, the sort key, whose draft both reviewers have accepted;
 then step 5, the record codec. Pairing is built and merged ([spec/ninep.md](spec/ninep.md)).

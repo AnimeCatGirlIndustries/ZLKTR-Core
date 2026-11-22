@@ -87,8 +87,7 @@ reads storage.
 
 | Gap |
 |---|
-| **Unverified** on the unit: tested between two threads on the host and in an emulated 32-bit build. The case the single-attempt read exists for, a real-time reader pre-empting the writer on one core, has not been run |
-| The test that shows a missing fence is `a reader never accepts a torn value while a writer runs`, run on real ARM cores: the unit's, or the emulator's four-core machine. A host and a container rarely show it. Until it has run there the fences are argued, not shown |
+| On real Cortex-A9 cores, run by xzii's Runtime/Supervisor (2026-11-22, core at 2bc0e75, the deck's ReleaseSafe build): on the emulator's four-core machine, the torn-read test and the ring's order test passed 3 of 3 runs each; on the unit, from its memory beside the running deck program on cores 0 and 1, the ring's test passed 3 of 3 and the torn-read test passed in the 2 runs whose output was kept (a third exited 0 with its lines cut). So the fences hold where stores and loads are reordered. Not run: the case the single-attempt read exists for, a reader of a real-time class pre-empting the writer on one core |
 | The cost of the two read-modify-writes on the Cortex-A9 is not measured |
 | xzii's `Latest` (four tries, `false` for never or torn) and `Published` (one try, a generation) become this one type at the migration; `Latest`'s callers change from a `bool` to an optional |
 | A value read while it is written is a data race the language does not define; the volatile copies are the customary answer and are what xzii does today |

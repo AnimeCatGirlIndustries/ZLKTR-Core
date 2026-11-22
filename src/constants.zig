@@ -81,6 +81,14 @@ pub const audio_key = struct {
     pub const seed = 0;
 };
 
+/// A controller's identity. docs/spec/units.md, A controller's uid.
+pub const device = struct {
+    /// What a controller's uid is hashed under, before its factory values.
+    pub const uid_context = "zlktr device uid v1";
+    /// Bytes of an Ethernet address.
+    pub const ethernet_address_bytes = 6;
+};
+
 /// The library's database.
 pub const schema = struct {
     /// SQLite's `application_id`: "ZLKT".
