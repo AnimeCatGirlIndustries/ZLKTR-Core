@@ -50,6 +50,7 @@ written here.
 | Here | R7, R8, R9, R13, R14, R25, R29 | this library | open |
 | Here, with step 7 | R5, R6, R28 (their types) | this library | waits on O2, O3 |
 | Here, with step 8 | R4 | this library | waits on O3 |
+| With M3 | R19 (`Thread` alone), R25 (xzii's queue replaced), one branch and one emulator check | Runtime/Supervisor | open |
 | In `zlktr-xz` | R10, R11, R12, R16 to R19, R21, R22, R26, R27 | the owners named in the review | at the move |
 | The engine | R15, R20, R23, R24 | Audio/Deck | **held for Colin's word** |
 | For Colin | R30 | | O33 |
