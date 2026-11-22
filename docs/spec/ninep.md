@@ -57,6 +57,49 @@ A `Twrite` arrives the same way: twenty-three bytes, then its data into the chun
 serving side hands on. A sender writes a header made by `encodeRreadHeader` or
 `encodeTwriteHeader` and then the payload from where it lies.
 
+## Pairing
+
+[`src/ninep/pairing.zig`](../../src/ninep/pairing.zig): what `Tauth`'s file carries. The
+serving device shows a code (`constants.ninep.pairing`: six digits, for a minute, three
+tries); the person types it on the device that wants access. The two run CPace, the
+balanced PAKE of draft-irtf-cfrg-cpace-21, for ristretto255 and SHA-512 (its section
+8.3), in initiator-responder mode with the server as initiator, and the draft's optional
+confirmation (its section 10.4) both ways.
+
+| CPace's input | Here |
+|---|---|
+| PRS, the password | the code's six ASCII digits |
+| CI, the channel identifier | lv_cat of `zlktr 9P2000 pairing`, the server's uid and the client's (8 bytes each, little endian); the client's uid is `Tauth`'s uname |
+| sid | the server's 16 random bytes, fresh for each `Tauth` |
+| ADa, ADb | empty |
+| A scalar | the draft's `sample_scalar`: 32 random bytes with the bits above 252 cleared |
+| MAC | HMAC-SHA512, under the draft's `H("CPaceMac" \|\| sid \|\| ISK)` |
+| What both keep | `SHA-512("zlktr 9P2000 session" \|\| ISK)`, 64 bytes, in memory until the server stops |
+
+| Step | Bytes |
+|---|---|
+| A person asks the serving device to pair; it issues a `Shown` code and puts it on its screen. Nothing on the network issues one | |
+| The client sends `Tauth(afid, uname = its uid, aname)`; the server makes an `Offer`: a fresh sid and scalar, and Ya on the code's generator, or zero with no code shown | |
+| The client reads `afid`: a `Challenge` | kind 1[1] server uid[8] sid[16] Ya[32]: 57 bytes |
+| The client writes to `afid`: a `Response` | kind[1] Yb[32] tag[64]: 97 bytes. Kind 2 pairs (`pair`), with Yb and Tb; kind 3 resumes (`resume`), Yb zero and the tag an HMAC-SHA512 under the session key over the challenge |
+| The server judges it (`Shown.judge` for kind 2, `Offer.resumeWith` for kind 3) and, when it checks, the client reads `afid` again: a `Confirmation` | kind 4[1] tag[64]: 65 bytes. Ta for a pairing, the server's resume tag for a resume. The client checks it (`Pending.confirm`) before it sends `Tattach` |
+| `Tattach` with that `afid` succeeds; without a judged one it is refused `not_paired` | |
+
+`Shown.judge` gives `accepted` with the session key and the confirmation; `wrong`, which
+costs a try; or `spent` once accepted, past its minute or out of tries. A point that does
+not decode or gives the identity costs a try. `pair` refuses before sending anything when
+the typed text is not six digits (`NotACode`), when no code is shown (`NoCodeShown`), or
+when the server's point is not one (`Refused`).
+
+| What a person on the network can do | |
+|---|---|
+| Attach without being paired | no |
+| Record a pairing and guess the code from it offline | no: K needs a scalar that never crosses, so a recording gives nothing to test a guess against |
+| Stand in the middle of a pairing | one guess a run, which costs a try of the code shown: three chances in a million a code |
+| Pose as the serving device to a client | no: its confirmation needs the code, and the client sends `Tattach` only after checking it |
+| Read or take over a connection after `Tattach` | yes: nothing after it is authenticated or encrypted |
+| Keep a person from pairing | yes: three junk responses spend a shown code, and the person at the serving device shows another |
+
 ## Limits
 
 | Thing | Bound |
@@ -73,7 +116,7 @@ lays them out; every one of the twenty-seven messages encoded, decoded and encod
 the same bytes; each malformed case above; `NoSpace` for a short buffer and for `msize`; the
 header functions against the whole messages' first bytes; `Rerror` told apart from `Rread`;
 a page and its header within the least `msize`; `negotiate`'s floor; 4,096 seeded rounds of bytes mutated from valid messages (bytes flipped, cut short, lengthened, the size set to match), each decoded from a slice of exactly its length, to a message that encodes back to the same bytes or to `Malformed`. The deck's 32-bit
-build runs the same tests ([design.md](../design.md#builds)).
+build runs the same tests ([design.md](../design.md#builds)). Pairing: the draft's B.3 vectors for ristretto255 and SHA-512 (lv_cat and prepend_len; the generator string, its hash and the generator; Ya, Yb, K and ISK in initiator-responder mode; the scalar multiplication of B.3.10; the points of B.3.11 refused as the identity); a code accepted once with both confirmations checking and the same session key at both ends; a resume confirmed both ways, and refused under another key; a wrong code costing a try and the third spending it, and the minute spending it; a forged confirmation refused by the client; another client's response, a moved point and the identity refused; no code shown, a bad code and a bad server point refused before anything is sent; the three records to bytes and back.
 
 ## Gaps
 
