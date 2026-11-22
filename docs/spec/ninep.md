@@ -113,8 +113,8 @@ serves through `Host`.
 
 ```zig
 pub const Capacity = struct {
-    fids: u16,      // fids one connection may hold, auth fids included
-    pending: u16,   // requests answered later, at once; each holds its tag and its reply buffer
+    fids: u16,       // fids one connection may hold, auth fids included
+    pending: u16,    // requests answered later, at once; each holds its tag and its reply buffer
     prefix: u16 = 0, // bytes the caller keeps before each reply for the seal's header (step 15)
     suffix: u16 = 0, // and after it for the seal's tag
 };
@@ -123,7 +123,7 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
     return struct {
         pub fn init(ours_msize: u32) Self;
         pub fn answer(self: *Self, host: *Host, in: []const u8, out: []u8) Outcome;
-        pub fn complete(self: *Self, host: *Host, token: Token, result: Done, out: []u8) ?[]u8;
+        pub fn complete(self: *Self, host: *Host, token: Token, done: Done, out: []u8) ?[]u8;
         pub fn reset(self: *Self, host: *Host) void;
     };
 }
@@ -131,37 +131,50 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
 pub const Outcome = union(enum) {
     reply: []u8,      // send these bytes, a slice of `out`
     pending: Token,   // nothing to send yet; keep `out` for this token until it completes or is forgotten
-    drop,             // the bytes are no message of 9P2000, a reply came from the client, or a tag in flight was reused: close the connection, then `reset`
+    drop,             // close the connection, then `reset` (below)
 };
 
 pub const Token = struct { slot: u16, generation: u16 };
 ```
 
-`Host` is a type chosen at compile time, never a pointer to functions. The machine calls:
+`Host` is a type chosen at compile time, never a pointer to functions. Every function
+that answers returns `Answer(T) = union(enum) { done: T, refused: Refusal, pending }`: any
+request may be answered later, with the machine's token, and finished by `complete` with
+a `Done` of that request's kind. `Node` is the host's own value naming a file; the machine
+stores it in the fid table and hands it back, and knows nothing else of it.
 
-| Function | Answers | When |
+| Function | Answers | For |
 |---|---|---|
-| `attach(host, aname: []const u8) Answer(Node)` | the root a client attaches to: a library's uid as text, or empty for the device's tree | `Tattach` with an accepted auth fid |
-| `walk(host, from: Node, name: []const u8) Answer(Walked)` (`Walked = struct { node: Node, qid: Qid }`) | one step; the machine stops at the first refusal and answers `Rwalk` with the qids before it, or `Rerror` when it was the first | each name of a `Twalk` |
-| `stat(host, node, buffer: []u8) Answer(Stat)` | a `Stat` whose text lies in `buffer` or in static memory | `Tstat` |
-| `open(host, node, mode: u8) Answer(Opened)` | qid and iounit | `Topen` |
-| `read(host, node, offset: u64, into: []u8, token: Token) Answer(u32)` | bytes put at the start of `into`, which is the reply's payload in `out`; or pending | `Tread` on an open fid |
-| `write(host, node, offset: u64, bytes: []const u8, token: Token) Answer(u32)` | bytes taken; or pending, which is how a sender is paced | `Twrite` on an open fid |
-| `clunk(host, node) void` | the node is released | `Tclunk`, `Tremove`'s end, and `reset` |
-| `forget(host, token) void` | a pending request is abandoned: whatever the host writes for it later is not sent | `Tflush` of a pending tag, and `reset` |
-| `pairing(host) Pairing` | what pairing needs from outside: the `Shown` code if a person asked for one, random bytes, the time, the session key held for a client uid, and where to keep a new one | `Tauth`, and a write or read on an auth fid |
+| `attach(host, aname, token) Answer(Node)` | the root a client attaches to: a library's uid as text, or empty for the device's tree | `Tattach` with an accepted auth fid |
+| `walk(host, from: Node, names: []const []const u8, qids: *[16]Qid, token) Answer(Walked)` (`Walked = struct { count: u8, node: Node }`) | the whole walk in one call: `count` names walked, their qids in `qids`, `node` the last; a walk that fails at its first name is a refusal, one that fails later answers the names before it | `Twalk` |
+| `stat(host, node, text: []u8, token) Answer(Stat)` | a `Stat` whose strings lie in `text`, a part of `out` | `Tstat` |
+| `open(host, node, mode: u8, token) Answer(Opened)` | qid and iounit | `Topen` |
+| `create(host, dir: Node, name, perm: u32, mode: u8, token) Answer(Created)` (`Created = struct { node: Node, qid: Qid, iounit: u32 }`) | the new file, open; the fid then names it | `Tcreate`, as a file sent to `incoming/` is |
+| `read(host, node, offset: u64, into: []u8, token) Answer(u32)` | bytes put at the start of `into`, the reply's payload in `out` | `Tread` on a fid open for reading |
+| `write(host, node, offset: u64, bytes: []const u8, token) Answer(u32)` | bytes taken; a later answer is how a sender is paced | `Twrite` on a fid open for writing |
+| `remove(host, node, token) Answer(void)` | the file removed; the fid is clunked whether it was or not, as 9P has it | `Tremove` |
+| `wstat(host, node, stat: Stat, token) Answer(void)` | the change made: a rename, or with every field unchanged a sync | `Twstat` |
+| `clunk(host, node) void` | the node released | `Tclunk`, `Tremove`, and `reset` |
+| `forget(host, token) void` | a pending request abandoned: whatever the host writes for it later is not sent | `Tflush` of a pending tag, and `reset` |
+| `pairing(host, client: Uid) Pairing` | `Pairing = struct { shown: ?*pairing.Shown, session: ?pairing.Key, now: MonoNs, random: [48]u8 }` | `Tauth`, and a read or write on an auth fid |
+| `keepSession(host, client: Uid, key: *const pairing.Key) void` | the session key kept for that client | once, when a pairing is accepted |
 
-`Answer(T) = union(enum) { done: T, refused: Refusal, pending }`; `pending` only from
-`read` and `write`. `Node` is the host's own value naming a file; the machine stores it in
-the fid table and hands it back, and knows nothing else of it.
+`Pairing.shown` points to the host's own `Shown`, valid during the call: `Shown.judge`
+spends a try, and the code on acceptance, so judging a copy would give unlimited tries
+and remove the one bound that makes a six-digit code safe. `session` is a copy of the key
+held for `client`, null when none is. `random` is 48 fresh bytes: an offer's sid and its
+scalar.
 
 | Topic | Rule |
 |---|---|
-| Lifetimes | `in` and every view decoded from it are valid only during `answer`. A host's answer (a name, a `Stat`'s text) is valid until the call returns: the machine encodes it at once. `into` and `out` for a pending request are the caller's, kept until `complete` or `forget`; the host writes only the first `into.len` bytes and nothing after its completion |
+| Lifetimes | `in` and every view decoded from it are valid only during `answer`; the machine copies nothing of it into a pending slot except what the answer needs. A host's answer (a `Stat`'s text, a name) is valid until the call returns, or for a pending request until `complete` returns: the machine encodes it then. `into`, `text` and `out` for a pending request are the caller's, kept until `complete` or `forget`; the host writes only inside the slice it was given, and nothing after its completion |
+| `Done` | a union with one case a request's kind (`attached`, `walked`, `stat`, `opened`, `created`, `read`, `written`, `removed`, `wstat`) and `refused`. A `Done` of another kind than the request's is a fault of the host's and is not sent |
 | Tokens | the machine allocates them: `slot` indexes its pending table, `generation` counts the slot's reuse. `complete` with a token whose slot was flushed or reset returns null and sends nothing |
 | `Tflush` | of a pending tag: `forget` is called, the slot is freed, and only then is `Rflush` sent. Of any other tag: `Rflush` at once |
+| A tag in flight used again | `drop`. An `Rerror` would carry that same tag, and the client could not tell it from the reply to the request still in flight: there is no right answer to send |
 | Full tables | a new fid with the fid table full: `out_of_memory`. A pending answer with the pending table full: `busy`, and the host's work for it is forgotten at once |
-| Auth | `Tauth`'s afid is a fid of its own kind. A read of it gives the `Challenge`, then the `Confirmation` once a `Response` written to it has checked; a refused response answers the write `not_paired`. `Tattach` names an afid whose response checked, or is refused `not_paired`. uname is the client's uid as 16 hexadecimal digits |
+| `Tversion` | on a connection already agreed, the steps of `reset` run first (every pending request abandoned, every fid clunked), as 9P has it, then the version is answered |
+| Auth | `Tauth`'s afid is a fid of its own kind. uname is the client's uid as 16 hexadecimal digits; anything else is refused `malformed`. A read of the auth fid gives the `Challenge`, then the `Confirmation` once a `Response` written to it has checked; a refused response answers the write `not_paired`. `Tattach` names an afid whose response checked, or is refused `not_paired` |
 | The seal | `out` begins `capacity.prefix` bytes before the reply and ends `capacity.suffix` after it; the reply slice excludes both. Step 15 adds a stage that opens a record into a whole message before `answer` and seals the reply in place after it: no signature changes |
 | `reset` | for a dropped connection: every pending token forgotten, every fid clunked, the version forgotten |
 
@@ -170,9 +183,9 @@ New refusal words, for the protocol group:
 | Word | Number | When |
 |---|---|---|
 | `unknown_fid` | 196 | a request names a fid this connection does not hold |
-| `fid_in_use` | 197 | `Tattach`, `Tauth` or `Twalk` names as new a fid already held |
-| `not_a_directory` | 198 | a walk through a file |
-| `no_such_file` | 199 | a walk to a name the directory does not hold |
+| `fid_in_use` | 197 | `Tattach`, `Tauth`, `Twalk` or `Tcreate`'s new fid is one already held |
+| `not_a_directory` | 198 | a walk through a file, or a create in one |
+| `no_such_file` | 199 | a walk to a name the directory does not hold: a path in a device's tree. Not `unknown_item`, which is an item named in a `ctl` command (a track, a deck program) that the library does not hold |
 | `not_open` | 200 | `Tread` or `Twrite` on a fid not opened, or opened for the other direction |
 
 The client's machine is the mirror and follows this one.
