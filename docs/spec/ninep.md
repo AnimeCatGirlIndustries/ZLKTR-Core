@@ -103,6 +103,80 @@ when the server's point is not one (`Refused`). `pair` and `Offer.make` return `
 | Keep a person from pairing | yes: three junk responses spend a shown code, and the person at the serving device shows another |
 | Make the server work | each `Tauth` while a code is shown costs it a scalar multiplication. The caller bounds the offers it holds outstanding; what one costs on the deck is a gap |
 
+## The server machine
+
+**Proposed; the interface for review before any body is written** (plan step 16).
+`src/ninep/server.zig`: one connection of a 9P server, the same machine on the deck and
+on the desktop. Whole messages in, replies out, no I/O, no allocation, no clock and no
+random of its own. The caller owns the socket, the thread, and the tree the machine
+serves through `Host`.
+
+```zig
+pub const Capacity = struct {
+    fids: u16,      // fids one connection may hold, auth fids included
+    pending: u16,   // requests answered later, at once; each holds its tag and its reply buffer
+    prefix: u16 = 0, // bytes the caller keeps before each reply for the seal's header (step 15)
+    suffix: u16 = 0, // and after it for the seal's tag
+};
+
+pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
+    return struct {
+        pub fn init(ours_msize: u32) Self;
+        pub fn answer(self: *Self, host: *Host, in: []const u8, out: []u8) Outcome;
+        pub fn complete(self: *Self, host: *Host, token: Token, result: Done, out: []u8) ?[]u8;
+        pub fn reset(self: *Self, host: *Host) void;
+    };
+}
+
+pub const Outcome = union(enum) {
+    reply: []u8,      // send these bytes, a slice of `out`
+    pending: Token,   // nothing to send yet; keep `out` for this token until it completes or is forgotten
+    drop,             // the bytes are no message of 9P2000, a reply came from the client, or a tag in flight was reused: close the connection, then `reset`
+};
+
+pub const Token = struct { slot: u16, generation: u16 };
+```
+
+`Host` is a type chosen at compile time, never a pointer to functions. The machine calls:
+
+| Function | Answers | When |
+|---|---|---|
+| `attach(host, aname: []const u8) Answer(Node)` | the root a client attaches to: a library's uid as text, or empty for the device's tree | `Tattach` with an accepted auth fid |
+| `walk(host, from: Node, name: []const u8) Answer(Walked)` (`Walked = struct { node: Node, qid: Qid }`) | one step; the machine stops at the first refusal and answers `Rwalk` with the qids before it, or `Rerror` when it was the first | each name of a `Twalk` |
+| `stat(host, node, buffer: []u8) Answer(Stat)` | a `Stat` whose text lies in `buffer` or in static memory | `Tstat` |
+| `open(host, node, mode: u8) Answer(Opened)` | qid and iounit | `Topen` |
+| `read(host, node, offset: u64, into: []u8, token: Token) Answer(u32)` | bytes put at the start of `into`, which is the reply's payload in `out`; or pending | `Tread` on an open fid |
+| `write(host, node, offset: u64, bytes: []const u8, token: Token) Answer(u32)` | bytes taken; or pending, which is how a sender is paced | `Twrite` on an open fid |
+| `clunk(host, node) void` | the node is released | `Tclunk`, `Tremove`'s end, and `reset` |
+| `forget(host, token) void` | a pending request is abandoned: whatever the host writes for it later is not sent | `Tflush` of a pending tag, and `reset` |
+| `pairing(host) Pairing` | what pairing needs from outside: the `Shown` code if a person asked for one, random bytes, the time, the session key held for a client uid, and where to keep a new one | `Tauth`, and a write or read on an auth fid |
+
+`Answer(T) = union(enum) { done: T, refused: Refusal, pending }`; `pending` only from
+`read` and `write`. `Node` is the host's own value naming a file; the machine stores it in
+the fid table and hands it back, and knows nothing else of it.
+
+| Topic | Rule |
+|---|---|
+| Lifetimes | `in` and every view decoded from it are valid only during `answer`. A host's answer (a name, a `Stat`'s text) is valid until the call returns: the machine encodes it at once. `into` and `out` for a pending request are the caller's, kept until `complete` or `forget`; the host writes only the first `into.len` bytes and nothing after its completion |
+| Tokens | the machine allocates them: `slot` indexes its pending table, `generation` counts the slot's reuse. `complete` with a token whose slot was flushed or reset returns null and sends nothing |
+| `Tflush` | of a pending tag: `forget` is called, the slot is freed, and only then is `Rflush` sent. Of any other tag: `Rflush` at once |
+| Full tables | a new fid with the fid table full: `out_of_memory`. A pending answer with the pending table full: `busy`, and the host's work for it is forgotten at once |
+| Auth | `Tauth`'s afid is a fid of its own kind. A read of it gives the `Challenge`, then the `Confirmation` once a `Response` written to it has checked; a refused response answers the write `not_paired`. `Tattach` names an afid whose response checked, or is refused `not_paired`. uname is the client's uid as 16 hexadecimal digits |
+| The seal | `out` begins `capacity.prefix` bytes before the reply and ends `capacity.suffix` after it; the reply slice excludes both. Step 15 adds a stage that opens a record into a whole message before `answer` and seals the reply in place after it: no signature changes |
+| `reset` | for a dropped connection: every pending token forgotten, every fid clunked, the version forgotten |
+
+New refusal words, for the protocol group:
+
+| Word | Number | When |
+|---|---|---|
+| `unknown_fid` | 196 | a request names a fid this connection does not hold |
+| `fid_in_use` | 197 | `Tattach`, `Tauth` or `Twalk` names as new a fid already held |
+| `not_a_directory` | 198 | a walk through a file |
+| `no_such_file` | 199 | a walk to a name the directory does not hold |
+| `not_open` | 200 | `Tread` or `Twrite` on a fid not opened, or opened for the other direction |
+
+The client's machine is the mirror and follows this one.
+
 ## Limits
 
 | Thing | Bound |
