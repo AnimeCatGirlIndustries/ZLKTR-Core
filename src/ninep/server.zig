@@ -65,6 +65,20 @@ pub fn Done(comptime Node: type) type {
     };
 }
 
+/// The peer a connection's pairing or resume proved: its uid and how, handed to the host
+/// at `attach`, which keeps it with what it attached. A value.
+pub const Peer = struct {
+    client: Uid,
+    proved: Proved,
+
+    pub const Proved = enum {
+        /// By the code a person read off this device's screen.
+        code,
+        /// By a session key from an earlier pairing.
+        session,
+    };
+};
+
 /// What pairing needs from outside, for one client. A value but for `shown`, which points
 /// to the host's own code, valid during the call: judging it spends its tries.
 pub const Pairing = struct {
@@ -121,6 +135,7 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
             client: Uid = .from(0),
             offer: cpace.Offer = undefined,
             confirmation: cpace.Confirmation = undefined,
+            proved: Peer.Proved = .code,
         };
 
         ours: u32,
@@ -266,6 +281,7 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
                         .accepted => |a| {
                             host.keepSession(self.auth.client, &a.session);
                             self.auth.confirmation = a.confirmation;
+                            self.auth.proved = .code;
                         },
                         .wrong, .spent => return self.refuse(area, tag, .not_paired),
                     }
@@ -273,6 +289,7 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
                 .by_session => {
                     const session = outside.session orelse return self.refuse(area, tag, .not_paired);
                     self.auth.confirmation = self.auth.offer.resumeWith(&session, response) orelse return self.refuse(area, tag, .not_paired);
+                    self.auth.proved = .session;
                 },
                 .challenge, .confirmed => unreachable, // Response.decode refuses them
             }
@@ -287,7 +304,8 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
             if (m.afid == p.no_fid or self.auth.stage != .accepted or self.auth.fid != m.afid) return self.refuse(area, tag, .not_paired);
             if (self.freeFidCount() == 0) return self.refuse(area, tag, .out_of_memory);
             const slot = self.reserve(tag, .attach, m.fid) orelse return self.refuse(area, tag, .busy);
-            return self.after(host, area, slot, host.attach(m.aname, self.tokenOf(slot)));
+            const peer: Peer = .{ .client = self.auth.client, .proved = self.auth.proved };
+            return self.after(host, area, slot, host.attach(m.aname, peer, self.tokenOf(slot)));
         }
 
         fn tflush(self: *Self, host: *Host, area: []u8, tag: u16, oldtag: u16) Outcome {
@@ -591,13 +609,15 @@ const TestHost = struct {
     forgets: u32 = 0,
     last_token: ?Token = null,
     zero_random: bool = false,
+    peer: ?Peer = null,
 
     fn qid(node: Node) p.Qid {
         return .{ .type = if (node == 0 or node == 2) p.qid_type.dir else p.qid_type.file, .version = 0, .path = node };
     }
 
-    pub fn attach(_: *TestHost, aname: []const u8, _: Token) Answer(Attached(Node)) {
+    pub fn attach(self: *TestHost, aname: []const u8, peer: Peer, _: Token) Answer(Attached(Node)) {
         if (aname.len != 0) return .{ .refused = .no_such_library };
+        self.peer = peer;
         return .{ .done = .{ .node = 0, .qid = qid(0) } };
     }
 
@@ -720,6 +740,9 @@ const Rig = struct {
         const confirmation = try cpace.Confirmation.decode(confirmation_bytes[0..cpace.confirmation_bytes]);
         try testing.expect(client.pending.confirm(confirmation) != null);
         _ = (try self.ask(5, .{ .tattach = .{ .fid = 0, .afid = 9, .uname = client_uname, .aname = "" } })).rattach;
+        // the host is told the client the pairing proved
+        try testing.expectEqual(client_uid, self.host.peer.?.client);
+        try testing.expectEqual(Peer.Proved.code, self.host.peer.?.proved);
     }
 };
 
@@ -777,6 +800,7 @@ test "a session key resumes without a code" {
     r.response.encode(&response);
     _ = (try rig.ask(3, .{ .twrite = .{ .fid = 9, .offset = 0, .data = &response } })).rwrite;
     _ = (try rig.ask(4, .{ .tattach = .{ .fid = 0, .afid = 9, .uname = client_uname, .aname = "" } })).rattach;
+    try testing.expectEqual(Peer.Proved.session, rig.host.peer.?.proved);
 }
 
 test "a walk: in full, stopped part way, refused at its first name, a clone, and .. at the root" {

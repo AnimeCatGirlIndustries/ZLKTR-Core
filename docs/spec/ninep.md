@@ -145,7 +145,7 @@ stores it in the fid table and hands it back, and knows nothing else of it.
 
 | Function | Answers | For |
 |---|---|---|
-| `attach(host, aname, token) Answer(Attached)` (`Attached = struct { node: Node, qid: Qid }`) | the root a client attaches to: empty for the device's tree, or a library's uid as text for that library's directory, a shortcut to the same nodes the device's tree reaches. The machine keeps it as the fid's root, and every fid walked from it inherits that root | `Tattach` with an accepted auth fid |
+| `attach(host, aname, peer: Peer, token) Answer(Attached)` (`Attached = struct { node: Node, qid: Qid }`) | the root a client attaches to: empty for the device's tree, or a library's uid as text for that library's directory, a shortcut to the same nodes the device's tree reaches. The machine keeps it as the fid's root, and every fid walked from it inherits that root | `Tattach` with an accepted auth fid |
 | `walk(host, root: Node, from: Node, names: []const []const u8, qids: *[16]Qid, token) Answer(Walked)` (`Walked = struct { count: u8, node: Node }`) | the whole walk in one call: `count` names walked, their qids in `qids`, `node` the last; a walk that fails at its first name is a refusal, one that fails later answers the names before it. `..` at `root`, the fid's root, stays at `root`, as 9P has it, so no walk climbs out of what was attached. With no names it is a clone: the host may give the new fid a value of its own, or the same one | `Twalk` |
 | `stat(host, node, text: []u8, token) Answer(Stat)` | a `Stat` whose strings lie in `text`, a part of `out` | `Tstat` |
 | `open(host, node, mode: u8, token) Answer(Opened)` (`Opened = struct { node: Node, qid: Qid, iounit: u32 }`) | qid, iounit, and the value the fid holds from then on: the host may give each open a value of its own, which is how a request file keeps one conversation an open, a stream remembers what its reader has read, and a value or `library.db` is read across many `Tread`s from one snapshot. `clunk` releases it | `Topen` |
@@ -158,6 +158,8 @@ stores it in the fid table and hands it back, and knows nothing else of it.
 | `forget(host, token) void` | a pending request abandoned: whatever the host writes for it later is not sent | `Tflush` of a pending tag, and `reset` |
 | `pairing(host, client: Uid) Pairing` | `Pairing = struct { server: Uid, shown: ?*pairing.Shown, session: ?pairing.Key, now: MonoNs, random: [48]u8 }`: this device's uid, the code, the key held, the time, fresh bytes | `Tauth`, and a read or write on an auth fid |
 | `keepSession(host, client: Uid, key: *const pairing.Key) void` | the session key kept for that client | once, when a pairing is accepted |
+
+`Peer = struct { client: Uid, proved: enum { code, session } }` is the client the connection's pairing or resume proved (`Tauth`'s uname, checked by the response) and how: by the code shown, or by a session key. It is handed to the host at `attach`, which keeps it with what it attached.
 
 `Pairing.shown` points to the host's own `Shown`, valid during the call: `Shown.judge`
 spends a try, and the code on acceptance, so judging a copy would give unlimited tries
@@ -195,6 +197,28 @@ New refusal words, for the protocol group:
 | `not_open` | 200 | `Tread` or `Twrite` on a fid not opened, or opened for the other direction |
 
 The client's machine is the mirror and follows this one.
+
+## Parked: a venue's key answering the challenge
+
+Parked with venue features (open.md O42: the handshake and keying are to be thought
+again). Kept so the rethink starts from it; nothing of it is built.
+
+A locked unit keeps its venue's Ed25519 public key in its lock record, which survives a
+restart where pairing's keys do not. A venue's desktop could then answer a `Tauth` by its
+key, with no code read off the screen:
+
+| Part | Design |
+|---|---|
+| The challenge | a challenge with no code shown carries the unit's ephemeral point on ristretto255's base point (`ya·B`), as a record kind of its own (5), in place of today's zero point; `pair` refuses it as `NoCodeShown`. A point on the code's generator cannot serve: a client without the code cannot meet it |
+| The response | kind 6, `by_venue`: `Yb = yb·B` and an Ed25519 signature by the venue's key over a label, both uids, the sid, `Ya` and `Yb`; 97 bytes, the response's layout with the signature where the tag is |
+| The unit | checks the signature with its lock record's key, works out `K = ya·Yb`, and from it, under labels of their own over the same transcript, the session key, a binding and the seal's keys; it answers with the existing `Confirmation`, an HMAC under a key from `K`, so the venue knows the unit holds `ya` before it sends anything. Accepted only on a locked unit, and only against a kind-5 challenge |
+| What it proves | the venue to the unit; the unit to the venue only as holding that exchange's `ya` (a unit has no long-term key). A relay in the middle cannot work out `K` |
+| The peer | `proved` gains `venue`; a resumed connection is `session`, never `venue`, so the venue proves its key on each connection |
+| Cost | an Ed25519 check and a scalar multiplication on the deck a `Tauth`, unmeasured |
+
+A connection's binding (a hash under a label of the exchange's secret, worked out by both
+ends and never sent, so that a signed command means nothing on another connection) is on
+the unmerged branch `ninep-binding`, for the same rethink.
 
 ## Limits
 
