@@ -18,6 +18,21 @@ touches says the answer.
 | D14 | `ctl scan`, `eject` and the `library` event name a library by uid; a drive with no library, an unknown schema or the wrong file system has none, so the scan that would create a library cannot be asked for, and that drive cannot be ejected | **Agreed with `zlktr-xz`**: a drive is named by its slot on the device wherever it may have no library, by uid where it has one; the `library` event carries both. A slot is a small index tied to a physical socket, stable while the drive stays in (on the XDJ-XZ, the two USB-A ports behind one hub; which socket is port 1 is still with Colin) | settled; into tree.md with the tree's files |
 | D21 | `changes` never splits a rev, yet is held to the device's `changes_rows`; a desktop writing a mounted drive may put tens of thousands of rows in one transaction | a format cap on the rows one transaction may write on a drive, binding every writer: a writer with more splits them into several transactions. Its value is the least `changes_rows` a device may state, **to measure** on the unit | this library, with the desktop |
 
+## The deck's answers
+
+From xzii's documents at `bfd982e7`, drawn by `zlktr-xz` with citations (storage spec,
+stick, database, remote and container plans). Standing as xzii left it.
+
+| | Answer | Standing |
+|---|---|---|
+| D27 | only the disk thread touches a stick; a pushed file is written into `incoming/` and committed; the one file a deck writes as built is `deck.conf`; points set on the deck are written nowhere as built | the first and `deck.conf` built; push and copy specified, not built. "Never edits an audio file in place" was proposed, never decided. In drive.md |
+| D28 | the `.part`, `.new`, rename-over sequence, with repair at mount | built for `deck.conf`, host-tested only; unproven on the unit. In drive.md |
+| D29 | `incoming/` removed at mount; a walk 65 ms a directory (measured, one stick); embedded art used only if already in the jog's form, read at selection | the walk measured; the rest specified. drive.md now makes `incoming/` flat and bounded |
+| D2 | the deck dates nothing itself; `clock` dates the running session once; while a set plays it writes a play begun and ended, a point set or cleared, a grid edited, batched at most every few seconds and at eject, under the write rule | specified, not built. Measured on an earlier draft: eight plays 81 ms middle, 902 ms worst. Open: whether the anchor is a database write, when, and whether any other `*_ms` may be stamped after `clock`; proposed: the deck stamps nothing but the anchor. xzii disagrees with itself on a play's counters (D5's proposal to the desktop is unanswered) |
+| D8 | a deck may create a library at the version it knows; 4 KiB pages (measured best on the unit); the deck's open as built: growth 1 MiB, journal limit 4 MiB | pages measured; growth and journal are guesses; creation specified, not built. Open: `auto_vacuum`'s value, and a deck-made library's name, `meta.created_ms` (absent until a device with a clock gives it) and `device` (O32) |
+| D16 | a scan is asked from the screen, one stick, never at mount or in the background; a directory read a unit; `XZII/` skipped; rows committed at most `batch_rows` at a time; paused while that stick's lanes play; no merge, migration, index build, row waveforms or rotation | specified, not built. Not in xzii: marking missing files, and a scan asked through the tree at all, which is this library's addition (O45) |
+| D19 | eject is asked on the screen, per stick: the stick's decks stopped, waiting writes made, the database closed, synced, unmounted; through `ctl` it becomes what a touch becomes, unloading that stick's decks first; a stick that cannot be written drops what would have been written | specified, not built. Not in xzii: whether a network eject may unload a deck that is heard (O44) |
+
 ## The rest
 
 | | Spec | Finding | Kind |

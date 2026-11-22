@@ -14,13 +14,13 @@ how the deck's disk thread mounts, reads and writes a stick stays xzii's (its
 | `XZII/library.db` | the library's database ([tables.md](tables.md), [schema.sql](schema.sql)) | its one writer at a time: the computer or the deck that holds the drive |
 | `XZII/library.db-journal` | SQLite's rollback journal, kept and reused (`PERSIST`), never deleted, so a write creates no file ([schema.md](schema.md#what-a-drives-file-may-hold)) | SQLite |
 | `XZII/assets.db`, or `XZII/analysis/<hh>/<audio key>.anl` | what can be made again from the audio: waveforms, sample indexes, artwork, glyph blocks. A second database by kind and key if the container plan stands; otherwise a file an audio file, in 256 directories by the key's first byte ([open.md](../open.md), O10). `constants.drive` names the second today | the desktop; the deck as it fills what is missing |
-| `XZII/incoming/` | a file being sent, before its `commit`; removed at the next mount if left there ([tree.md](tree.md#sending-files-to-a-library)) | the holder, for a sender |
+| `XZII/incoming/` | a file being sent, before its `commit`; removed at the next mount if left there ([tree.md](tree.md#sending-files-to-a-library)). It is flat (no directories) and holds at most one file a connection, so the removal is one directory read and a bounded number of unlinks: the deck never walks a drive unasked, and a walk costs about 65 ms a directory on the unit (measured) | the holder, for a sender |
 | `deck.conf`, at the drive's root | the DJ's settings for a deck ([config-file.md](config-file.md)) | the deck's disk thread, whole; the desktop |
-| the audio files | wherever their owner put them; audio a desktop sends goes under one directory it owns there, `Artist/Album/file` from the tags ([sync.md](sync.md#files)) | never a deck: no audio file is written by one |
+| the audio files | wherever their owner put them; audio a desktop sends goes under one directory it owns there, `Artist/Album/file` from the tags ([sync.md](sync.md#files)) | the desktop; a deck only as it stores a file pushed to it, whole. A deck never edits an audio file in place (proposed in xzii, never decided: points are not written back into a file's tags) |
 
 | Rule | |
 |---|---|
-| A file is written whole | under another name, synced, then renamed into place; a reader sees the old file or the new, never half. The database is the exception, being SQLite's |
+| A file is written whole | the deck's sequence, built in xzii for `deck.conf` and tested on a host only: written into a part file beside its place, suffix `.part`; synced and closed; renamed to a staged name, suffix `.new`, and the directory synced; the staged file renamed over the file, and the directory synced. A file under the staged name is always whole. exFAT's rename over a file is two changes, so a pull between them can leave the staged name and no file: a mount, before it reads the file, removes its part file and gives a staged file the file's name. Every writer follows it, a desktop writing a drive included. The database is the exception, being SQLite's |
 | A drive is exFAT | what the deck mounts. A drive it cannot mount is refused `not_exfat`, an encrypted one among them ([model.md](model.md#refusals)) |
 | A name is bytes | compared as bytes, never normalised, until the deck's kernel is shown to return what macOS wrote ([open.md](../open.md), O26) |
 | One library a drive | each with its own key ([server.md](server.md#a-librarys-key)); a deck with two drives has two libraries |
@@ -44,6 +44,9 @@ the container plan; no graphics core draws it.
 
 | Gap |
 |---|
+| The `.part`/`.new` repair is built for `deck.conf` alone and walks nothing: how a mount finds stray part or staged files elsewhere on a drive is not specified, nor a desktop's repair of a drive pulled from a deck. Unproven on the unit: the write path beside playing lanes, a pull during a write |
+| Whether the deck makes directories for a pushed file's path |
+| With no artwork asset, embedded art already in the jog's form is read from the file when a track is selected (a load reads no tags; selection may). The cost on the unit of finding embedded art in a file is not measured |
 | `deck.conf` lies at the drive's root, as xzii built it, against the rule that everything of ours is in `XZII/`. To settle with Library/Disk when O9 is decided |
 | The container (O10) decides whether `analysis/` exists at all, the asset kinds, and their layouts (plan step 12, held) |
 | The artwork's form is the XDJ-XZ's jog. Another controller's display would be another asset kind; other JPEG forms are untested on the unit and unused |
