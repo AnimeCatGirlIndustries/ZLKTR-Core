@@ -92,7 +92,7 @@ and what 9P's `error` reply carries, so the two ends say one thing.
 | An act asked of a deck | 96.. | UI/Interaction |
 | A library | 128.. | the desktop's `LibraryPresence` and `StickRefusal`. `unknown_schema` is one word for a version a device does not know, newer or older: a deck refuses both |
 | Sync and transfer | 160.. | the desktop's `api.md` |
-| The protocol | 192.. | |
+| The protocol | 192.. | the 9P codec ([ninep.md](ninep.md)); `not_paired` is an attach with no pairing that succeeded on its connection |
 
 `encrypted` is a computer's to say: a deck cannot tell an encrypted drive from another
 that is not exFAT. A configuration's refusals (`not_a_setting`, `wrong_value`, a file too

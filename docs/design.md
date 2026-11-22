@@ -38,6 +38,8 @@ src/
   model/             what a library holds: enums.zig, library.zig, waveform.zig
   rt.zig             the index of rt/
   rt/                ring.zig, published.zig
+  ninep.zig          the index of ninep/
+  ninep/             9P2000: protocol.zig, codec.zig, header.zig
 docs/
   spec/              one document a module
 ```

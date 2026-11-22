@@ -19,6 +19,6 @@ Whether something is built is here and nowhere else.
 
 | 13 | The sort key: the fold from text to a key, with its version and vectors ([spec/schema.md](spec/schema.md#sorting-text-a-sort-key)) | specified in draft ([spec/sort-key.md](spec/sort-key.md)), accepted by the desktop for its order and by xzii's database position for the deck's cost: ready to build; pure, and needs no SQLite | vectors the desktop reviews for order and xzii's database position for the deck's cost | |
 
-Step 5, the record codec, is next for this session: the desktop's scanner waits on it and
-it depends on no open decision. Step 6 is xzii's 9P position's;
-step 13 is built when its two reviewers have read its draft.
+Next for this session: step 13, the sort key, whose draft both reviewers have accepted;
+then step 5, the record codec. xzii's 9P position owes step 6's reference vectors and is
+building pairing ([open.md](open.md), O11) on its own branch.
