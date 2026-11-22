@@ -50,6 +50,11 @@ pub const Refusal = enum(u16) {
     /// The library's sort keys were made by a fold this device does not have: what was
     /// typed cannot be folded to match them. Sorting still works.
     unknown_fold = 135,
+    /// The library holds no audio: what needs audio (its files, a load, a preview, a scan,
+    /// a transfer into it) cannot be asked of it.
+    no_audio = 136,
+    /// The library carries no key, and what was asked needs one.
+    no_key = 137,
     // 160..: sync and transfer
     hash_mismatch = 160,
     /// What was named is not as the asker last saw it: a row written since, or a remote

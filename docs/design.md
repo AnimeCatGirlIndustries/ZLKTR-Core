@@ -21,7 +21,8 @@ a row of the settings table, which is data.
 |---|---|---|
 | xzii, the deck program | nothing until Colin starts the migration; then the model, the units, the codecs and `rt` | its rings, its threads, its board's numbers as parameters |
 | zlktr-desktop | the model, the schema, the tag readers, the audio key, the codecs | `std.Io`, its allocators, its own mailboxes |
-| The server (to come) | the model, the records and the sync rules. It is the remote link: it syncs lists and starts and ends sessions, and holds no file, only checksums | its own storage and transport ([open.md](open.md), O12) |
+| The website | the database module, built for WebAssembly and run in the page: it opens and edits a library the server keeps as objects it never opens ([spec/server.md](spec/server.md)) | the library's bytes, by HTTP |
+| The server | nothing: it is Elixir, speaks HTTP, and holds no library data it can read | |
 
 ## Layout
 
@@ -115,12 +116,29 @@ is said to be.
 | What differs between kinds, boards or modes is a table of data read by one piece of code | xzii's "data before code" |
 | A list a user might extend (sorts, palette roles, a setting's options) is data, never an enum here | no hard-coded assumption to fight later |
 
+## Vectors
+
+A consumer that cannot import this package (the server is Elixir) writes its own codec and
+is held to the same vectors. So a vector is **data, in a file, in this repository**, never
+only a literal in a Zig test.
+
+| Rule | |
+|---|---|
+| Where | beside the code it checks, under a `testdata/` directory of that module |
+| Format | text: `#` begins a comment; a line is a name and hexadecimal bytes, or as the directory's own `README` states. Nothing that needs this library to read |
+| The Zig tests | embed the same files, so there is one set and it cannot drift |
+| Made again | by a tool under `tools/`, named in the file's header, where the vectors were recorded or generated |
+| Never changed | a vector that changes is a change of format, and Colin's to approve |
+
+Not yet in this form: the audio key's vectors, which are literals in `src/audio_key.zig`
+with their generator in the spec. Pairing's are the CFRG draft's own.
+
 ## Builds
 
 | Step | Does |
 |---|---|
 | `zig build test` | the tests on this host |
-| `zig build check` | the library, and its tests, compiled for every target: the deck (`arm-linux-musleabihf`, Cortex-A9, ReleaseSafe), freestanding ARM (ReleaseSmall), macOS arm64 and x86_64, Linux x86_64, Windows x86_64 |
+| `zig build check` | the library, and its tests, compiled for every target: the deck (`arm-linux-musleabihf`, Cortex-A9, ReleaseSafe), freestanding ARM (ReleaseSmall), WebAssembly (`wasm32-wasi`, ReleaseSmall, so that its tests compile too), macOS arm64 and x86_64, Linux x86_64, Windows x86_64 |
 | `zig build` | both |
 | `zig build test-deck -fqemu` | the tests in the deck's 32-bit build, where `qemu-arm` is installed |
 

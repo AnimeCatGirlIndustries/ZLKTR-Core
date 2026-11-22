@@ -96,6 +96,20 @@ pub const SortColumn = enum(u8) {
 pub const Hide = enum(u8) { played = 0, variations = 1, explicit = 2 };
 pub const Hidden = std.EnumSet(Hide);
 
+/// The algorithm of a library's public key, stored before the key's bytes. A library with
+/// no key stores neither.
+pub const KeyAlgorithm = enum(u8) {
+    /// Ed25519: a 32-byte public key that signs.
+    ed25519 = 1,
+
+    /// The key's length in bytes.
+    pub fn publicBytes(self: KeyAlgorithm) usize {
+        return switch (self) {
+            .ed25519 => 32,
+        };
+    }
+};
+
 /// Whether a deck is heard, and so whether a play was. `unknown` on a device that cannot
 /// tell.
 pub const OnAir = enum(u8) { unknown = 0, yes = 1, no = 2 };
@@ -139,6 +153,7 @@ test "every stored case keeps its number" {
     try pin(Rotation, .{ .{ "cold", 0 }, .{ "one", 1 }, .{ "two", 2 }, .{ "three", 3 } });
     try pin(SortColumn, .{ .{ "title", 0 }, .{ "artist", 1 }, .{ "album", 2 }, .{ "genre", 3 }, .{ "tempo", 4 }, .{ "key", 5 }, .{ "rating", 6 }, .{ "added", 7 }, .{ "play_count", 8 }, .{ "last_played", 9 } });
     try pin(Hide, .{ .{ "played", 0 }, .{ "variations", 1 }, .{ "explicit", 2 } });
+    try pin(KeyAlgorithm, .{.{ "ed25519", 1 }});
     try pin(OnAir, .{ .{ "unknown", 0 }, .{ "yes", 1 }, .{ "no", 2 } });
     try pin(OnAirBasis, .{ .{ "none", 0 }, .{ "fader_up", 1 }, .{ "direct", 2 } });
 }

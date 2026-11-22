@@ -9,8 +9,13 @@ disk thread makes every call on the deck; the API is written to them.
 
 | Module | Holds | Imported by |
 |---|---|---|
-| `library` | open a library's file, check its identity and version, the fixed set of prepared statements, a write batch | the deck, the desktop, a server |
-| `library_admin` | schema creation, migration, `VACUUM`, index builds, filter evaluation, rotation, text search | the desktop only |
+| `library` | create a library's file at the schema version this build knows; open one, check its identity and version; the fixed set of prepared statements; a write batch | the deck, the desktop, the website |
+| `library_admin` | migration, `VACUUM`, index builds after creation, filter evaluation, rotation, text search | the desktop only |
+
+Creating is in `library` because a scan on the deck may create a library on a stick that
+has none (Colin, 2026-11-22, relayed by xzii's database position). It creates at the one
+version the build knows and never migrates: a file at another version is refused as
+`unknown_schema`, as before.
 
 Two modules and not one whose second half the deck "does not call": the boundary is then
 checkable, since the deck's build does not contain the code. Both are apart from the type
@@ -76,7 +81,7 @@ drive's file.
 |---|---|
 | No object of an optional module: no FTS5, JSON, R-tree or other virtual table, and no trigger | a program built without the module could not open the file. A desktop's full-text index lives in a file of its own |
 | No `ANALYZE`: no `sqlite_stat` tables | a plan must not depend on statistics one program wrote. A query that needs steering says `INDEXED BY` in the shared text |
-| One function of `library_admin` creates a library's file and fixes its page size, UTF-8, `auto_vacuum`, `application_id` and `user_version` | one way to make one |
+| One function of `library` creates a library's file and fixes its page size, UTF-8, `auto_vacuum`, `application_id` and `user_version` | one way to make one, the deck's and the desktop's alike |
 | One function of `library` opens a drive, whoever writes, the desktop included: `PERSIST` with its size limit, `synchronous=FULL`, `foreign_keys=ON`, the same growth step | one way to open one. It must handle the rollback of a hot journal at mount, which is a write; on a read-only stick that is a refusal by name |
 
 ## Sorting text: a sort key
@@ -111,6 +116,25 @@ What the deck can carry, from xzii's database position:
 | Another fold version | prefix search refused as `unknown_fold` |
 | Vectors, at least | a title cut inside a character at 64 bytes; a fullwidth digit; a leading article as a sort tag and as text; a combining accent against a precomposed one |
 
+## What the deck's stick costs
+
+Measured on the unit by xzii's database position; they bound what a write batch may be.
+
+| | |
+|---|---|
+| A commit | about 4 ms a page written |
+| A sync | 3.6 ms |
+| Eight plays with their tracks' counts | 205 ms |
+| Eight plays alone | 81 ms |
+| A stall behind any write | 1 to 6 s |
+
+Decided in xzii, and binding on how the deck calls this module, not on its API: a stick is
+written while none of its lanes plays, or while they play only with more audio ahead than
+the worst stall; a scan pauses while the stick's lanes play unless asked again. Proposed
+to the desktop by the database position: on a drive a counted play writes its `play` row
+alone, and a track's `play_count` and `last_played_rev` are worked out from `play` in a
+lull or by the desktop.
+
 ## Fixtures
 
 xzii's `tools/bench/make_library.py` builds a library of *N* tracks from the desktop's
@@ -122,5 +146,4 @@ schema as it moves. This module's tests take a copy with its generator.
 | Gap |
 |---|
 | The fold is a draft, unreviewed and unbuilt ([sort-key.md](sort-key.md)) |
-| Whether a scan run by hand on the deck may create `library.db` on a stick that has none is Colin's ([open.md](../open.md), O13). If yes, creation alone becomes callable by the deck; migration never |
 | It waits on: the schema settled, the container decision (O10), and xzii's C toolchain for the deck |

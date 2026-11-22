@@ -20,6 +20,7 @@ const targets = [_]struct { name: []const u8, query: std.Target.Query, optimize:
         .abi = .eabihf,
         .cpu_model = .{ .explicit = &std.Target.arm.cpu.cortex_a9 },
     } },
+    .{ .name = "wasm", .optimize = .ReleaseSmall, .query = .{ .cpu_arch = .wasm32, .os_tag = .wasi } },
     .{ .name = "macos-arm64", .optimize = .Debug, .query = .{ .cpu_arch = .aarch64, .os_tag = .macos } },
     .{ .name = "macos-x86_64", .optimize = .Debug, .query = .{ .cpu_arch = .x86_64, .os_tag = .macos } },
     .{ .name = "linux-x86_64", .optimize = .Debug, .query = .{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .musl } },

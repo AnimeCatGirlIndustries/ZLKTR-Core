@@ -14,6 +14,21 @@ reviews the part of the specs that is its own.
 | xzii Orchestrator | core owns the portable ring and the published value; xzii's `io_uring` wrapper stays in xzii. A path dependency in development, pinned by hash once xzii consumes it. xzii's layout is assumed as it is today: the move to `zlktr-xz` has no date |
 | zlktr-desktop | its `docs/spec` is current and is the requirement for the model, the schema and the tree; only D1, D2, D6, D9 and D11 of its findings are Colin's decisions, the rest is proposal |
 
+## The server
+
+From the zlktr-server session, 2026-11-22. It is Phoenix/OTP, in `../zlktr-server`. The
+rows below are its first brief; most were withdrawn the same day, when Colin decided that
+the server speaks no 9P and holds no library data it can read. What stands, and what it
+asks of this library now, is in [spec/server.md](spec/server.md).
+
+| Requirement | |
+|---|---|
+| Colin's brief, as it has grown | accounts and tiers; sync and backup of libraries, playlists, metadata and running sessions; perhaps analysis on the server for a higher tier; finding and pairing devices across the internet (a venue's deck streaming a visiting DJ's collection from their computer, after a challenge on the deck); it speaks 9P; audio is never stored, never whole and never on disk; playlists can be reordered on the website |
+| One set of vectors for two implementations | its codecs are written in Elixir and held to this library's vectors, so every vector is a data file in this repository in a stated format ([design.md](design.md#vectors)) |
+| A website edit is a write to its `remote` library under that library's own `rev`; the desktop merges it as it merges a drive; the server never merges | |
+| Refusals of its own | words for an account and its service, added here by asking |
+| Records | what a deck or a desktop must decode is this library's; accounts, tiers and organisations are the server's own and never here |
+
 ## Order
 
 | From | Order wanted |

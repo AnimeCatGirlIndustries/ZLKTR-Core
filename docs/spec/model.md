@@ -29,6 +29,7 @@ pins every case. A number read from a drive or a wire becomes an enum through
 | `Rotation` | cold, one to three |
 | `SortColumn` | title, artist, album, genre, tempo, key, rating, added, play_count, last_played |
 | `Hide`, `Hidden` | played, variations, explicit; a set of them |
+| `KeyAlgorithm` | ed25519 (1). The algorithm of a library's public key, stored before its bytes; a library with no key stores neither |
 | `OnAir` | unknown, yes, no |
 | `OnAirBasis` | none, fader_up, direct (no mixer between the deck and the outputs: a deck that plays is heard) |
 
@@ -75,7 +76,7 @@ rows are:
 |---|---|
 | A `File` row is a description, not a promise of bytes | `audio_key` and the content hash identify it; whether its bytes are reachable is the holder's state, not the row's |
 | A track is named by library and track `uid`, never by a path | already the rule for a drive in another device |
-| What needs audio (a load, a preview, analysis, a transfer's source) is refused by a library that has none | by name, with a `Refusal` |
+| What needs audio (a load, a preview, analysis, a transfer's source) is refused by a library that has none | by name: `no_audio` |
 | What needs no audio works alike on every kind | lists, tags, sessions, plays, notes, sync of rows, matching by `audio_key` |
 
 ## Refusals
@@ -93,6 +94,10 @@ and what 9P's `error` reply carries, so the two ends say one thing.
 | A library | 128.. | the desktop's `LibraryPresence` and `StickRefusal`. `unknown_schema` is one word for a version a device does not know, newer or older: a deck refuses both |
 | Sync and transfer | 160.. | the desktop's `api.md` |
 | The protocol | 192.. | the 9P codec ([ninep.md](ninep.md)); `not_paired` is an attach with no pairing that succeeded on its connection |
+
+`no_key`, in the library's group, is an act that needs a library's key asked of a library
+that carries none. The server has no words here: it speaks HTTP, and its answers are its
+own.
 
 `encrypted` is a computer's to say: a deck cannot tell an encrypted drive from another
 that is not exFAT. A configuration's refusals (`not_a_setting`, `wrong_value`, a file too
