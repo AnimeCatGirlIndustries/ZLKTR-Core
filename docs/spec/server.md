@@ -57,7 +57,7 @@ the deck over the local network; the server never reaches the deck.
 Names are UTF-8 in NFC, checked by the desktop before it sends and enforced by the deck,
 whose header draws about 22 glyphs.
 
-A venue may pin settings on a controller (its label always, others it chooses). A drive's
+A venue may pin settings on a controller (its label always, others it chooses; [lock.md](lock.md)). A drive's
 `deck.conf` naming a pinned setting is refused as `venue_locked`, as `system_setting`
 refuses a system row: UI/Interaction's word, Library/Disk's table. It joins the
 configuration's group of refusals when that group is written ([model.md](model.md#refusals)).

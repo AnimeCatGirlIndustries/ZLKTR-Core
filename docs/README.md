@@ -29,6 +29,8 @@ nothing else: no I/O, no clock, no thread, no allocation of its own.
 | The library database's tables, and what they mean | [spec/tables.md](spec/tables.md), [spec/schema.sql](spec/schema.sql) |
 | The database module: what the deck holds its API to | [spec/schema.md](spec/schema.md) |
 | How text is folded to a key that sorts | [spec/sort-key.md](spec/sort-key.md) |
+| What is ours on a drive; a track's artwork for a jog | [spec/drive.md](spec/drive.md) |
+| A controller locked by a venue, as the wire carries it | [spec/lock.md](spec/lock.md) |
 | The server, as far as this library is concerned | [spec/server.md](spec/server.md) |
 
 ## Words

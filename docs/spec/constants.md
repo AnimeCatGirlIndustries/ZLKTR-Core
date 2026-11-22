@@ -31,7 +31,7 @@ name on a drive. The values are not repeated here: the file is the one place.
 | `schema` | the application id, the version, list spacing, the quality formula, a library key's longest | [schema.md](schema.md); [server.md](server.md#a-librarys-key) |
 | `sort_key` | a key's length, the tables' bound, the articles' bounds | [sort-key.md](sort-key.md) |
 | `names` | the longest venue name, controller label and display name a deck draws | [server.md](server.md#a-venues-visit) |
-| `drive` | the names of what a drive holds. Provisional | xzii's library plan |
+| `drive` | the names of what a drive holds. Provisional | [drive.md](drive.md) |
 | `ninep` | the dialect, the message sizes, the service name | [tree.md](tree.md); xzii's streaming plan |
 | `time` | conversions between units of time | |
 | `rt` | the "never published" generation, the widest atomic | Runtime/Supervisor |

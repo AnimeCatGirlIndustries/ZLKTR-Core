@@ -15,7 +15,7 @@ deck makes while a set plays.
 | Term | Is |
 |---|---|
 | Library | one set of audio files and the one database that describes them: a **drive** (a stick or disk, carried between computers and decks) or the **local** library of one computer |
-| A drive's database | `XZII/library.db` on the drive (the directory's name is open, O9). One root: the drive |
+| A drive's database | `XZII/library.db` on the drive, beside what else is ours there ([drive.md](drive.md)); the directory's name is open, O9. One root: the drive |
 | The local database | in the application's data directory (macOS: `~/Library/Application Support/zlktr/library.db`). Several roots: the folders the DJ added, on any volume |
 | Same schema | both are this schema at the same `user_version`. The desktop opens a drive's file with the deck's rules, not its own |
 
@@ -214,7 +214,7 @@ all search an index; none scans or builds a temporary B-tree.
 | Not measured: the database's size at 43,669 tracks, the time to open it on the unit, a batched write's cost with twelve indexes on `track`, and hidden rows skipped along a sort's index |
 | Search by text beyond a prefix: FTS5 is the desktop's, in a file of its own ([schema.md](schema.md#what-a-drives-file-may-hold)); the deck searches by prefix |
 | The container (O10): `assets.db`, the grid as a row, the analysis file's end. None of those tables is here yet |
-| Artwork: the jog's 240×240 JPEG is in the analysis file; larger art for the desktop is not placed ([plan.md](../plan.md), step 18) |
+| Artwork: the jog's form is [drive.md](drive.md#a-tracks-artwork-for-a-decks-jog); larger art for the desktop is not placed |
 | How the desktop proposes variation groups, and whether a file's tags say clean or explicit |
 | The signing key's cap of 64 bytes holds Ed25519 and nothing post-quantum; a larger algorithm is a schema version. A stick cannot show that its key was invalidated, so a deck with no network honours it until a desktop rewrites the stick |
 | What a library's key signs, and whether a peer's `library` row keeps the peer's key |

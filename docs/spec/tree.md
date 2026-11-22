@@ -96,7 +96,7 @@ One command a line; the write succeeds or fails with the refusal's word.
 | `clock <ms>` | the wall time now, from a device that has a clock: the deck has none, and dates its running session from this |
 
 Nothing here plays, cues or moves a deck's lanes: transport stays in the DJ's hands at the
-unit. A controller locked by a venue gates some of these (plan step 18).
+unit. A controller locked by a venue gates some of these ([lock.md](lock.md)).
 
 ### `events`
 
@@ -166,4 +166,4 @@ fails `changed` and the answer carries the row as it is.
 | `batch_too_large`, `file_not_in_place` and `Twstat`'s word are not yet cases of `Refusal` |
 | Whether a load from the network needs consent at the deck (the desktop's D5, O8) |
 | If the container plan stands (O10), `analysis/` becomes `asset/<kind>/<key>`, a bytes file backed by a row; a large asset never rides in an `apply` batch |
-| The controller lock's commands and what they gate (plan step 18) |
+| The controller lock's commands' grammar ([lock.md](lock.md)) |
