@@ -437,3 +437,53 @@ test "a message that does not fit the buffer or msize is NoSpace; text with a ze
     try testing.expectError(error.NoSpace, encode(&buffer, 10, 1, .{ .rerror = .{ .ename = "unsupported_rate" } }));
     try testing.expectError(error.Malformed, encode(&buffer, big, 1, .{ .rerror = .{ .ename = "a\x00b" } }));
 }
+
+/// Reference vectors: what plan9port's `9p` client and its ramfs exchanged, recorded by
+/// tools/ninep_record.py. docs/spec/ninep.md, How it is checked.
+const plan9port = [_][]const u8{
+    @embedFile("testdata/plan9port/001.txt"),
+    @embedFile("testdata/plan9port/002.txt"),
+    @embedFile("testdata/plan9port/003.txt"),
+    @embedFile("testdata/plan9port/004.txt"),
+    @embedFile("testdata/plan9port/005.txt"),
+    @embedFile("testdata/plan9port/006.txt"),
+    @embedFile("testdata/plan9port/007.txt"),
+    @embedFile("testdata/plan9port/008.txt"),
+    @embedFile("testdata/plan9port/009.txt"),
+    @embedFile("testdata/plan9port/010.txt"),
+};
+
+test "every message plan9port's client and server exchanged decodes, encodes back to its bytes, and answers its request" {
+    var messages: usize = 0;
+    var bytes_buffer: [16 * 1024]u8 = undefined;
+    var again: [16 * 1024]u8 = undefined;
+    for (plan9port) |transcript| {
+        // The requests still unanswered: their tags and types.
+        var pending: [16]struct { tag: u16, type: p.Type } = undefined;
+        var outstanding: usize = 0;
+        var lines = std.mem.tokenizeScalar(u8, transcript, '\n');
+        while (lines.next()) |line| {
+            if (line[0] == '#') continue;
+            const from_client = line[0] == 'T';
+            const bytes = try std.fmt.hexToBytes(&bytes_buffer, line[2..]);
+            const decoded = try decode(bytes, big);
+            try testing.expectEqualSlices(u8, bytes, try encode(&again, big, decoded.tag, decoded.message));
+            const ty = std.meta.activeTag(decoded.message);
+            try testing.expectEqual(from_client, @backingInt(ty) % 2 == 0);
+            if (from_client) {
+                pending[outstanding] = .{ .tag = decoded.tag, .type = ty };
+                outstanding += 1;
+            } else {
+                const i = for (pending[0..outstanding], 0..) |q, i| {
+                    if (q.tag == decoded.tag) break i;
+                } else return error.TestUnexpectedResult;
+                if (ty != .rerror) try testing.expectEqual(@backingInt(pending[i].type) + 1, @backingInt(ty));
+                pending[i] = pending[outstanding - 1];
+                outstanding -= 1;
+            }
+            messages += 1;
+        }
+        try testing.expectEqual(@as(usize, 0), outstanding);
+    }
+    try testing.expectEqual(@as(usize, 158), messages);
+}
