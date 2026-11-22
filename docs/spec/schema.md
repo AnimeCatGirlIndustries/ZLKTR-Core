@@ -1,7 +1,7 @@
 # The schema module: what the deck holds it to
 
 **Requirements; nothing here is in code.** Step 9 of [plan.md](../plan.md). The tables are
-the desktop's (`../zlktr-desktop/docs/spec/schema.md`, `schema.sql`). These are the
+[tables.md](tables.md) and [schema.sql](schema.sql). These are the
 constraints xzii's database position gave on 2026-11-21, agreed with Library/Disk, whose
 disk thread makes every call on the deck; the API is written to them.
 
@@ -137,8 +137,8 @@ out from `play` in a lull or by the desktop.
 
 ## Fixtures
 
-xzii's `tools/bench/make_library.py` builds a library of *N* tracks from the desktop's
-`schema.sql`, with assets as rows, in one file or two, at any page size, and follows the
+xzii's `tools/bench/make_library.py` builds a library of *N* tracks from
+[schema.sql](schema.sql), with assets as rows, in one file or two, at any page size, and follows the
 schema as it moves. This module's tests take a copy with its generator.
 
 ## Gaps

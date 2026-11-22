@@ -1,0 +1,169 @@
+# The device tree: one 9P tree a device serves
+
+Moved from the desktop's `docs/spec/api.md` at b721e81 ([open.md](../open.md), O14).
+**Draft 2; nothing here is in code** beyond the codec, pairing and the server's connection
+machine ([ninep.md](ninep.md)). Plan step 11. Decided by Colin (2026-11-21): 9P for
+everything between devices, the API small and basic; no HTTP and no JSON.
+
+A device (a deck, a computer) serves one small file tree. Everything another device can
+learn or ask is a file in it. The server is not a device and serves no tree
+([server.md](server.md)). Types named here are [model.md](model.md)'s and
+[device-state.md](device-state.md)'s.
+
+## The protocol
+
+| Topic | |
+|---|---|
+| Dialect | 9P2000, the original, all thirteen requests and nothing added ([wire.md](wire.md#9p2000)). Its error is a string, so a refusal travels by its word |
+| Pairing | `Tauth` carries CPace; an attach that is not paired fails `not_paired` ([ninep.md](ninep.md#pairing)) |
+| Sealing | every message from `Tattach` on crosses inside a sealed record ([open.md](../open.md), O30; plan step 15) |
+| Not used | `remove` outside `incoming/`; `Twstat` is refused everywhere (its word is to choose); links, modes and owners mean nothing and are fixed |
+| Transport | TCP. `msize` never below `constants.ninep.msize_min`; what each device asks for is its own ([wire.md](wire.md#9p2000)) |
+| Who serves | every device, the same tree: a controller on 564, a desktop on a port above 1024 it announces (proposed, O35). The desktop is a client of a deck; a deck may be a client of another device |
+| Discovery | an address typed by hand, then mDNS/DNS-SD `_zlktr._tcp` with the device's `uid`, kind and name in its TXT record (proposed, O35) |
+| Version | `version` negotiates `9P2000`; `device` gives the tree's version and the schema's. A client refuses a device it cannot speak to, by name |
+
+## Three kinds of file
+
+Every file in the tree is one of these.
+
+| Kind | Is used by | Example |
+|---|---|---|
+| **Value** | read it: the current value, whole, from offset 0 | `device`, `state` |
+| **Request** | open it, write one request, read the answer on the same fid, clunk. Each open is its own conversation | `query`, `changes`, `apply` |
+| **Bytes** | read at an offset, write at an offset: an ordinary file | `audio/...`, `library.db` |
+
+Two files are neither: `ctl` (write a command a line) and `events` (a read waits until there
+is something to return).
+
+A value or an answer holds **records** ([wire.md](wire.md#records)). Commands and settings
+are text, one a line. An error is 9P's own `error` reply whose string is a `Refusal`'s word
+([model.md](model.md#refusals)).
+
+## On the deck
+
+Checked with xzii's Library/Disk position, which owns the disk thread.
+
+| Rule | Because |
+|---|---|
+| The server is a thread of its own, not the disk thread: it accepts connections, runs the connection machine, reads the published tables for `state` and `events`, and hands the disk thread requests (a chunk to write, a query, a file to read) | the disk thread stays the one thing that touches a stick and the database |
+| `ctl`'s `load`, `unload` and `preview` go where the same act from the screen goes (the controller, then the disk thread), never straight to the disk thread ([device-state.md](device-state.md#a-remote-command)) | two askers would race for a lane |
+| `query` and `changes` run on the disk thread under the browser's own bound: one screen along an index a request, and a cap on rows examined | a query with much hidden must not hold the thread |
+| A screen may come back short, with the cursor to continue from | the cap above, the deck's, **to measure** |
+| Rows written to `apply` go in batches of at most the deck's `batch_rows`, read from `device`, each one commit the disk thread schedules; a larger batch fails `batch_too_large` and the sender splits it | a commit is one stretch the disk thread cannot break off |
+| `library.db` is read whole and consistent: a deck reads it between its own commits, checked by SQLite's change counter | [wire.md](wire.md#records), O36 |
+| `clock` sets no system clock: the deck keeps the offset from its monotonic clock and dates the running session's anchor once | |
+
+## The tree
+
+```
+/
+  device                 value    Device: uid, kind, name, program, tree version, schema version, batch_rows
+  state                  value    the device's state (device-state.md)
+  events                 stream   a read returns the events since the last; with none, it waits
+  ctl                    command  one command a line (below)
+  settings               bytes    the settings in force as deck.conf text; a write stages a configuration
+  jobs                   value    one record a job: kind, state (waiting, running, done, failed), done and to do, first error
+  lib/
+    <library uid>/
+      info               value    LibraryState (model.md)
+      library.db         bytes    the library's database, read whole for browsing; read only
+      query              request  rows, a track, lists, sessions, plays, matches (below)
+      changes            request  write "since <rev>"; read the rows written after it
+      apply              request  write a batch of rows; read what conflicted and the rev taken up to
+      audio/<path>       bytes    the library's audio files, by their path in it; read only
+      analysis/<hh>/<key>.anl  bytes   analysis files, until the container decision (O10)
+      incoming/<name>    bytes    files being sent to this library (below)
+```
+
+An attach names the device's tree, or a library's uid as text for that library's directory
+([ninep.md](ninep.md#the-server-machine)). Nothing outside a library's roots can be named,
+and nothing in the tree is the host's own file system.
+
+### `ctl`
+
+One command a line; the write succeeds or fails with the refusal's word.
+
+| Command | Does |
+|---|---|
+| `load <deck> <library> <track>` | as a load from the deck's own screen. Succeeds when the load is *opened*; readiness arrives as a `deck` event. Refusals as [device-state.md](device-state.md#a-remote-command) lists them, or the disk thread's own |
+| `unload <deck>` | takes the item off |
+| `preview <deck> <library> <track> <frame>` | plays it on the deck's utility lane; refused `heard` on a deck that is heard |
+| `eject <library>` | asked of a library: its decks unloaded, writes flushed, unmounted; succeeds when it may be pulled |
+| `scan <library>` | a job: walk the roots, index what is new, mark what is missing |
+| `commit <library> <name> <hash>` | a file in `incoming/` is whole: verified, synced, moved into place (below). The one way to commit |
+| `cancel <job>` | |
+| `clock <ms>` | the wall time now, from a device that has a clock: the deck has none, and dates its running session from this |
+
+Nothing here plays, cues or moves a deck's lanes: transport stays in the DJ's hands at the
+unit. A controller locked by a venue gates some of these (plan step 18).
+
+### `events`
+
+A read returns every event since that fid's last read, as records; with none it waits, so a
+client keeps one read outstanding. Each is a tagged union: `library` (appeared, scanning
+*n*, ready, read-only, refused, gone, and its `library_rev`), `deck` (its state), `play`
+(begun, ended), `job` (progress), `fault` (raised, cleared), `settings`. A reader that falls
+too far behind is sent `resync` and reads `state` again. Deck state is sent at most once a
+frame and only when it changed; position a few times a second while playing.
+
+### `query`
+
+One request a conversation, as a line of text; the answer is records.
+
+| Request | Answer |
+|---|---|
+| `rows list=<uid> sort=<column> [desc] [hide=played,variations,explicit] [after=<cursor>] [limit=<n>] [q=<prefix>]` | a screen of `Listing`s, the last key examined and whether the range ended. Keyset, as the database is read; no offsets, no totals |
+| `track <uid>` | the `Track`, its stems and files, points, tags, notes, and the tracks of its variation group |
+| `lists` | the tree: folders, playlists, filter views |
+| `waveforms <uid>...` | the row waveform of each |
+| `sessions [after=<cursor>]` | sessions, newest first |
+| `plays session=<uid>` or `plays track=<uid>` | plays in order, each with its timing |
+| `match <audio key>...` | which of these the library holds, and under which `uid` |
+
+`hide` is what the DJ has switched off ([model.md](model.md#hiding)); `q` is a prefix folded
+by the sort key ([sort-key.md](sort-key.md)). On a deck a query is one request to the disk
+thread, bounded as every query there is; one that would starve a playing deck fails `busy`.
+
+## Sending files to a library
+
+The sender writes; the device that holds the drive stores. On a deck the bytes reach the
+stick only through its disk thread.
+
+| Step | |
+|---|---|
+| 1 | `create` `lib/<library>/incoming/<name>` and `write` it in order. The holder writes it under the drive's own `incoming/`, so the rename to come never crosses file systems |
+| | A `write` is answered only when the disk thread has taken the chunk: the sender is paced by the stick. A chunk is no larger than `msize`, one is in the disk thread's hands at a time, taken between page reads |
+| | The hash is computed as the bytes are written, never by reading the file back |
+| 2 | `ctl`: `commit <library> <name> <hash>`, on the connection that wrote the file. The holder compares the hash, syncs, and renames the file into place; a mismatch fails `hash_mismatch` and the file is gone. `commit` answers once synced, which may take a set: the reader sets no deadline on it |
+| | A file left in `incoming/` by a dropped connection or a pulled stick is removed at the next mount |
+| 3 | The file's rows go in a batch to `apply` after the files they name are in place; a row naming a file not there fails `file_not_in_place` |
+
+`<name>` is the path the file will have in the library. A sync interrupted restarts at the
+first file not committed. Progress is a `job` event from the holder.
+
+## Sync
+
+Between two libraries ([sync.md](sync.md)). The desktop drives it and merges; a deck never
+starts one and never merges.
+
+| File | |
+|---|---|
+| `changes` | write `since <rev>`; read the rows written after it, grouped by table, with deletes, and the library's `rev` now |
+| `apply` | write a batch already merged by the desktop; read the `rev` it was taken up to. On a deck this is appended, not merged; it answers once synced |
+| `query`: `match` | joins tracks the two libraries scanned independently |
+
+An edit is rows written to `apply`: a track's fields, its points, a list and its tracks, a
+note, a tag. Each carries the `rev` the client last saw for the row; a row changed since
+fails `changed` and the answer carries the row as it is.
+
+## Gaps
+
+| Gap |
+|---|
+| Nothing is built or measured past the connection machine: what a `rows` query costs behind a playing deck, a file written to a stick over the network while decks play |
+| Each file's record layout comes with the record codec and its vectors (plan step 5) |
+| `batch_too_large`, `file_not_in_place` and `Twstat`'s word are not yet cases of `Refusal` |
+| Whether a load from the network needs consent at the deck (the desktop's D5, O8) |
+| If the container plan stands (O10), `analysis/` becomes `asset/<kind>/<key>`, a bytes file backed by a row; a large asset never rides in an `apply` batch |
+| The controller lock's commands and what they gate (plan step 18) |

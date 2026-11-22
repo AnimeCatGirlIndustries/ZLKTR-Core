@@ -1,0 +1,292 @@
+-- The library database: draft 1, nothing in code. Described in tables.md; this file is the
+-- definition. Moved from the desktop's docs/spec/schema.sql at b721e81 (open.md, O14).
+-- One file per library (a drive's XZII/library.db, or the local library's), same schema
+-- on the deck and on the desktop, created by the schema module's one function (schema.md).
+-- Checked with SQLite 3.51 (the macOS tool); the programs build 3.54.1.
+--
+-- Conventions
+--   *_ms      wall time, milliseconds since the Unix epoch, UTC. Written only by a
+--             device that has a clock: the deck has none, so every one is nullable
+--   *_at_ms   milliseconds since the row's session began, by a monotonic clock
+--             (played_ms, heard_ms and length_ms are lengths of time; mtime_ms is the file system's)
+--   *_frames  frames of the file's own audio at the file's own rate
+--   uid       random 64-bit integer, the row's identity in every library it is copied to
+--   id        this file's rowid: never leaves the file
+--   a reference  a column named for the row it refers to (root, parent, track, session,
+--             device, file, tag, list) holds that row's id in this file. A row as it crosses
+--             names the same row by its uid (by audio_key for a file): tables.md
+--   *_key     a sort key of the text column of that name: a BLOB of at most 64 bytes, made
+--             by core's one fold (sort-key.md), compared as bytes
+--   rev       the library's change counter when the row was last written (sync.md)
+--   enums     integers; the cases and their numbers are src/model/enums.zig's (model.md)
+--   colour    0x00RRGGBB, the top byte 0 (units.md, Colour)
+--
+-- Per connection, not stored here (schema.md, Threads and files):
+--   a drive:  journal_mode=PERSIST, synchronous=FULL, journal_size_limit, foreign_keys=ON
+--   local:    journal_mode=WAL, synchronous=NORMAL, foreign_keys=ON
+
+PRAGMA application_id = 0x5A4C4B54;  -- "ZLKT"
+PRAGMA user_version = 1;
+
+-- One value a row: created_ms, the scanner's version, the sort key's fold version and
+-- articles (sort-key.md).
+CREATE TABLE meta (
+    key   TEXT PRIMARY KEY,
+    value
+) WITHOUT ROWID;
+
+-- This library (is_self = 1, exactly one row) and every library it has exchanged
+-- changes with. A library is a drive, or the local library of one computer.
+CREATE TABLE library (
+    id            INTEGER PRIMARY KEY,
+    uid           INTEGER NOT NULL UNIQUE,
+    is_self       INTEGER NOT NULL DEFAULT 0 CHECK (is_self IN (0, 1)),
+    kind          INTEGER NOT NULL,           -- LibraryKind: local, drive, remote (server.md, Gaps)
+    name          TEXT    NOT NULL,
+    colour        INTEGER,
+    rev           INTEGER NOT NULL DEFAULT 0, -- self: the change counter. A peer: its rev we hold up to
+    acked_rev     INTEGER NOT NULL DEFAULT 0, -- a peer: our rev it holds up to
+    last_sync_ms  INTEGER,
+    -- the library's public signing key: written by the desktop that prepares the drive,
+    -- never by the deck; replaced or cleared at any time. NULL when it has none
+    sign_alg      INTEGER,                    -- KeyAlgorithm: ed25519 = 1; a new algorithm is a new number
+    sign_key      BLOB,                       -- the public key's bytes (32 for Ed25519)
+    CHECK ((sign_alg IS NULL) = (sign_key IS NULL)),
+    CHECK (sign_key IS NULL OR length(sign_key) BETWEEN 1 AND 64)  -- constants.schema.sign_key_max_bytes: the deck's fixed field
+);
+CREATE UNIQUE INDEX library_self ON library (is_self) WHERE is_self = 1;
+
+-- Where this library's files are. A drive has one root, the drive itself (path '').
+-- The local library has one a folder.
+CREATE TABLE root (
+    id            INTEGER PRIMARY KEY,
+    uid           INTEGER NOT NULL UNIQUE,
+    volume        TEXT,            -- the volume's own id (its UUID); NULL for a drive's root
+    path          TEXT    NOT NULL, -- absolute on its volume, '/' separated; '' for a drive's root
+    label         TEXT,
+    host_ref      BLOB,            -- what the host needs to reopen it (macOS: a security-scoped bookmark). Never synced
+    scanned_ms    INTEGER,
+    UNIQUE (volume, path)
+);
+
+-- One audio file. A description, never a promise of bytes (model.md, A library with no audio).
+CREATE TABLE file (
+    id            INTEGER PRIMARY KEY,
+    audio_key     INTEGER NOT NULL,  -- identity of the audio, whatever the file is called (audio-key.md)
+    root          INTEGER NOT NULL REFERENCES root (id),
+    path          TEXT    NOT NULL,  -- relative to its root, '/' separated; bytes as the file system gave them (open.md, O26)
+    size_bytes    INTEGER NOT NULL,
+    mtime_ms      INTEGER NOT NULL,
+    content_hash  BLOB,              -- of the whole file; set when a transfer or a verify computed it
+    container     INTEGER NOT NULL,  -- Container: wav, aiff, flac, mp3, m4a
+    encoding      INTEGER NOT NULL,  -- Encoding: pcm, flac, mp3, aac, alac
+    rate_hz       INTEGER NOT NULL,
+    channels      INTEGER NOT NULL,
+    depth_bits    INTEGER NOT NULL,
+    bitrate_kbps  INTEGER,           -- a lossy file's; NULL for PCM, FLAC and ALAC
+    frames        INTEGER NOT NULL,
+    analysis      INTEGER NOT NULL DEFAULT 0, -- Analysis: none, partial, complete
+    missing       INTEGER NOT NULL DEFAULT 0 CHECK (missing IN (0, 1)),
+    rev           INTEGER NOT NULL,
+    UNIQUE (root, path)
+);
+CREATE INDEX file_audio_key ON file (audio_key);
+
+-- What a deck loads and a row of the browser shows: a stem set (a plain file is a set
+-- of one) or a deck program.
+CREATE TABLE track (
+    id              INTEGER PRIMARY KEY,
+    uid             INTEGER NOT NULL UNIQUE,
+    kind            INTEGER NOT NULL DEFAULT 0, -- ItemKind: stem_set, deck_program
+    title           TEXT    NOT NULL DEFAULT '',
+    title_key       BLOB    NOT NULL DEFAULT x'',
+    artist          TEXT    NOT NULL DEFAULT '',
+    artist_key      BLOB    NOT NULL DEFAULT x'',
+    album           TEXT    NOT NULL DEFAULT '',
+    album_key       BLOB    NOT NULL DEFAULT x'',
+    genre           TEXT    NOT NULL DEFAULT '',
+    genre_key       BLOB    NOT NULL DEFAULT x'',
+    label           TEXT    NOT NULL DEFAULT '',
+    remixer         TEXT    NOT NULL DEFAULT '',
+    comment         TEXT    NOT NULL DEFAULT '',
+    year            INTEGER,
+    tempo_micro_bpm INTEGER,           -- MicroBpm: 128,000,000 is 128 beats a minute
+    key             INTEGER,           -- its stored number; the cases are undecided (open.md, O7). NULL when unknown
+    gain_mdb        INTEGER,           -- thousandths of a dB to apply
+    frames          INTEGER,           -- length; NULL for a deck program
+    rate_hz         INTEGER,
+    colour          INTEGER,
+    rating          INTEGER NOT NULL DEFAULT 0 CHECK (rating BETWEEN 0 AND 5), -- 0 is unrated
+    added_ms        INTEGER,
+    content         INTEGER NOT NULL DEFAULT 0, -- Content: unknown, clean, explicit
+    quality         INTEGER NOT NULL DEFAULT 0, -- how good its audio's encoding is; higher is better (File.quality)
+    -- variations: the forms of one piece (a remix, a clean edit, an instrumental, a stem
+    -- set, the same audio in another encoding) share a group
+    variation_group INTEGER,           -- the group's uid; NULL for a track with no variations
+    variation_kind  INTEGER NOT NULL DEFAULT 0, -- VariationKind
+    variation_label TEXT,              -- "Club Mix", "Radio Edit"
+    variation_rank  INTEGER NOT NULL DEFAULT 0, -- its place in its group, best first; 0 is the one shown when variations are hidden
+    variation_pinned INTEGER NOT NULL DEFAULT 0 CHECK (variation_pinned IN (0, 1)), -- the DJ chose it to lead
+    -- worked out from `play` (tables.md), so the browser sorts on them by index
+    play_count      INTEGER NOT NULL DEFAULT 0,
+    last_played_rev INTEGER,           -- the rev of its latest counted play: the order "last played" sorts in
+    last_played_ms  INTEGER,           -- when that was, where a clock knew
+    rotation        INTEGER NOT NULL DEFAULT 0 CHECK (rotation BETWEEN 0 AND 3), -- flames, as last worked out by a device with a clock
+    deleted         INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
+    rev             INTEGER NOT NULL
+);
+-- One index a column the browser sorts by: a screen of rows is read along it from a key.
+-- Text sorts by its key, binary (schema.md, Sorting text).
+CREATE INDEX track_title        ON track (title_key, id);
+CREATE INDEX track_artist       ON track (artist_key, id);
+CREATE INDEX track_album        ON track (album_key, id);
+CREATE INDEX track_genre        ON track (genre_key, id);
+CREATE INDEX track_tempo        ON track (tempo_micro_bpm, id);
+CREATE INDEX track_key          ON track (key, id);
+CREATE INDEX track_rating       ON track (rating, id);
+CREATE INDEX track_added        ON track (added_ms, id);
+CREATE INDEX track_play_count   ON track (play_count, id);
+CREATE INDEX track_last_played  ON track (last_played_rev, id);
+CREATE INDEX track_variation    ON track (variation_group, variation_rank) WHERE variation_group IS NOT NULL;
+CREATE INDEX track_rev          ON track (rev);
+
+-- The files of a track: stem n of a stem set. A plain file is stem 0 alone.
+CREATE TABLE track_file (
+    track     INTEGER NOT NULL REFERENCES track (id) ON DELETE CASCADE,
+    stem      INTEGER NOT NULL CHECK (stem BETWEEN 0 AND 7), -- below constants.stems.max (provisional, open.md O3)
+    file      INTEGER NOT NULL REFERENCES file (id),
+    name      TEXT,              -- "drums", "vocals"
+    PRIMARY KEY (track, stem)
+) WITHOUT ROWID;
+CREATE INDEX track_file_file ON track_file (file);
+
+-- A defined point of a track: the cue, a hot cue, a loop. At most 26 a track.
+CREATE TABLE point (
+    track       INTEGER NOT NULL REFERENCES track (id) ON DELETE CASCADE,
+    kind        INTEGER NOT NULL,  -- PointKind: cue, hot_cue, loop
+    slot        INTEGER NOT NULL,  -- which hot cue or loop
+    frame       INTEGER NOT NULL,
+    end_frame   INTEGER,           -- a loop's end
+    swatch      INTEGER,           -- an index into the palette's swatches
+    colour      INTEGER,           -- the colour its source gave it, which a palette change re-maps from
+    name        TEXT,
+    PRIMARY KEY (track, kind, slot)
+) WITHOUT ROWID;
+
+-- The browser's row waveform: waveform.Row, 256 columns of 4 bytes (model.md, Waveforms).
+CREATE TABLE row_waveform (
+    track     INTEGER PRIMARY KEY REFERENCES track (id) ON DELETE CASCADE,
+    columns   BLOB NOT NULL CHECK (length(columns) = 1024)
+);
+
+-- The tree in the side bar: folders, playlists, and filter views.
+CREATE TABLE list (
+    id         INTEGER PRIMARY KEY,
+    uid        INTEGER NOT NULL UNIQUE,
+    parent     INTEGER REFERENCES list (id),
+    kind       INTEGER NOT NULL,   -- ListKind: folder, playlist, filter
+    name       TEXT    NOT NULL,
+    position   INTEGER NOT NULL,   -- order among its siblings
+    filter     TEXT,               -- a filter view's expression (model.md, The filter grammar); NULL otherwise
+    materialised_rev INTEGER,      -- a filter view: the library's rev its list_track rows were worked out at
+    sort       INTEGER,            -- SortColumn the view opens in
+    descending INTEGER NOT NULL DEFAULT 0 CHECK (descending IN (0, 1)),
+    deleted    INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
+    rev        INTEGER NOT NULL,
+    CHECK ((kind = 2) = (filter IS NOT NULL))
+);
+CREATE INDEX list_parent ON list (parent, position);
+CREATE INDEX list_rev    ON list (rev);
+
+-- A playlist's tracks in order, and a filter view's matches as last worked out.
+-- Positions are spaced so a move writes one row.
+CREATE TABLE list_track (
+    list      INTEGER NOT NULL REFERENCES list (id) ON DELETE CASCADE,
+    position  INTEGER NOT NULL,   -- spaced constants.schema.list_position_step apart on insert
+    track     INTEGER NOT NULL REFERENCES track (id),
+    added_ms  INTEGER,
+    PRIMARY KEY (list, position)
+) WITHOUT ROWID;
+CREATE INDEX list_track_track ON list_track (track);
+
+-- A label a DJ puts on tracks, for filter views to select by. The desktop's proposal,
+-- not yet Colin's decision (open.md, O8).
+CREATE TABLE tag (
+    id       INTEGER PRIMARY KEY,
+    uid      INTEGER NOT NULL UNIQUE,
+    name     TEXT    NOT NULL UNIQUE, -- the writer refuses a name whose sort key another tag's has
+    colour   INTEGER,
+    deleted  INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
+    rev      INTEGER NOT NULL
+);
+CREATE TABLE track_tag (
+    track     INTEGER NOT NULL REFERENCES track (id) ON DELETE CASCADE,
+    tag       INTEGER NOT NULL REFERENCES tag (id) ON DELETE CASCADE,
+    PRIMARY KEY (track, tag)
+) WITHOUT ROWID;
+CREATE INDEX track_tag_tag ON track_tag (tag, track);
+
+-- A controller or a computer this library has met. A controller's uid is derived from its
+-- factory values (units.md, A controller's uid); no address or serial is stored.
+CREATE TABLE device (
+    id            INTEGER PRIMARY KEY,
+    uid           INTEGER NOT NULL UNIQUE,
+    kind          INTEGER NOT NULL,   -- DeviceKind: desktop, xdj_xz, server
+    name          TEXT    NOT NULL,
+    last_seen_ms  INTEGER
+);
+
+-- One sitting at the decks.
+CREATE TABLE session (
+    id          INTEGER PRIMARY KEY,
+    uid         INTEGER NOT NULL UNIQUE,
+    device      INTEGER REFERENCES device (id),
+    name        TEXT    NOT NULL DEFAULT '',
+    started_ms  INTEGER,             -- wall time of its beginning; NULL until a device with a clock learns it
+    length_ms   INTEGER,             -- how long it ran; NULL while it runs, and after a power cut
+    deleted     INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
+    rev         INTEGER NOT NULL
+);
+CREATE INDEX session_started ON session (started_ms);  -- the desktop's order; the deck orders sessions by rev
+CREATE INDEX session_rev     ON session (rev);
+
+-- A track played in a session, and how. Never updated once ended, never deleted
+-- except with its session: play_count, last_played_ms and rotation come from here.
+CREATE TABLE play (
+    id            INTEGER PRIMARY KEY,
+    uid           INTEGER NOT NULL UNIQUE,
+    session       INTEGER NOT NULL REFERENCES session (id) ON DELETE CASCADE,
+    track         INTEGER NOT NULL REFERENCES track (id),
+    deck          INTEGER NOT NULL,   -- the deck's index on the device that played it
+    loaded_at_ms  INTEGER NOT NULL,
+    started_at_ms INTEGER,            -- first played; NULL when loaded and never played
+    ended_at_ms   INTEGER,
+    played_ms     INTEGER NOT NULL DEFAULT 0, -- time it was moving
+    heard_ms      INTEGER,            -- time it was moving and heard; NULL when the mixer was not read
+    heard_basis   INTEGER NOT NULL DEFAULT 0, -- OnAirBasis: what "heard" was judged by; none (0) when nothing was
+    from_frame    INTEGER,            -- where it was first played from
+    to_frame      INTEGER,            -- where it was when it ended
+    tempo_micro_bpm INTEGER,          -- the tempo it mostly played at
+    key_shift     INTEGER NOT NULL DEFAULT 0, -- semitones
+    counted       INTEGER NOT NULL DEFAULT 0 CHECK (counted IN (0, 1)), -- met the rule for a play
+    rev           INTEGER NOT NULL
+);
+CREATE INDEX play_session ON play (session, loaded_at_ms);
+CREATE INDEX play_track   ON play (track, rev);
+CREATE INDEX play_rev     ON play (rev);
+
+-- A note on a track, a session, a play or a list. A track's note may sit at a place in it.
+CREATE TABLE note (
+    id           INTEGER PRIMARY KEY,
+    uid          INTEGER NOT NULL UNIQUE,
+    target_kind  INTEGER NOT NULL,   -- NoteTarget: track, session, play, list
+    target       INTEGER NOT NULL,   -- the target's uid, not its id: a note may arrive before what it is on
+    frame        INTEGER,            -- a place in a track; NULL for the whole thing
+    body         TEXT    NOT NULL,
+    created_ms   INTEGER,
+    edited_ms    INTEGER,
+    deleted      INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
+    rev          INTEGER NOT NULL
+);
+CREATE INDEX note_target ON note (target_kind, target);
+CREATE INDEX note_rev    ON note (rev);

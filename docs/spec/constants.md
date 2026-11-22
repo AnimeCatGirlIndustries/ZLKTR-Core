@@ -32,7 +32,7 @@ name on a drive. The values are not repeated here: the file is the one place.
 | `sort_key` | a key's length, the tables' bound, the articles' bounds | [sort-key.md](sort-key.md) |
 | `names` | the longest venue name, controller label and display name a deck draws | [server.md](server.md#a-venues-visit) |
 | `drive` | the names of what a drive holds. Provisional | xzii's library plan |
-| `ninep` | the dialect, the message sizes, the service name | the desktop's `api.md`; xzii's remote plan |
+| `ninep` | the dialect, the message sizes, the service name | [tree.md](tree.md); xzii's streaming plan |
 | `time` | conversions between units of time | |
 | `rt` | the "never published" generation, the widest atomic | Runtime/Supervisor |
 

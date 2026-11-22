@@ -23,8 +23,8 @@ It waits on xzii's deck kinds ([open.md](../open.md), O3) before it is written a
 
 | Field | Is |
 |---|---|
-| `device` | uid, kind, name, the build it runs, the schema it reads, the tree's version |
-| `libraries` | a list: each library it holds, where, its presence, a refusal if refused, counts and space |
+| `device` | `Device` ([below](#devices-and-libraries)) |
+| `libraries` | a list of `LibraryState` ([below](#devices-and-libraries)) |
 | `decks` | a list of decks |
 | `channels` | a list of mixer channels; empty on a device with no mixer |
 | `timing` | the clocks and who follows which |
@@ -32,6 +32,19 @@ It waits on xzii's deck kinds ([open.md](../open.md), O3) before it is written a
 | `faults` | levels, each a source and a code, raised once and cleared once |
 | `outputs_up` | optional: whether the device's outputs are up, as the program last asked of them. Not a measurement of sound |
 | `settings_generation` | moves when the settings in force change |
+
+## Devices and libraries
+
+What is connected is state in memory, never in the database. Moved from the desktop's
+`model.md` at b721e81 ([open.md](../open.md), O14).
+
+| Type | Is |
+|---|---|
+| `Device` | uid, kind (`DeviceKind`), name, the build it runs, the schema version it reads, the tree's version ([tree.md](tree.md)) |
+| `Link` | how another device is reached: absent, found, connecting, connected, refused, lost |
+| `Where` | a union: `here` (mounted on this computer, with its mount), `on` (in a device on the network: its uid and the slot, its USB port), `local` (this computer's own library) |
+| `LibraryPresence` | absent, appeared, scanning, ready, read_only, refused, ejecting |
+| `LibraryState` | the `Library` row, its `Where`, its presence; the `Refusal` when refused (`not_exfat`, `encrypted`, `unknown_schema`, `unreadable`); tracks and how many scanned; bytes free and in all |
 
 ## A deck
 

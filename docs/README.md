@@ -20,8 +20,11 @@ nothing else: no I/O, no clock, no thread, no allocation of its own.
 | Serato's beat grid and cues and loops, decoded | [spec/serato.md](spec/serato.md) |
 | The ring and the published value; lifetimes; what a hot path may call | [spec/realtime.md](spec/realtime.md) |
 | What a device says of itself to another: decks, clocks, channels | [spec/device-state.md](spec/device-state.md) |
-| Records, 9P and the device tree | [spec/wire.md](spec/wire.md) |
+| Records, 9P and the device tree: the rules | [spec/wire.md](spec/wire.md) |
+| The tree a device serves: its files, `ctl`, `events`, `query`, sending files | [spec/tree.md](spec/tree.md) |
+| Sync and file transfer between two libraries | [spec/sync.md](spec/sync.md) |
 | The 9P2000 codec: what it promises | [spec/ninep.md](spec/ninep.md) |
+| The library database's tables, and what they mean | [spec/tables.md](spec/tables.md), [spec/schema.sql](spec/schema.sql) |
 | The database module: what the deck holds its API to | [spec/schema.md](spec/schema.md) |
 | How text is folded to a key that sorts | [spec/sort-key.md](spec/sort-key.md) |
 | What the server proposes to add to the wire | [spec/server.md](spec/server.md) |

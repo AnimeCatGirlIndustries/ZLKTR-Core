@@ -2,7 +2,7 @@
 
 [`src/ninep.zig`](../../src/ninep.zig), [`src/ninep/`](../../src/ninep). What the code
 promises. The rules it keeps are [wire.md](wire.md)'s; the tree a device serves over it is
-the desktop's `api.md`.
+[tree.md](tree.md).
 
 ## Interfaces
 
@@ -149,7 +149,7 @@ stores it in the fid table and hands it back, and knows nothing else of it.
 | `walk(host, root: Node, from: Node, names: []const []const u8, qids: *[16]Qid, token) Answer(Walked)` (`Walked = struct { count: u8, node: Node }`) | the whole walk in one call: `count` names walked, their qids in `qids`, `node` the last; a walk that fails at its first name is a refusal, one that fails later answers the names before it. `..` at `root`, the fid's root, stays at `root`, as 9P has it, so no walk climbs out of what was attached. With no names it is a clone: the host may give the new fid a value of its own, or the same one | `Twalk` |
 | `stat(host, node, text: []u8, token) Answer(Stat)` | a `Stat` whose strings lie in `text`, a part of `out` | `Tstat` |
 | `open(host, node, mode: u8, token) Answer(Opened)` (`Opened = struct { node: Node, qid: Qid, iounit: u32 }`) | qid, iounit, and the value the fid holds from then on: the host may give each open a value of its own, which is how a request file keeps one conversation an open, a stream remembers what its reader has read, and a value or `library.db` is read across many `Tread`s from one snapshot. `clunk` releases it | `Topen` |
-| `create(host, dir: Node, name, perm: u32, mode: u8, token) Answer(Opened)` | the new file, open; the fid then names it. What a create of a name already there does is the tree's rule (the desktop's `api.md`), answered by the host | `Tcreate`, as a file sent to `incoming/` is |
+| `create(host, dir: Node, name, perm: u32, mode: u8, token) Answer(Opened)` | the new file, open; the fid then names it. What a create of a name already there does is the tree's rule ([tree.md](tree.md)), answered by the host | `Tcreate`, as a file sent to `incoming/` is |
 | `read(host, node, offset: u64, into: []u8, token) Answer(u32)` | bytes put at the start of `into`, the reply's payload in `out` | `Tread` on a fid open for reading |
 | `write(host, node, offset: u64, bytes: []const u8, token) Answer(u32)` | bytes taken; a later answer is how a sender is paced | `Twrite` on a fid open for writing |
 | `remove(host, node, token) Answer(void)` | the file removed; the fid is clunked whether it was or not, as 9P has it | `Tremove` |

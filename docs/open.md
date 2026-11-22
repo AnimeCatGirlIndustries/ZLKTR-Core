@@ -36,7 +36,7 @@ Two owners say different things. Each is theirs to settle together.
 | O4 | A stored tempo | `MicroBpm`, as `tempo_micro_bpm`: the desktop's schema took it ([spec/units.md](spec/units.md#musical-time)) |
 | O6 | A track's gain | `gain_mdb`: thousandths of a decibel, an integer, here and in the desktop's schema. xzii's loader's linear `f32` is its own, made from it at the load |
 | O12 | What the server is | Superseded by Colin's decisions, relayed by the server's session on 2026-11-22: it talks to browsers and desktops over HTTPS, speaks no 9P, keeps a library as objects it does not open, and no controller reaches it ([spec/server.md](spec/server.md#decided)). Its first brief is kept in [requirements.md](requirements.md#the-server) |
-| O14 | Where the shared specs live | Colin (2026-11-22, in a session of this library): here, now, not at step 9. The desktop's `schema.md`, `schema.sql`, `sync.md`, the tree from its `api.md` and the filter grammar move here, reconciled with this library's model; the desktop links to them and asks for changes by message. Nothing in the schema is locked |
+| O14 | Where the shared specs live | Colin (2026-11-22, in a session of this library): here, now, not at step 9. The desktop's `schema.md`, `schema.sql`, `sync.md`, the tree from its `api.md` and the filter grammar moved here, reconciled with this library's model ([spec/tables.md](spec/tables.md), [spec/sync.md](spec/sync.md), [spec/tree.md](spec/tree.md)); the desktop links to them and asks for changes by message. Nothing in the schema is locked |
 | O5 | Whether the detail waveform's row of 441 frames is a format fact | Display/GPU and Library/Disk together: the format is 100 rows a second of the track's own audio, a row being the file's rate over 100 frames; 441 stays the deck's own, a pixel a row at its rate |
 | O27 | How text sorts the same on every device, when `NOCASE` folds ASCII only | the desktop and xzii's database position: no collation. A sort-key column beside each sorted text column, made by one function here, under a binary index ([spec/schema.md](spec/schema.md#sorting-text-a-sort-key)). The fold is drafted in [spec/sort-key.md](spec/sort-key.md) |
 | | Which SQLite build options the programs share | the same two: one version, 3.54.1; identical where an option changes what SQL means or what a file holds; each program's own otherwise ([spec/schema.md](spec/schema.md#the-sqlite-build)) |
@@ -71,7 +71,7 @@ Not this library's to edit; told to their owners. An audit of every project's do
 
 | | Document | Says | Is |
 |---|---|---|---|
-| O25 | the desktop's `model.md` | "Draft 1"; settings with no class | it carries today's changes; xzii's settings have a user or system class since today, and a choice's options are to be board data with an optional integer and unit |
+| O25 | the desktop's `model.md` | "Draft 1"; settings with no class | its shared parts moved here (O14) and it marks the rest stale; xzii's settings have a user or system class since today, and a choice's options are to be board data with an optional integer and unit |
 
 ## Unknown, to be fixed by a test
 

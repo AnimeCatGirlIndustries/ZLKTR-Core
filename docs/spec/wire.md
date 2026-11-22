@@ -1,8 +1,8 @@
 # Records, 9P and the device tree
 
-**Outline; nothing here is in code.** What is decided is the desktop's `api.md` and
-`sync.md` and xzii's remote plan; this says what the library will hold of it and the rules
-its code will keep. Steps 5, 6 and 11 of [plan.md](../plan.md).
+**Outline; the codec is built ([ninep.md](ninep.md)), records and the tree's files are
+not.** The tree is [tree.md](tree.md) and sync [sync.md](sync.md); this says the rules the
+code keeps. Steps 5, 6 and 11 of [plan.md](../plan.md).
 
 ## Records
 
@@ -54,8 +54,8 @@ All thirteen requests of the original dialect and nothing added.
 
 ## The tree
 
-One tree a device serves; three kinds of file (a value, a request, bytes), with `ctl` and
-`events` beside them. The library holds the names, the records each file carries, the
+One tree a device serves ([tree.md](tree.md)); three kinds of file (a value, a request,
+bytes), with `ctl` and `events` beside them. The library holds the names, the records each file carries, the
 requests' grammar and `ctl`'s commands, as data: a file is a row of a table, not a branch
 in a server.
 
