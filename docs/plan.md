@@ -10,7 +10,7 @@ Whether something is built is here and nowhere else.
 | 4 | Library rows as views; the waveform column | built, parts provisional | host tests | the desktop's and Library/Disk's review |
 | 5 | The record codec: a stated little-endian layout a type, with vectors | specified in outline ([spec/wire.md](spec/wire.md)); sync's records' fields and rules are the desktop's ([spec/sync-records.md](spec/sync-records.md)) | vectors; a round trip of every type | 4 settled |
 | 6 | The 9P2000 codec over whole messages ([spec/ninep.md](spec/ninep.md)) | built | host tests; messages plan9port's client and server exchanged | |
-| 7 | Points and the grid as stored values, generic over nothing machine-sized | not started; next, with what xzii's running program used of the grid and the points (file and line, from `zlktr-xz`) | xzii's own tests, taken with the types | nothing: O2 restated. What a deck loads still waits on O3 |
+| 7 | Points and the grid as stored values, generic over nothing machine-sized | built ([spec/model.md](spec/model.md#the-grid)): the grid a union over its state with its anchors as two arrays, the points one value with a word of which are defined; with only what xzii's running program used, from `zlktr-xz`'s account | host tests, xzii's live tests carried; the deck's 32-bit build | |
 | 8 | The device state and the remote command | proposed ([spec/device-state.md](spec/device-state.md)) | | the deck kinds (O3) |
 | 9 | The schema module: SQLite built from source, create and open, the fixed statements, a write batch; and apart from it the desktop's migration and upkeep ([spec/schema.md](spec/schema.md)) | not started; its requirements are written, and a third consumer, the website through WebAssembly, has asked for it ([spec/server.md](spec/server.md)) | the desktop's `check-schema`; a drive the desktop made opened on the deck | the desktop's schema settled |
 | 10 | Tag readers, Serato's grid and markers, the `deck.conf` codec | built and merged: the tag readers ([spec/tags.md](spec/tags.md)), Serato's decoders ([spec/serato.md](spec/serato.md)), the `deck.conf` codec ([spec/config-file.md](spec/config-file.md)) | xzii's tests, moved with them | xzii deletes its copies as it takes these (M2) |
@@ -54,7 +54,7 @@ written here.
 |---|---|---|---|
 | Bugs | R1, R2, R3 | `zlktr-xz` | R1 by never bringing xzii's seqlocks over (`rt.Published`, `rt.PublishedList`), R2 and R3 with the disk work. xzii's branch `disk-path-fixes` is kept for reference only |
 | Here | R7, R8, R9, R13, R14, R25, R29 | this library | open |
-| Here, with step 7 | R5, R6, R28 (their types) | this library | waits on O2, O3 |
+| Here, with step 7 | R5, R6, R28 (their types) | this library | done with step 7: `Grid` a union over `GridState`, anchors as two arrays, `Points` without optionals, `Point.where()` |
 | Here, with step 8 | R4 | this library | waits on O3 |
 | With M3 | R12, R25: `zlktr-xz` uses `rt.Ring` and `rt.Published` and brings none of xzii's queues over; R19 for the thread frame is done there | Runtime/Supervisor | R19's frame done in `zlktr-xz` |
 | In `zlktr-xz` | R10, R11, R12 (`model/published.zig`, with M2), R16 to R19, R21, R22, R26, R27 | the owners named in the review | at the move |

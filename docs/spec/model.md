@@ -163,11 +163,30 @@ A palette is an ordered table of named roles, each a colour. The roles are data:
 rows a device reads, never a list here. Two things are shared, and only these: there are
 16 swatches, and a point's `swatch` *n* is the role `swatch_<n>` of the palette in force.
 
+## The grid
+
+[`model/grid.zig`](../../src/model/grid.zig). A track's beat grid as a union over its
+state: `none` carries why (a load's reason, never stored), `tempo` carries one tempo, and
+`grid` carries `Anchors`: at most 256, their frames and their beats as two arrays, a tail
+tempo, and the bar's first beat. `Grid.holds(length)` is the one check, so a reader of a
+grid that holds checks nothing. `Anchors.beatAt`, `frameAt` and `beatFrames` are exact in
+128-bit integers. Moved from xzii with only what its running program used: no publishing
+table (`rt.Published`), no float, no next-beat search, no stated-bar flag. A grid is about
+3 KiB and is placed, never put on a small stack.
+
+## Points
+
+[`model/points.zig`](../../src/model/points.zig). A track's defined points as one value: the
+cue, eight hot cues, eight loops, and a word of which are defined, 212 bytes with no
+optional in it. `set` and `setLoop` refuse what is no point by name; `put` takes a library
+row's typed shape (`Point.where()`), so a row and the set meet in one place; `count` and
+`positions` give what a deck keeps resident. Jumping to a point and clearing one ran nowhere
+in xzii and come with the engine.
+
 ## Not here yet
 
 | Thing | Where it stands |
 |---|---|
-| `Points` and `Grid` as the values a deck holds | xzii's, on `main`; they move at the migration ([plan.md](../plan.md), step 7) |
 | The settings table | xzii's; the table is still gaining rows. The file's codec is here ([config-file.md](config-file.md)), over a program's table. A setting's row is to carry: name, kind, default, scope (one, or one a deck), class (user or system), label, unit; a choice's options are data, each with an optional integer and unit |
 | `Device`, `LibraryState`, `DeckState` | [device-state.md](device-state.md) |
 

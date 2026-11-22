@@ -1,0 +1,216 @@
+//! A track's defined points: the positions a jump is exact and immediate to, and what a
+//! deck keeps resident around. docs/spec/model.md, Points.
+//!
+//! The set is fixed by the format (`constants.points`): the track's beginning, the cue,
+//! the hot cues, and the loops, each loop a start and an end. Positions are frames of the
+//! file's own audio. A set is a value: one array a kind and one word saying which are
+//! defined, 212 bytes with no optional in it.
+//!
+//! Moved from xzii's `deck/model/points.zig` (its final commit, `bfd982e7`), with only what
+//! its running program used: setting a hot cue and a loop from a file's markers, counting
+//! and listing what is defined for the page reservation. Jumping to a point, clearing one
+//! and the buttons that do so ran nowhere in xzii and come with the engine.
+const std = @import("std");
+const constants = @import("../constants.zig");
+const units = @import("../units.zig");
+const library = @import("library.zig");
+
+const Frames = units.Frames;
+
+pub const hot_cues = constants.points.hot_cues;
+pub const loops = constants.points.loops;
+/// Every position a set can define: its beginning, the cue, each hot cue, each loop's two
+/// ends.
+pub const max_positions = constants.points.max;
+
+/// A point that is one position.
+pub const Id = union(enum) {
+    cue,
+    hot_cue: u8,
+};
+
+/// A loop, from `in` up to and not including `out`.
+pub const Loop = struct { in: Frames, out: Frames };
+
+pub const Error = error{
+    /// The index names no hot cue or loop.
+    NoSuchPoint,
+    /// The position is past the track's end.
+    OutOfTrack,
+    /// A loop's end is not after its start.
+    EmptyLoop,
+};
+
+pub const Points = struct {
+    cue: Frames = 0,
+    hot: [hot_cues]Frames = @splat(0),
+    loop: [loops]Loop = @splat(.{ .in = 0, .out = 0 }),
+    /// A bit a point: the cue, then each hot cue, then each loop.
+    defined: Defined = 0,
+
+    const Defined = @Int(.unsigned, 1 + hot_cues + loops);
+    const cue_bit: Defined = 1;
+
+    fn hotBit(i: usize) Defined {
+        return @as(Defined, 1) << @intCast(1 + i);
+    }
+    fn loopBit(i: usize) Defined {
+        return @as(Defined, 1) << @intCast(1 + hot_cues + i);
+    }
+
+    /// Put the cue or a hot cue at `frame`, in a track `length` frames long.
+    pub fn set(self: *Points, id: Id, frame: Frames, length: Frames) Error!void {
+        if (frame >= length) return error.OutOfTrack;
+        switch (id) {
+            .cue => {
+                self.cue = frame;
+                self.defined |= cue_bit;
+            },
+            .hot_cue => |i| {
+                if (i >= hot_cues) return error.NoSuchPoint;
+                self.hot[i] = frame;
+                self.defined |= hotBit(i);
+            },
+        }
+    }
+
+    /// Define loop `index` from `in` up to, not including, `out`, in a track `length`
+    /// frames long.
+    pub fn setLoop(self: *Points, index: u8, in: Frames, out: Frames, length: Frames) Error!void {
+        if (index >= loops) return error.NoSuchPoint;
+        if (out > length) return error.OutOfTrack;
+        if (out <= in) return error.EmptyLoop;
+        self.loop[index] = .{ .in = in, .out = out };
+        self.defined |= loopBit(index);
+    }
+
+    /// Put a library's point row into the set, as its shape says.
+    pub fn put(self: *Points, where: library.Point.Where, length: Frames) Error!void {
+        return switch (where) {
+            .cue => |frame| self.set(.cue, frame, length),
+            .hot_cue => |h| self.set(.{ .hot_cue = h.slot }, h.frame, length),
+            .loop => |l| self.setLoop(l.slot, l.in, l.out, length),
+        };
+    }
+
+    pub fn cuePoint(self: *const Points) ?Frames {
+        return if (self.defined & cue_bit != 0) self.cue else null;
+    }
+
+    /// Hot cue `i`, or null when it is not set or does not exist.
+    pub fn hotCue(self: *const Points, i: usize) ?Frames {
+        return if (i < hot_cues and self.defined & hotBit(i) != 0) self.hot[i] else null;
+    }
+
+    /// Loop `i`, or null when it is not set or does not exist.
+    pub fn loopAt(self: *const Points, i: usize) ?Loop {
+        return if (i < loops and self.defined & loopBit(i) != 0) self.loop[i] else null;
+    }
+
+    /// How many positions are defined, the beginning included: what has to be resident.
+    pub fn count(self: *const Points) usize {
+        const cue_and_hot = @popCount(self.defined & (loopBit(0) - 1));
+        const loop_count = @popCount(self.defined >> (1 + hot_cues));
+        return 1 + cue_and_hot + 2 * loop_count;
+    }
+
+    /// Every defined position into `out`, the beginning first, then the cue, the hot cues
+    /// and each loop's start and end (`out`, the first frame after it), in that order. The
+    /// slice of `out` in use.
+    pub fn positions(self: *const Points, out: *[max_positions]Frames) []Frames {
+        var n: usize = 0;
+        out[n] = 0;
+        n += 1;
+        if (self.cuePoint()) |frame| {
+            out[n] = frame;
+            n += 1;
+        }
+        for (0..hot_cues) |i| if (self.hotCue(i)) |frame| {
+            out[n] = frame;
+            n += 1;
+        };
+        for (0..loops) |i| if (self.loopAt(i)) |l| {
+            out[n] = l.in;
+            out[n + 1] = l.out;
+            n += 2;
+        };
+        return out[0..n];
+    }
+};
+
+comptime {
+    std.debug.assert(max_positions == 2 + hot_cues + 2 * loops);
+}
+
+const testing = std.testing;
+
+test "the usual set is 26 positions" {
+    try testing.expectEqual(@as(usize, 8), hot_cues);
+    try testing.expectEqual(@as(usize, 8), loops);
+    try testing.expectEqual(@as(usize, 26), max_positions);
+}
+
+test "a new set defines only its beginning" {
+    const p: Points = .{};
+    var out: [max_positions]Frames = undefined;
+    try testing.expectEqual(@as(usize, 1), p.count());
+    try testing.expectEqualSlices(Frames, &.{0}, p.positions(&out));
+    try testing.expectEqual(@as(?Frames, null), p.cuePoint());
+    try testing.expectEqual(@as(?Frames, null), p.hotCue(3));
+    try testing.expectEqual(@as(?Loop, null), p.loopAt(0));
+}
+
+test "points are set inside the track and read back" {
+    var p: Points = .{};
+    try p.set(.cue, 100, 1000);
+    try p.set(.{ .hot_cue = 7 }, 999, 1000);
+    try p.setLoop(2, 400, 800, 1000);
+    try testing.expectEqual(@as(?Frames, 100), p.cuePoint());
+    try testing.expectEqual(@as(?Frames, 999), p.hotCue(7));
+    try testing.expectEqual(@as(?Loop, .{ .in = 400, .out = 800 }), p.loopAt(2));
+    try testing.expectEqual(@as(usize, 5), p.count());
+    var out: [max_positions]Frames = undefined;
+    try testing.expectEqualSlices(Frames, &.{ 0, 100, 999, 400, 800 }, p.positions(&out));
+}
+
+test "a loop may start at the beginning and end at the last frame" {
+    var p: Points = .{};
+    try p.setLoop(0, 0, 1000, 1000);
+    try testing.expectEqual(@as(?Loop, .{ .in = 0, .out = 1000 }), p.loopAt(0));
+}
+
+test "what is not a point is refused, and changes nothing" {
+    var p: Points = .{};
+    try testing.expectError(error.OutOfTrack, p.set(.cue, 1000, 1000));
+    try testing.expectError(error.NoSuchPoint, p.set(.{ .hot_cue = 8 }, 1, 1000));
+    try testing.expectError(error.EmptyLoop, p.setLoop(0, 500, 500, 1000));
+    try testing.expectError(error.EmptyLoop, p.setLoop(0, 600, 500, 1000));
+    try testing.expectError(error.OutOfTrack, p.setLoop(0, 500, 1001, 1000));
+    try testing.expectError(error.NoSuchPoint, p.setLoop(8, 0, 10, 1000));
+    try testing.expectEqual(@as(?Frames, null), p.hotCue(200));
+    try testing.expectEqual(@as(usize, 1), p.count());
+}
+
+test "a full set lists all 26 positions" {
+    var p: Points = .{};
+    try p.set(.cue, 1, 10_000);
+    for (0..hot_cues) |i| try p.set(.{ .hot_cue = @intCast(i) }, 10 + i, 10_000);
+    for (0..loops) |i| try p.setLoop(@intCast(i), 100 + i * 10, 105 + i * 10, 10_000);
+    var out: [max_positions]Frames = undefined;
+    try testing.expectEqual(@as(usize, max_positions), p.count());
+    try testing.expectEqual(@as(usize, max_positions), p.positions(&out).len);
+}
+
+test "a library's point row goes into the set by its shape" {
+    var p: Points = .{};
+    const row: library.Point = .{ .kind = .loop, .slot = 3, .frame = 10, .end_frame = 20, .swatch = null, .colour = null, .name = null };
+    try p.put(row.where().?, 1000);
+    try testing.expectEqual(@as(?Loop, .{ .in = 10, .out = 20 }), p.loopAt(3));
+    const hot: library.Point = .{ .kind = .hot_cue, .slot = 1, .frame = 5, .end_frame = null, .swatch = null, .colour = null, .name = null };
+    try p.put(hot.where().?, 1000);
+    try testing.expectEqual(@as(?Frames, 5), p.hotCue(1));
+}
+
+test "a set is small and holds no optional" {
+    try testing.expect(@sizeOf(Points) <= 216);
+}

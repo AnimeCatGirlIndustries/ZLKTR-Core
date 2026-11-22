@@ -135,6 +135,23 @@ pub const Point = struct {
     colour: ?Colour,
     name: ?[]const u8,
 
+    /// A point's shape, typed: what its kind, slot and end frame say together.
+    pub const Where = union(enums.PointKind) {
+        cue: Frames,
+        hot_cue: struct { slot: u8, frame: Frames },
+        loop: struct { slot: u8, in: Frames, out: Frames },
+    };
+
+    /// The row's shape as a union, or null when its columns do not make one (a loop with
+    /// no end, a cue or hot cue with one). Whether it lies inside its track is `valid`'s.
+    pub fn where(self: *const Point) ?Where {
+        return switch (self.kind) {
+            .cue => if (self.end_frame == null) .{ .cue = self.frame } else null,
+            .hot_cue => if (self.end_frame == null) .{ .hot_cue = .{ .slot = self.slot, .frame = self.frame } } else null,
+            .loop => if (self.end_frame) |end| .{ .loop = .{ .slot = self.slot, .in = self.frame, .out = end } } else null,
+        };
+    }
+
     /// What a point must be to be one, in a track `length` frames long.
     pub fn valid(self: *const Point, length: Frames) bool {
         const slots: u8 = switch (self.kind) {
