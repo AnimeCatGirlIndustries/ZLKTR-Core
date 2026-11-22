@@ -36,3 +36,21 @@ deleted in the same change.
 Next for this session: step 13, the sort key, whose draft both reviewers have accepted;
 then step 5, the record codec. Pairing is built and merged ([spec/ninep.md](spec/ninep.md)).
 Step 6's reference vectors are recorded from plan9port ([spec/ninep.md](spec/ninep.md#how-it-is-checked)).
+
+## The review
+
+[review.md](review.md), asked by Colin on 2026-11-22. The bugs are fixed in xzii now; this
+library's findings with the step named; xzii's structural findings in `zlktr-xz`
+([open.md](open.md), O34). Each owner tells this session when one lands, and its state is
+written here.
+
+| | Findings | Where | State |
+|---|---|---|---|
+| Bugs | R1, R2, R3 | xzii, Library/Disk | open |
+| Here | R7, R8, R9, R13, R14, R25, R29 | this library | open |
+| Here, with step 7 | R5, R6, R28 (their types) | this library | waits on O2, O3 |
+| Here, with step 8 | R4 | this library | waits on O3 |
+| In `zlktr-xz` | R10, R11, R12, R16 to R19, R21, R22, R26, R27 | the owners named in the review | at the move |
+| The engine | R15, R20, R23, R24 | Audio/Deck | **held for Colin's word** |
+| For Colin | R30 | | O33 |
+

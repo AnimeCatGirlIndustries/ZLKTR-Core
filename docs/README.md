@@ -11,6 +11,7 @@ nothing else: no I/O, no clock, no thread, no allocation of its own.
 | What each consumer asked for, and who said it | [requirements.md](requirements.md) |
 | What disagrees, what is undecided, and what is Colin's to decide | [open.md](open.md) |
 | The order of work, and what is built | [plan.md](plan.md) |
+| The review of the data model, its state machines and its effects, here and in xzii | [review.md](review.md) |
 | Where a number is declared, and which numbers may be | [spec/constants.md](spec/constants.md) |
 | Frames, time, musical time, tempo, colour, identities | [spec/units.md](spec/units.md) |
 | The rows of a library, the stored enums, refusals, waveforms | [spec/model.md](spec/model.md) |
