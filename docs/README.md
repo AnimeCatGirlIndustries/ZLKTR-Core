@@ -10,6 +10,7 @@ nothing else: no I/O, no clock, no thread, no allocation of its own.
 | What belongs here, the rules the code is held to, the layout, the builds | [design.md](design.md) |
 | What each consumer asked for, and who said it | [requirements.md](requirements.md) |
 | What disagrees, what is undecided, and what is Colin's to decide | [open.md](open.md) |
+| The deck's review of the shared specs, and where each finding stands | [review-shared-specs.md](review-shared-specs.md) |
 | The order of work, and what is built | [plan.md](plan.md) |
 | The review of the data model, its state machines and its effects, here and in xzii | [review.md](review.md) |
 | Where a number is declared, and which numbers may be | [spec/constants.md](spec/constants.md) |
