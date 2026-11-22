@@ -134,10 +134,13 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
         }
 
         /// Answers the one whole message in `in`, writing any reply into `out`, which
-        /// holds `capacity.prefix` bytes, the reply (up to the agreed size) and
-        /// `capacity.suffix` bytes. For a pending request the caller keeps `in` and `out`
-        /// until `complete` or `forget`. Changes only `self`, and the host through its calls.
+        /// holds `capacity.prefix` bytes, the reply and `capacity.suffix` bytes: at least
+        /// `outBytes(ours)` for every reply to fit. An `out` too short for even a refusal is
+        /// the caller's fault and answers `.drop`. For a pending request the caller keeps
+        /// `in` and `out` until `complete` or `forget`. Changes only `self`, and the host
+        /// through its calls.
         pub fn answer(self: *Self, host: *Host, in: []const u8, out: []u8) Outcome {
+            if (!fits(out)) return .drop;
             const limit = self.sizeLimit();
             const request = codec.decode(in, limit) catch return .drop;
             const tag = request.tag;
@@ -172,6 +175,8 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
         /// fault and is answered `malformed`.
         pub fn complete(self: *Self, host: *Host, token: Token, done: Done(Node), out: []u8) ?[]u8 {
             if (token.slot >= capacity.pending) return null;
+            // the same `out` that `answer` was given for this request, which fitted then
+            if (!fits(out)) return null;
             const slot = &self.slots[token.slot];
             if (!slot.used or slot.generation != token.generation) return null;
             const kept = slot.*;
@@ -223,8 +228,10 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
             if (self.auth.stage != .none) return self.refuse(area, tag, .busy);
             const free = self.freeFid() orelse return self.refuse(area, tag, .out_of_memory);
             const outside = host.pairing(client);
+            // a random source that gave zeros is the host's fault, not a full table: the
+            // host should raise it as a fault of its own
             const offer = cpace.Offer.make(outside.shown, outside.server, client, outside.random[0..16].*, outside.random[16..48].*) catch
-                return self.refuse(area, tag, .busy);
+                return self.refuse(area, tag, .read_failed);
             free.* = .{ .state = .auth, .id = m.afid };
             self.auth = .{ .stage = .offered, .fid = m.afid, .client = client, .offer = offer };
             return self.reply(area, tag, .{ .rauth = .{ .aqid = .{ .type = p.qid_type.auth, .version = 0, .path = m.afid } } });
@@ -497,8 +504,9 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
         fn reply(self: *const Self, area: []u8, tag: u16, message: p.Message) Outcome {
             if (codec.encode(area, self.sizeLimit(), tag, message)) |bytes| return .{ .reply = bytes } else |_| {}
             // a host's answer that cannot be written (text with a zero byte, a stat over
-            // the message size): the request is refused, which always fits
-            const bytes = codec.encode(area, self.sizeLimit(), tag, .{ .rerror = .{ .ename = Refusal.malformed.word() } }) catch unreachable;
+            // the space): the request is refused, which fits every area `fits` let in and
+            // every agreed size (constants.ninep.msize_min)
+            const bytes = codec.encode(area, @max(self.sizeLimit(), least_reply), tag, .{ .rerror = .{ .ename = Refusal.malformed.word() } }) catch unreachable;
             return .{ .reply = bytes };
         }
 
@@ -506,8 +514,21 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
             return self.reply(area, tag, .{ .rerror = .{ .ename = refusal.word() } });
         }
 
+        /// The bytes `out` should hold for every reply at a message size of `msize`.
+        pub fn outBytes(msize: u32) usize {
+            return capacity.prefix + @as(usize, msize) + capacity.suffix;
+        }
+
+        /// The least `out` the machine can answer in at all: a refusal with the longest
+        /// word. Anything a reply needs beyond it, a read is cut to and a stat that does
+        /// not fit is refused.
+        const least_reply = p.header_bytes + 2 + Refusal.max_word_bytes;
+
+        fn fits(out: []const u8) bool {
+            return out.len >= capacity.prefix + capacity.suffix + least_reply;
+        }
+
         fn replyArea(out: []u8) []u8 {
-            std.debug.assert(out.len >= capacity.prefix + capacity.suffix + p.rread_header_bytes);
             return out[capacity.prefix .. out.len - capacity.suffix];
         }
 
@@ -569,6 +590,7 @@ const TestHost = struct {
     clunks: u32 = 0,
     forgets: u32 = 0,
     last_token: ?Token = null,
+    zero_random: bool = false,
 
     fn qid(node: Node) p.Qid {
         return .{ .type = if (node == 0 or node == 2) p.qid_type.dir else p.qid_type.file, .version = 0, .path = node };
@@ -615,8 +637,9 @@ const TestHost = struct {
         if (node != 101) return .{ .refused = .read_failed };
         const content = "hello";
         if (offset >= content.len) return .{ .done = 0 };
-        const n = @min(into.len, content.len - offset);
-        @memcpy(into[0..n], content[offset..][0..n]);
+        const at: usize = @intCast(offset); // below content.len, so it fits on every target
+        const n = @min(into.len, content.len - at);
+        @memcpy(into[0..n], content[at..][0..n]);
         return .{ .done = @intCast(n) };
     }
 
@@ -646,7 +669,7 @@ const TestHost = struct {
             .shown = if (self.shown) |*s| s else null,
             .session = self.kept,
             .now = self.now,
-            .random = @splat(0x5A),
+            .random = if (self.zero_random) @splat(0) else @splat(0x5A),
         };
     }
 
@@ -848,4 +871,15 @@ test "a reply from the client and bytes that are no message drop the connection"
     var rig: Rig = .{};
     try testing.expect(try rig.send(1, .rclunk) == .drop);
     try testing.expect(rig.server.answer(&rig.host, &.{ 9, 0, 0, 0, 106, 1, 0, 0, 0 }, &rig.out) == .drop);
+}
+
+test "an out too short for a refusal drops; a random source of zeros is read_failed" {
+    var rig: Rig = .{};
+    const bytes = try codec.encode(&rig.in, big, p.no_tag, .{ .tversion = .{ .msize = big, .version = "9P2000" } });
+    var tiny: [8]u8 = undefined;
+    try testing.expect(rig.server.answer(&rig.host, bytes, &tiny) == .drop);
+    _ = try rig.ask(p.no_tag, .{ .tversion = .{ .msize = big, .version = "9P2000" } });
+    rig.host.zero_random = true;
+    rig.host.shown = cpace.Shown.issue(1, rig.host.now);
+    try rig.refusedWith(1, .{ .tauth = .{ .afid = 9, .uname = client_uname, .aname = "" } }, "read_failed");
 }

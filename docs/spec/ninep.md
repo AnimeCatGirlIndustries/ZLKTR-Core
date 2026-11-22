@@ -172,6 +172,8 @@ scalar.
 | `Tflush` | of a pending tag: `forget` is called, the slot is freed, and only then is `Rflush` sent. Of any other tag: `Rflush` at once |
 | A tag in flight used again | `drop`. An `Rerror` would carry that same tag, and the client could not tell it from the reply to the request still in flight: there is no right answer to send |
 | Full tables | a new fid with the fid table full: `out_of_memory`. A request to the tree with the pending table full: `busy`, before the host is asked, since any request may pend. Its receive buffer, the spare one, is then free for the next message, so the connection can always read |
+| `out` | holds `capacity.prefix`, the reply and `capacity.suffix`: `outBytes(msize)` for every reply to fit. Shorter, a read is cut to it and a stat that does not fit is refused `malformed`; too short for even a refusal, `answer` gives `drop` and `complete` sends nothing. Nothing a caller hands in stops the program |
+| A random source that failed | `Pairing.random` that masks to a zero scalar refuses the `Tauth` `read_failed`, not `busy`, so a client does not try again for ever; the host should raise it as a fault of its own |
 | Memory | a connection costs `(capacity.pending + 1) × msize` for receiving and as much again for replies, in the caller's buffers, and the machine's own tables: a fid a few words, a pending slot sixteen qids |
 | A fid clunked with requests pending on it | they are forgotten (`forget`) and never answered: 9P has no reply to give them |
 | A fid already open | walked from, opened or created in again: `fid_in_use` |
