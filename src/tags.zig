@@ -9,6 +9,9 @@
 //! as comments, `KEY=value`, in one of its metadata blocks. `readObject` and `tempo` give
 //! what a zlktr program reads from either.
 const std = @import("std");
+const builtin = @import("builtin");
+const bounds = @import("constants.zig").tags;
+const units = @import("units.zig");
 
 pub const Error = error{
     /// The source could not supply bytes it said it had.
@@ -21,17 +24,13 @@ pub const Error = error{
 /// A run of bytes in the file.
 pub const Span = struct { offset: u64, len: u64 };
 
-/// Chunks looked at for the tag, and frames looked at in it, before giving up.
-pub const max_chunks = 64;
-pub const max_frames = 256;
-
 /// The body of the file's ID3 chunk, or null when it has none.
 pub fn id3Chunk(source: anytype) Error!?Span {
     var head: [12]u8 = undefined;
     if (try source.readAt(0, &head) != head.len) return null;
     const endian: std.builtin.Endian = if (std.mem.eql(u8, head[0..4], "RIFF")) .little else if (std.mem.eql(u8, head[0..4], "FORM")) .big else return null;
     var offset: u64 = 12;
-    for (0..max_chunks) |_| {
+    for (0..bounds.max_chunks) |_| {
         var header: [8]u8 = undefined;
         if (try source.readAt(offset, &header) != header.len) return null;
         const size: u64 = std.mem.readInt(u32, header[4..8], endian);
@@ -77,9 +76,9 @@ pub const Frames = struct {
         return .{ .at = at, .end = end, .version = h[3] };
     }
 
-    /// The next frame, or null at the tag's end (its padding, or `max_frames` looked at).
+    /// The next frame, or null at the tag's end (its padding, or `bounds.max_frames` looked at).
     pub fn next(self: *Frames, source: anytype) Error!?Frame {
-        if (self.seen >= max_frames or self.at + 10 > self.end) return null;
+        if (self.seen >= bounds.max_frames or self.at + 10 > self.end) return null;
         var h: [10]u8 = undefined;
         if (try source.readAt(self.at, &h) != h.len) return error.Malformed;
         // padding is zeros
@@ -154,7 +153,7 @@ pub fn readObject(source: anytype, which: Serato, out: []u8) Error!?[]const u8 {
     var magic: [4]u8 = undefined;
     if (try source.readAt(0, &magic) != magic.len) return null;
     if (std.mem.eql(u8, &magic, "fLaC")) {
-        var value_bytes: [comment_bytes]u8 = undefined;
+        var value_bytes: [bounds.comment_bytes]u8 = undefined;
         const value = try comment(source, which.flacKey(), &value_bytes) orelse return null;
         // decoded in place: what comes out is never longer than what went in
         const raw = base64(value, &value_bytes);
@@ -170,31 +169,52 @@ pub fn readObject(source: anytype, which: Serato, out: []u8) Error!?[]const u8 {
     return out[0..want];
 }
 
-/// The tempo the file's tags state, in beats a minute: an ID3 tag's `TBPM`, a FLAC's `BPM`
-/// comment. Null when there is none or it is no number.
-pub fn tempo(source: anytype) Error!?f64 {
+/// The tempo the file's tags state: an ID3 tag's `TBPM`, a FLAC's `BPM` comment, as
+/// millionths of a beat a minute. Null when there is none or it is not a decimal number
+/// (`microBpm`). Whether it is a tempo a clock may have (`units.inRange`) is the caller's
+/// to judge, so that a tempo out of range is told from no tempo.
+pub fn tempo(source: anytype) Error!?units.MicroBpm {
     var magic: [4]u8 = undefined;
     if (try source.readAt(0, &magic) != magic.len) return null;
     var digits: [16]u8 = undefined;
     if (std.mem.eql(u8, &magic, "fLaC")) {
         var value_bytes: [32]u8 = undefined;
         const value = try comment(source, "BPM", &value_bytes) orelse return null;
-        return std.fmt.parseFloat(f64, std.mem.trim(u8, value, " ")) catch null;
+        return microBpm(value);
     }
     const chunk = try id3Chunk(source) orelse return null;
     var walk = try Frames.init(source, chunk) orelse return null;
     while (try walk.next(source)) |frame| {
-        if (std.mem.eql(u8, &frame.id, "TBPM")) return std.fmt.parseFloat(f64, try text(source, frame, &digits)) catch null;
+        if (std.mem.eql(u8, &frame.id, "TBPM")) return microBpm(try text(source, frame, &digits));
     }
     return null;
 }
 
-/// The longest comment value read from a FLAC: Serato's largest object a zlktr program reads,
-/// in base64, with room over.
-const comment_bytes = 6144;
-/// Metadata blocks and comments looked at before giving up.
-const max_blocks = 64;
-const max_comments = 512;
+/// Decimal text as millionths of a beat a minute, with integers only: digits, then an
+/// optional point and at most six more digits, with spaces around. "127.98" is exactly
+/// 127,980,000. Anything else, or a value a `MicroBpm` cannot hold, is null.
+pub fn microBpm(text_value: []const u8) ?units.MicroBpm {
+    const trimmed = std.mem.trim(u8, text_value, " ");
+    const point = std.mem.indexOfScalar(u8, trimmed, '.');
+    const whole = trimmed[0 .. point orelse trimmed.len];
+    const fraction = if (point) |at| trimmed[at + 1 ..] else "";
+    if (whole.len == 0 or fraction.len > 6) return null;
+    if (point != null and fraction.len == 0) return null;
+    var value: u64 = 0;
+    for (whole) |c| {
+        if (!std.ascii.isDigit(c)) return null;
+        value = value * 10 + (c - '0');
+        if (value > std.math.maxInt(units.MicroBpm)) return null;
+    }
+    var scale: u64 = 1_000_000;
+    value *= scale;
+    for (fraction) |c| {
+        if (!std.ascii.isDigit(c)) return null;
+        scale /= 10;
+        value += (c - '0') * scale;
+    }
+    return if (value > std.math.maxInt(units.MicroBpm)) null else @intCast(value);
+}
 
 /// The value of a FLAC's comment `key` (compared without regard to case), into `buffer`:
 /// as much of it as `buffer` holds. Null when the file has no such comment. A FLAC's
@@ -202,7 +222,7 @@ const max_comments = 512;
 /// length and `KEY=value`; lengths here are little endian, unlike the rest of a FLAC.
 fn comment(source: anytype, key: []const u8, buffer: []u8) Error!?[]const u8 {
     var offset: u64 = 4;
-    for (0..max_blocks) |_| {
+    for (0..bounds.max_blocks) |_| {
         var head: [4]u8 = undefined;
         if (try source.readAt(offset, &head) != head.len) return null;
         const len: u64 = std.mem.readInt(u24, head[1..4], .big);
@@ -214,7 +234,7 @@ fn comment(source: anytype, key: []const u8, buffer: []u8) Error!?[]const u8 {
             if (try source.readAt(at, &word) != 4) return error.Malformed;
             const count = std.mem.readInt(u32, &word, .little);
             at += 4;
-            for (0..@min(count, max_comments)) |_| {
+            for (0..@min(count, bounds.max_comments)) |_| {
                 if (at + 4 > body + len or try source.readAt(at, &word) != 4) return error.Malformed;
                 const size: u64 = std.mem.readInt(u32, &word, .little);
                 at += 4;
@@ -319,8 +339,9 @@ pub const Bytes = struct {
     }
 };
 
-/// Test files: a container's chunk, an ID3v2.3 tag, its frames.
-pub const build = struct {
+/// Test files: a container's chunk, an ID3v2.3 tag, its frames. In a test build only: they
+/// take the testing allocator, which a program never calls.
+pub const build = if (builtin.is_test) struct {
     pub fn chunk(out: *std.ArrayList(u8), id: *const [4]u8, body: []const u8, endian: std.builtin.Endian) !void {
         try out.appendSlice(testing.allocator, id);
         var size: [4]u8 = undefined;
@@ -415,7 +436,7 @@ pub const build = struct {
         try chunk(out, "data", "audio", .little);
         try chunk(out, "id3 ", id3, .little);
     }
-};
+} else struct {};
 
 test "the tag is the id3 chunk, wherever it is among the chunks; a file with none has none" {
     var f: std.ArrayList(u8) = .empty;
@@ -509,8 +530,8 @@ test "an object is the same bytes from an ID3 tag and from a FLAC's comment; a f
     try testing.expectEqualStrings("the grid", (try readObject(Bytes{ .bytes = flac.items }, .beat_grid, &small)).?);
 
     // the tempo: an ID3 tag's TBPM, a FLAC's BPM comment whatever its case
-    try testing.expectEqual(@as(?f64, 128.5), try tempo(Bytes{ .bytes = flac.items }));
-    try testing.expectEqual(@as(?f64, null), try tempo(Bytes{ .bytes = wav.items }));
+    try testing.expectEqual(@as(?units.MicroBpm, 128_500_000), try tempo(Bytes{ .bytes = flac.items }));
+    try testing.expectEqual(@as(?units.MicroBpm, null), try tempo(Bytes{ .bytes = wav.items }));
     try testing.expectEqual(@as(?[]const u8, null), try readObject(Bytes{ .bytes = "fLaC\x80\x00\x00\x00" }, .beat_grid, &out));
 }
 
@@ -519,4 +540,12 @@ test "a FLAC's comment block that does not hold together is malformed" {
     // a comment said to be longer than its block
     const bad = "fLaC" ++ "\x84\x00\x00\x10" ++ "\x00\x00\x00\x00" ++ "\x01\x00\x00\x00" ++ "\xff\x00\x00\x00" ++ "KEY=";
     try testing.expectError(error.Malformed, readObject(Bytes{ .bytes = bad }, .beat_grid, &out));
+}
+
+test "a stated tempo is read as millionths of a beat a minute with integers only, and anything else is none" {
+    try testing.expectEqual(@as(?units.MicroBpm, 127_980_000), microBpm("127.98"));
+    try testing.expectEqual(@as(?units.MicroBpm, 128_000_000), microBpm(" 128 "));
+    try testing.expectEqual(@as(?units.MicroBpm, 99_999_999), microBpm("99.999999"));
+    for ([_][]const u8{ "", ".5", "128.", "12a", "1.2.3", "99.9999999", "-120", "5000" }) |bad|
+        try testing.expectEqual(@as(?units.MicroBpm, null), microBpm(bad));
 }

@@ -19,6 +19,7 @@ name on a drive. The values are not repeated here: the file is the one place.
 
 | Group | Holds | Source |
 |---|---|---|
+| `tags` | how far the tag readers look: chunks, frames, blocks, comments, a comment's longest value | [tags.md](tags.md) |
 | `points` | hot cues, loops, the most positions a track defines | Serato's format; xzii `deck/model/points.zig` |
 | `stems` | the most stems an item holds. Provisional | xzii's deck-kinds plan |
 | `grid` | the most anchors | xzii `config.stream.grid_anchors`; Timing |

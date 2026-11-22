@@ -11,6 +11,23 @@
 //! decision still open may change; docs/open.md lists them.
 const std = @import("std");
 
+/// How far the tag readers look (tags.zig): every walk over a file's chunks, a tag's frames
+/// or a FLAC's blocks and comments stops at these, so a damaged file costs a bounded number
+/// of reads.
+pub const tags = struct {
+    /// Chunks of a WAV or an AIFF looked at for the ID3 chunk.
+    pub const max_chunks = 64;
+    /// Frames of an ID3v2 tag looked at.
+    pub const max_frames = 256;
+    /// Metadata blocks of a FLAC looked at for its comments.
+    pub const max_blocks = 64;
+    /// Comments of a FLAC's comment block looked at.
+    pub const max_comments = 512;
+    /// The longest comment value read from a FLAC: Serato's largest object read, in base64,
+    /// with room over.
+    pub const comment_bytes = 6144;
+};
+
 /// A track's defined points.
 pub const points = struct {
     /// Hot cues and saved loops a track may define. Serato's format, which the first
