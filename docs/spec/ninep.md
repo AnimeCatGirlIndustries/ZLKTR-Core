@@ -145,11 +145,11 @@ stores it in the fid table and hands it back, and knows nothing else of it.
 
 | Function | Answers | For |
 |---|---|---|
-| `attach(host, aname, token) Answer(Node)` | the root a client attaches to: a library's uid as text, or empty for the device's tree | `Tattach` with an accepted auth fid |
-| `walk(host, from: Node, names: []const []const u8, qids: *[16]Qid, token) Answer(Walked)` (`Walked = struct { count: u8, node: Node }`) | the whole walk in one call: `count` names walked, their qids in `qids`, `node` the last; a walk that fails at its first name is a refusal, one that fails later answers the names before it | `Twalk` |
+| `attach(host, aname, token) Answer(Attached)` (`Attached = struct { node: Node, qid: Qid }`) | the root a client attaches to: empty for the device's tree, or a library's uid as text for that library's directory, a shortcut to the same nodes the device's tree reaches. The machine keeps it as the fid's root, and every fid walked from it inherits that root | `Tattach` with an accepted auth fid |
+| `walk(host, root: Node, from: Node, names: []const []const u8, qids: *[16]Qid, token) Answer(Walked)` (`Walked = struct { count: u8, node: Node }`) | the whole walk in one call: `count` names walked, their qids in `qids`, `node` the last; a walk that fails at its first name is a refusal, one that fails later answers the names before it. `..` at `root`, the fid's root, stays at `root`, as 9P has it, so no walk climbs out of what was attached. With no names it is a clone: the host may give the new fid a value of its own, or the same one | `Twalk` |
 | `stat(host, node, text: []u8, token) Answer(Stat)` | a `Stat` whose strings lie in `text`, a part of `out` | `Tstat` |
-| `open(host, node, mode: u8, token) Answer(Opened)` | qid and iounit | `Topen` |
-| `create(host, dir: Node, name, perm: u32, mode: u8, token) Answer(Created)` (`Created = struct { node: Node, qid: Qid, iounit: u32 }`) | the new file, open; the fid then names it | `Tcreate`, as a file sent to `incoming/` is |
+| `open(host, node, mode: u8, token) Answer(Opened)` (`Opened = struct { node: Node, qid: Qid, iounit: u32 }`) | qid, iounit, and the value the fid holds from then on: the host may give each open a value of its own, which is how a request file keeps one conversation an open, a stream remembers what its reader has read, and a value or `library.db` is read across many `Tread`s from one snapshot. `clunk` releases it | `Topen` |
+| `create(host, dir: Node, name, perm: u32, mode: u8, token) Answer(Opened)` | the new file, open; the fid then names it. What a create of a name already there does is the tree's rule (the desktop's `api.md`), answered by the host | `Tcreate`, as a file sent to `incoming/` is |
 | `read(host, node, offset: u64, into: []u8, token) Answer(u32)` | bytes put at the start of `into`, the reply's payload in `out` | `Tread` on a fid open for reading |
 | `write(host, node, offset: u64, bytes: []const u8, token) Answer(u32)` | bytes taken; a later answer is how a sender is paced | `Twrite` on a fid open for writing |
 | `remove(host, node, token) Answer(void)` | the file removed; the fid is clunked whether it was or not, as 9P has it | `Tremove` |
@@ -167,8 +167,8 @@ scalar.
 
 | Topic | Rule |
 |---|---|
-| Lifetimes | `in` and every view decoded from it are valid only during `answer`; the machine copies nothing of it into a pending slot except what the answer needs. A host's answer (a `Stat`'s text, a name) is valid until the call returns, or for a pending request until `complete` returns: the machine encodes it then. `into`, `text` and `out` for a pending request are the caller's, kept until `complete` or `forget`; the host writes only inside the slice it was given, and nothing after its completion |
-| `Done` | a union with one case a request's kind (`attached`, `walked`, `stat`, `opened`, `created`, `read`, `written`, `removed`, `wstat`) and `refused`. A `Done` of another kind than the request's is a fault of the host's and is not sent |
+| Lifetimes | `in` and every view decoded from it are valid during `answer`, and for a request answered pending until `complete` or `forget`: the caller keeps `in` as it keeps `out`, so a pending `Twrite`'s payload is the bytes the host hands on (on the deck, the chunk the disk thread takes) with no copy. A caller therefore holds a receive buffer for each pending slot and one more. A host's answer (a `Stat`'s text, a name) is valid until the call returns, or for a pending request until `complete` returns: the machine encodes it then. `into`, `text` and `out` for a pending request are the caller's, kept until `complete` or `forget`; the host writes only inside the slice it was given, and nothing after its completion |
+| `Done` | a union with one case a request's kind (`attached`, `walked`, `stat`, `opened`, `read`, `written`, `removed`, `wstat`; a create completes as `opened`) and `refused`. A `Done` of another kind than the request's is a fault of the host's and is not sent |
 | Tokens | the machine allocates them: `slot` indexes its pending table, `generation` counts the slot's reuse. `complete` with a token whose slot was flushed or reset returns null and sends nothing |
 | `Tflush` | of a pending tag: `forget` is called, the slot is freed, and only then is `Rflush` sent. Of any other tag: `Rflush` at once |
 | A tag in flight used again | `drop`. An `Rerror` would carry that same tag, and the client could not tell it from the reply to the request still in flight: there is no right answer to send |
@@ -177,6 +177,7 @@ scalar.
 | Auth | `Tauth`'s afid is a fid of its own kind. uname is the client's uid as 16 hexadecimal digits; anything else is refused `malformed`. A read of the auth fid gives the `Challenge`, then the `Confirmation` once a `Response` written to it has checked; a refused response answers the write `not_paired`. `Tattach` names an afid whose response checked, or is refused `not_paired` |
 | The seal | `out` begins `capacity.prefix` bytes before the reply and ends `capacity.suffix` after it; the reply slice excludes both. Step 15 adds a stage that opens a record into a whole message before `answer` and seals the reply in place after it: no signature changes |
 | `reset` | for a dropped connection: every pending token forgotten, every fid clunked, the version forgotten |
+| Where `complete` is called | on the connection's own thread or task, as `answer` is: a host that finishes work elsewhere sends the completion back through its own queue |
 
 New refusal words, for the protocol group:
 
