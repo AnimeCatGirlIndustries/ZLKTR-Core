@@ -11,10 +11,11 @@ control; effects at the edges and pure code inside; a layout that keeps the hot 
 the A9's L1 (32 KiB, a 32-byte line) and its shared L2.
 
 **Where the work is done.** Colin (2026-11-22): xzii is to be taken over by a new project,
-`zlktr-xz`, and the refactoring is done at that step ([open.md](open.md), O34). So the
-bugs (R1–R3) are fixed in xzii now; this library's own findings are done here, with the
-step of [plan.md](plan.md) each belongs to; xzii's structural findings are done in
-`zlktr-xz`. **The engine (R15, R20, R23, R24) waits for Colin's word before it starts.** Whether
+`zlktr-xz`, and the refactoring is done at that step ([open.md](open.md), O34). Since
+then xzii is wound down, its `main` final (O40). So every finding about xzii, the bugs
+(R1–R3) included, is done in `zlktr-xz`, and its file and line name xzii's final code as
+the evidence; this library's own findings are done here, with the step of
+[plan.md](plan.md) each belongs to. **The engine (R15, R20, R23, R24) waits for Colin's word before it starts.** Whether
 each has landed is in [plan.md](plan.md#the-review) and nowhere else.
 
 ## The pattern
