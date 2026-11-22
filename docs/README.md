@@ -18,6 +18,7 @@ nothing else: no I/O, no clock, no thread, no allocation of its own.
 | What identifies a file's audio | [spec/audio-key.md](spec/audio-key.md) |
 | An audio file's tags: where they are, Serato's objects in them | [spec/tags.md](spec/tags.md) |
 | Serato's beat grid and cues and loops, decoded | [spec/serato.md](spec/serato.md) |
+| A drive's `deck.conf`: the form of a configuration file | [spec/config-file.md](spec/config-file.md) |
 | The ring and the published value; lifetimes; what a hot path may call | [spec/realtime.md](spec/realtime.md) |
 | What a device says of itself to another: decks, clocks, channels | [spec/device-state.md](spec/device-state.md) |
 | Records, 9P and the device tree: the rules | [spec/wire.md](spec/wire.md) |

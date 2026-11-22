@@ -1,0 +1,63 @@
+# A configuration file's cases, and what reading each gives. docs/spec/config-file.md.
+# Written by hand for the table the spec's "How it is checked" names: two decks;
+# palette.background and palette.label, colours for the machine (six hexadecimal digits,
+# defaults 101010 and FFFFFF); deck.gain, an integer a deck (default 0); test.system, a
+# system setting (default 1).
+#
+# case NAME SOURCE RESULT   SOURCE is drive or system; RESULT is `loaded N` or
+#                           `refused LINE WHY`, the line counted from 1
+# | TEXT                    a line of the file; `\r` at its end stands for a carriage return
+# expect NAME DECK VALUE    after a load, a value it set (DECK 1, 2 or all); every
+#                           value not named is its default
+case sets_what_it_names drive loaded 3
+| # my set-up
+| palette.background = 000000
+|
+|   palette.label=ff8800   # orange
+| deck.gain =  4
+expect palette.background all 000000
+expect palette.label all FF8800
+expect deck.gain all 4
+case empty drive loaded 0
+case comments_only drive loaded 0
+| # nothing
+|
+|
+case windows_line_ends drive loaded 1
+| palette.label = 123456\r
+expect palette.label all 123456
+case one_deck_then_the_other drive loaded 2
+| deck1.deck.gain = 3
+| deck2.deck.gain = 7
+expect deck.gain 1 3
+expect deck.gain 2 7
+case unknown_setting drive refused 2 unknown_setting
+| palette.background = 000000
+| palette.lane_99 = 112233
+case no_equals drive refused 1 not_a_setting
+| palette.background 000000
+case short_colour drive refused 3 wrong_value
+| # fine
+|
+| palette.label = 12345
+case hash_is_a_comment drive refused 1 wrong_value
+| palette.label = #123456
+case given_twice drive refused 3 given_twice
+| palette.label = 111111
+| palette.background = 222222
+| palette.label = 333333
+case all_decks_then_one drive refused 2 given_twice
+| deck.gain = 1
+| deck2.deck.gain = 2
+case machine_setting_for_a_deck drive refused 1 no_such_deck
+| deck1.palette.label = 111111
+case no_third_deck drive refused 1 no_such_deck
+| deck3.deck.gain = 1
+case system_setting_on_a_drive drive refused 2 system_setting
+| palette.background = 000000
+| test.system = 5
+case system_file_sets_any system loaded 2
+| test.system = 80
+| palette.label = 010203
+expect test.system all 80
+expect palette.label all 010203
