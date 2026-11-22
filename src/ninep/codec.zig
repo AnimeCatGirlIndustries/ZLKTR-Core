@@ -161,6 +161,24 @@ pub fn encode(buffer: []u8, msize: u32, tag: u16, message: p.Message) EncodeErro
     return w.bytes[0..w.at];
 }
 
+/// One stat entry as a directory's read carries them, its own size[2] first, written at
+/// the start of `buffer`; the bytes written. `NoSpace` for a buffer too short, `Malformed`
+/// for text with a zero byte or an entry over 65,535 bytes.
+pub fn encodeStat(buffer: []u8, stat: p.Stat) EncodeError![]u8 {
+    var w: Writer = .{ .bytes = buffer };
+    try w.statEntry(stat);
+    return buffer[0..w.at];
+}
+
+/// The stat entry at the start of `bytes`, as a directory's read carries them, and how many
+/// bytes it took: a client walks a directory's data entry by entry. The stat's text is a
+/// view into `bytes`, valid while `bytes` is unchanged.
+pub fn decodeStat(bytes: []const u8) DecodeError!struct { stat: p.Stat, len: usize } {
+    var r: Reader = .{ .bytes = bytes };
+    const stat = try r.statEntry();
+    return .{ .stat = stat, .len = r.at };
+}
+
 /// A cursor over a message's bytes. Every read is checked against the end.
 const Reader = struct {
     bytes: []const u8,
@@ -193,11 +211,21 @@ const Reader = struct {
     }
 
     /// n[2] and a stat entry of n bytes, whose own size[2] is n - 2.
+    /// n[2] and a stat entry of n bytes, as `Rstat` and `Twstat` carry one.
     fn statField(self: *Reader) DecodeError!p.Stat {
         const n = try self.int(u16);
-        const end = self.at + n;
         if (n > self.bytes.len - self.at) return error.Malformed;
-        if (try self.int(u16) != n - @min(n, 2)) return error.Malformed;
+        const start = self.at;
+        const stat = try self.statEntry();
+        if (self.at - start != n) return error.Malformed;
+        return stat;
+    }
+
+    /// A stat entry: its own size[2], then that many bytes of fields.
+    fn statEntry(self: *Reader) DecodeError!p.Stat {
+        const size = try self.int(u16);
+        if (size > self.bytes.len - self.at) return error.Malformed;
+        const end = self.at + size;
         const stat: p.Stat = .{
             .type = try self.int(u16),
             .dev = try self.int(u32),
@@ -251,10 +279,18 @@ const Writer = struct {
         try self.int(u64, q.path);
     }
 
+    /// n[2] and the stat entry, as `Rstat` and `Twstat` carry one.
     fn statField(self: *Writer, stat: p.Stat) EncodeError!void {
         const n = stat.encodedBytes();
         if (n > std.math.maxInt(u16)) return error.Malformed;
         try self.int(u16, @intCast(n));
+        try self.statEntry(stat);
+    }
+
+    /// A stat entry: its own size[2], then its fields.
+    fn statEntry(self: *Writer, stat: p.Stat) EncodeError!void {
+        const n = stat.encodedBytes();
+        if (n > std.math.maxInt(u16)) return error.Malformed;
         try self.int(u16, @intCast(n - 2));
         try self.int(u16, stat.type);
         try self.int(u32, stat.dev);
@@ -486,4 +522,33 @@ test "every message plan9port's client and server exchanged decodes, encodes bac
         try testing.expectEqual(@as(usize, 0), outstanding);
     }
     try testing.expectEqual(@as(usize, 158), messages);
+}
+
+test "a directory read from plan9port's ramfs decodes entry by entry, each encoding back to its bytes" {
+    var lines = std.mem.tokenizeScalar(u8, plan9port[4], '\n'); // 005.txt: 9p ls -l /
+    var buffer: [16 * 1024]u8 = undefined;
+    var again: [512]u8 = undefined;
+    var entries: usize = 0;
+    while (lines.next()) |line| {
+        if (line[0] != 'R') continue;
+        const decoded = try decode(try std.fmt.hexToBytes(&buffer, line[2..]), big);
+        if (decoded.message != .rread) continue;
+        var data = decoded.message.rread.data;
+        while (data.len != 0) {
+            const entry = try decodeStat(data);
+            try testing.expectEqualSlices(u8, data[0..entry.len], try encodeStat(&again, entry.stat));
+            data = data[entry.len..];
+            entries += 1;
+        }
+    }
+    // the root holds `file` and `hello` (the recorder's commands)
+    try testing.expectEqual(@as(usize, 2), entries);
+}
+
+test "a stat entry cut short or with a size that runs past its bytes is malformed" {
+    var buffer: [128]u8 = undefined;
+    const stat: p.Stat = .{ .type = 0, .dev = 0, .qid = .{ .type = 0, .version = 0, .path = 0 }, .mode = 0, .atime = 0, .mtime = 0, .length = 0, .name = "a", .uid = "", .gid = "", .muid = "" };
+    const bytes = try encodeStat(&buffer, stat);
+    try testing.expectError(error.Malformed, decodeStat(bytes[0 .. bytes.len - 1]));
+    try testing.expectEqual(bytes.len, (try decodeStat(bytes)).len);
 }
