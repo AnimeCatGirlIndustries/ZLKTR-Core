@@ -50,10 +50,13 @@ pub const Source = enum { system, drive };
 ///                 (`.user` or `.system`) and `kind`
 ///   find(name)    the row of a setting by its name, or null
 ///   parseValue(kind, text) !u32 and formatValue(kind, value, buffer) []const u8
+///   max_value_bytes  the longest text formatValue writes for any value of any row; it is
+///                 given a buffer that long and never writes past it
 ///   Values        a struct with `v: [rows.len][decks]u32` and `set(row, ?deck, value)`,
 ///                 a null deck setting every deck's
 pub fn Codec(comptime Table: type) type {
     comptime std.debug.assert(Table.decks >= 1 and Table.decks <= 8);
+    comptime std.debug.assert(Table.max_value_bytes >= 1);
     return struct {
         const Values = Table.Values;
 
@@ -111,7 +114,7 @@ pub fn Codec(comptime Table: type) type {
         /// `out` is too small.
         pub fn write(values: *const Values, base: *const Values, out: []u8) ?[]const u8 {
             var n: usize = 0;
-            var text: [256]u8 = undefined;
+            var text: [Table.max_value_bytes]u8 = undefined;
             for (Table.rows, 0..) |row, i| {
                 if (row.class == .system) continue;
                 const alike = for (values.v[i][1..]) |v| {
@@ -140,6 +143,8 @@ const testing = std.testing;
 /// deck, a system setting. A colour is six hexadecimal digits, an integer decimal.
 const TestTable = struct {
     pub const decks = 2;
+    /// Six hexadecimal digits, or a u32 in decimal.
+    pub const max_value_bytes = 10;
     pub const Kind = enum { colour, integer };
     pub const Row = struct { name: []const u8, scope: enum { one, deck }, class: enum { user, system }, kind: Kind, default: u32 };
     pub const rows = [_]Row{

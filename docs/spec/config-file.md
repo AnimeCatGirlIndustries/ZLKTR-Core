@@ -37,7 +37,8 @@ a word for the file's size that is not a track's `too_long` ([open.md](../open.m
 
 `Codec(Table)` takes, at compile time: `decks` (1 to 8); `rows`, each with `name`, `scope`
 (`.one` or `.deck`), `class` (`.user` or `.system`) and `kind`; `find(name)`;
-`parseValue(kind, text) !u32` and `formatValue(kind, value, buffer)`; and `Values`, a
+`parseValue(kind, text) !u32` and `formatValue(kind, value, buffer)`; `max_value_bytes`, the
+longest text `formatValue` writes, which is the buffer it is given; and `Values`, a
 struct with `v: [rows.len][decks]u32` and `set(row, ?deck, value)`, a null deck setting
 every deck's. A value is a `u32` whatever its kind.
 
