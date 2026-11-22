@@ -10,6 +10,7 @@
 //!   model       what a library holds: stored enums, rows, the waveform column
 //!   audio_key   what identifies a file's audio
 //!   tags        where an audio file's tags are and what they hold
+//!   config_file a drive's deck.conf: the settings a DJ chose, over a program's table
 //!   rt          what threads share without waiting: the ring, the published value
 //!   ninep       9P2000 between devices: the codec over whole messages
 //!
@@ -23,6 +24,7 @@ pub const refusal = @import("refusal.zig");
 pub const model = @import("model.zig");
 pub const audio_key = @import("audio_key.zig");
 pub const tags = @import("tags.zig");
+pub const config_file = @import("config_file.zig");
 pub const rt = @import("rt.zig");
 pub const ninep = @import("ninep.zig");
 
@@ -36,6 +38,7 @@ test {
     _ = model;
     _ = audio_key;
     _ = tags;
+    _ = config_file;
     _ = rt;
     _ = ninep;
 }
