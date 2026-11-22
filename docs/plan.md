@@ -46,7 +46,7 @@ written here.
 
 | | Findings | Where | State |
 |---|---|---|---|
-| Bugs | R1, R2, R3 | xzii, Library/Disk | open |
+| Bugs | R1, R2, R3 | xzii, Library/Disk | fixed on xzii's branch `disk-path-fixes` (from `2d99660e`), with host tests; its emulator check to run, then `main` |
 | Here | R7, R8, R9, R13, R14, R25, R29 | this library | open |
 | Here, with step 7 | R5, R6, R28 (their types) | this library | waits on O2, O3 |
 | Here, with step 8 | R4 | this library | waits on O3 |
