@@ -137,8 +137,9 @@ op      = "=" | "!=" | "<" | "<=" | ">" | ">=" | "~"          # "~" is contains
 `bpm 122..128 and rating >= 4 and not tag:warmup` parses to a tree of `Filter.Node` (a
 tagged union: `compare`, `range`, `tag`, `in_list`, `not`, `all`, `any`), which one
 function turns into a `WHERE` clause with its parameters and the index it runs along. A
-`bpm` is typed in beats a minute and read with integers only into `MicroBpm`, as a tag's
-tempo is ([tags.md](tags.md)). The desktop evaluates a filter live; a deck reads its matches
+`bpm` is typed in beats a minute and read into `MicroBpm` with integer arithmetic and no
+float, as a tag's tempo is ([tags.md](tags.md)): digits, an optional point and up to six
+decimals, so `bpm 122.5..124` parses. The desktop evaluates a filter live; a deck reads its matches
 as rows ([tables.md](tables.md#lists-and-filter-views)).
 
 ## Waveforms

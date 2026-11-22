@@ -55,7 +55,7 @@ These are the desktop's proposal, not yet Colin's decision ([open.md](../open.md
 | `track`'s descriptive fields, `rating`, `colour`, variation | changed on one side only since the last sync: that side. On both: the local library's, and the drive's value kept in a conflict list the desktop shows | the computer is where editing is done |
 | `point` | by slot: changed on one side only, that side's; on both, the local library's, and the drive's to the conflict list | a cue set at a gig must not be lost to an unrelated edit at home |
 | `list`, `list_track` | changed on one side only: that side, whole. On both: the local library's, the other kept as a copy named for its drive | merging two reorderings invents an order nobody made |
-| `tag`, `track_tag` | union; a delete wins over no change | |
+| `tag`, `track_tag` | union; a delete wins over no change. Two tags whose names are equal under the fold's tables alone ([tables.md](tables.md#the-tables)) are one: the receiver's tag takes the sender's uid, as matching does for a track, and its `track_tag` rows follow, so a tag both libraries made is never refused | |
 | `file`, `root`, `library`, `device` | not merged: each library describes its own files and peers | |
 | `library.sign_alg`, `library.sign_key` | never carried by sync, in either direction: written when a drive is prepared and by nothing else | one key a library, and each drive is a library of its own, so a lost drive is invalidated alone ([open.md](../open.md), O37) |
 

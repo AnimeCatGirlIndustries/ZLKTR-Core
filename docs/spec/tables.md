@@ -80,7 +80,7 @@ ahead in fixed steps (`SQLITE_FCNTL_CHUNK_SIZE`) with free pages kept inside it.
 | `point` | the cue, a hot cue, a loop | at most the 26 `Point.valid` allows. Two colours: `swatch`, an index into the palette, and `colour`, what the source gave, which a palette change re-maps from |
 | `row_waveform` | the browser's 256-column waveform | [model.md](model.md#waveforms) |
 | `list`, `list_track` | the side bar's tree; a playlist's tracks | `kind` is folder, playlist or filter. A filter view is a `list` with an expression, and its matches as last worked out in `list_track` |
-| `tag`, `track_tag` | a DJ's own label on tracks | the desktop's proposal, not Colin's decision (O8). Two names whose sort keys are equal are one tag: the writer refuses the second |
+| `tag`, `track_tag` | a DJ's own label on tracks | the desktop's proposal, not Colin's decision (O8). Two names equal under the fold's tables alone (case, accents, width: step 2 of [sort-key.md](sort-key.md#the-fold-in-order), no article dropped and no number rewritten) are one tag: the writer refuses the second. "The Warmup" and "Warmup", "Set 01" and "Set 1", are two tags. Sync joins such names rather than refusing them ([sync.md](sync.md#merge-rules)) |
 | `device` | a controller or computer this library has met | a controller's uid is derived from its factory values ([units.md](units.md#a-controllers-uid)); no address or serial is stored |
 | `session` | one sitting at the decks | |
 | `play` | a track played in a session, and how | |

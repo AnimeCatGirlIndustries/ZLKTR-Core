@@ -60,6 +60,10 @@ under B. That choice is the scanner's, not the fold's.
 | 7 | Nothing left | a text of nothing but spaces is the empty text: `FF`. Any other text that folds to nothing keeps its own bytes as its key | blanks sort last with the untitled; "!!!" is itself |
 | 8 | Cut | at 64 bytes, at a code point's boundary | |
 
+Step 2 alone, with no other step, is also what tells two tag names apart: equal there,
+they are one tag ([tables.md](tables.md#the-tables)). The rest of the fold is for ordering,
+and would join labels a DJ keeps apart ("The Warmup" and "Warmup", "Set 01" and "Set 1").
+
 Not the key's work, and not attempted: "DJ", "MC", "feat."; "&" against "and"; a symbol
 standing for a letter (Ke$ha, P!nk, deadmau5).
 

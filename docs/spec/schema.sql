@@ -214,7 +214,7 @@ CREATE INDEX list_track_track ON list_track (track);
 CREATE TABLE tag (
     id       INTEGER PRIMARY KEY,
     uid      INTEGER NOT NULL UNIQUE,
-    name     TEXT    NOT NULL UNIQUE, -- the writer refuses a name whose sort key another tag's has
+    name     TEXT    NOT NULL UNIQUE, -- the writer refuses a name equal to another's under the fold's tables alone (tables.md)
     colour   INTEGER,
     deleted  INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
     rev      INTEGER NOT NULL
