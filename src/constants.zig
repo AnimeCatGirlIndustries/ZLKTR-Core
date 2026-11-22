@@ -95,6 +95,24 @@ pub const schema = struct {
     pub const quality_depth_weight = 1_000;
 };
 
+/// A sort key: text folded so that a plain comparison of bytes orders it.
+/// docs/spec/schema.md, Sorting text.
+pub const sort_key = struct {
+    /// The longest key, in bytes; a longer one is cut at a code point's boundary. A key
+    /// is in every index entry of its column: at this length a 4 KiB page holds about
+    /// forty, and the library's index stays three levels deep.
+    pub const max_bytes = 64;
+    /// The most constant table the fold may carry, in bytes: the deck's image is tight.
+    pub const max_table_bytes = 32 * 1024;
+    /// The most articles a library's list holds, and their bytes in all, so that the list
+    /// is read into a fixed field at open. A file with more is refused by name.
+    pub const max_articles = 16;
+    pub const max_articles_bytes = 256;
+    /// The most ranges of keys one typed prefix becomes: one for each length a number it
+    /// ends in could still grow to.
+    pub const max_prefix_ranges = 9;
+};
+
 /// What a drive holds of ours. PROVISIONAL: the directory's name is undecided
 /// (docs/open.md, O9).
 pub const drive = struct {

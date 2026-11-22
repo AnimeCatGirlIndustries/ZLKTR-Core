@@ -38,7 +38,8 @@ A sort is a `SortColumn` and a direction: data, so a browser has no fixed list o
 
 [`model/library.zig`](../../src/model/library.zig): `Library`, `Root`, `File`, `Track`,
 `Stem`, `Point`, `List`, `Tag`, `Session`, `Play`, `Note`. Each mirrors its table; a field
-is the column of the same name.
+is the column of the same name. `Listing` is one row of a browser's screen: a track and
+what is worked out as it is read.
 
 **These are views.** Every `[]const u8` in a row is borrowed from whoever produced the row
 (a record being decoded, a statement being stepped) and is valid until that producer's
@@ -138,6 +139,6 @@ rows a device reads, never a list here. Two things are shared, and only these: t
 |---|
 | The item's shape, the key, the gain: provisional ([open.md](../open.md), O3, O6, O7) |
 | The tag tables and the sync merge rules are the desktop's proposals, not Colin's decisions (O8) |
-| No row has an owned, fixed-capacity form. The deck needs one wherever a row's text crosses a thread (a title to the screen); its sizes are the deck's to state |
+| No row has an owned, fixed-capacity form in code yet. It is designed ([schema.md](schema.md#bounded-work)): a type made from a table of caps the caller gives at compile time, with no slice in it, and it comes with the schema module |
 | The waveform's band edges are the analysis's and are not fixed |
 | A file whose rate is not a multiple of 100 has no whole number of frames a detail row; `detailRowFrames` gives null for it. The deck refuses such rates today |

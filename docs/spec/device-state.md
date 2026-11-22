@@ -100,7 +100,6 @@ whichever way a press comes.
 
 | Field | Is |
 |---|---|
-| `id` | chosen by the sender, to match the answer |
 | `deck` | which |
 | `action` | a union, each case carrying what it needs and no more: `load` (an item), `preview` (an item and a frame), `unload` (nothing) |
 
@@ -116,8 +115,12 @@ An item is the library's uid and the track's uid.
 (playing, or a cue held). `on_air` is no part of it: a deck that plays refuses a preview
 even with its fader down, since the deck's output is what the preview would sum into.
 
-The answer carries the `id` and either accepted, with nothing more, or refused with a
-`Refusal`: `locked`, `heard`, `not_loadable`, `unknown_item`, `busy`, `queue_full`, or the
+A command carries no id of its own. Between devices it is a write to `ctl`, and its answer
+is that write's reply, matched by 9P's own tag. Inside a device, the thread that takes the
+command hands the controller a token of its own choosing to match the controller's answer:
+that token is the device's, and never on the wire.
+
+The answer is either accepted, with nothing more, or refused with a `Refusal`: `locked`, `heard`, `not_loadable`, `unknown_item`, `busy`, `queue_full`, or the
 disk thread's own. What an accepted command changed arrives in the state: a reader acts on
 the state, never on the answer.
 

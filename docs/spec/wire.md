@@ -31,12 +31,17 @@ All thirteen requests of the original dialect and nothing added.
 | Rule | |
 |---|---|
 | Shape | functions over whole messages: bytes in, a message out; a message in, bytes out |
-| State | none between calls. Fids and tags are tables the caller owns, of a capacity it fixes |
+| State | none between calls, and no tag or fid table in the codec: those are the caller's, of a capacity it fixes. `NOTAG` and `NOFID` are named constants |
+| A header alone | a message's size, type and tag decode from its first 7 bytes, and an `Rread`'s or a `Twrite`'s count from its header, with no need for the payload to lie after them: a deck reads the header into its own buffer and the payload straight into its place |
+| A header without its payload | a `Tread`'s, an `Rread`'s and a `Twrite`'s header encode alone: the payload is sent from where it already lies |
+| The message size | the negotiated `msize` is an argument. A message that claims more is `Malformed` before anything more is read |
+| Deadlines | the caller's. The codec states only that decoding a whole message is one bounded pass |
 | I/O | none: the deck drives it from its ring, the desktop from `std.Io` |
 | A reply's payload | a view into the caller's buffer; a `read`'s data is never copied, so a page can be read straight into its place |
-| Sizes | `msize` asked at 1 MiB and never accepted below 32 KiB |
+| Sizes | `msize` is accepted between 32 KiB and the caller's own greatest; what a device asks for is its own (a deck 64 KiB, a desktop up to 1 MiB) |
 | Errors | the reply's string is a `Refusal`'s word |
-| Tested against | messages a reference client and server exchange |
+| Tested against | bytes recorded from an independent reference 9P2000 client and server, kept as vectors with their source named |
+| Written by | xzii's 9P position, in a worktree and branch of its own, merged here: one codec for every program ([open.md](../open.md), O29) |
 
 ## The tree
 
@@ -50,5 +55,5 @@ in a server.
 | Gap |
 |---|
 | No record's layout is defined; each comes with its vectors |
-| Pairing and `auth`, the port, and discovery are undecided ([open.md](../open.md), O11) |
-| Whether rows cross as records or as the database's own pages is open with the container plan (O10) |
+| Pairing is decided and not built ([open.md](../open.md), O11): a code shown and typed, checked through `Tauth` by an HMAC-SHA256 challenge and response, as pure functions in a file beside the codec; refused as `not_paired`. The port and discovery are undecided |
+| Rows cross as records, never as the database's pages: pages would tie the wire to SQLite's file format, a page size and one writer's state, and a deck's file is written while it is read. The desktop's view; unopposed |

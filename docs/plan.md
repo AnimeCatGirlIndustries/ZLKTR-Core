@@ -9,7 +9,7 @@ Whether something is built is here and nowhere else.
 | 3 | The audio key, with vectors | built; the vectors agree with Library/Disk's second implementation | host tests; vectors | real files on the unit, for where each container's region begins |
 | 4 | Library rows as views; the waveform column | built, parts provisional | host tests | the desktop's and Library/Disk's review |
 | 5 | The record codec: a stated little-endian layout a type, with vectors | specified in outline ([spec/wire.md](spec/wire.md)) | vectors; a round trip of every type | 4 settled |
-| 6 | The 9P2000 codec over whole messages | not started | messages a reference client and server exchange | |
+| 6 | The 9P2000 codec over whole messages; xzii's 9P position writes it, in a branch merged here | not started; its requirements are in [spec/wire.md](spec/wire.md) | messages a reference client and server exchange | |
 | 7 | Points and the grid as stored values, generic over nothing machine-sized | not started | xzii's own tests, taken with the types | the grid: the Orchestrator's word that its first two users are on xzii's `main` ([open.md](open.md), O2). Points: the deck kinds (O3) |
 | 8 | The device state and the remote command | proposed ([spec/device-state.md](spec/device-state.md)) | | the deck kinds (O3) |
 | 9 | The schema module: SQLite built from source, open, the fixed statements, a write batch; and apart from it the desktop's creation and migration ([spec/schema.md](spec/schema.md)) | not started; its requirements are written | the desktop's `check-schema`; a drive the desktop made opened on the deck | the desktop's schema settled |
@@ -17,7 +17,8 @@ Whether something is built is here and nowhere else.
 | 11 | The device tree's files: records, requests, `ctl` | not started | | 5, 6, 8 |
 | 12 | Asset kinds and their layouts, or the analysis-file codec | **held** by Library/Disk | | the container decision (O10) |
 
-| 13 | The sort key: the fold from text to a key, with its version and vectors ([spec/schema.md](spec/schema.md#sorting-text-a-sort-key)) | not started; pure, and needs no SQLite | vectors the desktop reviews for order and xzii's database position for the deck's cost | |
+| 13 | The sort key: the fold from text to a key, with its version and vectors ([spec/schema.md](spec/schema.md#sorting-text-a-sort-key)) | specified in draft ([spec/sort-key.md](spec/sort-key.md)); pure, and needs no SQLite | vectors the desktop reviews for order and xzii's database position for the deck's cost | |
 
-Steps 5 and 6 are next: they are what the desktop's scanner and xzii's R4 wait on, and
-neither depends on an open decision.
+Step 5, the record codec, is next for this session: the desktop's scanner waits on it and
+it depends on no open decision. Step 6 is xzii's 9P position's;
+step 13 is built when its two reviewers have read its draft.

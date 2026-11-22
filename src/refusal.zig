@@ -47,13 +47,20 @@ pub const Refusal = enum(u16) {
     encrypted = 132,
     unreadable = 133,
     read_only = 134,
+    /// The library's sort keys were made by a fold this device does not have: what was
+    /// typed cannot be folded to match them. Sorting still works.
+    unknown_fold = 135,
     // 160..: sync and transfer
     hash_mismatch = 160,
+    /// What was named is not as the asker last saw it: a row written since, or a remote
+    /// file whose length or version differs from its row.
     changed = 161,
     // 192..: the protocol itself
     malformed = 192,
     unknown_command = 193,
     unsupported_version = 194,
+    /// The device asking has not been paired with this one.
+    not_paired = 195,
 
     /// The longest word, for a caller's buffer.
     pub const max_word_bytes = longest: {

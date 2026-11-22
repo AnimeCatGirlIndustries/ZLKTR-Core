@@ -22,16 +22,20 @@ layer, which links no C.
 |---|---|
 | The caller configures and starts SQLite; this module never calls `sqlite3_config` or `sqlite3_initialize` | the deck gives SQLite one buffer reserved at start (`memsys5`) and builds with no automatic start; the desktop does as it likes |
 | No allocation through any Zig allocator | results go into the caller's buffers or fixed-size records |
-| A text column is copied into a caller's field with a stated cap in bytes, cut at a UTF-8 boundary, and the record says it was cut | the deck's rows cross threads and hold no slice |
+| A row is read in one of two forms, the caller's choice a statement | |
+| The **view**: every text whole, borrowed from the statement, valid until its next step or reset | the desktop's: text is never cut for it |
+| The **capped copy**: each text copied into a caller's field with a stated cap in bytes, cut at a UTF-8 boundary, the record saying which were cut | the deck's: its rows cross threads and hold no slice |
+| A record marked cut is never the source of a write or of a sync | a cut title written back would destroy the title |
 | Every SQLite error comes back as one of a closed set | never a string a caller parses; `SQLITE_NOMEM` is `out_of_memory` |
 
 ## Threads and files
 
 | Rule | |
 |---|---|
-| Every call on one thread; no global state in the module | the deck's SQLite is built single-threaded |
+| A **connection** is used from one thread at a time; the module itself holds no global state, so a process may hold several connections on several threads | the deck's SQLite is built single-threaded and it has one; the desktop's is thread-safe, with a writer and readers on the local library and a drive beside it |
 | Open takes a path and opens exactly that file: no temporary files, never memory-mapped on the deck, an optional VFS name passed through | a page fault after a pulled stick is `SIGBUS`; the VFS name lets the deck later route I/O through its ring with no change of API |
 | A drive's connection settings are set by open, by one function both programs use: `journal_mode=PERSIST`, a journal size limit, `synchronous=FULL`, `foreign_keys=ON`; the cache size and the file's growth step are the caller's | one way to open a drive |
+| A local library has its own open, beside the drive's: `WAL`, `synchronous=NORMAL`, `foreign_keys=ON` | one way to open each kind of library; a caller sets none of these itself |
 | Open checks `application_id` and `user_version` and refuses an unknown version by name (`unknown_schema`) | the deck never migrates |
 | On the deck, open never writes, except the rollback of a hot journal, which SQLite forces. That is reported as its own outcome; on a read-only stick it is a refusal | |
 | One file a library or two (`library.db` and `assets.db`): one connection with the second attached, or two connections. Both must work | the container plan ([open.md](../open.md), O10); xzii's measure picks |
@@ -44,6 +48,9 @@ layer, which links no C.
 | Each statement states its worst case in device reads a step, cold: one index descent and at most one table lookup | a step may never skip an unbounded number of rows through table pages. A hidden-row predicate is evaluated in a covering index, or with a cap on rows examined |
 | Keyset only: from a key, along the sort's index, with a limit. No offset, no sort without an index | |
 | A screen that comes back short returns the last key **examined**, not the last returned, and whether the range ended | the caller resumes where the examination stopped |
+| What a screen holds is `model.library.Listing`: the track and what is worked out as it is read | played this session, how many variations and notes, whether it has a row waveform |
+| The capped copy of a `Listing` is a type of its own, made here from a table of caps the caller gives at compile time: fixed arrays of bytes, a length and a cut flag a text, and no slice | a deck's screen is published to another thread, and a slice into SQLite's memory dies at the next step. The caps are the deck's, a machine fact: proposed by xzii at title 128, artist 96, album 96, remixer 64, label 64, genre 32, variation label 32 bytes; a comment is not read for a screen |
+| A statement fills the capped copy straight from its columns | no view is made first, and nothing is copied twice |
 | `EXPLAIN QUERY PLAN` for every statement is a test, failing on a scan or a temporary B-tree | |
 | A fixed set of statements, prepared at open and finalized at close. No SQL text from a caller at run time | |
 | A write batch is one call that commits one transaction and returns what was written and its outcome. Its cost is stated as the pages it may dirty; its size is capped by the caller | the deck schedules the whole call |
@@ -91,6 +98,19 @@ The fold is this library's to specify, with test vectors, small enough for the d
 ([plan.md](../plan.md), step 13). The desktop reviews it from the DJ's side, xzii's
 database position for the deck's cost.
 
+What the deck can carry, from xzii's database position:
+
+| Limit | |
+|---|---|
+| Tables | at most 32 KiB of constants, built at compile time |
+| Work | constant a code point: a table lookup, never a search. No allocation; output into the caller's buffer |
+| Outside the tables | a code point folds to itself, so CJK needs no table |
+| A key | at most 64 bytes, cut at a code point's boundary. Titles alike in their first 64 folded bytes sort by id |
+| A typed prefix | folded by the same function and cut at the same length |
+| Input | any valid UTF-8, not only what a deck's keyboard makes: a query also arrives from another device. Invalid UTF-8 is refused, never guessed at |
+| Another fold version | prefix search refused as `unknown_fold` |
+| Vectors, at least | a title cut inside a character at 64 bytes; a fullwidth digit; a leading article as a sort tag and as text; a combining accent against a precomposed one |
+
 ## Fixtures
 
 xzii's `tools/bench/make_library.py` builds a library of *N* tracks from the desktop's
@@ -101,8 +121,6 @@ schema as it moves. This module's tests take a copy with its generator.
 
 | Gap |
 |---|
-| The fold is not specified: which scripts it folds and how far (accents and width for Latin; what it does with kana, Hangul and CJK), how numbers compare (`2` before `10`), which leading articles in which languages, the key's longest length, and how much table the deck must carry for it |
-| A refusal's word for a prefix search against a file of another fold version is not chosen |
+| The fold is a draft, unreviewed and unbuilt ([sort-key.md](sort-key.md)) |
 | Whether a scan run by hand on the deck may create `library.db` on a stick that has none is Colin's ([open.md](../open.md), O13). If yes, creation alone becomes callable by the deck; migration never |
-| The byte cap of each text column in the deck's records is the deck's to state |
 | It waits on: the schema settled, the container decision (O10), and xzii's C toolchain for the deck |

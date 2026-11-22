@@ -196,6 +196,18 @@ pub const Play = struct {
     counted: bool,
 };
 
+/// One row of a browser's screen: a track and what is worked out as it is read. A view,
+/// as the track in it is.
+pub const Listing = struct {
+    track: Track,
+    /// The running session has a counted play of it.
+    played_this_session: bool,
+    /// The other members of its variation group.
+    variations: u16,
+    notes: u16,
+    has_row_waveform: bool,
+};
+
 pub const Note = struct {
     uid: Uid,
     target_kind: enums.NoteTarget,
