@@ -27,7 +27,10 @@ name on a drive. The values are not repeated here: the file is the one place.
 | `waveform` | a column's bytes, the overview's and the row's columns | xzii's library plan; Display/GPU |
 | `palette` | the swatches a point indexes | Display/GPU |
 | `audio_key` | the window, the windows, the seed | [audio-key.md](audio-key.md) |
-| `schema` | the application id, the version, list spacing, the quality formula | the desktop's `schema.sql` |
+| `device` | a controller's uid: its context string, an Ethernet address's length | [units.md](units.md#a-controllers-uid) |
+| `schema` | the application id, the version, list spacing, the quality formula, a library key's longest | [schema.md](schema.md); [server.md](server.md#a-librarys-key) |
+| `sort_key` | a key's length, the tables' bound, the articles' bounds | [sort-key.md](sort-key.md) |
+| `names` | the longest venue name, controller label and display name a deck draws | [server.md](server.md#a-venues-visit) |
 | `drive` | the names of what a drive holds. Provisional | xzii's library plan |
 | `ninep` | the dialect, the message sizes, the service name | the desktop's `api.md`; xzii's remote plan |
 | `time` | conversions between units of time | |

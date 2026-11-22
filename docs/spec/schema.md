@@ -129,11 +129,11 @@ Measured on the unit by xzii's database position; they bound what a write batch 
 | A stall behind any write | 1 to 6 s |
 
 Decided in xzii, and binding on how the deck calls this module, not on its API: a stick is
-written while none of its lanes plays, or while they play only with more audio ahead than
-the worst stall; a scan pauses while the stick's lanes play unless asked again. Proposed
-to the desktop by the database position: on a drive a counted play writes its `play` row
-alone, and a track's `play_count` and `last_played_rev` are worked out from `play` in a
-lull or by the desktop.
+written only while every loaded lane holds `write_ahead_ms` of audio resident ahead, so the
+worst write and a page fit inside what is guaranteed ahead (xzii's `spec/storage.md`); a scan pauses while the stick's lanes play unless asked again. Agreed
+by the desktop (2026-11-22), as the database position proposed: on a drive a counted play
+writes its `play` row alone, and a track's `play_count` and `last_played_rev` are worked
+out from `play` in a lull or by the desktop.
 
 ## Fixtures
 
@@ -145,5 +145,5 @@ schema as it moves. This module's tests take a copy with its generator.
 
 | Gap |
 |---|
-| The fold is a draft, unreviewed and unbuilt ([sort-key.md](sort-key.md)) |
+| The fold is drafted and accepted by both reviewers, and not built ([sort-key.md](sort-key.md); [plan.md](../plan.md), step 13) |
 | It waits on: the schema settled, the container decision (O10), and xzii's C toolchain for the deck |

@@ -59,7 +59,6 @@ What differs from the desktop's draft, each for a stated reason:
 
 | Field | Here | Draft | Why |
 |---|---|---|---|
-| `Track.tempo_micro_bpm`, `Play.tempo_micro_bpm` | `MicroBpm` | `bpm_x100` | Timing: hundredths are not enough to state a tempo; both sort alike ([open.md](../open.md), O4) |
 | every colour | `Colour`, `0x00RRGGBB` in a u32 | `u24` | Display/GPU; the settings table holds the same form |
 | `Play.heard_basis` | `OnAirBasis`, beside `heard_ms` | absent | Mixer: "heard" today is "the fader is not at the bottom" alone; the basis is stored so a fuller one later does not change what an old play meant |
 | `Stem.stem` | `u8`, checked | `u3` | an odd-width field has no place in a record's layout |
@@ -142,7 +141,7 @@ rows a device reads, never a list here. Two things are shared, and only these: t
 
 | Gap |
 |---|
-| The item's shape, the key, the gain: provisional ([open.md](../open.md), O3, O6, O7) |
+| The item's shape and the key: provisional ([open.md](../open.md), O3, O7) |
 | The tag tables and the sync merge rules are the desktop's proposals, not Colin's decisions (O8) |
 | No row has an owned, fixed-capacity form in code yet. It is designed ([schema.md](schema.md#bounded-work)): a type made from a table of caps the caller gives at compile time, with no slice in it, and it comes with the schema module |
 | The waveform's band edges are the analysis's and are not fixed |

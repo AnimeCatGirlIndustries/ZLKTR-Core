@@ -1,9 +1,9 @@
 # The sort key: text folded so that bytes order it
 
-**Draft 1, proposed; nothing here is in code.** Step 13 of [plan.md](../plan.md). Why a
+**Draft 1, accepted; nothing here is in code.** Step 13 of [plan.md](../plan.md). Why a
 key and not a collation is in [schema.md](schema.md#sorting-text-a-sort-key). The cases
 are the desktop's, from the DJ's side; the limits are the deck's, from xzii's database
-position. Both review this before it is built.
+position. Both have reviewed it: the desktop accepts it for its order, xzii's database position for the deck's cost.
 
 The key is for finding by eye and by typing, so it errs toward folding together what a DJ
 would type the same.

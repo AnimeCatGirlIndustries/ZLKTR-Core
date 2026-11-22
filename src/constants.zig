@@ -118,6 +118,18 @@ pub const schema = struct {
     /// rate in kHz`; of a lossy one, its bit rate in kbit/s.
     pub const quality_lossless_base = 1_000_000;
     pub const quality_depth_weight = 1_000;
+    /// The longest public key a library's row holds, of any `KeyAlgorithm`: it sizes the
+    /// deck's fixed field. docs/spec/server.md, A library's key.
+    pub const sign_key_max_bytes = 64;
+};
+
+/// Names a person gives that a deck draws in its header: checked by the desktop before it
+/// sends one and enforced by the deck. UTF-8 in NFC. docs/spec/server.md, A venue's visit.
+pub const names = struct {
+    /// A venue's name.
+    pub const venue_max_bytes = 48;
+    /// A controller's label, and a visitor's display name.
+    pub const label_max_bytes = 32;
 };
 
 /// A sort key: text folded so that a plain comparison of bytes orders it.

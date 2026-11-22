@@ -22,7 +22,7 @@ a row of the settings table, which is data.
 | xzii, the deck program | the pieces as they move, one at a time: first the 9P codec, then the library's readers and the published value, the ring, the units and the refusals ([plan.md](plan.md)) | its rings, its threads, its board's numbers as parameters |
 | zlktr-desktop | the model, the schema, the tag readers, the audio key, the codecs | `std.Io`, its allocators, its own mailboxes |
 | The website | the database module, built for WebAssembly and run in the page: it opens and edits a library the server keeps as objects it never opens ([spec/server.md](spec/server.md)) | the library's bytes, by HTTP |
-| The server | nothing: it is Elixir, speaks HTTP, and holds no library data it can read | |
+| The server | nothing: it is Elixir, speaks HTTP, and holds no library data it can read; it cites this library's specs where its answers name the same things | |
 
 ## Layout
 
@@ -35,14 +35,18 @@ src/
   ids.zig            Uid, AudioKey, Rev
   refusal.zig        the one closed set of refusals
   audio_key.zig      what identifies a file's audio
+  tags.zig           where an audio file's tags are and what they hold
+  serato.zig         Serato's beat grid and cues, decoded
   model.zig          the index of model/
   model/             what a library holds: enums.zig, library.zig, waveform.zig
   rt.zig             the index of rt/
   rt/                ring.zig, published.zig
   ninep.zig          the index of ninep/
-  ninep/             9P2000: protocol.zig, codec.zig, header.zig, pairing.zig
+  ninep/             9P2000: protocol.zig, codec.zig, header.zig, pairing.zig, server.zig
+  testdata/          vectors a module's tests embed; ninep/testdata/ beside its own
+tools/               what made each set of vectors, named in the vectors' header
 docs/
-  spec/              one document a module
+  spec/              one document a module, and the shared specs: the schema, sync, the tree
 ```
 
 | Rule | Because |
@@ -118,9 +122,9 @@ is said to be.
 
 ## Vectors
 
-A consumer that cannot import this package (the server is Elixir) writes its own codec and
-is held to the same vectors. So a vector is **data, in a file, in this repository**, never
-only a literal in a Zig test.
+A program that cannot import this package, and any second implementation written to check
+one here, is held to the same vectors. So a vector is **data, in a file, in this
+repository**, never only a literal in a Zig test.
 
 | Rule | |
 |---|---|

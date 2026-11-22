@@ -10,6 +10,7 @@
 //! gives null for a number this build does not know (a newer device's): the reader says
 //! what it does then. Nothing here assumes a number it reads is a case.
 const std = @import("std");
+const constants = @import("../constants.zig");
 
 /// The enum a stored number names; null for a number that names no case of this build.
 pub fn fromStored(comptime E: type, number: @typeInfo(E).@"enum".tag_type) ?E {
@@ -109,6 +110,12 @@ pub const KeyAlgorithm = enum(u8) {
         };
     }
 };
+
+test "every key algorithm's public key fits a library's field" {
+    for (std.enums.values(KeyAlgorithm)) |algorithm| {
+        try std.testing.expect(algorithm.publicBytes() <= constants.schema.sign_key_max_bytes);
+    }
+}
 
 /// Whether a deck is heard, and so whether a play was. `unknown` on a device that cannot
 /// tell.

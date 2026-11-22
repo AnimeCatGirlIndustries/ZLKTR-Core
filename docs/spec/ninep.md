@@ -231,4 +231,3 @@ build runs the same tests ([design.md](../design.md#builds)). The server machine
 |---|
 | A scalar multiplication's time on the deck's Cortex-A9, and so what a flood of `Tauth`s costs a serving deck within its bound on offers outstanding: **to measure** |
 | The reference vectors hold no `Rauth`, `Tflush`, `Rflush`, `Twstat` or `Rwstat`: plan9port's `9p` client sends none of them. Those five are checked only against the manual |
-| `auth`'s exchange (the challenge and response over `afid`) is not here: it is a file of its own beside the codec, to come |

@@ -106,7 +106,6 @@ first; `AudioKey.shard` is its first byte.
 
 | Gap |
 |---|
-| The desktop's draft stores a tempo as BPM in hundredths (`bpm_x100`); this uses `MicroBpm`. Both sort along an index alike. To agree with the desktop ([open.md](../open.md), O4) |
-| A musical key's cases and their order are not chosen (O7); a gain's unit is not (O6) |
+| A musical key's cases and their order are not chosen ([open.md](../open.md), O7) |
 | A controller's uid is derived from values with little in them to guess: an Ethernet address's first three bytes are the maker's, its last three are 24 bits, and serial numbers run in sequence. Anyone who holds a uid can find the address and the serial behind it by search, so "the raw values never leave the deck" holds for the bytes and not for what they say. Neither is secret from anyone near the unit: the address is in every frame the deck sends on its network, and the serial is on its label. xzii's rule is about not publishing them ([open.md](../open.md), O32) |
 | The grid's four functions (`beatAt`, `frameAt`, `nextBeat`, `beatFrames`) are not here yet ([plan.md](../plan.md), step 7) |

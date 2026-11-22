@@ -24,6 +24,15 @@ What a value or an answer in the tree holds: the model's types in a fixed layout
 | Bound | one pass over the record; a length that runs past the buffer is `Malformed`, never followed |
 | Unknown | an enum number this build does not know is reported, not guessed at |
 
+What sync moves (`changes`, `apply`, `events`) crosses as records, never as the database's
+pages: pages would tie sync to SQLite's file format, a page size and one writer's state.
+Browsing is another matter: a reading deck takes another device's library as its whole
+`library.db`, read as a file into a fixed reservation and opened read-only
+([open.md](../open.md), O36). A drive already carries that file between devices, in the
+form the schema module creates, so the wire gains nothing new. The serving side hands over
+a consistent file: a deck reads it between its own commits, checked by SQLite's change
+counter; a desktop under a read transaction or through the backup API.
+
 ## 9P2000
 
 All thirteen requests of the original dialect and nothing added.
@@ -55,5 +64,5 @@ in a server.
 | Gap |
 |---|
 | No record's layout is defined; each comes with its vectors |
-| The port and discovery are undecided ([open.md](../open.md), O11). Pairing is built: [ninep.md](ninep.md) |
-| Rows cross as records, never as the database's pages: pages would tie the wire to SQLite's file format, a page size and one writer's state, and a deck's file is written while it is read. The desktop's view; unopposed |
+| The port and discovery are proposed, not settled ([open.md](../open.md), O35). Pairing is built: [ninep.md](ninep.md) |
+| The sealed record every message crosses in from `Tattach` on ([open.md](../open.md), O30) is not designed: plan step 15 |

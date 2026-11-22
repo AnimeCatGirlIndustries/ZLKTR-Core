@@ -12,7 +12,7 @@
 //! Text is UTF-8 bytes. A path is bytes, compared as bytes, never interpreted.
 //!
 //! PROVISIONAL throughout, where docs/open.md says so: the item's shape (O3), the key
-//! (O7), the gain's unit (O6).
+//! (O7).
 const std = @import("std");
 const constants = @import("../constants.zig");
 const units = @import("../units.zig");
@@ -88,7 +88,7 @@ pub const Track = struct {
     tempo_micro_bpm: ?MicroBpm,
     /// PROVISIONAL: the cases and their order are undecided; stored as its number.
     key: ?u8,
-    /// PROVISIONAL: millibels; xzii's loader carries a linear gain today.
+    /// Thousandths of a decibel (docs/open.md, O6); xzii's loader makes its linear gain from it.
     gain_mdb: ?i32,
     frames: ?Frames,
     rate_hz: ?u32,
