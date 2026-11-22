@@ -9,6 +9,7 @@
 //!   refusal     the one closed set of refusals, by word
 //!   model       what a library holds: stored enums, rows, the waveform column
 //!   audio_key   what identifies a file's audio
+//!   tags        where an audio file's tags are and what they hold
 //!   rt          what threads share without waiting: the ring, the published value
 //!   ninep       9P2000 between devices: the codec over whole messages
 //!
@@ -21,6 +22,7 @@ pub const ids = @import("ids.zig");
 pub const refusal = @import("refusal.zig");
 pub const model = @import("model.zig");
 pub const audio_key = @import("audio_key.zig");
+pub const tags = @import("tags.zig");
 pub const rt = @import("rt.zig");
 pub const ninep = @import("ninep.zig");
 
@@ -33,6 +35,7 @@ test {
     _ = refusal;
     _ = model;
     _ = audio_key;
+    _ = tags;
     _ = rt;
     _ = ninep;
 }
