@@ -63,6 +63,7 @@ serving side hands on. A sender writes a header made by `encodeRreadHeader` or
 |---|---|
 | Work a call | one pass over the message, so at most `msize` bytes; the header functions a fixed amount |
 | Memory | none taken; a decoded walk is the largest value, sixteen slices or sixteen qids |
+| A reply to a `Tread` | read as eleven bytes and then the rest. Safe against every zlktr device, whose shortest `Rerror` is longer (`header.min_rerror_bytes`); a foreign server's `Rerror` may be nine bytes (an empty text), and a reader waiting for eleven then waits out its deadline. The deck reads eleven: it plays only from zlktr devices, and a deadline missed drops the connection, which is a refusal and never a misread. A reader that must face any server takes seven with `decodeHeader` first |
 | `msize` | an argument everywhere. A connection's is never below `constants.ninep.msize_min` (32 KiB), so a page of a deck's arena and its `Rread` header are one message |
 
 ## How it is checked
@@ -71,7 +72,7 @@ Host tests, beside the code: `Tversion`, `Tread` and `Rread` byte for byte as in
 lays them out; every one of the twenty-seven messages encoded, decoded and encoded again to
 the same bytes; each malformed case above; `NoSpace` for a short buffer and for `msize`; the
 header functions against the whole messages' first bytes; `Rerror` told apart from `Rread`;
-a page and its header within the least `msize`; `negotiate`'s floor. The deck's 32-bit
+a page and its header within the least `msize`; `negotiate`'s floor; 4,096 seeded rounds of bytes mutated from valid messages (bytes flipped, cut short, lengthened, the size set to match), each decoded from a slice of exactly its length, to a message that encodes back to the same bytes or to `Malformed`. The deck's 32-bit
 build runs the same tests ([design.md](../design.md#builds)).
 
 ## Gaps
@@ -80,4 +81,3 @@ build runs the same tests ([design.md](../design.md#builds)).
 |---|
 | No vectors yet from an independent reference client and server: the byte-for-byte tests are written from the manual. Vectors recorded from one, with its name and version and how they were recorded, are owed (wire.md) |
 | `auth`'s exchange (the challenge and response over `afid`) is not here: it is a file of its own beside the codec, to come |
-| No test feeds the decoder random bytes |

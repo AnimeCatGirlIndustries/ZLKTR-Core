@@ -309,10 +309,11 @@ test "Tread and Rread, byte for byte; the data is a view into the message" {
     try testing.expect(back.message.rread.data.ptr == rread[11..].ptr);
 }
 
-test "every message goes to bytes and back unchanged" {
+/// One of every message, with text and data to mutate.
+fn samples() ![29]p.Message {
     const q: p.Qid = .{ .type = p.qid_type.dir, .version = 7, .path = 0x1122334455667788 };
     const stat: p.Stat = .{ .type = 1, .dev = 2, .qid = q, .mode = p.dm.dir | 0o755, .atime = 3, .mtime = 4, .length = 5, .name = "lib", .uid = "deck", .gid = "deck", .muid = "" };
-    const messages = [_]p.Message{
+    return .{
         .{ .tversion = .{ .msize = 65536, .version = "9P2000" } },
         .{ .rversion = .{ .msize = 65536, .version = "9P2000" } },
         .{ .tauth = .{ .afid = 1, .uname = "uid", .aname = "" } },
@@ -343,7 +344,52 @@ test "every message goes to bytes and back unchanged" {
         .{ .twstat = .{ .fid = 1, .stat = p.Stat.unchanged } },
         .rwstat,
     };
+}
+
+test "every message goes to bytes and back unchanged" {
+    const messages = try samples();
     for (messages, 0..) |m, i| try roundTrip(@intCast(i), m);
+}
+
+test "bytes mutated from valid messages decode to a message or Malformed, and a message decoded encodes back to the same bytes" {
+    // Seeded and bounded: 4,096 rounds over every sample. Each round takes one valid
+    // message and flips bytes, cuts it short or lengthens it, sets its size field to the
+    // new length so the decoder looks past the header, and decodes it from a slice of
+    // exactly that length: a read past the end is a safety failure in a safe build.
+    const messages = try samples();
+    var encoded: [messages.len][512]u8 = undefined;
+    var lengths: [messages.len]usize = undefined;
+    for (messages, 0..) |m, i| lengths[i] = (try encode(&encoded[i], big, @intCast(i), m)).len;
+    var prng = std.Random.DefaultPrng.init(0x9b2000);
+    const random = prng.random();
+    var decoded_count: usize = 0;
+    for (0..4096) |round| {
+        const i = round % messages.len;
+        var bytes: [600]u8 = undefined;
+        var len = lengths[i];
+        @memcpy(bytes[0..len], encoded[i][0..len]);
+        switch (random.uintLessThan(u8, 3)) {
+            0 => for (0..1 + random.uintLessThan(u8, 4)) |_| {
+                bytes[random.uintLessThan(usize, len)] = random.int(u8);
+            },
+            1 => len = p.header_bytes + random.uintLessThan(usize, len - p.header_bytes + 1),
+            else => {
+                const extra = 1 + random.uintLessThan(usize, 64);
+                random.bytes(bytes[len..][0..extra]);
+                len += extra;
+            },
+        }
+        if (random.boolean()) std.mem.writeInt(u32, bytes[0..4], @intCast(len), .little);
+        const exact = try testing.allocator.dupe(u8, bytes[0..len]);
+        defer testing.allocator.free(exact);
+        const back = decode(exact, big) catch |err| switch (err) {
+            error.Malformed => continue,
+        };
+        decoded_count += 1;
+        var again: [600]u8 = undefined;
+        try testing.expectEqualSlices(u8, exact, try encode(&again, big, back.tag, back.message));
+    }
+    try testing.expect(decoded_count > 0);
 }
 
 test "a size that disagrees with the bytes, or exceeds msize, is malformed" {
