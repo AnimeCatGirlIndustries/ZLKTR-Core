@@ -14,7 +14,7 @@ would type the same.
 |---|---|
 | In | text, any valid UTF-8; the articles to drop, as data; the caller's buffer |
 | Out | a key of at most 64 bytes in that buffer, cut at a code point's boundary |
-| Refused | invalid UTF-8, by name. Nothing is guessed at |
+| Refused | invalid UTF-8, by name. Nothing is guessed at. This guards text typed or handed in raw: a stored text is always valid (below) |
 | Work | one pass; a constant amount a code point: a table lookup, never a search |
 | Memory | none taken. Tables are constants built at compile time, at most 32 KiB in all |
 | Version | one number, in the file's `meta`. A device whose number differs sorts by the keys it finds and refuses to fold new text (`unknown_fold`) |
@@ -32,6 +32,14 @@ Two drives made with different lists order differently. When the DJ changes the 
 desktop rewrites a drive's keys, as it does for a new version of the fold; a deck never
 does.
 
+## Stored text is always valid
+
+Tags in the wild hold bytes that are not the UTF-8 they claim to be (Latin-1 or Shift-JIS
+in an ID3 frame). A row with no key would fall out of every sorted view, so the writer
+repairs text **before it stores it**: each invalid byte becomes U+FFFD. That is the
+scanner's work, not the fold's. What is in a column is then always valid, and the fold
+never refuses a stored text.
+
 ## What the key is made from
 
 The writer chooses the text. Where a file carries a sort name (ID3 `TSOT`, `TSOP`, `TSOA`;
@@ -45,11 +53,11 @@ under B. That choice is the scanner's, not the fold's.
 |---|---|---|---|
 | 1 | Empty | an empty text is the one byte `FF` | sorts last: a screen of untitled tracks is not the first thing seen |
 | 2 | Each code point | folded through the tables below; one outside them is itself | CJK needs no table |
-| 3 | Leading punctuation | dropped | "(Don't Fear) The Reaper", "...And Justice for All", "¡Uno!", "#1" |
-| 4 | A leading article | dropped, when a space and more text follow it. The articles are data: English "the" unless the DJ's list says otherwise; never "a" or "an" | The Prodigy under P; The The under T; A-ha under A |
-| 5 | Inside | an apostrophe of any shape and a period are dropped; a hyphen, a dash of any length and a slash are a space; a run of spaces is one; a trailing space is dropped | Don't = dont; N.W.A = nwa; Jay-Z = jay z; AC/DC = ac dc |
+| 3 | Leading punctuation and leading spaces | dropped | "(Don't Fear) The Reaper", "...And Justice for All", "¡Uno!", "#1" |
+| 4 | Inside | an apostrophe of any shape and a period are dropped; a hyphen, a dash of any length and a slash are a space; a run of spaces is one; a trailing space is dropped | Don't = dont; N.W.A = nwa; Jay-Z = jay z; AC/DC = ac dc |
+| 5 | A leading article | dropped, when a space and more text follow it, judged after step 4. The articles are data: English "the" unless the DJ's list says otherwise; never "a" or "an" | The Prodigy under P; The The under T; A-ha under A; The-Dream under D |
 | 6 | A run of digits | written so that it compares as a number (below) | 2 Unlimited before 10cc |
-| 7 | Nothing left | a text that folds to nothing keeps its own bytes as its key | "!!!" |
+| 7 | Nothing left | a text of nothing but spaces is the empty text: `FF`. Any other text that folds to nothing keeps its own bytes as its key | blanks sort last with the untitled; "!!!" is itself |
 | 8 | Cut | at 64 bytes, at a code point's boundary | |
 
 Not the key's work, and not attempted: "DJ", "MC", "feat."; "&" against "and"; a symbol
@@ -107,6 +115,7 @@ not end in a digit is one range.
 | The ranges are disjoint and in the order of their length byte | a screen is the ranges' rows one after another in that order |
 | The caller reads each along the index, and may stop at a screenful | on a deck each range is its own bound-and-step; nine make a longer search, not a larger unit of work |
 | Where a search continues from is the range, the key and the id | the statement's cursor |
+| Typed text whose key reaches 64 bytes is cut as a title's is, and is one range of exactly those bytes, even where the cut falls inside a number | a key cut inside a run of digits has a length byte that claims more digits than follow; bytes are still bytes, and the typed text must give the same ones |
 | An article at the front of typed text is dropped by the same rule as in a title: only when a space and more text follow | "the be" finds The Beatles under B; "the" alone is `the`, and finds The The and Theo Parrish, not everything |
 
 ## Vectors
@@ -116,6 +125,7 @@ To be written with the code, and never changed without a new version. At least:
 | Case |
 |---|
 | A title cut inside a character at 64 bytes |
+| A title whose 64th byte falls inside a run of digits, and the same title typed in full |
 | A full-width digit; full-width Latin |
 | A leading article as text, and the same title from a sort tag |
 | A combining accent against the precomposed letter |
@@ -124,7 +134,8 @@ To be written with the code, and never changed without a new version. At least:
 | 2 Unlimited, 10cc, 50 Cent, 808 State, Track 2, Track 10, 007 |
 | ア and あ; か and が; half-width katakana; ー |
 | Greek with accents and a final sigma; ё |
-| "!!!"; the empty text |
+| "!!!"; the empty text; a text of nothing but spaces |
+| The-Dream |
 
 ## Gaps
 
@@ -134,4 +145,4 @@ To be written with the code, and never changed without a new version. At least:
 | A prefix finds only texts that **begin** with what was typed: "reaper" does not find "(Don't Fear) The Reaper". The desktop has its own full-text index; on a deck the screen must not promise more |
 | Which Latin letters beyond those named fold to which base letters is fixed by the table, which is not written |
 | Kanji with no sort tag order by code point, which is no order a reader of Japanese or Chinese expects. Only a sort tag fixes it |
-| The cost of a fold on the unit is not measured |
+| The cost of a fold on the unit is not measured. On a deck it runs only on typed text, a handful of code points; xzii's database position adds it to its library measure when the code exists |

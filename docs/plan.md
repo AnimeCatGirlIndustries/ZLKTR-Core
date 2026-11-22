@@ -17,7 +17,7 @@ Whether something is built is here and nowhere else.
 | 11 | The device tree's files: records, requests, `ctl` | not started | | 5, 6, 8 |
 | 12 | Asset kinds and their layouts, or the analysis-file codec | **held** by Library/Disk | | the container decision (O10) |
 
-| 13 | The sort key: the fold from text to a key, with its version and vectors ([spec/schema.md](spec/schema.md#sorting-text-a-sort-key)) | specified in draft ([spec/sort-key.md](spec/sort-key.md)); pure, and needs no SQLite | vectors the desktop reviews for order and xzii's database position for the deck's cost | |
+| 13 | The sort key: the fold from text to a key, with its version and vectors ([spec/schema.md](spec/schema.md#sorting-text-a-sort-key)) | specified in draft ([spec/sort-key.md](spec/sort-key.md)), accepted by the desktop for its order and by xzii's database position for the deck's cost: ready to build; pure, and needs no SQLite | vectors the desktop reviews for order and xzii's database position for the deck's cost | |
 
 Step 5, the record codec, is next for this session: the desktop's scanner waits on it and
 it depends on no open decision. Step 6 is xzii's 9P position's;
