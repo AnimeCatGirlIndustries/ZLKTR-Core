@@ -1,0 +1,87 @@
+# Units and identities
+
+[`src/units.zig`](../../src/units.zig), [`src/ids.zig`](../../src/ids.zig). Integers only;
+every function is a constant amount of work, reads no clock and allocates nothing. The
+numbers are in [`constants.zig`](../../src/constants.zig).
+
+## Audio
+
+| Type | Is |
+|---|---|
+| `Frames` (`u64`) | a position or a length in a file's own audio, at the file's own rate. A frame is one sample a channel |
+
+A position is never in seconds and never at an engine's rate: a file converted to another
+rate has positions that are no longer its own.
+
+## Time
+
+Three kinds. None converts to another without a stated relation, so each is a type of its
+own and not an integer that can be added to another by accident.
+
+| Type | Is | Stored | Sent |
+|---|---|---|---|
+| `MonoNs` | one device's monotonic clock, nanoseconds | never | only beside what relates it to the reader's clock |
+| `WallMs` | milliseconds since the Unix epoch, UTC | yes, optional wherever a device with no clock may write | yes |
+| `SessionMs` | milliseconds since a session began, monotonic | yes: what a deck writes | yes |
+
+| Relation | Function |
+|---|---|
+| Two moments on one device | `MonoNs.since`, `MonoNs.after` |
+| A moment in a session, from one device's clock | `SessionMs.of(now, began)`: held at the type's end (49 days), never wrapped |
+| A moment in a session, dated | `WallMs.at(offset)`: the session's start, once a device with a clock has given it |
+
+There is no function from `MonoNs` to `WallMs`: a deck has no wall clock, and what dates a
+session is another device telling it the time.
+
+## Musical time
+
+| Type | Is | For |
+|---|---|---|
+| `Beats` (`i64`) | a musical position in micro-beats | every position in beats; `beat` is one |
+| `BeatNs` (`u64`) | a tempo as nanoseconds a beat | a clock on a device's monotonic clock |
+| `BeatFrames` (`u64`, 32.32) | a tempo as frames a beat of a stated audio clock | a grid, in the file's frames; a deck, in its stream's |
+| `MicroBpm` (`u32`) | a tempo in millionths of a beat a minute | **derived**: a column to sort by, a screen |
+
+What a deck plays by is a grid, or a `BeatFrames`. `MicroBpm` is exact enough to show and
+to sort by, and is never synced to: a tempo in hundredths of a BPM is 78 parts a million
+off at 128, 28 ms after six minutes.
+
+| Conversion | Exact |
+|---|---|
+| `beatFramesFromMicroBpm`, `microBpmFromBeatFrames` | a micro-BPM written to frames a beat comes back as itself |
+| `beatNsFromMicroBpm`, `microBpmFromBeatNs` | to a nanosecond of a beat: 17 micro-BPM at the fastest tempo, 0 at 128 |
+| `hold` | a tempo held to the range, and whether it had to be |
+
+A clock's tempo is never made from a `MicroBpm` that came from a `BeatNs`: it would move by
+up to 17 millionths at the fastest tempo each time round. Nothing that plays or syncs goes
+through `MicroBpm`.
+
+They are aliases of integers, as in xzii, not types of their own: the grid's arithmetic
+mixes them in 128-bit expressions, and its functions are to move here unchanged. The
+audio clock's measured rate, a float, stays inside the one thread of the program that
+measures it; nothing here takes one.
+
+## Colour
+
+`Colour`: `0x00RRGGBB` in a `u32` of its own type. sRGB as a panel shows it, with no gamma
+handling. The top byte is reserved: written 0, dropped by `Colour.from`, ignored by every
+reader. It is not alpha.
+
+## Identities
+
+| Type | Names | Made by |
+|---|---|---|
+| `Uid` | a row, the same in every library it is copied to: 64 random bits | whoever creates the row, from random bits the caller supplies. The library draws none |
+| `AudioKey` | a file's audio ([audio-key.md](audio-key.md)) | `audio_key.compute` |
+| `Rev` (`u64`) | a library's change counter | the library's one writer. Ordered within one library only |
+
+`AudioKey.text` is the key as sixteen lower-case hexadecimal digits, most significant
+first; `AudioKey.shard` is its first byte.
+
+## Gaps
+
+| Gap |
+|---|
+| The desktop's draft stores a tempo as BPM in hundredths (`bpm_x100`); this uses `MicroBpm`. Both sort along an index alike. To agree with the desktop ([open.md](../open.md), O4) |
+| A musical key's cases and their order are not chosen (O7); a gain's unit is not (O6) |
+| The grid's four functions (`beatAt`, `frameAt`, `nextBeat`, `beatFrames`) are not here yet ([plan.md](../plan.md), step 7) |

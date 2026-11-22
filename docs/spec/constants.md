@@ -1,0 +1,44 @@
+# Constants
+
+Every number and name the library fixes is declared once, in
+[`src/constants.zig`](../../src/constants.zig), with what it bounds and where it comes
+from. No other file in `src/` holds a literal for a size, a count, a limit, a rate or a
+name on a drive. The values are not repeated here: the file is the one place.
+
+## What may be declared there
+
+| Kind | Is | Declared |
+|---|---|---|
+| Format fact | true of what is stored or sent: every device must agree or a drive means something else | in `constants.zig` |
+| System fact | true of every device that takes part: the tempo range a Link session allows | in `constants.zig` |
+| Machine fact | one program's choice: decks, lanes, the audio rate, a page, a queue's length, a stack | in that program; a generic type here takes it as a compile-time parameter |
+| A user's choice | a default, a threshold, a palette role, a setting's options | a row of the settings table: data, not a constant |
+| A number of an outside format | a container's magic, a 9P message's type | in the file for that format, once |
+
+## Groups
+
+| Group | Holds | Source |
+|---|---|---|
+| `points` | hot cues, loops, the most positions a track defines | Serato's format; xzii `deck/model/points.zig` |
+| `stems` | the most stems an item holds. Provisional | xzii's deck-kinds plan |
+| `grid` | the most anchors | xzii `config.stream.grid_anchors`; Timing |
+| `tempo` | micro-beats a beat, the fraction of frames a beat, the tempo range | the Link SDK; xzii `deck/timing/units.zig` |
+| `waveform` | a column's bytes, the overview's and the row's columns | xzii's library plan; Display/GPU |
+| `palette` | the swatches a point indexes | Display/GPU |
+| `audio_key` | the window, the windows, the seed | [audio-key.md](audio-key.md) |
+| `schema` | the application id, the version, list spacing, the quality formula | the desktop's `schema.sql` |
+| `drive` | the names of what a drive holds. Provisional | xzii's library plan |
+| `ninep` | the dialect, the message sizes, the service name | the desktop's `api.md`; xzii's remote plan |
+| `time` | conversions between units of time | |
+| `rt` | the "never published" generation, the widest atomic | Runtime/Supervisor |
+
+## A provisional constant
+
+One marked `PROVISIONAL` waits on a decision in [open.md](../open.md). It is declared anyway,
+in the one place, so that the decision changes one line.
+
+## Gaps
+
+| Gap |
+|---|
+| When xzii consumes the library, the numbers its `deck/config.zig` shares with this file (hot cues, loops, anchors, the tempo range, the overview's columns) are to be taken from here and stated there no longer |

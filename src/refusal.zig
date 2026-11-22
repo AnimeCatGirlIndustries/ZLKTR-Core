@@ -1,0 +1,89 @@
+//! Why something asked of a device was refused: one closed set, for everything that
+//! crosses between devices. docs/spec/model.md, Refusals.
+//!
+//! A refusal's word is its tag's name, lower case: what a log line says, and what 9P's
+//! `error` reply carries, so the two ends say one thing. Numbers are explicit, never
+//! reused and never renumbered; each group has room to grow.
+const std = @import("std");
+
+pub const Refusal = enum(u16) {
+    // 1..: a file and its place
+    absolute_path = 1,
+    no_stick = 2,
+    open_failed = 3,
+    read_failed = 4,
+    // 32..: a file's format
+    unknown_format = 32,
+    not_wav = 33,
+    not_aiff = 34,
+    not_flac = 35,
+    unsupported_block = 36,
+    incomplete = 37,
+    unsupported_encoding = 38,
+    unsupported_channels = 39,
+    unsupported_rate = 40,
+    unsupported_depth = 41,
+    empty = 42,
+    too_long = 43,
+    // 64..: a device's capacity
+    out_of_memory = 64,
+    busy = 65,
+    queue_full = 66,
+    // 96..: an act asked of a deck
+    locked = 96,
+    /// The deck is heard: playing, or a cue held.
+    heard = 97,
+    not_loadable = 98,
+    unknown_item = 99,
+    no_such_deck = 100,
+    // 128..: a library
+    no_such_library = 128,
+    /// The library's schema version is one this device does not know, newer or older.
+    unknown_schema = 129,
+    // 130 is not in use.
+    not_exfat = 131,
+    /// A computer's to say: a deck cannot tell an encrypted drive from any other that is
+    /// not exFAT, and says `not_exfat`.
+    encrypted = 132,
+    unreadable = 133,
+    read_only = 134,
+    // 160..: sync and transfer
+    hash_mismatch = 160,
+    changed = 161,
+    // 192..: the protocol itself
+    malformed = 192,
+    unknown_command = 193,
+    unsupported_version = 194,
+
+    /// The longest word, for a caller's buffer.
+    pub const max_word_bytes = longest: {
+        var n: usize = 0;
+        for (std.meta.fieldNames(Refusal)) |name| n = @max(n, name.len);
+        break :longest n;
+    };
+
+    /// The word: static, valid for the program's life.
+    pub fn word(self: Refusal) []const u8 {
+        return @tagName(self);
+    }
+
+    /// The refusal a word names; null for a word that names none (a newer device's).
+    /// Work is bounded by the number of cases.
+    pub fn fromWord(text: []const u8) ?Refusal {
+        return std.meta.stringToEnum(Refusal, text);
+    }
+
+    /// The refusal a stored or sent number names; null for one that names none.
+    pub fn fromNumber(number: u16) ?Refusal {
+        return std.enums.fromInt(Refusal, number);
+    }
+};
+
+test "a refusal goes to its word and back, and an unknown word is no refusal" {
+    try std.testing.expectEqualStrings("unsupported_rate", Refusal.unsupported_rate.word());
+    try std.testing.expectEqual(@as(?Refusal, .locked), Refusal.fromWord("locked"));
+    try std.testing.expectEqual(@as(?Refusal, null), Refusal.fromWord("no_such_word"));
+    try std.testing.expectEqual(@as(?Refusal, .hash_mismatch), Refusal.fromNumber(160));
+    try std.testing.expectEqual(@as(?Refusal, null), Refusal.fromNumber(0));
+    try std.testing.expectEqual(@as(usize, "unsupported_encoding".len), Refusal.max_word_bytes);
+}

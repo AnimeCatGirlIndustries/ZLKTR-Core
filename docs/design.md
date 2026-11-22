@@ -1,0 +1,143 @@
+# Design: what the library is and the rules it is held to
+
+## What belongs here
+
+| In | Out |
+|---|---|
+| Types that are stored on a drive or sent between devices, and the units they are in | anything sized by one machine: lanes, decks, a page, a queue's length, the audio rate |
+| Pure functions over those types: conversions, validation, codecs | anything that opens a file, a socket or a database, reads a clock or starts a thread |
+| The primitives two threads share a value through | the threads, their rings of the operating system (`io_uring`), their priorities and cores |
+| The one list of constants and the one set of refusals | a second definition of something a consumer still defines ([open.md](open.md), O1) |
+
+The test for a number: if every device must agree on it for a drive or a message to mean
+the same thing, it is a **format fact** and is declared in `src/constants.zig`. If it is
+one program's choice, it is a **machine fact**, stays in that program, and reaches a
+generic type here as a compile-time parameter. Every user-facing choice is neither: it is
+a row of the settings table, which is data.
+
+## Consumers
+
+| Consumer | Imports | Supplies |
+|---|---|---|
+| xzii, the deck program | nothing until Colin starts the migration; then the model, the units, the codecs and `rt` | its rings, its threads, its board's numbers as parameters |
+| zlktr-desktop | the model, the schema, the tag readers, the audio key, the codecs | `std.Io`, its allocators, its own mailboxes |
+| The server (to come) | the model, the records and the sync rules. It is the remote link: it syncs lists and starts and ends sessions, and holds no file, only checksums | its own storage and transport ([open.md](open.md), O12) |
+
+## Layout
+
+```
+build.zig            targets and steps only
+src/
+  root.zig           the map: one line a module, nothing else
+  constants.zig      every number and name the library fixes
+  units.zig          Frames; MonoNs, WallMs, SessionMs; Beats, BeatNs, BeatFrames, MicroBpm; Colour
+  ids.zig            Uid, AudioKey, Rev
+  refusal.zig        the one closed set of refusals
+  audio_key.zig      what identifies a file's audio
+  model.zig          the index of model/
+  model/             what a library holds: enums.zig, library.zig, waveform.zig
+  rt.zig             the index of rt/
+  rt/                ring.zig, published.zig
+docs/
+  spec/              one document a module
+```
+
+| Rule | Because |
+|---|---|
+| `root.zig`, `model.zig` and `rt.zig` are maps only | a reader finds a thing by reading one short file |
+| A file imports `constants.zig` for a number, never another file's copy of it | one place a number |
+| A module that needs C (the schema, with SQLite) is its own module of this package | a consumer that needs only types links no C |
+| The test is beside the code, in the same file | xzii's rule; a type and what it promises are read together |
+| A spec in `docs/spec/` is named for its module | |
+
+## Rules
+
+Each binds every public function. A function that departs from one says so in its doc
+comment, with the reason.
+
+### Portability
+
+| Rule | Because |
+|---|---|
+| Standard library only; no C library, no operating system call | the supervisor is freestanding and the deck's program links musl; it must build both ways |
+| No atomic wider than 32 bits | the deck's Cortex-A9 has no 64-bit atomics |
+| No `usize` in a stored or sent value, or in arithmetic with a time or a frame count | a nanosecond count added to a `usize` compiles on a 64-bit host and not on the deck |
+| 128-bit integer arithmetic is allowed | it is how the tempo and grid conversions stay exact on 32 bits |
+| No float in any record, or in anything a deck thread reads | xzii's rule; a float is kept only inside one thread, by the program |
+| Every target in `build.zig`'s `targets` compiles, and the tests run in the deck's 32-bit build | a change that breaks the deck fails here, not there |
+
+### Real-time
+
+For everything a hot path may call ([spec/realtime.md](spec/realtime.md)).
+
+| Rule | Because |
+|---|---|
+| No allocation: every buffer is the caller's, passed in | all memory is fixed at start and locked |
+| No blocking: no lock, no wait, no I/O, no logging | a deck thread's one wait is its own ring |
+| A constant, stated bound on the work of each call; no loop bounded by a file's or a device's input | a block has a deadline |
+| No retrying read | a real-time reader that pre-empted the writer cannot succeed by retrying |
+| No large value on the stack: a buffer over a few hundred bytes is the caller's | the disk thread's stack is 256 KiB, and a table copied onto it once ended the program |
+| No clock is read: a time is an argument | the caller says which clock, and tests need none |
+| No global state; no function pointer or interface table on a hot path | dispatch is chosen at compile time |
+| Every queue, list and table has a capacity fixed at compile time; what does not fit is refused by a stated rule, never cut short and never grown | constant memory |
+
+### Side effects
+
+| Rule | Because |
+|---|---|
+| A function changes only what it is handed by pointer, and says which | effects are where the caller can see them |
+| I/O is the caller's: a function that needs bytes takes a reader with `readAt(offset, buffer) error{ReadFailed}!usize`, chosen at compile time | the disk thread drives it from its ring, the desktop from `std.Io`, a test from memory |
+| A change two threads can see is one atomic step: a ring's index, a published value's generation | a reader sees the old value or the new, never part of each |
+
+### Lifetimes
+
+Every public type and function states, in its doc comment, who owns each piece of memory
+and for how long a result is valid. Three kinds:
+
+| Kind | Rule | Example |
+|---|---|---|
+| Value | holds no pointer; copied freely; may cross threads | `MonoNs`, `Refusal`, `waveform.Column` |
+| View | holds slices borrowed from its producer; valid until the producer says; never crosses a thread; copy to keep | `model.library.Track` |
+| Placed | holds its own storage; placed once before its threads start, never moved or copied after | `rt.Ring`, `rt.Published` |
+
+Static memory (an enum's tag name, a constant's bytes) is valid for the program's life and
+is said to be.
+
+### Cases and data
+
+| Rule | Because |
+|---|---|
+| A stored or sent enum has an explicit number a case; none is renumbered or reused; a test pins them | a drive outlives a build |
+| A number read from a drive or a wire becomes an enum through a function that returns null for an unknown one | a newer device's case is not a crash |
+| A value that is one of several things is a tagged union, switched over with no `else` | a new case is a compile error where it matters |
+| What differs between kinds, boards or modes is a table of data read by one piece of code | xzii's "data before code" |
+| A list a user might extend (sorts, palette roles, a setting's options) is data, never an enum here | no hard-coded assumption to fight later |
+
+## Builds
+
+| Step | Does |
+|---|---|
+| `zig build test` | the tests on this host |
+| `zig build check` | the library, and its tests, compiled for every target: the deck (`arm-linux-musleabihf`, Cortex-A9, ReleaseSafe), freestanding ARM (ReleaseSmall), macOS arm64 and x86_64, Linux x86_64, Windows x86_64 |
+| `zig build` | both |
+| `zig build test-deck -fqemu` | the tests in the deck's 32-bit build, where `qemu-arm` is installed |
+
+This host has no `qemu-arm`. The deck's test binary is run in an ARMv7 container instead:
+
+```sh
+zig test src/root.zig -target arm-linux-musleabihf -mcpu cortex_a9 -OReleaseSafe \
+    --test-no-exec -femit-bin=<dir>/core-test
+docker run --rm --platform linux/arm/v7 -v <dir>:/t:ro alpine:3 /t/core-test
+```
+
+A consumer takes the package by path while it is developed beside this one, and pinned by
+hash once it depends on it:
+`b.dependency("zlktr_core", .{ .target = target, .optimize = optimize }).module("zlktr_core")`.
+
+## Gaps
+
+| Gap |
+|---|
+| Nothing here has run on the unit. The 32-bit tests ran under emulation in a container, which proves the arithmetic and the layout, not the timing or the processor's memory ordering |
+| The ring and the published value are tested between two threads on the host only; under a real-time class with a reader pre-empting the writer on one core, they are **unverified** |
+| No consumer imports the package yet, so `build.zig`'s module has been exercised only by its own tests |

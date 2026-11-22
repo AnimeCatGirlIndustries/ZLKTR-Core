@@ -1,0 +1,41 @@
+# zlktr-core: documentation
+
+The library shared by every zlktr program: what a library, a track, a device and a deck
+*are* as data, the units they are measured in, the codecs that store and send them, and the
+primitives real-time threads share them through. It holds types and pure functions and
+nothing else: no I/O, no clock, no thread, no allocation of its own.
+
+| You want | Go to |
+|---|---|
+| What belongs here, the rules the code is held to, the layout, the builds | [design.md](design.md) |
+| What each consumer asked for, and who said it | [requirements.md](requirements.md) |
+| What disagrees, what is undecided, and what is Colin's to decide | [open.md](open.md) |
+| The order of work, and what is built | [plan.md](plan.md) |
+| Where a number is declared, and which numbers may be | [spec/constants.md](spec/constants.md) |
+| Frames, time, musical time, tempo, colour, identities | [spec/units.md](spec/units.md) |
+| The rows of a library, the stored enums, refusals, waveforms | [spec/model.md](spec/model.md) |
+| What identifies a file's audio | [spec/audio-key.md](spec/audio-key.md) |
+| The ring and the published value; lifetimes; what a hot path may call | [spec/realtime.md](spec/realtime.md) |
+| What a device says of itself to another: decks, clocks, channels | [spec/device-state.md](spec/device-state.md) |
+| Records, 9P and the device tree | [spec/wire.md](spec/wire.md) |
+| The database module: what the deck holds its API to | [spec/schema.md](spec/schema.md) |
+
+## Words
+
+| Word | Means |
+|---|---|
+| Consumer | a program that imports this library: the deck program (xzii), the desktop, a server |
+| Device | a controller or a computer taking part |
+| Library | a set of audio files and the one database describing them: a drive, or a computer's own |
+| Item | what a deck loads: a stem set (a plain file is a set of one) or a deck program |
+| Format fact | a number true of what is stored or sent, the same on every device |
+| Machine fact | a number true of one device: its decks, lanes, rate, queues |
+| Hot path | code that runs once an audio block or once a frame, and everything it calls |
+| View | a value whose slices are borrowed from someone else's memory |
+| Provisional | written to a decision that is still open; [open.md](open.md) names it |
+
+## Rules for these documents
+
+Taken from xzii's (`../xzii/docs/README.md`): one place a fact, the current state only, and
+every spec ends with its gaps. Whether something is built is in [plan.md](plan.md) and
+nowhere else.

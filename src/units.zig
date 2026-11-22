@@ -1,0 +1,229 @@
+//! The units, once: positions in audio, the three kinds of time, musical time and its
+//! tempo forms, and a colour. docs/spec/units.md.
+//!
+//! Integers only: no function here takes or returns a float, reads a clock, or allocates.
+//! Each is a constant amount of work. Conversions between tempo forms go through 128-bit
+//! integers so they stay exact on a 32-bit target.
+const std = @import("std");
+const constants = @import("constants.zig");
+
+// ---------------------------------------------------------------------------------------
+// Audio
+
+/// A position or a length in a file's own audio, in frames at the file's own rate. A
+/// frame is one sample a channel.
+pub const Frames = u64;
+
+// ---------------------------------------------------------------------------------------
+// Time: three kinds that never convert to each other without a stated relation, so each
+// is a type of its own and none is an integer a caller can add to another.
+
+/// One device's monotonic clock, in nanoseconds. It means nothing on another device: it
+/// is never stored, and never sent except beside what relates it.
+pub const MonoNs = enum(u64) {
+    _,
+
+    pub fn from(ns: u64) MonoNs {
+        return @fromBackingInt(@intCast(ns));
+    }
+    pub fn value(self: MonoNs) u64 {
+        return @backingInt(self);
+    }
+    /// Nanoseconds from `earlier` to `self`; 0 when `earlier` is not earlier.
+    pub fn since(self: MonoNs, earlier: MonoNs) u64 {
+        return self.value() -| earlier.value();
+    }
+    pub fn after(self: MonoNs, ns: u64) MonoNs {
+        return from(self.value() +| ns);
+    }
+};
+
+/// Wall time: milliseconds since the Unix epoch, UTC. Optional wherever a device with no
+/// clock may be the writer: a deck has none until a device that has one tells it.
+pub const WallMs = enum(i64) {
+    _,
+
+    pub fn from(ms: i64) WallMs {
+        return @fromBackingInt(@intCast(ms));
+    }
+    pub fn value(self: WallMs) i64 {
+        return @backingInt(self);
+    }
+    /// The wall time of a moment `at` into a session that began at `self`.
+    pub fn at(self: WallMs, offset: SessionMs) WallMs {
+        return from(self.value() +| @as(i64, offset.value()));
+    }
+};
+
+/// Time inside a session: milliseconds since the session began, monotonic. What a device
+/// with no wall clock writes; 49 days of it fit.
+pub const SessionMs = enum(u32) {
+    _,
+
+    pub fn from(ms: u32) SessionMs {
+        return @fromBackingInt(@intCast(ms));
+    }
+    pub fn value(self: SessionMs) u32 {
+        return @backingInt(self);
+    }
+    /// The session time at `now`, for a session that began at `began`, on one device's
+    /// monotonic clock. Held at the type's end, never wrapped.
+    pub fn of(now: MonoNs, began: MonoNs) SessionMs {
+        return from(std.math.lossyCast(u32, now.since(began) / constants.time.ns_per_ms));
+    }
+};
+
+// ---------------------------------------------------------------------------------------
+// Musical time. A position is `Beats`. A tempo has two exact forms, each for its own
+// clock, and one derived form for a column and a screen.
+
+/// A musical position in micro-beats: a millionth of a beat.
+pub const Beats = i64;
+/// One beat.
+pub const beat: Beats = constants.tempo.micro_per_beat;
+
+/// A tempo as nanoseconds a beat, for a clock on a device's monotonic clock: 500,000,000
+/// is 120 beats a minute.
+pub const BeatNs = u64;
+
+/// A tempo as frames a beat of a stated audio clock, in 32.32 fixed point: a grid's, in
+/// the file's own frames; a deck's, in its stream's.
+pub const BeatFrames = u64;
+
+/// A tempo in millionths of a beat a minute: 128,000,000 is 128 beats a minute. Derived:
+/// for a column to sort by and a screen to show. Exact enough to show (0.008 parts a
+/// million at 120), and still never what a deck plays by: that is a grid or a `BeatFrames`.
+pub const MicroBpm = u32;
+
+/// The slowest and the fastest tempo a clock may have.
+pub const slowest: BeatNs = constants.time.ns_per_min / constants.tempo.min_bpm;
+pub const fastest: BeatNs = constants.time.ns_per_min / constants.tempo.max_bpm;
+pub const min_micro_bpm: MicroBpm = constants.tempo.min_bpm * constants.tempo.micro_per_beat;
+pub const max_micro_bpm: MicroBpm = constants.tempo.max_bpm * constants.tempo.micro_per_beat;
+
+/// A tempo held to the limits, and whether it had to be.
+pub const Held = struct { beat_ns: BeatNs, limited: bool };
+
+pub fn hold(beat_ns: BeatNs) Held {
+    if (beat_ns > slowest) return .{ .beat_ns = slowest, .limited = true };
+    if (beat_ns < fastest) return .{ .beat_ns = fastest, .limited = true };
+    return .{ .beat_ns = beat_ns, .limited = false };
+}
+
+/// Whether a tempo is one a clock may have.
+pub fn inRange(micro_bpm: MicroBpm) bool {
+    return micro_bpm >= min_micro_bpm and micro_bpm <= max_micro_bpm;
+}
+
+const micro_minute_ns: u128 = @as(u128, constants.time.ns_per_min) * constants.tempo.micro_per_beat;
+const one_frame: u128 = @as(u128, 1) << constants.tempo.beat_frames_fraction_bits;
+
+/// Rounded to the nearest. `den` is not 0.
+fn divRound(num: u128, den: u128) u128 {
+    return (num + den / 2) / den;
+}
+
+/// `beat_ns` is not 0. Held at the type's end for a tempo too fast to write.
+pub fn microBpmFromBeatNs(beat_ns: BeatNs) MicroBpm {
+    return std.math.lossyCast(MicroBpm, divRound(micro_minute_ns, beat_ns));
+}
+
+/// `micro_bpm` is not 0.
+pub fn beatNsFromMicroBpm(micro_bpm: MicroBpm) BeatNs {
+    return @intCast(divRound(micro_minute_ns, micro_bpm));
+}
+
+/// A tempo as frames a beat of audio at `rate_hz`. `micro_bpm` is not 0.
+pub fn beatFramesFromMicroBpm(rate_hz: u32, micro_bpm: MicroBpm) BeatFrames {
+    const frames_a_minute: u128 = @as(u128, rate_hz) * 60 * constants.tempo.micro_per_beat;
+    return std.math.lossyCast(BeatFrames, divRound(frames_a_minute * one_frame, micro_bpm));
+}
+
+/// The other way. `beat_frames` is not 0.
+pub fn microBpmFromBeatFrames(rate_hz: u32, beat_frames: BeatFrames) MicroBpm {
+    const frames_a_minute: u128 = @as(u128, rate_hz) * 60 * constants.tempo.micro_per_beat;
+    return std.math.lossyCast(MicroBpm, divRound(frames_a_minute * one_frame, beat_frames));
+}
+
+// ---------------------------------------------------------------------------------------
+// Colour
+
+/// A colour: 0x00RRGGBB, sRGB as a panel shows it. The top byte is reserved, written 0 and
+/// ignored by every reader; it is not alpha.
+pub const Colour = enum(u32) {
+    _,
+
+    const rgb_mask = 0x00FF_FFFF;
+
+    pub fn rgb(r: u8, g: u8, b: u8) Colour {
+        return @fromBackingInt(@intCast(@as(u32, r) << 16 | @as(u32, g) << 8 | b));
+    }
+    /// From a stored or sent value: the reserved byte is dropped.
+    pub fn from(stored: u32) Colour {
+        return @fromBackingInt(@intCast(stored & rgb_mask));
+    }
+    pub fn value(self: Colour) u32 {
+        return @backingInt(self) & rgb_mask;
+    }
+    pub fn red(self: Colour) u8 {
+        return @truncate(self.value() >> 16);
+    }
+    pub fn green(self: Colour) u8 {
+        return @truncate(self.value() >> 8);
+    }
+    pub fn blue(self: Colour) u8 {
+        return @truncate(self.value());
+    }
+};
+
+// ---------------------------------------------------------------------------------------
+
+const testing = std.testing;
+
+test "a tempo in its forms" {
+    try testing.expectEqual(@as(MicroBpm, 120_000_000), microBpmFromBeatNs(500_000_000));
+    try testing.expectEqual(@as(BeatNs, 500_000_000), beatNsFromMicroBpm(120_000_000));
+    // at 44,100 Hz, 120 beats a minute is exactly 22,050 frames a beat
+    const frames = beatFramesFromMicroBpm(44_100, 120_000_000);
+    try testing.expectEqual(@as(BeatFrames, 22_050 << 32), frames);
+    try testing.expectEqual(@as(MicroBpm, 120_000_000), microBpmFromBeatFrames(44_100, frames));
+}
+
+test "a tempo written in micro-BPM comes back from frames a beat exactly, and from nanoseconds a beat to a nanosecond" {
+    for ([_]MicroBpm{ min_micro_bpm, 87_654_321, 128_000_000, 174_500_000, max_micro_bpm }) |m| {
+        try testing.expectEqual(m, microBpmFromBeatFrames(48_000, beatFramesFromMicroBpm(48_000, m)));
+        // a nanosecond of a beat is the grain of `BeatNs`: 17 micro-BPM at the fastest tempo
+        const back = microBpmFromBeatNs(beatNsFromMicroBpm(m));
+        try testing.expect(@max(m, back) - @min(m, back) <= 17);
+    }
+    try testing.expectEqual(@as(MicroBpm, 128_000_000), microBpmFromBeatNs(beatNsFromMicroBpm(128_000_000)));
+}
+
+test "a tempo is held to the limits" {
+    try testing.expectEqual(@as(BeatNs, 3_000_000_000), slowest);
+    try testing.expectEqual(Held{ .beat_ns = 500_000_000, .limited = false }, hold(500_000_000));
+    try testing.expectEqual(Held{ .beat_ns = slowest, .limited = true }, hold(slowest + 1));
+    try testing.expectEqual(Held{ .beat_ns = fastest, .limited = true }, hold(1));
+    try testing.expect(inRange(128_000_000) and !inRange(19_999_999) and !inRange(999_000_001));
+}
+
+test "the kinds of time relate only where stated" {
+    const began = MonoNs.from(5_000_000_000);
+    const now = began.after(1_500 * constants.time.ns_per_ms);
+    try testing.expectEqual(@as(u64, 1_500_000_000), now.since(began));
+    try testing.expectEqual(@as(u64, 0), began.since(now));
+    const at = SessionMs.of(now, began);
+    try testing.expectEqual(@as(u32, 1_500), at.value());
+    // a session dated afterwards by a device with a clock
+    const started = WallMs.from(1_795_000_000_000);
+    try testing.expectEqual(@as(i64, 1_795_000_001_500), started.at(at).value());
+    // longer than the type holds is held at its end
+    try testing.expectEqual(@as(u32, std.math.maxInt(u32)), SessionMs.of(MonoNs.from(std.math.maxInt(u64)), MonoNs.from(0)).value());
+}
+
+test "a colour keeps its three bytes and drops the reserved one" {
+    const c = Colour.rgb(0xFF, 0xB3, 0x00);
+    try testing.expectEqual(@as(u32, 0x00FFB300), c.value());
+    try testing.expectEqual(c, Colour.from(0xAAFFB300));
+    try testing.expectEqual([3]u8{ 0xFF, 0xB3, 0x00 }, [3]u8{ c.red(), c.green(), c.blue() });
+}

@@ -1,0 +1,151 @@
+//! Every number and name the library fixes, once. docs/spec/constants.md says which kind
+//! of fact belongs here; nothing else in `src/` holds a literal for a size, a count, a
+//! limit, a rate or a name on a drive.
+//!
+//! What is here is a fact of a FORMAT (what is stored on a drive or sent between devices)
+//! or of the SYSTEM (true on every device that takes part). A fact of one MACHINE (how many
+//! decks, lanes, the audio rate, a page, a queue's length) is never here: it is the
+//! program's, and reaches the library's generic types as a compile-time parameter.
+//!
+//! Each value says what it bounds and where it comes from. `PROVISIONAL` marks one that a
+//! decision still open may change; docs/open.md lists them.
+const std = @import("std");
+
+/// A track's defined points.
+pub const points = struct {
+    /// Hot cues and saved loops a track may define. Serato's format, which the first
+    /// markers are read from, has eight of each.
+    pub const hot_cues = 8;
+    pub const loops = 8;
+    /// Every position a track can define: its beginning, the cue, each hot cue, and each
+    /// loop's two ends.
+    pub const max = 2 + hot_cues + 2 * loops;
+};
+
+/// A stem set. PROVISIONAL: xzii's deck-kinds plan ties eight to a deck's lanes, and its
+/// decisions wait on the owner (docs/open.md, O3).
+pub const stems = struct {
+    /// Stems one item may hold; a plain file is a set of one.
+    pub const max = 8;
+};
+
+/// A beat grid.
+pub const grid = struct {
+    /// The most anchors a stored grid holds. A source with more is no grid: it is never
+    /// cut short. xzii's `config.stream.grid_anchors`.
+    pub const max_anchors = 256;
+};
+
+/// Musical time.
+pub const tempo = struct {
+    /// Micro-beats in a beat: the unit of a musical position, and the Link SDK's own.
+    pub const micro_per_beat = 1_000_000;
+    /// The fraction's bits of a tempo held as frames a beat (32.32 fixed point).
+    pub const beat_frames_fraction_bits = 32;
+    /// The slowest and the fastest tempo a clock may have, in beats a minute: the Link
+    /// SDK's own range, so a fact of anything that can join a Link session.
+    pub const min_bpm = 20;
+    pub const max_bpm = 999;
+};
+
+/// Waveforms, as the analysis file stores them.
+pub const waveform = struct {
+    /// Bytes in one column: a peak and three band levels.
+    pub const column_bytes = 4;
+    /// Columns of the overview: the whole track, whatever its length.
+    pub const overview_columns = 1024;
+    /// Columns of the browser's row waveform, one a library row. The desktop's view.
+    pub const row_columns = 256;
+    /// Rows of the detail waveform in a second of the track's own audio: a row is the
+    /// file's rate over this, in frames. Time, not frames: 441 at 44,100 Hz, 480 at 48,000.
+    pub const detail_rows_per_second = 100;
+    /// Rows in one stored chunk of the detail waveform. PROVISIONAL: a first figure, with
+    /// the container (docs/open.md, O10).
+    pub const detail_chunk_rows = 1024;
+};
+
+/// The palette, as far as it is shared: only the swatches a point's colour indexes.
+/// Roles beyond these are data (settings rows), never a list here.
+pub const palette = struct {
+    /// Point swatch `n` is the role `swatch_<n>` of the palette in force.
+    pub const swatches = 16;
+};
+
+/// The audio key: what identifies a file's audio. docs/spec/audio-key.md.
+pub const audio_key = struct {
+    /// Bytes in one window of the audio region.
+    pub const window_bytes = 64 * 1024;
+    /// Windows read of a region long enough to hold them apart: start, middle, end.
+    pub const windows = 3;
+    /// XxHash64's seed.
+    pub const seed = 0;
+};
+
+/// The library's database.
+pub const schema = struct {
+    /// SQLite's `application_id`: "ZLKT".
+    pub const application_id = 0x5A4C4B54;
+    /// SQLite's `user_version`. A device refuses, by name, a version it does not know.
+    pub const version = 1;
+    /// How far apart `list_track.position` values are on insert, so a move writes one row.
+    pub const list_position_step = 1024;
+    /// `track.quality` of a lossless file is `lossless_base + depth_bits * depth_weight +
+    /// rate in kHz`; of a lossy one, its bit rate in kbit/s.
+    pub const quality_lossless_base = 1_000_000;
+    pub const quality_depth_weight = 1_000;
+};
+
+/// What a drive holds of ours. PROVISIONAL: the directory's name is undecided
+/// (docs/open.md, O9).
+pub const drive = struct {
+    pub const directory = "XZII";
+    pub const database = "library.db";
+    pub const analysis_directory = "analysis";
+    pub const analysis_extension = ".anl";
+    pub const incoming_directory = "incoming";
+    pub const settings_file = "deck.conf";
+    /// The longest settings file read. xzii's configuration plan.
+    pub const settings_max_bytes = 16 * 1024;
+};
+
+/// 9P2000 between devices.
+pub const ninep = struct {
+    pub const version = "9P2000";
+    /// The message size asked for, and the least ever accepted: one page of a deck's
+    /// arena and its header must be one message.
+    pub const msize_asked = 1024 * 1024;
+    pub const msize_min = 32 * 1024;
+    /// DNS-SD service a device announces.
+    pub const service = "_zlktr._tcp";
+};
+
+/// Time.
+pub const time = struct {
+    pub const ns_per_ms = std.time.ns_per_ms;
+    pub const ns_per_s = std.time.ns_per_s;
+    pub const ns_per_min = 60 * std.time.ns_per_s;
+    pub const ms_per_s = std.time.ms_per_s;
+};
+
+/// The primitives between threads.
+pub const rt = struct {
+    /// A published value's generation before anything was published. Never a generation
+    /// of a value: the counter skips it when it wraps.
+    pub const never_published = 0;
+    /// The widest atomic the library uses, in bits: the deck's processor has no 64-bit
+    /// atomics.
+    pub const atomic_bits = 32;
+};
+
+test "the usual set of points is 26 positions" {
+    try std.testing.expectEqual(26, points.max);
+}
+
+test "the tempo limits are a range" {
+    try std.testing.expect(tempo.min_bpm > 0 and tempo.min_bpm < tempo.max_bpm);
+}
+
+test "the message sizes are a range, and a row waveform is one kibibyte" {
+    try std.testing.expect(ninep.msize_min <= ninep.msize_asked);
+    try std.testing.expectEqual(waveform.row_columns * waveform.column_bytes, 1024);
+}

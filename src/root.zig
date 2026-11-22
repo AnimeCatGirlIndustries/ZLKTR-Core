@@ -1,18 +1,35 @@
-//! By convention, root.zig is the root source file when making a package.
-const std = @import("std");
-const Io = std.Io;
+//! zlktr-core: the data and state every zlktr program shares, and the pure functions over
+//! them. docs/README.md is the way in; docs/design.md says what belongs here.
+//!
+//! This file is the map and nothing else.
+//!
+//!   constants   every number and name the library fixes, once
+//!   units       frames, the three kinds of time, musical time and tempo, colour
+//!   ids         Uid, AudioKey, Rev
+//!   refusal     the one closed set of refusals, by word
+//!   model       what a library holds: stored enums, rows, the waveform column
+//!   audio_key   what identifies a file's audio
+//!   rt          what threads share without waiting: the ring, the published value
+//!
+//! Rules that hold for everything here (docs/design.md, Rules): no I/O, no clock, no
+//! thread, no global state, no allocation the caller did not hand over; every size fixed
+//! at compile time; no atomic wider than 32 bits; no C library.
+pub const constants = @import("constants.zig");
+pub const units = @import("units.zig");
+pub const ids = @import("ids.zig");
+pub const refusal = @import("refusal.zig");
+pub const model = @import("model.zig");
+pub const audio_key = @import("audio_key.zig");
+pub const rt = @import("rt.zig");
 
-/// This is a documentation comment to explain the `printAnotherMessage` function below.
-///
-/// Accepting an `Io.Writer` instance is a handy way to write reusable code.
-pub fn printAnotherMessage(writer: *Io.Writer) Io.Writer.Error!void {
-    try writer.print("Run `zig build test` to run the tests.\n", .{});
-}
+pub const Refusal = refusal.Refusal;
 
-pub fn add(a: i32, b: i32) i32 {
-    return a + b;
-}
-
-test "basic add functionality" {
-    try std.testing.expect(add(3, 7) == 10);
+test {
+    _ = constants;
+    _ = units;
+    _ = ids;
+    _ = refusal;
+    _ = model;
+    _ = audio_key;
+    _ = rt;
 }
