@@ -89,16 +89,19 @@ confirmation (its section 10.4) both ways.
 costs a try; or `spent` once accepted, past its minute or out of tries. A point that does
 not decode or gives the identity costs a try. `pair` refuses before sending anything when
 the typed text is not six digits (`NotACode`), when no code is shown (`NoCodeShown`), or
-when the server's point is not one (`Refused`).
+when the server's point is not one (`Refused`). `pair` and `Offer.make` return `BadRandom` when the random bytes mask to a zero scalar, which only a failed random source gives; nothing a caller hands in stops the program.
+
+**The order of the tags is ours, and holds the design up.** The draft's confirmation gives none and works in parallel. Here the server sends its tag only after the client's has checked. A server that sent its tag first would let anyone take one from each `Tauth` and test guesses of the code against it offline, without ever answering, and so without costing a try. The client, the other way, sends its tag before it has seen the server's.
 
 | What a person on the network can do | |
 |---|---|
 | Attach without being paired | no |
 | Record a pairing and guess the code from it offline | no: K needs a scalar that never crosses, so a recording gives nothing to test a guess against |
 | Stand in the middle of a pairing | one guess a run, which costs a try of the code shown: three chances in a million a code |
-| Pose as the serving device to a client | no: its confirmation needs the code, and the client sends `Tattach` only after checking it |
+| Pose as the serving device to a client | it cannot complete: its confirmation needs the code, and the client sends `Tattach` only after checking it. But the client's tag goes first, so the impostor gets one guess of the code each time a person types it there: bounded by the person, not by a counter |
 | Read or take over a connection after `Tattach` | yes: nothing after it is authenticated or encrypted |
 | Keep a person from pairing | yes: three junk responses spend a shown code, and the person at the serving device shows another |
+| Make the server work | each `Tauth` while a code is shown costs it a scalar multiplication. The caller bounds the offers it holds outstanding; what one costs on the deck is a gap |
 
 ## Limits
 
@@ -116,11 +119,12 @@ lays them out; every one of the twenty-seven messages encoded, decoded and encod
 the same bytes; each malformed case above; `NoSpace` for a short buffer and for `msize`; the
 header functions against the whole messages' first bytes; `Rerror` told apart from `Rread`;
 a page and its header within the least `msize`; `negotiate`'s floor; 4,096 seeded rounds of bytes mutated from valid messages (bytes flipped, cut short, lengthened, the size set to match), each decoded from a slice of exactly its length, to a message that encodes back to the same bytes or to `Malformed`. The deck's 32-bit
-build runs the same tests ([design.md](../design.md#builds)). Pairing: the draft's B.3 vectors for ristretto255 and SHA-512 (lv_cat and prepend_len; the generator string, its hash and the generator; Ya, Yb, K and ISK in initiator-responder mode; the scalar multiplication of B.3.10; the points of B.3.11 refused as the identity); a code accepted once with both confirmations checking and the same session key at both ends; a resume confirmed both ways, and refused under another key; a wrong code costing a try and the third spending it, and the minute spending it; a forged confirmation refused by the client; another client's response, a moved point and the identity refused; no code shown, a bad code and a bad server point refused before anything is sent; the three records to bytes and back.
+build runs the same tests ([design.md](../design.md#builds)). Pairing: the draft's B.3 vectors for ristretto255 and SHA-512 (lv_cat and prepend_len; the generator string, its hash and the generator; Ya, Yb, K and ISK in initiator-responder mode; the scalar multiplication of B.3.10; the points of B.3.11, Y_i1 and Y_i2, refused as the identity); a code accepted once with both confirmations checking and the same session key at both ends; a resume confirmed both ways, and refused under another key; a wrong code costing a try and the third spending it, and the minute spending it; a forged confirmation refused by the client; another client's response, a moved point and the identity refused; no code shown, a bad code and a bad server point refused before anything is sent; random bytes that mask to zero an error at both ends; the three records to bytes and back.
 
 ## Gaps
 
 | Gap |
 |---|
+| A scalar multiplication's time on the deck's Cortex-A9, and so what a flood of `Tauth`s costs a serving deck within its bound on offers outstanding: **to measure** |
 | No vectors yet from an independent reference client and server: the byte-for-byte tests are written from the manual. Vectors recorded from one, with its name and version and how they were recorded, are owed (wire.md) |
 | `auth`'s exchange (the challenge and response over `afid`) is not here: it is a file of its own beside the codec, to come |

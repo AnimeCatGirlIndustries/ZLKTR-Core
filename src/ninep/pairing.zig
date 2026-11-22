@@ -158,6 +158,11 @@ pub const Shown = struct {
     /// Judges a `.by_code` response to `offer` at `now`. Changes only `self`: anything
     /// but a response that checks costs a try, the last try spends the code, and so does
     /// acceptance.
+    ///
+    /// The server's tag is given only here, after the client's has checked. The order is
+    /// ours (the draft's confirmation has none) and must not change: a server that sent
+    /// its tag first would let anyone take one from each `Tauth` and test guesses of the
+    /// code against it offline, without answering and so without costing a try.
     pub fn judge(self: *Shown, offer: Offer, response: Response, now: MonoNs) Verdict {
         if (self.tries_left == 0 or now.value() >= self.expires.value()) return .spent;
         if (response.kind == .by_code and offer.challenge.codeShown()) {
@@ -183,11 +188,16 @@ pub const Offer = struct {
 
     /// An offer to `client` (its uid, from `Tauth`'s uname). With a code shown, its point
     /// is on the code's generator; with none, it is zero and only a resume can answer.
-    /// `sid` and `random` are random bytes the caller draws.
-    pub fn make(shown: ?*const Shown, server: Uid, client: Uid, sid: Sid, random: Random) Offer {
+    /// `sid` and `random` are random bytes the caller draws; `BadRandom` when `random`
+    /// masks to a zero scalar, which only a failed random source gives.
+    ///
+    /// Each offer made while a code is shown costs a scalar multiplication, and anyone on
+    /// the network can ask for one with a `Tauth`: the caller bounds the offers it holds
+    /// outstanding.
+    pub fn make(shown: ?*const Shown, server: Uid, client: Uid, sid: Sid, random: Random) error{BadRandom}!Offer {
         const y = sampleScalar(random);
         var public: Public = @splat(0);
-        if (shown) |s| public = scalarMult(y, generator(&s.code, &channel(server, client), &sid));
+        if (shown) |s| public = try scalarMult(y, generator(&s.code, &channel(server, client), &sid));
         return .{ .challenge = .{ .server = server, .sid = sid, .public = public }, .client = client, .scalar = y };
     }
 
@@ -220,16 +230,22 @@ pub const PairError = error{
     NoCodeShown,
     /// The server's point is not one: an encoding that does not decode, or the identity.
     Refused,
+    /// `random` masks to a zero scalar, which only a failed random source gives.
+    BadRandom,
 };
 
 /// The client's side of a pairing: its response under the typed code, and what to hold
 /// until the confirmation. `random` is random bytes the caller draws.
+///
+/// The client's tag goes before it has seen the server's, so something posing as the
+/// server gets one guess of the code each time a person types it there: bounded by the
+/// person, not by a counter.
 pub fn pair(typed: []const u8, challenge: Challenge, client: Uid, random: Random) PairError!struct { response: Response, pending: Pending } {
     if (typed.len != constants.ninep.pairing.code_digits) return error.NotACode;
     for (typed) |c| if (c < '0' or c > '9') return error.NotACode;
     if (!challenge.codeShown()) return error.NoCodeShown;
     const y = sampleScalar(random);
-    const yb = scalarMult(y, generator(typed, &channel(challenge.server, client), &challenge.sid));
+    const yb = try scalarMult(y, generator(typed, &channel(challenge.server, client), &challenge.sid));
     const k = scalarMultVfy(y, challenge.public) catch return error.Refused;
     const run = Run.of(challenge, k, yb);
     return .{
@@ -299,8 +315,11 @@ fn generatorString(prs: []const u8, ci: []const u8, sid: []const u8) Cat(256) {
     return cat;
 }
 
-fn scalarMult(y: [32]u8, g: Ristretto255) Public {
-    return (g.mul(y) catch unreachable).toBytes();
+/// `BadRandom` when the scalar is zero, which only a random source that failed gives:
+/// the masked scalar is below the group's order, so any other gives a point.
+fn scalarMult(y: [32]u8, g: Ristretto255) error{BadRandom}!Public {
+    if (std.mem.allEqual(u8, &y, 0)) return error.BadRandom;
+    return (g.mul(y) catch return error.BadRandom).toBytes();
 }
 
 /// scalar_mult_vfy: the point decoded and multiplied; `Identity` for an encoding that does
@@ -481,8 +500,8 @@ test "the generator: its string, its hash and its point, as the draft's B.3 vect
 
 test "both points, K and ISK, as the draft's B.3 vectors" {
     const g = generator(v_prs, &v_ci, &v_sid);
-    const ya = scalarMult(v_ya, g);
-    const yb = scalarMult(v_yb, g);
+    const ya = try scalarMult(v_ya, g);
+    const yb = try scalarMult(v_yb, g);
     try testing.expectEqualSlices(u8, &hex("d6bac480f2c386c394efc7c47adb9925dcd2630b64f240c50f8d0eec482b9157"), &ya);
     try testing.expectEqualSlices(u8, &hex("3ea7e0b19560d7c0b0f5734f63b955286dfa8232b5ebe63324e2d9e7433f7258"), &yb);
     const ka = try scalarMultVfy(v_ya, yb);
@@ -495,6 +514,7 @@ test "both points, K and ISK, as the draft's B.3 vectors" {
 test "points the draft says give the identity are refused (B.3.11)" {
     const s = hex("7cd0e075fa7955ba52c02759a6c90dbbfc10e6d40aea8d283e407d88cf538a05");
     try testing.expectError(error.Identity, scalarMultVfy(s, hex("2b3c6b8c4f3800e7aef6864025b4ed79bd599117e427c41bd47d93d654b4a51c")));
+    // Y_i2: the identity's own encoding.
     try testing.expectError(error.Identity, scalarMultVfy(s, @splat(0)));
 }
 
@@ -515,7 +535,7 @@ test "a code is six digits, zero-padded" {
 
 test "the code typed on the client pairs once; both confirm and hold the same session key" {
     var shown = Shown.issue(123_456, t0);
-    const offer = Offer.make(&shown, server_uid, client_uid, @splat(0xA5), @splat(0x11));
+    const offer = try Offer.make(&shown, server_uid, client_uid, @splat(0xA5), @splat(0x11));
     const client = try pair("123456", offer.challenge, client_uid, @splat(0x22));
     const verdict = shown.judge(offer, client.response, t0.after(1));
     const session = client.pending.confirm(verdict.accepted.confirmation) orelse return error.TestUnexpectedResult;
@@ -525,11 +545,11 @@ test "the code typed on the client pairs once; both confirm and hold the same se
 
 test "a session key resumes, both ways confirmed; another key does not" {
     var shown = Shown.issue(1, t0);
-    const first_offer = Offer.make(&shown, server_uid, client_uid, @splat(1), @splat(2));
+    const first_offer = try Offer.make(&shown, server_uid, client_uid, @splat(1), @splat(2));
     const client = try pair("000001", first_offer.challenge, client_uid, @splat(3));
     const server_session = shown.judge(first_offer, client.response, t0).accepted.session;
 
-    const again = Offer.make(null, server_uid, client_uid, @splat(4), @splat(5));
+    const again = try Offer.make(null, server_uid, client_uid, @splat(4), @splat(5));
     const r = @"resume"(&client.pending.session, again.challenge);
     const confirmation = again.resumeWith(&server_session, r.response) orelse return error.TestUnexpectedResult;
     try testing.expect(r.pending.confirm(confirmation) != null);
@@ -540,7 +560,7 @@ test "a session key resumes, both ways confirmed; another key does not" {
 
 test "a wrong code costs a try and the client sees no confirmation; the third spends it; so does time" {
     var shown = Shown.issue(111_111, t0);
-    const offer = Offer.make(&shown, server_uid, client_uid, @splat(7), @splat(8));
+    const offer = try Offer.make(&shown, server_uid, client_uid, @splat(7), @splat(8));
     const wrong = try pair("222222", offer.challenge, client_uid, @splat(9));
     try testing.expectEqual(Shown.Verdict.wrong, shown.judge(offer, wrong.response, t0));
     try testing.expectEqual(Shown.Verdict.wrong, shown.judge(offer, wrong.response, t0));
@@ -554,7 +574,7 @@ test "a wrong code costs a try and the client sees no confirmation; the third sp
 
 test "a client that reached something without the code sees its confirmation refused" {
     var shown = Shown.issue(424_242, t0);
-    const offer = Offer.make(&shown, server_uid, client_uid, @splat(1), @splat(2));
+    const offer = try Offer.make(&shown, server_uid, client_uid, @splat(1), @splat(2));
     const client = try pair("424242", offer.challenge, client_uid, @splat(3));
     var forged: Confirmation = .{ .tag = client.pending.expect };
     forged.tag[0] ^= 1;
@@ -563,7 +583,7 @@ test "a client that reached something without the code sees its confirmation ref
 
 test "a response for another client, a point changed, or the identity does not pair" {
     var shown = Shown.issue(314_159, t0);
-    const offer = Offer.make(&shown, server_uid, client_uid, @splat(1), @splat(2));
+    const offer = try Offer.make(&shown, server_uid, client_uid, @splat(1), @splat(2));
     const other_client = try pair("314159", offer.challenge, .from(1), @splat(3));
     try testing.expectEqual(Shown.Verdict.wrong, shown.judge(offer, other_client.response, t0));
     var moved = (try pair("314159", offer.challenge, client_uid, @splat(3))).response;
@@ -575,10 +595,10 @@ test "a response for another client, a point changed, or the identity does not p
 }
 
 test "with no code shown, pairing is refused before anything is sent; a bad code is not a code" {
-    const offer = Offer.make(null, server_uid, client_uid, @splat(1), @splat(2));
+    const offer = try Offer.make(null, server_uid, client_uid, @splat(1), @splat(2));
     try testing.expectError(error.NoCodeShown, pair("123456", offer.challenge, client_uid, @splat(3)));
     var shown = Shown.issue(1, t0);
-    const with_code = Offer.make(&shown, server_uid, client_uid, @splat(1), @splat(2));
+    const with_code = try Offer.make(&shown, server_uid, client_uid, @splat(1), @splat(2));
     try testing.expectError(error.NotACode, pair("12345", with_code.challenge, client_uid, @splat(3)));
     try testing.expectError(error.NotACode, pair("12345a", with_code.challenge, client_uid, @splat(3)));
     var bad = with_code.challenge;
@@ -588,7 +608,7 @@ test "with no code shown, pairing is refused before anything is sent; a bad code
 
 test "the three records go to bytes and back; a wrong kind is malformed" {
     var shown = Shown.issue(271_828, t0);
-    const offer = Offer.make(&shown, server_uid, client_uid, @splat(1), @splat(2));
+    const offer = try Offer.make(&shown, server_uid, client_uid, @splat(1), @splat(2));
     var c: [challenge_bytes]u8 = undefined;
     offer.challenge.encode(&c);
     try testing.expectEqual(offer.challenge, try Challenge.decode(&c));
@@ -606,4 +626,15 @@ test "the three records go to bytes and back; a wrong kind is malformed" {
     try testing.expectError(error.Malformed, Challenge.decode(&c));
     k[0] = @backingInt(Kind.challenge);
     try testing.expectError(error.Malformed, Confirmation.decode(&k));
+}
+
+test "a random source that failed and gave zeros is an error, never a stop" {
+    var shown = Shown.issue(1, t0);
+    try testing.expectError(error.BadRandom, Offer.make(&shown, server_uid, client_uid, @splat(1), @splat(0)));
+    const offer = try Offer.make(&shown, server_uid, client_uid, @splat(1), @splat(2));
+    try testing.expectError(error.BadRandom, pair("000001", offer.challenge, client_uid, @splat(0)));
+    // Only the bits above 252 set: they are masked away, leaving zero.
+    var high: Random = @splat(0);
+    high[31] = 0xF0;
+    try testing.expectError(error.BadRandom, pair("000001", offer.challenge, client_uid, high));
 }
