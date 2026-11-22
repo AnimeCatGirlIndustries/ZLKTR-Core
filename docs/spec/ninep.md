@@ -105,8 +105,7 @@ when the server's point is not one (`Refused`). `pair` and `Offer.make` return `
 
 ## The server machine
 
-**Proposed; the interface for review before any body is written** (plan step 16).
-`src/ninep/server.zig`: one connection of a 9P server, the same machine on the deck and
+Plan step 16. [`src/ninep/server.zig`](../../src/ninep/server.zig): one connection of a 9P server, the same machine on the deck and
 on the desktop. Whole messages in, replies out, no I/O, no allocation, no clock and no
 random of its own. The caller owns the socket, the thread, and the tree the machine
 serves through `Host`.
@@ -156,7 +155,7 @@ stores it in the fid table and hands it back, and knows nothing else of it.
 | `wstat(host, node, stat: Stat, token) Answer(void)` | the change made: a rename, or with every field unchanged a sync | `Twstat` |
 | `clunk(host, node) void` | the node released | `Tclunk`, `Tremove`, and `reset` |
 | `forget(host, token) void` | a pending request abandoned: whatever the host writes for it later is not sent | `Tflush` of a pending tag, and `reset` |
-| `pairing(host, client: Uid) Pairing` | `Pairing = struct { shown: ?*pairing.Shown, session: ?pairing.Key, now: MonoNs, random: [48]u8 }` | `Tauth`, and a read or write on an auth fid |
+| `pairing(host, client: Uid) Pairing` | `Pairing = struct { server: Uid, shown: ?*pairing.Shown, session: ?pairing.Key, now: MonoNs, random: [48]u8 }`: this device's uid, the code, the key held, the time, fresh bytes | `Tauth`, and a read or write on an auth fid |
 | `keepSession(host, client: Uid, key: *const pairing.Key) void` | the session key kept for that client | once, when a pairing is accepted |
 
 `Pairing.shown` points to the host's own `Shown`, valid during the call: `Shown.judge`
@@ -168,13 +167,16 @@ scalar.
 | Topic | Rule |
 |---|---|
 | Lifetimes | `in` and every view decoded from it are valid during `answer`, and for a request answered pending until `complete` or `forget`: the caller keeps `in` as it keeps `out`, so a pending `Twrite`'s payload is the bytes the host hands on (on the deck, the chunk the disk thread takes) with no copy. A caller therefore holds a receive buffer for each pending slot and one more. A host's answer (a `Stat`'s text, a name) is valid until the call returns, or for a pending request until `complete` returns: the machine encodes it then. `into`, `text` and `out` for a pending request are the caller's, kept until `complete` or `forget`; the host writes only inside the slice it was given, and nothing after its completion |
-| `Done` | a union with one case a request's kind (`attached`, `walked`, `stat`, `opened`, `read`, `written`, `removed`, `wstat`; a create completes as `opened`) and `refused`. A `Done` of another kind than the request's is a fault of the host's and is not sent |
+| `Done` | a union with one case a request's kind (`attached`, `walked`, `stat`, `opened`, `read`, `written`, `removed`, `wstat`; a create completes as `opened`) and `refused`. A `Done` of another kind than the request's is a fault of the host's, answered `malformed` so the client is not left waiting |
 | Tokens | the machine allocates them: `slot` indexes its pending table, `generation` counts the slot's reuse. `complete` with a token whose slot was flushed or reset returns null and sends nothing |
 | `Tflush` | of a pending tag: `forget` is called, the slot is freed, and only then is `Rflush` sent. Of any other tag: `Rflush` at once |
 | A tag in flight used again | `drop`. An `Rerror` would carry that same tag, and the client could not tell it from the reply to the request still in flight: there is no right answer to send |
-| Full tables | a new fid with the fid table full: `out_of_memory`. A pending answer with the pending table full: `busy`, and the host's work for it is forgotten at once |
+| Full tables | a new fid with the fid table full: `out_of_memory`. A request to the tree with the pending table full: `busy`, before the host is asked, since any request may pend. Its receive buffer, the spare one, is then free for the next message, so the connection can always read |
+| Memory | a connection costs `(capacity.pending + 1) × msize` for receiving and as much again for replies, in the caller's buffers, and the machine's own tables: a fid a few words, a pending slot sixteen qids |
+| A fid clunked with requests pending on it | they are forgotten (`forget`) and never answered: 9P has no reply to give them |
+| A fid already open | walked from, opened or created in again: `fid_in_use` |
 | `Tversion` | on a connection already agreed, the steps of `reset` run first (every pending request abandoned, every fid clunked), as 9P has it, then the version is answered |
-| Auth | `Tauth`'s afid is a fid of its own kind. uname is the client's uid as 16 hexadecimal digits; anything else is refused `malformed`. A read of the auth fid gives the `Challenge`, then the `Confirmation` once a `Response` written to it has checked; a refused response answers the write `not_paired`. `Tattach` names an afid whose response checked, or is refused `not_paired` |
+| Auth | `Tauth`'s afid is a fid of its own kind. uname is the client's uid as 16 hexadecimal digits; anything else is refused `malformed`. A read of the auth fid gives the `Challenge`, then the `Confirmation` once a `Response` written to it has checked, whole, or `malformed` for a count too short to hold it; a refused response answers the write `not_paired`, and a `Tremove` of it is refused `read_only` and clunks it. One pairing at a time a connection: a second `Tauth` while one is held is `busy`. `Tattach` names an afid whose response checked, or is refused `not_paired` |
 | The seal | `out` begins `capacity.prefix` bytes before the reply and ends `capacity.suffix` after it; the reply slice excludes both. Step 15 adds a stage that opens a record into a whole message before `answer` and seals the reply in place after it: no signature changes |
 | `reset` | for a dropped connection: every pending token forgotten, every fid clunked, the version forgotten |
 | Where `complete` is called | on the connection's own thread or task, as `answer` is: a host that finishes work elsewhere sends the completion back through its own queue |
@@ -218,7 +220,7 @@ lays them out; every one of the twenty-seven messages encoded, decoded and encod
 the same bytes; each malformed case above; `NoSpace` for a short buffer and for `msize`; the
 header functions against the whole messages' first bytes; `Rerror` told apart from `Rread`;
 a page and its header within the least `msize`; `negotiate`'s floor; 4,096 seeded rounds of bytes mutated from valid messages (bytes flipped, cut short, lengthened, the size set to match), each decoded from a slice of exactly its length, to a message that encodes back to the same bytes or to `Malformed`. The deck's 32-bit
-build runs the same tests ([design.md](../design.md#builds)). Pairing: the draft's B.3 vectors for ristretto255 and SHA-512 (lv_cat and prepend_len; the generator string, its hash and the generator; Ya, Yb, K and ISK in initiator-responder mode; the scalar multiplication of B.3.10; the points of B.3.11, Y_i1 and Y_i2, refused as the identity); a code accepted once with both confirmations checking and the same session key at both ends; a resume confirmed both ways, and refused under another key; a wrong code costing a try and the third spending it, and the minute spending it; a forged confirmation refused by the client; another client's response, a moved point and the identity refused; no code shown, a bad code and a bad server point refused before anything is sent; random bytes that mask to zero an error at both ends; the three records to bytes and back.
+build runs the same tests ([design.md](../design.md#builds)). The server machine, with a tree of four nodes in memory and a client made of the codec and pairing: a pairing by the code shown and an attach, a walk, an open, reads and a clunk; an attach unpaired and a uname that is no uid refused; a wrong code costing a try; a resume by the session key; a walk in full, stopped part way, refused at its first name, a clone, and `..` held at the root; a read answered later and completed in the kept buffer, and one flushed never sent; a tag reused while in flight dropping the connection; a completion of the wrong kind answered `malformed`; both tables full; `Tversion` forgetting and clunking; a read on a fid not opened, a stat, a refused remove that still clunks; a reply from the client dropping the connection. Pairing: the draft's B.3 vectors for ristretto255 and SHA-512 (lv_cat and prepend_len; the generator string, its hash and the generator; Ya, Yb, K and ISK in initiator-responder mode; the scalar multiplication of B.3.10; the points of B.3.11, Y_i1 and Y_i2, refused as the identity); a code accepted once with both confirmations checking and the same session key at both ends; a resume confirmed both ways, and refused under another key; a wrong code costing a try and the third spending it, and the minute spending it; a forged confirmation refused by the client; another client's response, a moved point and the identity refused; no code shown, a bad code and a bad server point refused before anything is sent; random bytes that mask to zero an error at both ends; the three records to bytes and back.
 
 ## Gaps
 
