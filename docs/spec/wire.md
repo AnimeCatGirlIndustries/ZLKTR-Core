@@ -46,7 +46,9 @@ All thirteen requests of the original dialect and nothing added.
 ## The tree
 
 One tree a device serves; three kinds of file (a value, a request, bytes), with `ctl` and
-`events` beside them. The library holds the names, the records each file carries, the
+`events` beside them. A file sent to a library is committed one way, `ctl commit <library> <name>
+<hash>`, which compares the hash and answers with a refusal's word; the tree refuses
+`Twstat` (agreed by the desktop, 2026-11-22; the word is to choose). The library holds the names, the records each file carries, the
 requests' grammar and `ctl`'s commands, as data: a file is a row of a table, not a branch
 in a server.
 
@@ -56,4 +58,5 @@ in a server.
 |---|
 | No record's layout is defined; each comes with its vectors |
 | The port and discovery are undecided ([open.md](../open.md), O11). Pairing is built: [ninep.md](ninep.md) |
+| Every connection is sealed from `Tattach` on, a ChaCha20-Poly1305 record under keys from pairing or resume ([open.md](../open.md), O30). Not built; it is to sit beside the codec, and a page is still to be read into its place, decrypted where it lies |
 | Rows cross as records, never as the database's pages: pages would tie the wire to SQLite's file format, a page size and one writer's state, and a deck's file is written while it is read. The desktop's view; unopposed |

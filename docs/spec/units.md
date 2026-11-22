@@ -56,8 +56,14 @@ A clock's tempo is never made from a `MicroBpm` that came from a `BeatNs`: it wo
 up to 17 millionths at the fastest tempo each time round. Nothing that plays or syncs goes
 through `MicroBpm`.
 
-They are aliases of integers, as in xzii, not types of their own: the grid's arithmetic
-mixes them in 128-bit expressions, and its functions are to move here unchanged. The
+**To change** (the data-model review's R9, as Timing decided it, 2026-11-22): `BeatNs` and
+`BeatFrames` become types of their own, since each is a `u64` tempo on a different clock and
+passing one for the other is wrong by a factor of thousands; nothing adds two tempos, so the
+conversions take and give the types and the 128-bit arithmetic moves inside this file's
+functions. `Beats` stays an alias of `i64`: it is a position that the timeline, the follow
+stage and the grid add, subtract, reduce by the quantum and scale every block, and Zig
+already refuses to mix it with a `u64` without a cast. `Frames`, `MicroBpm` and `Rev`
+become types of their own too. Not yet done; today all six are aliases. The
 audio clock's measured rate, a float, stays inside the one thread of the program that
 measures it; nothing here takes one.
 

@@ -22,7 +22,8 @@ nothing else: no I/O, no clock, no thread, no allocation of its own.
 | The 9P2000 codec: what it promises | [spec/ninep.md](spec/ninep.md) |
 | The database module: what the deck holds its API to | [spec/schema.md](spec/schema.md) |
 | How text is folded to a key that sorts | [spec/sort-key.md](spec/sort-key.md) |
-| What the server proposes to add to the wire | [spec/server.md](spec/server.md) |
+| The server, as far as this library is concerned | [spec/server.md](spec/server.md) |
+| What sync moves: `changes`, `apply`, `events` | [spec/sync-records.md](spec/sync-records.md) |
 
 ## Words
 
