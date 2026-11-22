@@ -1,0 +1,27 @@
+//! 9P2000 between devices: the codec over whole messages. docs/spec/ninep.md; the rules
+//! are docs/spec/wire.md's.
+//!
+//! This file is the map and nothing else.
+//!
+//!   protocol   9P2000's own numbers, and the shapes of its messages as views
+//!   codec      a whole message to bytes and back
+//!   header     a message's header apart from its payload; the negotiated message size
+//!
+//! No I/O, no allocation, no state between calls: fids, tags and deadlines are the
+//! caller's, in tables of a capacity it fixes.
+pub const protocol = @import("ninep/protocol.zig");
+pub const codec = @import("ninep/codec.zig");
+pub const header = @import("ninep/header.zig");
+
+pub const Type = protocol.Type;
+pub const Message = protocol.Message;
+pub const Qid = protocol.Qid;
+pub const Stat = protocol.Stat;
+pub const decode = codec.decode;
+pub const encode = codec.encode;
+
+test {
+    _ = protocol;
+    _ = codec;
+    _ = header;
+}

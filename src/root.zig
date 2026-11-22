@@ -10,6 +10,7 @@
 //!   model       what a library holds: stored enums, rows, the waveform column
 //!   audio_key   what identifies a file's audio
 //!   rt          what threads share without waiting: the ring, the published value
+//!   ninep       9P2000 between devices: the codec over whole messages
 //!
 //! Rules that hold for everything here (docs/design.md, Rules): no I/O, no clock, no
 //! thread, no global state, no allocation the caller did not hand over; every size fixed
@@ -21,6 +22,7 @@ pub const refusal = @import("refusal.zig");
 pub const model = @import("model.zig");
 pub const audio_key = @import("audio_key.zig");
 pub const rt = @import("rt.zig");
+pub const ninep = @import("ninep.zig");
 
 pub const Refusal = refusal.Refusal;
 
@@ -32,4 +34,5 @@ test {
     _ = model;
     _ = audio_key;
     _ = rt;
+    _ = ninep;
 }

@@ -18,6 +18,7 @@ nothing else: no I/O, no clock, no thread, no allocation of its own.
 | The ring and the published value; lifetimes; what a hot path may call | [spec/realtime.md](spec/realtime.md) |
 | What a device says of itself to another: decks, clocks, channels | [spec/device-state.md](spec/device-state.md) |
 | Records, 9P and the device tree | [spec/wire.md](spec/wire.md) |
+| The 9P2000 codec: what it promises | [spec/ninep.md](spec/ninep.md) |
 | The database module: what the deck holds its API to | [spec/schema.md](spec/schema.md) |
 | How text is folded to a key that sorts | [spec/sort-key.md](spec/sort-key.md) |
 

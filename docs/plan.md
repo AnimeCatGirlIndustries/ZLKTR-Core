@@ -9,7 +9,7 @@ Whether something is built is here and nowhere else.
 | 3 | The audio key, with vectors | built; the vectors agree with Library/Disk's second implementation | host tests; vectors | real files on the unit, for where each container's region begins |
 | 4 | Library rows as views; the waveform column | built, parts provisional | host tests | the desktop's and Library/Disk's review |
 | 5 | The record codec: a stated little-endian layout a type, with vectors | specified in outline ([spec/wire.md](spec/wire.md)) | vectors; a round trip of every type | 4 settled |
-| 6 | The 9P2000 codec over whole messages; xzii's 9P position writes it, in a branch merged here | not started; its requirements are in [spec/wire.md](spec/wire.md) | messages a reference client and server exchange | |
+| 6 | The 9P2000 codec over whole messages ([spec/ninep.md](spec/ninep.md)) | built; the reference vectors are owed | host tests; messages a reference client and server exchange | |
 | 7 | Points and the grid as stored values, generic over nothing machine-sized | not started | xzii's own tests, taken with the types | the grid: the Orchestrator's word that its first two users are on xzii's `main` ([open.md](open.md), O2). Points: the deck kinds (O3) |
 | 8 | The device state and the remote command | proposed ([spec/device-state.md](spec/device-state.md)) | | the deck kinds (O3) |
 | 9 | The schema module: SQLite built from source, open, the fixed statements, a write batch; and apart from it the desktop's creation and migration ([spec/schema.md](spec/schema.md)) | not started; its requirements are written | the desktop's `check-schema`; a drive the desktop made opened on the deck | the desktop's schema settled |
