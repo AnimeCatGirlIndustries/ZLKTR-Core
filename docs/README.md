@@ -15,6 +15,7 @@ nothing else: no I/O, no clock, no thread, no allocation of its own.
 | Frames, time, musical time, tempo, colour, identities | [spec/units.md](spec/units.md) |
 | The rows of a library, the stored enums, refusals, waveforms | [spec/model.md](spec/model.md) |
 | What identifies a file's audio | [spec/audio-key.md](spec/audio-key.md) |
+| An audio file's tags: where they are, Serato's objects in them | [spec/tags.md](spec/tags.md) |
 | The ring and the published value; lifetimes; what a hot path may call | [spec/realtime.md](spec/realtime.md) |
 | What a device says of itself to another: decks, clocks, channels | [spec/device-state.md](spec/device-state.md) |
 | Records, 9P and the device tree | [spec/wire.md](spec/wire.md) |
