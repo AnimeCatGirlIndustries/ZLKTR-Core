@@ -23,11 +23,12 @@ nothing else: no I/O, no clock, no thread, no allocation of its own.
 | Records, 9P and the device tree: the rules | [spec/wire.md](spec/wire.md) |
 | The tree a device serves: its files, `ctl`, `events`, `query`, sending files | [spec/tree.md](spec/tree.md) |
 | Sync and file transfer between two libraries | [spec/sync.md](spec/sync.md) |
+| What sync moves: `changes`, `apply`, `events` | [spec/sync-records.md](spec/sync-records.md) |
 | The 9P2000 codec: what it promises | [spec/ninep.md](spec/ninep.md) |
 | The library database's tables, and what they mean | [spec/tables.md](spec/tables.md), [spec/schema.sql](spec/schema.sql) |
 | The database module: what the deck holds its API to | [spec/schema.md](spec/schema.md) |
 | How text is folded to a key that sorts | [spec/sort-key.md](spec/sort-key.md) |
-| What the server proposes to add to the wire | [spec/server.md](spec/server.md) |
+| The server, as far as this library is concerned | [spec/server.md](spec/server.md) |
 
 ## Words
 

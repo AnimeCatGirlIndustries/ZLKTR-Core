@@ -55,7 +55,10 @@ All thirteen requests of the original dialect and nothing added.
 ## The tree
 
 One tree a device serves ([tree.md](tree.md)); three kinds of file (a value, a request,
-bytes), with `ctl` and `events` beside them. The library holds the names, the records each file carries, the
+bytes), with `ctl` and `events` beside them. A file sent to a library is committed one
+way, `ctl commit <library> <name> <hash>`, which compares the hash and answers with a
+refusal's word; the tree refuses `Twstat` (agreed by the desktop, 2026-11-22; the word is
+to choose). The library holds the names, the records each file carries, the
 requests' grammar and `ctl`'s commands, as data: a file is a row of a table, not a branch
 in a server.
 
@@ -65,4 +68,4 @@ in a server.
 |---|
 | No record's layout is defined; each comes with its vectors |
 | The port and discovery are proposed, not settled ([open.md](../open.md), O35). Pairing is built: [ninep.md](ninep.md) |
-| The sealed record every message crosses in from `Tattach` on ([open.md](../open.md), O30) is not designed: plan step 15 |
+| Every connection is sealed from `Tattach` on, a ChaCha20-Poly1305 record under keys from pairing or resume ([open.md](../open.md), O30). Not built (plan step 15); it is to sit beside the codec, and a page is still to be read into its place, decrypted where it lies |

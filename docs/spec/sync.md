@@ -4,7 +4,7 @@ Moved from the desktop's `docs/spec/sync.md` at b721e81 ([open.md](../open.md), 
 **Draft 1; nothing is built.** How changes and files move between two libraries. The tables
 are [tables.md](tables.md); the files in a device's tree that carry them are
 [tree.md](tree.md); what crosses in `changes`, `apply` and `events`, field by field, is
-`sync-records.md`'s, the records of plan step 5.
+[sync-records.md](sync-records.md), the records of plan step 5.
 
 ## What sync is
 
@@ -119,4 +119,3 @@ are written to the library the track is in, by the device that holds it.
 | Deleting from a drive: when a track removed from the local library is removed from a drive, and whether its file goes with it |
 | The conflict list: where the desktop keeps the losing side's values |
 | The port and discovery are proposed, not settled ([open.md](../open.md), O35) |
-| The fields of each record are `sync-records.md`'s, still to be merged here |
