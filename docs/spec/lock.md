@@ -1,5 +1,11 @@
 # A controller's lock, as the wire carries it
 
+**Parked** (Colin, 2026-11-22, relayed by xzii's Runtime/Supervisor): "we need to park venue
+features and think the hand shake and keying. Having the desktop app sign a key on a library
+is good enough right now." Nothing here is built or continued until the handshake and keying
+are rethought; it is kept as the record of what the reviews found. What stays is the desktop
+signing a library with its key and a deck checking it ([server.md](server.md#a-librarys-key)).
+
 **Draft; nothing here is in code.** A venue's claim on a controller: its label, the
 settings it pins, which acts it allows. Gathered from xzii's `streaming-plan.md` ("A
 controller locked by a venue or a rental") and the server's `spec/devices.md` and
