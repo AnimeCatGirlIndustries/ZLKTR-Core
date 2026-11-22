@@ -66,6 +66,17 @@ pub const Refusal = enum(u16) {
     unsupported_version = 194,
     /// The device asking has not been paired with this one.
     not_paired = 195,
+    /// A request names a fid the connection does not hold.
+    unknown_fid = 196,
+    /// A request's new fid is one the connection already holds.
+    fid_in_use = 197,
+    /// A walk through a file, or a create in one.
+    not_a_directory = 198,
+    /// A walk to a name a directory of a device's tree does not hold. Not `unknown_item`,
+    /// an item named in a ctl command that a library does not hold.
+    no_such_file = 199,
+    /// A read or write on a fid not opened, or opened for the other direction.
+    not_open = 200,
 
     /// The longest word, for a caller's buffer.
     pub const max_word_bytes = longest: {
