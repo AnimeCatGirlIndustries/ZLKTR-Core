@@ -58,6 +58,16 @@ pub const Generation = struct {
         return self.word.fetchAdd(0, .acq_rel) == at;
     }
 
+    /// A reader ends a read of contents it found through a table: whether the generation is
+    /// still `at` AND the table still named them when the reader looked again, `named`.
+    /// The look must be taken before this call, and so inside the generation's interval:
+    /// as an argument it is, since an argument is worked out before the call and `end`'s
+    /// release keeps the look before it. A look taken after `end` admits a page reused
+    /// for another slot and back between the two (docs/spec/realtime.md).
+    pub fn endNamed(self: *Generation, at: u32, named: bool) bool {
+        return self.end(at) and named;
+    }
+
     /// The generation alone: a reader holding contents of one generation reads again only
     /// when this has moved.
     pub fn current(self: *const Generation) u32 {
@@ -98,6 +108,57 @@ test "a read that a write overtook is not whole" {
     g.close();
     g.open();
     try testing.expect(!g.end(at));
+}
+
+/// A page that a table names for a slot, as an arena's are: the writer's order is to open a
+/// page before naming it, and to clear its name before closing it.
+const Paged = struct {
+    gen: Generation = .{},
+    contents: u32 = 0,
+    entry: std.atomic.Value(u32) = .init(none),
+
+    const none = std.math.maxInt(u32);
+    const page = 0;
+
+    fn give(self: *Paged, contents: u32) void {
+        self.gen.close();
+        self.contents = contents;
+        self.gen.open();
+        self.entry.store(page, .release);
+    }
+
+    fn takeBack(self: *Paged) void {
+        self.entry.store(none, .release);
+        self.gen.close();
+    }
+
+    fn named(self: *const Paged) bool {
+        return self.entry.load(.acquire) == page;
+    }
+};
+
+test "a page reused for another slot and back between a reader's looks is refused" {
+    // Two whole reuse cycles while a reader is pre-empted: the look after `end` is fooled,
+    // the look before it is not. Slot A's contents are 1, slot B's are 2.
+    var p: Paged = .{};
+    p.give(1);
+    try testing.expect(p.named()); // the reader finds slot A's page
+    p.takeBack();
+    p.gen.close();
+    p.contents = 2; // the page, for slot B (named in slot B's entry, not modelled)
+    p.gen.open();
+    const at = p.gen.begin().?;
+    const copied = p.contents; // slot B's contents
+    // the order core states: look again before `end`, inside the interval
+    const named_inside = p.named();
+    const whole = p.gen.endNamed(at, named_inside);
+    const ended = p.gen.end(at); // what the wrong order would have ended with
+    p.takeBack();
+    p.give(1); // back to slot A
+    const named_late = p.named(); // the wrong order's look, after `end`
+    try testing.expectEqual(@as(u32, 2), copied);
+    try testing.expect(!whole); // refused: slot B's contents are never taken as slot A's
+    try testing.expect(ended and named_late); // the wrong order would have taken them
 }
 
 test "the generation skips 'never published' when it wraps" {

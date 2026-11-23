@@ -109,11 +109,17 @@ makes it sound, with one more load:
 |---|---|
 | Writer, giving a page to a slot | close the page; write it; open it; then set the slot's table entry to it |
 | Writer, taking a page back | clear the slot's entry first; then close the page |
-| Reader | load the entry (acquire): page `p`; `begin` on `p`'s generation; copy; `end`; load the entry again: still `p` |
+| Reader | load the entry (acquire): page `p`; `begin` on `p`'s generation; copy; load the entry again: still `p`; then `end`. `endNamed(at, named)` takes the second look as its argument, so it cannot be written after |
 
-A generation unchanged across the copy says `p`'s contents did not change while copied; the
-entry naming `p` at the end, with the writer's order above, says those contents are the
-slot's. Both checks are needed: neither alone carries the other.
+The second look falls **inside** the generation's interval, between `begin` and `end`. Over
+that interval `p`'s generation did not move, so `p` was not closed and its contents are
+those of one opening; the entry naming `p` at a moment inside it, with the writer's order
+(name after opening, clear before closing), says that opening was for this slot. A look
+taken after `end` proves nothing of the interval: a reader pre-empted between `end` and the
+look, and between the first look and `begin`, can see a page given to another slot, read in
+full, and given back, and take the other slot's contents as its own. Found by an independent
+review of `zlktr-xz`'s arena, with a model check: as first stated here, 450 bad reads in 62
+million schedules at depth five; with the look before `end`, none.
 
 ## What a hot path may call
 
