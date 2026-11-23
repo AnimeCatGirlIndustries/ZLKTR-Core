@@ -26,7 +26,8 @@ nothing else: no I/O, no clock, no thread, no allocation of its own.
 | The tree a device serves: its files, `ctl`, `events`, `query`, sending files | [spec/tree.md](spec/tree.md) |
 | Sync and file transfer between two libraries | [spec/sync.md](spec/sync.md) |
 | What sync moves: `changes`, `apply`, `events` | [spec/sync-records.md](spec/sync-records.md) |
-| The 9P2000 codec: what it promises | [spec/ninep.md](spec/ninep.md) |
+| The 9P2000 codec, pairing and the two connection machines: what they promise | [spec/ninep.md](spec/ninep.md) |
+| 9P between the programs: the client's design, its steps and what is measured | [ninep-plan.md](ninep-plan.md) |
 | The library database's tables, and what they mean | [spec/tables.md](spec/tables.md), [spec/schema.sql](spec/schema.sql) |
 | The database module: what the deck holds its API to | [spec/schema.md](spec/schema.md) |
 | How text is folded to a key that sorts | [spec/sort-key.md](spec/sort-key.md) |

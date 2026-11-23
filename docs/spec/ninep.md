@@ -196,7 +196,148 @@ New refusal words, for the protocol group:
 | `no_such_file` | 199 | a walk to a name the directory does not hold: a path in a device's tree. Not `unknown_item`, which is an item named in a `ctl` command (a track, a deck program) that the library does not hold |
 | `not_open` | 200 | `Tread` or `Twrite` on a fid not opened, or opened for the other direction |
 
-The client's machine is the mirror and follows this one.
+## The client machine
+
+Plan step 19; its choices and their reasons are [ninep-plan.md](../ninep-plan.md).
+`src/ninep/client.zig`: one connection of a 9P client after its opening, the same machine
+on the deck, driven from the disk thread's ring, and on the desktop. Requests in as values,
+messages to send out, whole received messages in, results out. No I/O, no allocation, no
+clock and no random of its own. The caller owns the socket, the thread, every buffer and
+every deadline.
+
+```zig
+pub const Capacity = struct {
+    files: u16,      // files held open at once, the root apart
+    requests: u16,   // requests outstanding at once, each holding a tag; several are legal
+    prefix: u16 = 0, // bytes the caller keeps before each message for the seal's header (step 15)
+    suffix: u16 = 0, // and after it for the seal's tag
+};
+
+pub const File = struct { index: u16, generation: u16 };   // a file held open
+pub const Token = struct { slot: u16, generation: u16 };   // a request outstanding
+
+pub const Request = union(enum) {
+    open: struct { path: []const u8, access: Access },     // Access = enum { read, write, read_write }
+    read: struct { file: File, offset: u64, into: []u8 },
+    stat: File,
+    close: File,
+};
+
+pub const Done = union(enum) {
+    opened: struct { file: File, bytes: u64, version: u32, path: u64, directory: bool },
+    read: u32,
+    stat: Stat,
+    ok,
+    refused: ?Refusal,
+};
+
+pub const End = enum { closed, malformed, unknown_tag, late, short_buffer };
+
+pub fn Client(comptime capacity: Capacity) type {
+    return struct {
+        pub fn init(msize: u32) Self;
+        pub fn submit(self: *Self, request: Request) Submit;
+        pub fn send(self: *Self, out: []u8) Sending;
+        pub fn receive(self: *Self, message: []const u8) Event;
+        pub fn forget(self: *Self, token: Token) void;
+        pub fn late(self: *Self, token: Token) ?End;
+        pub fn closed(self: *Self) void;
+        pub fn restart(self: *Self, msize: u32) void;
+    };
+}
+
+pub const Submit = union(enum) { token: Token, full: enum { requests, files }, refused: Refusal, ended: End };
+pub const Sending = union(enum) { idle, message: Send, ended: End };
+pub const Send = struct { head: []u8, body: []const u8 };
+pub const Event = union(enum) { none, done: struct { token: Token, done: Done }, ended: End };
+```
+
+`File`, `Token`, `End` and every case of `Submit` are values. A `Request` and a `Done` are
+views: what they borrow and for how long is in the table below.
+
+| Function | Does | Work a call |
+|---|---|---|
+| `init(msize)` | a machine for a session an [opening](#the-opening) made: the message size agreed, the root attached | |
+| `submit(request)` | records a request in a free slot and marks its first message due. Writes and sends nothing. `full` when no slot, or for an open no file, is free: nothing is queued, the caller asks again. `refused` for what is wrong before anything is sent (below) | a scan of each table; for an open, a pass over its path |
+| `send(out)` | the next message due, of any request, written into `out` after `capacity.prefix`; `idle` when none is. A message returned is taken as sent: the caller sends all of it, `head` then `body`, before any other byte. `body` is a request's own bytes where they lie, for a vectored send; empty for every message of the reading requests | a scan of the requests; one message encoded |
+| `receive(message)` | takes one whole message: its size field equals `message.len`. `done` when it finishes a request; `none` when it advances one (another message is then due), or answers a request given up | one pass over the message; for a read, a copy of at most `msize` bytes into the request's buffer |
+| `forget(token)` | gives a request up: its result is never reported and nothing it borrowed is used again, from this call on. A stale token does nothing | fixed |
+| `late(token)` | the caller's deadline for a request has passed. The session ends `late` and the end is returned; null for a stale token. A later build may flush the request and return null with the session kept | fixed |
+| `closed()` | the caller's socket ended or failed: the session ends `closed` | fixed |
+| `restart(msize)` | for a new session after an end: every table cleared, the generations kept, so a `File` or a `Token` of the session before is stale | a pass over each table |
+
+The caller frames: a message's first four bytes are its size, `header.size(first, msize)`,
+refused when over the agreed size or under a header's; the caller receives that many bytes
+into its one receive buffer and hands them over.
+
+| Topic | Rule |
+|---|---|
+| An open | one request of several messages: a walk from the root for every sixteen names of the path, a `Topen`, a `Tstat`. Each is sent when the one before has answered, never ahead: a server may answer in any order. `bytes` is the stat's length, `version` and `path` the qid's. Refused part way (a name not there, an open refused), the machine clunks the fid it took and reports the refusal when the clunk has answered, so a fid is never lost and the file's entry is free again when the result is read |
+| A path | text, names separated by `/`, under the session's root; no `/` first or last. An empty path opens the root. `submit` refuses `malformed`, before anything is sent, a path with an empty name, a `.` or a `..`, a zero byte or bytes that are not UTF-8, or one too long for its walks to fit a message |
+| A read of a file | `into.len` bytes at `offset`, asked on within the one request (each `Tread` at most `header.maxRead(msize)`) until `into` is full or a reply carries nothing. So fewer bytes than asked means the file's end, for every caller |
+| A read of a directory | one message, never asked on: the bytes of whole stat entries that fit `into`, for `codec.decodeStat`; 0 is the end. `offset` is 0, or the last read's offset and its count, as 9P has it; any other is refused `malformed` at `submit`. One read of a directory is outstanding at a time |
+| A stat | a view: its text lies in the `message` handed to `receive`, valid until the caller changes that buffer |
+| A close | a `Tclunk`. The `File` is stale from `submit` on; its entry is free again when the clunk has answered. Requests outstanding on the file are given up, as by `forget` |
+| A refusal | the `Rerror`'s text as a `Refusal`, or null for a word this build does not know (a newer device's, or a server that is not ours). The request is finished; the session goes on |
+| Refused at `submit` | a `File` that is stale or not open: `unknown_fid`; a read of a file opened for writing only: `not_open`; an empty `into`, a bad path or a directory's offset out of step: `malformed` |
+| Lifetimes | a path, and a read's `into`, are borrowed from `submit` until the request's `done`, its `forget`, or the session's end. `into` is written only by `receive`, on the caller's thread, and never by the caller's socket: a request given up frees it with no condition. `out` is the caller's until it has sent the message; `message` is read during `receive` and not kept, a stat's view apart |
+| Tokens and files | the machine makes them. `slot` and `index` name entries of its tables, `generation` counts an entry's reuse and outlives `restart`. A token's slot is its tag on the wire, so no two requests outstanding share a tag |
+| A request given up | keeps its slot, and so its tag, until its reply arrives or the session ends: no `Tflush` is sent. Its reply is read and dropped; an open given up is finished and clunked by the machine. A far end that never answers holds the slot until the caller's deadline ends the session |
+| The session's end | one value, by `receive`, `send`, `late` or `closed`, and from then by every call. `malformed`: bytes that are no message of 9P2000, a request from the server, a reply of another type than its request's, a read's reply carrying more than was asked, a walk answered with more qids than names. `unknown_tag`: a reply to no request outstanding. `short_buffer`: an `out` too short for the message due, the caller's fault. The machine reports no request one by one: the caller takes every file and every request of the session for gone |
+| Full tables | `full`, by name, with nothing changed. A request given up still counts until its reply comes |
+| `out` | holds `capacity.prefix`, the message and `capacity.suffix`: `outBytes(msize)` for every message to fit. Nothing a caller hands in stops the program |
+| Memory | the machine's tables: a file a few words, a request a few more. The caller's: one buffer to send from and one to receive into, each `msize` and the seal's room, whatever is outstanding |
+| The seal | step 15 adds a stage that seals a message in place after `send` and opens a record into a whole message before `receive`; `prefix` and `suffix` are its room. A `body` sent where it lies is the one thing it must change (the gaps) |
+| Where it is called | every call on one thread or task: the machine has no atomics and no lock |
+| Not the machine's | connecting, connecting again, keeping alive, how long a deadline is, the screen that asks for a code |
+
+The writing requests (`write`, `create`, `remove`) follow the reading ones
+([ninep-plan.md](../ninep-plan.md), C5). A file is sent to a device as the tree has it
+([tree.md](tree.md#sending-files-to-a-library)): created under `incoming/`, written, and
+committed through `ctl`. 9P2000's only rename is a `Twstat`, which the tree refuses, so the
+machine offers no rename and no sync.
+
+### The opening
+
+`src/ninep/opening.zig`: what makes a session, as a machine of its own with the same
+`send` and `receive`, so the handshake can be thought again ([open.md](../open.md), O42)
+without the client changing. Today's: `Tversion`, `Tauth`, the challenge read, the response
+written, the confirmation read and checked, `Tattach`, and the auth fid clunked.
+
+```zig
+pub const Proof = union(enum) {
+    code: []const u8,              // what a person typed: pairs
+    session: *const pairing.Key,   // a key kept from an earlier pairing: resumes
+};
+
+pub const Opening = struct {
+    pub fn init(ours: Uid, msize: u32, aname: []const u8, proof: Proof, random: pairing.Random) Opening;
+    pub fn send(self: *Opening, out: []u8) Sending;
+    pub fn receive(self: *Opening, message: []const u8) Opened;
+};
+
+pub const Opened = union(enum) { more, session: Session, failed: Failed };
+pub const Session = struct { msize: u32, server: Uid, key: pairing.Key, root: Qid };
+pub const Failed = union(enum) {
+    ended: End,          // as the client's
+    refused: ?Refusal,   // the server's word: `not_paired`, `busy`, `no_such_library`
+    version,             // it does not speak 9P2000, or offers a message size below the least
+    no_code_shown, not_a_code, bad_random,   // pairing's own, before a response is sent
+    impostor,            // the confirmation does not check: it never saw the code, or holds another key
+};
+```
+
+| Topic | Rule |
+|---|---|
+| What it is given | this device's uid, the message size to ask, the attach's name (empty for the device's tree, a library's uid as text for its directory), the proof, and 32 random bytes for a pairing's scalar. It reads no clock and no random source. `aname` and a typed code are borrowed until the opening ends |
+| What it gives | the agreed size for `Client.init`; the server's uid and the session key, the caller's to keep in memory for a resume and never to store; the root's qid. The client is told the size and nothing of how the session was keyed |
+| Order | one message at a time, each sent when the one before has answered. The confirmation is checked before `Tattach` is sent |
+| Its longest call | the `receive` that takes the challenge: a hash to the group and two scalar multiplications for a pairing, one HMAC for a resume. Once a connection. Its time on the deck is a gap |
+| A deadline | the caller's, over the whole opening; a late opening is a socket closed |
+| Fids | the root is fid 0; the auth fid is clunked before the session is given, so a session holds the root and nothing else |
+
+The server's uid is not checked by the opening against one expected: a caller that expects
+a device compares `Session.server` itself.
 
 ## Parked: a venue's key answering the challenge
 
@@ -255,3 +396,8 @@ build runs the same tests ([design.md](../design.md#builds)). The server machine
 |---|
 | A scalar multiplication's time on the deck's Cortex-A9, and so what a flood of `Tauth`s costs a serving deck within its bound on offers outstanding: **to measure** |
 | The reference vectors hold no `Rauth`, `Tflush`, `Rflush`, `Twstat` or `Rwstat`: plan9port's `9p` client sends none of them. Those five are checked only against the manual |
+| The client's machine and the opening: the interface above is agreed before its bodies; nothing of it has met a socket, and no number of a session over a network is measured ([ninep-plan.md](../ninep-plan.md#what-is-measured)) |
+| The opening's longest call on the deck's Cortex-A9: **to measure** |
+| A write's bytes sent where they lie cannot stay in the clear under the seal: sealed in place or copied, decided with step 15 |
+| A late request ends the session: no `Tflush` is sent by the client. Whether that costs too much is a measure (ninep-plan.md, M4) |
+| The client is tested against this library's server only; no server that is not ours is run against it |
