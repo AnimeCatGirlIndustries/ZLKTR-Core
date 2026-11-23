@@ -60,6 +60,13 @@ off at 128, 28 ms after six minutes.
 | `beatNsFromMicroBpm`, `microBpmFromBeatNs` | to a nanosecond of a beat: 17 micro-BPM at the fastest tempo, 0 at 128 |
 | `hold` | a tempo held to the range, and whether it had to be |
 
+| `beatFramesAt(beat_frames, from_hz, to_hz)` | a tempo in frames a beat of a file's audio as frames a beat at an engine's rate, and back; to the nearest |
+| `FrameNs` (`u64`, 32.32) | a frame's length on a device's monotonic clock, **measured** as the slope of the fitted relation between an audio clock and the host clock, not the nominal rate. `frameNsFromRate(rate_hz)` gives the nominal one, for a device that has measured none yet |
+| `beatFramesFromBeatNs(beat_ns, frame)`, `beatNsFromBeatFrames(beat_frames, frame)` | a tempo on the host clock as frames a beat of a measured audio clock, and back, to within a nanosecond of a beat across the tempo range. Vectors: `src/testdata/tempo.txt`, made by `tools/tempo_vectors.py` with exact fractions |
+
+The fit that measures a clock keeps its float inside its own thread and gives a `FrameNs`
+out, so nothing that crosses a thread or sits in a timeline holds a float.
+
 A clock's tempo is never made from a `MicroBpm` that came from a `BeatNs`: it would move by
 up to 17 millionths at the fastest tempo each time round. Nothing that plays or syncs goes
 through `MicroBpm`.

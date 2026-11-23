@@ -156,6 +156,38 @@ pub fn microBpmFromBeatFrames(rate_hz: u32, beat_frames: BeatFrames) MicroBpm {
     return std.math.lossyCast(MicroBpm, divRound(frames_a_minute * one_frame, beat_frames));
 }
 
+/// A tempo in frames a beat of audio at `from_hz` as frames a beat of the same audio at
+/// `to_hz`: a grid's tail in a file's frames into a deck engine's and back. Rounded to the
+/// nearest. Neither rate is 0.
+pub fn beatFramesAt(beat_frames: BeatFrames, from_hz: u32, to_hz: u32) BeatFrames {
+    std.debug.assert(from_hz != 0 and to_hz != 0);
+    return std.math.lossyCast(BeatFrames, divRound(@as(u128, beat_frames) * to_hz, from_hz));
+}
+
+/// A frame's length on a device's monotonic clock, in nanoseconds, 32.32 fixed point:
+/// MEASURED, as the slope of the fitted relation between an audio clock and the host
+/// clock, not the nominal rate. Never 0. About 22,675.7 ns at 44.1 kHz.
+pub const FrameNs = u64;
+
+const one_ns: u128 = @as(u128, 1) << constants.tempo.frame_ns_fraction_bits;
+
+/// The nominal frame length at `rate_hz`, for a device that has measured none yet.
+pub fn frameNsFromRate(rate_hz: u32) FrameNs {
+    std.debug.assert(rate_hz != 0);
+    return @intCast(divRound(@as(u128, constants.time.ns_per_s) * one_ns, rate_hz));
+}
+
+/// A tempo on the host clock as frames a beat of an audio clock whose frame lasts `frame`.
+/// `frame` is not 0.
+pub fn beatFramesFromBeatNs(beat_ns: BeatNs, frame: FrameNs) BeatFrames {
+    return std.math.lossyCast(BeatFrames, divRound(@as(u128, beat_ns) * one_frame * one_ns, frame));
+}
+
+/// The other way: frames a beat of that audio clock as nanoseconds a beat.
+pub fn beatNsFromBeatFrames(beat_frames: BeatFrames, frame: FrameNs) BeatNs {
+    return std.math.lossyCast(BeatNs, divRound(@as(u128, beat_frames) * frame, one_frame * one_ns));
+}
+
 // ---------------------------------------------------------------------------------------
 // Colour
 
@@ -212,6 +244,46 @@ test "a position between a file's rate and an engine's, to the nearest frame" {
     }
     // an hour at 192 kHz, far from any overflow
     try testing.expectEqual(@as(Frames, 158_760_000), framesAt(691_200_000, 192_000, 44_100));
+}
+
+test "a tempo across rates, and on a measured audio clock" {
+    // 22,050 frames a beat at 44.1 kHz is 24,000 at 48 kHz, and back
+    const at44 = beatFramesFromMicroBpm(44_100, 120_000_000);
+    const at48 = beatFramesAt(at44, 44_100, 48_000);
+    try testing.expectEqual(@as(BeatFrames, 24_000 << 32), at48);
+    try testing.expectEqual(at44, beatFramesAt(at48, 48_000, 44_100));
+    // 500,000,000 ns a beat at exactly 1e9/44,100 ns a frame is 22,050 frames a beat
+    const frame = frameNsFromRate(44_100);
+    try testing.expectEqual(@as(BeatFrames, 22_050 << 32), beatFramesFromBeatNs(500_000_000, frame));
+    try testing.expectEqual(@as(BeatNs, 500_000_000), beatNsFromBeatFrames(22_050 << 32, frame));
+    // a clock 40 parts a million slow: its frames last longer, so fewer make a beat
+    const slow: FrameNs = frame + frame / 25_000;
+    try testing.expect(beatFramesFromBeatNs(500_000_000, slow) < 22_050 << 32);
+    // the round trip over the whole tempo range, on a clock off nominal both ways, is
+    // within a nanosecond of a beat
+    for ([_]FrameNs{ frame - frame / 25_000, frame, frame + frame / 25_000, frameNsFromRate(48_000) }) |f| {
+        for ([_]BeatNs{ fastest, 468_750_000, 500_000_000, slowest }) |b| {
+            const back = beatNsFromBeatFrames(beatFramesFromBeatNs(b, f), f);
+            try testing.expect(@max(back, b) - @min(back, b) <= 1);
+        }
+    }
+}
+
+test "a tempo on a measured clock is as the vectors say" {
+    var lines = std.mem.tokenizeScalar(u8, @embedFile("testdata/tempo.txt"), '\n');
+    var cases: u32 = 0;
+    while (lines.next()) |line| {
+        if (line[0] == '#') continue;
+        var fields = std.mem.tokenizeScalar(u8, line, ' ');
+        const frame = try std.fmt.parseInt(FrameNs, fields.next().?, 10);
+        const beat_ns = try std.fmt.parseInt(BeatNs, fields.next().?, 10);
+        const beat_frames = try std.fmt.parseInt(BeatFrames, fields.next().?, 10);
+        const back = try std.fmt.parseInt(BeatNs, fields.next().?, 10);
+        try testing.expectEqual(beat_frames, beatFramesFromBeatNs(beat_ns, frame));
+        try testing.expectEqual(back, beatNsFromBeatFrames(beat_frames, frame));
+        cases += 1;
+    }
+    try testing.expectEqual(@as(u32, 6), cases);
 }
 
 test "a tempo in its forms" {

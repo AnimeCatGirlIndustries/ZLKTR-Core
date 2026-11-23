@@ -59,6 +59,8 @@ pub const tempo = struct {
     pub const micro_per_beat = 1_000_000;
     /// The fraction's bits of a tempo held as frames a beat (32.32 fixed point).
     pub const beat_frames_fraction_bits = 32;
+    /// The fraction's bits of a measured frame's length on the host clock (32.32).
+    pub const frame_ns_fraction_bits = 32;
     /// The slowest and the fastest tempo a clock may have, in beats a minute: the Link
     /// SDK's own range, so a fact of anything that can join a Link session.
     pub const min_bpm = 20;
