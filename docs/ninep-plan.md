@@ -1,0 +1,146 @@
+# 9P between the programs: the client, and the order of its work
+
+The plan of the session Colin gave 9P to on 2026-11-22. It covers what every program
+shares of 9P: the codec, pairing, the two connection machines and, later, the seal. The
+first piece is the client's machine, [plan.md](plan.md)'s step 19. Whether a step is built
+is said in [plan.md](plan.md) and nowhere else; what the code promises is
+[spec/ninep.md](spec/ninep.md). A proposal: nothing here is decided unless it says who
+decided it.
+
+Its ids are its own: `C` a step, `M` a measure, `K` a question for Colin.
+
+## What Colin asked
+
+2026-11-22, to this session:
+
+| His words | Read as |
+|---|---|
+| "we are going to be taking over the port 9p aspect common across this application" | one session holds 9P for every program, in this library |
+| "The current big ask is a 9p client" | step 19 is built now; it no longer waits on his word |
+| "CPak handshake is fine, we can eventually port" | CPace pairing and resume, as built, open the first sessions. The opening stays a part that can be replaced when the handshake is thought again ([open.md](open.md), O42) |
+| "the main task we should aim for is, does this work, and can we stream on the system" | the first build is for evidence: a deck fills its arena from another device, and the rate and the round trip are measured on the unit. Completeness comes after |
+| "no blocking, try to be async and expose those apis, we need to have constant time and constant memory usage, extremely mindful of state and side effects" | [the constraints](#the-constraints-and-how-each-is-kept) |
+
+## What there is
+
+| Piece | Where | |
+|---|---|---|
+| The codec, all thirteen requests; a header apart from its payload | `src/ninep/codec.zig`, `header.zig` | built, against plan9port's messages |
+| Pairing: CPace by a code shown, resume by a session key | `src/ninep/pairing.zig` | built, against the draft's vectors |
+| The server's connection machine | `src/ninep/server.zig` | built; no program runs it yet |
+| A client's machine | | none, in any project |
+| The desktop's `serve` and its `Client.zig` | `zlktr-desktop`, `src/app/net/` | one connection, one request at a time, each blocking; its client says it waits for the machine here |
+| xzii's client | its branch `ninep-poc` | blocking, parked, never brought over |
+| The seal | | not built; plan step 15, behind O42 |
+| The tree's files | | not built; plan step 11 |
+
+## Who uses it
+
+| Consumer | Session | Needs |
+|---|---|---|
+| The deck, reading another device's files | `zlktr-xz`'s file-interface session; its `files-plan.md`, "A 9P source" | a machine driven from the disk thread's one `io_uring`: its `SEND` and `RECV` completions in, results out, on the thread that fills the arena. Colin chose one disk thread for a drive and a peer (relayed by that session, 2026-11-22). The first loads name a directory's entry, so a directory's read is on the first path |
+| The desktop, for its jobs | the desktop's session | the same machine over `std.Io`, with several requests outstanding |
+| The emulator's runner, as the far end of the deck's tests | through `zlktr-xz` | the server's machine as it is, serving bytes a test makes |
+| The deck as a server | undecided where it runs | the server's machine; nothing asked yet |
+
+An API both the deck and another program speak is agreed with `zlktr-xz` before it is fixed
+(O14): the file-interface session speaks for `zlktr-xz` here, its coordinator is copied
+once on the interface, and the desktop reviews it as the second consumer.
+
+## The constraints, and how each is kept
+
+[design.md](design.md)'s rules bind all of it. What they mean for a client:
+
+| Constraint | Kept by |
+|---|---|
+| No blocking | the machine owns no socket and makes no call that waits: bytes received are handed in, bytes to send are handed out. Nothing in it can wait, so nothing in it can hold a thread |
+| Asynchronous | a request is a value handed over; its result is another, taken later and matched by a token. Several may be outstanding. No callback, no function pointer |
+| Constant time | each call does a stated, fixed amount: at most one pass over one message (at most `msize` bytes) and one scan of a table whose length is fixed at compile time. A request of several messages (an open is a walk, an open and a stat) advances one message a call, never in a loop |
+| Constant memory | the tables of files and of requests are inside the machine, sized at compile time. Every buffer is the caller's. What does not fit is refused by name (`full`), never queued, grown or cut short |
+| State | one value holds all of it, with no global and no hidden copy. A slot's and a file's states are closed unions switched without `else`. A token and a file carry a generation, so what belongs to an earlier request, or an earlier session, is known for stale and does nothing |
+| Side effects | a call changes the machine and the buffers it is handed, and says which. No clock is read: the caller says a request is late. No random source: an opening is given its random bytes. Nothing is logged |
+| The deck's processor | no atomics at all (one thread drives a connection), no `usize` in what is sent, no float, nothing large on the stack |
+
+## The design, in brief
+
+The interface and its rules are [spec/ninep.md](spec/ninep.md#the-client-machine); these
+are the choices behind it and why.
+
+| Choice | Why |
+|---|---|
+| The caller pulls the next message to send (`send(out)`), where the server pushes a reply a request | a request of several messages has a next message due whenever a reply lands, and the caller's one `SEND` may be busy then. Pulled, the machine needs no buffer of its own and the caller one to send from and one to receive into, whatever the number outstanding |
+| Whole messages in, as the server takes them; a read's payload is copied by the machine into the buffer that asked for it | asked by the file-interface session, 2026-11-22, in place of a payload received straight into that buffer. The caller's socket then writes only into the connection's own receive buffer, never into memory a request lent, so a request given up frees its buffer with no condition: the rule the arena's seam rests on, one level down. It costs a copy of at most `msize` a read, at a link of 12 MiB a second a percent or two of a core (M3), and it removes a state, the short `Rerror` as a case, and a caution from every caller. A payload placed without a copy can be added beside it if a consumer needs one; the seal's opening will write from the receive buffer into the request's and so take the copy's place |
+| A read lands in the caller's own buffer, never in an arena page | the file-interface session's rule (its X6): a page's safety on unload must not depend on a network read still in flight. It reverses xzii's plan |
+| A file's read is asked on; a directory's is one message | within one request the machine asks again until the buffer is full or the file ends, so a short read means the end for every consumer. A directory's read is whole entries that fit, never asked on, and the machine holds 9P's rule for its offset (0, or the last offset and its count) |
+| A path is text, split by the machine | names separated by `/` under the session's root; `..`, `.` and an empty name are refused before anything is sent, the same for the deck and the desktop |
+| A request of several messages is stepped, never sent ahead | a server may answer in any order; a `Topen` of a fid still being walked is refused. If a later step is refused the machine clunks the fid before it reports, so no fid is lost |
+| A request given up (`forget`) keeps its slot until its reply comes | no `Tflush` to track in the first build. The buffer it borrowed is the caller's again at once; the reply's payload is dropped |
+| A late request ends the session | xzii's rule, kept for the first build. `late` answers whether the session survives, so `Tflush` can be added (C8) with no signature changed |
+| The session's end is one value | the caller turns it into "the volume is gone" for every file, as a pulled stick (Colin: "network disks should behave like local"). The machine reports no request one by one |
+| The opening is a machine of its own | version, `Tauth` with CPace, attach. It gives the agreed `msize`, the server's uid and the session key; the client after it knows nothing of how the session was keyed, so the handshake is replaced without touching it |
+| Not the machine's | connecting, reconnecting, backing off, keeping alive, the screen that asks for a code, deadlines' lengths: each program's own |
+
+## Steps
+
+Each is a branch of this repository handed to its session, verified there
+(`zig fmt --check`, `zig build` for every target, the deck's 32-bit tests) and merged.
+
+| | Step | Shows it works | Needs |
+|---|---|---|---|
+| C0 | The interface, as a section of [spec/ninep.md](spec/ninep.md#the-client-machine): the requests, the results, the capacities, the token, the session's ends, the opening | the file-interface session and the desktop have read it and said where it does not fit; `zlktr-xz`'s coordinator copied | |
+| C1 | The machine's tables and the reading requests: `open` (walk, open, stat as one), `read` (asked on until the buffer is full or the file ends), `stat`, `close`; `send`, `arriving`, `receive`; `forget`, `late`, the end. A directory's entries read through it | host tests against the server's machine with a tree in memory, the opening made by hand from the codec and pairing; a read asked on across messages, a directory's read held to its offsets, a request given up whose reply still comes, a late request, each of the session's ends; the deck's 32-bit build | C0 |
+| C2 | The opening: version, pairing by a code, resume by a key, attach; each refusal an end with its word | host tests against the server's machine: a code accepted, a wrong code, a resume, a key the server does not hold, a version refused, a message size below the least | C0 |
+| C3 | The first flow, in `zlktr-xz`: its `files/peer.zig` over the machine, the runner serving through the server's machine | its own machine test: a WAV's pages from the runner's host into the arena, on the emulator. Not this library's code; this session answers what the machine does wrong | C1, C2; its T7 |
+| C4 | The measures below, on the emulator for what is right and on the unit for what it costs | the numbers, written here, and the capacities and the deadline they give | C3; the unit's lease |
+| C5 | The writing requests: `write`, `create`, `remove`; a file sent to `incoming/` and committed through `ctl` | host tests against the server's machine: a write paced by an answer made later, a create of a name already there, a remove refused that still clunks | its first caller; C1 |
+| C6 | The desktop's client on the machine | its own tests; several requests outstanding against a deck | C1, C2 |
+| C7 | What the deck as a server and the runner find wrong in the server's machine | as found | C3 |
+| C8 | `Tflush`: a late request given up without the session's end | host tests: a reply that crosses its flush, either order | only if M4 shows a dropped session costs more than tracking a flush |
+| C9 | The seal on both machines (plan step 15) | its own step's tests | O42; M5 |
+| C10 | The opening replaced, when the handshake is thought again | the same tests as C2, on the new exchange | O42 |
+
+C1 and C2 need only C0 and each other's shape; C1 comes first because the deck's tests can
+make an opening by hand.
+
+## What is measured
+
+"Can we stream" is a number. What a deck plays needs 0.53 MB a second for two lanes of
+24-bit stereo at 44,100 Hz and 4.2 MB for sixteen (`files-plan.md`, "The numbers"). A page
+of source is 24,576 bytes and is one read. So with one read in flight a connection, sixteen
+lanes need 171 pages a second, a round trip under 5.8 ms; two lanes need 21, under 49 ms.
+The unit's port carries about 11.9 MiB a second.
+
+| | Measure | Where | Passes when |
+|---|---|---|---|
+| M1 | A page's round trip: its spread over a minute, quiet and with both decks playing | the unit, from a host on its network | its worst is well inside the read's deadline, and its usual under 5.8 ms or M2 makes up for it |
+| M2 | Bytes a second at one, two and four reads in flight | the emulator, then the unit | sixteen lanes' 4.2 MB a second with room; it fixes `Capacity.requests` |
+| M3 | What a call costs on the Cortex-A9: `receive` of a page, and the opening's two scalar multiplications | the unit, on the disk thread at its class | a page's, its copy included, is a small part of a turn; the opening's is a reading and not a guess (the file-interface session expects it to fit the disk thread's turn: once a connection, beside a FLAC page's 4 ms) |
+| M4 | A cable pulled, and a far end that stops answering: how long until every lane is `gone`, and how long a new session takes | the emulator's wire, then the unit | within the read's deadline; it says whether C8 is worth building |
+| M5 | ChaCha20-Poly1305 over a page | the unit | plan step 15's own measure, before C9 |
+
+The measuring is `zlktr-xz`'s program (its T3) with a peer as its volume; the far end is
+its runner on the emulator (the server's machine over nodes a test names, reached over the
+emulator's user network) and the desktop's `serve` on the unit; the program takes its
+server on its command line, so one program gives the numbers in both places.
+
+First capacities, the file-interface session's: 8 files and 4 requests a connection; a
+read's deadline of 500 ms, xzii's plan's and unmeasured, held by the caller.
+
+## Gaps and risks
+
+| | |
+|---|---|
+| Nothing over a network is measured | every number of a peer is xzii's plan's: the round trip, the deadline (500 ms), the rate |
+| The first sessions are not sealed | after `Tattach` nothing is authenticated or encrypted ([spec/ninep.md](spec/ninep.md#pairing)); anyone on the network can read a connection or take it over. As built today; the seal is C9 (K1) |
+| A write's bytes and the seal | a `Twrite` is sent as its header and the caller's bytes where they lie; a sealed record cannot leave them in the clear, so C9 either seals them in place or copies them. Unsolved until the seal has a form |
+| Pairing on the disk thread | two scalar multiplications and a hash to the group in one call, the opening's `receive` of the challenge, unmeasured on the unit (M3). The longest call here; once a connection |
+| No far end runs yet | the server's machine has been driven only by its own tests: its first real client may find it wrong (C7) |
+| A server that is not ours | the machine is written against 9P2000, and tested against this library's server and plan9port's recorded messages; no foreign server is run against it |
+| A tag held by a request given up | stays held until the reply comes; a far end that never answers holds it until the session ends, which the caller's deadline brings |
+
+## Asked of Colin
+
+| | Question | What is known | Proposed |
+|---|---|---|---|
+| K1 | May the first sessions run unsealed, on the bench and the emulator | sealing is decided (O30) and not built; it waits on the handshake's rethink (O42), which "we can eventually port" leaves for later | yes, for development only, and said so wherever a session is opened; nothing ships unsealed |
+| K2 | When the unit may be used to measure | the file-interface session's Y4 asks the same; every `M` but M2's first run needs it | as soon as C3 runs on the emulator |
