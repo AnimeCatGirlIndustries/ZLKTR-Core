@@ -146,5 +146,5 @@ read's deadline of 500 ms, xzii's plan's and unmeasured, held by the caller.
 
 | | Question | What is known | Proposed |
 |---|---|---|---|
-| K1 | May the first sessions run unsealed, on the bench and the emulator | sealing is decided (O30) and not built; it waits on the handshake's rethink (O42), which "we can eventually port" leaves for later | yes, for development only, and said so wherever a session is opened; nothing ships unsealed |
+| K1 | May the first sessions run unsealed, on the bench and the emulator | sealing is decided (O30) and not built; it waits on the handshake's rethink (O42), which "we can eventually port" leaves for later | yes, for development only. O30 has every connection sealed, and the seal waits on O42, so until it exists an unsealed session is opened only on a test's network (the runner's loopback, the bench), behind a build option of the program that opens it which is off in anything that ships: an unsealed client never meets a venue's network by accident. The option is each program's; this library's machine knows no network (core's main session asked that this be said) |
 | K2 | When the unit may be used to measure | the file-interface session's Y4 asks the same; every `M` but M2's first run needs it | as soon as C3 runs on the emulator |
