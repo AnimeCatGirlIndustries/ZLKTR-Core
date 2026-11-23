@@ -12,6 +12,7 @@ It waits on xzii's deck kinds ([open.md](../open.md), O3) before it is written a
 
 | Rule | Because |
 |---|---|
+| Every position (a deck's, a loop's, a play's) is in the file's own frames | a deck may play a file at another rate than its own; what crosses means the same to a device that never resamples ([units.md](units.md#audio)) |
 | No count is fixed: decks, stems, channels, clocks and followers are lists, each with its own length | two decks, eight lanes and four channels are the XDJ-XZ's |
 | What a device may not know is optional, and says so | a device with no mixer, no wall clock or no Link is a device |
 | A state that can be true together with another is a flag, not a case | a deck can be at its end, reversed and scratched at once |

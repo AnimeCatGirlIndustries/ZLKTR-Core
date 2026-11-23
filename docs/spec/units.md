@@ -11,7 +11,15 @@ numbers are in [`constants.zig`](../../src/constants.zig).
 | `Frames` (`u64`) | a position or a length in a file's own audio, at the file's own rate. A frame is one sample a channel |
 
 A position is never in seconds and never at an engine's rate: a file converted to another
-rate has positions that are no longer its own.
+rate has positions that are no longer its own. **What is stored and sent is always in the
+file's own frames**, so a library means the same on a device that never resamples. A deck
+that converts a file to its engine's rate as it loads it (Colin, 2026-11-22: every file at
+44,100 Hz in the deck's arena) maps a stored position into its own frames as it loads, and
+a position set on the deck back into the file's before it is stored, both through
+`framesAt(frames, from_hz, to_hz)`: the nearest frame, exact in 128-bit integers. From a
+file at a rate at or above the engine's, an engine frame comes back to itself through the
+file's; from one below, it comes back to its nearest, which is then fixed. The engine's
+rate is the deck's, a machine fact, and is passed in.
 
 ## Time
 

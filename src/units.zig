@@ -14,6 +14,17 @@ const constants = @import("constants.zig");
 /// frame is one sample a channel.
 pub const Frames = u64;
 
+/// A position in audio at `from_hz` as the nearest frame of the same audio at `to_hz`: a
+/// file's own frames to a deck's engine's and back. Exact in 128-bit integers; a half
+/// rounds up. Where `to_hz >= from_hz` the way back gives the frame it started from; where
+/// `to_hz < from_hz` a frame goes to its nearest, and that one comes back to itself after.
+/// Neither rate is 0.
+pub fn framesAt(frames: Frames, from_hz: u32, to_hz: u32) Frames {
+    std.debug.assert(from_hz != 0 and to_hz != 0);
+    const num: u128 = @as(u128, frames) * to_hz;
+    return std.math.lossyCast(Frames, (2 * num + from_hz) / (2 * @as(u128, from_hz)));
+}
+
 // ---------------------------------------------------------------------------------------
 // Time: three kinds that never convert to each other without a stated relation, so each
 // is a type of its own and none is an integer a caller can add to another.
@@ -179,6 +190,29 @@ pub const Colour = enum(u32) {
 // ---------------------------------------------------------------------------------------
 
 const testing = std.testing;
+
+test "a position between a file's rate and an engine's, to the nearest frame" {
+    try testing.expectEqual(@as(Frames, 44_100), framesAt(48_000, 48_000, 44_100));
+    try testing.expectEqual(@as(Frames, 48_000), framesAt(44_100, 44_100, 48_000));
+    try testing.expectEqual(@as(Frames, 7), framesAt(7, 44_100, 44_100));
+    // 1 frame at 48 kHz is 0.91875 of a frame at 44.1 kHz: the nearest is 1
+    try testing.expectEqual(@as(Frames, 1), framesAt(1, 48_000, 44_100));
+    // the engine's frame A of a file at a higher rate comes back to A through the file's
+    for ([_]u32{ 48_000, 88_200, 96_000, 192_000 }) |rate| {
+        var a: Frames = 0;
+        while (a < 100_000) : (a += 997) {
+            try testing.expectEqual(a, framesAt(framesAt(a, 44_100, rate), rate, 44_100));
+        }
+    }
+    // at a lower rate a frame goes to its nearest, and that one is then fixed
+    var a: Frames = 0;
+    while (a < 100_000) : (a += 991) {
+        const once = framesAt(framesAt(a, 44_100, 22_050), 22_050, 44_100);
+        try testing.expectEqual(once, framesAt(framesAt(once, 44_100, 22_050), 22_050, 44_100));
+    }
+    // an hour at 192 kHz, far from any overflow
+    try testing.expectEqual(@as(Frames, 158_760_000), framesAt(691_200_000, 192_000, 44_100));
+}
 
 test "a tempo in its forms" {
     try testing.expectEqual(@as(MicroBpm, 120_000_000), microBpmFromBeatNs(500_000_000));
