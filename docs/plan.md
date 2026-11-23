@@ -38,10 +38,26 @@ xzii and now name what `zlktr-xz` takes from here instead.
 | M3 | xzii's SPSC queue replaced by `rt.Ring` | Runtime/Supervisor | nothing to move: the ring is here. Its torn-read test runs on the emulator's four cores and then the unit, as xzii's first step |
 | M4 | xzii's musical units reconciled with `units`; xzii's refusals with `Refusal` | Timing; Library/Disk | xzii's float conversions and its lane-shaped refusals stay in xzii |
 
-Next for this session: step 13, the sort
-key, whose draft both reviewers have accepted; then step 5, the record codec. Pairing, the
-server machine and Serato's decoders are merged. Step 6's reference vectors are recorded
-from plan9port ([spec/ninep.md](spec/ninep.md#how-it-is-checked)).
+## Where this stands, for whoever picks it up
+
+Written 2026-11-22, before the machine was restarted and this library's session ended.
+`main` is clean; every branch handed over is merged except `ninep-binding`, kept unmerged
+for the rethink of the handshake (O42). Other sessions' worktrees of this repository
+(under `.claude/worktrees/` and `../xzii/.claude/worktrees/`) are theirs, not this one's.
+
+| Next, in order | Notes |
+|---|---|
+| Step 13, the sort key | its draft ([spec/sort-key.md](spec/sort-key.md)) is accepted by the desktop and the deck's database position; ready to build, with vectors as data |
+| Step 5, the record codec | sync's records are [spec/sync-records.md](spec/sync-records.md); the deck's review asks D1, D21, D22 first ([review-shared-specs.md](review-shared-specs.md)) |
+| R9 | `Frames`, `BeatNs`, `BeatFrames`, `FrameNs`, `MicroBpm`, `Rev` as distinct types in one commit; tell `zlktr-xz` before it lands, since it builds against them |
+| R7, R8, R13, R14, R25, R29 | the review's findings for this library ([review.md](review.md)) |
+| The deck's review | D1, D3, D4, D20, D21, D22 and the costs, with the desktop ([review-shared-specs.md](review-shared-specs.md)) |
+| Step 9, the database module | not started; Colin is giving the library a session of its own. Its requirements are [spec/schema.md](spec/schema.md); the website's build of it (W0 to W4) is proposed by the WebAssembly session |
+| Waiting on Colin | O42 the handshake and keying (the seal, step 15, waits on it); O43 in its own session; and whether his rule for `zlktr-xz`'s test data (a test's bytes made in the test, at most one captured sample) applies to this library's vectors recorded from plan9port and the one Serato cue from a real file |
+
+How work reaches `main`: a session hands a branch over by message; this session verifies it
+(`zig fmt --check`, `zig build` for every target, the deck's 32-bit tests in an ARMv7
+container) and merges it without asking Colin, by his word ([CLAUDE.md](../CLAUDE.md)).
 
 ## The review
 
