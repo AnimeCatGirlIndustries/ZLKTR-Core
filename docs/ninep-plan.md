@@ -44,8 +44,12 @@ Its ids are its own: `C` a step, `M` a measure, `K` a question for Colin.
 | The deck as a server | undecided where it runs | the server's machine; nothing asked yet |
 
 An API both the deck and another program speak is agreed with `zlktr-xz` before it is fixed
-(O14): the file-interface session speaks for `zlktr-xz` here, its coordinator is copied
-once on the interface, and the desktop reviews it as the second consumer.
+(O14): the file-interface session speaks for `zlktr-xz` on the interface, by its
+coordinator's word (2026-11-22), and the desktop reviews it as the second consumer. The
+coordinator is brought only what crosses beyond that session's ground: what changes at the
+wire in a way other programs see (the tree's files, refusals, what a deck serves as against
+what it reads), what needs the unit or another project's work, and the measures when they
+exist, since a run on the unit goes through xzii-services and Colin's word at the time.
 
 ## The constraints, and how each is kept
 
