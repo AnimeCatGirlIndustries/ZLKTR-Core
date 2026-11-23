@@ -9,6 +9,7 @@
 //!   pairing    what `Tauth`'s file carries: a challenge, a response under a code's key
 //!   server     one connection of a server: fids, pending requests, pairing, a tree through Host
 //!   client     one connection of a client: files, requests outstanding, a result a request
+//!   opening    what makes a client's session: the version, pairing or a resume, the attach
 //!
 //! No I/O, no allocation, no state between calls: fids, tags and deadlines are the
 //! caller's, in tables of a capacity it fixes.
@@ -18,6 +19,7 @@ pub const header = @import("ninep/header.zig");
 pub const pairing = @import("ninep/pairing.zig");
 pub const server = @import("ninep/server.zig");
 pub const client = @import("ninep/client.zig");
+pub const opening = @import("ninep/opening.zig");
 
 pub const Type = protocol.Type;
 pub const Message = protocol.Message;
@@ -33,4 +35,5 @@ test {
     _ = pairing;
     _ = server;
     _ = client;
+    _ = opening;
 }

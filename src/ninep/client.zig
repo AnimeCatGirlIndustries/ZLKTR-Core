@@ -326,17 +326,24 @@ pub fn Client(comptime capacity: Capacity) type {
         pub fn receive(self: *Self, message: []const u8) Event {
             if (self.end) |e| return .{ .ended = e };
             const decoded = codec.decode(message, self.msize) catch return self.ended(.malformed);
-            switch (decoded.message) {
+            const reply: Reply = switch (decoded.message) {
                 .tversion, .tauth, .tattach, .tflush, .twalk, .topen, .tcreate, .tread, .twrite, .tclunk, .tremove, .tstat, .twstat => return self.ended(.malformed),
-                .rversion, .rauth, .rattach, .rerror, .rflush, .rwalk, .ropen, .rcreate, .rread, .rwrite, .rclunk, .rremove, .rstat, .rwstat => {},
-            }
+                .rerror => |e| .{ .refused = Refusal.fromWord(e.ename) },
+                .rwalk => |w| .{ .walked = w.count },
+                .ropen => |o| .{ .opened = o.qid },
+                .rread => |r| .{ .read = r.data },
+                .rstat => |st| .{ .stat = st.stat },
+                .rclunk => .clunked,
+                .rflush => .flushed,
+                .rversion, .rauth, .rattach, .rcreate, .rwrite, .rremove, .rwstat => .other,
+            };
             if (decoded.tag >= 2 * capacity.requests) return self.ended(.unknown_tag);
             if (decoded.tag >= capacity.requests) {
                 // a flush's answer: the slot's tag is free from here, and no reply to
                 // what was flushed comes after it
                 const slot = &self.slots[decoded.tag - capacity.requests];
                 if (!slot.used or slot.wire != .flushing) return self.ended(.unknown_tag);
-                if (decoded.message != .rflush) return self.ended(.malformed);
+                if (reply != .flushed) return self.ended(.malformed);
                 self.release(slot);
                 return .none;
             }
@@ -355,10 +362,10 @@ pub fn Client(comptime capacity: Capacity) type {
                 .flushing => return .none,
             }
             return switch (slot.kind) {
-                .open => self.openReply(index, decoded.message),
-                .read => self.readReply(index, decoded.message),
-                .stat => self.statReply(index, decoded.message),
-                .close => self.closeReply(index, decoded.message),
+                .open => self.openReply(index, reply),
+                .read => self.readReply(index, reply),
+                .stat => self.statReply(index, reply),
+                .close => self.closeReply(index, reply),
             };
         }
 
@@ -399,15 +406,33 @@ pub fn Client(comptime capacity: Capacity) type {
 
         // ---- replies
 
-        fn openReply(self: *Self, index: u16, message: p.Message) Event {
+        /// What a reply carries, as a request's step takes it. `receive` has turned every
+        /// request away, so no step need name one. A view, as the message it came from.
+        const Reply = union(enum) {
+            /// An `Rerror`: its word, or null for one this build does not know.
+            refused: ?Refusal,
+            /// An `Rwalk`: how many names were walked.
+            walked: u8,
+            /// An `Ropen`: the file's qid.
+            opened: p.Qid,
+            /// An `Rread`: its data.
+            read: []const u8,
+            stat: p.Stat,
+            clunked,
+            flushed,
+            /// A reply none of these requests is answered by.
+            other,
+        };
+
+        fn openReply(self: *Self, index: u16, reply: Reply) Event {
             const slot = &self.slots[index];
             switch (slot.step) {
-                .walk => switch (message) {
-                    .rwalk => |w| {
-                        if (w.count > slot.names) return self.ended(.malformed);
+                .walk => switch (reply) {
+                    .walked => |count| {
+                        if (count > slot.names) return self.ended(.malformed);
                         // a walk that stops early leaves its new fid unmade, and one
                         // from the fid to itself leaves it where it was
-                        if (w.count < slot.names) return self.openFailed(index, .no_such_file);
+                        if (count < slot.names) return self.openFailed(index, .no_such_file);
                         slot.walked = slot.reach;
                         slot.made = true;
                         if (slot.forgotten) return self.undo(slot);
@@ -415,44 +440,41 @@ pub fn Client(comptime capacity: Capacity) type {
                         self.due(slot, .due);
                         return .none;
                     },
-                    .rerror => |e| return self.openFailed(index, Refusal.fromWord(e.ename)),
-                    .rversion, .rauth, .rattach, .rflush, .ropen, .rcreate, .rread, .rwrite, .rclunk, .rremove, .rstat, .rwstat => return self.ended(.malformed),
-                    else => unreachable, // receive lets no request in
+                    .refused => |refusal| return self.openFailed(index, refusal),
+                    .opened, .read, .stat, .clunked, .flushed, .other => return self.ended(.malformed),
                 },
-                .open => switch (message) {
-                    .ropen => |o| {
+                .open => switch (reply) {
+                    .opened => |qid| {
                         if (slot.forgotten) return self.undo(slot);
-                        slot.qid = o.qid;
+                        slot.qid = qid;
                         slot.step = .stat;
                         self.due(slot, .due);
                         return .none;
                     },
-                    .rerror => |e| return self.openFailed(index, Refusal.fromWord(e.ename)),
-                    .rversion, .rauth, .rattach, .rflush, .rwalk, .rcreate, .rread, .rwrite, .rclunk, .rremove, .rstat, .rwstat => return self.ended(.malformed),
-                    else => unreachable,
+                    .refused => |refusal| return self.openFailed(index, refusal),
+                    .walked, .read, .stat, .clunked, .flushed, .other => return self.ended(.malformed),
                 },
-                .stat => switch (message) {
-                    .rstat => |s| {
+                .stat => switch (reply) {
+                    .stat => |st| {
                         if (slot.forgotten) return self.undo(slot);
                         const entry = &self.entries[slot.entry];
                         const directory = slot.qid.type & p.qid_type.dir != 0;
                         entry.* = .{ .state = .open, .generation = entry.generation, .access = slot.access, .directory = directory };
                         const opened: Opened = .{
                             .file = .{ .index = slot.entry, .generation = entry.generation },
-                            .bytes = s.stat.length,
+                            .bytes = st.length,
                             .version = slot.qid.version,
                             .path = slot.qid.path,
                             .directory = directory,
                         };
                         return self.finish(index, .{ .opened = opened });
                     },
-                    .rerror => |e| return self.openFailed(index, Refusal.fromWord(e.ename)),
-                    .rversion, .rauth, .rattach, .rflush, .rwalk, .ropen, .rcreate, .rread, .rwrite, .rclunk, .rremove, .rwstat => return self.ended(.malformed),
-                    else => unreachable,
+                    .refused => |refusal| return self.openFailed(index, refusal),
+                    .walked, .opened, .read, .clunked, .flushed, .other => return self.ended(.malformed),
                 },
-                .undo => switch (message) {
+                .undo => switch (reply) {
                     // a clunk frees its fid whether it is refused or not
-                    .rclunk, .rerror => {
+                    .clunked, .refused => {
                         self.entries[slot.entry].state = .free;
                         if (slot.forgotten or !slot.failed) {
                             slot.used = false;
@@ -460,8 +482,7 @@ pub fn Client(comptime capacity: Capacity) type {
                         }
                         return self.finish(index, .{ .refused = slot.refusal });
                     },
-                    .rversion, .rauth, .rattach, .rflush, .rwalk, .ropen, .rcreate, .rread, .rwrite, .rremove, .rstat, .rwstat => return self.ended(.malformed),
-                    else => unreachable,
+                    .walked, .opened, .read, .stat, .flushed, .other => return self.ended(.malformed),
                 },
             }
         }
@@ -496,13 +517,13 @@ pub fn Client(comptime capacity: Capacity) type {
             self.turn +%= 1;
         }
 
-        fn readReply(self: *Self, index: u16, message: p.Message) Event {
+        fn readReply(self: *Self, index: u16, reply: Reply) Event {
             const slot = &self.slots[index];
-            switch (message) {
-                .rread => |r| {
-                    if (r.data.len > self.asking(slot)) return self.ended(.malformed);
-                    const count: u32 = @intCast(r.data.len); // at most what was asked
-                    @memcpy(slot.into[slot.filled..][0..count], r.data);
+            switch (reply) {
+                .read => |data| {
+                    if (data.len > self.asking(slot)) return self.ended(.malformed);
+                    const count: u32 = @intCast(data.len); // at most what was asked
+                    @memcpy(slot.into[slot.filled..][0..count], data);
                     slot.filled += count;
                     if (!slot.once and count != 0 and slot.filled != slot.into.len) {
                         self.due(slot, .due);
@@ -515,39 +536,36 @@ pub fn Client(comptime capacity: Capacity) type {
                     }
                     return self.finish(index, .{ .read = slot.filled });
                 },
-                .rerror => |e| {
+                .refused => |refusal| {
                     if (slot.directory) self.entries[slot.entry].reading = false;
-                    return self.finish(index, .{ .refused = Refusal.fromWord(e.ename) });
+                    return self.finish(index, .{ .refused = refusal });
                 },
-                .rversion, .rauth, .rattach, .rflush, .rwalk, .ropen, .rcreate, .rwrite, .rclunk, .rremove, .rstat, .rwstat => return self.ended(.malformed),
-                else => unreachable,
+                .walked, .opened, .stat, .clunked, .flushed, .other => return self.ended(.malformed),
             }
         }
 
-        fn statReply(self: *Self, index: u16, message: p.Message) Event {
-            switch (message) {
-                .rstat => |s| return self.finish(index, .{ .stat = s.stat }),
-                .rerror => |e| return self.finish(index, .{ .refused = Refusal.fromWord(e.ename) }),
-                .rversion, .rauth, .rattach, .rflush, .rwalk, .ropen, .rcreate, .rread, .rwrite, .rclunk, .rremove, .rwstat => return self.ended(.malformed),
-                else => unreachable,
+        fn statReply(self: *Self, index: u16, reply: Reply) Event {
+            switch (reply) {
+                .stat => |st| return self.finish(index, .{ .stat = st }),
+                .refused => |refusal| return self.finish(index, .{ .refused = refusal }),
+                .walked, .opened, .read, .clunked, .flushed, .other => return self.ended(.malformed),
             }
         }
 
-        fn closeReply(self: *Self, index: u16, message: p.Message) Event {
+        fn closeReply(self: *Self, index: u16, reply: Reply) Event {
             const slot = &self.slots[index];
-            switch (message) {
+            const done: Done = switch (reply) {
+                .clunked => .ok,
                 // a clunk frees its fid whether it is refused or not
-                .rclunk, .rerror => {
-                    self.entries[slot.entry].state = .free;
-                    if (slot.forgotten) {
-                        slot.used = false;
-                        return .none;
-                    }
-                    return self.finish(index, if (message == .rclunk) .ok else .{ .refused = Refusal.fromWord(message.rerror.ename) });
-                },
-                .rversion, .rauth, .rattach, .rflush, .rwalk, .ropen, .rcreate, .rread, .rwrite, .rremove, .rstat, .rwstat => return self.ended(.malformed),
-                else => unreachable,
+                .refused => |refusal| .{ .refused = refusal },
+                .walked, .opened, .read, .stat, .flushed, .other => return self.ended(.malformed),
+            };
+            self.entries[slot.entry].state = .free;
+            if (slot.forgotten) {
+                slot.used = false;
+                return .none;
             }
+            return self.finish(index, done);
         }
 
         /// A request's result, its slot free again.
