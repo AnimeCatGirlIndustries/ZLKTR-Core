@@ -78,7 +78,8 @@ are the choices behind it and why.
 | A file's read is asked on; a directory's is one message | within one request the machine asks again until the buffer is full or the file ends, so a short read means the end for every consumer. A directory's read is whole entries that fit, never asked on, and the machine holds 9P's rule for its offset (0, or the last offset and its count) |
 | A path is text, split by the machine | names separated by `/` under the session's root; `..`, `.` and an empty name are refused before anything is sent, the same for the deck and the desktop |
 | A request of several messages is stepped, never sent ahead | a server may answer in any order; a `Topen` of a fid still being walked is refused. If a later step is refused the machine clunks the fid before it reports, so no fid is lost |
-| A request given up (`forget`) keeps its slot until its reply comes | no `Tflush` to track in the first build. The buffer it borrowed is the caller's again at once; the reply's payload is dropped |
+| A read or a stat given up (`forget`) is flushed | found when the machine was written: this library's server never answers a request pending on a fid that is then clunked, so without a `Tflush` every unload of a lane with a read in flight would hold a slot for the session's life, and so would a read of `events` given up (the desktop's finding). The flush has a tag of its own for each slot, so it takes none; the buffer the request borrowed is the caller's again at once. An open given up is not flushed: it runs on and is clunked |
+| Messages are sent in the order they came due | the deck's reader names what it wants most urgent first; with several reads in flight the machine must not reorder them |
 | A late request ends the session | xzii's rule, kept for the first build. `late` answers whether the session survives, so `Tflush` can be added (C8) with no signature changed |
 | The session's end is one value | the caller turns it into "the volume is gone" for every file, as a pulled stick (Colin: "network disks should behave like local"). The machine reports no request one by one |
 | The opening is a machine of its own | version, `Tauth` with CPace, attach. It gives the agreed `msize`, the server's uid and the session key; the client after it knows nothing of how the session was keyed, so the handshake is replaced without touching it |
@@ -99,7 +100,7 @@ Each is a branch of this repository handed to its session, verified there
 | C5 | The writing requests: `write`, `create`, `remove`; a file sent to `incoming/` and committed through `ctl`. From the desktop's reading: a file opened `read_write` is written and then read on the one `File` (a request file's conversation); a write longer than a message is sent as `Twrite`s one after another, never several at once, a short count asked on, its result the total, since the tree paces a sender by answering each; one request may wait minutes (`commit`, `apply`) while others go on, which is the caller never calling `late` for it; `create` takes a path as `open` does, once the tree says what a path under `incoming/` is (the gap in [spec/tree.md](spec/tree.md#gaps)) | host tests against the server's machine: a write paced by an answer made later, a create of a name already there, a remove refused that still clunks | its first caller; C1; the tree's answer on `incoming/` |
 | C6 | The desktop's client on the machine | its own tests; several requests outstanding against a deck | C1, C2 |
 | C7 | What the deck as a server and the runner find wrong in the server's machine | as found | C3 |
-| C8 | `Tflush`: a late request given up without the session's end, and a request given up freeing its slot at once (the desktop asks it for a screen that reads `events` again) | host tests: a reply that crosses its flush, either order | only if M4 shows a dropped session costs more than tracking a flush |
+| C8 | A late request flushed without the session's end (a request given up is flushed from C1) | host tests: a reply that crosses its flush, either order | only if M4 shows a dropped session costs more than tracking a flush |
 | C9 | The seal on both machines (plan step 15) | its own step's tests | O42; M5 |
 | C10 | The opening replaced, when the handshake is thought again | the same tests as C2, on the new exchange | O42 |
 
@@ -141,7 +142,7 @@ to a deck: 16 files and 8 requests; a larger capacity costs only the tables.
 | Pairing on the disk thread | two scalar multiplications and a hash to the group in one call, the opening's `receive` of the challenge, unmeasured on the unit (M3). The longest call here; once a connection |
 | No far end runs yet | the server's machine has been driven only by its own tests: its first real client may find it wrong (C7) |
 | A server that is not ours | the machine is written against 9P2000, and tested against this library's server and plan9port's recorded messages; no foreign server is run against it |
-| A tag held by a request given up | stays held until the reply comes; a far end that never answers holds it until the session ends, which the caller's deadline brings |
+| A slot held by a request given up | until its flush is answered; a far end that never answers holds it until the session ends, which the caller's deadline brings. An open given up is not flushed and holds its slot until its steps answer |
 
 ## Asked of Colin
 

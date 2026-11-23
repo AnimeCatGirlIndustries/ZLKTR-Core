@@ -32,6 +32,15 @@ pub fn decodeHeader(bytes: *const [p.header_bytes]u8, msize: u32) Error!Header {
     return .{ .size = size, .type = ty, .tag = std.mem.readInt(u16, bytes[5..7], .little) };
 }
 
+/// A message's whole length from its first four bytes, for a reader of a stream that
+/// takes a message whole: it then reads `size - 4` more bytes. `Malformed` under a
+/// header's length or over `msize`, before anything more is read.
+pub fn frameSize(first: *const [4]u8, msize: u32) Error!u32 {
+    const n = std.mem.readInt(u32, first, .little);
+    if (n < p.header_bytes or n > msize) return error.Malformed;
+    return n;
+}
+
 /// What a reply to a `Tread` begins with.
 pub const ReadReply = union(enum) {
     /// `count` bytes of data follow.
@@ -136,6 +145,14 @@ test "a header decoded alone agrees with the whole message" {
     try testing.expectError(error.Malformed, decodeHeader(bytes[0..7], @intCast(bytes.len - 1)));
     try testing.expectError(error.Malformed, decodeHeader(&.{ 6, 0, 0, 0, 100, 0, 0 }, big));
     try testing.expectError(error.Malformed, decodeHeader(&.{ 9, 0, 0, 0, 106, 0, 0 }, big));
+}
+
+test "a message's size from its first four bytes, held to a header's length and the message size" {
+    var buffer: [64]u8 = undefined;
+    const bytes = try codec.encode(&buffer, big, 42, .{ .tclunk = .{ .fid = 3 } });
+    try testing.expectEqual(@as(u32, @intCast(bytes.len)), try frameSize(bytes[0..4], big));
+    try testing.expectError(error.Malformed, frameSize(bytes[0..4], @intCast(bytes.len - 1)));
+    try testing.expectError(error.Malformed, frameSize(&.{ 6, 0, 0, 0 }, big));
 }
 
 test "an Rread's header, encoded alone, is the whole message's first eleven bytes" {
