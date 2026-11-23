@@ -8,28 +8,9 @@
 //! writer mid-write, and a retry there cannot succeed until the reader yields. The reader
 //! keeps the value it last read and asks again on its next turn.
 //!
-//! The two fences. The copy is not an atomic access, so nothing orders it against the
-//! generation except what the generation's own operations give, and a processor that
-//! reorders stores and loads (the deck's ARMv7) will use the freedom. The writer's odd
-//! marker is therefore a read-modify-write with acquire: what follows it, the copy, cannot
-//! become visible before it. The reader's recheck is a read-modify-write with release (an
-//! add of 0): what precedes it, the copy's reads, cannot complete after it. A plain store
-//! and a plain load do not give either, whatever their ordering.
+//! The two fences are `Generation`'s (rt/generation.zig), written once there.
 const std = @import("std");
-const constants = @import("../constants.zig");
-
-const Generation = std.atomic.Value(u32);
-const never = constants.rt.never_published;
-
-comptime {
-    std.debug.assert(@bitSizeOf(u32) <= constants.rt.atomic_bits);
-}
-
-/// The generation after a write that began at `before` (even). Never `never`.
-fn next(before: u32) u32 {
-    const after = before +% 2;
-    return if (after == never) after +% 2 else after;
-}
+const Generation = @import("generation.zig").Generation;
 
 /// One value of `T`, replaced whole.
 ///
@@ -42,15 +23,15 @@ pub fn Published(comptime T: type) type {
     return struct {
         const Self = @This();
 
-        gen: Generation = .init(never),
+        gen: Generation = .{},
         value: T = undefined,
 
         /// Replace the value. Never waits. The ONE writer's: the generation is taken and
         /// then stored, which two writers would tear.
         pub fn publish(self: *Self, new: *const T) void {
-            const before = self.gen.fetchAdd(1, .acquire);
+            self.gen.close();
             @as(*volatile T, &self.value).* = new.*;
-            self.gen.store(next(before), .release);
+            self.gen.open();
         }
 
         /// Copy the value into `out`: the generation it was read at, or null when nothing
@@ -59,16 +40,15 @@ pub fn Published(comptime T: type) type {
         /// The copy is made straight into `out`, so no `T` is put on this call's stack.
         /// One attempt.
         pub fn read(self: *Self, out: *T) ?u32 {
-            const before = self.gen.load(.acquire);
-            if (before == never or before & 1 == 1) return null;
+            const at = self.gen.begin() orelse return null;
             out.* = @as(*const volatile T, &self.value).*;
-            return if (self.gen.fetchAdd(0, .acq_rel) == before) before else null;
+            return if (self.gen.end(at)) at else null;
         }
 
         /// The generation alone: a reader holding the value of one generation reads again
         /// only when this has moved.
         pub fn generation(self: *const Self) u32 {
-            return self.gen.load(.acquire);
+            return self.gen.current();
         }
     };
 }
@@ -86,7 +66,7 @@ pub fn PublishedList(comptime T: type, comptime capacity: u32) type {
         /// What a read gave: `out[0..len]` at `generation`.
         pub const Read = struct { generation: u32, len: u32 };
 
-        gen: Generation = .init(never),
+        gen: Generation = .{},
         len: u32 = 0,
         items: [capacity]T = undefined,
 
@@ -94,29 +74,28 @@ pub fn PublishedList(comptime T: type, comptime capacity: u32) type {
         /// list holds: it is refused, never cut short. Never waits. The one writer's.
         pub fn publish(self: *Self, new: []const T) bool {
             if (new.len > capacity) return false;
-            const before = self.gen.fetchAdd(1, .acquire);
+            self.gen.close();
             @as(*volatile u32, &self.len).* = @intCast(new.len);
             const items: [*]volatile T = &self.items;
             for (new, 0..) |item, i| items[i] = item;
-            self.gen.store(next(before), .release);
+            self.gen.open();
             return true;
         }
 
         /// Copy the list into `out`; null when nothing was ever published or a write was
         /// met, and then `out` may hold part of a list and is not to be used. One attempt.
         pub fn read(self: *Self, out: *[capacity]T) ?Read {
-            const before = self.gen.load(.acquire);
-            if (before == never or before & 1 == 1) return null;
+            const at = self.gen.begin() orelse return null;
             // a count read during a write may be anything: it is held to the list's size
             const len = @min(@as(*const volatile u32, &self.len).*, capacity);
             const items: [*]const volatile T = &self.items;
             for (out[0..len], 0..) |*slot, i| slot.* = items[i];
-            if (self.gen.fetchAdd(0, .acq_rel) != before) return null;
-            return .{ .generation = before, .len = len };
+            if (!self.gen.end(at)) return null;
+            return .{ .generation = at, .len = len };
         }
 
         pub fn generation(self: *const Self) u32 {
-            return self.gen.load(.acquire);
+            return self.gen.current();
         }
     };
 }
@@ -141,13 +120,13 @@ test "a read that meets a write gives nothing" {
     var p: Published(u64) = .{};
     p.publish(&1);
     var scratch: u64 = 7;
-    _ = p.gen.fetchAdd(1, .acquire);
+    p.gen.close();
     try testing.expectEqual(@as(?u32, null), p.read(&scratch));
 }
 
 test "the generation skips 'never published' when it wraps" {
     var p: Published(u32) = .{};
-    p.gen.store(std.math.maxInt(u32) - 1, .release);
+    p.gen.word.store(std.math.maxInt(u32) - 1, .release);
     p.publish(&5);
     var mine: u32 = 0;
     try testing.expectEqual(@as(?u32, 2), p.read(&mine));
@@ -174,7 +153,7 @@ test "a reader never accepts a torn value while a writer runs" {
             }
         }
     }.run, .{ &p, &stop });
-    while (p.generation() == never) std.Thread.yield() catch {};
+    while (p.generation() == 0) std.Thread.yield() catch {};
     var accepted: u32 = 0;
     var torn: u32 = 0;
     var got: Words = undefined;

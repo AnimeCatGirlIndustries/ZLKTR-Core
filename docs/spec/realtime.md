@@ -77,6 +77,44 @@ It is what a grid's anchors and a waveform's columns are published through.
 A writer that never pauses can keep a reader from ever reading whole. In use the writer
 publishes once a block or once a frame and the reader asks once a turn.
 
+## The generation
+
+```zig
+pub const Generation = struct { ... }   // rt.Generation, src/rt/generation.zig
+```
+
+The two fences `Published` is made of, as a type of their own, for a reader that copies
+only part of what is guarded, or contents that are not inline (an arena's pages in one
+large mapping, their generations in a table beside it). `Published` and `PublishedList` are
+built from it, so the fences are written once.
+
+| Operation | Who | Does |
+|---|---|---|
+| `close()` | the one writer | the contents are not readable from now, for as long as it likes: a free page is a closed one. Closing what is closed changes nothing. A read-modify-write with acquire |
+| `open()` | the one writer | what was written since `close` is finished and readable. Never gives the "never published" generation |
+| `begin() ?u32` | any reader | the generation if readable; null if never opened or closed now |
+| `end(at) bool` | any reader | whether the generation is still `at`, so what was copied since `begin` is whole. A read-modify-write with release |
+| `current() u32` | any reader | the generation alone |
+
+One writer, any readers, one attempt a read, 32-bit, a constant amount of work each.
+
+### A table that names what a generation guards
+
+When a reader first looks a page up in a table and then reads the page, the generation
+alone cannot tell it the page still holds what the table named: a page given to another
+track between the two looks would read as that track's finished contents. The rule that
+makes it sound, with one more load:
+
+| Side | In order |
+|---|---|
+| Writer, giving a page to a slot | close the page; write it; open it; then set the slot's table entry to it |
+| Writer, taking a page back | clear the slot's entry first; then close the page |
+| Reader | load the entry (acquire): page `p`; `begin` on `p`'s generation; copy; `end`; load the entry again: still `p` |
+
+A generation unchanged across the copy says `p`'s contents did not change while copied; the
+entry naming `p` at the end, with the writer's order above, says those contents are the
+slot's. Both checks are needed: neither alone carries the other.
+
 ## What a hot path may call
 
 Everything in `rt`; everything in `units`; `Refusal`'s functions; the model's validation
