@@ -167,3 +167,4 @@ fails `changed` and the answer carries the row as it is.
 | Whether a load from the network needs consent at the deck (the desktop's D5, O8) |
 | If the container plan stands (O10), `analysis/` becomes `asset/<kind>/<key>`, a bytes file backed by a row; a large asset never rides in an `apply` batch |
 | The controller lock's commands' grammar ([lock.md](lock.md)) |
+| `incoming/<name>`: `<name>` is the file's path in the library (`Artist/Album/file.flac`), and a `Tcreate` makes one name in one directory. Either the path is flattened to one name, or the holder makes the directories under `incoming/`: to decide with the desktop and `zlktr-xz` before the client's writing requests (found by the desktop, 2026-11-22) |

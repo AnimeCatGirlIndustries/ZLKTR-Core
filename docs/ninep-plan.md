@@ -96,10 +96,10 @@ Each is a branch of this repository handed to its session, verified there
 | C2 | The opening: version, pairing by a code, resume by a key, attach; each refusal an end with its word | host tests against the server's machine: a code accepted, a wrong code, a resume, a key the server does not hold, a version refused, a message size below the least | C0 |
 | C3 | The first flow, in `zlktr-xz`: its `files/peer.zig` over the machine, the runner serving through the server's machine | its own machine test: a WAV's pages from the runner's host into the arena, on the emulator. Not this library's code; this session answers what the machine does wrong | C1, C2; its T7 |
 | C4 | The measures below, on the emulator for what is right and on the unit for what it costs | the numbers, written here, and the capacities and the deadline they give | C3; the unit's lease |
-| C5 | The writing requests: `write`, `create`, `remove`; a file sent to `incoming/` and committed through `ctl` | host tests against the server's machine: a write paced by an answer made later, a create of a name already there, a remove refused that still clunks | its first caller; C1 |
+| C5 | The writing requests: `write`, `create`, `remove`; a file sent to `incoming/` and committed through `ctl`. From the desktop's reading: a file opened `read_write` is written and then read on the one `File` (a request file's conversation); a write longer than a message is sent as `Twrite`s one after another, never several at once, a short count asked on, its result the total, since the tree paces a sender by answering each; one request may wait minutes (`commit`, `apply`) while others go on, which is the caller never calling `late` for it; `create` takes a path as `open` does, once the tree says what a path under `incoming/` is (the gap in [spec/tree.md](spec/tree.md#gaps)) | host tests against the server's machine: a write paced by an answer made later, a create of a name already there, a remove refused that still clunks | its first caller; C1; the tree's answer on `incoming/` |
 | C6 | The desktop's client on the machine | its own tests; several requests outstanding against a deck | C1, C2 |
 | C7 | What the deck as a server and the runner find wrong in the server's machine | as found | C3 |
-| C8 | `Tflush`: a late request given up without the session's end | host tests: a reply that crosses its flush, either order | only if M4 shows a dropped session costs more than tracking a flush |
+| C8 | `Tflush`: a late request given up without the session's end, and a request given up freeing its slot at once (the desktop asks it for a screen that reads `events` again) | host tests: a reply that crosses its flush, either order | only if M4 shows a dropped session costs more than tracking a flush |
 | C9 | The seal on both machines (plan step 15) | its own step's tests | O42; M5 |
 | C10 | The opening replaced, when the handshake is thought again | the same tests as C2, on the new exchange | O42 |
 
@@ -128,7 +128,8 @@ emulator's user network) and the desktop's `serve` on the unit; the program take
 server on its command line, so one program gives the numbers in both places.
 
 First capacities, the file-interface session's: 8 files and 4 requests a connection; a
-read's deadline of 500 ms, xzii's plan's and unmeasured, held by the caller.
+read's deadline of 500 ms, xzii's plan's and unmeasured, held by the caller. The desktop's
+to a deck: 16 files and 8 requests; a larger capacity costs only the tables.
 
 ## Gaps and risks
 
