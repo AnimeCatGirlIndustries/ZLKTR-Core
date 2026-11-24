@@ -243,6 +243,11 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
             if (self.auth.stage != .none) return self.refuse(area, tag, .busy);
             const free = self.freeFid() orelse return self.refuse(area, tag, .out_of_memory);
             const outside = host.pairing(client);
+            // a client in this device's own name is no peer: no key or code of this
+            // device's is another's. Refused before an offer costs a scalar
+            // multiplication. Hygiene, not the guard against a reflected resume, whose
+            // reflector claims the peer's uid; that guard is the opening's
+            if (client == outside.server) return self.refuse(area, tag, .not_paired);
             // a random source that gave zeros is the host's fault, not a full table: the
             // host should raise it as a fault of its own
             const offer = cpace.Offer.make(outside.shown, outside.server, client, outside.random[0..16].*, outside.random[16..48].*) catch
@@ -769,6 +774,17 @@ test "an attach without a pairing, and a uname that is no uid, are refused" {
     rig.host.shown = cpace.Shown.issue(1, rig.host.now);
     _ = try rig.ask(3, .{ .tauth = .{ .afid = 9, .uname = client_uname, .aname = "" } });
     try rig.refusedWith(4, .{ .tattach = .{ .fid = 0, .afid = 9, .uname = client_uname, .aname = "" } }, "not_paired");
+}
+
+test "a Tauth in the server's own name is refused before a challenge is offered" {
+    var rig: Rig = .{};
+    _ = try rig.ask(p.no_tag, .{ .tversion = .{ .msize = big, .version = "9P2000" } });
+    rig.host.shown = cpace.Shown.issue(123_456, rig.host.now);
+    rig.host.kept = @splat(9);
+    try rig.refusedWith(1, .{ .tauth = .{ .afid = 9, .uname = "1111222233334444", .aname = "" } }, "not_paired");
+    // no auth fid was taken and no pairing is held: the client's own name is then offered
+    _ = (try rig.ask(2, .{ .tauth = .{ .afid = 9, .uname = client_uname, .aname = "" } })).rauth;
+    try testing.expectEqual(@as(u8, constants.ninep.pairing.code_tries), rig.host.shown.?.tries_left);
 }
 
 test "a wrong code is refused and costs the shown code a try" {

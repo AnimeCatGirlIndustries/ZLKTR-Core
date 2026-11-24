@@ -261,8 +261,6 @@ const Far = struct {
     shown: ?cpace.Shown = null,
     kept: ?cpace.Key = null,
     peer: ?server.Peer = null,
-    /// The uid the far end says it is.
-    uid: Uid = their_uid,
 
     fn qid(node: Node) p.Qid {
         return .{ .type = if (node == 0) p.qid_type.dir else p.qid_type.file, .version = 0, .path = node };
@@ -318,7 +316,7 @@ const Far = struct {
     pub fn forget(_: *Far, _: server.Token) void {}
 
     pub fn pairing(self: *Far, _: Uid) server.Pairing {
-        return .{ .server = self.uid, .shown = if (self.shown) |*s| s else null, .session = self.kept, .now = .from(1_000_000_000), .random = @splat(0x5A) };
+        return .{ .server = their_uid, .shown = if (self.shown) |*s| s else null, .session = self.kept, .now = .from(1_000_000_000), .random = @splat(0x5A) };
     }
 
     pub fn keepSession(self: *Far, _: Uid, key: *const cpace.Key) void {
@@ -470,15 +468,21 @@ test "a version that is not 9P2000, a message size out of bounds, and a name the
 test "a challenge naming this device is its own server's, reflected: refused before a response is sent" {
     const rig = try Rig.make();
     defer rig.destroy();
-    // one key held both ways, as when a deck resumes to a desktop under the key the
-    // desktop paired with it by: the far end here answers in the deck's own name
+    // the attack: whoever stands between asks this device's own server for a challenge,
+    // in the name of the peer it holds a key with, and hands it to this device's client
     const key: cpace.Key = @splat(9);
     rig.tree.kept = key;
-    rig.tree.uid = our_uid;
     var opening: Opening = .init(our_uid, big, "", .{ .session = &key }, @splat(0));
-    try testing.expect(rig.run(&opening).failed == .impostor);
-    try testing.expectEqual(@as(u32, 3), rig.sent); // the version, the auth, the challenge's read: no response
-    try testing.expectEqual(@as(?server.Peer, null), rig.tree.peer);
+    // the version and the auth go to a server as they are
+    for (0..2) |_| try testing.expect(opening.receive(rig.far.answer(&rig.tree, opening.send(&rig.out).message.head, &rig.reply).reply) == .more);
+    _ = opening.send(&rig.out); // the challenge's read
+    const reflected: cpace.Challenge = .{ .server = our_uid, .sid = @splat(1), .public = @splat(0) };
+    var record: [cpace.challenge_bytes]u8 = undefined;
+    reflected.encode(&record);
+    var reply: [128]u8 = undefined;
+    const bytes = try codec.encode(&reply, big, tag, .{ .rread = .{ .data = &record } });
+    try testing.expect(opening.receive(bytes).failed == .impostor);
+    try testing.expect(opening.send(&rig.out) == .idle); // no response, so no tag, was made
 }
 
 test "a confirmation that does not check is an impostor's, and no attach is sent" {
