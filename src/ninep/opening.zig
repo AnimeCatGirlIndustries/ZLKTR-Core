@@ -56,7 +56,8 @@ pub const Failed = union(enum) {
     /// The random bytes handed in mask to a zero scalar, which only a failed source gives.
     bad_random,
     /// The confirmation does not check: what answered never saw the code, or holds
-    /// another key.
+    /// another key. Or the challenge names this device itself: its own server's,
+    /// reflected; refused before a response is sent.
     impostor,
 };
 
@@ -169,6 +170,10 @@ pub const Opening = struct {
             .challenge => {
                 if (reply != .rread or reply.rread.data.len != cpace.challenge_bytes) return self.fail(.{ .ended = .malformed });
                 const challenge = cpace.Challenge.decode(reply.rread.data[0..cpace.challenge_bytes]) catch return self.fail(.{ .ended = .malformed });
+                // a challenge naming this device is its own server's, reflected: a device
+                // that holds one key as a server and as a client would answer its own
+                // challenge, and the tag would let whoever reflected it in as the peer
+                if (challenge.server == self.ours) return self.fail(.impostor);
                 self.server = challenge.server;
                 const answer: cpace.Response = switch (self.proof) {
                     .code => |typed| answer: {
@@ -256,6 +261,8 @@ const Far = struct {
     shown: ?cpace.Shown = null,
     kept: ?cpace.Key = null,
     peer: ?server.Peer = null,
+    /// The uid the far end says it is.
+    uid: Uid = their_uid,
 
     fn qid(node: Node) p.Qid {
         return .{ .type = if (node == 0) p.qid_type.dir else p.qid_type.file, .version = 0, .path = node };
@@ -311,7 +318,7 @@ const Far = struct {
     pub fn forget(_: *Far, _: server.Token) void {}
 
     pub fn pairing(self: *Far, _: Uid) server.Pairing {
-        return .{ .server = their_uid, .shown = if (self.shown) |*s| s else null, .session = self.kept, .now = .from(1_000_000_000), .random = @splat(0x5A) };
+        return .{ .server = self.uid, .shown = if (self.shown) |*s| s else null, .session = self.kept, .now = .from(1_000_000_000), .random = @splat(0x5A) };
     }
 
     pub fn keepSession(self: *Far, _: Uid, key: *const cpace.Key) void {
@@ -458,6 +465,20 @@ test "a version that is not 9P2000, a message size out of bounds, and a name the
     rig.show(123_456);
     var library: Opening = .init(our_uid, big, "no such library", .{ .code = "123456" }, @splat(0x22));
     try testing.expectEqual(Failed{ .refused = .no_such_library }, rig.run(&library).failed);
+}
+
+test "a challenge naming this device is its own server's, reflected: refused before a response is sent" {
+    const rig = try Rig.make();
+    defer rig.destroy();
+    // one key held both ways, as when a deck resumes to a desktop under the key the
+    // desktop paired with it by: the far end here answers in the deck's own name
+    const key: cpace.Key = @splat(9);
+    rig.tree.kept = key;
+    rig.tree.uid = our_uid;
+    var opening: Opening = .init(our_uid, big, "", .{ .session = &key }, @splat(0));
+    try testing.expect(rig.run(&opening).failed == .impostor);
+    try testing.expectEqual(@as(u32, 3), rig.sent); // the version, the auth, the challenge's read: no response
+    try testing.expectEqual(@as(?server.Peer, null), rig.tree.peer);
 }
 
 test "a confirmation that does not check is an impostor's, and no attach is sent" {

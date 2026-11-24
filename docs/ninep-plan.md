@@ -144,9 +144,23 @@ to a deck: 16 files and 8 requests; a larger capacity costs only the tables.
 | A server that is not ours | the machine is written against 9P2000, and tested against this library's server and plan9port's recorded messages; no foreign server is run against it |
 | A slot held by a request given up | until its flush is answered; a far end that never answers holds it until the session ends, which the caller's deadline brings. An open given up is not flushed and holds its slot until its steps answer |
 
+## How a deck meets a desktop
+
+Colin, 2026-11-23, relayed by `zlktr-xz`'s coordinator: the deck finds desktops itself, by
+discovery on the network; the deck shows the code and the person types it on the desktop;
+the resume key is held in memory only.
+
+| | |
+|---|---|
+| Who types is who is the client | pairing as built has the serving device show the code and the client type it, and its records' order rests on that: the side that shows judges the other's tag, spending a try, before it sends its own ([spec/ninep.md](spec/ninep.md#pairing)). So the code the deck shows is typed into a session in which the desktop is the client and the deck serves: exactly what is built. Nothing in the opening changes |
+| The deck reading the desktop | a deck that plays a desktop's files is the client of the desktop's server. It needs no second code: it resumes under the key the pairing gave, which both hold in memory. Each host's own work, no change here: the deck's host keeps the key it accepted as a server and hands it to the opening as `Proof.session` when it connects out; the desktop's server host offers, for the deck's uid, the key it got as the client |
+| One key both ways | made safe by the opening's refusal of a challenge in its own name ([spec/ninep.md](spec/ninep.md#the-opening)), added for it: without it, a key held as a server and as a client lets an attacker reflect a device's own challenge to it and attach as its peer |
+| Not proposed | the deck as the client showing the code. Pairing's roles would reverse: the side that shows would send its tag first. It would be a new mode of pairing with its records in another order, a change of format |
+| Who connects first | for the pairing the desktop opens the connection to the deck, so it needs the deck's address: by the same discovery (`_zlktr._tcp`), or the deck it was told of. The programs' to arrange |
+
 ## Asked of Colin
 
 | | Question | What is known | Proposed |
 |---|---|---|---|
-| K1 | May the first sessions run unsealed, on the bench and the emulator | sealing is decided (O30) and not built; it waits on the handshake's rethink (O42), which "we can eventually port" leaves for later | yes, for development only. O30 has every connection sealed, and the seal waits on O42, so until it exists an unsealed session is opened only on a test's network (the runner's loopback, the bench), behind a build option of the program that opens it which is off in anything that ships: an unsealed client never meets a venue's network by accident. The option is each program's; this library's machine knows no network (core's main session asked that this be said) |
+| K1 | May the first sessions run unsealed, on the bench and the emulator | answered, 2026-11-23, relayed by `zlktr-xz`'s coordinator, to whom Colin said it: unsealed sessions are allowed for now, without restriction, until the seal exists. Sealing is decided (O30) and not built, behind the handshake's rethink (O42) | what was proposed, a test's network only and a build option off in what ships, is not required. A program may still choose it |
 | K2 | When the unit may be used to measure | answered, 2026-11-23: "the unit is available any time and may be used." It also answers the file-interface session's Y4. A run still reaches the unit through xzii-services, and the unit is one thing only one session holds at a time | the measures no longer wait on his word, only on the program that takes them. M3 needs no network and no far end (an opening and a page's `receive` against the server's machine in one process), so it can be the first run on the unit, before C3 |
