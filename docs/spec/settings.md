@@ -28,6 +28,6 @@ A deck writes `deck.conf` a few seconds after a change (Colin, OQ3), whole, by
 
 | Gap |
 |---|
-| The three defaults are the files session's proposal, to be confirmed by the controller's session |
+| The three defaults were proposed by the files session and confirmed by the controller's session |
 | BEAT, its fraction and the time held come with the beat grid on the deck and are not rows until something holds and reads them |
 | The view and palette rows of xzii's table come as their owners send them |
