@@ -27,6 +27,7 @@ pub const audio_key = @import("audio_key.zig");
 pub const tags = @import("tags.zig");
 pub const serato = @import("serato.zig");
 pub const config_file = @import("config_file.zig");
+pub const settings = @import("settings.zig");
 pub const rt = @import("rt.zig");
 pub const ninep = @import("ninep.zig");
 
@@ -42,6 +43,7 @@ test {
     _ = tags;
     _ = serato;
     _ = config_file;
+    _ = settings;
     _ = rt;
     _ = ninep;
 }

@@ -1,0 +1,33 @@
+# The settings table
+
+[`src/settings.zig`](../../src/settings.zig). The rows of a drive's `deck.conf`, defined once
+so the deck and the desktop read and write one file the same way. The file's form is
+[config-file.md](config-file.md); `Settings(decks)` is the table its `Codec` takes.
+
+| Part | Is |
+|---|---|
+| A row | name (`group.key`), kind, default, scope (one, or one a deck), class (user or system), label and unit. A new setting is a line; a name is never reused for another meaning |
+| A value | 32 bits: an integer as itself, a boolean as 0 or 1 |
+| Kinds | those a row uses: `integer` (min, max, step), `boolean` (`on`, `off`). A kind comes with its first row: `choice` (options as data, each with a name and an optional integer, stored as its index), `set`, `colour` |
+| Decks | how many values a setting of a deck's scope has is the program's (a machine fact), the table's parameter |
+| Checked at compile time | names unique; every default a value its kind takes |
+| A board's own options | where a choice's options are the hardware's (a mixer's curves), they travel as data in its row, never as cases here |
+
+## The rows
+
+| Name | Kind | Default | Scope | Label | From |
+|---|---|---|---|---|---|
+| `vinyl.brake_ms` | integer, 0 to 5000 | 0 | deck | Brake (ms) | `zlktr-xz`'s controller; Colin: 0 to 5 s, 0 an exact cut |
+| `vinyl.start_ms` | integer, 0 to 5000 | 0 | deck | Start (ms) | the same |
+| `vinyl.locked` | boolean | off | deck | Lock | the same |
+
+A deck writes `deck.conf` a few seconds after a change (Colin, OQ3), whole, by
+[drive.md](drive.md)'s sequence, and only under its write rule.
+
+## Gaps
+
+| Gap |
+|---|
+| The three defaults are the files session's proposal, to be confirmed by the controller's session |
+| BEAT, its fraction and the time held come with the beat grid on the deck and are not rows until something holds and reads them |
+| The view and palette rows of xzii's table come as their owners send them |
