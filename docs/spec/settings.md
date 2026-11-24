@@ -7,8 +7,8 @@ so the deck and the desktop read and write one file the same way. The file's for
 | Part | Is |
 |---|---|
 | A row | name (`group.key`), kind, default, scope (one, or one a deck), class (user or system), label and unit. A new setting is a line; a name is never reused for another meaning |
-| A value | 32 bits: an integer as itself, a boolean as 0 or 1 |
-| Kinds | those a row uses: `integer` (min, max, step), `boolean` (`on`, `off`). A kind comes with its first row: `choice` (options as data, each with a name and an optional integer, stored as its index), `set`, `colour` |
+| A value | 32 bits: an integer as itself, a boolean as 0 or 1, a choice as its option's index |
+| Kinds | those a row uses: `integer` (min, max, step), `boolean` (`on`, `off`), `choice` (options as data, each a name and an optional integer; written by name, stored as its index; an option is added at the end and never moved, renamed or removed, and a test pins each). A kind comes with its first row: `set`, `colour` |
 | Decks | how many values a setting of a deck's scope has is the program's (a machine fact), the table's parameter |
 | Checked at compile time | names unique; every default a value its kind takes |
 | A board's own options | where a choice's options are the hardware's (a mixer's curves), they travel as data in its row, never as cases here |
@@ -20,6 +20,7 @@ so the deck and the desktop read and write one file the same way. The file's for
 | `vinyl.brake_ms` | integer, 0 to 5000 | 0 | deck | Brake (ms) | `zlktr-xz`'s controller; Colin: 0 to 5 s, 0 an exact cut |
 | `vinyl.start_ms` | integer, 0 to 5000 | 0 | deck | Start (ms) | the same |
 | `vinyl.locked` | boolean | off | deck | Lock | the same |
+| `jog.display` | choice: `info`, `simple`, `artwork` | simple | one | Jog display | `zlktr-xz`'s jog display; Colin: the menu's, default simple as the stock start sends it |
 
 A deck writes `deck.conf` a few seconds after a change (Colin, OQ3), whole, by
 [drive.md](drive.md)'s sequence, and only under its write rule.

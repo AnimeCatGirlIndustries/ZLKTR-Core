@@ -3,7 +3,7 @@
 //! read and write one file the same way. docs/spec/settings.md.
 //!
 //! A row is data; a new setting is a line in `rows`. Every value is 32 bits: an integer as
-//! itself, a boolean as 0 or 1. The kinds are those some row uses; a kind comes with its
+//! itself, a boolean as 0 or 1, a choice as its option's index. The kinds are those some row uses; a kind comes with its
 //! first row (colour, choice, set). How many decks a setting of a deck's scope has a value
 //! for is the program's, a machine fact, and is the table's parameter.
 //!
@@ -26,7 +26,15 @@ pub const Kind = union(enum) {
     integer: struct { min: u32, max: u32, step: u32 = 1 },
     /// Written `on` or `off`.
     boolean,
+    /// One of these options, written by its name and stored as its index. An option is
+    /// added at the end and never removed, renamed or moved: its index is what a drive
+    /// holds.
+    choice: []const Option,
 };
+
+/// An option of a choice: its name in the file, and a number it stands for where it stands
+/// for one (a fraction's denominator, an attenuation in dB), else null.
+pub const Option = struct { name: []const u8, value: ?i32 = null };
 
 pub const Row = struct {
     /// `group.key`, as `deck.conf` spells it.
@@ -47,6 +55,9 @@ pub const rows = [_]Row{
     .{ .name = "vinyl.brake_ms", .kind = .{ .integer = .{ .min = 0, .max = 5000 } }, .default = 0, .scope = .deck, .label = "Brake", .unit = "ms" },
     .{ .name = "vinyl.start_ms", .kind = .{ .integer = .{ .min = 0, .max = 5000 } }, .default = 0, .scope = .deck, .label = "Start", .unit = "ms" },
     .{ .name = "vinyl.locked", .kind = .boolean, .default = 0, .scope = .deck, .label = "Lock" },
+    // what both jogs' displays show, set together from the menu (`zlktr-xz`'s jog display;
+    // Colin: default simple, as the stock start sends it)
+    .{ .name = "jog.display", .kind = .{ .choice = &.{ .{ .name = "info" }, .{ .name = "simple" }, .{ .name = "artwork" } } }, .default = 1, .label = "Jog display" },
 };
 
 comptime {
@@ -61,7 +72,19 @@ pub fn valid(kind: Kind, value: u32) bool {
     return switch (kind) {
         .integer => |k| value >= k.min and value <= k.max and (value - k.min) % k.step == 0,
         .boolean => value <= 1,
+        .choice => |options| value < options.len,
     };
+}
+
+fn longestName(options: []const Option) usize {
+    var n: usize = 0;
+    for (options) |o| n = @max(n, o.name.len);
+    return n;
+}
+
+fn copy(out: []u8, word: []const u8) []const u8 {
+    @memcpy(out[0..word.len], word);
+    return out[0..word.len];
 }
 
 /// The table for a program whose settings of a deck's scope have `decks` values.
@@ -78,6 +101,7 @@ pub fn Settings(comptime deck_count: u8) type {
             for (table_rows) |r| n = @max(n, switch (r.kind) {
                 .integer => |k| std.fmt.count("{d}", .{k.max}),
                 .boolean => "off".len,
+                .choice => |options| longestName(options),
             });
             break :longest n;
         };
@@ -93,6 +117,9 @@ pub fn Settings(comptime deck_count: u8) type {
             const value: u32 = switch (kind) {
                 .integer => std.fmt.parseInt(u32, text, 10) catch return error.Wrong,
                 .boolean => if (std.mem.eql(u8, text, "on")) 1 else if (std.mem.eql(u8, text, "off")) 0 else return error.Wrong,
+                .choice => |options| for (options, 0..) |o, i| {
+                    if (std.mem.eql(u8, o.name, text)) break @intCast(i);
+                } else return error.Wrong,
             };
             return if (valid(kind, value)) value else error.Wrong;
         }
@@ -102,11 +129,8 @@ pub fn Settings(comptime deck_count: u8) type {
             std.debug.assert(out.len >= max_value_bytes);
             return switch (kind) {
                 .integer => std.fmt.bufPrint(out, "{d}", .{value}) catch unreachable, // out holds max's digits
-                .boolean => blk: {
-                    const word: []const u8 = if (value != 0) "on" else "off";
-                    @memcpy(out[0..word.len], word);
-                    break :blk out[0..word.len];
-                },
+                .boolean => copy(out, if (value != 0) "on" else "off"),
+                .choice => |options| copy(out, options[value].name),
             };
         }
 
@@ -160,9 +184,29 @@ test "a value a setting does not take is refused by name" {
     try testing.expectEqual(config_file.Result{ .refused = .{ .line = 1, .why = .unknown_setting } }, C.parse("vinyl.speed = 1\n", .drive, &base, &values));
 }
 
+test "a choice is written by its name, stored as its index, and refuses any other word" {
+    const Table = Settings(2);
+    const C = Codec(Table);
+    const base = Table.Values.defaults();
+    var values: Table.Values = undefined;
+    const row = Table.find("jog.display").?;
+    try testing.expectEqual(@as(u32, 1), base.v[row][0]); // simple
+    try testing.expectEqual(config_file.Result{ .loaded = 1 }, C.parse("jog.display = artwork\n", .drive, &base, &values));
+    try testing.expectEqual(@as(u32, 2), values.v[row][0]);
+    try testing.expectEqual(config_file.Result{ .refused = .{ .line = 1, .why = .wrong_value } }, C.parse("jog.display = Simple\n", .drive, &base, &values));
+    try testing.expectEqual(config_file.Result{ .refused = .{ .line = 1, .why = .no_such_deck } }, C.parse("deck1.jog.display = info\n", .drive, &base, &values));
+}
+
+test "every choice's options keep their index" {
+    // a drive holds the index: an option is added at the end, never moved or removed
+    const jog = rows[3].kind.choice;
+    try testing.expectEqualStrings("jog.display", rows[3].name);
+    for ([_][]const u8{ "info", "simple", "artwork" }, 0..) |name, i| try testing.expectEqualStrings(name, jog[i].name);
+}
+
 test "the longest value fits, and a boolean is on or off" {
     const Table = Settings(2);
-    try testing.expectEqual(@as(usize, 4), Table.max_value_bytes);
+    try testing.expectEqual(@as(usize, 7), Table.max_value_bytes); // "artwork"
     var out: [Table.max_value_bytes]u8 = undefined;
     try testing.expectEqualStrings("5000", Table.formatValue(rows[0].kind, 5000, &out));
     try testing.expectEqualStrings("off", Table.formatValue(.boolean, 0, &out));
