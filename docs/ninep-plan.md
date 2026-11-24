@@ -132,6 +132,20 @@ First capacities, the file-interface session's: 8 files and 4 requests a connect
 read's deadline of 500 ms, xzii's plan's and unmeasured, held by the caller. The desktop's
 to a deck: 16 files and 8 requests; a larger capacity costs only the tables.
 
+### Readings
+
+Each with who took it, where and on what. None is from the unit yet.
+
+| Date | Where | What | Reading |
+|---|---|---|---|
+| 2026-11-24 | `zlktr-xz`'s files session: its probe `peer-read` (branch `peer-volume`, 215b5dc), the deck's session glue (`files/peer.zig`) over core main 0848cc0, a blocking TCP socket from a Linux container on a Mac, through Docker's network, to the desktop's `zlktr serve --code` (9cd5ba2) on that Mac | the first session over a real socket: paired by the code, `lib/` and a library's `audio/` listed, a 10.6 MB WAV opened and read whole | connect 1.6 ms; the opening 9.7 ms, 131,072 agreed (128 KiB asked); an open 4.2 ms. 64 KiB reads one at a time: 291 MB/s, 224 µs a read on average, 425 µs at most; four in flight: 319 MB/s. 512-byte reads, 200 of them: 95 µs least, 114 µs on average, 168 µs at most. No fault of the client's: no short buffer, no framing or tag error |
+
+What it shows: the client and the opening work against a real socket and a server that is
+not a test's, and several reads in flight work. What it does not: anything of the unit.
+The Mac's processor, not the A9, decoded every message; the link was a host's, not the
+unit's 100 Mbit port (11.9 MiB a second at most); and serve answers every read from memory.
+M1 to M4 are still to be read on the unit.
+
 ## Gaps and risks
 
 | | |
