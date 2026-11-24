@@ -14,8 +14,9 @@ What a value or an answer in the tree holds: the model's types in a fixed layout
 | Text | a `u16` length and UTF-8 bytes, as 9P's own strings |
 | Optional | a presence byte, then the value |
 | Enum | its stored number, in its tag's width |
-| Growth | a record begins with its length, so a reader skips what it does not know; new fields go at the end |
-| Version | a type's layout is fixed by its test vectors; a change is a new record kind, not an edit |
+| Growth | a record begins with its length (`u32`), so a reader skips what it does not know. A field may be added at a record's end and nowhere else: a reader of the older layout passes over it; a reader of the newer gives it its stated default when the record ends before it |
+| Version | a type's layout is fixed by its test vectors; any change but a field added at the end is a new record kind, not an edit |
+| Built | `src/record.zig` (the writer and reader); `model.device.Device`, the first record, with vectors in `src/testdata/device.txt` made by `tools/device_vectors.py` |
 
 | The code | |
 |---|---|

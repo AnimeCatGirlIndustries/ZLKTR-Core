@@ -5,6 +5,7 @@ pub const library = @import("model/library.zig");
 pub const waveform = @import("model/waveform.zig");
 pub const grid = @import("model/grid.zig");
 pub const points = @import("model/points.zig");
+pub const device = @import("model/device.zig");
 
 test {
     _ = enums;
@@ -12,4 +13,5 @@ test {
     _ = waveform;
     _ = grid;
     _ = points;
+    _ = device;
 }

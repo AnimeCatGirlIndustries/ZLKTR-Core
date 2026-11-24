@@ -11,6 +11,7 @@
 //!   audio_key   what identifies a file's audio
 //!   tags        where an audio file's tags are and what they hold
 //!   serato      Serato's beat grid and its cues and loops, in Serato's own values
+//!   record      the model's values in a fixed layout, for the tree and for sync
 //!   config_file a drive's deck.conf: the settings a DJ chose, over a program's table
 //!   rt          what threads share without waiting: the ring, the published value
 //!   ninep       9P2000 between devices: the codec over whole messages
@@ -28,6 +29,7 @@ pub const tags = @import("tags.zig");
 pub const serato = @import("serato.zig");
 pub const config_file = @import("config_file.zig");
 pub const settings = @import("settings.zig");
+pub const record = @import("record.zig");
 pub const rt = @import("rt.zig");
 pub const ninep = @import("ninep.zig");
 
@@ -44,6 +46,7 @@ test {
     _ = serato;
     _ = config_file;
     _ = settings;
+    _ = record;
     _ = rt;
     _ = ninep;
 }

@@ -8,7 +8,7 @@ Whether something is built is here and nowhere else.
 | 2 | The ring, the published value and the published list | built | host tests between two threads; the deck's 32-bit build | Runtime/Supervisor's review |
 | 3 | The audio key, with vectors | built; the vectors agree with Library/Disk's second implementation | host tests; vectors | real files on the unit, for where each container's region begins |
 | 4 | Library rows as views; the waveform column | built, parts provisional | host tests | the desktop's and Library/Disk's review |
-| 5 | The record codec: a stated little-endian layout a type, with vectors | specified in outline ([spec/wire.md](spec/wire.md)); sync's records' fields and rules are the desktop's ([spec/sync-records.md](spec/sync-records.md)) | vectors; a round trip of every type | 4 settled |
+| 5 | The record codec: a stated little-endian layout a type, with vectors | begun: the writer and reader (`src/record.zig`) and the first record, `Device`, with vectors; the sync records follow ([spec/wire.md](spec/wire.md#records)) | vectors; a round trip of every type | 4 settled |
 | 6 | The 9P2000 codec over whole messages ([spec/ninep.md](spec/ninep.md)) | built | host tests; messages plan9port's client and server exchanged | |
 | 7 | Points and the grid as stored values, generic over nothing machine-sized | built ([spec/model.md](spec/model.md#the-grid)): the grid a union over its state with its anchors as two arrays, the points one value with a word of which are defined; with only what xzii's running program used, from `zlktr-xz`'s account | host tests, xzii's live tests carried; the deck's 32-bit build | |
 | 8 | The device state and the remote command | proposed ([spec/device-state.md](spec/device-state.md)) | | the deck kinds (O3) |
