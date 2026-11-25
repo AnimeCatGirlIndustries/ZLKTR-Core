@@ -31,10 +31,10 @@ Started 2026-11-25 at Colin's request: specification first, then development and
 coordination with the other 9P sessions. [spec/discovery.md](spec/discovery.md)
 owns the proposed service profile; [spec/mdns.md](spec/mdns.md) owns the codec API.
 The desktop and XZ sessions both reviewed the gaps and accepted the MC4 codec
-interface. They received the validated implementation handoff and are adopting
-it alongside their independent MC5/MC6 work. The earlier follow-up messaging
-block no longer applies. The wider profile, including optional TXT versioning,
-is still a draft.
+interface. Desktop adopted core `895459b` in `b009c79`; XZ's working tree also
+uses it and has passed its host pure/system suites. XZ's full build, emulator
+checks and final commit remain pending. The wider profile, including optional
+TXT versioning, is still a draft.
 
 ### First development slice
 
@@ -63,6 +63,28 @@ copy and the caller's own work; they are not a stack high-water or timing test.
 The table stays in caller storage with `decodeInto`; the convenience `decode`
 still returns it by value. Physical network-turn costs remain MC7.
 
+Desktop's `ninep-resume` commits `a3568d2` and `b009c79` implement discovery retry
+isolation and adopt the shared codec. The owner reports 11/11 application tests,
+native build, Linux cross-compilation and the current XZ decoder contract passing;
+the five removed local codec tests now belong to core. A separate native process
+kept one TCP stream working across actual multicast send failures and exited on
+SIGTERM with an idle peer. Discovery retries no longer restart identity or lose
+paired sessions. Desktop's `7b323f2` records a later Network.framework TCP probe
+reporting `localNetworkDenied`, establishing an OS permission blocker for
+native LAN access from that session. Raw multicast still needs rechecking after
+access is enabled. The earlier Bonjour browser's ready state did not establish
+that permission. Evidence is indexed under
+`../xz-vault/runs/zlktr-desktop/20261125-discovery-lifecycle/`, including
+`tcp-policy-probe.log` and `probe-network-path.swift`.
+
+XZ's `ninep-browser` working tree uses placed decoding storage and has removed
+its copied codec, vectors and generator. Its owner reports host pure/system
+checks passing, including consumer class/section/TXT cases and real-kernel
+join/send retries and shutdown goodbye. The same slice adds confirmed
+membership state, carrier-change handling, candidate/browse reset on rejoin,
+and the confirmed-server UID check before browsing. Full build and affected
+emulator suites remain pending; these are not physical discovery evidence.
+
 ### Review baseline and remaining work
 
 | Snapshot | What is established | Limit |
@@ -80,12 +102,12 @@ prove direct peer reads, not multicast discovery or navigator LOAD.
 
 | Work | Source finding / gap | Owner and completion evidence |
 |---|---|---|
-| MC1 Native discovery | Desktop C `sendto` and `std.Io` both fail with `HostUnreachable`; the cause has not been isolated | Desktop: native announcement, query/reply and goodbye observed independently on the intended interface; record OS permission/socket/routing findings without assuming the cause |
+| MC1 Native discovery | Desktop C `sendto` and `std.Io` both fail with `HostUnreachable`. A later Network.framework TCP path reports `localNetworkDenied`, establishing a native LAN permission blocker | Desktop: recheck raw multicast after access is enabled, then independently observe native announcement, query/reply and goodbye on the intended interface |
 | MC2 Cache and resolver | XZ `Discovery.learn` uses only PTR/SRV TTLs, ignores TXT/A expiry and learns only complete bundles. A PTR-only goodbye cannot identify the cached instance; cache-flush replacement and split-record assembly are absent | XZ first, then the desktop browser: per-record/interface cache, missing-record queries, individual expiry, withdrawal/rescue and replacement tests. Keep complete sender bundles until this is adopted |
 | MC3 Responder scheduling | Neither endpoint probes/defends names, handles QU/legacy destinations, or applies known-answer/duplicate suppression. XZ replies immediately and browses on a fixed period; desktop replies after a fixed delay and rate limit. Neither is a complete mDNS scheduler | Core defines the pure contract with both consumers; endpoint owners implement it. Test conflicts, jitter, backoff, TC, suppression and coalescing. Do not enable response omission ahead of MC2 |
-| MC4 Codec extraction | **Built and validated in core**: `core.mdns`, `constants.mdns`, independent vectors and [codec contract](spec/mdns.md). Both consumers accepted the interface; decoder failures clear visible output, valid oversized TXT does not discard other records, sections/classes survive | XZ and desktop adoption underway. Remove copied codecs/vectors and use placed decoding storage; consumer tests must pass against this module. Shared cache and responder work remains separate |
-| MC5 Interface and error lifecycle | Desktop selects one IPv4 address and needs restart on change; an advertiser error ends `serve`. XZ retains peers/browse timing across an address change, records a failed join as joined, ignores send failures and emits no shutdown goodbye. Same-address link changes are invisible. Neither path establishes ingress interface/source/truncation validation | Each platform owner: listener readiness, receive metadata, change/rejoin/withdrawal, permission and retry behavior, coexistence with system mDNS. Discovery failure must be observable without being treated as an empty list or healthy advertisement |
-| MC6 Identity and peer selection | Advertisements are untrusted. XZ `Disk.told` ignores `Files.Told.opened.server` and publishes the selected advertised UID as present. Desktop has no discovery browser; XZ selects the first discovered desktop with a retained key | XZ can compare the existing returned server UID before exposing the session, with no new core API. Both consumers need mismatch/duplicate UID tests, no keys from DNS and no live-session replacement on cache updates. Peer-choice UI remains the consumer's |
+| MC4 Codec extraction | **Built and validated in core `895459b`**: `core.mdns`, `constants.mdns`, independent vectors and [codec contract](spec/mdns.md). Both consumers accepted the interface and removed their copies; desktop adoption is `b009c79`, XZ's working tree passes host suites | XZ's final build/emulator evidence and commit remain pending. Shared cache and responder work remains separate |
+| MC5 Interface and error lifecycle | Desktop `a3568d2` isolates discovery errors with bounded retries and diagnostics, preserving TCP sessions; it drops truncated UDP input. XZ's working tree adds confirmed membership, join/send retry, carrier-change handling, candidate/browse reset and shutdown goodbye | XZ's final validation remains pending. Platform owners still own ingress interface/source metadata, interface scope and system-mDNS coexistence. Desktop still selects one IPv4 address and needs restart on change |
+| MC6 Identity and peer selection | Advertisements are untrusted. XZ's working tree now compares `Files.Told.opened.server` with the selected UID before browsing. Desktop has no discovery browser; XZ selects the first discovered desktop with a retained key | XZ's final wrong-UID/live-session tests remain pending. Both consumers need duplicate-UID policy/tests and no keys from DNS. Peer-choice UI remains the consumer's |
 | MC7 Physical path and resource cost | Emulator user networking does not carry host multicast; loopback and a two-machine wire are different tests. Native desktop multicast currently blocks the joint trial; core's isolated layout/frame readings are above | XZ with desktop: switch path, wired and Wi-Fi, late join, address change, withdrawal, discovery-to-pair-to-browse-to-LOAD and reconnect; measure full cache/stack/traffic/turn limits. No hardware action is part of this first development slice |
 | MC8 Profile decisions | `uid`, `kind`, `name` and the four record types already interoperate. New `txtvers`, IPv6, multiple interfaces and any application-data broadcast are not agreed extensions | Core with both consumers: review the profile and optional version tag. Both reviews report no requirement for a separate broadcast/data bus. O35 stays open until review and acceptance evidence are reconciled |
 
