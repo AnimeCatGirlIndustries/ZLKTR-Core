@@ -78,7 +78,8 @@ pub const End = enum {
     malformed,
     /// A reply to no request outstanding.
     unknown_tag,
-    /// The caller's deadline for a request passed.
+    /// A request the caller found late was late again: neither it nor its flush was
+    /// answered.
     late,
     /// An `out` too short for the message due: the caller's fault.
     short_buffer,
@@ -380,12 +381,19 @@ pub fn Client(comptime capacity: Capacity) type {
             self.giveUp(slot);
         }
 
-        /// The caller's deadline for a request has passed: the session ends `late`, and the
-        /// end is returned. Null for a stale token, with nothing changed.
+        /// The caller's deadline for a request has passed. The first time, the request is
+        /// given up as by `forget` (a read or a stat flushed, an open run on to its clunk)
+        /// and the session goes on: null. Late again, while its slot is still held, the far
+        /// end has answered neither the request nor its flush: the session ends `late`, and
+        /// the end is returned. Null for a stale token, with nothing changed.
         pub fn late(self: *Self, token: Token) ?End {
             if (self.end) |e| return e;
-            _ = self.live(token) orelse return null;
-            return self.ending(.late);
+            if (token.slot >= capacity.requests) return null;
+            const slot = &self.slots[token.slot];
+            if (!slot.used or slot.generation != token.generation) return null;
+            if (slot.forgotten) return self.ending(.late);
+            self.giveUp(slot);
+            return null;
         }
 
         /// The caller's socket ended or failed: the session ends `closed`.
@@ -1286,8 +1294,7 @@ test "a request given up: never sent, flushed, answered before its flush, and an
     const flushed = try rig.submit(.{ .read = .{ .file = opened.file, .offset = 0, .into = &into } });
     rig.run();
     rig.client.forget(flushed);
-    rig.client.forget(flushed); // a token given up is stale
-    try testing.expectEqual(@as(?End, null), rig.client.late(flushed));
+    rig.client.forget(flushed); // given up once; a second forget does nothing
     rig.run();
     rig.settle();
     try testing.expectEqual(@as(u32, 1), rig.tree.forgets);
@@ -1339,10 +1346,9 @@ test "an open given up is clunked by the machine; a file closed gives up what is
     // a read of `events` waits for ever; the file's close flushes it
     const events = try rig.open("events");
     var into: [8]u8 = @splat('.');
-    const waiting = try rig.submit(.{ .read_once = .{ .file = events.file, .offset = 0, .into = &into } });
+    _ = try rig.submit(.{ .read_once = .{ .file = events.file, .offset = 0, .into = &into } });
     rig.run();
     const close = try rig.submit(.{ .close = events.file });
-    try testing.expectEqual(@as(?End, null), rig.client.late(waiting)); // given up by the close
     rig.run();
     rig.settle();
     try testing.expect((try rig.done(close)) == .ok);
@@ -1353,26 +1359,61 @@ test "an open given up is clunked by the machine; a file closed gives up what is
     for (0..4) |_| _ = try rig.submit(.{ .stat = files[0] });
 }
 
-test "a late request ends the session; every call then says so, and a new session makes the old one stale" {
+test "a late request is flushed and the session kept; late again, unanswered, it ends the session" {
     const rig = try Rig.make();
     defer rig.destroy();
     const opened = try rig.open("a");
     rig.tree.wait = true;
-    var into: [8]u8 = undefined;
-    const token = try rig.submit(.{ .read = .{ .file = opened.file, .offset = 0, .into = &into } });
+    var into: [8]u8 = @splat('.');
+
+    // late once: flushed, the session goes on, and the slot is free when the flush is answered
+    const once = try rig.submit(.{ .read = .{ .file = opened.file, .offset = 0, .into = &into } });
     rig.run();
-    try testing.expectEqual(@as(?End, .late), rig.client.late(token));
+    try testing.expectEqual(@as(?End, null), rig.client.late(once));
+    rig.run();
+    rig.settle();
+    try testing.expectEqual(@as(u32, 1), rig.tree.forgets);
+    try testing.expectEqual(@as(?End, null), rig.client.late(once)); // its slot is free: stale
+    try rig.quiet();
+    try testing.expectEqualStrings("........", &into);
+    rig.tree.wait = false;
+    var again: [8]u8 = undefined;
+    const read = try rig.submit(.{ .read = .{ .file = opened.file, .offset = 0, .into = &again } });
+    rig.run();
+    try testing.expectEqual(@as(u32, 5), (try rig.done(read)).read);
+
+    // late, and its flush never sent on: late again, the far end has answered neither
+    rig.tree.wait = true;
+    const twice = try rig.submit(.{ .read = .{ .file = opened.file, .offset = 0, .into = &into } });
+    rig.run();
+    try testing.expectEqual(@as(?End, null), rig.client.late(twice));
+    _ = rig.sendOne().?; // the flush goes out, and is never answered
+    try testing.expectEqual(@as(?End, .late), rig.client.late(twice));
     try testing.expectEqual(Submit{ .ended = .late }, rig.client.submit(.{ .stat = opened.file }));
     try testing.expect(rig.client.send(&rig.out) == .ended);
     try testing.expectEqual(Event{ .ended = .late }, try rig.forge(0, .rclunk));
     rig.client.closed(); // the first end stands
-    try testing.expectEqual(@as(?End, .late), rig.client.late(token));
+    try testing.expectEqual(@as(?End, .late), rig.client.late(twice));
 
+    // a new session makes the old one's files and tokens stale
     rig.client.restart(big);
     try rig.refused(.{ .stat = opened.file }, .unknown_fid);
-    try testing.expectEqual(@as(?End, null), rig.client.late(token));
-    rig.client.forget(token);
+    try testing.expectEqual(@as(?End, null), rig.client.late(twice));
+    rig.client.forget(twice);
     try testing.expect(rig.client.submit(.{ .open = .{ .path = "a", .access = .read } }) == .token);
+}
+
+test "an open found late runs on to its clunk, reports nothing, and keeps the session" {
+    const rig = try Rig.make();
+    defer rig.destroy();
+    const token = try rig.submit(.{ .open = .{ .path = "a", .access = .read } });
+    const walk = rig.sendOne().?;
+    try testing.expectEqual(@as(?End, null), rig.client.late(token));
+    rig.deliver(walk);
+    rig.run();
+    try rig.quiet();
+    try testing.expectEqual(@as(u32, 1), rig.tree.clunks);
+    _ = try rig.open("a"); // the session goes on, and the entry was freed
 }
 
 test "what ends a session: bytes that are no message, a request, another type, more than asked, an unknown tag, a short buffer, the socket" {
