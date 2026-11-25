@@ -99,11 +99,26 @@ desktop `7b323f2`, XZ `383b829` and core `895459b`; the relevant XZ source
 hashes matched the commit. Its evidence is `peer-383b829.log` and
 `peer-383b829.json` in the desktop lifecycle vault run named above.
 
-Desktop's next MC5 slice is in progress: retain the selected interface's
-identity, detect loss/address changes and rebuild the discovery socket and
-announcements without restarting TCP or losing pairing state. Completion and
-validation are still pending. The shared codec API is unchanged; cache and
-scheduler interfaces still require both consumers' review.
+Desktop's second MC5 slice is committed in `2d1e8fe`, using core `7dc9718`
+and XZ `61ec87c`. Its handoff records 20/20 tests, 5/5 native build steps,
+5/5 Linux compile steps and a 1/1 peer contract pass. It follows the selected
+interface name/index/address through loss and address changes, checks at most
+one second apart during idle receives and delayed replies, and rebuilds only
+discovery state. Receive metadata retains source/port, destination, ingress
+index, TTL and payload/control truncation; unknown or foreign receive scope
+is rejected. A separate unavailable-interface process retains one TCP stream
+across retries and exits zero on SIGTERM with an idle peer.
+
+Evidence is indexed by
+`../xz-vault/runs/zlktr-desktop/20261125-discovery-interfaces/README.md`, with
+`verification.json`, build/peer logs and `retry-result.json`. The staged
+`../zlktr-desktop/.tmp/run/9p-2d1e8fe/zlktr` matches both the tested native
+build and recorded executable hash; the desktop owner prepared it for Colin's
+manual restart. Physical interface changes, live multicast and LOAD remain
+unverified, as does Linux runtime behavior. Polling can miss a brief macOS
+down/up cycle with the same address; route-event monitoring remains open.
+The shared codec API is unchanged; cache and scheduler interfaces still need
+both consumers' review.
 
 ### Review baseline and remaining work
 
@@ -126,7 +141,7 @@ prove direct peer reads, not multicast discovery or navigator LOAD.
 | MC2 Cache and resolver | XZ `Discovery.learn` uses only PTR/SRV TTLs, ignores TXT/A expiry and learns only complete bundles. A PTR-only goodbye cannot identify the cached instance; cache-flush replacement and split-record assembly are absent | XZ first, then the desktop browser: per-record/interface cache, missing-record queries, individual expiry, withdrawal/rescue and replacement tests. Keep complete sender bundles until this is adopted |
 | MC3 Responder scheduling | Neither endpoint probes/defends names, handles QU/legacy destinations, or applies known-answer/duplicate suppression. XZ replies immediately and browses on a fixed period; desktop replies after a fixed delay and rate limit. Neither is a complete mDNS scheduler | Core defines the pure contract with both consumers; endpoint owners implement it. Test conflicts, jitter, backoff, TC, suppression and coalescing. Do not enable response omission ahead of MC2 |
 | MC4 Codec extraction | **Built, adopted and validated**: core `895459b` supplies `core.mdns`, `constants.mdns`, independent vectors and [codec contract](spec/mdns.md). Desktop `b009c79` and XZ `383b829` remove their copies and pass their consumer checks | Complete for this slice. Shared cache and responder work remains separate |
-| MC5 Interface and error lifecycle | Desktop `a3568d2` isolates discovery errors with bounded retries and diagnostics, preserving TCP sessions; it drops truncated UDP input. XZ `383b829` adds confirmed membership, join/send retry, carrier-change handling, candidate/browse reset and shutdown goodbye, with host/emulator checks passing | Platform owners still own ingress interface/source metadata, interface scope and system-mDNS coexistence. Desktop still selects one IPv4 address and needs restart on change; XZ's interface lookup is bounded to 16 IPv4 address rows and refuses a full or ambiguous list |
+| MC5 Interface and error lifecycle | Desktop `a3568d2` isolates discovery retries; `2d1e8fe` adds selected-interface recovery and receive metadata with passing tests. XZ `383b829` adds confirmed membership, join/send retry, carrier-change handling, candidate/browse reset and shutdown goodbye, with host/emulator checks passing | XZ ingress interface/source/truncation handling remains open. Platform owners still own complete source/TTL policy, route events, multihoming and system-mDNS coexistence. Desktop polling has the limits above; XZ's interface lookup is bounded to 16 IPv4 address rows and refuses a full or ambiguous list |
 | MC6 Identity and peer selection | Advertisements are untrusted. XZ `383b829` compares `Files.Told.opened.server` with the selected UID before browsing; wrong-UID and live-session withdrawal/conflicting-endpoint tests pass. Desktop has no discovery browser; XZ selects the first discovered desktop with a retained key | Both consumers still need duplicate-UID selection policy/tests before connection. Peer-choice UI remains the consumer's |
 | MC7 Physical path and resource cost | Emulator user networking does not carry host multicast; loopback and a two-machine wire are different tests. Native desktop multicast currently blocks the joint trial; core's isolated layout/frame readings are above | XZ with desktop: switch path, wired and Wi-Fi, late join, address change, withdrawal, discovery-to-pair-to-browse-to-LOAD and reconnect; measure full cache/stack/traffic/turn limits. No hardware action is part of this first development slice |
 | MC8 Profile decisions | `uid`, `kind`, `name` and the four record types already interoperate. New `txtvers`, IPv6, multiple interfaces and any application-data broadcast are not agreed extensions | Core with both consumers: review the profile and optional version tag. Both reviews report no requirement for a separate broadcast/data bus. O35 stays open until review and acceptance evidence are reconciled |
@@ -141,9 +156,8 @@ the shared codec's measured layout above before expanding the cache. XZ's system
 multicast route on the emulator; two-guest switched multicast/IGMP coverage is
 still to be established with the emulator owner.
 
-The desktop review also identified an owner-side documentation correction:
-`requirements.md` P1's "Every exchange" should mean application traffic, since
-P8 allows mDNS. Desktop owns that correction. All application events continue
+Desktop `2d1e8fe` corrects `requirements.md` P1 to say application traffic
+uses 9P/TCP, with mDNS discovery as in P8. All application events continue
 through per-peer 9P reads; adding discovery is not a change to the 9P dialect.
 
 ## The migration from xzii
