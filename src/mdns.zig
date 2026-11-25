@@ -276,8 +276,7 @@ pub fn Message(comptime capacity: struct { questions: u8, records: u8 }) type {
             const rr = @as(u32, an) + ns + ar;
             if (qd > capacity.questions or rr > capacity.records) return error.TooMany;
             var at: usize = c.header_bytes;
-            for (0..qd) |_| {
-                const q = &self.questions[self.question_count];
+            for (self.questions[0..qd]) |*q| {
                 try readNameInto(&q.name, bytes, &at, bytes.len);
                 if (at + 4 > bytes.len) return error.Malformed;
                 q.type = @fromBackingInt(std.mem.readInt(u16, bytes[at..][0..2], .big));
@@ -287,8 +286,7 @@ pub fn Message(comptime capacity: struct { questions: u8, records: u8 }) type {
                 at += 4;
                 self.question_count += 1;
             }
-            for (0..rr) |i| {
-                const r = &self.records[self.record_count];
+            for (self.records[0..rr], 0..) |*r, i| {
                 r.section = if (i < an) .answer else if (i < @as(u32, an) + ns) .authority else .additional;
                 try readNameInto(&r.name, bytes, &at, bytes.len);
                 if (at + 10 > bytes.len) return error.Malformed;
@@ -613,6 +611,74 @@ test "a message cut short, a name pointing at itself, a pointer forward: each re
     try testing.expectError(error.BadPointer, Small.decode(vector("malformed-forward", &buf)));
     // more records than the capacity holds
     try testing.expectError(error.TooMany, Message(.{ .questions = 1, .records = 2 }).decode(vector("desktop-answer", &buf)));
+}
+
+test "zero question capacity accepts a response and rejects questions without exposing old records" {
+    var bytes: [512]u8 = undefined;
+    const Responses = Message(.{ .questions = 0, .records = 4 });
+    var m = try Responses.decode(vector("desktop-answer", &bytes));
+    try testing.expect(m.isResponse());
+    try testing.expectEqual(@as(usize, 0), m.questionSlice().len);
+    try testing.expectEqual(@as(usize, 4), m.recordSlice().len);
+    try testing.expectEqualStrings("Studio", m.records[2].data.txt.get("name").?);
+    try testing.expectError(error.TooMany, m.decodeInto(vector("query-ptr", &bytes)));
+    try testing.expectEqual(@as(usize, 0), m.recordSlice().len);
+    try testing.expectEqual(@as(usize, 0), m.questionSlice().len);
+    try testing.expectEqual(@as(u16, 0), m.id);
+    try testing.expectEqual(@as(u16, 0), m.flags);
+}
+
+test "zero record capacity accepts a query and rejects records without exposing old questions" {
+    var bytes: [512]u8 = undefined;
+    const Queries = Message(.{ .questions = 1, .records = 0 });
+    var m = try Queries.decode(vector("query-ptr", &bytes));
+    try testing.expectEqual(@as(usize, 1), m.questionSlice().len);
+    try testing.expectEqual(@as(usize, 0), m.recordSlice().len);
+    try testing.expect(m.questions[0].name.eql(&try .of(&service)));
+    try testing.expectError(error.TooMany, m.decodeInto(vector("desktop-answer", &bytes)));
+    try testing.expectEqual(@as(usize, 0), m.questionSlice().len);
+    try testing.expectEqual(@as(usize, 0), m.recordSlice().len);
+    try testing.expectEqual(@as(u16, 0), m.id);
+    try testing.expectEqual(@as(u16, 0), m.flags);
+}
+
+test "zero message capacities accept an empty header and reject every nonempty section" {
+    var bytes: [c.header_bytes]u8 = @splat(0);
+    std.mem.writeInt(u16, bytes[0..2], 42, .big);
+    std.mem.writeInt(u16, bytes[2..4], response_flags, .big);
+    const Empty = Message(.{ .questions = 0, .records = 0 });
+    var m = try Empty.decode(&bytes);
+    try testing.expectEqual(@as(u16, 42), m.id);
+    try testing.expect(m.isResponse());
+    try testing.expectEqual(@as(usize, 0), m.questionSlice().len);
+    try testing.expectEqual(@as(usize, 0), m.recordSlice().len);
+    for ([_]usize{ 4, 6, 8, 10 }) |at| {
+        std.mem.writeInt(u16, bytes[at..][0..2], 1, .big);
+        try testing.expectError(error.TooMany, m.decodeInto(&bytes));
+        try testing.expectEqual(@as(u16, 0), m.id);
+        try testing.expectEqual(@as(u16, 0), m.flags);
+        try testing.expectEqual(@as(usize, 0), m.questionSlice().len);
+        try testing.expectEqual(@as(usize, 0), m.recordSlice().len);
+        std.mem.writeInt(u16, bytes[at..][0..2], 0, .big);
+        try m.decodeInto(&bytes);
+    }
+}
+
+test "zero writer compression capacity emits repeated names without pointers" {
+    var reference: [512]u8 = undefined;
+    const one = vector("query-ptr", &reference);
+    const body = one[c.header_bytes..];
+    var expected: [512]u8 = undefined;
+    @memcpy(expected[0..one.len], one);
+    @memcpy(expected[one.len..][0..body.len], body);
+    std.mem.writeInt(u16, expected[4..6], 2, .big);
+
+    var out: [512]u8 = undefined;
+    var w: Writer(0) = try .init(&out, 0, 0);
+    const q: Question = .{ .name = try .of(&service), .type = .ptr };
+    try w.question(q);
+    try w.question(q);
+    try testing.expectEqualSlices(u8, expected[0 .. one.len + body.len], w.finish());
 }
 
 test "a name's labels: an empty one, or one longer than 63, is refused; the first label and the parent" {

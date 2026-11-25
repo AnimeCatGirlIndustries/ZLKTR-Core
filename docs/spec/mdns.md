@@ -41,6 +41,10 @@ must not overlap that storage. `Message.decode(datagram)` remains a convenience
 wrapper returning the whole value; it can create large stack copies and is not
 the network-thread entry point.
 
+Either capacity may be zero. A message with entries in an absent table fails
+with `TooMany`; an empty table needs no placeholder slot. With both capacities
+zero, only a header with no questions or records can decode successfully.
+
 | Result | Meaning |
 |---|---|
 | Success | Exactly one complete DNS payload was decoded; `questionSlice()` and `recordSlice()` borrow the populated tables |
@@ -85,7 +89,7 @@ Only understood Internet records can be encoded. Inconsistent type/data tags,
 invalid owned names or TXT, cache-flush in a query, and backwards section order
 are errors. `txt_oversized` and `other` have no retained payload to re-encode.
 Compression uses earlier suffixes and safely emits uncompressed labels when its
-table is full.
+table is full. `Writer(0)` retains no suffixes and writes uncompressed names.
 
 A failed `question` or `record` restores the visible length and compression
 table, leaving all previous successful entries intact. Bytes beyond the

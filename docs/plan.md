@@ -44,16 +44,21 @@ and offers caller-placed `decodeInto` storage. All shared constants are in
 `constants.mdns`. No cache, responder scheduler, socket or new 9P message is
 introduced in this slice.
 
+The desktop's follow-up exposed a compile error with zero question capacity;
+zero record capacity had the same issue. Decoding now iterates validated table
+slices, so either capacity may be zero. Four regression cases cover empty
+tables, overflow without partial output and `Writer(0)`'s uncompressed output.
+
 | Verification | Result |
 |---|---|
-| `zig build --summary all` | 18/18 steps; 165/165 host tests; all configured target libraries and tests compile |
-| ARMv7 Cortex-A9 ReleaseSafe, run in the documented ARM container | 165/165 tests passed |
+| `zig build --summary all` | 18/18 steps; 169/169 host tests; all configured target libraries and tests compile |
+| ARMv7 Cortex-A9 ReleaseSafe, run in the documented ARM container | 169/169 tests passed |
 | Independent vectors | All original 6 preserved byte for byte; 7 new reference/field-layout cases; pinned generator reproduces the complete file |
 | Adversarial input | Every cut of the reference response and every one-byte mutation of reference query/response; failures expose no partial message |
 | Formatting and patch checks | `zig fmt --check src build.zig` and `git diff --check` pass |
 
-`tools/mdns_cost.zig` makes the layout/frame probe reproducible. Zig 0.17.1,
-ARMv7 Cortex-A9 ReleaseSafe: `Name` 258 bytes, `Txt` 256, `Question` 264,
+`tools/mdns_cost.zig` makes the layout/frame probe reproducible. At core
+`895459b`, Zig 0.17.1, ARMv7 Cortex-A9 ReleaseSafe: `Name` 258 bytes, `Txt` 256, `Question` 264,
 `Record` 536; placed `Message(8,16)` 10,696 and `Message(16,32)` 21,384 bytes;
 `Writer(16)` 88 bytes. Assembly for the exported decoding wrappers has an
 88-byte deck frame and 96-byte desktop frame; `readNameInto` has a 48-byte frame
