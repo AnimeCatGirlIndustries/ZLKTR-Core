@@ -68,5 +68,5 @@ in a server.
 | Gap |
 |---|
 | No record's layout is defined; each comes with its vectors |
-| The port and discovery are proposed, not settled ([open.md](../open.md), O35). Pairing is built: [ninep.md](ninep.md) |
+| The multicast discovery profile is drafted in [discovery.md](discovery.md); O35 and its implementation gaps remain open. Pairing is [ninep.md](ninep.md)'s |
 | Every connection is sealed from `Tattach` on, a ChaCha20-Poly1305 record under keys from pairing or resume ([open.md](../open.md), O30). Not built (plan step 15); it is to sit beside the codec, and a page is still to be read into its place, decrypted where it lies |

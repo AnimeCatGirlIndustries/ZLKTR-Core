@@ -118,4 +118,4 @@ are written to the library the track is in, by the device that holds it.
 | The merge rules are the desktop's proposal (O8) |
 | Deleting from a drive: when a track removed from the local library is removed from a drive, and whether its file goes with it |
 | The conflict list: where the desktop keeps the losing side's values |
-| The port and discovery are proposed, not settled ([open.md](../open.md), O35) |
+| Discovery and multicast announcements have a shared draft, [discovery.md](discovery.md); O35 remains open. Sync uses TCP/9P, not multicast |

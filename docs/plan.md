@@ -21,9 +21,88 @@ Whether something is built is here and nowhere else.
 | 15 | The sealed record: every 9P message inside a ChaCha20-Poly1305 record from `Tattach` on ([open.md](open.md), O30); xzii's 9P position writes it, in a branch merged here | not started; waits on the rethink of the handshake and keying ([open.md](open.md), O42) | its cost a page on the unit's Cortex-A9 first, on the thread that will do it at its class, sent to xzii's Timing and Library/Disk; host tests: a round trip, a tag that fails, a page opened in three parts against the same record opened whole | |
 | 16 | The 9P server's connection machine: fids, tags, pairing's state, and dispatch to a tree's files answering bytes, a refusal or pending; generic over capacities, with no I/O, so the deck and the desktop run one ([spec/ninep.md](spec/ninep.md#the-server-machine)); and a directory's stat entries | built and merged, by xzii's 9P position; xzii's own `deck/remote/server.zig` is deleted when it adopts this | host tests with a tree in memory and a client made of the codec and pairing; the deck's 32-bit build | |
 | 17 | The shared specs, moved from the desktop: the tables, sync, the tree, the filter grammar ([open.md](open.md), O14) | moved: [spec/tables.md](spec/tables.md), [spec/schema.sql](spec/schema.sql), [spec/sync.md](spec/sync.md), [spec/tree.md](spec/tree.md); the filter grammar, hiding, and devices and libraries into [spec/model.md](spec/model.md) and [spec/device-state.md](spec/device-state.md). The desktop's copies become links | the desktop's `check-schema` against `schema.sql` here | |
-| 18 | Specs for what xzii documents and every program shares: the drive's layout, the artwork's format, discovery (O35), the controller lock, the visit record ([spec/server.md](spec/server.md#a-venues-visit)) | drafted: [spec/drive.md](spec/drive.md) (the layout, the artwork's form), [spec/lock.md](spec/lock.md) (**parked** with venue features, O42); discovery in [spec/tree.md](spec/tree.md#the-protocol); the visit record in [spec/server.md](spec/server.md#a-venues-visit). The sealed record is step 15's | | Library/Disk's and Display/GPU's review of drive.md; 9P Streaming's, Runtime/Supervisor's and the server's of lock.md |
+| 18 | Specs for what xzii documents and every program shares: the drive's layout, the artwork's format, discovery (O35), the controller lock, the visit record ([spec/server.md](spec/server.md#a-venues-visit)) | drafted: [spec/drive.md](spec/drive.md) (the layout, the artwork's form), [spec/lock.md](spec/lock.md) (**parked** with venue features, O42); discovery has a shared [profile](spec/discovery.md) and [completion work list](#discovery-and-multicast); the visit record is [spec/server.md](spec/server.md#a-venues-visit). The sealed record is step 15's | | Library/Disk's and Display/GPU's review of drive.md; 9P Streaming's, Runtime/Supervisor's and the server's of lock.md |
 | 19 | The 9P client's connection machine, the mirror of the server's: sans-I/O, fixed tables of fids and outstanding tags (several legal), a token a request, deadlines the caller's with the machine saying whether the session survives, a session's end told as one thing, room for the seal, and the session's opening (version, auth, attach) a part that can be replaced when the handshake is rethought (O42) | the reading requests (ninep-plan.md's C1: `src/ninep/client.zig`, open, read, stat, close, a request given up flushed) and the opening (C2: `src/ninep/opening.zig`, pairing by a code and resume by a key) are built, and a late read is flushed with the session kept (C8); agreed with the file-interface session and read by the desktop; the writing requests (C5) are not. Run on the unit over Wi-Fi to the desktop's `zlktr serve`, two lanes stream with room ([ninep-plan.md](ninep-plan.md#readings)); a wired path and a pulled cable are still to read. Its design, steps and measures are [ninep-plan.md](ninep-plan.md). Proposed by `zlktr-xz`'s file-interface session (its `files-plan.md`). Colin, 2026-11-22, to the session he gave 9P to: it is built now, and today's pairing opens its first sessions. | host tests against the server machine; the emulator's runner as the far end; the rate and the round trip measured on the unit | 16. The opening is today's pairing, replaced when the handshake is rethought (O42) |
 | 20 | The settings table, `src/settings.zig`: the rows of `deck.conf` as one definition the deck and the desktop both use, with the Codec's table interface ([spec/settings.md](spec/settings.md)) | built with its first three rows (a deck's brake, start and lock); kinds come with their first rows | host tests through the Codec; the deck's 32-bit build | |
+
+## Discovery and multicast
+
+Started 2026-11-25 at Colin's request: specification first, then development and
+coordination with the other 9P sessions. [spec/discovery.md](spec/discovery.md)
+owns the proposed service profile; [spec/mdns.md](spec/mdns.md) owns the codec API.
+The desktop and XZ sessions both reviewed the gaps and accepted the MC4 codec
+interface. They received the validated implementation handoff and are adopting
+it alongside their independent MC5/MC6 work. The earlier follow-up messaging
+block no longer applies. The wider profile, including optional TXT versioning,
+is still a draft.
+
+### First development slice
+
+Core's shared codec is `src/mdns.zig`, exported as `core.mdns`. It preserves the
+original packet vectors, adds section/class/flag validation, validates complete
+TXT payloads, distinguishes valid oversized TXT, handles full-length mDNS names,
+and offers caller-placed `decodeInto` storage. All shared constants are in
+`constants.mdns`. No cache, responder scheduler, socket or new 9P message is
+introduced in this slice.
+
+| Verification | Result |
+|---|---|
+| `zig build --summary all` | 18/18 steps; 165/165 host tests; all configured target libraries and tests compile |
+| ARMv7 Cortex-A9 ReleaseSafe, run in the documented ARM container | 165/165 tests passed |
+| Independent vectors | All original 6 preserved byte for byte; 7 new reference/field-layout cases; pinned generator reproduces the complete file |
+| Adversarial input | Every cut of the reference response and every one-byte mutation of reference query/response; failures expose no partial message |
+| Formatting and patch checks | `zig fmt --check src build.zig` and `git diff --check` pass |
+
+`tools/mdns_cost.zig` makes the layout/frame probe reproducible. Zig 0.17.1,
+ARMv7 Cortex-A9 ReleaseSafe: `Name` 258 bytes, `Txt` 256, `Question` 264,
+`Record` 536; placed `Message(8,16)` 10,696 and `Message(16,32)` 21,384 bytes;
+`Writer(16)` 88 bytes. Assembly for the exported decoding wrappers has an
+88-byte deck frame and 96-byte desktop frame; `readNameInto` has a 48-byte frame
+(saved registers included). These local frames exclude callees such as memory
+copy and the caller's own work; they are not a stack high-water or timing test.
+The table stays in caller storage with `decodeInto`; the convenience `decode`
+still returns it by value. Physical network-turn costs remain MC7.
+
+### Review baseline and remaining work
+
+| Snapshot | What is established | Limit |
+|---|---|---|
+| Core `7ac1136` | `constants.ninep.service`, 9P codec, pairing and connection machines | No shared mDNS module; discovery was a provisional row in tree.md |
+| Desktop `ninep-resume`, `e7df294`, worktree `../zlktr-desktop/.tmp/ninep-resume` | `Advertisement.zig` sends the four-record service bundle; `platforms/posix/Network.zig` owns the native socket. The owner reports native build and 14 tests, reciprocal pairing/read/reconnect, current-XZ decoder compatibility, idle-TCP SIGTERM and Linux cross-compilation | No desktop browser: pairing still takes an explicit address. Native announcement fails with `HostUnreachable`; Python sends with the same interface/options. Cause unknown; permission is a hypothesis. No successful live query/withdrawal or Linux runtime check |
+| XZ `ninep-browser`, handover `2225801`, worktree `../zlktr-xz/.claude/worktrees/ninep-browser` | `src/deck/net/mdns.zig`, `discovery.zig` and `threads/Net.zig` supply the deck's codec, browser/responder and socket integration. The handover records pure/system/emulator checks and selected-file loading against a test peer | A complete PTR/SRV/TXT/A bundle is required. The physical discovery-to-browser-to-LOAD path remains unproven. The XZ handover repeats the desktop's send failure; it is not an independent XZ multicast failure |
+
+Desktop evidence is indexed by
+`../xz-vault/runs/zlktr-desktop/20261125-discovery-pairing/README.md` and its
+`verification.json`, `server.log`, `native-checks.log`, `peer-check.log`. The XZ
+handover names `../xz-vault/sittings/20261125-ninep-browser/`. Evidence is retained
+there, not copied into the shared spec. The earlier 9P/Wi-Fi read measurements
+prove direct peer reads, not multicast discovery or navigator LOAD.
+
+| Work | Source finding / gap | Owner and completion evidence |
+|---|---|---|
+| MC1 Native discovery | Desktop C `sendto` and `std.Io` both fail with `HostUnreachable`; the cause has not been isolated | Desktop: native announcement, query/reply and goodbye observed independently on the intended interface; record OS permission/socket/routing findings without assuming the cause |
+| MC2 Cache and resolver | XZ `Discovery.learn` uses only PTR/SRV TTLs, ignores TXT/A expiry and learns only complete bundles. A PTR-only goodbye cannot identify the cached instance; cache-flush replacement and split-record assembly are absent | XZ first, then the desktop browser: per-record/interface cache, missing-record queries, individual expiry, withdrawal/rescue and replacement tests. Keep complete sender bundles until this is adopted |
+| MC3 Responder scheduling | Neither endpoint probes/defends names, handles QU/legacy destinations, or applies known-answer/duplicate suppression. XZ replies immediately and browses on a fixed period; desktop replies after a fixed delay and rate limit. Neither is a complete mDNS scheduler | Core defines the pure contract with both consumers; endpoint owners implement it. Test conflicts, jitter, backoff, TC, suppression and coalescing. Do not enable response omission ahead of MC2 |
+| MC4 Codec extraction | **Built and validated in core**: `core.mdns`, `constants.mdns`, independent vectors and [codec contract](spec/mdns.md). Both consumers accepted the interface; decoder failures clear visible output, valid oversized TXT does not discard other records, sections/classes survive | XZ and desktop adoption underway. Remove copied codecs/vectors and use placed decoding storage; consumer tests must pass against this module. Shared cache and responder work remains separate |
+| MC5 Interface and error lifecycle | Desktop selects one IPv4 address and needs restart on change; an advertiser error ends `serve`. XZ retains peers/browse timing across an address change, records a failed join as joined, ignores send failures and emits no shutdown goodbye. Same-address link changes are invisible. Neither path establishes ingress interface/source/truncation validation | Each platform owner: listener readiness, receive metadata, change/rejoin/withdrawal, permission and retry behavior, coexistence with system mDNS. Discovery failure must be observable without being treated as an empty list or healthy advertisement |
+| MC6 Identity and peer selection | Advertisements are untrusted. XZ `Disk.told` ignores `Files.Told.opened.server` and publishes the selected advertised UID as present. Desktop has no discovery browser; XZ selects the first discovered desktop with a retained key | XZ can compare the existing returned server UID before exposing the session, with no new core API. Both consumers need mismatch/duplicate UID tests, no keys from DNS and no live-session replacement on cache updates. Peer-choice UI remains the consumer's |
+| MC7 Physical path and resource cost | Emulator user networking does not carry host multicast; loopback and a two-machine wire are different tests. Native desktop multicast currently blocks the joint trial; core's isolated layout/frame readings are above | XZ with desktop: switch path, wired and Wi-Fi, late join, address change, withdrawal, discovery-to-pair-to-browse-to-LOAD and reconnect; measure full cache/stack/traffic/turn limits. No hardware action is part of this first development slice |
+| MC8 Profile decisions | `uid`, `kind`, `name` and the four record types already interoperate. New `txtvers`, IPv6, multiple interfaces and any application-data broadcast are not agreed extensions | Core with both consumers: review the profile and optional version tag. Both reviews report no requirement for a separate broadcast/data bus. O35 stays open until review and acceptance evidence are reconciled |
+
+At the review baseline the owners confirmed these limits: XZ keeps 8 peers and decodes at most
+8 questions/16 records; desktop decodes 16 questions/32 records. Both receive
+into 9000-byte buffers and use the copied codec's 255-byte total TXT cap. XZ's
+peer name is truncated to 32 bytes today; the target profile requires validation.
+XZ's network stack reservation is 256 KiB after a 64 KiB overrun in earlier work.
+These are implementation budgets, not DNS-SD limits; adoption must account for
+the shared codec's measured layout above before expanding the cache. XZ's system test uses loopback, including a test
+multicast route on the emulator; two-guest switched multicast/IGMP coverage is
+still to be established with the emulator owner.
+
+The desktop review also identified an owner-side documentation correction:
+`requirements.md` P1's "Every exchange" should mean application traffic, since
+P8 allows mDNS. Desktop owns that correction. All application events continue
+through per-peer 9P reads; adding discovery is not a change to the 9P dialect.
 
 ## The migration from xzii
 

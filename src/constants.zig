@@ -185,6 +185,30 @@ pub const ninep = struct {
     };
 };
 
+/// Multicast DNS wire facts and the discovery profile's bounded representation.
+pub const mdns = struct {
+    pub const header_bytes = 12;
+    /// RFC 6762 appendix C includes 255 octets plus the terminating zero.
+    pub const name_bytes = 256;
+    pub const label_bytes = 63;
+    /// Receive-buffer bound, retained from both consumers; not an MTU promise.
+    pub const datagram_bytes = 9000;
+    /// The profile's copied TXT bound, not the DNS protocol's RDATA limit.
+    pub const txt_bytes = 255;
+    pub const group: [4]u8 = .{ 224, 0, 0, 251 };
+    pub const port: u16 = 5353;
+    pub const ip_ttl: u8 = 255;
+    pub const class_in: u16 = 1;
+    pub const class_any: u16 = 255;
+    pub const class_mask: u16 = 0x7fff;
+    pub const top_bit: u16 = 0x8000;
+    pub const response_flags: u16 = 0x8400;
+    pub const truncated_flag: u16 = 0x0200;
+    pub const unsupported_flags: u16 = 0x780f; // OPCODE and RCODE must be zero.
+    pub const pointer_bits: u16 = 0xc000;
+    pub const pointer_limit: u16 = 0x4000;
+};
+
 /// Time.
 pub const time = struct {
     pub const ns_per_ms = std.time.ns_per_ms;

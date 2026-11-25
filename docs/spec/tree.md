@@ -19,8 +19,8 @@ learn or ask is a file in it. The server is not a device and serves no tree
 | Sealing | every message from `Tattach` on crosses inside a sealed record ([open.md](../open.md), O30; plan step 15) |
 | Not used | `remove` outside `incoming/`; `Twstat` is refused everywhere (its word is to choose); links, modes and owners mean nothing and are fixed |
 | Transport | TCP. `msize` never below `constants.ninep.msize_min`; what each device asks for is its own ([wire.md](wire.md#9p2000)) |
-| Who serves | every device, the same tree: a controller on 564, a desktop on a port above 1024 it announces (proposed, O35). The desktop is a client of a deck; a deck may be a client of another device |
-| Discovery | an address typed by hand, then mDNS/DNS-SD `_zlktr._tcp` with the device's `uid`, kind and name in its TXT record (proposed, O35) |
+| Who serves | every device, the same tree. The desktop is a client of a deck; a deck may be a client of another device. Ports and advertised endpoints are [discovery.md](discovery.md#scope)'s (draft, O35) |
+| Discovery | automatic local discovery and service announcements, with the shared record and lifetime contract in [discovery.md](discovery.md) (draft, O35). Application traffic remains on TCP/9P |
 | Version | `version` negotiates `9P2000`; `device` gives the tree's version and the schema's. A client refuses a device it cannot speak to, by name |
 
 ## Three kinds of file
