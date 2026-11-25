@@ -31,10 +31,9 @@ Started 2026-11-25 at Colin's request: specification first, then development and
 coordination with the other 9P sessions. [spec/discovery.md](spec/discovery.md)
 owns the proposed service profile; [spec/mdns.md](spec/mdns.md) owns the codec API.
 The desktop and XZ sessions both reviewed the gaps and accepted the MC4 codec
-interface. Desktop adopted core `895459b` in `b009c79`; XZ's working tree also
-uses it and has passed its host pure/system suites. XZ's full build, emulator
-checks and final commit remain pending. The wider profile, including optional
-TXT versioning, is still a draft.
+interface. Desktop adopted core `895459b` in `b009c79`; XZ adopted it in
+`383b829`, with full build, test and affected emulator checks passing. The wider
+profile, including optional TXT versioning, is still a draft.
 
 ### First development slice
 
@@ -77,13 +76,23 @@ that permission. Evidence is indexed under
 `../xz-vault/runs/zlktr-desktop/20261125-discovery-lifecycle/`, including
 `tcp-policy-probe.log` and `probe-network-path.swift`.
 
-XZ's `ninep-browser` working tree uses placed decoding storage and has removed
-its copied codec, vectors and generator. Its owner reports host pure/system
-checks passing, including consumer class/section/TXT cases and real-kernel
-join/send retries and shutdown goodbye. The same slice adds confirmed
-membership state, carrier-change handling, candidate/browse reset on rejoin,
-and the confirmed-server UID check before browsing. Full build and affected
-emulator suites remain pending; these are not physical discovery evidence.
+XZ's `ninep-browser` commit `383b829` uses placed decoding storage and removes
+its copied codec, vectors and generator. It adds confirmed membership state,
+join/send retries, carrier-change handling, candidate/browse reset on rejoin,
+shutdown goodbye and the confirmed-server UID check before browsing. Its final
+logs show formatting passed, 69/69 build steps and 33/33 test steps succeeded.
+The affected emulator areas (deck, drive, supervisor, boot and root) passed on
+the first run: eight test binaries, boot and root including 17 SSH checks.
+Consumer tests cover class/section/TXT cases, retry/goodbye, rejection of a
+wrong confirmed UID, and preserving a live session across discovery withdrawal
+or a conflicting endpoint. The handoff and log paths are in
+`../zlktr-xz/.claude/worktrees/ninep-browser/docs/components/deck/notes/multicast-handover.md`.
+These checks are not physical discovery evidence.
+
+The desktop owner's final independent peer-contract check passed 1/1 against
+desktop `7b323f2`, XZ `383b829` and core `895459b`; the relevant XZ source
+hashes matched the commit. Its evidence is `peer-383b829.log` and
+`peer-383b829.json` in the desktop lifecycle vault run named above.
 
 ### Review baseline and remaining work
 
@@ -105,9 +114,9 @@ prove direct peer reads, not multicast discovery or navigator LOAD.
 | MC1 Native discovery | Desktop C `sendto` and `std.Io` both fail with `HostUnreachable`. A later Network.framework TCP path reports `localNetworkDenied`, establishing a native LAN permission blocker | Desktop: recheck raw multicast after access is enabled, then independently observe native announcement, query/reply and goodbye on the intended interface |
 | MC2 Cache and resolver | XZ `Discovery.learn` uses only PTR/SRV TTLs, ignores TXT/A expiry and learns only complete bundles. A PTR-only goodbye cannot identify the cached instance; cache-flush replacement and split-record assembly are absent | XZ first, then the desktop browser: per-record/interface cache, missing-record queries, individual expiry, withdrawal/rescue and replacement tests. Keep complete sender bundles until this is adopted |
 | MC3 Responder scheduling | Neither endpoint probes/defends names, handles QU/legacy destinations, or applies known-answer/duplicate suppression. XZ replies immediately and browses on a fixed period; desktop replies after a fixed delay and rate limit. Neither is a complete mDNS scheduler | Core defines the pure contract with both consumers; endpoint owners implement it. Test conflicts, jitter, backoff, TC, suppression and coalescing. Do not enable response omission ahead of MC2 |
-| MC4 Codec extraction | **Built and validated in core `895459b`**: `core.mdns`, `constants.mdns`, independent vectors and [codec contract](spec/mdns.md). Both consumers accepted the interface and removed their copies; desktop adoption is `b009c79`, XZ's working tree passes host suites | XZ's final build/emulator evidence and commit remain pending. Shared cache and responder work remains separate |
-| MC5 Interface and error lifecycle | Desktop `a3568d2` isolates discovery errors with bounded retries and diagnostics, preserving TCP sessions; it drops truncated UDP input. XZ's working tree adds confirmed membership, join/send retry, carrier-change handling, candidate/browse reset and shutdown goodbye | XZ's final validation remains pending. Platform owners still own ingress interface/source metadata, interface scope and system-mDNS coexistence. Desktop still selects one IPv4 address and needs restart on change |
-| MC6 Identity and peer selection | Advertisements are untrusted. XZ's working tree now compares `Files.Told.opened.server` with the selected UID before browsing. Desktop has no discovery browser; XZ selects the first discovered desktop with a retained key | XZ's final wrong-UID/live-session tests remain pending. Both consumers need duplicate-UID policy/tests and no keys from DNS. Peer-choice UI remains the consumer's |
+| MC4 Codec extraction | **Built, adopted and validated**: core `895459b` supplies `core.mdns`, `constants.mdns`, independent vectors and [codec contract](spec/mdns.md). Desktop `b009c79` and XZ `383b829` remove their copies and pass their consumer checks | Complete for this slice. Shared cache and responder work remains separate |
+| MC5 Interface and error lifecycle | Desktop `a3568d2` isolates discovery errors with bounded retries and diagnostics, preserving TCP sessions; it drops truncated UDP input. XZ `383b829` adds confirmed membership, join/send retry, carrier-change handling, candidate/browse reset and shutdown goodbye, with host/emulator checks passing | Platform owners still own ingress interface/source metadata, interface scope and system-mDNS coexistence. Desktop still selects one IPv4 address and needs restart on change; XZ's interface lookup is bounded to 16 IPv4 address rows and refuses a full or ambiguous list |
+| MC6 Identity and peer selection | Advertisements are untrusted. XZ `383b829` compares `Files.Told.opened.server` with the selected UID before browsing; wrong-UID and live-session withdrawal/conflicting-endpoint tests pass. Desktop has no discovery browser; XZ selects the first discovered desktop with a retained key | Both consumers still need duplicate-UID selection policy/tests before connection. Peer-choice UI remains the consumer's |
 | MC7 Physical path and resource cost | Emulator user networking does not carry host multicast; loopback and a two-machine wire are different tests. Native desktop multicast currently blocks the joint trial; core's isolated layout/frame readings are above | XZ with desktop: switch path, wired and Wi-Fi, late join, address change, withdrawal, discovery-to-pair-to-browse-to-LOAD and reconnect; measure full cache/stack/traffic/turn limits. No hardware action is part of this first development slice |
 | MC8 Profile decisions | `uid`, `kind`, `name` and the four record types already interoperate. New `txtvers`, IPv6, multiple interfaces and any application-data broadcast are not agreed extensions | Core with both consumers: review the profile and optional version tag. Both reviews report no requirement for a separate broadcast/data bus. O35 stays open until review and acceptance evidence are reconciled |
 
