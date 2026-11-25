@@ -19,6 +19,7 @@ so the deck and the desktop read and write one file the same way. The file's for
 |---|---|---|---|---|---|
 | `vinyl.brake_ms` | integer, 0 to 5000 | 0 | deck | Brake (ms) | `zlktr-xz`'s controller; Colin: 0 to 5 s, 0 an exact cut |
 | `vinyl.start_ms` | integer, 0 to 5000 | 0 | deck | Start (ms) | the same |
+| `vinyl.lift_ms` | integer, 0 to 5000 | 100 | deck | Lift (ms) | `zlktr-xz`'s controls: a speed of one regained in this many ms when a hand lifts off the jog (D117, D118); set by ear |
 | `vinyl.locked` | boolean | off | deck | Lock | the same |
 | `jog.display` | choice: `info`, `simple`, `artwork` | simple | one | Jog display | `zlktr-xz`'s jog display; Colin: the menu's, default simple as the stock start sends it |
 

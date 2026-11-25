@@ -54,6 +54,9 @@ pub const rows = [_]Row{
     // controls are locked (`zlktr-xz`'s controller; Colin: 0 to 5 s, 0 an exact cut)
     .{ .name = "vinyl.brake_ms", .kind = .{ .integer = .{ .min = 0, .max = 5000 } }, .default = 0, .scope = .deck, .label = "Brake", .unit = "ms" },
     .{ .name = "vinyl.start_ms", .kind = .{ .integer = .{ .min = 0, .max = 5000 } }, .default = 0, .scope = .deck, .label = "Start", .unit = "ms" },
+    // how fast a deck's speed returns to its tempo when a hand lifts off its jog: a speed
+    // of one in this many ms (`zlktr-xz`'s controls, D117, D118; set by ear)
+    .{ .name = "vinyl.lift_ms", .kind = .{ .integer = .{ .min = 0, .max = 5000 } }, .default = 100, .scope = .deck, .label = "Lift", .unit = "ms" },
     .{ .name = "vinyl.locked", .kind = .boolean, .default = 0, .scope = .deck, .label = "Lock" },
     // what both jogs' displays show, set together from the menu (`zlktr-xz`'s jog display;
     // Colin: default simple, as the stock start sends it)
@@ -173,6 +176,18 @@ test "the table's values are read from deck.conf and written back as they were" 
     try testing.expectEqualDeep(values, back);
 }
 
+test "a deck's lift is set one deck at a time, and refused out of its range" {
+    const Table = Settings(2);
+    const C = Codec(Table);
+    const base = Table.Values.defaults();
+    const row = Table.find("vinyl.lift_ms").?;
+    try testing.expectEqual(@as(u32, 100), base.v[row][0]);
+    var values: Table.Values = undefined;
+    try testing.expectEqual(config_file.Result{ .loaded = 1 }, C.parse("deck2.vinyl.lift_ms = 250\n", .drive, &base, &values));
+    try testing.expectEqual([2]u32{ 100, 250 }, values.v[row]);
+    try testing.expectEqual(config_file.Result{ .refused = .{ .line = 1, .why = .wrong_value } }, C.parse("vinyl.lift_ms = 5001\n", .drive, &base, &values));
+}
+
 test "a value a setting does not take is refused by name" {
     const Table = Settings(2);
     const C = Codec(Table);
@@ -199,8 +214,7 @@ test "a choice is written by its name, stored as its index, and refuses any othe
 
 test "every choice's options keep their index" {
     // a drive holds the index: an option is added at the end, never moved or removed
-    const jog = rows[3].kind.choice;
-    try testing.expectEqualStrings("jog.display", rows[3].name);
+    const jog = rows[Settings(1).find("jog.display").?].kind.choice;
     for ([_][]const u8{ "info", "simple", "artwork" }, 0..) |name, i| try testing.expectEqualStrings(name, jog[i].name);
 }
 
