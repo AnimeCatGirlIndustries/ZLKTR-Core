@@ -39,5 +39,13 @@ and, for anything a deck thread may call, the tests in the deck's own 32-bit bui
   Commits on `main` in this checkout follow the same rule. Pushing is still his to ask for.
 - A stored enum's case is never renumbered; an audio-key vector never changes. Either is a
   change of format and is Colin's to approve.
+- Never in a commit or a message: a unit's Ethernet address or serial number, or any
+  host's address; anything taken from a deck's own software or storage. What is kept but
+  never checked in (vendor manuals and firmware, a unit's identity and flash backups,
+  captures and logs from sittings) is in `../xz-vault`, organized and indexed by its own
+  `README.md`. A document here points to a file there by path and says what it shows; it
+  never quotes an identity value. Evidence for a finding goes there, the finding itself is
+  written here. A test's bytes are made by the test or by a tool here and say what they
+  are for; every address and serial in this library's vectors is made up.
 - A number is declared once, in `src/constants.zig`.
 - A fact is written in one document and linked from the others. A spec ends with its gaps.
