@@ -94,6 +94,12 @@ desktop `7b323f2`, XZ `383b829` and core `895459b`; the relevant XZ source
 hashes matched the commit. Its evidence is `peer-383b829.log` and
 `peer-383b829.json` in the desktop lifecycle vault run named above.
 
+Desktop's next MC5 slice is in progress: retain the selected interface's
+identity, detect loss/address changes and rebuild the discovery socket and
+announcements without restarting TCP or losing pairing state. Completion and
+validation are still pending. The shared codec API is unchanged; cache and
+scheduler interfaces still require both consumers' review.
+
 ### Review baseline and remaining work
 
 | Snapshot | What is established | Limit |
