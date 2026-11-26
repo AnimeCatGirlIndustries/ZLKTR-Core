@@ -203,6 +203,15 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
             };
         }
 
+        /// Whether a request is still held for the host: false once it is completed,
+        /// flushed, its fid clunked, or the connection reset. Whoever keeps a pending
+        /// request's buffers frees them when this is false.
+        pub fn holds(self: *const Self, token: Token) bool {
+            if (token.slot >= capacity.pending) return false;
+            const slot = &self.slots[token.slot];
+            return slot.used and slot.generation == token.generation;
+        }
+
         /// For a dropped connection: every pending request forgotten, every fid clunked,
         /// the version forgotten.
         pub fn reset(self: *Self, host: *Host) void {

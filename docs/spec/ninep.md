@@ -348,6 +348,62 @@ pub const Failed = union(enum) {
 The server's uid is not checked by the opening against one expected: a caller that expects
 a device compares `Session.server` itself.
 
+## The link
+
+Plan step 21. [`src/ninep/link.zig`](../../src/ninep/link.zig): a connection as a value,
+the bytes of one socket on one side and a machine in the middle. What each program kept
+around the machines for itself (bytes gathered into whole messages, a message held until
+it is sent, a pending request's buffers kept until it is answered) is here once. No I/O,
+no allocation, no clock; no call waits. What cannot be done yet is state in the value,
+never a call that has not returned.
+
+```zig
+pub fn Client(comptime capacity: client.Capacity, comptime msize: u32) type  // the opening, then the client machine
+pub fn Server(comptime Host: type, comptime capacity: server.Capacity, comptime msize: u32) type
+
+// both
+pub fn space(self: *Self) []u8;           // where the next bytes received go
+pub fn arrived(self: *Self, n: usize) void;
+pub fn pending(self: *Self) ?[]const u8;  // the bytes to send next
+pub fn sent(self: *Self, n: usize) void;
+
+// Client
+pub fn begin(self: *Self, ours: Uid, aname: []const u8, proof: opening.Proof, random: [32]u8, asked: u32) void;
+pub fn submit(self: *Self, request: client.Request) client.Submit;
+pub fn forget(self: *Self, token: client.Token) void;
+pub fn late(self: *Self, token: client.Token) void;
+pub fn closed(self: *Self) void;
+pub fn next(self: *Self) Event;           // none, opened, done, ended (said once)
+
+// Server
+pub fn init(self: *Self) void;            // in place: the value is two buffers a request held
+pub fn step(self: *Self, host: *Host) Step;  // idle, or drop: close the socket
+pub fn complete(self: *Self, host: *Host, token: server.Token, done: Done) void;
+pub fn closed(self: *Self, host: *Host) void;
+pub fn waiting(self: *const Self) usize;  // requests the host holds
+```
+
+| Rule | |
+|---|---|
+| The caller's loop | receive into `space`, say `arrived`; take what happened (`next`, or `step`); send what `pending` gives, say `sent`. In any order, as its ring or its tasks complete |
+| A link is not moved in use | a read's reply is written where the link holds it, and a host that answers later writes there |
+| The server holds `capacity.pending` requests | each with a buffer for its request and one for its reply, so a host answers any of them later (`complete`) and in any order, and a request asked after them is answered before them |
+| Replies are sent in the order they are ready | not the order asked |
+| A request the machine lets go frees its buffers | flushed, its fid clunked, the version asked again, the connection closed: the host is told (`forget`) and its late `complete` does nothing |
+| Every request held | the next message is answered from a small buffer kept for it: a `Tflush`, a `Tclunk` or a `Tversion` is done, which is how a held request is let go; anything else is refused `busy`, as the machine refuses what its table has no room for. A client that keeps no more outstanding than the server's `capacity.pending` never meets it |
+| A reply on its way out and no buffers free | what arrives waits in the socket (`space` is empty): nothing is dropped, queued or grown |
+| A message taken is a view | until `space` is next asked for; what is left moves to the buffer's start once a receive, not once a message |
+| Not the link's | the socket, connecting, deadlines and their clock, how a host does its work |
+
+Checked by host tests that join the two links by a socket carrying 7, 1,500 or 65,536
+bytes at a time: a session opened by the code shown and a file read whole; two requests
+held by the host while one asked later is answered first, the held answered in the order
+the host finishes; every request held and a flush still through; a far end of less
+capacity than the client refusing `busy` and going on; a request given up freeing the far
+end's buffers, its late answer nothing; the socket's end forgetting the rest; bytes that
+are no message ending either side; a late request flushed, and late again ending the
+session.
+
 ## Parked: a venue's key answering the challenge
 
 Parked with venue features (open.md O42: the handshake and keying are to be thought

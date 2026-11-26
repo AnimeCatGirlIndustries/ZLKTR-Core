@@ -10,6 +10,7 @@
 //!   server     one connection of a server: fids, pending requests, pairing, a tree through Host
 //!   client     one connection of a client: files, requests outstanding, a result a request
 //!   opening    what makes a client's session: the version, pairing or a resume, the attach
+//!   link       a connection as a value: a socket's bytes on one side, the machine in the middle
 //!
 //! No I/O, no allocation, no state between calls: fids, tags and deadlines are the
 //! caller's, in tables of a capacity it fixes.
@@ -20,6 +21,7 @@ pub const pairing = @import("ninep/pairing.zig");
 pub const server = @import("ninep/server.zig");
 pub const client = @import("ninep/client.zig");
 pub const opening = @import("ninep/opening.zig");
+pub const link = @import("ninep/link.zig");
 
 pub const Type = protocol.Type;
 pub const Message = protocol.Message;
@@ -36,4 +38,5 @@ test {
     _ = server;
     _ = client;
     _ = opening;
+    _ = link;
 }

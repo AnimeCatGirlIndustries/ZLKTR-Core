@@ -21,18 +21,48 @@ Its ids are its own: `C` a step, `M` a measure, `K` a question for Colin.
 | "the main task we should aim for is, does this work, and can we stream on the system" | the first build is for evidence: a deck fills its arena from another device, and the rate and the round trip are measured on the unit. Completeness comes after |
 | "no blocking, try to be async and expose those apis, we need to have constant time and constant memory usage, extremely mindful of state and side effects" | [the constraints](#the-constraints-and-how-each-is-kept) |
 
-## What there is
+## The remediation, 2026-11-26
 
-| Piece | Where | |
+Colin, 2026-11-26: the network path blocks and need not; audit 9P and the network code in
+this library, `zlktr-xz` and `zlktr-desktop`, fix the abstractions, and cut over whole,
+with the old code deleted at each stage and no two systems kept.
+
+### What the audit found
+
+| Where | What | Effect |
 |---|---|---|
-| The codec, all thirteen requests; a header apart from its payload | `src/ninep/codec.zig`, `header.zig` | built, against plan9port's messages |
-| Pairing: CPace by a code shown, resume by a session key | `src/ninep/pairing.zig` | built, against the draft's vectors |
-| The server's connection machine | `src/ninep/server.zig` | built; no program runs it yet |
-| A client's machine | | none, in any project |
-| The desktop's `serve` and its `Client.zig` | `zlktr-desktop`, `src/app/net/` | one connection, one request at a time, each blocking; its client says it waits for the machine here |
-| xzii's client | its branch `ninep-poc` | blocking, parked, never brought over |
-| The seal | | not built; plan step 15, behind O42 |
-| The tree's files | | not built; plan step 11 |
+| This library | the machines are sound: no I/O, several requests outstanding, a server's host may answer later | nothing here blocks |
+| This library | the connection itself was nobody's: each program kept its own bytes-to-messages, its own send progress, its own pending buffers | three copies, one of them blocking |
+| The desktop, `Serve.zig` | one connection at a time, one request at a time, in a loop with no deadline; `.pending` thrown away | a deck whose connection half-dies cannot connect again until the server is restarted; nothing is answered out of order |
+| The desktop, `Serve.zig` | a file is read whole into memory at its open (to 512 MiB); a directory's open stats every entry three times; both inside the answer | every other request of the connection, a playing track's reads among them, waits for the disk |
+| The desktop, `Client.zig`, `Transport.zig` | a blocking client written by hand before this library's existed, with its own opening | a second client; `serve --pair` blocks before serving starts, with no deadline |
+| The desktop | the node table is the server's, treated as a connection's; a walk to the same fid leaks a node; the attach root is read after it is freed | found by its own readiness audit, never fixed |
+| The deck | no call blocks: every socket is on a ring | |
+| The deck, `files/op.zig` | no op lists a directory: a directory's read gives 9P stat bytes on a peer and cannot work on a drive | listing exists three ways (the helper's `getdents`, the loader's scan, the browser's scan); the browser serves a peer only |
+| The deck, `browser.zig` | every page turned reads the whole directory again, and nothing is shown until its end | a large folder is slow by its size, each page |
+| The deck, `Loader.zig`, `browser.zig` | each keeps one op in flight; a 256 KiB read is five round trips one after another; an abandoned load's read holds the load region to its deadline | latency is a sum of round trips; four request slots, one used |
+| The deck, `Disk.zig`, `Files.zig` | a connect and the opening have no deadline; every op has a drive's 10 s; `flushing` outlives its session and can end the next one | a silent peer is `reaching` for ever; a stale flush ends a new session |
+| The deck, `files/peer.zig` | a result's text was moved under its reader after each message | latent: nothing asks a stat yet |
+
+It blocks on the desktop because the state is not there: a connection is a loop's locals
+and a request is a call that has not returned. On the deck the state is there and the
+wait is serial use of it.
+
+### The stages
+
+Each ends with the old code deleted and every project's tests passing. None is begun
+before the one before is done.
+
+| | Stage | Deletes | Done when |
+|---|---|---|---|
+| R1 | The link in this library: both sides of a connection as a value ([spec/ninep.md](spec/ninep.md#the-link)) | | built: host tests, every target, the deck's 32-bit build |
+| R2 | The deck on the link: `Files` over `link.Client`, `Net.zig`'s connections over `link.Server`; a deadline for the connect and for the opening; `flushing` cleared at a session's end | `files/peer.zig`; `Net.zig`'s `Connection` and `pump` | its pure and system tests |
+| R3 | The desktop on the link: a task a connection, each with a `link.Server` and a node table of its own; the host answers `.pending` and a file's bytes are read at the offset asked, by a task, never whole; `pair`, `ls`, `cat` and the fake deck over `link.Client` and `link.Server`; tests over the links in memory, sockets only in one | `Client.zig`, `Transport.zig`, the three stat codecs, the `available` shims, the whole-file load | its tests, which no longer need fixed ports; the readiness audit's defects gone and the audit in the build |
+| R4 | One vocabulary for a volume, here: the deck's `files/op.zig` with a directory's entries as values (`list`) and a path's facts (`stat`), the same for a drive and a peer | the deck's `files/op.zig`; the loader's and the browser's stat scans; the helper's `first` | the browser lists a drive and a peer through the one op |
+| R5 | The browser and the loader use what the session carries: a listing shown as it arrives and kept across pages; reads ahead of the decoder in flight together; a load given up forgets its read | the per-page rescan | a page turned costs no round trip; a read's rate at four in flight on the unit |
+
+R2 and R3 need a branch in each of those projects. R4's list on a drive is the deck's to
+place (the helper thread, or the ring).
 
 ## Who uses it
 
@@ -98,7 +128,7 @@ Each is a branch of this repository handed to its session, verified there
 | C3 | The first flow, in `zlktr-xz`: its `files/peer.zig` over the machine, the runner serving through the server's machine. It needs no 9P server on the deck: the test gives both ends one key, the runner's host offering it for the deck's uid and the deck opening with `Proof.session`, or the runner shows a code the test hands the deck (`Proof.code`). Colin's flow, in which the key comes from a desktop pairing with the deck's own server, waits on the deck serving, which is `zlktr-xz`'s to place and build over the server's machine | its own machine test: a WAV's pages from the runner's host into the arena, on the emulator. Not this library's code; this session answers what the machine does wrong | C1, C2; its T7 |
 | C4 | The measures below, on the emulator for what is right and on the unit for what it costs | the numbers, written here, and the capacities and the deadline they give | C3, but for M3, which needs neither a network nor a far end. The unit may be used (K2); K1 for a session opened on it |
 | C5 | The writing requests: `write`, `create`, `remove`; a file sent to `incoming/` and committed through `ctl`. From the desktop's reading: a file opened `read_write` is written and then read on the one `File` (a request file's conversation); a write longer than a message is sent as `Twrite`s one after another, never several at once, a short count asked on, its result the total, since the tree paces a sender by answering each; one request may wait minutes (`commit`, `apply`) while others go on, which is the caller never calling `late` for it; `create` takes a path as `open` does, once the tree says what a path under `incoming/` is (the gap in [spec/tree.md](spec/tree.md#gaps)) | host tests against the server's machine: a write paced by an answer made later, a create of a name already there, a remove refused that still clunks | its first caller; C1; the tree's answer on `incoming/` |
-| C6 | The desktop's client on the machine | its own tests; several requests outstanding against a deck | C1, C2 |
+| C6 | The desktop's client on the machine: the remediation's R3 | its own tests; several requests outstanding against a deck | C1, C2 |
 | C7 | What the deck as a server and the runner find wrong in the server's machine | as found | C3 |
 | C8 | A late request flushed without the session's end (a request given up is flushed from C1); late again, its flush unanswered, the session ends | host tests: a late read flushed and the session kept, then a new read answered; late again with the flush unanswered, the end; an open found late run on to its clunk | the unit's runs over Wi-Fi: one read of 907 ms in 30 s. The files session, to give a peer a deadline shorter than a drive's, needs a late read not to end the session |
 | C9 | The seal on both machines (plan step 15) | its own step's tests | O42; M5 |

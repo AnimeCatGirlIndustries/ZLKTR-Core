@@ -1,0 +1,868 @@
+//! A connection as a value: the bytes of one socket on one side, and the machine in the
+//! middle. What every program kept for itself around the machines (bytes gathered into
+//! whole messages, a message's bytes held until they are sent, a pending request's buffers
+//! kept until it is answered) is here once, for the deck and the desktop alike.
+//! docs/spec/ninep.md, The link.
+//!
+//! No I/O, no allocation, no clock. The caller owns the socket and the wait: it receives
+//! into `space` and says how much came (`arrived`), sends what `pending` gives and says how
+//! much went (`sent`). Neither end ever waits for the other: every call returns at once,
+//! and what cannot be done yet is state in the value, never a call that has not returned.
+//!
+//!   Client   the opening and then the client machine: requests in, results out
+//!   Server   the server machine, with as many requests held open as the host answers
+//!            later, each in buffers of its own, and their replies sent as they are ready
+//!
+//! A link is placed once and not moved while it is in use: a read's reply is written where
+//! the link holds it, and a host that answers later writes there.
+const std = @import("std");
+const p = @import("protocol.zig");
+const header = @import("header.zig");
+const client = @import("client.zig");
+const server = @import("server.zig");
+const opening = @import("opening.zig");
+const constants = @import("../constants.zig");
+const Uid = @import("../ids.zig").Uid;
+
+/// Why a client's session is over.
+pub const Ended = union(enum) {
+    /// The client machine's end: the socket closed, a late request, bytes that are no 9P.
+    session: client.End,
+    /// The opening did not make a session: refused, the wrong code, an impostor.
+    opening: opening.Failed,
+};
+
+/// What arrived, not yet taken: `bytes[from..have]`, whole messages and the start of the
+/// next. A message taken is a view until `space` is next asked for, which moves what is
+/// left to the buffer's start: once a receive at most, never once a message.
+fn Inbox(comptime msize: u32) type {
+    return struct {
+        const Self = @This();
+
+        bytes: [msize]u8 = undefined,
+        from: usize = 0,
+        have: usize = 0,
+
+        fn space(self: *Self) []u8 {
+            if (self.from != 0) {
+                std.mem.copyForwards(u8, self.bytes[0 .. self.have - self.from], self.bytes[self.from..self.have]);
+                self.have -= self.from;
+                self.from = 0;
+            }
+            return self.bytes[self.have..];
+        }
+
+        fn arrived(self: *Self, n: usize) void {
+            std.debug.assert(self.have + n <= self.bytes.len);
+            self.have += n;
+        }
+
+        const Whole = union(enum) {
+            /// Not a whole message yet.
+            none,
+            /// A size field that is no message's.
+            malformed,
+            message: []const u8,
+        };
+
+        /// The next whole message, not yet taken.
+        fn whole(self: *const Self) Whole {
+            const got = self.bytes[self.from..self.have];
+            if (got.len < 4) return .none;
+            const size = header.frameSize(got[0..4], msize) catch return .malformed;
+            if (got.len < size) return .none;
+            return .{ .message = got[0..size] };
+        }
+
+        fn take(self: *Self, message: []const u8) void {
+            self.from += message.len;
+        }
+    };
+}
+
+/// One client's side of a connection. `msize` is the most this end asks for and the size
+/// of its two buffers.
+pub fn Client(comptime capacity: client.Capacity, comptime msize: u32) type {
+    comptime std.debug.assert(msize >= constants.ninep.msize_min);
+    const Machine = client.Client(capacity);
+    return struct {
+        const Self = @This();
+
+        pub const Event = union(enum) {
+            /// Nothing more until more bytes are sent or arrive.
+            none,
+            /// The opening made a session: requests may be submitted.
+            opened: opening.Session,
+            /// A request's result. A stat's text is a view until `space` is next asked for.
+            done: struct { token: client.Token, done: client.Done },
+            /// The session is over, and every request with it: said once.
+            ended: Ended,
+        };
+
+        phase: union(enum) {
+            /// No socket yet.
+            idle,
+            opening: opening.Opening,
+            session: Machine,
+            ended: Ended,
+        } = .idle,
+        /// The end not yet said through `next`.
+        unsaid: bool = false,
+        /// What is to be sent: `out[sent_bytes..due]`.
+        out: [Machine.outBytes(msize)]u8 = undefined,
+        due: usize = 0,
+        sent_bytes: usize = 0,
+        in: Inbox(msize) = .{},
+
+        /// The socket is connected: the opening begins, with what proves this device to the
+        /// far one, asking `asked` as the message size, at most the buffers' `msize`. `aname`
+        /// and the proof are borrowed until the opening ends.
+        pub fn begin(self: *Self, ours: Uid, aname: []const u8, proof: opening.Proof, random: [32]u8, asked: u32) void {
+            std.debug.assert(opening.Opening.outBytes(aname.len) <= self.out.len and asked <= msize);
+            self.phase = .{ .opening = .init(ours, asked, aname, proof, random) };
+            self.unsaid = false;
+            self.due = 0;
+            self.sent_bytes = 0;
+            self.in.from = 0;
+            self.in.have = 0;
+        }
+
+        /// A request for the session; `full` or `refused` as the machine says, `full` while
+        /// the opening is under way, and `ended` when there is no session to take it.
+        pub fn submit(self: *Self, request: client.Request) client.Submit {
+            return switch (self.phase) {
+                .session => |*machine| machine.submit(request),
+                .idle, .opening => .{ .full = .requests },
+                .ended => .{ .ended = .closed },
+            };
+        }
+
+        /// A request is given up: its result never comes, and nothing it borrowed is used.
+        pub fn forget(self: *Self, token: client.Token) void {
+            switch (self.phase) {
+                .session => |*machine| machine.forget(token),
+                .idle, .opening, .ended => {},
+            }
+        }
+
+        /// A request's deadline has passed: it is flushed and the session goes on; asked
+        /// again while its flush is unanswered, the far end has stopped answering and the
+        /// session ends `late`. During the opening, any token: the opening's deadline passed.
+        pub fn late(self: *Self, token: client.Token) void {
+            switch (self.phase) {
+                .session => |*machine| if (machine.late(token)) |why| self.end(.{ .session = why }),
+                .opening => |*o| {
+                    o.closed();
+                    self.end(.{ .session = .late });
+                },
+                .idle, .ended => {},
+            }
+        }
+
+        /// The socket ended or failed.
+        pub fn closed(self: *Self) void {
+            switch (self.phase) {
+                .session => |*machine| machine.closed(),
+                .opening => |*o| o.closed(),
+                .idle, .ended => return,
+            }
+            self.end(.{ .session = .closed });
+        }
+
+        /// The bytes to send next, or null when none are due. The caller sends from their
+        /// start and says how many went.
+        pub fn pending(self: *Self) ?[]const u8 {
+            if (self.sent_bytes == self.due) {
+                self.sent_bytes = 0;
+                self.due = 0;
+                const sending = switch (self.phase) {
+                    .opening => |*o| o.send(&self.out),
+                    .session => |*machine| machine.send(&self.out),
+                    .idle, .ended => return null,
+                };
+                switch (sending) {
+                    .idle => return null,
+                    .ended => |why| {
+                        self.end(.{ .session = why });
+                        return null;
+                    },
+                    .message => |m| {
+                        // the head is written in `out`; a body that lies elsewhere follows it
+                        const at = @intFromPtr(m.head.ptr) - @intFromPtr(&self.out);
+                        @memcpy(self.out[at + m.head.len ..][0..m.body.len], m.body);
+                        self.sent_bytes = at;
+                        self.due = at + m.head.len + m.body.len;
+                    },
+                }
+            }
+            return self.out[self.sent_bytes..self.due];
+        }
+
+        /// `n` of the bytes `pending` gave were sent.
+        pub fn sent(self: *Self, n: usize) void {
+            std.debug.assert(self.sent_bytes + n <= self.due);
+            self.sent_bytes += n;
+        }
+
+        /// Where the next bytes received go. Empty only while whole messages wait to be
+        /// taken: take them (`next`) and ask again.
+        pub fn space(self: *Self) []u8 {
+            return self.in.space();
+        }
+
+        /// `n` bytes were received into `space`.
+        pub fn arrived(self: *Self, n: usize) void {
+            self.in.arrived(n);
+        }
+
+        /// What happened: one whole message taken, or the session's end said; `none` when
+        /// nothing more can be until bytes go or come.
+        pub fn next(self: *Self) Event {
+            while (true) {
+                if (self.unsaid) {
+                    self.unsaid = false;
+                    return .{ .ended = self.phase.ended };
+                }
+                switch (self.phase) {
+                    .opening, .session => {},
+                    .idle, .ended => return .none,
+                }
+                const message = switch (self.in.whole()) {
+                    .none => return .none,
+                    .malformed => {
+                        self.end(.{ .session = .malformed });
+                        continue;
+                    },
+                    .message => |m| m,
+                };
+                self.in.take(message);
+                const event = self.give(message);
+                if (event != .none) return event;
+            }
+        }
+
+        /// One whole message handed to the machine of the phase.
+        fn give(self: *Self, message: []const u8) Event {
+            switch (self.phase) {
+                .opening => |*o| switch (o.receive(message)) {
+                    .more => return .none,
+                    .session => |session| {
+                        self.phase = .{ .session = .init(session.msize) };
+                        return .{ .opened = session };
+                    },
+                    .failed => |why| {
+                        self.phase = .{ .ended = .{ .opening = why } };
+                        return .{ .ended = .{ .opening = why } };
+                    },
+                },
+                .session => |*machine| switch (machine.receive(message)) {
+                    .none => return .none,
+                    .done => |d| return .{ .done = .{ .token = d.token, .done = d.done } },
+                    .ended => |why| {
+                        self.phase = .{ .ended = .{ .session = why } };
+                        return .{ .ended = .{ .session = why } };
+                    },
+                },
+                .idle, .ended => return .none,
+            }
+        }
+
+        /// The session is over, to be said by the next `next`.
+        fn end(self: *Self, why: Ended) void {
+            if (self.phase == .ended) return;
+            self.phase = .{ .ended = why };
+            self.unsaid = true;
+        }
+    };
+}
+
+/// One server's side of a connection, over the tree `Host` serves. It holds as many
+/// requests as the machine does (`capacity.pending`), each with a buffer for its request
+/// and one for its reply, so a host may answer any of them later and in any order; `msize`
+/// is the most this end offers and the size of each buffer.
+///
+/// Nothing is queued or grown. While a reply is being sent and no buffers are free, what
+/// arrives waits in the socket. While every request is held for the host, the next message
+/// is answered from a small buffer kept for that: a flush, a clunk or a version is done,
+/// which is how a held request is let go, and anything else is refused `busy`, as the
+/// machine refuses what its table has no room for. A client that keeps no more requests
+/// outstanding than `capacity.pending` never meets that refusal.
+pub fn Server(comptime Host: type, comptime capacity: server.Capacity, comptime msize: u32) type {
+    comptime std.debug.assert(msize >= constants.ninep.msize_min);
+    comptime std.debug.assert(capacity.pending >= 1);
+    const Machine = server.Server(Host, capacity);
+    const held: usize = capacity.pending;
+    // a reply to what is never held: an `Rflush`, an `Rclunk`, an `Rversion`, a refusal, a
+    // record of pairing's
+    const small_bytes = @as(usize, capacity.prefix) + 128 + capacity.suffix;
+    return struct {
+        const Self = @This();
+
+        pub const Done = server.Done(Host.Node);
+
+        const Slot = struct {
+            state: enum {
+                free,
+                /// The host answers later: `token` names it.
+                pending,
+                /// Its reply waits to be sent, or is being: `len` bytes from `at` of its
+                /// reply buffer.
+                ready,
+            } = .free,
+            token: server.Token = .{ .slot = 0, .generation = 0 },
+            at: usize = 0,
+            len: usize = 0,
+        };
+        /// The slot answered from the small buffer.
+        const spare = held;
+
+        machine: Machine,
+        in: Inbox(msize),
+        slots: [held + 1]Slot,
+        requests: [held][msize]u8,
+        replies: [held][Machine.outBytes(msize)]u8,
+        small_reply: [small_bytes]u8,
+        /// The slots whose replies are ready, in the order they became so.
+        order: [held + 1]u16,
+        first: usize,
+        count: usize,
+        /// Bytes sent of the first ready reply.
+        sent_bytes: usize,
+        dropped: bool,
+
+        /// For a connection accepted: everything cleared, in place, with no buffer touched.
+        /// The value is large (two buffers a request held); it is made where it stays.
+        pub fn init(self: *Self) void {
+            self.machine = .init(msize);
+            self.in.from = 0;
+            self.in.have = 0;
+            for (&self.slots) |*slot| slot.* = .{};
+            self.first = 0;
+            self.count = 0;
+            self.sent_bytes = 0;
+            self.dropped = false;
+        }
+
+        /// Where the next bytes received go. Empty while a whole message waits for a
+        /// buffer: no receive is asked for until `sent` or `complete` has freed one and
+        /// `step` has taken the message.
+        pub fn space(self: *Self) []u8 {
+            return self.in.space();
+        }
+
+        /// `n` bytes were received into `space`.
+        pub fn arrived(self: *Self, n: usize) void {
+            self.in.arrived(n);
+        }
+
+        pub const Step = enum {
+            /// Nothing more until bytes come, a reply is sent or the host completes.
+            idle,
+            /// The connection is over: close the socket. Every fid was clunked and every
+            /// request the host held forgotten.
+            drop,
+        };
+
+        /// Every whole message that has arrived and has a buffer to be answered in is
+        /// handed to the machine: answered at once, or held for the host. Called after
+        /// bytes arrive, after a reply is sent and after the host completes a request.
+        pub fn step(self: *Self, host: *Host) Step {
+            while (!self.dropped) {
+                const message = switch (self.in.whole()) {
+                    .none => break,
+                    .malformed => {
+                        self.closed(host);
+                        break;
+                    },
+                    .message => |m| m,
+                };
+                const outcome, const index = if (self.free()) |i| full: {
+                    // the request stays where a host that answers later can still read it
+                    const request = self.requests[i][0..message.len];
+                    @memcpy(request, message);
+                    break :full .{ self.machine.answer(host, request, &self.replies[i]), i };
+                } else all_held: {
+                    // a reply on its way out frees its buffers with nobody's help
+                    if (self.slots[spare].state != .free) break;
+                    for (self.slots[0..held]) |slot| {
+                        if (slot.state == .ready) break :all_held null;
+                    }
+                    // every request is the host's: the machine's table is as full, so it
+                    // holds nothing more and answers this at once, from where it lies
+                    break :all_held .{ self.machine.answer(host, message, &self.small_reply), spare };
+                } orelse break;
+                self.in.take(message);
+                switch (outcome) {
+                    .reply => |bytes| self.ready(index, bytes),
+                    .pending => |token| {
+                        std.debug.assert(index != spare);
+                        self.slots[index].state = .pending;
+                        self.slots[index].token = token;
+                    },
+                    .drop => self.closed(host),
+                }
+                self.reap();
+            }
+            return if (self.dropped) .drop else .idle;
+        }
+
+        /// The host's answer to a request it held. A read's bytes are where the host was
+        /// told to put them. Nothing happens for a request since flushed, clunked or reset.
+        pub fn complete(self: *Self, host: *Host, token: server.Token, done: Done) void {
+            if (self.dropped) return;
+            const index = for (self.slots[0..held], 0..) |slot, i| {
+                if (slot.state == .pending and slot.token.slot == token.slot and slot.token.generation == token.generation) break i;
+            } else return;
+            if (self.machine.complete(host, token, done, &self.replies[index])) |bytes| self.ready(index, bytes) else self.slots[index].state = .free;
+            // a removal clunks its fid, and what else was pending on it is forgotten
+            self.reap();
+        }
+
+        /// The bytes to send next, or null when no reply is ready.
+        pub fn pending(self: *Self) ?[]const u8 {
+            if (self.dropped or self.count == 0) return null;
+            const index = self.order[self.first];
+            const slot = self.slots[index];
+            return self.outOf(index)[slot.at..][self.sent_bytes..slot.len];
+        }
+
+        /// `n` of the bytes `pending` gave were sent.
+        pub fn sent(self: *Self, n: usize) void {
+            std.debug.assert(self.count != 0);
+            const slot = &self.slots[self.order[self.first]];
+            std.debug.assert(self.sent_bytes + n <= slot.len);
+            self.sent_bytes += n;
+            if (self.sent_bytes != slot.len) return;
+            slot.state = .free;
+            self.sent_bytes = 0;
+            self.first = (self.first + 1) % self.order.len;
+            self.count -= 1;
+        }
+
+        /// The socket ended or failed, or the far end sent what is no 9P: every request the
+        /// host held is forgotten and every fid clunked. Nothing more is sent or taken.
+        pub fn closed(self: *Self, host: *Host) void {
+            if (self.dropped) return;
+            self.machine.reset(host);
+            for (&self.slots) |*slot| slot.state = .free;
+            self.count = 0;
+            self.dropped = true;
+        }
+
+        /// Requests the host holds, for whoever sizes a wait or says what a connection does.
+        pub fn waiting(self: *const Self) usize {
+            var n: usize = 0;
+            for (self.slots[0..held]) |slot| n += @intFromBool(slot.state == .pending);
+            return n;
+        }
+
+        fn free(self: *const Self) ?usize {
+            for (self.slots[0..held], 0..) |slot, i| if (slot.state == .free) return i;
+            return null;
+        }
+
+        fn outOf(self: *Self, index: usize) []u8 {
+            return if (index == spare) &self.small_reply else &self.replies[index];
+        }
+
+        fn ready(self: *Self, index: usize, bytes: []const u8) void {
+            self.slots[index] = .{
+                .state = .ready,
+                .at = @intFromPtr(bytes.ptr) - @intFromPtr(self.outOf(index).ptr),
+                .len = bytes.len,
+            };
+            self.order[(self.first + self.count) % self.order.len] = @intCast(index);
+            self.count += 1;
+        }
+
+        /// A slot whose request the machine no longer holds (flushed, its fid clunked, the
+        /// version asked again) is free: no reply is ever sent for it.
+        fn reap(self: *Self) void {
+            for (self.slots[0..held]) |*slot| {
+                if (slot.state == .pending and !self.machine.holds(slot.token)) slot.state = .free;
+            }
+        }
+    };
+}
+
+// ---- tests: the two links joined by a socket that carries a few bytes at a time
+
+const testing = std.testing;
+const cpace = @import("pairing.zig");
+const Refusal = @import("../refusal.zig").Refusal;
+
+const our_uid: Uid = .from(0x5555_6666_7777_8888);
+const their_uid: Uid = .from(0x1111_2222_3333_4444);
+const small = 64 * 1024;
+
+/// The far end's tree: a root (0) holding `tone.wav` (1), 100,000 bytes that say their own
+/// place, and `slow.wav` (2), the same bytes, each of whose reads the host answers later.
+const Far = struct {
+    pub const Node = u32;
+
+    const length = 100_000;
+    const Held = struct { token: server.Token, offset: u64, into: []u8 };
+
+    shown: ?cpace.Shown = null,
+    kept: ?cpace.Key = null,
+    held: [4]?Held = @splat(null),
+    forgets: u32 = 0,
+    clunks: u32 = 0,
+
+    fn byteAt(at: u64) u8 {
+        return @truncate(at *% 7 +% at / 251);
+    }
+
+    fn qid(node: Node) p.Qid {
+        return .{ .type = if (node == 0) p.qid_type.dir else p.qid_type.file, .version = 3, .path = node };
+    }
+
+    fn fill(offset: u64, into: []u8) u32 {
+        if (offset >= length) return 0;
+        const n: usize = @intCast(@min(into.len, length - offset));
+        for (into[0..n], 0..) |*b, i| b.* = byteAt(offset + i);
+        return @intCast(n);
+    }
+
+    pub fn attach(_: *Far, _: []const u8, _: server.Peer, _: server.Token) server.Answer(server.Attached(Node)) {
+        return .{ .done = .{ .node = 0, .qid = qid(0) } };
+    }
+
+    pub fn walk(_: *Far, _: Node, from: Node, names: []const []const u8, qids: *[p.max_walk_names]p.Qid, _: server.Token) server.Answer(server.Walked(Node)) {
+        if (names.len == 0) return .{ .done = .{ .count = 0, .node = from } };
+        if (from != 0 or names.len != 1) return .{ .refused = .no_such_file };
+        const node: Node = if (std.mem.eql(u8, names[0], "tone.wav")) 1 else if (std.mem.eql(u8, names[0], "slow.wav")) 2 else return .{ .refused = .no_such_file };
+        qids[0] = qid(node);
+        return .{ .done = .{ .count = 1, .node = node } };
+    }
+
+    pub fn stat(_: *Far, node: Node, _: []u8, _: server.Token) server.Answer(p.Stat) {
+        return .{ .done = .{ .type = 0, .dev = 0, .qid = qid(node), .mode = 0o444, .atime = 0, .mtime = 0, .length = if (node == 0) 0 else length, .name = "", .uid = "", .gid = "", .muid = "" } };
+    }
+
+    pub fn open(_: *Far, node: Node, _: u8, _: server.Token) server.Answer(server.Opened(Node)) {
+        return .{ .done = .{ .node = node, .qid = qid(node), .iounit = 0 } };
+    }
+
+    pub fn create(_: *Far, _: Node, _: []const u8, _: u32, _: u8, _: server.Token) server.Answer(server.Opened(Node)) {
+        return .{ .refused = .read_only };
+    }
+
+    pub fn read(self: *Far, node: Node, offset: u64, into: []u8, token: server.Token) server.Answer(u32) {
+        if (node != 2) return .{ .done = fill(offset, into) };
+        for (&self.held) |*h| if (h.* == null) {
+            h.* = .{ .token = token, .offset = offset, .into = into };
+            return .pending;
+        };
+        return .{ .refused = .busy };
+    }
+
+    pub fn write(_: *Far, _: Node, _: u64, _: []const u8, _: server.Token) server.Answer(u32) {
+        return .{ .refused = .read_only };
+    }
+
+    pub fn remove(_: *Far, _: Node, _: server.Token) server.Answer(void) {
+        return .{ .refused = .read_only };
+    }
+
+    pub fn wstat(_: *Far, _: Node, _: p.Stat, _: server.Token) server.Answer(void) {
+        return .{ .refused = .read_only };
+    }
+
+    pub fn clunk(self: *Far, _: Node) void {
+        self.clunks += 1;
+    }
+
+    pub fn forget(self: *Far, token: server.Token) void {
+        self.forgets += 1;
+        for (&self.held) |*h| if (h.*) |held| {
+            if (held.token.slot == token.slot and held.token.generation == token.generation) h.* = null;
+        };
+    }
+
+    pub fn pairing(self: *Far, _: Uid) server.Pairing {
+        return .{ .server = their_uid, .shown = if (self.shown) |*s| s else null, .session = self.kept, .now = .from(1_000_000_000), .random = @splat(0x5A) };
+    }
+
+    pub fn keepSession(self: *Far, _: Uid, key: *const cpace.Key) void {
+        self.kept = key.*;
+    }
+};
+
+const TestClient = Client(.{ .files = 3, .requests = 4 }, small);
+
+/// A test's two ends; the far end holds `far_pending` requests for its host.
+fn RigOf(comptime far_pending: u16) type {
+    return struct {
+        const Self = @This();
+        const TestServer = Server(Far, .{ .fids = 8, .pending = far_pending }, small);
+
+        tree: Far = .{},
+        far: TestServer = undefined,
+        near: TestClient = .{},
+        /// The most bytes a send or a receive moves.
+        piece: usize,
+        events: [16]TestClient.Event = undefined,
+        count: usize = 0,
+        dropped: bool = false,
+
+        fn make(piece: usize) !*Self {
+            const rig = try testing.allocator.create(Self);
+            rig.* = .{ .piece = piece };
+            rig.far.init();
+            return rig;
+        }
+
+        fn destroy(self: *Self) void {
+            testing.allocator.destroy(self);
+        }
+
+        /// Bytes go each way, a piece at a time, until neither end has more to do.
+        fn run(self: *Self) void {
+            var moved = true;
+            while (moved) {
+                moved = false;
+                if (self.near.pending()) |bytes| {
+                    const into = self.far.space();
+                    const n = @min(bytes.len, self.piece, into.len);
+                    @memcpy(into[0..n], bytes[0..n]);
+                    self.far.arrived(n);
+                    self.near.sent(n);
+                    moved = moved or n != 0;
+                }
+                if (self.far.step(&self.tree) == .drop and !self.dropped) {
+                    self.dropped = true;
+                    self.near.closed();
+                }
+                if (self.far.pending()) |bytes| {
+                    const into = self.near.space();
+                    const n = @min(bytes.len, self.piece, into.len);
+                    @memcpy(into[0..n], bytes[0..n]);
+                    self.near.arrived(n);
+                    self.far.sent(n);
+                    moved = moved or n != 0;
+                }
+                while (true) {
+                    const event = self.near.next();
+                    if (event == .none) break;
+                    self.events[self.count] = event;
+                    self.count += 1;
+                    moved = true;
+                }
+            }
+        }
+
+        /// The one thing the client said since the last look.
+        fn said(self: *Self) !TestClient.Event {
+            try testing.expectEqual(@as(usize, 1), self.count);
+            self.count = 0;
+            return self.events[0];
+        }
+
+        fn open(self: *Self) !void {
+            self.tree.shown = cpace.Shown.issue(123_456, .from(1_000_000_000));
+            self.near.begin(our_uid, "", .{ .code = "123456" }, @splat(0x22), small);
+            self.run();
+            const session = (try self.said()).opened;
+            try testing.expectEqual(their_uid, session.server);
+            try testing.expectEqual(@as(u32, small), session.msize);
+        }
+
+        fn file(self: *Self, path: []const u8) !client.File {
+            try testing.expect(self.near.submit(.{ .open = .{ .path = path, .access = .read } }) == .token);
+            self.run();
+            return (try self.said()).done.done.opened.file;
+        }
+
+        /// The far end's host answers the read it holds as `held[which]`.
+        fn answer(self: *Self, which: usize) void {
+            const held = self.tree.held[which].?;
+            self.tree.held[which] = null;
+            self.far.complete(&self.tree, held.token, .{ .read = Far.fill(held.offset, held.into) });
+        }
+    };
+}
+
+/// A far end that holds as many requests as the client keeps outstanding.
+const Rig = RigOf(4);
+
+test "a session opened by the code shown and a file read whole, over a socket that gives a few bytes at a time" {
+    for ([_]usize{ 7, 1500, small }) |piece| {
+        const rig = try Rig.make(piece);
+        defer rig.destroy();
+        try rig.open();
+        const opened = try rig.file("tone.wav");
+        // more than a message's worth: asked on across messages by the machine
+        const into = try testing.allocator.alloc(u8, Far.length);
+        defer testing.allocator.free(into);
+        const read = rig.near.submit(.{ .read = .{ .file = opened, .offset = 0, .into = into } }).token;
+        rig.run();
+        const done = (try rig.said()).done;
+        try testing.expectEqual(read, done.token);
+        try testing.expectEqual(@as(u32, Far.length), done.done.read);
+        for (into, 0..) |b, i| if (b != Far.byteAt(i)) return error.TestUnexpectedResult;
+        try testing.expect(rig.near.submit(.{ .close = opened }) == .token);
+        rig.run();
+        try testing.expect((try rig.said()).done.done == .ok);
+        try testing.expectEqual(@as(u32, 1), rig.tree.clunks);
+    }
+}
+
+test "requests the host holds do not hold the connection: one asked later is answered first, and the held are answered in the order the host finishes" {
+    const rig = try Rig.make(1500);
+    defer rig.destroy();
+    try rig.open();
+    const slow = try rig.file("slow.wav");
+    const tone = try rig.file("tone.wav");
+    var a: [16]u8 = undefined;
+    var b: [16]u8 = undefined;
+    var c: [16]u8 = undefined;
+    const first = rig.near.submit(.{ .read_once = .{ .file = slow, .offset = 0, .into = &a } }).token;
+    const second = rig.near.submit(.{ .read_once = .{ .file = slow, .offset = 1000, .into = &b } }).token;
+    const quick = rig.near.submit(.{ .read_once = .{ .file = tone, .offset = 2000, .into = &c } }).token;
+    rig.run();
+    // the two the host holds are held; the one asked after them is answered
+    try testing.expectEqual(@as(usize, 2), rig.far.waiting());
+    const answered = (try rig.said()).done;
+    try testing.expectEqual(quick, answered.token);
+    try testing.expectEqual(@as(u32, 16), answered.done.read);
+    try testing.expectEqual(Far.byteAt(2000), c[0]);
+    // the host finishes the second it took before the first
+    rig.answer(1);
+    rig.run();
+    try testing.expectEqual(second, (try rig.said()).done.token);
+    try testing.expectEqual(Far.byteAt(1000), b[0]);
+    rig.answer(0);
+    rig.run();
+    try testing.expectEqual(first, (try rig.said()).done.token);
+    try testing.expectEqual(Far.byteAt(0), a[0]);
+    try testing.expectEqual(@as(usize, 0), rig.far.waiting());
+}
+
+test "with every request held by the host, a flush still gets through and frees one; nothing is lost" {
+    const rig = try Rig.make(small);
+    defer rig.destroy();
+    try rig.open();
+    const slow = try rig.file("slow.wav");
+    var into: [4][8]u8 = undefined;
+    var tokens: [4]client.Token = undefined;
+    for (&tokens, 0..) |*t, i| t.* = rig.near.submit(.{ .read_once = .{ .file = slow, .offset = i, .into = &into[i] } }).token;
+    rig.run();
+    try testing.expectEqual(@as(usize, 4), rig.far.waiting());
+    // the client gives one up: its flush is answered from the small buffer, the host is
+    // told, and the request's buffers are free again
+    rig.near.forget(tokens[3]);
+    rig.run();
+    try testing.expectEqual(@as(u32, 1), rig.tree.forgets);
+    try testing.expectEqual(@as(usize, 3), rig.far.waiting());
+    try testing.expectEqual(@as(usize, 0), rig.count);
+    // so the next request is taken and answered while the three are still held
+    const tone = try rig.file("tone.wav");
+    _ = tone;
+    for (0..3) |i| rig.answer(i);
+    rig.run();
+    try testing.expectEqual(@as(usize, 3), rig.count);
+    for (rig.events[0..3], tokens[0..3], 0..) |event, token, i| {
+        try testing.expectEqual(token, event.done.token);
+        try testing.expectEqual(Far.byteAt(i), into[i][0]);
+    }
+}
+
+test "a far end that holds fewer requests than the client keeps outstanding refuses the rest busy, and goes on" {
+    const Tight = RigOf(2);
+    const rig = try Tight.make(small);
+    defer rig.destroy();
+    try rig.open();
+    const slow = try rig.file("slow.wav");
+    const tone = try rig.file("tone.wav");
+    var into: [4][8]u8 = undefined;
+    var tokens: [4]client.Token = undefined;
+    for (0..3) |i| tokens[i] = rig.near.submit(.{ .read_once = .{ .file = slow, .offset = i, .into = &into[i] } }).token;
+    tokens[3] = rig.near.submit(.{ .read_once = .{ .file = tone, .offset = 3, .into = &into[3] } }).token;
+    rig.run();
+    try testing.expectEqual(@as(usize, 2), rig.far.waiting());
+    try testing.expectEqual(@as(usize, 2), rig.count);
+    for (rig.events[0..2], tokens[2..4]) |event, token| {
+        try testing.expectEqual(token, event.done.token);
+        try testing.expectEqual(client.Done{ .refused = .busy }, event.done.done);
+    }
+    rig.count = 0;
+    rig.answer(0);
+    rig.answer(1);
+    rig.run();
+    try testing.expectEqual(@as(usize, 2), rig.count);
+    rig.count = 0;
+    // with room again, the read refused is asked again and answered
+    const again = rig.near.submit(.{ .read_once = .{ .file = tone, .offset = 3, .into = &into[3] } }).token;
+    rig.run();
+    try testing.expectEqual(again, (try rig.said()).done.token);
+    try testing.expectEqual(Far.byteAt(3), into[3][0]);
+}
+
+test "a request given up frees what held it at the far end, and its late answer is nothing; the socket's end forgets the rest" {
+    const rig = try Rig.make(1500);
+    defer rig.destroy();
+    try rig.open();
+    const slow = try rig.file("slow.wav");
+    var into: [8]u8 = @splat('.');
+    const given_up = rig.near.submit(.{ .read_once = .{ .file = slow, .offset = 0, .into = &into } }).token;
+    rig.run();
+    const held = rig.tree.held[0].?;
+    rig.near.forget(given_up);
+    rig.run();
+    try testing.expectEqual(@as(u32, 1), rig.tree.forgets);
+    try testing.expectEqual(@as(usize, 0), rig.far.waiting());
+    // the host finishes it all the same: nothing is sent, nothing is written
+    rig.far.complete(&rig.tree, held.token, .{ .read = 4 });
+    rig.run();
+    try testing.expectEqual(@as(usize, 0), rig.count);
+    try testing.expectEqualStrings("........", &into);
+
+    _ = rig.near.submit(.{ .read_once = .{ .file = slow, .offset = 0, .into = &into } });
+    rig.run();
+    try testing.expectEqual(@as(usize, 1), rig.far.waiting());
+    rig.far.closed(&rig.tree);
+    try testing.expectEqual(@as(u32, 2), rig.tree.forgets);
+    try testing.expectEqual(@as(usize, 0), rig.far.waiting());
+    try testing.expectEqual(Rig.TestServer.Step.drop, rig.far.step(&rig.tree));
+    try testing.expectEqual(@as(?[]const u8, null), rig.far.pending());
+}
+
+test "bytes that are no message end either side; the client says its end once; the wrong code ends the opening" {
+    const rig = try Rig.make(1500);
+    defer rig.destroy();
+    try rig.open();
+    // a size field under a header's length, at the server
+    @memcpy(rig.far.space()[0..4], &[_]u8{ 2, 0, 0, 0 });
+    rig.far.arrived(4);
+    try testing.expectEqual(Rig.TestServer.Step.drop, rig.far.step(&rig.tree));
+    // and at the client
+    @memcpy(rig.near.space()[0..4], &[_]u8{ 2, 0, 0, 0 });
+    rig.near.arrived(4);
+    try testing.expectEqual(TestClient.Event{ .ended = .{ .session = .malformed } }, rig.near.next());
+    try testing.expectEqual(TestClient.Event.none, rig.near.next());
+    try testing.expect(rig.near.submit(.{ .open = .{ .path = "tone.wav", .access = .read } }) == .ended);
+    try testing.expectEqual(@as(?[]const u8, null), rig.near.pending());
+
+    const wrong = try Rig.make(1500);
+    defer wrong.destroy();
+    wrong.tree.shown = cpace.Shown.issue(123_456, .from(1_000_000_000));
+    wrong.near.begin(our_uid, "", .{ .code = "654321" }, @splat(0x22), small);
+    wrong.run();
+    try testing.expectEqual(Ended{ .opening = .{ .refused = .not_paired } }, (try wrong.said()).ended);
+}
+
+test "a request past its deadline is flushed and the session goes on; late again with its flush unanswered, the session ends" {
+    const rig = try Rig.make(1500);
+    defer rig.destroy();
+    try rig.open();
+    const tone = try rig.file("tone.wav");
+    var page: [512]u8 = undefined;
+    const asked = rig.near.submit(.{ .read = .{ .file = tone, .offset = 0, .into = &page } }).token;
+    // sent, and the far end never given it: no reply will come
+    rig.near.sent(rig.near.pending().?.len);
+    rig.near.late(asked);
+    try testing.expectEqual(TestClient.Event.none, rig.near.next());
+    rig.near.late(asked);
+    try testing.expectEqual(TestClient.Event{ .ended = .{ .session = .late } }, rig.near.next());
+}
