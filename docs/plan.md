@@ -141,14 +141,12 @@ unverified by this host-only check.
 
 The first physical attempt, using XZ runtime `383b829` and desktop `2d1e8fe`,
 stopped before code pairing: touch tabs worked, but PAIR did nothing. Source
-inspection confirms that fresh `Net.Shared.pairing` has never been published;
-Controls keeps its pairing state null and refuses PAIR, while Draw shows
-readiness from a non-null publication pointer. Net only publishes after a
+inspection confirmed that fresh `Net.Shared.pairing` had never been published;
+Controls kept its pairing state null and refused PAIR, while Draw showed
+readiness from a non-null publication pointer. Net only published after a
 pairing change. Core's [published-value contract](spec/realtime.md#the-published-value)
 intentionally returns null before the first publication and already tests this
-case; this needs an XZ successful-start publication and matching UI readiness,
-not a shared API change. XZ owns the fix and an integration regression starting
-from the real unpublished state, including failed-start behavior.
+case. The shared API is unchanged.
 
 The desktop stayed at the code prompt, so unit-side desktop discovery, reciprocal
 pairing, browsing and LOAD were not reached. Evidence is
@@ -156,7 +154,21 @@ pairing, browsing and LOAD were not reached. Evidence is
 and the `trial-20261126T0419Z-*` records in
 `../xz-vault/sittings/20261125-ninep-browser/`. The owners report the installed
 app restored and the unit lease released. The native host multicast pass remains
-valid; a repaired startup and subsequent joint trial are still needed.
+valid.
+
+XZ `c42909a` fixes startup publication after listener/socket setup succeeds and
+before `inPlace`; Draw now stays null until its first successful snapshot and
+retains the last valid one across interrupted reads. The real Controls/Net
+regression fails on the old code and passes with the fix, including PAIR and
+CANCEL. An occupied-listener check leaves generation zero and PAIR inactive;
+the Draw machine test checks disabled/enabled pixels around first publication.
+Formatting, 69/69 build steps, 33/33 test steps and the affected emulator areas
+passed: nine test binaries plus boot/root checks. Evidence is
+`../xz-vault/sittings/20261125-ninep-browser/pairing-startup-*`; the handoff is
+`../zlktr-xz/.claude/worktrees/ninep-browser/docs/components/deck/notes/pairing-startup-handover.md`.
+The staged candidate matches its recorded hash and has not yet run on the unit.
+Core `452eab9` used for those checks has the same source as `7dc9718`. The joint
+physical follow-up remains pending desktop/operator coordination.
 
 ### Review baseline and remaining work
 
@@ -181,7 +193,7 @@ prove direct peer reads, not multicast discovery or navigator LOAD.
 | MC4 Codec extraction | **Built, adopted and validated**: core `895459b` supplies `core.mdns`, `constants.mdns`, independent vectors and [codec contract](spec/mdns.md). Desktop `b009c79` and XZ `383b829` remove their copies and pass their consumer checks | Complete for this slice. Shared cache and responder work remains separate |
 | MC5 Interface and error lifecycle | Desktop `a3568d2` isolates discovery retries; `2d1e8fe` adds selected-interface recovery and receive metadata with passing tests. XZ `383b829` adds confirmed membership, join/send retry, carrier-change handling, candidate/browse reset and shutdown goodbye, with host/emulator checks passing | XZ ingress interface/source/truncation handling remains open. Platform owners still own complete source/TTL policy, route events, multihoming and system-mDNS coexistence. Desktop polling has the limits above; XZ's interface lookup is bounded to 16 IPv4 address rows and refuses a full or ambiguous list |
 | MC6 Identity and peer selection | Advertisements are untrusted. XZ `383b829` compares `Files.Told.opened.server` with the selected UID before browsing; wrong-UID and live-session withdrawal/conflicting-endpoint tests pass. Desktop has no discovery browser; XZ selects the first discovered desktop with a retained key | Both consumers still need duplicate-UID selection policy/tests before connection. Peer-choice UI remains the consumer's |
-| MC7 Physical path and resource cost | The native host gate is cleared for the tested user-terminal context. The first physical attempt stopped before pairing on XZ's missing initial pairing publication; physical discovery-to-LOAD remains unverified. Emulator loopback does not prove the switch path. Core's isolated layout/frame readings are above | XZ fixes startup publication/UI readiness and tests initial and failed startup. Then XZ with desktop: switch path, wired and Wi-Fi, late join, address change, withdrawal, discovery-to-pair-to-browse-to-LOAD and reconnect; measure full cache/stack/traffic/turn limits |
+| MC7 Physical path and resource cost | The native host gate is cleared for the tested user-terminal context. XZ `c42909a` fixes the initial pairing publication that stopped the first physical attempt; startup/failure/display checks pass, but the corrected candidate has not run on the unit. Physical discovery-to-LOAD remains unverified. Emulator loopback does not prove the switch path | XZ with desktop: coordinated follow-up, switch path, wired and Wi-Fi, late join, address change, withdrawal, discovery-to-pair-to-browse-to-LOAD and reconnect; measure full cache/stack/traffic/turn limits beyond core's isolated layout/frame readings |
 | MC8 Profile decisions | `uid`, `kind`, `name` and the four record types already interoperate. New `txtvers`, IPv6, multiple interfaces and any application-data broadcast are not agreed extensions | Core with both consumers: review the profile and optional version tag. Both reviews report no requirement for a separate broadcast/data bus. O35 stays open until review and acceptance evidence are reconciled |
 
 At the review baseline the owners confirmed these limits: XZ keeps 8 peers and decodes at most
