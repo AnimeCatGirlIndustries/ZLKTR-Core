@@ -358,52 +358,55 @@ pub fn Server(comptime Host: type, comptime capacity: server.Capacity, comptime 
         pub const Step = enum {
             /// Nothing more until bytes come, a reply is sent or the host completes.
             idle,
+            /// One message was handed to the machine: ask again, there may be another.
+            answered,
             /// The connection is over: close the socket. Every fid was clunked and every
             /// request the host held forgotten.
             drop,
         };
 
-        /// Every whole message that has arrived and has a buffer to be answered in is
-        /// handed to the machine: answered at once, or held for the host. Called after
-        /// bytes arrive, after a reply is sent and after the host completes a request.
+        /// The next whole message that has arrived, if it has a buffer to be answered in,
+        /// is handed to the machine: answered at once, or held for the host. One message a
+        /// call, so a host sets what it needs fresh for each (the time, random bytes);
+        /// asked again while it says `answered`. Called after bytes arrive, after a reply
+        /// is sent and after the host completes a request.
         pub fn step(self: *Self, host: *Host) Step {
-            while (!self.dropped) {
-                const message = switch (self.in.whole()) {
-                    .none => break,
-                    .malformed => {
-                        self.closed(host);
-                        break;
-                    },
-                    .message => |m| m,
-                };
-                const outcome, const index = if (self.free()) |i| full: {
-                    // the request stays where a host that answers later can still read it
-                    const request = self.requests[i][0..message.len];
-                    @memcpy(request, message);
-                    break :full .{ self.machine.answer(host, request, &self.replies[i]), i };
-                } else all_held: {
-                    // a reply on its way out frees its buffers with nobody's help
-                    if (self.slots[spare].state != .free) break;
-                    for (self.slots[0..held]) |slot| {
-                        if (slot.state == .ready) break :all_held null;
-                    }
-                    // every request is the host's: the machine's table is as full, so it
-                    // holds nothing more and answers this at once, from where it lies
-                    break :all_held .{ self.machine.answer(host, message, &self.small_reply), spare };
-                } orelse break;
-                self.in.take(message);
-                switch (outcome) {
-                    .reply => |bytes| self.ready(index, bytes),
-                    .pending => |token| {
-                        std.debug.assert(index != spare);
-                        self.slots[index].state = .pending;
-                        self.slots[index].token = token;
-                    },
-                    .drop => self.closed(host),
+            if (self.dropped) return .drop;
+            const message = switch (self.in.whole()) {
+                .none => return .idle,
+                .malformed => {
+                    self.closed(host);
+                    return .drop;
+                },
+                .message => |m| m,
+            };
+            const outcome, const index = if (self.free()) |i| full: {
+                // the request stays where a host that answers later can still read it
+                const request = self.requests[i][0..message.len];
+                @memcpy(request, message);
+                break :full .{ self.machine.answer(host, request, &self.replies[i]), i };
+            } else all_held: {
+                // a reply on its way out frees its buffers with nobody's help
+                if (self.slots[spare].state != .free) return .idle;
+                for (self.slots[0..held]) |slot| {
+                    if (slot.state == .ready) return .idle;
                 }
-                self.reap();
+                // every request is the host's: the machine's table is as full, so it
+                // holds nothing more and answers this at once, from where it lies
+                break :all_held .{ self.machine.answer(host, message, &self.small_reply), spare };
+            };
+            self.in.take(message);
+            switch (outcome) {
+                .reply => |bytes| self.ready(index, bytes),
+                .pending => |token| {
+                    std.debug.assert(index != spare);
+                    self.slots[index].state = .pending;
+                    self.slots[index].token = token;
+                },
+                .drop => self.closed(host),
             }
-            return if (self.dropped) .drop else .idle;
+            self.reap();
+            return if (self.dropped) .drop else .answered;
         }
 
         /// The host's answer to a request it held. A read's bytes are where the host was

@@ -377,7 +377,7 @@ pub fn next(self: *Self) Event;           // none, opened, done, ended (said onc
 
 // Server
 pub fn init(self: *Self) void;            // in place: the value is two buffers a request held
-pub fn step(self: *Self, host: *Host) Step;  // idle, or drop: close the socket
+pub fn step(self: *Self, host: *Host) Step;  // one message: idle, answered (ask again), or drop: close the socket
 pub fn complete(self: *Self, host: *Host, token: server.Token, done: Done) void;
 pub fn closed(self: *Self, host: *Host) void;
 pub fn waiting(self: *const Self) usize;  // requests the host holds
