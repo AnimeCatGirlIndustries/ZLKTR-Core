@@ -12,6 +12,7 @@ and owners are in [the work plan](../plan.md#discovery-and-multicast).
 |---|---|
 | Discovery | A device browses and advertises `constants.ninep.service`, `_zlktr._tcp`, in `local.` using mDNS and DNS-SD. Automatic discovery is the normal deck flow |
 | First supported network | IPv4 on an explicitly selected local interface; DHCP and IPv4 link-local addresses are both usable. Multiple interfaces are separate discovery scopes |
+| Network path | Direct LAN communication between devices. No tunnels, VPN routing, SSH port forwarding or tunnel-based diagnostic workarounds; this also applies to tests and troubleshooting |
 | Multicast | UDP group `224.0.0.251`, port `5353`; outgoing IP TTL 255. The platform owns joining, leaving and selecting the sending interface |
 | Broadcast | In this profile, announcements of a service to the multicast group. There is no additional subnet-broadcast packet or private UDP discovery protocol |
 | Application traffic | Files, commands, state and `events` use the device's TCP/9P connection. Multicast carries no audio, library contents, commands, pairing code or session key |
@@ -159,6 +160,13 @@ turn. An overfull table must not evict a live connection or its pairing key.
 Cache capacity is a machine choice, not a new wire limit. The codec API is
 [mdns.md](mdns.md)'s, with format and representation constants in
 `src/constants.zig`. Cache and responder interfaces still need joint review.
+
+Publishing candidates or changed pairing eligibility must schedule the
+consumer's connection work even when that consumer is otherwise idle.
+Publication alone is not notification: core's
+[published values](realtime.md#the-published-value) make no system calls.
+The consumer also schedules its reconnect deadlines without relying on a
+user action or unrelated disk work to wake it.
 
 Receive datagram, question, record and TXT limits need explicit tests and
 diagnostics. An unrelated large TXT record must not discard a small usable
