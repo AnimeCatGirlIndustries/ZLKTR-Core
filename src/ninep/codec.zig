@@ -179,6 +179,22 @@ pub fn decodeStat(bytes: []const u8) DecodeError!struct { stat: p.Stat, len: usi
     return .{ .stat = stat, .len = r.at };
 }
 
+/// What a read of a directory gives from `offset`: the longest run of whole stat entries of
+/// `listing` that fits in `room`. `offset` is where an earlier read ended (or 0), as 9P
+/// asks of a directory's read; an entry is given whole or not at all. Empty at the end, and
+/// for an entry larger than `room`. `listing` is entries as `encodeStat` wrote them.
+pub fn wholeStats(listing: []const u8, offset: u64, room: usize) []const u8 {
+    if (offset >= listing.len) return listing[listing.len..];
+    const from: usize = @intCast(offset);
+    var end = from;
+    while (listing.len - end >= 2) {
+        const n = 2 + @as(usize, std.mem.readInt(u16, listing[end..][0..2], .little));
+        if (n > listing.len - end or end + n - from > room) break;
+        end += n;
+    }
+    return listing[from..end];
+}
+
 /// A cursor over a message's bytes. Every read is checked against the end.
 const Reader = struct {
     bytes: []const u8,
@@ -552,4 +568,19 @@ test "a stat entry cut short or with a size that runs past its bytes is malforme
     const bytes = try encodeStat(&buffer, stat);
     try testing.expectError(error.Malformed, decodeStat(bytes[0 .. bytes.len - 1]));
     try testing.expectEqual(bytes.len, (try decodeStat(bytes)).len);
+}
+
+test "a directory's read gives whole entries that fit, from where the last ended" {
+    var listing: [256]u8 = undefined;
+    const stat: p.Stat = .{ .type = 0, .dev = 0, .qid = .{ .type = p.qid_type.file, .version = 3, .path = 9 }, .mode = 0o444, .atime = 0, .mtime = 0, .length = 1234, .name = "a.wav", .uid = "", .gid = "", .muid = "" };
+    const one = (try encodeStat(&listing, stat)).len;
+    const two = one + (try encodeStat(listing[one..], stat)).len;
+    try std.testing.expectEqual(two, wholeStats(listing[0..two], 0, 4096).len);
+    // room for one and most of the next: one
+    try std.testing.expectEqual(one, wholeStats(listing[0..two], 0, two - 1).len);
+    try std.testing.expectEqual(one, wholeStats(listing[0..two], one, 4096).len);
+    // no room for one, and the end
+    try std.testing.expectEqual(@as(usize, 0), wholeStats(listing[0..two], 0, one - 1).len);
+    try std.testing.expectEqual(@as(usize, 0), wholeStats(listing[0..two], two, 4096).len);
+    try std.testing.expectEqual(@as(usize, 0), wholeStats(listing[0..two], 1 << 40, 4096).len);
 }

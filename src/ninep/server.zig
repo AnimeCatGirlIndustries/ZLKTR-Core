@@ -454,6 +454,9 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
                         const from = self.find(slot.fid) orelse return self.refuse(area, tag, .unknown_fid);
                         const root = from.root;
                         const target = if (slot.newfid == slot.fid) from else self.freeFid() orelse return self.refuse(area, tag, .out_of_memory);
+                        // a fid walked in place leaves the node it held: the host is told,
+                        // as at a clunk, unless the walk came back to the same node
+                        if (target == from and !std.meta.eql(from.node, w.node)) host.clunk(from.node);
                         target.* = .{ .state = .walked, .id = slot.newfid, .node = w.node, .root = root };
                     }
                     const walked = p.Rwalk.init(slot.qids[0..w.count]) catch unreachable; // count is at most the names, at most sixteen
@@ -841,6 +844,19 @@ test "a walk: in full, stopped part way, refused at its first name, a clone, and
     const up = (try rig.ask(11, .{ .twalk = try p.Twalk.init(0, 3, &.{ "..", ".." }) })).rwalk;
     try testing.expectEqual(@as(u64, 0), up.qids[1].path);
     try rig.refusedWith(12, .{ .twalk = try p.Twalk.init(0, 1, &.{"a"}) }, "fid_in_use");
+}
+
+test "a fid walked in place leaves its node, and the host is told once; a walk of no names tells nothing" {
+    var rig: Rig = .{};
+    try rig.attached();
+    _ = try rig.ask(6, .{ .twalk = try p.Twalk.init(0, 1, &.{"dir"}) });
+    try testing.expectEqual(@as(u32, 0), rig.host.clunks);
+    _ = try rig.ask(7, .{ .twalk = try p.Twalk.init(1, 1, &.{"b"}) });
+    try testing.expectEqual(@as(u32, 1), rig.host.clunks);
+    _ = try rig.ask(8, .{ .twalk = try p.Twalk.init(1, 1, &.{}) });
+    try testing.expectEqual(@as(u32, 1), rig.host.clunks);
+    _ = try rig.ask(9, .{ .tclunk = .{ .fid = 1 } });
+    try testing.expectEqual(@as(u32, 2), rig.host.clunks);
 }
 
 test "a read answered later completes into the kept buffer; one flushed is never sent" {

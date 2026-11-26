@@ -219,6 +219,14 @@ pub const Opening = struct {
         }
     }
 
+    /// Whether the server has taken the `Tauth` and its challenge is not yet received. A
+    /// code's text is first read when the challenge is received, so a caller whose serving
+    /// device shows its code only at the `Tauth` may write the text the proof points to
+    /// while this is true, before it hands the next message over.
+    pub fn challenged(self: *const Opening) bool {
+        return self.result == null and self.stage == .challenge;
+    }
+
     /// The caller's socket ended or failed, or its deadline for the opening passed.
     pub fn closed(self: *Opening) void {
         if (self.result == null) _ = self.fail(.{ .ended = .closed });

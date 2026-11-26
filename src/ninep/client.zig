@@ -1206,6 +1206,9 @@ test "a path deeper than one walk; a refusal part way clunks the fid before it i
     try testing.expectEqual(@as(u64, 200), opened.path);
     try testing.expectEqual(@as(u64, 4), opened.bytes);
     try testing.expectEqual(@as(u32, 4), rig.sent); // two walks, an open, a stat
+    // the second walk moved the fid in place: the far end's host was told of the node left
+    try testing.expectEqual(@as(u32, 1), rig.tree.clunks);
+    rig.tree.clunks = 0;
 
     // refused at the first walk: the server holds no fid, and none is clunked
     const none = try rig.submit(.{ .open = .{ .path = "nope", .access = .read } });

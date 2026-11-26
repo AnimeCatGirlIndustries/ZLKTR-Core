@@ -127,6 +127,15 @@ pub fn Client(comptime capacity: client.Capacity, comptime msize: u32) type {
             self.in.have = 0;
         }
 
+        /// Whether the opening has had its `Tauth` taken and waits for the challenge: the
+        /// code a proof points to may be written now, before `next` (`Opening.challenged`).
+        pub fn challenged(self: *const Self) bool {
+            return switch (self.phase) {
+                .opening => |*o| o.challenged(),
+                .idle, .session, .ended => false,
+            };
+        }
+
         /// A request for the session; `full` or `refused` as the machine says, `full` while
         /// the opening is under way, and `ended` when there is no session to take it.
         pub fn submit(self: *Self, request: client.Request) client.Submit {
@@ -355,6 +364,15 @@ pub fn Server(comptime Host: type, comptime capacity: server.Capacity, comptime 
             self.in.arrived(n);
         }
 
+        /// The next whole message that has arrived, not yet handed to the machine: a view,
+        /// for a caller that says what a connection does. Null when none is whole.
+        pub fn peek(self: *const Self) ?[]const u8 {
+            return switch (self.in.whole()) {
+                .message => |m| m,
+                .none, .malformed => null,
+            };
+        }
+
         pub const Step = enum {
             /// Nothing more until bytes come, a reply is sent or the host completes.
             idle,
@@ -507,6 +525,8 @@ const Far = struct {
     const Held = struct { token: server.Token, offset: u64, into: []u8 };
 
     shown: ?cpace.Shown = null,
+    /// A code is shown when a `Tauth` finds none, as a device in development does.
+    shows_at_auth: bool = false,
     kept: ?cpace.Key = null,
     held: [4]?Held = @splat(null),
     forgets: u32 = 0,
@@ -584,6 +604,7 @@ const Far = struct {
     }
 
     pub fn pairing(self: *Far, _: Uid) server.Pairing {
+        if (self.shows_at_auth and self.shown == null) self.shown = cpace.Shown.issue(123_456, .from(1_000_000_000));
         return .{ .server = their_uid, .shown = if (self.shown) |*s| s else null, .session = self.kept, .now = .from(1_000_000_000), .random = @splat(0x5A) };
     }
 
@@ -853,6 +874,33 @@ test "bytes that are no message end either side; the client says its end once; t
     wrong.near.begin(our_uid, "", .{ .code = "654321" }, @splat(0x22), small);
     wrong.run();
     try testing.expectEqual(Ended{ .opening = .{ .refused = .not_paired } }, (try wrong.said()).ended);
+}
+
+test "a code shown only at the Tauth is written into the proof once the opening says it is challenged" {
+    const rig = try Rig.make(small);
+    defer rig.destroy();
+    rig.tree.shows_at_auth = true;
+    var typed: [6]u8 = "000000".*;
+    rig.near.begin(our_uid, "", .{ .code = &typed }, @splat(0x22), small);
+    try testing.expect(!rig.near.challenged());
+    // the version and the Tauth, a message at a time, until the challenge is the next to come
+    while (!rig.near.challenged()) {
+        const bytes = rig.near.pending().?;
+        @memcpy(rig.far.space()[0..bytes.len], bytes);
+        rig.far.arrived(bytes.len);
+        rig.near.sent(bytes.len);
+        try testing.expectEqual(Rig.TestServer.Step.answered, rig.far.step(&rig.tree));
+        const reply = rig.far.pending().?;
+        @memcpy(rig.near.space()[0..reply.len], reply);
+        rig.near.arrived(reply.len);
+        rig.far.sent(reply.len);
+        try testing.expectEqual(TestClient.Event.none, rig.near.next());
+    }
+    // the far end showed its code at the Tauth, and a person types it now
+    try testing.expect(rig.tree.shown != null);
+    typed = "123456".*;
+    rig.run();
+    try testing.expect((try rig.said()) == .opened);
 }
 
 test "a request past its deadline is flushed and the session goes on; late again with its flush unanswered, the session ends" {
