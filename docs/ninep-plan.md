@@ -55,14 +55,24 @@ before the one before is done.
 
 | | Stage | Deletes | Done when |
 |---|---|---|---|
-| R1 | The link in this library: both sides of a connection as a value ([spec/ninep.md](spec/ninep.md#the-link)) | | built: host tests, every target, the deck's 32-bit build |
-| R2 | The deck on the link: `Files` over `link.Client`, `Net.zig`'s connections over `link.Server`; a deadline for the connect and for the opening; `flushing` cleared at a session's end | `files/peer.zig`; `Net.zig`'s `Connection` and `pump` | its pure and system tests |
-| R3 | The desktop on the link: a task a connection, each with a `link.Server` and a node table of its own; the host answers `.pending` and a file's bytes are read at the offset asked, by a task, never whole; `pair`, `ls`, `cat` and the fake deck over `link.Client` and `link.Server`; tests over the links in memory, sockets only in one | `Client.zig`, `Transport.zig`, the three stat codecs, the `available` shims, the whole-file load | its tests, which no longer need fixed ports; the readiness audit's defects gone and the audit in the build |
+| R1 | The link in this library: both sides of a connection as a value ([spec/ninep.md](spec/ninep.md#the-link)); the machine tells a host of a node left by a walk in place; a directory's whole entries (`codec.wholeStats`) | | built: host tests, every target, the deck's 32-bit build |
+| R2 | The deck on the link: `Files` over `link.Client`, `Net.zig`'s connections over `link.Server`; a deadline for the connect and the opening together (`config.net.open_within_ms`), ended at once by the thread's stop; `flushing` cleared at a session's end | `files/peer.zig`; `Net.zig`'s own framing and reply progress | built, on `zlktr-xz`'s branch `net-async` (2e40d75): `zig build fmt`, `test` (pure and system, 19 s) and `check` pass; a system test for the stale flush, seen to fail without the fix. Not run: the emulator's areas (`deck`, `drive`), where the new deadline's path is |
+| R3 | The desktop on the link: a task a connection (`Server.zig`), each with a `link.Server` and nodes of its own; the host answers `.pending` and a walk's stats, a stat, an open and a file's read are each a task; a file read at the offset asked through its handle; `pair`, `probe`, `ls`, `cat` over `link.Client` (`Remote.zig`); the fake deck through the same `Server.zig`; an accepted socket kept alive | `Client.zig`, `Transport.zig`, `dirent.zig`, the fake deck's stat codec, the `available` shims and their build options, the whole-file load, the readiness probes | built, on `zlktr-desktop`'s branch `net-async` (e238492): its tests pass in about a second on any free port, 25 runs of the network tests without a failure; the binary run by hand: a folder listed, a 3 MB file read byte for byte, a wrong code and a missing name refused. Not run: against a deck |
 | R4 | One vocabulary for a volume, here: the deck's `files/op.zig` with a directory's entries as values (`list`) and a path's facts (`stat`), the same for a drive and a peer | the deck's `files/op.zig`; the loader's and the browser's stat scans; the helper's `first` | the browser lists a drive and a peer through the one op |
 | R5 | The browser and the loader use what the session carries: a listing shown as it arrives and kept across pages; reads ahead of the decoder in flight together; a load given up forgets its read | the per-page rescan | a page turned costs no round trip; a read's rate at four in flight on the unit |
 
-R2 and R3 need a branch in each of those projects. R4's list on a drive is the deck's to
-place (the helper thread, or the ring).
+R4's list on a drive is the deck's to place (the helper thread, or the ring).
+
+What R2 and R3 leave, found on the way:
+
+| | |
+|---|---|
+| The three branches land together | `zlktr-xz` and `zlktr-desktop` at `net-async` need this library's branch: neither builds against `main` until it is merged |
+| The machine refuses `busy` when its table is full | every request takes an entry of `capacity.pending`, held or not; the link keeps a flush, a clunk and a version working then. A server's `capacity.pending` is at least what its clients keep outstanding (the desktop 8, a deck's client 4) |
+| A deck's server still answers one request at a time | its tree answers at once; `capacity.pending` is 1 |
+| A directory below the served folder swapped for a link | still followed by the desktop; a file is checked by its inode at its open |
+| The deck's test far ends | each still gathers messages for itself (`tests/system/deck/peer_test.zig`, the emulator's runner): theirs to move to `link.Server` |
+| The emulator and the unit | nothing here has run on either since the cut |
 
 ## Who uses it
 

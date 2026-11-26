@@ -154,7 +154,7 @@ stores it in the fid table and hands it back, and knows nothing else of it.
 | `write(host, node, offset: u64, bytes: []const u8, token) Answer(u32)` | bytes taken; a later answer is how a sender is paced | `Twrite` on a fid open for writing |
 | `remove(host, node, token) Answer(void)` | the file removed; the fid is clunked whether it was or not, as 9P has it | `Tremove` |
 | `wstat(host, node, stat: Stat, token) Answer(void)` | the change made: a rename, or with every field unchanged a sync | `Twstat` |
-| `clunk(host, node) void` | the node released | `Tclunk`, `Tremove`, and `reset` |
+| `clunk(host, node) void` | the node released: no fid names it any more | `Tclunk`, `Tremove`, `reset`, and a `Twalk` that moves a fid in place to another node (a host that makes a node a walk is then told of the one left; a walk of no names tells nothing) |
 | `forget(host, token) void` | a pending request abandoned: whatever the host writes for it later is not sent | `Tflush` of a pending tag, and `reset` |
 | `pairing(host, client: Uid) Pairing` | `Pairing = struct { server: Uid, shown: ?*pairing.Shown, session: ?pairing.Key, now: MonoNs, random: [48]u8 }`: this device's uid, the code, the key held, the time, fresh bytes | `Tauth`, and a read or write on an auth fid |
 | `keepSession(host, client: Uid, key: *const pairing.Key) void` | the session key kept for that client | once, when a pairing is accepted |
@@ -373,6 +373,7 @@ pub fn submit(self: *Self, request: client.Request) client.Submit;
 pub fn forget(self: *Self, token: client.Token) void;
 pub fn late(self: *Self, token: client.Token) void;
 pub fn closed(self: *Self) void;
+pub fn challenged(self: *const Self) bool;
 pub fn next(self: *Self) Event;           // none, opened, done, ended (said once)
 
 // Server
@@ -381,6 +382,7 @@ pub fn step(self: *Self, host: *Host) Step;  // one message: idle, answered (ask
 pub fn complete(self: *Self, host: *Host, token: server.Token, done: Done) void;
 pub fn closed(self: *Self, host: *Host) void;
 pub fn waiting(self: *const Self) usize;  // requests the host holds
+pub fn peek(self: *const Self) ?[]const u8;
 ```
 
 | Rule | |
@@ -393,6 +395,10 @@ pub fn waiting(self: *const Self) usize;  // requests the host holds
 | Every request held | the next message is answered from a small buffer kept for it: a `Tflush`, a `Tclunk` or a `Tversion` is done, which is how a held request is let go; anything else is refused `busy`, as the machine refuses what its table has no room for. A client that keeps no more outstanding than the server's `capacity.pending` never meets it |
 | A reply on its way out and no buffers free | what arrives waits in the socket (`space` is empty): nothing is dropped, queued or grown |
 | A message taken is a view | until `space` is next asked for; what is left moves to the buffer's start once a receive, not once a message |
+| One message a `step` | the server hands the machine one message a call and says `answered`, so a host sets its time and random bytes fresh for each; the caller asks again until `idle` |
+| A code shown only at the `Tauth` | `Client.challenged` is true once the server has taken the `Tauth` and until its challenge is handed over: the text a proof's code points to may be written then (`Opening.challenged`) |
+| `peek` | the server's next whole message, not yet handed over: a view, for a caller that says what a connection does |
+| `server.holds(token)` | whether the machine still holds a request for the host: how the link knows a pending request's buffers are free |
 | Not the link's | the socket, connecting, deadlines and their clock, how a host does its work |
 
 Checked by host tests that join the two links by a socket carrying 7, 1,500 or 65,536
