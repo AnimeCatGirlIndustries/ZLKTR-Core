@@ -210,15 +210,23 @@ focused pass took 8,218 ms. Formatting, 69/69 build steps, 33/33 test steps and
 the affected emulator areas passed: eight test binaries plus boot/root checks,
 with no retry. Evidence is `idle-peer-*` in the sitting above; the handoff is
 `../zlktr-xz/.claude/worktrees/ninep-browser/docs/components/deck/notes/idle-peer-handover.md`.
-The staged `9d0bf27` executable matches its recorded hash and has not yet been
-uploaded. The desktop owner prepares a fresh code prompt before coordinating
-the next physical activation.
+The staged `9d0bf27` executable matches its recorded hash. The desktop owner
+prepared a fresh code prompt for the next coordinated physical activation.
 
-These fixes are validated consumer behavior; their effect on the physical
-return-connection stall still needs the joint trial. Core's published values
-intentionally make no system calls, and its source remains identical to
-`7dc9718`. This work is separate from MC2's record cache and MC3's mDNS responder
-scheduling.
+The fourth window started at 05:53:48 UTC on 2026-11-26, with a deadline of
+06:08:48 UTC, using `9d0bf27`. Its recorded unit uptime shows pairing complete
+at 6038.870340 s, connection starting at 6038.907420 s and authenticated peer
+presence at 6038.966627 s: 96.287 ms from pairing to peer presence in that run.
+Evidence is `trial-20261126T0553Z-result.json` and
+`trial-20261126T0553Z-dmesg-start.log` in the sitting above. This establishes
+direct discovery, association with the retained pairing key and the reciprocal
+9P session on the tested path. Actual browser selection, selected-file LOAD,
+cache completion and playback have not yet been verified. The desktop owner
+guides those operator steps; XZ owns the bounded trial and restoration.
+
+Core's published values intentionally make no system calls, and its source
+remains identical to `7dc9718`. The consumer lifecycle fixes are separate from
+MC2's record cache and MC3's mDNS responder scheduling.
 
 ### Review baseline and remaining work
 
@@ -243,7 +251,7 @@ prove direct peer reads, not multicast discovery or navigator LOAD.
 | MC4 Codec extraction | **Built, adopted and validated**: core `895459b` supplies `core.mdns`, `constants.mdns`, independent vectors and [codec contract](spec/mdns.md). Desktop `b009c79` and XZ `383b829` remove their copies and pass their consumer checks | Complete for this slice. Shared cache and responder work remains separate |
 | MC5 Interface and error lifecycle | Desktop `a3568d2` isolates discovery retries; `2d1e8fe` adds selected-interface recovery and receive metadata with passing tests. XZ `383b829` adds confirmed membership, join/send retry, carrier-change handling, candidate/browse reset and shutdown goodbye, with host/emulator checks passing | XZ ingress interface/source/truncation handling remains open. Platform owners still own complete source/TTL policy, route events, multihoming and system-mDNS coexistence. Desktop polling has the limits above; XZ's interface lookup is bounded to 16 IPv4 address rows and refuses a full or ambiguous list |
 | MC6 Identity and peer selection | Advertisements are untrusted. XZ `383b829` compares `Files.Told.opened.server` with the selected UID before browsing; wrong-UID and live-session withdrawal/conflicting-endpoint tests pass. Desktop has no discovery browser; XZ selects the first discovered desktop with a retained key | Both consumers still need duplicate-UID selection policy/tests before connection. Peer-choice UI remains the consumer's |
-| MC7 Physical path and resource cost | Native host discovery and physical PAIR/code pairing/CANCEL are evidenced. XZ `9d0bf27` fixes peer notification and idle retry, with old-code failures and passing full validation; the new candidate has not yet been activated. Automatic return connection, browsing and 9P LOAD remain unverified | Both owners coordinate a fresh prompt/activation and continue direct-LAN packet/path diagnosis, then verify return connection, browse, LOAD, switch path, wired/Wi-Fi, late join, address change, withdrawal and reconnect. Measure full cache/stack/traffic/turn limits beyond core's isolated layout/frame readings |
+| MC7 Physical path and resource cost | Native host discovery and physical PAIR/code pairing/CANCEL are evidenced. XZ `9d0bf27` now establishes direct discovery, retained-key association and authenticated reciprocal 9P on the unit. Browser selection, selected-file LOAD/cache and playback remain unverified | Both owners complete the current operator flow and verify remaining switch-path, wired/Wi-Fi, late-join, address-change, withdrawal and reconnect cases. Measure full cache/stack/traffic/turn limits beyond core's isolated layout/frame readings; all traffic and diagnostics stay on the direct LAN |
 | MC8 Profile decisions | `uid`, `kind`, `name` and the four record types already interoperate. New `txtvers`, IPv6, multiple interfaces and any application-data broadcast are not agreed extensions | Core with both consumers: review the profile and optional version tag. Both reviews report no requirement for a separate broadcast/data bus. O35 stays open until review and acceptance evidence are reconciled |
 
 At the review baseline the owners confirmed these limits: XZ keeps 8 peers and decodes at most
