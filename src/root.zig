@@ -15,6 +15,7 @@
 //!   config_file a drive's deck.conf: the settings a DJ chose, over a program's table
 //!   rt          what threads share without waiting: the ring, the published value
 //!   ninep       9P2000 between devices: the codec over whole messages
+//!   listing     a directory's entries as values, whatever holds the directory
 //!   mdns        bounded DNS messages for local discovery, with no socket or clock
 //!
 //! Rules that hold for everything here (docs/design.md, Rules): no I/O, no clock, no
@@ -33,6 +34,7 @@ pub const settings = @import("settings.zig");
 pub const record = @import("record.zig");
 pub const rt = @import("rt.zig");
 pub const ninep = @import("ninep.zig");
+pub const listing = @import("listing.zig");
 pub const mdns = @import("mdns.zig");
 
 pub const Refusal = refusal.Refusal;
@@ -51,5 +53,6 @@ test {
     _ = record;
     _ = rt;
     _ = ninep;
+    _ = listing;
     _ = mdns;
 }
