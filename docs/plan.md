@@ -75,9 +75,10 @@ kept one TCP stream working across actual multicast send failures and exited on
 SIGTERM with an idle peer. Discovery retries no longer restart identity or lose
 paired sessions. Desktop's `7b323f2` records a later Network.framework TCP probe
 reporting `localNetworkDenied`, establishing an OS permission blocker for
-native LAN access from that session. Raw multicast still needs rechecking after
-access is enabled. The earlier Bonjour browser's ready state did not establish
-that permission. Evidence is indexed under
+native LAN access from that agent session. A later successful user-terminal
+check is recorded below; it does not establish access from other launch
+contexts. The earlier Bonjour browser's ready state did not establish
+permission. Evidence is indexed under
 `../xz-vault/runs/zlktr-desktop/20261125-discovery-lifecycle/`, including
 `tcp-policy-probe.log` and `probe-network-path.swift`.
 
@@ -114,11 +115,29 @@ Evidence is indexed by
 `verification.json`, build/peer logs and `retry-result.json`. The staged
 `../zlktr-desktop/.tmp/run/9p-2d1e8fe/zlktr` matches both the tested native
 build and recorded executable hash; the desktop owner prepared it for Colin's
-manual restart. Physical interface changes, live multicast and LOAD remain
+manual restart. Physical interface changes and discovery-to-LOAD remain
 unverified, as does Linux runtime behavior. Polling can miss a brief macOS
 down/up cycle with the same address; route-event monitoring remains open.
 The shared codec API is unchanged; cache and scheduler interfaces still need
 both consumers' review.
+
+The native host multicast recheck passed from Colin's terminal using the pinned
+`2d1e8fe` executable. Evidence is
+`../xz-vault/runs/zlktr-desktop/20261125-native-recheck/terminal.oxQXeh/`:
+`result.json`, server/check logs and four raw packet captures. The independent
+python-zeroconf check received two startup announcements and a PTR query reply,
+matched the advertised UID to the 9P challenge, then observed a complete
+TTL-zero goodbye and clean shutdown with an idle TCP peer. Inspection here
+confirmed each capture's PTR/SRV/TXT/A bundle, consistent UID/port, expected
+TTLs and the executable hash. Desktop documents this in `7c03abc`; runtime
+code is unchanged. This clears the host multicast gate for that launch context.
+
+The preceding `terminal.nY9H72` run failed with `HostUnreachable`; a fresh
+agent-context probe also reported `localNetworkDenied` before the successful
+user-terminal run. The cause of the changed outcome is not established.
+Permission must not be inferred for a different process context. Physical
+delivery to the XZ, reciprocal pairing, browsing, LOAD and playback remain
+unverified by this host-only check.
 
 ### Review baseline and remaining work
 
@@ -137,13 +156,13 @@ prove direct peer reads, not multicast discovery or navigator LOAD.
 
 | Work | Source finding / gap | Owner and completion evidence |
 |---|---|---|
-| MC1 Native discovery | Desktop C `sendto` and `std.Io` both fail with `HostUnreachable`. A later Network.framework TCP path reports `localNetworkDenied`, establishing a native LAN permission blocker | Desktop: recheck raw multicast after access is enabled, then independently observe native announcement, query/reply and goodbye on the intended interface |
+| MC1 Native discovery | **Host check passed** from Colin's terminal with desktop `2d1e8fe`: startup announcements, query/reply, UID consistency, goodbye and idle-peer shutdown, with independent packet evidence above | Complete for the tested launch context. Earlier agent-context denial remains separate; physical receipt and the full user flow are MC7 |
 | MC2 Cache and resolver | XZ `Discovery.learn` uses only PTR/SRV TTLs, ignores TXT/A expiry and learns only complete bundles. A PTR-only goodbye cannot identify the cached instance; cache-flush replacement and split-record assembly are absent | XZ first, then the desktop browser: per-record/interface cache, missing-record queries, individual expiry, withdrawal/rescue and replacement tests. Keep complete sender bundles until this is adopted |
 | MC3 Responder scheduling | Neither endpoint probes/defends names, handles QU/legacy destinations, or applies known-answer/duplicate suppression. XZ replies immediately and browses on a fixed period; desktop replies after a fixed delay and rate limit. Neither is a complete mDNS scheduler | Core defines the pure contract with both consumers; endpoint owners implement it. Test conflicts, jitter, backoff, TC, suppression and coalescing. Do not enable response omission ahead of MC2 |
 | MC4 Codec extraction | **Built, adopted and validated**: core `895459b` supplies `core.mdns`, `constants.mdns`, independent vectors and [codec contract](spec/mdns.md). Desktop `b009c79` and XZ `383b829` remove their copies and pass their consumer checks | Complete for this slice. Shared cache and responder work remains separate |
 | MC5 Interface and error lifecycle | Desktop `a3568d2` isolates discovery retries; `2d1e8fe` adds selected-interface recovery and receive metadata with passing tests. XZ `383b829` adds confirmed membership, join/send retry, carrier-change handling, candidate/browse reset and shutdown goodbye, with host/emulator checks passing | XZ ingress interface/source/truncation handling remains open. Platform owners still own complete source/TTL policy, route events, multihoming and system-mDNS coexistence. Desktop polling has the limits above; XZ's interface lookup is bounded to 16 IPv4 address rows and refuses a full or ambiguous list |
 | MC6 Identity and peer selection | Advertisements are untrusted. XZ `383b829` compares `Files.Told.opened.server` with the selected UID before browsing; wrong-UID and live-session withdrawal/conflicting-endpoint tests pass. Desktop has no discovery browser; XZ selects the first discovered desktop with a retained key | Both consumers still need duplicate-UID selection policy/tests before connection. Peer-choice UI remains the consumer's |
-| MC7 Physical path and resource cost | Emulator user networking does not carry host multicast; loopback and a two-machine wire are different tests. Native desktop multicast currently blocks the joint trial; core's isolated layout/frame readings are above | XZ with desktop: switch path, wired and Wi-Fi, late join, address change, withdrawal, discovery-to-pair-to-browse-to-LOAD and reconnect; measure full cache/stack/traffic/turn limits. No hardware action is part of this first development slice |
+| MC7 Physical path and resource cost | Emulator user networking does not carry host multicast; loopback and a two-machine wire are different tests. The native host gate is cleared for the tested user-terminal context; physical receipt and user flow remain unverified. Core's isolated layout/frame readings are above | XZ with desktop: switch path, wired and Wi-Fi, late join, address change, withdrawal, discovery-to-pair-to-browse-to-LOAD and reconnect; measure full cache/stack/traffic/turn limits. No hardware action is part of this first development slice |
 | MC8 Profile decisions | `uid`, `kind`, `name` and the four record types already interoperate. New `txtvers`, IPv6, multiple interfaces and any application-data broadcast are not agreed extensions | Core with both consumers: review the profile and optional version tag. Both reviews report no requirement for a separate broadcast/data bus. O35 stays open until review and acceptance evidence are reconciled |
 
 At the review baseline the owners confirmed these limits: XZ keeps 8 peers and decodes at most

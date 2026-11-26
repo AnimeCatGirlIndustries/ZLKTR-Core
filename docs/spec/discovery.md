@@ -188,7 +188,6 @@ copying unit identities. Loopback success does not establish the physical path.
 | O35 still needs the shared profile reviewed against both consumers | Core with XZ and desktop; the three existing TXT fields remain compatible |
 | TXT versioning and the initial IPv4/interface scope need explicit agreement | Core with both consumers; `txtvers` remains a proposal |
 | Full cache and network-turn resource costs remain unmeasured | XZ with desktop; codec layout and adoption checks are recorded in [the work plan](../plan.md#discovery-and-multicast), not a complete stack or timing bound |
-| Native multicast failure blocks live discovery evidence | Desktop; a native LAN permission blocker is established, raw multicast recheck remains pending. Evidence and current status are in [the work plan](../plan.md#discovery-and-multicast) |
 | Cache, responder and platform completion work remains | The owned work list and current source findings are in [the work plan](../plan.md#discovery-and-multicast) |
-| Physical discovery-to-LOAD behavior and multicast through the switch remain unverified | XZ with desktop; a coordinated trial after the native path passes |
+| Physical discovery-to-LOAD behavior and multicast through the switch remain unverified | XZ with desktop; a coordinated trial with packet witnesses at both ends |
 | A future application broadcast has no protocol here | If required, specify payloads, ordering/loss, rate, authorization and group keying separately; do not reuse discovery packets |
