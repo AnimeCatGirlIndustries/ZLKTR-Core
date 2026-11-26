@@ -197,5 +197,5 @@ copying unit identities. Loopback success does not establish the physical path.
 | TXT versioning and the initial IPv4/interface scope need explicit agreement | Core with both consumers; `txtvers` remains a proposal |
 | Full cache and network-turn resource costs remain unmeasured | XZ with desktop; codec layout and adoption checks are recorded in [the work plan](../plan.md#discovery-and-multicast), not a complete stack or timing bound |
 | Cache, responder and platform completion work remains | The owned work list and current source findings are in [the work plan](../plan.md#discovery-and-multicast) |
-| Physical discovery-to-LOAD behavior and multicast through the switch remain unverified | XZ with desktop; a coordinated trial with packet witnesses at both ends |
+| Physical coverage beyond the initial discovery-to-LOAD/audio path remains | XZ with desktop; broader browser behavior, link/address changes, withdrawal/reconnect and wired/Wi-Fi coverage, with packet witnesses where needed; evidence is in [the work plan](../plan.md#discovery-and-multicast) |
 | A future application broadcast has no protocol here | If required, specify payloads, ordering/loss, rate, authorization and group keying separately; do not reuse discovery packets |

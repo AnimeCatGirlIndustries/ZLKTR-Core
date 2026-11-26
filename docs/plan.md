@@ -220,9 +220,26 @@ presence at 6038.966627 s: 96.287 ms from pairing to peer presence in that run.
 Evidence is `trial-20261126T0553Z-result.json` and
 `trial-20261126T0553Z-dmesg-start.log` in the sitting above. This establishes
 direct discovery, association with the retained pairing key and the reciprocal
-9P session on the tested path. Actual browser selection, selected-file LOAD,
-cache completion and playback have not yet been verified. The desktop owner
-guides those operator steps; XZ owns the bounded trial and restoration.
+9P session on the tested path.
+
+The same trial then loaded two distinct selected `lib/` files, with whole-track
+residency recorded for both lanes. The raw load/residency log agrees with the
+private desktop check, which also matches each served WAV header:
+
+| Lane | Frames | Rate | Duration | Cache |
+|---|---|---|---|---|
+| 0 | 971,376 | 44,100 Hz | 22.026667 s | Whole track resident |
+| 1 | 986,076 | 44,100 Hz | 22.36 s | Whole track resident |
+
+Colin explicitly confirmed that the selected track played audibly. Evidence is
+`trial-20261126T0553Z-dmesg-load.log`, `trial-20261126T0553Z-load-summary.json`
+and `trial-20261126T0553Z-operator-summary.json` in the sitting above, with
+`../xz-vault/runs/zlktr-desktop/20261125-unit-pairing/selected-load-check.json`.
+This establishes physical discovery, pairing, browser-selected 9P LOAD,
+whole-track caching and selected-track audio for these two short files.
+Second-lane audible playback, broader browser controls/pagination and link
+loss/recovery remain unverified. Final trial restoration is still pending;
+XZ owns it and the desktop owner guides the remaining operator observations.
 
 Core's published values intentionally make no system calls, and its source
 remains identical to `7dc9718`. The consumer lifecycle fixes are separate from
@@ -251,7 +268,7 @@ prove direct peer reads, not multicast discovery or navigator LOAD.
 | MC4 Codec extraction | **Built, adopted and validated**: core `895459b` supplies `core.mdns`, `constants.mdns`, independent vectors and [codec contract](spec/mdns.md). Desktop `b009c79` and XZ `383b829` remove their copies and pass their consumer checks | Complete for this slice. Shared cache and responder work remains separate |
 | MC5 Interface and error lifecycle | Desktop `a3568d2` isolates discovery retries; `2d1e8fe` adds selected-interface recovery and receive metadata with passing tests. XZ `383b829` adds confirmed membership, join/send retry, carrier-change handling, candidate/browse reset and shutdown goodbye, with host/emulator checks passing | XZ ingress interface/source/truncation handling remains open. Platform owners still own complete source/TTL policy, route events, multihoming and system-mDNS coexistence. Desktop polling has the limits above; XZ's interface lookup is bounded to 16 IPv4 address rows and refuses a full or ambiguous list |
 | MC6 Identity and peer selection | Advertisements are untrusted. XZ `383b829` compares `Files.Told.opened.server` with the selected UID before browsing; wrong-UID and live-session withdrawal/conflicting-endpoint tests pass. Desktop has no discovery browser; XZ selects the first discovered desktop with a retained key | Both consumers still need duplicate-UID selection policy/tests before connection. Peer-choice UI remains the consumer's |
-| MC7 Physical path and resource cost | Native host discovery and physical PAIR/code pairing/CANCEL are evidenced. XZ `9d0bf27` now establishes direct discovery, retained-key association and authenticated reciprocal 9P on the unit. Browser selection, selected-file LOAD/cache and playback remain unverified | Both owners complete the current operator flow and verify remaining switch-path, wired/Wi-Fi, late-join, address-change, withdrawal and reconnect cases. Measure full cache/stack/traffic/turn limits beyond core's isolated layout/frame readings; all traffic and diagnostics stay on the direct LAN |
+| MC7 Physical path and resource cost | Native host discovery, physical PAIR/CANCEL, retained-key association and reciprocal 9P are evidenced. XZ `9d0bf27` loads two distinct selected files into complete lane caches; operator-confirmed selected-track audio establishes the initial discovery-to-LOAD/audio path. This is a bounded two-short-file trial | Finish restoration and second-lane audio/control observations, then verify broader browser behavior, switch-path/wired/Wi-Fi coverage, late join, address change, withdrawal and reconnect. Measure longer-file/full-cache/stack/traffic/turn limits beyond core's isolated readings; all traffic and diagnostics stay on the direct LAN |
 | MC8 Profile decisions | `uid`, `kind`, `name` and the four record types already interoperate. New `txtvers`, IPv6, multiple interfaces and any application-data broadcast are not agreed extensions | Core with both consumers: review the profile and optional version tag. Both reviews report no requirement for a separate broadcast/data bus. O35 stays open until review and acceptance evidence are reconciled |
 
 At the review baseline the owners confirmed these limits: XZ keeps 8 peers and decodes at most
