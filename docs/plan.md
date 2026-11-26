@@ -166,9 +166,22 @@ Formatting, 69/69 build steps, 33/33 test steps and the affected emulator areas
 passed: nine test binaries plus boot/root checks. Evidence is
 `../xz-vault/sittings/20261125-ninep-browser/pairing-startup-*`; the handoff is
 `../zlktr-xz/.claude/worktrees/ninep-browser/docs/components/deck/notes/pairing-startup-handover.md`.
-The staged candidate matches its recorded hash and has not yet run on the unit.
-Core `452eab9` used for those checks has the same source as `7dc9718`. The joint
-physical follow-up remains pending desktop/operator coordination.
+The staged candidate matches its recorded hash. Core `452eab9` used for those
+checks has the same source as `7dc9718`.
+
+The corrected `c42909a` candidate ran on the unit from 04:54:44 to 05:09:44 UTC
+on 2026-11-26, with verified activation and no recorded runtime warnings or
+failures. No operator result or PAIR, CANCEL, pairing, outgoing-connection or
+LOAD event was recorded; the desktop stayed at its code prompt. The physical
+user flow was unexercised. At the deadline the installed `/usr/bin/deck` was
+restored with its original hash, verified at 05:09:47 UTC; overrides, owned RAM
+and staging paths were absent, cleanup was normal and the lease was released.
+Evidence is `trial-20261126T0454Z-result.json` and
+`trial-20261126T0454Z-restoration.log` in the sitting above. XZ records it in
+`65303e8`, desktop in `d72eb85`; runtime code is unchanged. The desktop owner
+holds the pending operator question. A further window awaits that response;
+there is no automatic renewal. Physical pairing, browsing and 9P LOAD remain
+unverified.
 
 ### Review baseline and remaining work
 
@@ -193,7 +206,7 @@ prove direct peer reads, not multicast discovery or navigator LOAD.
 | MC4 Codec extraction | **Built, adopted and validated**: core `895459b` supplies `core.mdns`, `constants.mdns`, independent vectors and [codec contract](spec/mdns.md). Desktop `b009c79` and XZ `383b829` remove their copies and pass their consumer checks | Complete for this slice. Shared cache and responder work remains separate |
 | MC5 Interface and error lifecycle | Desktop `a3568d2` isolates discovery retries; `2d1e8fe` adds selected-interface recovery and receive metadata with passing tests. XZ `383b829` adds confirmed membership, join/send retry, carrier-change handling, candidate/browse reset and shutdown goodbye, with host/emulator checks passing | XZ ingress interface/source/truncation handling remains open. Platform owners still own complete source/TTL policy, route events, multihoming and system-mDNS coexistence. Desktop polling has the limits above; XZ's interface lookup is bounded to 16 IPv4 address rows and refuses a full or ambiguous list |
 | MC6 Identity and peer selection | Advertisements are untrusted. XZ `383b829` compares `Files.Told.opened.server` with the selected UID before browsing; wrong-UID and live-session withdrawal/conflicting-endpoint tests pass. Desktop has no discovery browser; XZ selects the first discovered desktop with a retained key | Both consumers still need duplicate-UID selection policy/tests before connection. Peer-choice UI remains the consumer's |
-| MC7 Physical path and resource cost | The native host gate is cleared for the tested user-terminal context. XZ `c42909a` fixes the initial pairing publication that stopped the first physical attempt; startup/failure/display checks pass, but the corrected candidate has not run on the unit. Physical discovery-to-LOAD remains unverified. Emulator loopback does not prove the switch path | XZ with desktop: coordinated follow-up, switch path, wired and Wi-Fi, late join, address change, withdrawal, discovery-to-pair-to-browse-to-LOAD and reconnect; measure full cache/stack/traffic/turn limits beyond core's isolated layout/frame readings |
+| MC7 Physical path and resource cost | The native host gate is cleared for the tested user-terminal context. XZ `c42909a` fixes startup publication, with startup/failure/display checks passing. Its corrected unit window ended normally and restored the installed app; no physical user-flow action/result was recorded. Physical discovery-to-LOAD remains unverified. Emulator loopback does not prove the switch path | XZ with desktop: await operator response before a coordinated follow-up; check switch path, wired and Wi-Fi, late join, address change, withdrawal, discovery-to-pair-to-browse-to-LOAD and reconnect; measure full cache/stack/traffic/turn limits beyond core's isolated layout/frame readings |
 | MC8 Profile decisions | `uid`, `kind`, `name` and the four record types already interoperate. New `txtvers`, IPv6, multiple interfaces and any application-data broadcast are not agreed extensions | Core with both consumers: review the profile and optional version tag. Both reviews report no requirement for a separate broadcast/data bus. O35 stays open until review and acceptance evidence are reconciled |
 
 At the review baseline the owners confirmed these limits: XZ keeps 8 peers and decodes at most
