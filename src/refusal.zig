@@ -25,6 +25,7 @@ pub const Refusal = enum(u16) {
     unsupported_depth = 41,
     empty = 42,
     too_long = 43,
+    not_mp3 = 44,
     // 64..: a device's capacity
     out_of_memory = 64,
     busy = 65,

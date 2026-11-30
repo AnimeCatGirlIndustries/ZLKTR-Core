@@ -7,11 +7,15 @@
 //! in a RIFF file, usually after the audio; `ID3 ` in a FORM file. An ID3v2 tag is a
 //! header and then frames, each an identifier, a length and a body. A FLAC carries them
 //! as comments, `KEY=value`, in one of its metadata blocks. `readObject` and `tempo` give
-//! what a zlktr program reads from either.
+//! what a zlktr program reads from either. The chunks and the blocks are walked by the
+//! audio readers' walks (`audio/chunks.zig`, `audio/flac.zig`), which the picture find
+//! shares, as it shares `Frames`.
 const std = @import("std");
 const builtin = @import("builtin");
 const bounds = @import("constants.zig").tags;
 const units = @import("units.zig");
+const chunks = @import("audio/chunks.zig");
+const blocks = @import("audio/flac.zig");
 
 pub const Error = error{
     /// The source could not supply bytes it said it had.
@@ -26,22 +30,13 @@ pub const Span = struct { offset: u64, len: u64 };
 
 /// The body of the file's ID3 chunk, or null when it has none.
 pub fn id3Chunk(source: anytype) Error!?Span {
-    var head: [12]u8 = undefined;
-    if (try source.readAt(0, &head) != head.len) return null;
-    const endian: std.builtin.Endian = if (std.mem.eql(u8, head[0..4], "RIFF")) .little else if (std.mem.eql(u8, head[0..4], "FORM")) .big else return null;
-    var offset: u64 = 12;
-    for (0..bounds.max_chunks) |_| {
-        var header: [8]u8 = undefined;
-        if (try source.readAt(offset, &header) != header.len) return null;
-        const size: u64 = std.mem.readInt(u32, header[4..8], endian);
-        if (std.ascii.eqlIgnoreCase(header[0..4], "id3 ")) return .{ .offset = offset + 8, .len = size };
-        // a chunk's body is padded to an even length
-        offset += 8 + size + (size & 1);
-    }
+    var walk = try chunks.Chunks.init(source) orelse return null;
+    while (try walk.next(source)) |chunk| if (chunks.isId3(chunk.id)) return chunk.body;
     return null;
 }
 
 pub const Frame = struct {
+    /// Four letters or digits; a version 2.2 frame's three, then a space.
     id: [4]u8,
     body: Span,
 };
@@ -51,22 +46,25 @@ pub const Frames = struct {
     /// Where the next frame's header is, and where the frames end.
     at: u64,
     end: u64,
-    /// The tag's major version: 3 or 4. They differ in how a frame's length is written.
+    /// The tag's major version: 2, 3 or 4. 2.2's frame headers are six bytes, a
+    /// three-letter identifier and a 24-bit length; 2.3's and 2.4's ten, which differ in
+    /// how the length is written.
     version: u8,
     seen: usize = 0,
 
-    /// Read the tag's header at `tag`. Null when it is not an ID3v2.3 or 2.4 tag: an
-    /// older tag's frames are another shape and carry nothing a zlktr program reads.
+    /// Read the tag's header at `tag`. Null when it is not an ID3v2.2, 2.3 or 2.4 tag.
     pub fn init(source: anytype, tag: Span) Error!?Frames {
         var h: [10]u8 = undefined;
         if (tag.len < h.len or try source.readAt(tag.offset, &h) != h.len) return null;
         if (!std.mem.eql(u8, h[0..3], "ID3")) return null;
-        if (h[3] != 3 and h[3] != 4) return null;
+        if (h[3] < 2 or h[3] > 4) return null;
         if (h[5] & 0x80 != 0) return error.Malformed;
+        // 2.2's second flag says the tag is compressed, by a scheme never defined
+        if (h[3] == 2 and h[5] & 0x40 != 0) return error.Malformed;
         const size = syncsafe(h[6..10]) orelse return error.Malformed;
         var at = tag.offset + 10;
         const end = @min(at + size, tag.offset + tag.len);
-        if (h[5] & 0x40 != 0) {
+        if (h[3] >= 3 and h[5] & 0x40 != 0) {
             // an extended header sits before the frames: its length is written without
             // its own four bytes in 2.3, and with them, syncsafe, in 2.4
             var x: [4]u8 = undefined;
@@ -78,18 +76,26 @@ pub const Frames = struct {
 
     /// The next frame, or null at the tag's end (its padding, or `bounds.max_frames` looked at).
     pub fn next(self: *Frames, source: anytype) Error!?Frame {
-        if (self.seen >= bounds.max_frames or self.at + 10 > self.end) return null;
+        const head_len: usize = if (self.version == 2) 6 else 10;
+        const id_len: usize = if (self.version == 2) 3 else 4;
+        if (self.seen >= bounds.max_frames or self.at + head_len > self.end) return null;
         var h: [10]u8 = undefined;
-        if (try source.readAt(self.at, &h) != h.len) return error.Malformed;
+        if (try source.readAt(self.at, h[0..head_len]) != head_len) return error.Malformed;
         // padding is zeros
         if (h[0] == 0) return null;
-        for (h[0..4]) |c| if (!std.ascii.isUpper(c) and !std.ascii.isDigit(c)) return error.Malformed;
-        const size: u64 = if (self.version == 3) std.mem.readInt(u32, h[4..8], .big) else (syncsafe(h[4..8]) orelse return error.Malformed);
-        const body = self.at + 10;
+        for (h[0..id_len]) |c| if (!std.ascii.isUpper(c) and !std.ascii.isDigit(c)) return error.Malformed;
+        const size: u64 = switch (self.version) {
+            2 => std.mem.readInt(u24, h[3..6], .big),
+            3 => std.mem.readInt(u32, h[4..8], .big),
+            else => syncsafe(h[4..8]) orelse return error.Malformed,
+        };
+        const body = self.at + head_len;
         if (body + size > self.end) return error.Malformed;
         self.at = body + size;
         self.seen += 1;
-        return .{ .id = h[0..4].*, .body = .{ .offset = body, .len = size } };
+        var id: [4]u8 = @splat(' ');
+        @memcpy(id[0..id_len], h[0..id_len]);
+        return .{ .id = id, .body = .{ .offset = body, .len = size } };
     }
 };
 
@@ -221,13 +227,11 @@ pub fn microBpm(text_value: []const u8) ?units.MicroBpm {
 /// comments are one metadata block: a vendor's name, a count, then each comment as a
 /// length and `KEY=value`; lengths here are little endian, unlike the rest of a FLAC.
 fn comment(source: anytype, key: []const u8, buffer: []u8) Error!?[]const u8 {
-    var offset: u64 = 4;
-    for (0..bounds.max_blocks) |_| {
-        var head: [4]u8 = undefined;
-        if (try source.readAt(offset, &head) != head.len) return null;
-        const len: u64 = std.mem.readInt(u24, head[1..4], .big);
-        const body = offset + 4;
-        if (head[0] & 0x7F == 4) {
+    var walk = try blocks.Blocks.init(source) orelse return null;
+    while (try walk.next(source)) |block| {
+        const len = block.body.len;
+        const body = block.body.offset;
+        if (block.kind == 4) {
             var word: [4]u8 = undefined;
             if (try source.readAt(body, &word) != 4) return error.Malformed;
             var at = body + 4 + std.mem.readInt(u32, &word, .little);
@@ -250,8 +254,6 @@ fn comment(source: anytype, key: []const u8, buffer: []u8) Error!?[]const u8 {
             }
             return null;
         }
-        if (head[0] & 0x80 != 0) return null;
-        offset = body + len;
     }
     return null;
 }
@@ -315,8 +317,10 @@ pub fn text(source: anytype, frame: Frame, buffer: []u8) Error![]const u8 {
     return buffer[0..n];
 }
 
-/// A length written seven bits a byte, so that no byte looks like a frame's start.
-fn syncsafe(b: *const [4]u8) ?u32 {
+/// A length written seven bits a byte, so that no byte looks like a frame's start; null
+/// when a byte has its top bit set. An ID3v2 tag's length, a 2.4 frame's, and the tag the
+/// MP3 reader passes over (`audio/mp3.zig`).
+pub fn syncsafe(b: *const [4]u8) ?u32 {
     var v: u32 = 0;
     for (b) |c| {
         if (c & 0x80 != 0) return null;
@@ -480,12 +484,28 @@ test "frames are walked by their lengths to the padding; an object says its desc
     try testing.expectEqual(@as(?Frame, null), try walk.next(source));
 }
 
-test "a tag of another version is no tag of ours; an unsynchronised one and a frame past the end are malformed" {
-    try testing.expectEqual(@as(?Frames, null), try Frames.init(Bytes{ .bytes = "ID3\x02\x00\x00\x00\x00\x00\x10" ++ "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00" }, .{ .offset = 0, .len = 26 }));
+test "a tag of another version is no tag of ours; an unsynchronised one, a compressed 2.2 one and a frame past the end are malformed" {
+    try testing.expectEqual(@as(?Frames, null), try Frames.init(Bytes{ .bytes = "ID3\x05\x00\x00\x00\x00\x00\x10" ++ "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00" }, .{ .offset = 0, .len = 26 }));
+    try testing.expectEqual(@as(?Frames, null), try Frames.init(Bytes{ .bytes = "ID3\x01\x00\x00\x00\x00\x00\x10" ++ "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00" }, .{ .offset = 0, .len = 26 }));
+    try testing.expectError(error.Malformed, Frames.init(Bytes{ .bytes = "ID3\x02\x00\x40\x00\x00\x00\x10" ++ "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00" }, .{ .offset = 0, .len = 26 }));
     try testing.expectError(error.Malformed, Frames.init(Bytes{ .bytes = "ID3\x03\x00\x80\x00\x00\x00\x10" ++ "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00" }, .{ .offset = 0, .len = 26 }));
     const long = "ID3\x03\x00\x00\x00\x00\x00\x14" ++ "TBPM\x00\x00\x01\x00\x00\x00" ++ "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
     var walk = (try Frames.init(Bytes{ .bytes = long }, .{ .offset = 0, .len = long.len })).?;
     try testing.expectError(error.Malformed, walk.next(Bytes{ .bytes = long }));
+}
+
+test "a 2.2 tag's frames: six-byte headers, three letters and a space, a 24-bit length" {
+    const t = "ID3\x02\x00\x00\x00\x00\x00\x14" ++ "TBP\x00\x00\x04\x00128" ++ "PIC\x00\x00\x02ab" ++ "\x00\x00";
+    const source: Bytes = .{ .bytes = t };
+    var walk = (try Frames.init(source, .{ .offset = 0, .len = t.len })).?;
+    try testing.expectEqual(@as(u8, 2), walk.version);
+    const a = (try walk.next(source)).?;
+    try testing.expectEqualStrings("TBP ", &a.id);
+    try testing.expectEqual(Span{ .offset = 16, .len = 4 }, a.body);
+    const b = (try walk.next(source)).?;
+    try testing.expectEqualStrings("PIC ", &b.id);
+    try testing.expectEqual(Span{ .offset = 26, .len = 2 }, b.body);
+    try testing.expectEqual(@as(?Frame, null), try walk.next(source));
 }
 
 test "a two-byte text frame gives its plain characters" {

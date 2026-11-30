@@ -36,6 +36,8 @@ src/
   refusal.zig        the one closed set of refusals
   audio_key.zig      what identifies a file's audio
   tags.zig           where an audio file's tags are and what they hold
+  audio.zig          the index of audio/
+  audio/             a file's header before decoding: header.zig, pcm.zig, chunks.zig, wav.zig, aiff.zig, flac.zig, mp3.zig, picture.zig
   serato.zig         Serato's beat grid and cues, decoded
   model.zig          the index of model/
   model/             what a library holds: enums.zig, library.zig, waveform.zig

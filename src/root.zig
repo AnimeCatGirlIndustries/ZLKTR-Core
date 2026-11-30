@@ -10,6 +10,7 @@
 //!   model       what a library holds: stored enums, rows, the waveform column
 //!   audio_key   what identifies a file's audio
 //!   tags        where an audio file's tags are and what they hold
+//!   audio       an audio file's header, where its audio lies, its embedded picture
 //!   serato      Serato's beat grid and its cues and loops, in Serato's own values
 //!   record      the model's values in a fixed layout, for the tree and for sync
 //!   config_file a drive's deck.conf: the settings a DJ chose, over a program's table
@@ -30,6 +31,7 @@ pub const refusal = @import("refusal.zig");
 pub const model = @import("model.zig");
 pub const audio_key = @import("audio_key.zig");
 pub const tags = @import("tags.zig");
+pub const audio = @import("audio.zig");
 pub const serato = @import("serato.zig");
 pub const config_file = @import("config_file.zig");
 pub const settings = @import("settings.zig");
@@ -51,6 +53,7 @@ test {
     _ = model;
     _ = audio_key;
     _ = tags;
+    _ = audio;
     _ = serato;
     _ = config_file;
     _ = settings;

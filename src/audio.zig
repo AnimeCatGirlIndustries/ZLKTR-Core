@@ -1,0 +1,37 @@
+//! An audio file read before any decoding: where its audio lies, what it is, and the JPEG
+//! embedded in it. docs/spec/audio.md.
+//!
+//! This file is the map and nothing else.
+//!
+//!   header   `Header`, `parse`, `refusal`: the one choice among the containers
+//!   pcm      a WAV's or an AIFF's samples as they lie: `Depth`, `Info`
+//!   chunks   the walk over a RIFF or FORM file's chunks
+//!   wav      a RIFF/WAVE file's header
+//!   aiff     a FORM/AIFF or AIFF-C file's header
+//!   flac     a FLAC's header, and the walk over its metadata blocks
+//!   mp3      an MP3's header: its length and delay, from the encoder's tag
+//!   picture  the JPEG embedded in any of them, found as the file is read
+pub const header = @import("audio/header.zig");
+pub const pcm = @import("audio/pcm.zig");
+pub const chunks = @import("audio/chunks.zig");
+pub const wav = @import("audio/wav.zig");
+pub const aiff = @import("audio/aiff.zig");
+pub const flac = @import("audio/flac.zig");
+pub const mp3 = @import("audio/mp3.zig");
+pub const picture = @import("audio/picture.zig");
+
+pub const Header = header.Header;
+pub const Error = header.Error;
+pub const parse = header.parse;
+pub const refusal = header.refusal;
+
+test {
+    _ = header;
+    _ = pcm;
+    _ = chunks;
+    _ = wav;
+    _ = aiff;
+    _ = flac;
+    _ = mp3;
+    _ = picture;
+}
