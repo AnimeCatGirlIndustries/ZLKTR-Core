@@ -142,7 +142,7 @@ A pack is the second exception to "a file is written whole"
 | Writing into a pack never changes its size: a pack is grown ahead by `pack_grow_bytes` of zeros, written whole, with its directory entry synced, and only when no lane of that drive holds audio | a deck's write during a set allocates no cluster and touches no directory entry, the cost the write rule bounds |
 | A new pack is made by the drive's sequence (`.part`, `.new`, rename over, each synced) with its header and its first grown step | a pack exists whole or not at all |
 | Replacing an asset is writing its new entry and pointing the row at it. The old entry becomes dead space; it is never written over in place | the old bytes stay valid until the commit, so a reader sees one or the other |
-| Dead space is reclaimed only by the desktop, by **compaction**: a pack's live entries copied into a new pack written whole, the rows moved to it in one transaction, then the old pack deleted. A pack is compacted when its live bytes fall under half its size (Q5) | compaction rewrites up to a GiB: a desktop's work, never a deck's. A deck never compacts, and never deletes a pack |
+| Dead space is reclaimed only by the desktop, by **compaction**, and only on a drive mounted on the desktop, never over 9P while the drive is in a deck (a pack is up to a GiB through a deck's disk thread): a pack's live entries copied into a new pack written whole; the rows moved to it in batches under D21's cap, each batch committed on its own, readers taking either location as valid since the old pack is untouched until it is deleted; the old pack deleted only after the last batch commits. A cut compaction leaves an unnamed new pack, deleted at the next open. Compaction, and the drive preparation it belongs to, leaves grown free space in the newest pack (`constants.drive.pack_reserve`, to measure) before the drive goes back to a deck, so a deck's fills during a set have room (from the desktop's review) |
 | A pack no row names after a compaction or a crash is deleted by the desktop at its next open of the drive; a deck ignores it | |
 
 ## Who writes what
@@ -178,6 +178,12 @@ drive's library.
 | Glyph blocks (xzii's container plan) and a synthesis layer's transients are not kinds yet; each comes as a new `AssetKind` with its layout |
 | Larger artwork for the desktop's screens has no kind |
 | The open questions for Colin follow |
+
+## Reviewed
+
+| Who | Said |
+|---|---|
+| The desktop (2026-11-29) | agrees with the recommendation on every question (Q1 to Q7); refines compaction as above (batches under D21, never over 9P, a free reserve left for a deck); asset rows describe a library's own packs and behave as `file` and `root` do for sync: never merged, never carried by `changes` as content, the receiver taking entries it lacks by hash and writing its own rows; a compaction's new revs on asset rows mean nothing to a peer. On Q1, a DJ's edited grid merges as a point does: changed on one side, that side; on both, the local library's, the drive's kept in the conflict list |
 
 ## Open questions for Colin
 
