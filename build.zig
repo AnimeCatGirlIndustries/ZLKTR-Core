@@ -68,6 +68,8 @@ fn libraryModule(b: *std.Build, core: *std.Build.Module, target: std.Build.Resol
     });
     const flags = std.mem.concat(b.allocator, []const u8, &.{ &sqlite_shared_flags, &sqlite_test_flags }) catch @panic("out of memory");
     module.addCSourceFile(.{ .file = b.path("third_party/sqlite/sqlite3.c"), .flags = flags });
+    // the schema's copy among the specs, which a test holds to the schema's text
+    module.addAnonymousImport("spec_schema_sql", .{ .root_source_file = b.path("docs/spec/schema.sql") });
     return module;
 }
 

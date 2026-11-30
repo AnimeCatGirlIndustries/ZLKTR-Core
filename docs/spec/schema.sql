@@ -1,8 +1,10 @@
--- The library database: draft 1, nothing in code. Described in tables.md; this file is the
--- definition. Moved from the desktop's docs/spec/schema.sql at b721e81 (open.md, O14).
--- One file per library (a drive's .zlktr/library.db, or the local library's), same schema
+-- The library database, version 1. Described in tables.md; this file is the definition.
+-- Moved from the desktop's docs/spec/schema.sql at b721e81 (open.md, O14). The same text,
+-- byte for byte, is src/library/schema.zig's, which `library.create` runs; a test there
+-- holds the two together, so a change is made to both.
+-- One file a library (a drive's .zlktr/library.db, or the local library's), same schema
 -- on the deck and on the desktop, created by the schema module's one function (schema.md).
--- Checked with SQLite 3.51 (the macOS tool); the programs build 3.54.1.
+-- Checked with SQLite 3.54.1, the release every program builds.
 --
 -- Conventions
 --   *_ms      wall time, milliseconds since the Unix epoch, UTC. Written only by a
@@ -21,9 +23,13 @@
 --   enums     integers; the cases and their numbers are src/model/enums.zig's (model.md)
 --   colour    0x00RRGGBB, the top byte 0 (units.md, Colour)
 --
+-- Fixed by `library.create` before this text runs (constants.schema):
+--   page_size=4096, encoding='UTF-8', auto_vacuum=NONE
 -- Per connection, not stored here (schema.md, Threads and files):
 --   a drive:  journal_mode=PERSIST, synchronous=FULL, journal_size_limit, foreign_keys=ON
 --   local:    journal_mode=WAL, synchronous=NORMAL, foreign_keys=ON
+-- No transaction writes more than constants.schema.transaction_rows rows, and each is whole
+-- on its own: what a row names is committed in the same transaction or an earlier one.
 
 PRAGMA application_id = 0x5A4C4B54;  -- "ZLKT"
 PRAGMA user_version = 1;
@@ -85,6 +91,10 @@ CREATE TABLE file (
     depth_bits    INTEGER NOT NULL,
     bitrate_kbps  INTEGER,           -- a lossy file's; NULL for PCM, FLAC and ALAC
     frames        INTEGER NOT NULL,
+    region_offset INTEGER NOT NULL,  -- the audio region: where its bytes begin in the file,
+    region_bytes  INTEGER NOT NULL,  -- and how many; what the audio key was made of (audio-key.md)
+    artwork       BLOB,              -- the jog's artwork: the content_hash of its asset row,
+                                     -- shared by an album's files (drive.md); NULL for none
     analysis      INTEGER NOT NULL DEFAULT 0, -- Analysis: none, partial, complete
     missing       INTEGER NOT NULL DEFAULT 0 CHECK (missing IN (0, 1)),
     rev           INTEGER NOT NULL,
@@ -135,18 +145,20 @@ CREATE TABLE track (
     deleted         INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
     rev             INTEGER NOT NULL
 );
--- One index a column the browser sorts by: a screen of rows is read along it from a key.
--- Text sorts by its key, binary (schema.md, Sorting text).
-CREATE INDEX track_title        ON track (title_key, id);
-CREATE INDEX track_artist       ON track (artist_key, id);
-CREATE INDEX track_album        ON track (album_key, id);
-CREATE INDEX track_genre        ON track (genre_key, id);
-CREATE INDEX track_tempo        ON track (tempo_micro_bpm, id);
-CREATE INDEX track_key          ON track (key, id);
-CREATE INDEX track_rating       ON track (rating, id);
-CREATE INDEX track_added        ON track (added_ms, id);
-CREATE INDEX track_play_count   ON track (play_count, id);
-CREATE INDEX track_last_played  ON track (last_played_rev, id);
+-- One index a column the browser sorts by: a screen of rows is read along it from a key,
+-- (column, id) the cursor. Text sorts by its key, binary (schema.md, Sorting text). Each
+-- also holds deleted, content and variation_rank, so a tombstone or a hidden row is passed
+-- over in the index without reading its table page.
+CREATE INDEX track_title        ON track (title_key, id, deleted, content, variation_rank);
+CREATE INDEX track_artist       ON track (artist_key, id, deleted, content, variation_rank);
+CREATE INDEX track_album        ON track (album_key, id, deleted, content, variation_rank);
+CREATE INDEX track_genre        ON track (genre_key, id, deleted, content, variation_rank);
+CREATE INDEX track_tempo        ON track (tempo_micro_bpm, id, deleted, content, variation_rank);
+CREATE INDEX track_key          ON track (key, id, deleted, content, variation_rank);
+CREATE INDEX track_rating       ON track (rating, id, deleted, content, variation_rank);
+CREATE INDEX track_added        ON track (added_ms, id, deleted, content, variation_rank);
+CREATE INDEX track_play_count   ON track (play_count, id, deleted, content, variation_rank);
+CREATE INDEX track_last_played  ON track (last_played_rev, id, deleted, content, variation_rank);
 CREATE INDEX track_variation    ON track (variation_group, variation_rank) WHERE variation_group IS NOT NULL;
 CREATE INDEX track_rev          ON track (rev);
 
@@ -156,11 +168,15 @@ CREATE TABLE track_file (
     stem      INTEGER NOT NULL CHECK (stem BETWEEN 0 AND 7), -- below constants.stems.max (provisional, open.md O3)
     file      INTEGER NOT NULL REFERENCES file (id),
     name      TEXT,              -- "drums", "vocals"
+    deleted   INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
+    rev       INTEGER NOT NULL,
     PRIMARY KEY (track, stem)
 ) WITHOUT ROWID;
 CREATE INDEX track_file_file ON track_file (file);
+CREATE INDEX track_file_rev  ON track_file (rev);
 
--- A defined point of a track: the cue, a hot cue, a loop. At most 26 a track.
+-- A defined point of a track: the cue, a hot cue, a loop. At most 26 a track. Across
+-- libraries a point is (its track's uid, kind, slot): a cleared slot is a tombstone of it.
 CREATE TABLE point (
     track       INTEGER NOT NULL REFERENCES track (id) ON DELETE CASCADE,
     kind        INTEGER NOT NULL,  -- PointKind: cue, hot_cue, loop
@@ -170,8 +186,11 @@ CREATE TABLE point (
     swatch      INTEGER,           -- an index into the palette's swatches
     colour      INTEGER,           -- the colour its source gave it, which a palette change re-maps from
     name        TEXT,
+    deleted     INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
+    rev         INTEGER NOT NULL,
     PRIMARY KEY (track, kind, slot)
 ) WITHOUT ROWID;
+CREATE INDEX point_rev ON point (rev);
 
 -- The browser's row waveform: waveform.Row, 256 columns of 4 bytes (model.md, Waveforms).
 CREATE TABLE row_waveform (
@@ -205,9 +224,12 @@ CREATE TABLE list_track (
     position  INTEGER NOT NULL,   -- spaced constants.schema.list_position_step apart on insert
     track     INTEGER NOT NULL REFERENCES track (id),
     added_ms  INTEGER,
+    deleted   INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
+    rev       INTEGER NOT NULL,   -- a list has changed since a peer's rev when one of its rows has
     PRIMARY KEY (list, position)
 ) WITHOUT ROWID;
 CREATE INDEX list_track_track ON list_track (track);
+CREATE INDEX list_track_rev   ON list_track (rev);
 
 -- A label a DJ puts on tracks, for filter views to select by. The desktop's proposal,
 -- not yet Colin's decision (open.md, O8).
@@ -222,9 +244,12 @@ CREATE TABLE tag (
 CREATE TABLE track_tag (
     track     INTEGER NOT NULL REFERENCES track (id) ON DELETE CASCADE,
     tag       INTEGER NOT NULL REFERENCES tag (id) ON DELETE CASCADE,
+    deleted   INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
+    rev       INTEGER NOT NULL,
     PRIMARY KEY (track, tag)
 ) WITHOUT ROWID;
 CREATE INDEX track_tag_tag ON track_tag (tag, track);
+CREATE INDEX track_tag_rev ON track_tag (rev);
 
 -- A controller or a computer this library has met. A controller's uid is derived from its
 -- factory values (units.md, A controller's uid); no address or serial is stored.
@@ -290,3 +315,24 @@ CREATE TABLE note (
 );
 CREATE INDEX note_target ON note (target_kind, target);
 CREATE INDEX note_rev    ON note (rev);
+
+-- Who wrote each transaction: one row a commit, written by whoever commits, joined by a
+-- changes answer to name each row's writer (sync-records.md), and kept as tombstones are.
+-- device is that device's row id, a reference as everywhere.
+CREATE TABLE rev_writer (rev INTEGER PRIMARY KEY, device INTEGER NOT NULL);
+
+-- Where an asset's bytes are. What can be made again from the audio (analysis, the beat
+-- grid, waveforms, the jog's artwork) lies in files under .zlktr in a container of our own,
+-- whose form is not this file's (open.md, O10; plan.md, step 12); a row points into one.
+CREATE TABLE asset (
+    id            INTEGER PRIMARY KEY,
+    kind          INTEGER NOT NULL,  -- AssetKind: the grid, the jog's artwork and the rest; its cases come with the container
+    audio_key     INTEGER NOT NULL,  -- the audio it belongs to (audio-key.md)
+    path          TEXT    NOT NULL,  -- the file it lies in, relative to .zlktr, '/' separated
+    offset_bytes  INTEGER NOT NULL CHECK (offset_bytes >= 0),
+    length_bytes  INTEGER NOT NULL CHECK (length_bytes >= 0),
+    version       INTEGER NOT NULL,  -- of its kind's layout
+    content_hash  BLOB    NOT NULL   -- of its bytes; what file.artwork names
+);
+CREATE INDEX asset_audio_key ON asset (audio_key, kind);
+CREATE INDEX asset_hash      ON asset (content_hash);

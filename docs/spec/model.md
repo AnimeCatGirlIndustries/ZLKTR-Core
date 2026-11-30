@@ -110,7 +110,8 @@ and what 9P's `error` reply carries, so the two ends say one thing.
 | The protocol | 192.. | the 9P codec ([ninep.md](ninep.md)); `not_paired` is an attach with no pairing that succeeded on its connection |
 
 `no_key`, in the library's group, is an act that needs a library's key asked of a library
-that carries none. The server has no words here: it speaks HTTP, and its answers are its
+that carries none. `not_a_library` is a file opened as a library that is not one: not
+SQLite's, or with another `application_id` ([schema.md](schema.md#in-code)). The server has no words here: it speaks HTTP, and its answers are its
 own.
 
 `encrypted` is a computer's to say: a deck cannot tell an encrypted drive from another

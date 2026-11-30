@@ -1,7 +1,7 @@
 # The schema module: what the deck holds it to
 
-**Requirements; nothing here is in code.** Step 9 of [plan.md](../plan.md). The tables are
-[tables.md](tables.md) and [schema.sql](schema.sql). These are the
+Step 9 of [plan.md](../plan.md), which says what of it is built; [In code](#in-code) below says
+where. The tables are [tables.md](tables.md) and [schema.sql](schema.sql). These are the
 constraints xzii's database position gave on 2026-11-21, agreed with Library/Disk, whose
 disk thread makes every call on the deck; the API is written to them.
 
@@ -43,7 +43,7 @@ layer, which links no C.
 | A local library has its own open, beside the drive's: `WAL`, `synchronous=NORMAL`, `foreign_keys=ON` | one way to open each kind of library; a caller sets none of these itself |
 | Open checks `application_id` and `user_version` and refuses an unknown version by name (`unknown_schema`) | the deck never migrates |
 | On the deck, open never writes, except the rollback of a hot journal, which SQLite forces. That is reported as its own outcome; on a read-only stick it is a refusal | |
-| One file a library or two (`library.db` and `assets.db`): one connection with the second attached, or two connections. Both must work | the container plan ([open.md](../open.md), O10); xzii's measure picks |
+| One database file a library, `.zlktr/library.db` on a drive | Colin, 2026-11-29 ([open.md](../open.md), O9 and O10): what can be made again from the audio lies in a container of our own, which the `asset` table points into |
 
 ## Bounded work
 
@@ -52,6 +52,7 @@ layer, which links no C.
 | A query is a prepared statement the **caller** steps, one row a step, into the caller's record: prepare and bind once, step, reset. No call loops over rows | the disk thread puts its page reads between steps |
 | Each statement states its worst case in device reads a step, cold: one index descent and at most one table lookup | a step may never skip an unbounded number of rows through table pages. A hidden-row predicate is evaluated in a covering index, or with a cap on rows examined |
 | Keyset only: from a key, along the sort's index, with a limit. No offset, no sort without an index | |
+| A screen from a cursor `(value, id)` is two ranges, each one descent: `column = ? AND id > ?`, then `column > ?` | one row-value range, `(column, id) > (?, ?)`, is sought by the column alone and passes over every row of the cursor's value; for a rating that is thousands of index entries. Rows whose column is NULL need a range of their own ([tables.md](tables.md#gaps)) |
 | A screen that comes back short returns the last key **examined**, not the last returned, and whether the range ended | the caller resumes where the examination stopped |
 | What a screen holds is `model.library.Listing`: the track and what is worked out as it is read | played this session, how many variations and notes, whether it has a row waveform |
 | The capped copy of a `Listing` is a type of its own, made here from a table of caps the caller gives at compile time: fixed arrays of bytes, a length and a cut flag a text, and no slice | a deck's screen is published to another thread, and a slice into SQLite's memory dies at the next step. The caps are the deck's, a machine fact: proposed by xzii at title 128, artist 96, album 96, remixer 64, label 64, genre 32, variation label 32 bytes; a comment is not read for a screen |
@@ -147,12 +148,33 @@ out from `play` in a lull or by the desktop.
 ## Fixtures
 
 xzii's `tools/bench/make_library.py` builds a library of *N* tracks from
-[schema.sql](schema.sql), with assets as rows, in one file or two, at any page size, and follows the
+[schema.sql](schema.sql), at any page size, and follows the
 schema as it moves. This module's tests take a copy with its generator.
+
+## In code
+
+In the module `zlktr_library` (`src/library.zig`), never reached from `src/root.zig`:
+
+| File | Holds |
+|---|---|
+| `src/library/schema.zig` | the schema's one text, version 1; [schema.sql](schema.sql) is a copy, byte for byte, which a test embeds and compares (the build hands the module the file, since a module cannot reach outside `src/`). Its tests: the text sets `constants.schema`'s `application_id` and version; it makes eighteen tables and no trigger, virtual table or statistics; and the plans of a screen along each sort and of "what changed since" in each table with a `rev` index ([tables.md](tables.md#limits)) |
+| `src/library/connection.zig` | `create(path, vfs, kind)`: refuses a file that holds a database (`NotEmpty`); fixes `page_size` 4096, `encoding` UTF-8 and `auto_vacuum` from `constants.schema`; sets the kind's connection settings; runs the schema in one transaction; and returns the library open. `openDrive(path, options, drive)`: checks `application_id` and `user_version` before anything is set, then `PERSIST` with `constants.schema.drive_journal_limit_bytes`, `synchronous=FULL`, `foreign_keys=ON`, `mmap_size=0`, and the caller's cache (KiB) and growth step (`SQLITE_FCNTL_CHUNK_SIZE`). `openLocal(path, options)`: the same check, then `WAL` (checked to have taken), `synchronous=NORMAL`, `foreign_keys=ON`. Options: read-write or read-only, and a VFS name passed through. Every failure is one of a closed `Error`; `refusal` names it (`not_a_library` is the word for a wrong `application_id` or a file that is not SQLite's) |
+| `src/library/sqlite.zig` | beside the declarations: `openVfs`, which keeps the result code of a failed open, and `execScript` |
+
+Its tests use files under the test's own
+temporary directory: made and reopened, for writing and for reading; a second `create`
+refused; noise, an empty file, another program's database and a library of version 0 and
+of version 2 refused by name; a missing file; a VFS that does not exist; and `openLocal`
+refused in this repository's build, which has no WAL, as the deck's has none.
 
 ## Gaps
 
 | Gap |
 |---|
-| The fold is drafted and accepted by both reviewers, and not built ([sort-key.md](sort-key.md); [plan.md](../plan.md), step 13) |
-| It waits on: the schema settled, the container decision (O10), and xzii's C toolchain for the deck |
+| Not built: the fixed set of statements, the capped copy of a `Listing`, the write batch (with the cap of `constants.schema.transaction_rows` and a `rev_writer` row a commit), and `library_admin` |
+| The rollback of a hot journal at open is not reported as its own outcome: on a connection opened for reading it is `ReadOnly`; on one opened for writing it happens silently |
+| A drive in WAL mode opened on a build without WAL (the deck's) is refused `not_a_library`, not by a word of its own; a build with WAL turns it to `PERSIST` at open, which is a write. The deck's review asks for a word (D22) |
+| `openLocal` has run only to its refusal: this repository's tests build SQLite without WAL. A test in a build with WAL is the desktop's or a second test binary's |
+| Open does not yet read `meta`'s fold version and articles (`unknown_fold`, [sort-key.md](sort-key.md)) or the library's signing key; both come with the statements that read rows |
+| The fold is drafted and accepted by both reviewers; it is being built apart ([plan.md](../plan.md), step 13). The schema's writes take keys as bytes already made |
+| Nothing has run on the unit: the open's cost, a drive's page size against its journal limit and growth step, and `auto_vacuum`'s choice are PROVISIONAL in `constants.schema` |

@@ -24,9 +24,12 @@ pub const open_create = 0x00000004;
 
 /// Result codes a caller tells apart (sqlite3.h, "Result Codes"); the extended ones carry
 /// the primary code in their low byte.
+pub const busy = 5;
+pub const locked = 6;
 pub const nomem = 7;
 pub const readonly = 8;
 pub const ioerr = 10;
+pub const corrupt = 11;
 pub const cantopen = 14;
 pub const notadb = 26;
 /// A hot journal that cannot be rolled back because the file was opened read-only.
@@ -43,6 +46,7 @@ extern fn sqlite3_initialize() c_int;
 extern fn sqlite3_shutdown() c_int;
 extern fn sqlite3_open_v2(filename: [*:0]const u8, db: *?*Db, flags: c_int, vfs: ?[*:0]const u8) c_int;
 extern fn sqlite3_close(db: ?*Db) c_int;
+extern fn sqlite3_exec(db: *Db, sql: [*:0]const u8, callback: ?*const anyopaque, argument: ?*anyopaque, message: ?*?[*:0]u8) c_int;
 extern fn sqlite3_errmsg(db: ?*Db) [*:0]const u8;
 extern fn sqlite3_prepare_v2(db: *Db, sql: [*]const u8, bytes: c_int, statement: *?*Statement, tail: ?*[*]const u8) c_int;
 extern fn sqlite3_step(statement: *Statement) c_int;
@@ -86,6 +90,19 @@ pub fn stop() void {
 pub fn open(path: [*:0]const u8, flags: c_int) Error!*Db {
     var db: ?*Db = null;
     if (sqlite3_open_v2(path, &db, flags, null) != ok) {
+        _ = sqlite3_close(db);
+        return error.Sqlite;
+    }
+    return db.?;
+}
+
+/// Open `path` exactly, through the VFS named (null for SQLite's default). On failure the
+/// handle is closed and `failed` holds the extended result code SQLite gave.
+pub fn openVfs(path: [*:0]const u8, flags: c_int, vfs: ?[*:0]const u8, failed: *c_int) Error!*Db {
+    var db: ?*Db = null;
+    const result = sqlite3_open_v2(path, &db, flags, vfs);
+    if (result != ok) {
+        failed.* = if (db) |opened| sqlite3_extended_errcode(opened) else result;
         _ = sqlite3_close(db);
         return error.Sqlite;
     }
@@ -176,6 +193,11 @@ pub fn exec(db: *Db, sql: []const u8) Error!void {
     const statement = try prepare(db, sql);
     defer finalize(statement);
     while (try step(statement)) {}
+}
+
+/// Run every statement of `sql` in order, rows unread: a script such as the schema's.
+pub fn execScript(db: *Db, sql: [*:0]const u8) Error!void {
+    if (sqlite3_exec(db, sql, null, null, null) != ok) return error.Sqlite;
 }
 
 /// Bytes of its memory in use: 0 always, since it is compiled without that bookkeeping;

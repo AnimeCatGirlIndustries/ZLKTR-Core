@@ -1,8 +1,9 @@
 # The library database: its tables
 
 Moved from the desktop's `docs/spec/schema.md` at b721e81 ([open.md](../open.md), O14).
-**Draft 1; nothing reads or writes it yet**, on the desktop or on the deck. The definition is
-[schema.sql](schema.sql). This says what the tables mean and why they have this shape. The
+**Version 1.** The definition is [schema.sql](schema.sql), the same text as
+`src/library/schema.zig`, which `library.create` runs; whether anything reads or writes its
+rows yet is [plan.md](../plan.md)'s, step 9. This says what the tables mean and why they have this shape. The
 types a row is read into are [model.md](model.md)'s; the module that creates, opens and
 queries the file, and what the deck holds it to, is [schema.md](schema.md).
 
@@ -15,7 +16,7 @@ deck makes while a set plays.
 | Term | Is |
 |---|---|
 | Library | one set of audio files and the one database that describes them: a **drive** (a stick or disk, carried between computers and decks) or the **local** library of one computer |
-| A drive's database | `.zlktr/library.db` on the drive, beside what else is ours there ([drive.md](drive.md)); the directory's name is open, O9. One root: the drive |
+| A drive's database | `.zlktr/library.db` on the drive, beside what else is ours there ([drive.md](drive.md); `constants.drive`, O9). One root: the drive. It is the library's one database: what can be made again from the audio lies in a container of our own under `.zlktr`, which the `asset` table points into (O10) |
 | The local database | in the application's data directory (macOS: `~/Library/Application Support/zlktr/library.db`). Several roots: the folders the DJ added, on any volume |
 | Same schema | both are this schema at the same `user_version`. The desktop opens a drive's file with the deck's rules, not its own |
 
@@ -56,7 +57,7 @@ writing a stick allows ([schema.md](schema.md#what-the-decks-stick-costs)):
 |---|---|
 | A play begun or ended | one `play` row; the `session` row at its first play |
 | A point set or cleared | `point` rows of one track |
-| A grid edit | the analysis file today; a row if the container plan stands (O10) |
+| A grid edit | the grid's asset: its bytes in the container and its `asset` row (O10; the container's form is not yet specified) |
 
 A counted play writes its `play` row alone. A track's `play_count`, `last_played_rev` and
 `last_played_ms` are worked out from `play` in a lull or by the desktop (agreed by the
@@ -74,10 +75,10 @@ ahead in fixed steps (`SQLITE_FCNTL_CHUNK_SIZE`) with free pages kept inside it.
 | `meta` | one value | the scanner's version; the sort key's fold version and articles ([sort-key.md](sort-key.md)) |
 | `library` | this library (`is_self`), and each library it has synced with | a peer's row holds how far each side has the other's changes. The self row carries the library's public signing key (`sign_alg`, `sign_key`): written by the desktop that prepares the drive, never by the deck, read at mount, replaced or cleared at any time ([server.md](server.md#a-librarys-key)). A key the deck cannot use (too long, an algorithm it does not know) comes back from the open as no usable key, with its reason; a library with no usable key plays and browses, and what needs the key is refused `no_key` |
 | `root` | a place this library's files are | `host_ref` is what the host needs to reopen the folder (a security-scoped bookmark on macOS) and never leaves the computer |
-| `file` | one audio file | its `path` is bytes, as the file system gave them ([open.md](../open.md), O26) |
+| `file` | one audio file | its `path` is bytes, as the file system gave them ([open.md](../open.md), O26). `region_offset` and `region_bytes` are its audio region, what its audio key was made of ([audio-key.md](audio-key.md)), so a load needs no parse of the container to find it; `artwork` names the jog's artwork by its asset's `content_hash` ([drive.md](drive.md#a-tracks-artwork-for-a-decks-jog)) |
 | `track` | what a deck loads and a row shows | `kind`: stem set or deck program (provisional, O3) |
 | `track_file` | stem *n* of a track | a plain file is stem 0 alone; a stem set has up to `constants.stems.max` |
-| `point` | the cue, a hot cue, a loop | at most the 26 `Point.valid` allows. Two colours: `swatch`, an index into the palette, and `colour`, what the source gave, which a palette change re-maps from |
+| `point` | the cue, a hot cue, a loop | at most the 26 `Point.valid` allows. Two colours: `swatch`, an index into the palette, and `colour`, what the source gave, which a palette change re-maps from. Across libraries a point is (its track's `uid`, `kind`, `slot`): a cleared slot is that key's tombstone |
 | `row_waveform` | the browser's 256-column waveform | [model.md](model.md#waveforms) |
 | `list`, `list_track` | the side bar's tree; a playlist's tracks | `kind` is folder, playlist or filter. A filter view is a `list` with an expression, and its matches as last worked out in `list_track` |
 | `tag`, `track_tag` | a DJ's own label on tracks | the desktop's proposal, not Colin's decision (O8). Two names equal under the fold's tables alone (case, accents, width: step 2 of [sort-key.md](sort-key.md#the-fold-in-order), no article dropped and no number rewritten) are one tag: the writer refuses the second. "The Warmup" and "Warmup", "Set 01" and "Set 1", are two tags. Sync joins such names rather than refusing them ([sync.md](sync.md#merge-rules)) |
@@ -85,8 +86,11 @@ ahead in fixed steps (`SQLITE_FCNTL_CHUNK_SIZE`) with free pages kept inside it.
 | `session` | one sitting at the decks | |
 | `play` | a track played in a session, and how | |
 | `note` | a note on a track, session, play or list | |
+| `rev_writer` | one transaction: its `rev` and the device that committed it | written once a commit by whoever commits; a `changes` answer joins it to name each row's writer ([sync-records.md](sync-records.md)), and it is kept as tombstones are |
+| `asset` | where one asset's bytes are | its `kind`, the `audio_key` it belongs to, the file it lies in (relative to `.zlktr`), an offset and a length inside that file, its layout's `version` and its `content_hash`. The grid, waveforms, analysis and the jog's artwork are kinds; the container they lie in is specified apart ([plan.md](../plan.md), step 12) |
 
-Not in the database: settings (`deck.conf` at a drive's root), analysis (until O10), and
+Not in the database: settings (`deck.conf` at a drive's root), the bytes of an asset (in the
+container; the database holds where they are), and
 whether a device or a library is connected now, which is state held in memory
 ([device-state.md](device-state.md#devices-and-libraries)).
 
@@ -109,6 +113,20 @@ That a stem set's stems are one length is the writer's rule and not a `CHECK`; t
 refuses a set that breaks it. A track that two libraries scanned independently has two
 `uid`s and one `audio_key`: sync joins them on stem 0's key and the copy adopts the source's
 `uid` ([sync.md](sync.md#matching)).
+
+## Changes and their writers
+
+Every table a peer takes changes of has its own `rev` and `deleted`, with an index on `rev`:
+`point`, `list_track`, `track_tag` and `track_file` among them (the deck's review, D1, accepted
+by the desktop), so "what changed since" is one range of an index in each and a cleared point
+or a removed stem crosses as a delete. A list has changed since a peer's rev when one of its
+`list_track` rows has, so a track added to a list during a set rewrites no `list` row.
+
+| Rule | |
+|---|---|
+| A transaction writes at most `constants.schema.transaction_rows` rows | in every library a deck may read and by every writer, the local library's included (D21). PROVISIONAL, to measure on the unit: it is the least `changes_rows` a device may state, so an answer that never splits a rev fits every device |
+| Each transaction is whole on its own | what a row names (file before track, track before point and track_file, list before list_track) is committed in the same transaction or an earlier one, so a reader stopping between any two sees nothing dangling |
+| Its writer is one `rev_writer` row | not a column on every row (D22) |
 
 ## Tracks, variations, ratings, rotation
 
@@ -203,9 +221,16 @@ by prefix along a sort key's index ([sort-key.md](sort-key.md)).
 | Row waveforms | 1 KiB a track: 45 MB at that size | |
 | Indexes on `track` | twelve | **to measure** |
 
-Checked when this moved, with the macOS `sqlite3` (3.51) on an empty file: a screen by title
-and by artist key, by tempo, a playlist's screen, a list's children and a session's plays
-all search an index; none scans or builds a temporary B-tree.
+A test of `src/library/schema.zig` holds the plans: a screen along each of the ten sorts,
+either way, from a cursor, with tombstones, explicit tracks and all but the first variation
+hidden, searches its index and neither scans nor builds a temporary B-tree; and "what changed
+since" searches the `rev` index of each table that has one. The sort indexes hold `deleted`,
+`content` and `variation_rank` after `(column, id)` (D3), so a hidden row is passed over in
+the index without its table page. A screen from a cursor is two ranges, each one descent: the
+rest of the cursor's value (`column = ? AND id > ?`), then the values after it (`column > ?`).
+A single row-value range `(column, id) > (?, ?)` also plans as a search, but SQLite seeks it
+by the column alone and passes over every row of the cursor's value first, which for a
+rating is thousands of index entries.
 
 ## Gaps
 
@@ -213,7 +238,10 @@ all search an index; none scans or builds a temporary B-tree.
 |---|
 | Not measured: the database's size at 43,669 tracks, the time to open it on the unit, a batched write's cost with twelve indexes on `track`, and hidden rows skipped along a sort's index |
 | Search by text beyond a prefix: FTS5 is the desktop's, in a file of its own ([schema.md](schema.md#what-a-drives-file-may-hold)); the deck searches by prefix |
-| The container (O10): `assets.db`, the grid as a row, the analysis file's end. None of those tables is here yet |
+| The container (O10): its form, and `AssetKind`'s cases and numbers, which the `asset` table's `kind` holds. Whether one audio key holds one asset of a kind (a detail waveform may be chunked), so `(audio_key, kind)` is indexed and not unique; whether an asset row crosses by sync, or each library makes its own; how a library knows an asset's bytes are gone |
+| `file` and `tag` have a `rev` and no index on it, so "what changed since" in them is a scan; `library`'s `rev` means something else |
+| A row whose sorted column is NULL (no tempo, key, added time or play) is in no range of `column > ?`: the browser's statements must read those rows in a range of their own (`column IS NULL AND id > ?`), first or last |
+| `model.library.File` has no field yet for the audio region or the artwork |
 | Artwork: the jog's form is [drive.md](drive.md#a-tracks-artwork-for-a-decks-jog); larger art for the desktop is not placed |
 | How the desktop proposes variation groups, and whether a file's tags say clean or explicit |
 | The signing key's cap of 64 bytes holds Ed25519 and nothing post-quantum; a larger algorithm is a schema version. A stick cannot show that its key was invalidated, so a deck with no network honours it until a desktop rewrites the stick |
