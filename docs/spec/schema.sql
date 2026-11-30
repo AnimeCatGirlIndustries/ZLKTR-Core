@@ -1,6 +1,6 @@
 -- The library database: draft 1, nothing in code. Described in tables.md; this file is the
 -- definition. Moved from the desktop's docs/spec/schema.sql at b721e81 (open.md, O14).
--- One file per library (a drive's XZII/library.db, or the local library's), same schema
+-- One file per library (a drive's .zlktr/library.db, or the local library's), same schema
 -- on the deck and on the desktop, created by the schema module's one function (schema.md).
 -- Checked with SQLite 3.51 (the macOS tool); the programs build 3.54.1.
 --
