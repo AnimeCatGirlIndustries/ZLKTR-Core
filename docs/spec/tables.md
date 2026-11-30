@@ -87,7 +87,7 @@ ahead in fixed steps (`SQLITE_FCNTL_CHUNK_SIZE`) with free pages kept inside it.
 | `play` | a track played in a session, and how | |
 | `note` | a note on a track, session, play or list | |
 | `rev_writer` | one transaction: its `rev` and the device that committed it | written once a commit by whoever commits; a `changes` answer joins it to name each row's writer ([sync-records.md](sync-records.md)), and it is kept as tombstones are |
-| `asset` | where one asset's bytes are | its `kind`, the `audio_key` it belongs to, the file it lies in (relative to `.zlktr`), an offset and a length inside that file, its layout's `version` and its `content_hash`. The grid, waveforms, analysis and the jog's artwork are kinds; the container they lie in is specified apart ([plan.md](../plan.md), step 12) |
+| `asset` | where one asset's bytes are | its `kind`, the `audio_key` it belongs to, its `part` (a detail waveform's chunk number, else 0), the file it lies in (relative to `.zlktr`), the offset and the length of its whole entry, header and body, its layout's `version` and its `content_hash`, the XxHash64 of the body its entry's header holds. Never merged by sync: each library writes rows for its own packs. The packs are [container.md](container.md)'s |
 
 Not in the database: settings (`deck.conf` at a drive's root), the bytes of an asset (in the
 container; the database holds where they are), and
@@ -238,7 +238,7 @@ rating is thousands of index entries.
 |---|
 | Not measured: the database's size at 43,669 tracks, the time to open it on the unit, a batched write's cost with twelve indexes on `track`, and hidden rows skipped along a sort's index |
 | Search by text beyond a prefix: FTS5 is the desktop's, in a file of its own ([schema.md](schema.md#what-a-drives-file-may-hold)); the deck searches by prefix |
-| The container (O10): its form, and `AssetKind`'s cases and numbers, which the `asset` table's `kind` holds. Whether one audio key holds one asset of a kind (a detail waveform may be chunked), so `(audio_key, kind)` is indexed and not unique; whether an asset row crosses by sync, or each library makes its own; how a library knows an asset's bytes are gone |
+| `AssetKind`'s cases and numbers, which the `asset` table's `kind` holds, come with the container's code ([container.md](container.md), proposed, Q1 to Q7 with Colin). How a library knows an asset's bytes are gone is the container's check (`Entry.check`) |
 | `file` and `tag` have a `rev` and no index on it, so "what changed since" in them is a scan; `library`'s `rev` means something else |
 | A row whose sorted column is NULL (no tempo, key, added time or play) is in no range of `column > ?`: the browser's statements must read those rows in a range of their own (`column IS NULL AND id > ?`), first or last |
 | `model.library.File` has no field yet for the audio region or the artwork |

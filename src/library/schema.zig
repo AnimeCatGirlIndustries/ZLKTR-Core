@@ -107,7 +107,7 @@ pub const sql: [:0]const u8 =
     \\    frames        INTEGER NOT NULL,
     \\    region_offset INTEGER NOT NULL,  -- the audio region: where its bytes begin in the file,
     \\    region_bytes  INTEGER NOT NULL,  -- and how many; what the audio key was made of (audio-key.md)
-    \\    artwork       BLOB,              -- the jog's artwork: the content_hash of its asset row,
+    \\    artwork       INTEGER,           -- the jog's artwork: the content_hash of its asset row,
     \\                                     -- shared by an album's files (drive.md); NULL for none
     \\    analysis      INTEGER NOT NULL DEFAULT 0, -- Analysis: none, partial, complete
     \\    missing       INTEGER NOT NULL DEFAULT 0 CHECK (missing IN (0, 1)),
@@ -337,18 +337,19 @@ pub const sql: [:0]const u8 =
     \\
     \\-- Where an asset's bytes are. What can be made again from the audio (analysis, the beat
     \\-- grid, waveforms, the jog's artwork) lies in files under .zlktr in a container of our own,
-    \\-- whose form is not this file's (open.md, O10; plan.md, step 12); a row points into one.
+    \\-- whose form is container.md's (open.md, O10); a row points at one entry, whole.
     \\CREATE TABLE asset (
     \\    id            INTEGER PRIMARY KEY,
     \\    kind          INTEGER NOT NULL,  -- AssetKind: the grid, the jog's artwork and the rest; its cases come with the container
     \\    audio_key     INTEGER NOT NULL,  -- the audio it belongs to (audio-key.md)
+    \\    part          INTEGER NOT NULL DEFAULT 0 CHECK (part >= 0), -- a detail waveform's chunk number; 0 for every other kind
     \\    path          TEXT    NOT NULL,  -- the file it lies in, relative to .zlktr, '/' separated
     \\    offset_bytes  INTEGER NOT NULL CHECK (offset_bytes >= 0),
     \\    length_bytes  INTEGER NOT NULL CHECK (length_bytes >= 0),
     \\    version       INTEGER NOT NULL,  -- of its kind's layout
-    \\    content_hash  BLOB    NOT NULL   -- of its bytes; what file.artwork names
+    \\    content_hash  INTEGER NOT NULL   -- XxHash64, seed 0, of the entry's body, as the entry's header holds it; what file.artwork names
     \\);
-    \\CREATE INDEX asset_audio_key ON asset (audio_key, kind);
+    \\CREATE INDEX asset_audio_key ON asset (audio_key, kind, part);
     \\CREATE INDEX asset_hash      ON asset (content_hash);
     \\
 ;
