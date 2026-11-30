@@ -35,6 +35,7 @@ nothing else: no I/O, no clock, no thread, no allocation of its own.
 | How text is folded to a key that sorts | [spec/sort-key.md](spec/sort-key.md) |
 | The settings a DJ chooses, one table for every program | [spec/settings.md](spec/settings.md) |
 | What is ours on a drive; a track's artwork for a jog | [spec/drive.md](spec/drive.md) |
+| The container: packs of waveforms, grids, artwork and sample indexes under `.zlktr/` (proposed) | [spec/container.md](spec/container.md) |
 | A controller locked by a venue, as the wire carries it | [spec/lock.md](spec/lock.md) |
 | The server, as far as this library is concerned | [spec/server.md](spec/server.md) |
 

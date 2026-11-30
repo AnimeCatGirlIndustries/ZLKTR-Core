@@ -13,7 +13,7 @@ how the deck's disk thread mounts, reads and writes a stick stays xzii's (its
 | `.zlktr/` | the one directory of ours: everything below but `deck.conf` is in it, so a drive is cleaned of us by deleting it. Its name is open ([open.md](../open.md), O9) | |
 | `.zlktr/library.db` | the library's database ([tables.md](tables.md), [schema.sql](schema.sql)) | its one writer at a time: the computer or the deck that holds the drive |
 | `.zlktr/library.db-journal` | SQLite's rollback journal, kept and reused (`PERSIST`), never deleted, so a write creates no file ([schema.md](schema.md#what-a-drives-file-may-hold)) | SQLite |
-| `.zlktr/assets.db`, or `.zlktr/analysis/<hh>/<audio key>.anl` | what can be made again from the audio: waveforms, sample indexes, artwork, glyph blocks. A second database by kind and key if the container plan stands; otherwise a file an audio file, in 256 directories by the key's first byte ([open.md](../open.md), O10). `constants.drive` names the second today | the desktop; the deck as it fills what is missing |
+| `.zlktr/pack-<nnnn>.zpk` | what can be made again from the audio: waveforms, sample indexes, the jog's artwork, the analysed grid. A few packs of bounded size, entries named by the assets table's path, offset and length. **Proposed** in [container.md](container.md) (O10 settled by Colin, the layout not yet reviewed) | the desktop; the deck as it fills what is missing, into space already grown |
 | `.zlktr/incoming/` | a file being sent, before its `commit`; removed at the next mount if left there ([tree.md](tree.md#sending-files-to-a-library)). It is flat (no directories) and holds at most one file a connection, so the removal is one directory read and a bounded number of unlinks: the deck never walks a drive unasked, and a walk costs about 65 ms a directory on the unit (measured) | the holder, for a sender |
 | `deck.conf`, at the drive's root | the DJ's settings for a deck ([config-file.md](config-file.md)) | the deck's disk thread, whole; the desktop |
 | the audio files | wherever their owner put them; audio a desktop sends goes under one directory it owns there, `Artist/Album/file` from the tags ([sync.md](sync.md#files)) | the desktop; a deck only as it stores a file pushed to it, whole. A deck never edits an audio file in place (proposed in xzii, never decided: points are not written back into a file's tags) |
@@ -24,6 +24,7 @@ how the deck's disk thread mounts, reads and writes a stick stays xzii's (its
 | A drive is exFAT | what the deck mounts. A drive it cannot mount is refused `not_exfat`, an encrypted one among them ([model.md](model.md#refusals)) |
 | A name is bytes | compared as bytes, never normalised, until the deck's kernel is shown to return what macOS wrote ([open.md](../open.md), O26) |
 | One library a drive | each with its own key ([server.md](server.md#a-librarys-key)); a deck with two drives has two libraries |
+| What a Mac leaves | macOS writing to exFAT leaves an AppleDouble `._<name>` beside what it writes, and `.DS_Store`, `.Trashes`, `.fseventsd` and `.Spotlight-V100` at the root, so `.zlktr/` collects `._library.db` and the like whenever a Mac touches it. Inside `.zlktr/`, a deck's open, its `incoming/` cleanup and any repair at mount ignore every name beginning `._` and the name `.DS_Store`: never read as ours, never a reason to refuse the drive, never counted. The desktop suppresses them where macOS allows and marks the drive not to be indexed, but a Finder copy by hand still makes them (the desktop, 2026-11-29) |
 | A drive read-only or full | plays; nothing is written, and nothing goes to a deck's own storage instead |
 
 ## A track's artwork for a deck's jog
@@ -48,7 +49,7 @@ the container plan; no graphics core draws it.
 | Whether the deck makes directories for a pushed file's path |
 | With no artwork asset, embedded art already in the jog's form is read from the file when a track is selected (a load reads no tags; selection may). The cost on the unit of finding embedded art in a file is not measured |
 | `deck.conf` lies at the drive's root, as xzii built it, against the rule that everything of ours is in `.zlktr/`. To settle with Library/Disk when O9 is decided |
-| The container (O10) decides whether `analysis/` exists at all, the asset kinds, and their layouts (plan step 12, held) |
+| The container's layout, kinds and write rule are proposed in [container.md](container.md) (plan step 24), not yet reviewed |
 | The artwork's form is the XDJ-XZ's jog. Another controller's display would be another asset kind; other JPEG forms are untested on the unit and unused |
 | The jog's own byte limit is not known: 32 KiB is the deck's slot, not a measure |
 | Larger artwork for the desktop's own screens has no place yet |
