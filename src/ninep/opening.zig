@@ -348,11 +348,14 @@ const Far = struct {
     pub fn forget(_: *Far, _: server.Token) void {}
 
     pub fn pairing(self: *Far, _: Uid) server.Pairing {
-        return .{ .server = their_uid, .shown = if (self.shown) |*s| s else null, .session = self.kept, .now = .from(1_000_000_000), .random = @splat(0x5A) };
+        return .{ .server = their_uid, .shown = self.shown, .session = self.kept, .now = .from(1_000_000_000), .random = @splat(0x5A) };
     }
 
-    pub fn keepSession(self: *Far, _: Uid, key: *const cpace.Key) void {
-        self.kept = key.*;
+    pub fn judged(self: *Far, j: server.Judged) bool {
+        const shown = if (self.shown) |*s| s else return false;
+        if (!j.applyTo(shown)) return false;
+        self.kept = j.session.?.*;
+        return true;
     }
 };
 

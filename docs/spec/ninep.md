@@ -87,7 +87,7 @@ connection's seal keys and its binding (the design and its reasons:
 | The client sends `Tauth(afid, uname = its uid, aname)`; the server makes an `Offer`: a fresh sid and scalar, Ya on the code's generator (zero with no code shown), and Yr on the base point from a scalar of its own (the draft's `sample_scalar` of `SHA-512("zlktr 9P2000 resume scalar" \|\| the offer's random bytes)`, its first 32 bytes) | |
 | The client reads `afid`: a `Challenge` | kind 5[1] server uid[8] sid[16] Ya[32] Yr[32]: 89 bytes |
 | The client writes to `afid`: a `Response` | kind[1] Y[32] tag[64]: 97 bytes. Kind 2 pairs (`pair`): Yb and Tb. Kind 7 resumes (`resume`): Yc on the base point, and HMAC-SHA512 under the kept key over `zlktr 9P2000 resume client` and the transcript T (below) |
-| The server judges it (`Shown.judge` for kind 2, `Offer.resumeWith` for kind 7) and, when it checks, the client reads `afid` again: a `Confirmation` | kind 4[1] tag[64]: 65 bytes. Ta for a pairing; for a resume the same HMAC with `server`. The client checks it (`Pending.confirm`) before it sends `Tattach` |
+| The server judges it (`Shown.judge` for kind 2, and the holder of the code applies what that came to, `Shown.apply`; `Offer.resumeWith` for kind 7) and, when it checks, the client reads `afid` again: a `Confirmation` | kind 4[1] tag[64]: 65 bytes. Ta for a pairing; for a resume the same HMAC with `server`. The client checks it (`Pending.confirm`) before it sends `Tattach` |
 | `Tattach` with that `afid` succeeds; without a judged one it is refused `not_paired` | |
 
 | A resume | |
@@ -110,9 +110,14 @@ connection's seal keys and its binding (the design and its reasons:
 | 2, 4, 5, 7 | the response by code, the confirmation, the challenge, the response by key |
 | 6 | kept for the parked venue response |
 
-`Shown.judge` gives `accepted` with the session key, the confirmation and the keys; `wrong`, which
-costs a try; or `spent` once accepted, past its minute or out of tries. A point that does
-not decode or gives the identity costs a try. `pair` refuses before sending anything when
+`Shown.judge` gives `accepted` with the session key, the confirmation and the keys; `wrong`; or
+`spent` when the code as judged was already accepted, past its minute or out of tries. It
+changes nothing, so it is asked of a copy. `Shown.apply(against, right, now)` then changes
+the code itself, in the hands of whoever holds it: a response that did not check costs a
+try, one that did spends the code, and it says whether an acceptance stands. It does not
+stand, and nothing is taken, when the code is no longer the one judged (another was shown
+since: the digits and the minute are compared) or was spent meanwhile. A point that does
+not decode or gives the identity is `wrong`, and costs a try. `pair` refuses before sending anything when
 the typed text is not six digits (`NotACode`), when no code is shown (`NoCodeShown`), or
 when the server's point is not one (`Refused`); `resume` refuses a resume point that is not one (`Refused`). `pair`, `resume` and `Offer.make` return `BadRandom` when the random bytes mask to a zero scalar, which only a failed random source gives; nothing a caller hands in stops the program.
 
@@ -135,7 +140,7 @@ Plan step 28. [`src/ninep/pairs.zig`](../../src/ninep/pairs.zig): `Pairs(keys)`,
 serving device holds of pairing between its connections: the code shown, the session keys
 accepted pairings gave, and what a screen draws. Moved from the deck (`zlktr-xz`'s
 `net/pairing.zig`); the desktop's server and its emulated deck each kept the same table by
-hand, and use this one. It is what a host's `pairing` and `keepSession`
+hand, and use this one. It is what a host's `pairing` and `judged`
 ([the server machine](#the-server-machine)) are answered from. No I/O, no clock, no random
 source, no lock: the caller gives each time and random number, and holds the value under
 whatever its connections share.
@@ -144,9 +149,10 @@ whatever its connections share.
 |---|---|
 | `pair(random: u64, now)` | a person asked to pair: a new code from `random` (`Shown.issue`), replacing one shown |
 | `settle(now)` | what has happened to the code by `now`: out of tries, ended `refused`; past its minute, ended `expired`; a try spent, the view's `tries` follows. Called before a code is used and whenever the view is wanted |
-| `keep(client, key, now)` | an accepted pairing's key kept by the client's uid; the code ended `paired`. A client that pairs again replaces its own key. With every place held, the key kept longest ago gives way, a key replaced counting as kept then |
+| `judged(Judged) bool` | the server machine's judging applied to the code itself: a wrong response costs a try; a right one spends the code, keeps its key for the client and ends the code `paired`, and true says it stands. False with no code shown, another shown since the one judged, or the code spent meanwhile |
+| `keep(peer, key)` | a session key kept by a peer's uid: what `judged` does with an accepted pairing's, and what a device does with the key it was given when it paired outward as a client. A peer's key replaces its own. With every place held, the key kept longest ago gives way, a key replaced counting as kept then. The code shown is untouched |
 | `keyFor(client) ?Key` | a copy of the key kept for that uid |
-| `forServer(uid, client, now, random: [48]u8) server.Pairing` | what the server machine asks for one client: this device's uid, a pointer to the code shown for the machine to judge and so spend, the client's key. The pointer holds until the value is next changed |
+| `forServer(uid, client, now, random: [48]u8) server.Pairing` | what the server machine asks for one client: this device's uid, a copy of the code shown, a copy of the client's key. Nothing in it points into the table |
 | `cancel(now)` | a person at the device ended the code shown: ended `cancelled`. With none shown, nothing |
 | `showing() bool`, `code() ?Code` | whether a code is shown, and its six ASCII digits for a device that prints it |
 | `take() ?View` | the view, once for each change since it was last taken |
@@ -212,17 +218,23 @@ stores it in the fid table and hands it back, and knows nothing else of it.
 | `wstat(host, node, stat: Stat, token) Answer(void)` | the change made: a rename, or with every field unchanged a sync | `Twstat` |
 | `clunk(host, node) void` | the node released: no fid names it any more | `Tclunk`, `Tremove`, `reset`, and a `Twalk` that moves a fid in place to another node (a host that makes a node a walk is then told of the one left; a walk of no names tells nothing) |
 | `forget(host, token) void` | a pending request abandoned: whatever the host writes for it later is not sent | `Tflush` of a pending tag, and `reset` |
-| `pairing(host, client: Uid) Pairing` | `Pairing = struct { server: Uid, shown: ?*pairing.Shown, session: ?pairing.Key, now: MonoNs, random: [48]u8 }`: this device's uid, the code, the key held, the time, fresh bytes | `Tauth`, and a read or write on an auth fid |
-| `keepSession(host, client: Uid, key: *const pairing.Key) void` | the session key kept for that client | once, when a pairing is accepted |
+| `pairing(host, client: Uid) Pairing` | `Pairing = struct { server: Uid, shown: ?pairing.Shown, session: ?pairing.Key, now: MonoNs, random: [48]u8 }`: this device's uid, a copy of the code, the key held, the time, fresh bytes | `Tauth`, and a write on an auth fid |
+| `judged(host, Judged) bool` | `Judged = struct { client: Uid, against: pairing.Shown, now: MonoNs, session: ?*const pairing.Key }`: what a response by the code came to. With no `session` it did not check: the host takes a try from its code. With one it did: the host spends its code and keeps the key for the client, and answers whether that stands | once for each response by the code that was judged `wrong` or `accepted` |
 
 `Peer = struct { client: Uid, proved: enum { code, session }, binding: pairing.Binding }` is the client the connection's pairing or resume proved (`Tauth`'s uname, checked by the response), how (by the code shown, or by a session key), and the connection's binding from the key schedule. It is handed to the host at `attach`, which keeps it with what it attached.
 
 `sealing() ?pairing.Keys` gives the connection's keys once the client has read the confirmation, for the link to seal with from the next message on ([the link](#the-link)); the same the client's opening gives. They outlive the auth fid, and `reset` (and so a `Tversion` before the seal) wipes them.
 
-`Pairing.shown` points to the host's own `Shown`, valid during the call: `Shown.judge`
-spends a try, and the code on acceptance, so judging a copy would give unlimited tries
-and remove the one bound that makes a six-digit code safe. `session` is a copy of the key
-held for `client`, null when none is. `random` is 48 fresh bytes: an offer's sid and its
+`Pairing` is a value: nothing in it points into the host, which may answer under a lock
+and let it go. `shown` is a copy of the host's `Shown` as it stands. The machine keeps
+the copy its offer was made on, judges the response against it (`Shown.judge`, which
+changes nothing), and hands what that came to back by `judged`. The host applies it to
+its own code (`Judged.applyTo`, `Shown.apply`), under whatever guards the code: that is
+where a try is spent and the code accepted, once, so the bound that makes a six-digit code
+safe holds over any number of connections judging at once. A response is refused
+`not_paired`, however right, when `judged` says the acceptance does not stand: the code
+was spent by another connection, cancelled, replaced or past its minute between the offer
+and the response. `session` is a copy of the key held for `client`, null when none is. `random` is 48 fresh bytes: an offer's sid and its
 scalar.
 
 | Topic | Rule |
@@ -586,10 +598,16 @@ a page and its header within the least `msize`; `negotiate`'s floor; 4,096 seede
 build runs the same tests ([design.md](../design.md#builds)). The server machine, with a tree of four nodes in memory and a client made of the codec and pairing: a pairing by the code shown and an attach, a walk, an open, reads and a clunk; an attach unpaired, a uname that is no uid and a uname in the server's own name refused; a wrong code costing a try; a resume by the session key; a walk in full, stopped part way, refused at its first name, a clone, and `..` held at the root; a read answered later and completed in the kept buffer, and one flushed never sent; a tag reused while in flight dropping the connection; a completion of the wrong kind answered `malformed`; both tables full; `Tversion` forgetting and clunking; a read on a fid not opened, a stat, a refused remove that still clunks; a reply from the client dropping the connection. The client machine, against the server's machine over a tree in memory, its opening made by hand from the codec and pairing: a file opened as one request, read to its end, stated and closed, its entry taken again under a new generation; a read asked on across four messages to the file's end, one that fills its buffer exactly, and one taken once; a directory read two entries a message to its end, each entry decoded, an offset out of step and a second read refused, and the beginning asked again after one given up; a path of nineteen names in two walks; an open refused at its first walk, within it, in its second walk and at its open, the fid clunked first wherever the server held one, and no entry lost; nine paths that are no path and one too long refused before anything is sent, with a stale file, an empty buffer and a read of a file open for writing; four requests outstanding answered out of order, and a fifth refused `full`; a request given up before it is sent, flushed, answered before its flush is sent, and answered across it with the slot held until the flush's answer, no buffer written in any; an open given up clunked by the machine; a file closed with a read of `events` waiting, the read flushed and every slot and entry free after; a late read flushed with the session kept, its slot free at the `Rflush` and a new read answered after it; a read late again with its flush unanswered ending the session, every call saying so; an open found late running on to its clunk with the session kept; a new session making the old one's file and token stale; each of the session's ends; a refusal in an unknown word; the seal's room. The opening, against the server's machine: a code typed pairing in seven messages, with the server's uid, the key the server kept and the root's qid, and a client then opening and reading a file through the session; a kept key resuming with no code shown, and a key the server does not hold refused; a wrong code refused at the cost of a try; what is no code, a random source of zeros and no code shown each failing after three messages with no response sent; a version refused, a message size offered above what was asked or below the least, a name the server does not attach; a forged confirmation taken for an impostor's with no attach sent; a challenge in this device's own name, as a reflector would hand it on, refused with no response sent; each of its ends; every message within `outBytes`. A directory's read: the entries plan9port's ramfs gave for `ls -l /`, each decoded and encoded back to its bytes. Pairing: the draft's B.3 vectors for ristretto255 and SHA-512 (lv_cat and prepend_len; the generator string, its hash and the generator; Ya, Yb, K and ISK in initiator-responder mode; the scalar multiplication of B.3.10; the points of B.3.11, Y_i1 and Y_i2, refused as the identity); a code accepted once with both confirmations checking and the same session key at both ends; a resume confirmed both ways, and refused under another key; a wrong code costing a try and the third spending it, and the minute spending it; a forged confirmation refused by the client; another client's response, a moved point and the identity refused; no code shown, a bad code and a bad server point refused before anything is sent; random bytes that mask to zero an error at both ends; the three records to bytes and back.
 
 `Pairs`, beside the code: a code shown as its digits for its minute and gone at its end; a
-try spent, and the last ending it; a key kept by uid and replaced by the same client; a
-full table giving up the key kept longest ago, a client that paired again being the newest;
-a code cancelled; and what the server machine is given, a try spent through its pointer
-being the table's own.
+try spent, and the last ending it; a judging accepted, its key kept by uid, and replaced by
+the same client; two connections' judgings of one code each applied, the first acceptance
+alone standing; a judging that does not stand against a code cancelled, replaced or past
+its minute; a full table giving up the key kept longest ago; a code cancelled; and what the
+server machine is given, a copy. The code itself (`pairing.zig`): judgings by several
+connections applied one at a time with no try lost and one acceptance; a judging not
+applied to another code or past the minute. The server machine, two connections of one
+host: two wrong responses cost two tries, of two right ones the first is accepted and the
+second refused and unable to attach; a right response refused when the code was spent,
+cancelled, replaced or timed out between its offer and its response.
 
 ## Gaps
 

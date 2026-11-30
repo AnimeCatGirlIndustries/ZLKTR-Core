@@ -188,36 +188,62 @@ pub const Shown = struct {
 
     pub const Verdict = union(enum) {
         /// The response checked: the session key to keep for this client, the
-        /// confirmation to write, and the connection's keys. The code is spent.
+        /// confirmation to write, and the connection's keys. It stands only once `apply`
+        /// has spent the code for it.
         accepted: struct { session: Key, confirmation: Confirmation, keys: Keys },
-        /// It did not; tries remain.
+        /// It did not: `apply` takes a try for it.
         wrong,
-        /// The code is spent, by use, time or tries: only a person at the device shows
-        /// another.
+        /// The code as it was judged is already spent, by use, time or tries: only a
+        /// person at the device shows another. Nothing is left to apply.
         spent,
     };
 
-    /// Judges a `.by_code` response to `offer` at `now`. Changes only `self`: anything
-    /// but a response that checks costs a try, the last try spends the code, and so does
+    /// Judges a `.by_code` response to `offer` at `now`, against this code as it is.
+    /// Changes nothing: it may be asked of a copy, on any thread, and what it comes to is
+    /// applied to the code itself by `apply`, by whoever holds the code. Anything but a
+    /// response that checks costs a try there, the last try spends the code, and so does
     /// acceptance.
     ///
     /// The server's tag is given only here, after the client's has checked. The order is
     /// ours (the draft's confirmation has none) and must not change: a server that sent
     /// its tag first would let anyone take one from each `Tauth` and test guesses of the
     /// code against it offline, without answering and so without costing a try.
-    pub fn judge(self: *Shown, offer: Offer, response: Response, now: MonoNs) Verdict {
+    pub fn judge(self: *const Shown, offer: Offer, response: Response, now: MonoNs) Verdict {
         if (self.tries_left == 0 or now.value() >= self.expires.value()) return .spent;
         if (response.kind == .by_code and offer.challenge.codeShown()) {
             if (scalarMultVfy(offer.scalar, response.public)) |k| {
                 const run = Run.of(offer.challenge, k, response.public);
                 if (std.crypto.timing_safe.eql(Tag, run.tagB(), response.tag)) {
-                    self.tries_left = 0;
                     return .{ .accepted = .{ .session = run.session(), .confirmation = .{ .tag = run.tagA() }, .keys = schedule(&run.isk, &transcriptHash(offer.challenge, response)) } };
                 }
             } else |_| {}
         }
-        self.tries_left -= 1;
-        return if (self.tries_left == 0) .spent else .wrong;
+        return .wrong;
+    }
+
+    /// Applies a judging to the code itself: `against` is the code as it was judged (a
+    /// copy, as the server machine holds one from its offer), `right` whether the response
+    /// checked. Called by whoever holds the code, under whatever guards it, so judgings of
+    /// several connections are applied one at a time. A response that did not check costs
+    /// a try; one that did spends the code, and true says it stands. False when it does
+    /// not: this is no longer the code that was judged (another was shown since), or it
+    /// was spent meanwhile, by another connection's acceptance, its tries or its time. A
+    /// code is accepted once.
+    pub fn apply(self: *Shown, against: *const Shown, right: bool, now: MonoNs) bool {
+        if (!self.same(against)) return false;
+        if (self.tries_left == 0 or now.value() >= self.expires.value()) return false;
+        if (!right) {
+            self.tries_left -= 1;
+            return false;
+        }
+        self.tries_left = 0;
+        return true;
+    }
+
+    /// Whether two values are one showing of a code: its digits and its minute. The
+    /// tries apart, which is what changes while it stands.
+    pub fn same(self: *const Shown, other: *const Shown) bool {
+        return std.mem.eql(u8, &self.code, &other.code) and self.expires.value() == other.expires.value();
     }
 };
 
@@ -677,13 +703,18 @@ test "the code typed on the client pairs once; both confirm and hold the same se
     var shown = Shown.issue(123_456, t0);
     const offer = try Offer.make(&shown, server_uid, client_uid, @splat(0xA5), @splat(0x11));
     const client = try pair("123456", offer.challenge, client_uid, @splat(0x22));
-    const verdict = shown.judge(offer, client.response, t0.after(1));
+    const judged = shown;
+    const verdict = judged.judge(offer, client.response, t0.after(1));
+    try testing.expect(shown.apply(&judged, true, t0.after(1)));
     const confirmed = client.pending.confirm(verdict.accepted.confirmation) orelse return error.TestUnexpectedResult;
     try testing.expectEqualSlices(u8, &confirmed.session, &verdict.accepted.session);
     // both ends hold the same connection keys, and the two directions differ
     try testing.expectEqual(verdict.accepted.keys, confirmed.keys);
     try testing.expect(!std.mem.eql(u8, &confirmed.keys.to_server, &confirmed.keys.to_client));
+    // the code is spent: judged again it gives nothing, and a second acceptance judged
+    // against the copy from before does not stand
     try testing.expectEqual(Shown.Verdict.spent, shown.judge(offer, client.response, t0.after(2)));
+    try testing.expect(!shown.apply(&judged, true, t0.after(2)));
 }
 
 test "a session key resumes, both ways confirmed; another key does not" {
@@ -811,14 +842,58 @@ test "a wrong code costs a try and the client sees no confirmation; the third sp
     var shown = Shown.issue(111_111, t0);
     const offer = try Offer.make(&shown, server_uid, client_uid, @splat(7), @splat(8));
     const wrong = try pair("222222", offer.challenge, client_uid, @splat(9));
-    try testing.expectEqual(Shown.Verdict.wrong, shown.judge(offer, wrong.response, t0));
-    try testing.expectEqual(Shown.Verdict.wrong, shown.judge(offer, wrong.response, t0));
-    try testing.expectEqual(Shown.Verdict.spent, shown.judge(offer, wrong.response, t0));
+    for (0..constants.ninep.pairing.code_tries) |_| {
+        const judged = shown;
+        try testing.expectEqual(Shown.Verdict.wrong, judged.judge(offer, wrong.response, t0));
+        try testing.expect(!shown.apply(&judged, false, t0));
+    }
+    try testing.expectEqual(@as(u8, 0), shown.tries_left);
     const right = try pair("111111", offer.challenge, client_uid, @splat(9));
     try testing.expectEqual(Shown.Verdict.spent, shown.judge(offer, right.response, t0));
 
     var late = Shown.issue(111_111, t0);
     try testing.expectEqual(Shown.Verdict.spent, late.judge(offer, right.response, t0.after(constants.ninep.pairing.code_life_ns)));
+}
+
+test "judgings of one code by several connections are applied one at a time: no try is lost, and it is accepted once" {
+    var shown = Shown.issue(111_111, t0);
+    const offer_a = try Offer.make(&shown, server_uid, client_uid, @splat(7), @splat(8));
+    const offer_b = try Offer.make(&shown, server_uid, .from(2), @splat(9), @splat(10));
+    // two connections judge wrong responses against copies taken before either is applied
+    const wrong_a = try pair("222222", offer_a.challenge, client_uid, @splat(11));
+    const wrong_b = try pair("333333", offer_b.challenge, .from(2), @splat(12));
+    const copy_a = shown;
+    const copy_b = shown;
+    try testing.expectEqual(Shown.Verdict.wrong, copy_a.judge(offer_a, wrong_a.response, t0));
+    try testing.expectEqual(Shown.Verdict.wrong, copy_b.judge(offer_b, wrong_b.response, t0));
+    try testing.expect(!shown.apply(&copy_a, false, t0));
+    try testing.expect(!shown.apply(&copy_b, false, t0));
+    try testing.expectEqual(constants.ninep.pairing.code_tries - 2, shown.tries_left);
+    // both then answer rightly, each judged against its copy: the first applied stands,
+    // the second does not
+    const right_a = try pair("111111", offer_a.challenge, client_uid, @splat(13));
+    const right_b = try pair("111111", offer_b.challenge, .from(2), @splat(14));
+    try testing.expect(copy_a.judge(offer_a, right_a.response, t0) == .accepted);
+    try testing.expect(copy_b.judge(offer_b, right_b.response, t0) == .accepted);
+    try testing.expect(shown.apply(&copy_b, true, t0));
+    try testing.expect(!shown.apply(&copy_a, true, t0));
+}
+
+test "a judging is not applied to another code, or past the code's minute" {
+    var shown = Shown.issue(111_111, t0);
+    const judged = shown;
+    // a person asked for another code meanwhile
+    shown = Shown.issue(222_222, t0.after(1));
+    try testing.expect(!shown.apply(&judged, true, t0.after(1)));
+    try testing.expect(!shown.apply(&judged, false, t0.after(1)));
+    try testing.expectEqual(constants.ninep.pairing.code_tries, shown.tries_left);
+    // the same digits shown again later are another showing
+    var again = Shown.issue(111_111, t0.after(5));
+    try testing.expect(!again.apply(&judged, true, t0.after(5)));
+    // its minute out between the judging and its application
+    var late = Shown.issue(111_111, t0);
+    const before = late;
+    try testing.expect(!late.apply(&before, true, t0.after(constants.ninep.pairing.code_life_ns)));
 }
 
 test "a client that reached something without the code sees its confirmation refused" {
@@ -840,7 +915,7 @@ test "a response for another client, a point changed, or the identity does not p
     try testing.expectEqual(Shown.Verdict.wrong, shown.judge(offer, moved, t0));
     var identity = (try pair("314159", offer.challenge, client_uid, @splat(3))).response;
     identity.public = @splat(0);
-    try testing.expectEqual(Shown.Verdict.spent, shown.judge(offer, identity, t0));
+    try testing.expectEqual(Shown.Verdict.wrong, shown.judge(offer, identity, t0));
 }
 
 test "with no code shown, pairing is refused before anything is sent; a bad code is not a code" {
