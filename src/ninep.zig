@@ -7,6 +7,7 @@
 //!   codec      a whole message to bytes and back
 //!   header     a message's header apart from its payload; the negotiated message size
 //!   pairing    what `Tauth`'s file carries: a challenge, a response under a code's key
+//!   pairs      what a serving device keeps of pairing: the code shown, the keys kept, the view
 //!   server     one connection of a server: fids, pending requests, pairing, a tree through Host
 //!   client     one connection of a client: files, requests outstanding, a result a request
 //!   opening    what makes a client's session: the version, pairing or a resume, the attach
@@ -19,6 +20,7 @@ pub const protocol = @import("ninep/protocol.zig");
 pub const codec = @import("ninep/codec.zig");
 pub const header = @import("ninep/header.zig");
 pub const pairing = @import("ninep/pairing.zig");
+pub const pairs = @import("ninep/pairs.zig");
 pub const server = @import("ninep/server.zig");
 pub const client = @import("ninep/client.zig");
 pub const opening = @import("ninep/opening.zig");
@@ -37,6 +39,7 @@ test {
     _ = codec;
     _ = header;
     _ = pairing;
+    _ = pairs;
     _ = server;
     _ = client;
     _ = opening;

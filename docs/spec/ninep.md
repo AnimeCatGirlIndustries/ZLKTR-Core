@@ -129,6 +129,37 @@ when the server's point is not one (`Refused`); `resume` refuses a resume point 
 | Make the server work | each `Tauth` costs it a scalar multiplication (Yr), and one more while a code is shown. The caller bounds the offers it holds outstanding; pairing's longest call read 9.4 to 10.7 ms on the deck ([ninep-plan.md](../ninep-plan.md#readings)) |
 | Learn a kept key later and read what was recorded | no: a pairing's keys come from ISK, a resume's from E, and neither crosses |
 
+### What a server keeps
+
+Plan step 28. [`src/ninep/pairs.zig`](../../src/ninep/pairs.zig): `Pairs(keys)`, what a
+serving device holds of pairing between its connections: the code shown, the session keys
+accepted pairings gave, and what a screen draws. Moved from the deck (`zlktr-xz`'s
+`net/pairing.zig`); the desktop's server and its emulated deck each kept the same table by
+hand, and use this one. It is what a host's `pairing` and `keepSession`
+([the server machine](#the-server-machine)) are answered from. No I/O, no clock, no random
+source, no lock: the caller gives each time and random number, and holds the value under
+whatever its connections share.
+
+| Call | Does |
+|---|---|
+| `pair(random: u64, now)` | a person asked to pair: a new code from `random` (`Shown.issue`), replacing one shown |
+| `settle(now)` | what has happened to the code by `now`: out of tries, ended `refused`; past its minute, ended `expired`; a try spent, the view's `tries` follows. Called before a code is used and whenever the view is wanted |
+| `keep(client, key, now)` | an accepted pairing's key kept by the client's uid; the code ended `paired`. A client that pairs again replaces its own key. With every place held, the key kept longest ago gives way, a key replaced counting as kept then |
+| `keyFor(client) ?Key` | a copy of the key kept for that uid |
+| `forServer(uid, client, now, random: [48]u8) server.Pairing` | what the server machine asks for one client: this device's uid, a pointer to the code shown for the machine to judge and so spend, the client's key. The pointer holds until the value is next changed |
+| `cancel(now)` | a person at the device ended the code shown: ended `cancelled`. With none shown, nothing |
+| `showing() bool`, `code() ?Code` | whether a code is shown, and its six ASCII digits for a device that prints it |
+| `take() ?View` | the view, once for each change since it was last taken |
+
+`View` is a value: `code` (the six digits as values 0 to 9, while shown), `until` (when it
+stops standing), `tries` (wrong responses still allowed), `ended` (`paired`, `expired`,
+`refused`, `cancelled`) with `ended_at`, and `paired` (the last client's uid). A device's
+own additions (the deck's name of the paired peer, from discovery) are its own, beside it.
+
+When a code is issued is each device's: the deck shows one only when a person asks at the
+unit; the desktop's server issues one at a `Tauth` from a client it holds no key for, when
+none stands, and prints it.
+
 ## The server machine
 
 Plan step 16. [`src/ninep/server.zig`](../../src/ninep/server.zig): one connection of a 9P server, the same machine on the deck and
@@ -554,6 +585,12 @@ header functions against the whole messages' first bytes; `Rerror` told apart fr
 a page and its header within the least `msize`; `negotiate`'s floor; 4,096 seeded rounds of bytes mutated from valid messages (bytes flipped, cut short, lengthened, the size set to match), each decoded from a slice of exactly its length, to a message that encodes back to the same bytes or to `Malformed`. The deck's 32-bit
 build runs the same tests ([design.md](../design.md#builds)). The server machine, with a tree of four nodes in memory and a client made of the codec and pairing: a pairing by the code shown and an attach, a walk, an open, reads and a clunk; an attach unpaired, a uname that is no uid and a uname in the server's own name refused; a wrong code costing a try; a resume by the session key; a walk in full, stopped part way, refused at its first name, a clone, and `..` held at the root; a read answered later and completed in the kept buffer, and one flushed never sent; a tag reused while in flight dropping the connection; a completion of the wrong kind answered `malformed`; both tables full; `Tversion` forgetting and clunking; a read on a fid not opened, a stat, a refused remove that still clunks; a reply from the client dropping the connection. The client machine, against the server's machine over a tree in memory, its opening made by hand from the codec and pairing: a file opened as one request, read to its end, stated and closed, its entry taken again under a new generation; a read asked on across four messages to the file's end, one that fills its buffer exactly, and one taken once; a directory read two entries a message to its end, each entry decoded, an offset out of step and a second read refused, and the beginning asked again after one given up; a path of nineteen names in two walks; an open refused at its first walk, within it, in its second walk and at its open, the fid clunked first wherever the server held one, and no entry lost; nine paths that are no path and one too long refused before anything is sent, with a stale file, an empty buffer and a read of a file open for writing; four requests outstanding answered out of order, and a fifth refused `full`; a request given up before it is sent, flushed, answered before its flush is sent, and answered across it with the slot held until the flush's answer, no buffer written in any; an open given up clunked by the machine; a file closed with a read of `events` waiting, the read flushed and every slot and entry free after; a late read flushed with the session kept, its slot free at the `Rflush` and a new read answered after it; a read late again with its flush unanswered ending the session, every call saying so; an open found late running on to its clunk with the session kept; a new session making the old one's file and token stale; each of the session's ends; a refusal in an unknown word; the seal's room. The opening, against the server's machine: a code typed pairing in seven messages, with the server's uid, the key the server kept and the root's qid, and a client then opening and reading a file through the session; a kept key resuming with no code shown, and a key the server does not hold refused; a wrong code refused at the cost of a try; what is no code, a random source of zeros and no code shown each failing after three messages with no response sent; a version refused, a message size offered above what was asked or below the least, a name the server does not attach; a forged confirmation taken for an impostor's with no attach sent; a challenge in this device's own name, as a reflector would hand it on, refused with no response sent; each of its ends; every message within `outBytes`. A directory's read: the entries plan9port's ramfs gave for `ls -l /`, each decoded and encoded back to its bytes. Pairing: the draft's B.3 vectors for ristretto255 and SHA-512 (lv_cat and prepend_len; the generator string, its hash and the generator; Ya, Yb, K and ISK in initiator-responder mode; the scalar multiplication of B.3.10; the points of B.3.11, Y_i1 and Y_i2, refused as the identity); a code accepted once with both confirmations checking and the same session key at both ends; a resume confirmed both ways, and refused under another key; a wrong code costing a try and the third spending it, and the minute spending it; a forged confirmation refused by the client; another client's response, a moved point and the identity refused; no code shown, a bad code and a bad server point refused before anything is sent; random bytes that mask to zero an error at both ends; the three records to bytes and back.
 
+`Pairs`, beside the code: a code shown as its digits for its minute and gone at its end; a
+try spent, and the last ending it; a key kept by uid and replaced by the same client; a
+full table giving up the key kept longest ago, a client that paired again being the newest;
+a code cancelled; and what the server machine is given, a try spent through its pointer
+being the table's own.
+
 ## Gaps
 
 | Gap |
@@ -568,4 +605,5 @@ build runs the same tests ([design.md](../design.md#builds)). The server machine
 | An open is never flushed: a server that holds an open's step for ever holds its slot until the caller's deadline ends the session |
 | The client is tested against this library's server only; no server that is not ours is run against it |
 | The seal's cost on the deck's A9: about 1.1 ms a page, 22.5 MB/s (ninep-plan.md, Readings): a fifth of a core at sixteen lanes, on the disk thread. Zig's ChaCha20-Poly1305 does not use NEON there |
+| The keys `Pairs` keeps are in memory only: a restart of either end means pairing again. Where a key is kept across a restart, and under what protection, is not designed |
 | A sealed session between a deck and a desktop has not crossed a real network: sealed sessions have run desktop to desktop over loopback, and the deck's threads against core's link on the emulator ([ninep-plan.md](../ninep-plan.md#readings)); a deck against the desktop's `serve` on the new core is step H5 |
