@@ -326,13 +326,13 @@ for the rethink of the handshake (O42). Other sessions' worktrees of this reposi
 
 | Next, in order | Notes |
 |---|---|
-| Step 13, the sort key | its draft ([spec/sort-key.md](spec/sort-key.md)) is accepted by the desktop and the deck's database position; ready to build, with vectors as data |
 | Step 5, the record codec | sync's records are [spec/sync-records.md](spec/sync-records.md); the deck's review asks D1, D21, D22 first ([review-shared-specs.md](review-shared-specs.md)) |
 | R9 | `Frames`, `BeatNs`, `BeatFrames`, `FrameNs`, `MicroBpm`, `Rev` as distinct types in one commit; tell `zlktr-xz` before it lands, since it builds against them |
 | R7, R8, R13, R14, R25, R29 | the review's findings for this library ([review.md](review.md)) |
-| The deck's review | D1, D3, D4, D20, D21, D22 and the costs, with the desktop ([review-shared-specs.md](review-shared-specs.md)) |
-| Step 9, the database module | not started; Colin is giving the library a session of its own. Its requirements are [spec/schema.md](spec/schema.md); the website's build of it (W0 to W4) is proposed by the WebAssembly session |
-| Waiting on Colin | O42 the handshake and keying (the seal, step 15, waits on it); O43 in its own session; and his rule for `zlktr-xz`'s test data, whose specifics he does not know (2026-11-29): this library's vectors stay as they are, generated or recorded with their source named, every value made up |
+| The deck's review | D20 and the costs, with the desktop; D1, D3, D4, D21 and D22 are answered by schema.sql (step 9) and review-shared-specs.md is to be marked so ([review-shared-specs.md](review-shared-specs.md)) |
+| Step 9, the database module, its rest | the schema, `create`, `openDrive` and `openLocal` are built; next the fixed statements (each sort read as two ranges, and a range for NULLs), the capped `Listing` copy, the write batch with its `rev_writer` row, reading the fold version and articles from `meta` at open, and `library_admin` ([spec/schema.md](spec/schema.md)) |
+| Step 12, the container | `Entry` and the packs, once Colin answers Q1 to Q7 ([spec/container.md](spec/container.md)) |
+| Waiting on Colin | container Q1 to Q7; O43 in its own session; and his rule for `zlktr-xz`'s test data, whose specifics he does not know (2026-11-29): this library's vectors stay as they are, generated or recorded with their source named, every value made up |
 
 How work reaches `main`: a session hands a branch over by message; this session verifies it
 (`zig fmt --check`, `zig build` for every target, the deck's 32-bit tests in an ARMv7
