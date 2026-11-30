@@ -11,8 +11,8 @@ desktop and the controller; the schema discussed and ironed out; keys, file pack
 controller's limits behind an interface that allows platform-specific handling; "pretty bone
 stock"; "async, non blocking, and portable".
 
-Figures marked (arith.) are arithmetic from the specs; (est.) adds a guessed row size.
-Nothing here is measured.
+Figures marked (arith.) are arithmetic from the specs. The database's sizes are
+[measured](#measured) on a host, with made-up rows; nothing is measured on the unit.
 
 ## What is settled, and what is not
 
@@ -75,8 +75,8 @@ way:
 
 Recommended: **A**, as the plainest thing that blocks nobody and changes nothing in SQLite;
 B or C can replace it later behind the same service. It is the deck's to answer first
-([between sessions](#between-sessions), B1). The desktop turns the service from a task of its
-`std.Io`; a page from a worker.
+([between sessions](#between-sessions), B1). The desktop turns each library's service on a thread of its own, started through its
+`std.Io` ([reviewed](#reviewed)); a page from a worker.
 
 ## Keys
 
@@ -97,17 +97,17 @@ Each is a proposal for the sitting with Colin (C1), not a decision.
 
 | | Finding | Proposed |
 |---|---|---|
-| S1 | `row_waveform` is in the database, about 45 MB of an 88.8 MB library ([review-shared-specs.md](review-shared-specs.md), D13), against O10 | no stored row waveform: a row's 256 columns are made from the overview's 1,024 by one function here; the table goes |
-| S2 | `asset` has a row a detail chunk: about 35 a six-minute track, 1.6 million rows at 43,669 tracks, about 150 MB of rows and two indexes (est.), each repeating the pack's name as text | one detail entry a track, its chunks reached by arithmetic inside it; `pack` an integer in place of `path`. About 150,000 rows, 14 MB (est.) |
+| S1 | `row_waveform` is in the database, 57 MiB at the sized library, against O10 and D13(a) ([review-shared-specs.md](review-shared-specs.md)) | no stored row waveform: a row's 256 columns are made from the overview's 1,024 by one function here; the table goes |
+| S2 | `asset` has a row a detail chunk: 35 a six-minute track, 1,620,120 rows and 149 MiB at the sized library, each repeating the pack's name as text. The database is then 246 MiB against the reading deck's 64 MiB (D13) | one detail entry a track, its chunks reached by arithmetic inside it; `pack` an integer in place of `path`: 135,374 rows, 10 MiB, and the database 50 MiB. A deck that fills a detail then writes it whole or not at all, which changes Q7: the deck's to confirm (B1) |
 | S3 | A DJ's edited grid has no place: the container holds only what can be made again (Q1) | a `grid` table, synced by `rev` as a point is, winning over the analysed asset |
-| S4 | Any change of `user_version` makes a prepared drive a drive with no library on every deck not yet updated, and the reverse | a version of two parts: a deck opens its own major at any minor; a minor only adds (a table, an index, a nullable column) |
+| S4 | Any change of `user_version` makes a prepared drive a drive with no library on every deck not yet updated, and the reverse | a version of two parts: a deck opens its own major at any minor; a minor only adds (a table, an index, a nullable column). With the desktop's three rules ([reviewed](#reviewed)) |
 | S5 | `file.path` is TEXT, and a path is bytes never normalised (O26) | settle with O26's test; a BLOB if a name can hold bytes that are not UTF-8 |
 | S6 | `file.content_hash` BLOB, `asset.content_hash` INTEGER | INTEGER in both |
 | S7 | `play_count`, `last_played_*` and `rotation` are worked out, but writing them stamps `rev`, so every track played looks changed to a sync (D6) | written without a new `rev`; never carried by sync |
 | S8 | `library` holds this library and its peers in one table, `rev` meaning two things | a `peer` table of its own |
 | S9 | `file` and `tag` have a `rev` and no index on it ([spec/tables.md](spec/tables.md#gaps)) | index them, or say why not |
 | S10 | `track.key` and `track.kind` rest on O7 and O3, undecided; a stored case is never renumbered | NULL and one case until decided; no number stored that a decision could move |
-| S11 | Twelve five-column indexes on `track`; the database's size and a write's cost are unmeasured | measure first (step L1), then keep or cut each |
+| S11 | Twelve indexes on `track`, ten of them five-column sorts: 9 MiB of the file with keys of 8 to 40 bytes, more at the 64-byte cap. A write's cost with them on the unit is unmeasured | keep or cut each at the sitting; the cost of a track's write is the deck's to measure |
 | S12 | `file.path` has no cap and a deck's slot is 1,024 bytes (D7); a path cannot be cut | a cap as a format fact, refused by the writer |
 | S13 | Eighteen tables at once, tags, notes, variations and filter views among them (O8 is unanswered) | with S4 in place, a smaller version 1 and the rest as minors, or all of it now: Colin's (C1) |
 
@@ -115,7 +115,7 @@ Each is a proposal for the sitting with Colin (C1), not a decision.
 
 | | Finding | Proposed |
 |---|---|---|
-| K1 | An overview or a detail chunk is 4,132 bytes with its header, at 4 KiB alignment: two blocks. The detail waveforms are then about 11.8 GiB on a drive, not 5.9 (arith.) | with S2, a track's detail wastes under one block. The overview's two blocks (341 MiB against 171, arith.) are kept for the alignment's safety, or the alignment is argued again |
+| K1 | An overview or a detail chunk is 4,132 bytes with its header, at 4 KiB alignment: two blocks. The packs are then 12.2 GiB at the sized library, and 6.6 GiB with one detail entry a track | with S2, a track's detail wastes under one block. The overview's two blocks (341 MiB against 171, arith.) are kept for the alignment's safety, or the alignment is argued again |
 | K2 | A read is bounded by "a body of at most 32 KiB"; one detail entry a track is about 145 KB | the entry's head holds a hash a chunk; a deck reads and checks one chunk |
 | K3 | The spec's append, read, grow and compact rules are prose each writer must follow | layer 2's machines: one code for every writer |
 
@@ -127,7 +127,7 @@ deck's 32-bit tests in the ARMv7 container.
 | | Step | Shows it works | Needs |
 |---|---|---|---|
 | L0 | This plan, read by core, the deck and the desktop | | |
-| L1 | A fixture: a library of 43,669 tracks made from `schema.sql` by a tool here (zlktr-xz's `make_library.py`, taken with its generator), and the bytes of each table and index, for the schema as proposed and for S1, S2 and S11's variants | the tool's output, kept as the measure the sitting reads | nothing: `tools/` only |
+| L1 | **Built**: `tools/library_size.py`, written fresh from today's `schema.sql`: a library of 43,669 tracks of made-up rows, and the bytes of its parts as proposed and with S1 and S2 | [measured](#measured) | nothing: `tools/` only |
 | L2 | The schema, version 1, as Colin settles it: `schema.sql`, `schema.zig`, `tables.md`, the rows in `model.library`, the constants | the plan tests; the fixture's size inside a stated budget, as a test | C1, C3, C6 |
 | L3 | Keys: an MP3's region, the hash's one type, `uid` in SQLite | vectors made apart from the code | C5 |
 | L4 | The container's codec and `AssetKind` (layer 1) | vectors by `tools/container_vectors.py`; `tools/pack_check.py` | C2 |
@@ -138,7 +138,26 @@ deck's 32-bit tests in the ARMv7 container.
 | L9 | `library_admin`: migration, compaction, filters worked out, rotation, the snapshot | the desktop's `check-schema`; a drive it made opened by the deck's build | L6, L5 |
 | L10 | The page's surface: plain functions over bytes, for WebAssembly | the `wasm32-wasi` build's tests | L7 |
 
-L1, L4 and L5 wait on no schema decision but S2's shape of the asset row.
+L4 and L5 wait on no schema decision but S2's shape of the asset row.
+
+## Measured
+
+`uv run --no-project python tools/library_size.py docs/spec/schema.sql <dir>`, 2026-11-30, on
+a host: Python's SQLite 3.50.4, pages of 4,096 bytes, 43,669 tracks. Each track has a file, a
+row, stem 0, four points, an overview, a grid and 362 s of detail; ten tracks share an
+artwork. The rows are made up and short (a title of 8 to 40 bytes); a real library's are
+longer. Bytes are the file's growth as each part is loaded.
+
+| | As proposed | With S1 and S2 |
+|---|---|---|
+| The rows | 40.1 MiB | 40.1 MiB |
+| `row_waveform` | 57.0 MiB | none |
+| `asset` | 149.2 MiB, 1,620,120 rows | 10.3 MiB, 135,374 rows |
+| The database | **246.3 MiB** | **50.4 MiB** |
+| Its packs on the drive | 12.2 GiB | 6.6 GiB |
+
+Not in it: lists, sessions, plays, tags and notes, which grow with use; the unit's time to
+open either file.
 
 ## For Colin
 
@@ -159,14 +178,25 @@ L1, L4 and L5 wait on no schema decision but S2's shape of the asset row.
 |---|---|---|
 | B1 | zlktr-xz's disk and library line | A to D; whether the deserialized copy fits its reservation. Asked 2026-11-29 |
 | B2 | the same | whether the deck takes layer 2's machines or only the pure codec. Asked 2026-11-29 |
-| B3 | zlktr-desktop | the service's shape under its `std.Io`; `library_admin`'s list; the page's surface. To ask with this plan |
+| B3 | zlktr-desktop | the service's shape under its `std.Io`; `library_admin`'s list: answered ([reviewed](#reviewed)). The page's surface is still to ask |
 | B4 | both | the API is agreed before it is fixed (O14); `create`'s signature changes when the self row and the fold are written by it |
+
+## Reviewed
+
+| Who | Said |
+|---|---|
+| zlktr-core (2026-11-29) | the direction is right; the 4,132-byte entry is a real miss in container.md; fdbdcb2 is this session's to take or leave, with its unapproved choices (NULLs' order, the sentinels, the `meta` key names, the cap's count, rows named by uid, `create`'s signature, refusals 139 and 162) open; nothing else is in flight in these files |
+| zlktr-desktop (2026-11-30), on the service | it fits its one owner and mailboxes. The owner is a **thread**, never a task on an evented loop, since a SQLite call waits in a system call; one service a library open, the local one and each drive, with nothing assuming one library a process; readers of the local library are services of their own over read-only connections, which holds only under WAL (local, never a drive); layer 3's synchronous statements stay public, for its command-line program, its tests and long jobs |
+| the same, on `library_admin` | beyond migration, `VACUUM`, index builds, rotation and text search: tombstones pruned once every known peer holds their rev; every `*_key` made again when the fold's version changes; the counts and `variation_rank` worked out from plays; undated sessions dated; the signing key replaced; packs no row names deleted, and the newest grown to leave a deck's reserve; a drive checked (`quick_check`, every asset row's entry); filter views worked out into rows. Never `ANALYZE` on a drive |
+| the same, on S1 and S2 | neither hurts it. With S1 a screen's overviews (about thirty entries) are read in one op, not thirty. S2 changes Q7 for a deck: check with zlktr-xz |
+| the same, on S4 | agreed, before version 1 reaches a drive, with three rules, since a writer at a lower minor keeps writing: an addition stays correct when rows around it are written by a writer that does not know it (no trigger, nothing derived that an older writer leaves stale, a new table's rows cascading or harmless as orphans); `rev_writer` records the writer's minor with its device, so the desktop repairs exactly the revs a lower minor wrote; a drive is migrated up only by the desktop holding it, never down, and a higher major is refused `unknown_schema` |
+| zlktr-xz's disk and library line | asked 2026-11-29 (B1, B2); not yet answered |
 
 ## Gaps
 
 | Gap |
 |---|
-| Nothing is measured: the database's size, a step's cost on the unit, a commit's, an entry's read and write. L1 is first for that reason |
+| Measured on a host only, and only the database's size. Not measured: a step's cost on the unit, a commit's, an entry's read and write, the time to open a 50 MiB file |
 | `sqlite3_deserialize` in the deck's build (one thread, one buffer, no automatic start) is assumed to work, not shown |
 | Option A's cost on the unit, a second thread reading a stick the disk thread also reads, is unknown; so are B's and C's |
 | The service's ops are not listed: they follow the statements (L6) and what the deck's screen and the desktop's `query` need |
