@@ -54,6 +54,7 @@ source or a byte of it between calls.
 | `refusal(e: Error) Refusal` | each error to the one set ([refusal.zig](../../src/refusal.zig)) | none |
 | `Header.region(file_bytes)` | the audio key's region: a WAV's or an AIFF's audio bytes that are present, `min(audio_bytes, file_bytes - audio_offset)`; a FLAC's from its first frame to `file_bytes`; null for an MP3 (Open) | none |
 | `Find.step` | looks on from where it stands: copies the JPEG it takes into `out`, or says there is none, or waits | changes only `Find` and `out` |
+| `mp3.frameHeader(b)` | a Layer III frame header's samples, rate, length in bytes and side information, from its four bytes; null for none. `mp3.max_frame_bytes` (1,441) is the longest a frame is. For a decoder given whole frames: `zlktr-xz`'s MP3 decoder, until the decoders move | none |
 
 | Error | Refusal | When |
 |---|---|---|

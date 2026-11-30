@@ -37,16 +37,21 @@ pub const Info = struct {
     skip: u32,
 };
 
+/// The longest a frame is: MPEG-1 at 320 kbit/s and 32,000 Hz, padded.
+pub const max_frame_bytes = 144_000 * 320 / 32_000 + 1;
+
 /// A frame's header: its version's samples a frame, its rate, its length in bytes, and the
-/// side information's length (where a Xing tag begins).
-const Header = struct {
+/// side information's length (where a Xing tag begins). A value.
+pub const FrameHeader = struct {
     samples: u32,
     rate: u32,
     bytes: u32,
     side: u32,
 };
 
-fn frameHeader(b: *const [4]u8) ?Header {
+/// The header of the frame whose first four bytes are `b`; null when they are not a
+/// Layer III frame's. A decoder that is given whole frames reads their lengths here.
+pub fn frameHeader(b: *const [4]u8) ?FrameHeader {
     if (b[0] != 0xFF or b[1] & 0xE0 != 0xE0) return null;
     const version: u2 = @intCast(b[1] >> 3 & 3);
     const layer: u2 = @intCast(b[1] >> 1 & 3);
@@ -116,11 +121,20 @@ pub fn parse(source: anytype) Error!Info {
 test "a frame's header: each version's samples, rate and length; a reserved or other layer is none" {
     // MPEG-1, 128 kbit/s, 44,100 Hz, stereo: 417 bytes, 32 of side information
     const one = frameHeader(&.{ 0xFF, 0xFB, 0x90, 0x00 }).?;
-    try std.testing.expectEqual(Header{ .samples = 1152, .rate = 44_100, .bytes = 417, .side = 32 }, one);
+    try std.testing.expectEqual(FrameHeader{ .samples = 1152, .rate = 44_100, .bytes = 417, .side = 32 }, one);
     // MPEG-2, 64 kbit/s, 22,050 Hz, mono, padded: 208 bytes and the padding's one
     const two = frameHeader(&.{ 0xFF, 0xF3, 0x82, 0xC0 }).?;
-    try std.testing.expectEqual(Header{ .samples = 576, .rate = 22_050, .bytes = 208 + 1, .side = 9 }, two);
-    try std.testing.expectEqual(@as(?Header, null), frameHeader(&.{ 0xFF, 0xEB, 0x90, 0x00 }));
-    try std.testing.expectEqual(@as(?Header, null), frameHeader(&.{ 0xFF, 0xFD, 0x90, 0x00 }));
-    try std.testing.expectEqual(@as(?Header, null), frameHeader(&.{ 0xFF, 0xFB, 0xF0, 0x00 }));
+    try std.testing.expectEqual(FrameHeader{ .samples = 576, .rate = 22_050, .bytes = 208 + 1, .side = 9 }, two);
+    try std.testing.expectEqual(@as(?FrameHeader, null), frameHeader(&.{ 0xFF, 0xEB, 0x90, 0x00 }));
+    try std.testing.expectEqual(@as(?FrameHeader, null), frameHeader(&.{ 0xFF, 0xFD, 0x90, 0x00 }));
+    try std.testing.expectEqual(@as(?FrameHeader, null), frameHeader(&.{ 0xFF, 0xFB, 0xF0, 0x00 }));
+}
+
+test "no frame is longer than max_frame_bytes, and the longest is it" {
+    var longest: u32 = 0;
+    for ([_]u8{ 0xFB, 0xF3, 0xE3 }) |version| for (1..15) |kbps| for (0..3) |rate| for (0..2) |padding| {
+        const b: [4]u8 = .{ 0xFF, version, @intCast(kbps << 4 | rate << 2 | padding << 1), 0 };
+        longest = @max(longest, frameHeader(&b).?.bytes);
+    };
+    try std.testing.expectEqual(@as(u32, max_frame_bytes), longest);
 }
