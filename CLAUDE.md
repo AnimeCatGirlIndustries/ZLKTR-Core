@@ -37,6 +37,9 @@ and, for anything a deck thread may call, the tests in the deck's own 32-bit bui
   again"). A branch handed over is merged once it is verified here: `zig fmt --check`,
   `zig build` for every target, the deck's 32-bit tests run, and a read of what it changes.
   Commits on `main` in this checkout follow the same rule. Pushing is still his to ask for.
+- A change to a public signature a consumer already calls (`zlktr-xz`, the desktop) is
+  told to that consumer before it lands, with the commit, so its build is not broken by
+  surprise.
 - A stored enum's case is never renumbered; an audio-key vector never changes. Either is a
   change of format and is Colin's to approve.
 - Never in a commit or a message: a unit's Ethernet address or serial number, or any
