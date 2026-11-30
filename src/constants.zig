@@ -155,6 +155,9 @@ pub const names = struct {
 /// A sort key: text folded so that a plain comparison of bytes orders it.
 /// docs/spec/schema.md, Sorting text.
 pub const sort_key = struct {
+    /// The fold's version, written in a library's `meta` beside the keys it made. A new
+    /// table or rule is a new version, and the desktop rewrites a drive's keys for it.
+    pub const version = 1;
     /// The longest key, in bytes; a longer one is cut at a code point's boundary. A key
     /// is in every index entry of its column: at this length a 4 KiB page holds about
     /// forty, and the library's index stays three levels deep.

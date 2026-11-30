@@ -176,5 +176,5 @@ refused in this repository's build, which has no WAL, as the deck's has none.
 | A drive in WAL mode opened on a build without WAL (the deck's) is refused `not_a_library`, not by a word of its own; a build with WAL turns it to `PERSIST` at open, which is a write. The deck's review asks for a word (D22) |
 | `openLocal` has run only to its refusal: this repository's tests build SQLite without WAL. A test in a build with WAL is the desktop's or a second test binary's |
 | Open does not yet read `meta`'s fold version and articles (`unknown_fold`, [sort-key.md](sort-key.md)) or the library's signing key; both come with the statements that read rows |
-| The fold is drafted and accepted by both reviewers; it is being built apart ([plan.md](../plan.md), step 13). The schema's writes take keys as bytes already made |
+| The fold is built ([sort-key.md](sort-key.md); [plan.md](../plan.md), step 13), and nothing here calls it yet: the schema's writes take keys as bytes already made |
 | Nothing has run on the unit: the open's cost, a drive's page size against its journal limit and growth step, and `auto_vacuum`'s choice are PROVISIONAL in `constants.schema` |
