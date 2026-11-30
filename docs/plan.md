@@ -307,7 +307,8 @@ through per-peer 9P reads; adding discovery is not a change to the 9P dialect.
 
 Started by Colin, 2026-11-22, and redirected the same day: xzii is wound down, its `main`
 final, and its work lands in `zlktr-xz`, a fresh repository that takes this library's
-module by path ([open.md](open.md), O40). A piece this library is to hold lands here first;
+module at the commit its `core.lock` names, out of this repository by `git archive`, since
+2026-11-29 ([open.md](open.md), O40): a merge here reaches it only when it moves the lock. A piece this library is to hold lands here first;
 `zlktr-xz` then uses it, and never brings xzii's copy over. M1 to M4 below were written for
 xzii and now name what `zlktr-xz` takes from here instead.
 

@@ -29,7 +29,7 @@ and, for anything a deck thread may call, the tests in the deck's own 32-bit bui
 - Nothing is written in another project's tree. A change another project needs is asked of
   its owner by message.
 - xzii is wound down (its `main` final at `bfd982e7`); its work lands in `zlktr-xz`, which
-  builds this library's module from `src/root.zig` by path. A piece this library is to hold
+  builds this library's module from `src/root.zig` at the commit its `core.lock` names, taken from this repository by `git archive` (zlktr-xz's main 3c3bff4): what merges here reaches it only when it moves the lock. A piece this library is to hold
   lands here first, and `zlktr-xz` never brings xzii's copy over ([docs/open.md](docs/open.md),
   O40). An API both the deck and another program speak is agreed with `zlktr-xz` before it
   is fixed (O14).
