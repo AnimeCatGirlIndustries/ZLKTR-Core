@@ -15,7 +15,7 @@ deck makes while a set plays.
 | Term | Is |
 |---|---|
 | Library | one set of audio files and the one database that describes them: a **drive** (a stick or disk, carried between computers and decks) or the **local** library of one computer |
-| A drive's database | `XZII/library.db` on the drive, beside what else is ours there ([drive.md](drive.md)); the directory's name is open, O9. One root: the drive |
+| A drive's database | `.zlktr/library.db` on the drive, beside what else is ours there ([drive.md](drive.md)); the directory's name is open, O9. One root: the drive |
 | The local database | in the application's data directory (macOS: `~/Library/Application Support/zlktr/library.db`). Several roots: the folders the DJ added, on any volume |
 | Same schema | both are this schema at the same `user_version`. The desktop opens a drive's file with the deck's rules, not its own |
 

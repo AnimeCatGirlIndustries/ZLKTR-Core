@@ -330,7 +330,7 @@ for the rethink of the handshake (O42). Other sessions' worktrees of this reposi
 | R7, R8, R13, R14, R25, R29 | the review's findings for this library ([review.md](review.md)) |
 | The deck's review | D1, D3, D4, D20, D21, D22 and the costs, with the desktop ([review-shared-specs.md](review-shared-specs.md)) |
 | Step 9, the database module | not started; Colin is giving the library a session of its own. Its requirements are [spec/schema.md](spec/schema.md); the website's build of it (W0 to W4) is proposed by the WebAssembly session |
-| Waiting on Colin | O42 the handshake and keying (the seal, step 15, waits on it); O43 in its own session; and whether his rule for `zlktr-xz`'s test data (a test's bytes made in the test, at most one captured sample) applies to this library's vectors recorded from plan9port and the one Serato cue from a real file |
+| Waiting on Colin | O42 the handshake and keying (the seal, step 15, waits on it); O43 in its own session; and his rule for `zlktr-xz`'s test data, whose specifics he does not know (2026-11-29): this library's vectors stay as they are, generated or recorded with their source named, every value made up |
 
 How work reaches `main`: a session hands a branch over by message; this session verifies it
 (`zig fmt --check`, `zig build` for every target, the deck's 32-bit tests in an ARMv7

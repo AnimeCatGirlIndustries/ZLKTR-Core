@@ -98,27 +98,16 @@ reader. It is not alpha.
 
 ### A controller's uid
 
-`ids.controllerUid`. Its encoding is agreed with xzii's Runtime/Supervisor; whether it may
-give away what it is made from is Colin's ([open.md](../open.md), O32), and until he
-answers it is written into no library. A unit's identity is what its factory set: its Ethernet address
-and serial number, read by xzii's supervisor from the boot loader's environment at every
-start. Those two values never leave the unit: not in a commit, a message, the 9P tree, a
-library, or to the server. What does is a `Uid` derived from them, so a controller is the
-same row in every library and across reflashes, and `Uid` stays 64 bits everywhere.
-
-| Part | Proposed |
-|---|---|
-| Hash | SHA-256 over a context string, then the address, then the serial |
-| Context | `"zlktr device uid v1"`, a constant of this library |
-| The address | its six bytes, in order: never its text, which the environment does not fix in case or separators |
-| The serial | a `u16` little-endian length and its bytes, exactly as the environment holds them: nothing is normalised, since any rule is one more way two readers could differ |
-| The uid | the digest's first eight bytes, read little-endian |
-| No values | a unit whose environment lacks either has no uid, and says why (no environment, no address, the default address, no serial); nothing is invented |
-| Vectors | `src/testdata/controller_uid.txt`, made by `tools/controller_uid_vectors.py` from this text and apart from the Zig code. Every address and serial in them is made up |
+`ids.controllerUid(address)`: SHA-256 over the context `"zlktr device uid v1"` (a constant of
+this library) and the unit's Ethernet address, its six bytes in order; the uid is the
+digest's first eight bytes, read little-endian. The serial number is not used (Colin,
+2026-11-22..29: "MAC address for now"; [open.md](../open.md), O32). The address is read by
+the deck's supervisor from the boot loader's environment and never leaves the unit; the uid
+does. A unit whose environment lacks the address has no uid, and says so; nothing is
+invented. Vectors: `src/testdata/controller_uid.txt`, made by `tools/controller_uid_vectors.py`
+apart from the code; every address in them is made up.
 
 A desktop, a server and any device with no factory identity keep a random `Uid`.
-
-Once a library holds a controller's uid it never changes.
 
 `AudioKey.text` is the key as sixteen lower-case hexadecimal digits, most significant
 first; `AudioKey.shard` is its first byte.
@@ -128,5 +117,5 @@ first; `AudioKey.shard` is its first byte.
 | Gap |
 |---|
 | A musical key's cases and their order are not chosen ([open.md](../open.md), O7) |
-| A controller's uid is derived from values with little in them to guess: an Ethernet address's first three bytes are the maker's, its last three are 24 bits, and serial numbers run in sequence. Anyone who holds a uid can find the address and the serial behind it by search, so "the raw values never leave the deck" holds for the bytes and not for what they say. Neither is secret from anyone near the unit: the address is in every frame the deck sends on its network, and the serial is on its label. xzii's rule is about not publishing them ([open.md](../open.md), O32) |
+| A controller's uid can be searched back to its Ethernet address (the maker's three bytes are known, the rest are 24 bits); the address is in every frame the deck sends on its network anyway, and xzii's rule is about not publishing it ([open.md](../open.md), O32) |
 | The grid's four functions (`beatAt`, `frameAt`, `nextBeat`, `beatFrames`) are not here yet ([plan.md](../plan.md), step 7) |

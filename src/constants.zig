@@ -152,13 +152,13 @@ pub const sort_key = struct {
     pub const max_prefix_ranges = 9;
 };
 
-/// What a drive holds of ours. PROVISIONAL: the directory's name is undecided
-/// (docs/open.md, O9).
+/// What a drive holds of ours, all under one dot directory (Colin, 2026-11-29: one database
+/// file a library, assets a table pointing to files, and a container of our own for what
+/// can be made again from the audio; docs/open.md, O9 and O10). The container's name and
+/// form come with its spec.
 pub const drive = struct {
-    pub const directory = "XZII";
+    pub const directory = ".zlktr";
     pub const database = "library.db";
-    pub const analysis_directory = "analysis";
-    pub const analysis_extension = ".anl";
     pub const incoming_directory = "incoming";
     pub const settings_file = "deck.conf";
     /// The longest settings file read. xzii's configuration plan.
