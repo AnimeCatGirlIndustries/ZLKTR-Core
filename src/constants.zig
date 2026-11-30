@@ -210,6 +210,25 @@ pub const mdns = struct {
 };
 
 /// Time.
+/// The windowed-sinc resampler's shape both programs play with (sinc.zig, `shape.shared`),
+/// so that what the desktop previews sounds as the deck plays: a fact of the SYSTEM. Each is
+/// PROVISIONAL: a proposal of the deck's owner, never settled (docs/open.md). What each
+/// gives is docs/spec/sinc.md's.
+pub const sinc = struct {
+    /// Source frames the kernel reads at a step up to 1. PROVISIONAL: "the number to build
+    /// on", not heard against 64.
+    pub const taps = 32;
+    /// The Kaiser window's stop band, in decibels. PROVISIONAL.
+    pub const stop_band_db = 80;
+    /// The kernel's table entries a source frame: the line between two entries errs by
+    /// -92 dB, below the stop band, in a table of 8 KiB. PROVISIONAL.
+    pub const table_entries_per_frame = 128;
+    /// The step above which the kernel is stretched no further. PROVISIONAL.
+    pub const narrowing = 4;
+    /// The greatest step either way. PROVISIONAL.
+    pub const greatest_step = 8;
+};
+
 pub const time = struct {
     pub const ns_per_ms = std.time.ns_per_ms;
     pub const ns_per_s = std.time.ns_per_s;

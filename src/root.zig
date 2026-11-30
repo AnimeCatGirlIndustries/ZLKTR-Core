@@ -17,6 +17,7 @@
 //!   ninep       9P2000 between devices: the codec over whole messages
 //!   listing     a directory's entries as values, whatever holds the directory
 //!   mdns        bounded DNS messages for local discovery, with no socket or clock
+//!   sinc        the windowed-sinc resampler: frames at a step, or from one rate to another
 //!
 //! Rules that hold for everything here (docs/design.md, Rules): no I/O, no clock, no
 //! thread, no global state, no allocation the caller did not hand over; every size fixed
@@ -36,6 +37,7 @@ pub const rt = @import("rt.zig");
 pub const ninep = @import("ninep.zig");
 pub const listing = @import("listing.zig");
 pub const mdns = @import("mdns.zig");
+pub const sinc = @import("sinc.zig");
 
 pub const Refusal = refusal.Refusal;
 
@@ -55,4 +57,5 @@ test {
     _ = ninep;
     _ = listing;
     _ = mdns;
+    _ = sinc;
 }
