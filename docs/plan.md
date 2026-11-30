@@ -332,7 +332,7 @@ for the rethink of the handshake (O42). Other sessions' worktrees of this reposi
 | R7, R8, R13, R14, R25, R29 | the review's findings for this library ([review.md](review.md)) |
 | The deck's review | D20 and the costs, with the desktop; D1, D3, D4, D21 and D22 are answered by schema.sql (step 9) and review-shared-specs.md is to be marked so ([review-shared-specs.md](review-shared-specs.md)) |
 | Step 9, the database module, its rest | the schema, `create`, `openDrive` and `openLocal` are built; next the fixed statements (each sort read as two ranges, and a range for NULLs), the capped `Listing` copy, the write batch with its `rev_writer` row, reading the fold version and articles from `meta` at open, and `library_admin` ([spec/schema.md](spec/schema.md)) |
-| Step 12, the container | `Entry` and the packs, once Colin answers Q1 to Q7 ([spec/container.md](spec/container.md)) |
+| Step 24, the container | `Entry` and the packs, once Colin answers Q1 to Q7 ([spec/container.md](spec/container.md)) |
 | Waiting on Colin | container Q1 to Q7; O43 in its own session; and his rule for `zlktr-xz`'s test data, whose specifics he does not know (2026-11-29): this library's vectors stay as they are, generated or recorded with their source named, every value made up |
 
 How work reaches `main`: a session hands a branch over by message; this session verifies it
