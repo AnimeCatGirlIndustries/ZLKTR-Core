@@ -228,6 +228,101 @@ the resume key is held in memory only.
 | Not proposed | the deck as the client showing the code. Pairing's roles would reverse: the side that shows would send its tag first. It would be a new mode of pairing with its records in another order, a change of format |
 | Who connects first | for the pairing the desktop opens the connection to the deck, so it needs the deck's address: by the same discovery (`_zlktr._tcp`), or the deck it was told of. The programs' to arrange |
 
+## The handshake and keying (O42)
+
+Colin, 2026-11-29, in core's main session: the handshake and keying is done in this
+session, which continues with it ([open.md](open.md), O42). What it settles, as core's
+session put it: whether CPace and resume stand; the resume tag binding both uids; what
+keys the seal (plan step 15); whether the unmerged branch `ninep-binding` (4b13332) has a
+use. A proposal: nothing below is built, and K3 to K6 are his.
+
+### What stands
+
+| | Why |
+|---|---|
+| Pairing by CPace, as built | a balanced PAKE after the CFRG draft and its vectors: one guess a run online, nothing offline. Both uids are in its channel identifier, so its keys are bound to the two devices. The serving device shows the code and judges, which is Colin's flow: the deck serves and shows, the desktop types ([how a deck meets a desktop](#how-a-deck-meets-a-desktop)) |
+| Six digits, a minute, three tries; a code issued only by a person at the device | unchanged. The desktop's `serve`, which issues one at a `Tauth`, is for development only |
+| The session key held in memory only | Colin, 2026-11-23. A deck that restarts pairs again |
+| The confirmation's order: the side that shows judges first, then sends its tag | it is what makes the code safe ([spec/ninep.md](spec/ninep.md#pairing)) |
+| Venue features parked | still; what follows keeps their door open (below) |
+
+### What changes: the resume
+
+| Found | Effect |
+|---|---|
+| Its tags bind the challenge (the server's uid, a fresh sid) but not the client's uid | a tag proves "holds the key", not "is the peer the key was made with". The reflection found on 2026-11-23 is one case; the opening's own-name check closes that case, not the class |
+| It makes no fresh exchange | a resumed connection's seal keys could come only from the kept key and the server's sid. Whoever later learns the kept key reads every resumed connection ever recorded: no forward secrecy |
+| The client adds no randomness of its own | its half of the run is fixed by the server's |
+
+Proposed, a resume of its own kind:
+
+| Part | |
+|---|---|
+| The challenge | gains a second point, `Yr = yr·B` on ristretto255's base point, always, beside the code's point (or zero). One record, 89 bytes: kind, the server's uid, sid, the code's point, `Yr` |
+| The response | `Yc = yc·B` and a tag: 97 bytes, as today's, with the point used |
+| Both work out | `E = yc·Yr = yr·Yc`, and a transcript `T`: lv_cat of a label, the server's uid, the client's uid, sid, `Yr`, `Yc` |
+| The tags | HMAC-SHA512 under the kept key, over a label naming the side and `T`. Both uids are in every tag, so a reflected or relabelled challenge cannot check: the class closed |
+| The connection's secret | from the kept key, `E` and `T`. `E` dies with the connection, so a kept key learned later does not open a recorded one |
+| Its cost | the serving device: one more scalar multiplication a `Tauth` (for `Yr`) and one at judging; the client: two. Pairing's equivalent measured 9.4 to 10.7 ms on the deck (M3), once a connection |
+| Records | new kinds, never the old numbers reused: the challenge with both points, and this response. Kinds 1 and 3 are retired. A build before cannot open a session with a build after (K4) |
+
+`Yr` is also what the parked venue design needed in a challenge with no code shown
+([spec/ninep.md](spec/ninep.md#parked-a-venues-key-answering-the-challenge)): a later
+response kind may sign over the same `T`, with no change to the challenge.
+
+### The key schedule
+
+One function, for a pairing and a resume alike. Its input is the exchange's secret
+(CPace's ISK for a pairing; the resumed secret above) and a hash of the challenge and the
+response; HKDF-SHA512 under labels of ours gives:
+
+| Output | |
+|---|---|
+| The seal's two keys | client to server, server to client: 32 bytes each |
+| The connection's binding | 32 bytes, never sent, never kept past the connection; handed to the host at `attach` for what is to be signed over a connection (a lock's command, when venue features return). This is `ninep-binding`'s idea; the branch is not merged, and is core's to delete once this lands |
+| The kept key | unchanged: made by a pairing only, as today. A resume keeps it as it is (K6) |
+
+### The seal (plan step 15)
+
+| | |
+|---|---|
+| Where | in the link ([spec/ninep.md](spec/ninep.md#the-link)), between the socket's bytes and the machines, on both sides. The machines change only to say when the keys are ready |
+| From when | `Tversion`, `Tauth`, the challenge, the response and the confirmation cross in the clear. Every message after, from `Tattach` on, crosses in a record. The client seals from its first message after the confirmation checks; the server opens records from the first message after it answered the confirmation's read, and an unsealed byte after that ends the connection |
+| A record | length[4] of what follows; one whole 9P message, sealed by ChaCha20-Poly1305 under the direction's key, the nonce four zero bytes and a 64-bit count of that direction's records, the length as associated data; the tag[16]. 20 bytes over the message: `capacity.prefix` 4 and `suffix` 16, the room both machines already keep |
+| Replayed, reordered, cut or changed | the record does not open, and the connection ends `malformed`. The count reaching its end ends it too |
+| A read | opened in place in the receive buffer; the client copies its payload into the request's buffer, as it does now |
+| A write | its body is copied into the record: no body sent where it lies under the seal. Closes the gap the client's spec names |
+| Through the server's relay | records pass unread and unchanged |
+| Its cost | M5: ChaCha20-Poly1305 over a page on the deck, at its class, before H3 is merged. Zig's own implementation may not use the A9's NEON; at Wi-Fi's 2.5 MB/s it will not matter, at a wired port's 11.9 MiB/s it may |
+
+### What stays out
+
+| | |
+|---|---|
+| Venue features | parked: the venue's key, the lock's signed commands, an attach proved by a lock's key. The binding and `Yr` are what they need from the handshake |
+| A library's signing key (O37) | not a connection's key: the desktop signs a library, a deck reads it and judges nothing |
+| A library's objects sealed for the server (O31) | a key of their own; a second desktop may get it through a pairing, sealed under that connection. Its own design, after this |
+
+### Its steps
+
+| | Step | Shows it works | Needs |
+|---|---|---|---|
+| H0 | This plan, agreed with the deck's files session and the desktop (it changes what crosses the wire, so `zlktr-xz`'s coordinator is told), and K3 to K6 answered | their answers | |
+| H1 | The resume of its own kind and the key schedule, in `pairing.zig`; the opening and the server machine on the new records, the old refused | vectors as data under `testdata/`, made by a tool under `tools/` that does not import this library; host tests: a resume between the machines, a reflected challenge and a relabelled one refused by the tags, the binding equal at both ends; the deck's 32-bit build | H0 |
+| H2 | `seal.zig`: a record sealed and opened, the counts, the ends | RFC 8439's ChaCha20-Poly1305 vectors, and this format's own, as data; a record changed, cut, replayed or reordered refused | H0 |
+| H3 | The link seals, both sides | a session sealed end to end between the two machines; unsealed bytes after the confirmation ending it; a page opened in place; a write's body sealed | H1, H2; M5 read |
+| H4 | M5 on the unit, and M3 again with the resume's cost | the readings, written here | H2 |
+| H5 | The deck and the desktop move to it together | their tests; a deck against the new `serve` | H3; their sessions |
+
+### Asked of Colin, for O42
+
+| | Question | Proposed |
+|---|---|---|
+| K3 | Does a resume make a fresh exchange (forward secrecy), at one more scalar multiplication a `Tauth` on a serving deck and about 10 ms a resume on the deck? | yes |
+| K4 | May pairing's records change (new kinds), so that a build before cannot open a session with a build after? | yes: nothing has shipped |
+| K5 | Once the seal exists, is an unsealed connection still allowed for development? | no: one system, as the remediation holds; tests seal too |
+| K6 | Is the kept key replaced at every resume? | not now: an end that loses the confirmation would hold a key the other has dropped, and a person would pair again |
+
 ## Asked of Colin
 
 | | Question | What is known | Proposed |
