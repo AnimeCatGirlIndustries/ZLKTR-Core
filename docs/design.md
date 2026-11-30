@@ -72,7 +72,7 @@ comment, with the reason.
 | No atomic wider than 32 bits | the deck's Cortex-A9 has no 64-bit atomics |
 | No `usize` in a stored or sent value, or in arithmetic with a time or a frame count | a nanosecond count added to a `usize` compiles on a 64-bit host and not on the deck |
 | 128-bit integer arithmetic is allowed | it is how the tempo and grid conversions stay exact on 32 bits |
-| No float in any record, or in anything a deck thread reads | xzii's rule; a float is kept only inside one thread, by the program |
+| No float in any record, and none for a position, a time, a tempo or a count, anywhere | these are exact integers so every device agrees to the frame; a measured float (a clock's fit) stays inside the thread that measures it. Audio itself is the exception: samples and the state of the code that shapes them (a resampler, a filter) are `f32`, as a deck renders them |
 | Every target in `build.zig`'s `targets` compiles, and the tests run in the deck's 32-bit build | a change that breaks the deck fails here, not there |
 
 ### Real-time
@@ -138,6 +138,27 @@ repository**, never only a literal in a Zig test.
 
 Not yet in this form: the audio key's vectors, which are literals in `src/audio_key.zig`
 with their generator in the spec. Pairing's are the CFRG draft's own.
+
+## How a piece arrives
+
+What moves into this library from a program (`zlktr-xz`'s pieces, by Colin's direction of
+2026-11-29: "as portable as possible", with final verification in the emulator) comes the
+same way every time.
+
+| Step | |
+|---|---|
+| 1. A plan, documents only | a branch adding its spec (`docs/spec/<piece>.md`) and a row of [plan.md](plan.md): what it is, its interface with lifetimes, which rules below it meets and how, what it leaves in the program. Reviewed here before any code |
+| 2. The code | a branch in a worktree of this repository, the interface first where it is large, then the bodies; handed to this session with what ran |
+| 3. Verified and merged here | `zig fmt --check`, `zig build` for every target, the deck's 32-bit tests in an ARMv7 container, and a read of the change |
+| 4. Adopted | the program deletes its own copy in the change that takes this library's, and proves it in its emulator check |
+
+Where a piece sits: a module a concern under `src/`, its directory and a map file of the same
+name (`src/dsp.zig` and `src/dsp/`), reached from `src/root.zig`. A piece that links C (the
+library's database) is a module of its own, never reached from `src/root.zig`.
+
+What stays in the program, always: a board's facts (a frame's layout, a byte's offset, a
+panel's geometry, a control map, an LED's place), its threads, rings and sockets, and every
+number that is one machine's (it reaches this library as a compile-time parameter).
 
 ## Builds
 
