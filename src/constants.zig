@@ -141,6 +141,12 @@ pub const schema = struct {
     /// The longest public key a library's row holds, of any `KeyAlgorithm`: it sizes the
     /// deck's fixed field. docs/spec/server.md, A library's key.
     pub const sign_key_max_bytes = 64;
+    /// The `meta` key whose value, an integer, is the version of the fold that made the
+    /// library's sort keys (`sort_key.version`). Written by `create`, read at open.
+    pub const meta_fold_version = "fold_version";
+    /// The `meta` key whose value, a text, is the articles that fold dropped: words
+    /// separated by spaces (docs/spec/sort-key.md). Where it is absent, English "the".
+    pub const meta_fold_articles = "fold_articles";
 };
 
 /// Names a person gives that a deck draws in its header: checked by the desktop before it

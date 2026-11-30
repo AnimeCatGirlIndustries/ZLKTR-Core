@@ -9,6 +9,9 @@ const std = @import("std");
 const core = @import("zlktr_core");
 const constants = core.constants;
 const Refusal = core.Refusal;
+const enums = core.model.enums;
+const sortkey = core.sortkey;
+const Uid = core.ids.Uid;
 const sqlite = @import("sqlite.zig");
 const schema = @import("schema.zig");
 
@@ -36,6 +39,16 @@ pub const Error = error{
     JournalMode,
     /// A read or write failed, or the file is damaged, or SQLite refused otherwise.
     Unreadable,
+    /// The library's sort keys were made by a fold this build does not have, or with
+    /// articles it cannot hold: new text cannot be folded to match them. Sorting still works.
+    UnknownFold,
+    /// Text handed in to be folded is not valid UTF-8.
+    InvalidText,
+    /// A write batch of more rows than `constants.schema.transaction_rows`.
+    BatchTooLarge,
+    /// A write the schema's constraints refuse: a reference to a row the library does not
+    /// hold, a value outside its column's range.
+    Rejected,
 };
 
 /// The refusal a device says for an error. Static.
@@ -48,6 +61,10 @@ pub fn refusal(err: Error) Refusal {
         error.Busy => .busy,
         error.OutOfMemory => .out_of_memory,
         error.Unreadable => .unreadable,
+        error.UnknownFold => .unknown_fold,
+        error.InvalidText => .malformed,
+        error.BatchTooLarge => .batch_too_large,
+        error.Rejected => .invalid_row,
     };
 }
 
@@ -115,12 +132,27 @@ pub fn openLocal(path: [*:0]const u8, options: Options) Error!Connection {
     return .{ .db = db };
 }
 
+/// What a library is made with: its own `library` row and the fold's articles. Borrowed for
+/// the call.
+pub const Identity = struct {
+    uid: Uid,
+    name: []const u8,
+    /// The articles the fold drops, as `meta` holds them (docs/spec/sort-key.md): checked
+    /// with `sortkey.Articles.parse`, refused as `UnknownFold` over its caps.
+    articles: []const u8 = "the",
+};
+
 /// Make a library at `path` (as `openDrive`), which must not exist or must be empty, and
 /// return it open as `kind`: the page size, the text encoding and `auto_vacuum` fixed from
-/// `constants.schema`, then the schema's text in one transaction, which sets
-/// `application_id` and `user_version`. It makes the version this build knows and no
-/// other. The library's own rows (its `library` row, `meta`) are the caller's to write.
-pub fn create(path: [*:0]const u8, vfs: ?[*:0]const u8, kind: Kind) Error!Connection {
+/// `constants.schema`, then, in one transaction, the schema's text, which sets
+/// `application_id` and `user_version`, the library's own row (`is_self`, at rev 0, its
+/// kind `kind`'s) and `meta`'s fold version (`constants.sort_key.version`) and articles. It
+/// makes the version this build knows and no other.
+pub fn create(path: [*:0]const u8, vfs: ?[*:0]const u8, kind: Kind, identity: Identity) Error!Connection {
+    _ = sortkey.Articles.parse(identity.articles) catch |err| return switch (err) {
+        error.InvalidUtf8 => error.InvalidText,
+        error.UnknownFold => error.UnknownFold,
+    };
     const db = try openFile(path, sqlite.open_readwrite | sqlite.open_create, vfs);
     errdefer sqlite.close(db);
     if (try queryInt(db, "PRAGMA page_count") != 0) return error.NotEmpty;
@@ -137,12 +169,38 @@ pub fn create(path: [*:0]const u8, vfs: ?[*:0]const u8, kind: Kind) Error!Connec
         sqlite.exec(db, "ROLLBACK") catch {};
         return err;
     };
+    writeIdentity(db, kind, identity) catch |err| {
+        sqlite.exec(db, "ROLLBACK") catch {};
+        return err;
+    };
     run(db, "COMMIT") catch |err| {
         sqlite.exec(db, "ROLLBACK") catch {};
         return err;
     };
     try checkIdentity(db);
     return .{ .db = db };
+}
+
+fn writeIdentity(db: *sqlite.Db, kind: Kind, identity: Identity) Error!void {
+    const self_row = sqlite.prepare(db, "INSERT INTO library (uid, is_self, kind, name, rev) VALUES (?1, 1, ?2, ?3, 0)") catch return errorOf(sqlite.code(db));
+    defer sqlite.finalize(self_row);
+    const library_kind: enums.LibraryKind = switch (kind) {
+        .drive => .drive,
+        .local => .local,
+    };
+    sqlite.bindInt(self_row, 1, @bitCast(identity.uid.value())) catch return errorOf(sqlite.code(db));
+    sqlite.bindInt(self_row, 2, @backingInt(library_kind)) catch return errorOf(sqlite.code(db));
+    sqlite.bindText(self_row, 3, identity.name) catch return errorOf(sqlite.code(db));
+    _ = sqlite.step(self_row) catch return errorOf(sqlite.code(db));
+    const meta = sqlite.prepare(db, "INSERT INTO meta (key, value) VALUES (?1, ?2)") catch return errorOf(sqlite.code(db));
+    defer sqlite.finalize(meta);
+    sqlite.bindText(meta, 1, constants.schema.meta_fold_version) catch return errorOf(sqlite.code(db));
+    sqlite.bindInt(meta, 2, constants.sort_key.version) catch return errorOf(sqlite.code(db));
+    _ = sqlite.step(meta) catch return errorOf(sqlite.code(db));
+    sqlite.reset(meta);
+    sqlite.bindText(meta, 1, constants.schema.meta_fold_articles) catch return errorOf(sqlite.code(db));
+    sqlite.bindText(meta, 2, identity.articles) catch return errorOf(sqlite.code(db));
+    _ = sqlite.step(meta) catch return errorOf(sqlite.code(db));
 }
 
 fn flagsOf(access: Access) c_int {
@@ -158,8 +216,9 @@ fn openFile(path: [*:0]const u8, flags: c_int, vfs: ?[*:0]const u8) Error!*sqlit
 }
 
 /// The error an SQLite result code is, by its primary code.
-fn errorOf(code: c_int) Error {
+pub fn errorOf(code: c_int) Error {
     return switch (code & 0xff) {
+        sqlite.constraint => error.Rejected,
         sqlite.nomem => error.OutOfMemory,
         sqlite.readonly => error.ReadOnly,
         sqlite.busy, sqlite.locked => error.Busy,
@@ -169,7 +228,7 @@ fn errorOf(code: c_int) Error {
     };
 }
 
-fn run(db: *sqlite.Db, sql: []const u8) Error!void {
+pub fn run(db: *sqlite.Db, sql: []const u8) Error!void {
     sqlite.exec(db, sql) catch return errorOf(sqlite.code(db));
 }
 
@@ -221,11 +280,12 @@ fn configureLocal(db: *sqlite.Db) Error!void {
 const testing = std.testing;
 
 /// A path under the test's own temporary directory, which `tmp` keeps until cleaned up.
-fn testPath(tmp: *const testing.TmpDir, name: []const u8, buffer: []u8) ![:0]const u8 {
+pub fn testPath(tmp: *const testing.TmpDir, name: []const u8, buffer: []u8) ![:0]const u8 {
     return std.mem.printSentinel(buffer, ".zig-cache/tmp/{s}/{s}", .{ &tmp.sub_path, name }, 0);
 }
 
-const test_drive: Drive = .{ .cache_kib = 256, .chunk_bytes = 64 * 1024 };
+pub const test_drive: Drive = .{ .cache_kib = 256, .chunk_bytes = 64 * 1024 };
+pub const test_identity: Identity = .{ .uid = .from(0x1111), .name = "A Drive" };
 
 fn pragmaInt(connection: Connection, comptime name: []const u8) !i64 {
     return queryInt(connection.db, "PRAGMA " ++ name);
@@ -237,7 +297,7 @@ test "a drive's library made: its page size, encoding, vacuum, identity and conn
     defer tmp.cleanup();
     var buffer: [256]u8 = undefined;
     const path = try testPath(&tmp, "library.db", &buffer);
-    const made = try create(path, null, .{ .drive = test_drive });
+    const made = try create(path, null, .{ .drive = test_drive }, test_identity);
     defer made.close();
     try testing.expectEqual(@as(i64, constants.schema.page_bytes), try pragmaInt(made, "page_size"));
     try testing.expectEqual(@as(i64, constants.schema.auto_vacuum), try pragmaInt(made, "auto_vacuum"));
@@ -267,11 +327,11 @@ test "a library made is opened again, for writing and for reading; a second crea
     var buffer: [256]u8 = undefined;
     const path = try testPath(&tmp, "library.db", &buffer);
     {
-        const made = try create(path, null, .{ .drive = test_drive });
+        const made = try create(path, null, .{ .drive = test_drive }, test_identity);
         defer made.close();
         try run(made.db, "INSERT INTO meta (key, value) VALUES ('created_ms', 1)");
     }
-    try testing.expectError(error.NotEmpty, create(path, null, .{ .drive = test_drive }));
+    try testing.expectError(error.NotEmpty, create(path, null, .{ .drive = test_drive }, test_identity));
     {
         const opened = try openDrive(path, .{}, test_drive);
         defer opened.close();
@@ -318,7 +378,7 @@ test "a file that is no library, or another program's database, or another versi
 
     // a library of a version this build does not know, newer and older
     const later = try testPath(&tmp, "later.db", &buffer);
-    (try create(later, null, .{ .drive = test_drive })).close();
+    (try create(later, null, .{ .drive = test_drive }, test_identity)).close();
     for ([_][]const u8{ "PRAGMA user_version = 2", "PRAGMA user_version = 0" }) |set| {
         {
             const db = try sqlite.open(later, sqlite.open_readwrite);
@@ -343,11 +403,11 @@ test "a local library needs WAL: a build without it refuses to open one as local
     defer tmp.cleanup();
     var buffer: [256]u8 = undefined;
     const path = try testPath(&tmp, "library.db", &buffer);
-    (try create(path, null, .{ .drive = test_drive })).close();
+    (try create(path, null, .{ .drive = test_drive }, test_identity)).close();
     // this repository's tests build SQLite without WAL, as the deck does
     try testing.expectError(error.JournalMode, openLocal(path, .{}));
     const fresh = try testPath(&tmp, "local.db", &buffer);
-    try testing.expectError(error.JournalMode, create(fresh, null, .local));
+    try testing.expectError(error.JournalMode, create(fresh, null, .local, test_identity));
 }
 
 test "a VFS that does not exist is refused, not replaced by the default" {
@@ -356,5 +416,5 @@ test "a VFS that does not exist is refused, not replaced by the default" {
     defer tmp.cleanup();
     var buffer: [256]u8 = undefined;
     const path = try testPath(&tmp, "library.db", &buffer);
-    try testing.expectError(error.Unreadable, create(path, "no-such-vfs", .{ .drive = test_drive }));
+    try testing.expectError(error.Unreadable, create(path, "no-such-vfs", .{ .drive = test_drive }, test_identity));
 }

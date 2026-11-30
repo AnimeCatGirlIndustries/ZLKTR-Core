@@ -111,7 +111,11 @@ and what 9P's `error` reply carries, so the two ends say one thing.
 
 `no_key`, in the library's group, is an act that needs a library's key asked of a library
 that carries none. `not_a_library` is a file opened as a library that is not one: not
-SQLite's, or with another `application_id` ([schema.md](schema.md#in-code)). The server has no words here: it speaks HTTP, and its answers are its
+SQLite's, or with another `application_id` ([schema.md](schema.md#in-code)). `invalid_row` is
+a write the schema's constraints refuse: a reference to a row the library does not hold, a
+value out of its column's range. `batch_too_large`, in the sync group, is more rows than one
+transaction may hold: a write batch past `constants.schema.transaction_rows`, or an `apply`
+past a device's `batch_rows` ([schema.md](schema.md#the-write-batch)). The server has no words here: it speaks HTTP, and its answers are its
 own.
 
 `encrypted` is a computer's to say: a deck cannot tell an encrypted drive from another

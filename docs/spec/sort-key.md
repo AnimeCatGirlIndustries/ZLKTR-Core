@@ -27,7 +27,7 @@ would type the same.
 | Refused | invalid UTF-8, by name (`error.InvalidUtf8`), wherever in the text it lies, before anything is folded. Nothing is guessed at. This guards text typed or handed in raw: a stored text is always valid (below) |
 | Work | a constant amount a code point: a table lookup, never a search. A code point is read at most a few times: once to judge a leading article, once ahead of a run of digits, once to write it |
 | Memory | none taken. The tables are constants built at compile time: 9,852 bytes in all, asserted at compile time to be within 32 KiB |
-| Version | one number, in the file's `meta`: `constants.sort_key.version`, 1. A device whose number differs sorts by the keys it finds and refuses to fold new text (`unknown_fold`) |
+| Version | one number, in the file's `meta` (its key is [schema.md](schema.md#the-fold-in-meta)'s): `constants.sort_key.version`, 1. A device whose number differs sorts by the keys it finds and refuses to fold new text (`unknown_fold`) |
 | A key in a database | a BLOB, compared as bytes and never decoded: the empty text's key is not UTF-8. A typed prefix is bound as a BLOB |
 
 Two texts whose keys are equal, or alike in their first 64 bytes, are ordered by `id`.
@@ -211,5 +211,4 @@ and the Python tool: all 2,304 agree.
 | Invisible format characters (a byte order mark, a zero-width space, a soft hyphen) are themselves, not dropped: a title that begins with one sorts after Latin. The scanner should not store them |
 | Punctuation and spaces outside the tabulated pages (U+1680, U+FE50 and on, U+2E3A) are letters to the fold |
 | Step 2 alone, for telling tag names apart ([tables.md](tables.md#the-tables)), has no function of its own yet |
-| The `meta` keys under which the version and the articles are stored are the schema's to name ([schema.md](schema.md)) |
 | The cost of a fold on the unit is not measured. On a deck it runs only on typed text, a handful of code points; xzii's database position adds it to its library measure |

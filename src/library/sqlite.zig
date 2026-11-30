@@ -31,6 +31,7 @@ pub const readonly = 8;
 pub const ioerr = 10;
 pub const corrupt = 11;
 pub const cantopen = 14;
+pub const constraint = 19;
 pub const notadb = 26;
 /// A hot journal that cannot be rolled back because the file was opened read-only.
 pub const readonly_rollback = readonly | (3 << 8);
@@ -39,6 +40,8 @@ pub const readonly_rollback = readonly | (3 << 8);
 pub const fcntl_chunk_size = 6;
 
 const config_heap = 8;
+/// `sqlite3_column_type`'s answer for NULL (sqlite3.h, "Fundamental Datatypes").
+const null_type = 5;
 
 extern fn sqlite3_libversion() [*:0]const u8;
 extern fn sqlite3_config(option: c_int, ...) c_int;
@@ -59,6 +62,9 @@ extern fn sqlite3_column_text(statement: *Statement, column: c_int) ?[*:0]const 
 extern fn sqlite3_column_bytes(statement: *Statement, column: c_int) c_int;
 extern fn sqlite3_column_blob(statement: *Statement, column: c_int) ?*const anyopaque;
 extern fn sqlite3_bind_blob(statement: *Statement, index: c_int, bytes: ?*const anyopaque, len: c_int, destructor: ?*const anyopaque) c_int;
+extern fn sqlite3_bind_null(statement: *Statement, index: c_int) c_int;
+extern fn sqlite3_column_type(statement: *Statement, column: c_int) c_int;
+extern fn sqlite3_changes(db: *Db) c_int;
 extern fn sqlite3_memory_used() i64;
 extern fn sqlite3_extended_errcode(db: ?*Db) c_int;
 extern fn sqlite3_file_control(db: *Db, name: ?[*:0]const u8, op: c_int, arg: ?*anyopaque) c_int;
@@ -166,6 +172,10 @@ pub fn bindText(statement: *Statement, index: u31, text: []const u8) Error!void 
     if (sqlite3_bind_text(statement, index, text.ptr, @intCast(text.len), null) != ok) return error.Sqlite;
 }
 
+pub fn bindNull(statement: *Statement, index: u31) Error!void {
+    if (sqlite3_bind_null(statement, index) != ok) return error.Sqlite;
+}
+
 /// `bytes` must outlive the step.
 pub fn bindBlob(statement: *Statement, index: u31, bytes: []const u8) Error!void {
     if (sqlite3_bind_blob(statement, index, bytes.ptr, @intCast(bytes.len), null) != ok) return error.Sqlite;
@@ -174,6 +184,11 @@ pub fn bindBlob(statement: *Statement, index: u31, bytes: []const u8) Error!void
 /// Columns are counted from 0. A text's bytes are SQLite's until the next step.
 pub fn columnInt(statement: *Statement, column: u31) i64 {
     return sqlite3_column_int64(statement, column);
+}
+
+/// Whether the column's value is NULL.
+pub fn columnIsNull(statement: *Statement, column: u31) bool {
+    return sqlite3_column_type(statement, column) == null_type;
 }
 
 pub fn columnText(statement: *Statement, column: u31) []const u8 {
@@ -186,6 +201,12 @@ pub fn columnBlob(statement: *Statement, column: u31) []const u8 {
     const bytes = sqlite3_column_blob(statement, column) orelse return "";
     const many: [*]const u8 = @ptrCast(bytes);
     return many[0..@intCast(sqlite3_column_bytes(statement, column))];
+}
+
+/// Rows the last INSERT, UPDATE or DELETE on this database changed, not counting what a
+/// foreign key's action changed.
+pub fn changes(db: *Db) u32 {
+    return @intCast(sqlite3_changes(db));
 }
 
 /// Run a statement that gives no rows.

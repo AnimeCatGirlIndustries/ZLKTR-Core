@@ -72,7 +72,7 @@ ahead in fixed steps (`SQLITE_FCNTL_CHUNK_SIZE`) with free pages kept inside it.
 
 | Table | A row is | Notes |
 |---|---|---|
-| `meta` | one value | the scanner's version; the sort key's fold version and articles ([sort-key.md](sort-key.md)) |
+| `meta` | one value | the scanner's version; the sort key's fold version and articles ([sort-key.md](sort-key.md)), under the keys [schema.md](schema.md#the-fold-in-meta) names |
 | `library` | this library (`is_self`), and each library it has synced with | a peer's row holds how far each side has the other's changes. The self row carries the library's public signing key (`sign_alg`, `sign_key`): written by the desktop that prepares the drive, never by the deck, read at mount, replaced or cleared at any time ([server.md](server.md#a-librarys-key)). A key the deck cannot use (too long, an algorithm it does not know) comes back from the open as no usable key, with its reason; a library with no usable key plays and browses, and what needs the key is refused `no_key` |
 | `root` | a place this library's files are | `host_ref` is what the host needs to reopen the folder (a security-scoped bookmark on macOS) and never leaves the computer |
 | `file` | one audio file | its `path` is bytes, as the file system gave them ([open.md](../open.md), O26). `region_offset` and `region_bytes` are its audio region, what its audio key was made of ([audio-key.md](audio-key.md)), so a load needs no parse of the container to find it; `artwork` names the jog's artwork by its asset's `content_hash` ([drive.md](drive.md#a-tracks-artwork-for-a-decks-jog)) |
@@ -230,7 +230,9 @@ the index without its table page. A screen from a cursor is two ranges, each one
 rest of the cursor's value (`column = ? AND id > ?`), then the values after it (`column > ?`).
 A single row-value range `(column, id) > (?, ?)` also plans as a search, but SQLite seeks it
 by the column alone and passes over every row of the cursor's value first, which for a
-rating is thousands of index entries.
+rating is thousands of index entries. A row whose sorted column is NULL is read in a range
+of its own, `column IS NULL AND id > ?`: where those rows come in the order is
+[schema.md](schema.md#the-browse)'s.
 
 ## Gaps
 
@@ -240,7 +242,6 @@ rating is thousands of index entries.
 | Search by text beyond a prefix: FTS5 is the desktop's, in a file of its own ([schema.md](schema.md#what-a-drives-file-may-hold)); the deck searches by prefix |
 | `AssetKind`'s cases and numbers, which the `asset` table's `kind` holds, come with the container's code ([container.md](container.md), proposed, Q1 to Q7 with Colin). How a library knows an asset's bytes are gone is the container's check (`Entry.check`) |
 | `file` and `tag` have a `rev` and no index on it, so "what changed since" in them is a scan; `library`'s `rev` means something else |
-| A row whose sorted column is NULL (no tempo, key, added time or play) is in no range of `column > ?`: the browser's statements must read those rows in a range of their own (`column IS NULL AND id > ?`), first or last |
 | `model.library.File` has no field yet for the audio region or the artwork |
 | Artwork: the jog's form is [drive.md](drive.md#a-tracks-artwork-for-a-decks-jog); larger art for the desktop is not placed |
 | How the desktop proposes variation groups, and whether a file's tags say clean or explicit |

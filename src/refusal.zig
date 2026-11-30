@@ -58,11 +58,17 @@ pub const Refusal = enum(u16) {
     /// The file is not a library's: not an SQLite database, or one whose `application_id`
     /// is not `constants.schema.application_id`.
     not_a_library = 138,
+    /// A write names a row the library does not hold, or holds a value the schema refuses:
+    /// a point on a track it has not, a rating of seven.
+    invalid_row = 139,
     // 160..: sync and transfer
     hash_mismatch = 160,
     /// What was named is not as the asker last saw it: a row written since, or a remote
     /// file whose length or version differs from its row.
     changed = 161,
+    /// More rows than one transaction may hold: a write batch past
+    /// `constants.schema.transaction_rows`, or an `apply` past the device's `batch_rows`.
+    batch_too_large = 162,
     // 192..: the protocol itself
     malformed = 192,
     unknown_command = 193,

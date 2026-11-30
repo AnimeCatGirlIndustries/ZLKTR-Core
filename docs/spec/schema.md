@@ -61,6 +61,63 @@ layer, which links no C.
 | A fixed set of statements, prepared at open and finalized at close. No SQL text from a caller at run time | |
 | A write batch is one call that commits one transaction and returns what was written and its outcome. Its cost is stated as the pages it may dirty; its size is capped by the caller | the deck schedules the whole call |
 
+## The fold in `meta`
+
+| Key | Value | |
+|---|---|---|
+| `fold_version` (`constants.schema.meta_fold_version`) | an integer: the version of the fold that made the keys | written by `create` as `constants.sort_key.version` |
+| `fold_articles` (`constants.schema.meta_fold_articles`) | a text: the articles the fold dropped, separated by spaces ([sort-key.md](sort-key.md#the-articles-travel-with-the-keys)) | written by `create` from what its caller gives, English `the` by default; checked with `sortkey.Articles.parse` first, refused `unknown_fold` over its caps and `malformed` when not UTF-8 |
+
+Open reads both into the open library, which holds the parsed articles. The fold is
+**known** when `fold_version` is this build's and the articles parse; a missing
+`fold_articles` is English `the`. Otherwise it is **unknown**, and the library still opens
+and sorts by the keys it holds: what needs new text folded (a typed prefix, a track written)
+is refused `unknown_fold`.
+
+## The fixed statements
+
+Every text is built at compile time (`src/library/statements.zig`) and prepared at open into
+one set, finalized at close: a statement for each range of each sort either way (10 columns,
+2 directions, 2 ranges, and a range of NULLs for the 4 columns that may be NULL: 48), the
+bounded range of a typed prefix for each of the 4 text sorts, and one a write. Every text
+binds its parameters by the same numbers: `?1` the value, `?2` the id, `?3` explicit hidden,
+`?4` variations hidden, `?5` a prefix's bound past its range.
+
+| What a step costs, cold | |
+|---|---|
+| The range | one descent of the sort's index; a hidden row (a tombstone, `content`, `variation_rank`) is judged in the index, before its table page is read |
+| The row | one table lookup |
+| What is worked out | a descent of `track_variation` and a lookup a member of its group (other members, tombstones not counted); a descent of `note_target` and a lookup a note (notes, tombstones not counted); a lookup of `row_waveform` by its key |
+| Variations and explicit both hidden | for a row not first in its group, a descent of `track_variation` and a lookup a member ranked above it |
+
+## The browse
+
+| Rule | |
+|---|---|
+| The order of a sort, ascending | the rows with a value by `(value, id)`; then, for tempo, key, added and last played, the rows with none, by `id` |
+| Descending | the exact reverse: the rows with no value first, by `id` descending, then the values |
+| A cursor | after a row: its value and id, or its id among the rows with no value; or the start. A value the caller holds between screens; it borrows nothing |
+| The start | ascending, the values above an integer below every one a column holds (`INT64_MIN`), which every BLOB is above; descending, the values below a BLOB of 65 `FF` bytes, longer than any key and above every integer |
+| From a cursor | at most three ranges in order, each one descent: `col = ? AND id > ?`, `col > ?`, `col IS NULL AND id > ?` (descending mirrors) |
+| A typed prefix | ascending only, along a text sort: each of `sortkey.prefix`'s ranges is its first key (`col = first AND id > ?`) then the keys up to its bound (`col > first AND col < past`, or `col > first` where none is past). A cursor in a search names its range too |
+| Hidden | `explicit` and `variations` are parameters of every text; `played` is not read here: the running session's plays are the caller's to hold, and to skip as it steps. `played_this_session` reads false |
+| A step | `next` takes one row, or ends one range and descends into the next; the caller reads the row as a view (`listing`) or a capped copy (`copy`). `Screen(caps, rows).fill` loops at most `rows` steps, for a caller that puts nothing between them |
+| The capped copy | `Capped(caps)`: `Listing` with the row's id, each text a fixed array, a length and a cut flag, cut at a UTF-8 boundary; `comment` is not read for a screen (the view's is empty). `cut()` says whether any text was cut |
+| One browse a library | a browse uses the library's statements and holds bytes they are bound to: placed, not moved until `finish` |
+
+## The write batch
+
+| Rule | |
+|---|---|
+| One call, one transaction | `write(library, device, edits)`: `BEGIN IMMEDIATE`, the edits, the self row's counter, one `rev_writer` row, `COMMIT`; any failure rolls all of it back |
+| The cap | at most `constants.schema.transaction_rows` edits, refused `batch_too_large` before anything is written. The rows counted are those that carry the rev, one an edit, which is what a `changes` answer holds; the self row's counter and the `rev_writer` row are its bookkeeping and are not counted |
+| The rev | the self row's `rev` and one: stamped on every row written or tombstoned, set as the self row's, and the `rev_writer` row's |
+| The writer | the device's uid, its `device` row looked up in the same transaction, so a batch may write that row first |
+| Rows named by uid | as sync names them ([sync-records.md](sync-records.md#a-rows-key)): a point by its track's uid, kind and slot, a list's row by the list's uid and position, a track's stem by its track's uid and the stem, its file by the file's row id. A uid the library does not hold is refused `invalid_row`, as is any value the schema's constraints refuse |
+| The edits | a device; a track, whole, by its uid, its four keys folded with the library's articles (`unknown_fold` when its fold is unknown, `malformed` for text not UTF-8); a track's tombstone; a point set or cleared; a stem set or removed; a list's row set or removed; a tag on a track set or removed; a session; a play, begun or ended |
+| A tombstone | `deleted = 1` with the batch's rev, where the row exists and is not one already; an edit that writes the row again brings it back |
+| What comes back | the rev and the rows changed. An empty batch writes nothing and answers the rev now |
+
 ## The SQLite build
 
 Built: `third_party/sqlite` (3.54.1, the archive's hash checked against sqlite.org's), compiled
@@ -158,8 +215,12 @@ In the module `zlktr_library` (`src/library.zig`), never reached from `src/root.
 | File | Holds |
 |---|---|
 | `src/library/schema.zig` | the schema's one text, version 1; [schema.sql](schema.sql) is a copy, byte for byte, which a test embeds and compares (the build hands the module the file, since a module cannot reach outside `src/`). Its tests: the text sets `constants.schema`'s `application_id` and version; it makes eighteen tables and no trigger, virtual table or statistics; and the plans of a screen along each sort and of "what changed since" in each table with a `rev` index ([tables.md](tables.md#limits)) |
-| `src/library/connection.zig` | `create(path, vfs, kind)`: refuses a file that holds a database (`NotEmpty`); fixes `page_size` 4096, `encoding` UTF-8 and `auto_vacuum` from `constants.schema`; sets the kind's connection settings; runs the schema in one transaction; and returns the library open. `openDrive(path, options, drive)`: checks `application_id` and `user_version` before anything is set, then `PERSIST` with `constants.schema.drive_journal_limit_bytes`, `synchronous=FULL`, `foreign_keys=ON`, `mmap_size=0`, and the caller's cache (KiB) and growth step (`SQLITE_FCNTL_CHUNK_SIZE`). `openLocal(path, options)`: the same check, then `WAL` (checked to have taken), `synchronous=NORMAL`, `foreign_keys=ON`. Options: read-write or read-only, and a VFS name passed through. Every failure is one of a closed `Error`; `refusal` names it (`not_a_library` is the word for a wrong `application_id` or a file that is not SQLite's) |
-| `src/library/sqlite.zig` | beside the declarations: `openVfs`, which keeps the result code of a failed open, and `execScript` |
+| `src/library/connection.zig` | `create(path, vfs, kind, identity)`: refuses a file that holds a database (`NotEmpty`); fixes `page_size` 4096, `encoding` UTF-8 and `auto_vacuum` from `constants.schema`; sets the kind's connection settings; runs the schema and writes the self `library` row (rev 0) and `meta`'s fold in one transaction; and returns the connection open. `openDrive(path, options, drive)`: checks `application_id` and `user_version` before anything is set, then `PERSIST` with `constants.schema.drive_journal_limit_bytes`, `synchronous=FULL`, `foreign_keys=ON`, `mmap_size=0`, and the caller's cache (KiB) and growth step (`SQLITE_FCNTL_CHUNK_SIZE`). `openLocal(path, options)`: the same check, then `WAL` (checked to have taken), `synchronous=NORMAL`, `foreign_keys=ON`. Options: read-write or read-only, and a VFS name passed through. Every failure is one of a closed `Error`; `refusal` names it (`not_a_library` is the word for a wrong `application_id` or a file that is not SQLite's) |
+| `src/library/sqlite.zig` | beside the declarations: `openVfs`, which keeps the result code of a failed open, `execScript`, `bindNull`, `columnIsNull` and `changes` |
+| `src/library/statements.zig` | the fixed set's texts and `Statements`, which prepares and finalizes them. Its tests: the plan of every range of every sort either way, of every prefix's bounded range, of what a row works out, and of every write, searching and never scanning or building a temporary B-tree |
+| `src/library/open.zig` | `Library`, placed: `open(connection)` reads the fold from `meta` and prepares the set; `close`. Its tests: the fold and articles a library was made with; another version, none, or a list over its caps an unknown fold that still opens; no articles row English `the`; articles refused at `create` |
+| `src/library/browse.zig` | `Browse` (`sorted`, `search`, `next`, `listing`, `copy`, `cursor`, `finish`), `Cursor`, `Caps`, `Capped`, `Screen`. Its tests: a sort read screen by screen at several screen sizes either way; NULLs last ascending and first descending; ties across screens; each hiding and both; the view, and the capped copy cut inside a character; typed prefixes (an article, an accent, a number of two or three digits, the empty text, nothing found) at two screen sizes; an unknown fold and text not UTF-8 refused |
+| `src/library/batch.zig` | `write`, `Edit`, `Written`. Its tests: the rev stamped and its `rev_writer` row; a point moved and cleared; stems, list rows and tags set and tombstoned; a track brought back; a session and a play begun and ended; the cap refused, and taken at its limit; a missing uid, a stem out of range and text not UTF-8 roll the batch back; an unknown fold refuses a track |
 
 Its tests use files under the test's own
 temporary directory: made and reopened, for writing and for reading; a second `create`
@@ -171,10 +232,16 @@ refused in this repository's build, which has no WAL, as the deck's has none.
 
 | Gap |
 |---|
-| Not built: the fixed set of statements, the capped copy of a `Listing`, the write batch (with the cap of `constants.schema.transaction_rows` and a `rev_writer` row a commit), and `library_admin` |
+| Not built: `library_admin` (migration, `VACUUM`, index builds, filter evaluation, rotation, text search), the desktop's |
+| A hidden row is judged in the index, but a step passes over any number of hidden entries with no cap on those examined: their cost is index pages, not table pages, and is not bounded. A screen's "last key examined" is the last row returned |
+| What a row works out costs a lookup a member of its group and a note on it, not one lookup a step; neither is capped |
+| `played` is not hidden here and `played_this_session` is not read: on the deck the session's plays are a set in memory; the desktop has no statement for it |
+| A typed prefix is searched ascending only |
+| A key longer than `constants.sort_key.max_bytes`, written by another program, makes its row `Unreadable` to a browse, which cannot hold it as a cursor |
+| The write batch has no edit for a `file`, `root`, `list`, `tag`, `note`, `asset` or `row_waveform` row, nor for the self row's signing key; a play once ended is not kept from being written again; a point's shape is not checked against `Point.valid` |
+| An edit's references by uid cost a descent each; not measured on the unit, nor a batch at the cap with thirteen indexes on `track` |
 | The rollback of a hot journal at open is not reported as its own outcome: on a connection opened for reading it is `ReadOnly`; on one opened for writing it happens silently |
 | A drive in WAL mode opened on a build without WAL (the deck's) is refused `not_a_library`, not by a word of its own; a build with WAL turns it to `PERSIST` at open, which is a write. The deck's review asks for a word (D22) |
 | `openLocal` has run only to its refusal: this repository's tests build SQLite without WAL. A test in a build with WAL is the desktop's or a second test binary's |
-| Open does not yet read `meta`'s fold version and articles (`unknown_fold`, [sort-key.md](sort-key.md)) or the library's signing key; both come with the statements that read rows |
-| The fold is built ([sort-key.md](sort-key.md); [plan.md](../plan.md), step 13), and nothing here calls it yet: the schema's writes take keys as bytes already made |
-| Nothing has run on the unit: the open's cost, a drive's page size against its journal limit and growth step, and `auto_vacuum`'s choice are PROVISIONAL in `constants.schema` |
+| Open does not read the library's signing key |
+| Nothing has run on the unit: the open's cost (now with the set prepared), a drive's page size against its journal limit and growth step, and `auto_vacuum`'s choice are PROVISIONAL in `constants.schema` |

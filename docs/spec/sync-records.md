@@ -85,8 +85,10 @@ the seal's.
 | `batch_too_large` | an `apply` of more rows than the device's `batch_rows` |
 | `file_not_in_place` | an `apply` whose rows name a file whose bytes are not yet committed to the library |
 
-Neither is `no_audio`, which is a library that holds no audio at all. Both go into
-`Refusal`'s sync group with the codec.
+Neither is `no_audio`, which is a library that holds no audio at all. `batch_too_large` is
+in `Refusal`'s sync group (162), where the write batch refuses past
+`constants.schema.transaction_rows` ([schema.md](schema.md#the-write-batch)); `file_not_in_place`
+goes in with the codec.
 
 ## Gaps
 
