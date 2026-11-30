@@ -18,6 +18,7 @@
 //!   ninep       9P2000 between devices: the codec over whole messages
 //!   listing     a directory's entries as values, whatever holds the directory
 //!   mdns        bounded DNS messages for local discovery, with no socket or clock
+//!   discovery   one device's side of discovery: its records announced, the others' kept
 //!   sinc        the windowed-sinc resampler: frames at a step, or from one rate to another
 //!   sortkey     text folded so that bytes order it; a typed prefix as ranges of keys
 //!
@@ -40,6 +41,7 @@ pub const rt = @import("rt.zig");
 pub const ninep = @import("ninep.zig");
 pub const listing = @import("listing.zig");
 pub const mdns = @import("mdns.zig");
+pub const discovery = @import("discovery.zig");
 pub const sinc = @import("sinc.zig");
 pub const sortkey = @import("sortkey.zig");
 
@@ -62,6 +64,7 @@ test {
     _ = ninep;
     _ = listing;
     _ = mdns;
+    _ = discovery;
     _ = sinc;
     _ = sortkey;
 }
