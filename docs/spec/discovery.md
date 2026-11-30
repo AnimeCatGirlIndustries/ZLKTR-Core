@@ -11,16 +11,17 @@ and owners are in [the work plan](../plan.md#discovery-and-multicast).
 | Topic | Contract |
 |---|---|
 | Discovery | A device browses and advertises `constants.ninep.service`, `_zlktr._tcp`, in `local.` using mDNS and DNS-SD. Automatic discovery is the normal deck flow |
-| First supported network | IPv4 on an explicitly selected local interface; DHCP and IPv4 link-local addresses are both usable. Multiple interfaces are separate discovery scopes |
+| Supported network | IPv4 and IPv6 on an explicitly selected local interface. DHCP and IPv4 link-local addresses are usable, and IPv6 link-local and routable ones. Multiple interfaces are separate discovery scopes |
 | Network path | Direct LAN communication between devices. No tunnels, VPN routing, SSH port forwarding or tunnel-based diagnostic workarounds; this also applies to tests and troubleshooting |
-| Multicast | UDP group `224.0.0.251`, port `5353`; outgoing IP TTL 255. The platform owns joining, leaving and selecting the sending interface |
+| Multicast | UDP group `224.0.0.251` for IPv4 and `ff02::fb` for IPv6 (`constants.mdns.group` and `group6`), port `5353` for both; outgoing IPv4 TTL and IPv6 hop limit 255. A querier may use either family's group. The platform owns joining, leaving and selecting the sending interface |
 | Broadcast | In this profile, announcements of a service to the multicast group. There is no additional subnet-broadcast packet or private UDP discovery protocol |
 | Application traffic | Files, commands, state and `events` use the device's TCP/9P connection. Multicast carries no audio, library contents, commands, pairing code or session key |
-| Endpoint | Resolve the SRV target to a usable unicast address on the discovery interface; use its nonzero SRV port. Never derive the TCP port from UDP 5353 or the sender's source port |
-| Listener | Advertise only after the TCP listener is ready and reachable on the advertised interface. A loopback-only listener is not advertised on a physical interface |
+| Endpoint | Resolve the SRV target to a usable unicast address on the discovery interface, IPv4 from its A records or IPv6 from its AAAA records; use its nonzero SRV port. A consumer connects over whichever address family it got. Never derive the TCP port from UDP 5353 or the sender's source port |
+| IPv6 link-local scope | An IPv6 link-local address (`fe80::/10`) is reachable only with its interface's scope. The record carries no scope: the consumer's socket carries it, the interface the record was received on. A link-local address is never used on another interface |
+| Listener | Advertise an address only after the TCP listener is ready and reachable at it on the advertised interface. A loopback-only listener is not advertised on a physical interface |
 | Port defaults | A deck defaults to 564; a desktop uses a configured unprivileged port. The advertised value is authoritative; neither default is a client-side assumption |
 | Manual address | A diagnostic or explicit fallback, subject to the same pairing and identity checks. It is not a prerequisite for the normal deck flow |
-| Outside this revision | IPv6/AAAA, routed or wide-area discovery, relaying multicast, and application-data multicast. These need their own scope and tests before being added |
+| Outside this revision | Routed or wide-area discovery, relaying multicast, and application-data multicast. These need their own scope and tests before being added |
 
 The mDNS mechanisms are defined by
 [RFC 6762](https://www.rfc-editor.org/rfc/rfc6762.html); the service-record structure
@@ -34,7 +35,17 @@ The project-specific profile below supplements those documents.
 | PTR | `_zlktr._tcp.local.` | Service instance name | 4500 | No |
 | SRV | Instance | Priority 0, weight 0, actual TCP port, host target | 120 | Yes |
 | TXT | Instance | The fields below | 4500 | Yes |
-| A | Host target | IPv4 address reachable on this interface | 120 | Yes |
+| A | Host target | An IPv4 address reachable on this interface | 120 | Yes |
+| AAAA | Host target | An IPv6 address reachable on this interface | 120 | Yes |
+
+A host announces an A record for each IPv4 address and an AAAA record for each
+IPv6 address it is reachable at on that interface, all under its host target, and
+none for an address it has only on another interface. Its address records of both
+types go in one response, since a cache-flush record replaces those of its name and
+type received more than a second earlier
+([RFC 6762 section 10.2](https://www.rfc-editor.org/rfc/rfc6762.html#section-10.2));
+a response with records of one type carries the other type's in its additional
+section ([section 6.2](https://www.rfc-editor.org/rfc/rfc6762.html#section-6.2)).
 
 The initial instance label is `<name>-<uid>`; host labels are `deck-<uid>` and
 `desktop-<uid>`. Names may change to resolve a DNS conflict without changing the
@@ -66,9 +77,9 @@ or read through 9P; a TXT hint must not override them.
 
 ## Sending and receiving
 
-Our small startup announcement includes all four records together. During the
-transition, the XZ browser depends on this bundle; keep the independent desktop
-packet/XZ decoder compatibility test. This is a sender compatibility rule,
+Our small startup announcement includes the PTR, SRV, TXT and the host's address
+records together. During the transition, the XZ browser depends on this bundle;
+keep the independent desktop packet/XZ decoder compatibility test. This is a sender compatibility rule,
 not a restriction on valid DNS-SD responses. A completed browser must assemble
 records received separately, in any order and in the appropriate DNS sections.
 It must resolve missing records rather than wait indefinitely for a complete
@@ -97,10 +108,11 @@ service instead of raw sockets if it meets this same profile and the peer tests.
 ## Cache, interfaces and connection lifetime
 
 A cache entry is a record on an interface: owner, type, class, data and its
-own expiration. A resolved endpoint depends on a live matching PTR, SRV, TXT
-and A chain. Expiry or withdrawal of any dependency makes that candidate
-unavailable. A PTR-only goodbye can withdraw a known instance without repeating
-its SRV, TXT and A. Refreshing one record does not extend the other records.
+own expiration. A resolved endpoint depends on a live matching PTR, SRV and TXT
+chain and a live A or AAAA record for the address used. Expiry or withdrawal of
+any dependency makes that candidate unavailable. A PTR-only goodbye can withdraw
+a known instance without repeating its SRV, TXT and address records. Refreshing
+one record does not extend the other records.
 
 Keep candidates from different interfaces separate even when they claim the
 same UID. Discovery alone cannot decide that two claims are the same trusted
@@ -194,7 +206,10 @@ copying unit identities. Loopback success does not establish the physical path.
 | Gap | Owner / next decision |
 |---|---|
 | O35 still needs the shared profile reviewed against both consumers | Core with XZ and desktop; the three existing TXT fields remain compatible |
-| TXT versioning and the initial IPv4/interface scope need explicit agreement | Core with both consumers; `txtvers` remains a proposal |
+| TXT versioning and the interface scope need explicit agreement | Core with both consumers; `txtvers` remains a proposal |
+| Whether a deck listens on both families: joins `ff02::fb` and accepts TCP on IPv6 as well as on IPv4 | The consumers' to agree (O14) |
+| The `IPV6_V6ONLY` behaviour: whether a consumer's IPv6 sockets, for mDNS on 5353 and for the TCP listener, also take IPv4 as mapped addresses or each family has its own socket | The consumers' to agree (O14); a platform's default is not relied on |
+| Which family a consumer tries first when a host target has both, and when it falls back to the other | The consumers' to agree (O14) |
 | Full cache and network-turn resource costs remain unmeasured | XZ with desktop; codec layout and adoption checks are recorded in [the work plan](../plan.md#discovery-and-multicast), not a complete stack or timing bound |
 | Cache, responder and platform completion work remains | The owned work list and current source findings are in [the work plan](../plan.md#discovery-and-multicast) |
 | Physical recovery and edge-case coverage beyond the main discovery-to-LOAD/audio path remains | XZ with desktop; in-flight selection/replacement, pagination boundaries, offline cached playback, link/address changes, withdrawal/reconnect and wired/Wi-Fi coverage; evidence is in [the work plan](../plan.md#discovery-and-multicast) |
