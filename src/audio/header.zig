@@ -1,0 +1,165 @@
+//! A file's header, whatever its container: the one choice among them, by its first four
+//! bytes, and each fault as a refusal of the shared set. docs/spec/audio.md.
+const std = @import("std");
+const audio_key = @import("../audio_key.zig");
+const Refusal = @import("../refusal.zig").Refusal;
+const pcm = @import("pcm.zig");
+const wav = @import("wav.zig");
+const aiff = @import("aiff.zig");
+const flac = @import("flac.zig");
+const mp3 = @import("mp3.zig");
+
+/// What a file's header says: its samples as they lie (a WAV's, an AIFF's), where a run of
+/// frames is found by arithmetic; or a FLAC's or an MP3's, which are decoded in order. A
+/// value.
+pub const Header = union(enum) {
+    pcm: pcm.Info,
+    flac: flac.Info,
+    mp3: mp3.Info,
+
+    /// Frames of audio, of the file's own rate.
+    pub fn frames(header: Header) u64 {
+        return switch (header) {
+            inline else => |info| info.frames,
+        };
+    }
+
+    pub fn rate(header: Header) u32 {
+        return switch (header) {
+            inline else => |info| info.rate,
+        };
+    }
+
+    /// Bits a sample as the file holds them; none for an MP3, whose samples its decoder
+    /// makes.
+    pub fn bits(header: Header) ?u8 {
+        return switch (header) {
+            .pcm => |info| if (info.depth == .s16) 16 else 24,
+            .flac => |info| info.bits(),
+            .mp3 => null,
+        };
+    }
+
+    /// Where the audio begins in the file: the first sample, the first frame.
+    pub fn audioOffset(header: Header) u64 {
+        return switch (header) {
+            inline else => |info| info.audio_offset,
+        };
+    }
+
+    /// The audio key's region (docs/spec/audio-key.md) in a file of `file_bytes`: a WAV's
+    /// or an AIFF's audio bytes that are present; a FLAC's from its first frame to the
+    /// file's end. None for an MP3: its region is not defined yet.
+    pub fn region(header: Header, file_bytes: u64) ?audio_key.Region {
+        return switch (header) {
+            .pcm => |info| .{ .offset = info.audio_offset, .len = @min(info.audio_bytes, file_bytes -| info.audio_offset) },
+            .flac => |info| .{ .offset = info.audio_offset, .len = file_bytes -| info.audio_offset },
+            .mp3 => null,
+        };
+    }
+};
+
+pub const Error = wav.Error || aiff.Error || flac.Error || mp3.Error || error{
+    /// None of the containers taken.
+    UnknownFormat,
+};
+
+/// Read a file's header through `source` (`readAt(offset, buffer) error{ReadFailed}!usize`),
+/// by the container its first four bytes name. Nothing is kept: a `ReadFailed` is called
+/// again when the source holds more.
+pub fn parse(source: anytype) Error!Header {
+    var magic: [4]u8 = undefined;
+    if (try source.readAt(0, &magic) != magic.len) return error.UnknownFormat;
+    if (std.mem.eql(u8, &magic, "RIFF")) return .{ .pcm = try wav.parse(source) };
+    if (std.mem.eql(u8, &magic, "FORM")) return .{ .pcm = try aiff.parse(source) };
+    if (std.mem.eql(u8, &magic, "fLaC")) return .{ .flac = try flac.parse(source) };
+    // an ID3v2 tag, or a frame's sync at the file's start
+    if (std.mem.eql(u8, magic[0..3], "ID3") or (magic[0] == 0xFF and magic[1] & 0xE0 == 0xE0)) return .{ .mp3 = try mp3.parse(source) };
+    return error.UnknownFormat;
+}
+
+/// The refusal a header's fault is, in the one set every program shares.
+pub fn refusal(e: Error) Refusal {
+    return switch (e) {
+        error.UnknownFormat => .unknown_format,
+        error.NotWav => .not_wav,
+        error.NotAiff => .not_aiff,
+        error.NotFlac => .not_flac,
+        error.NotMp3 => .not_mp3,
+        error.UnsupportedBlock => .unsupported_block,
+        error.Incomplete => .incomplete,
+        error.UnsupportedEncoding => .unsupported_encoding,
+        error.UnsupportedChannels => .unsupported_channels,
+        error.UnsupportedDepth => .unsupported_depth,
+        error.UnsupportedRate => .unsupported_rate,
+        error.Empty => .empty,
+        error.ReadFailed => .read_failed,
+    };
+}
+
+const testing = std.testing;
+const Bytes = @import("../tags.zig").Bytes;
+
+test "each fault is its own refusal of the shared set" {
+    const faults = @typeInfo(Error).error_set.error_names.?;
+    var seen: std.EnumSet(Refusal) = .empty;
+    inline for (faults) |name| {
+        const r = refusal(@field(Error, name));
+        try testing.expect(!seen.contains(r));
+        seen.insert(r);
+    }
+    try testing.expectEqual(Refusal.not_mp3, refusal(error.NotMp3));
+    try testing.expectEqual(@as(u16, 44), @backingInt(Refusal.not_mp3));
+}
+
+test "the accessors read each kind alike" {
+    const p: Header = .{ .pcm = .{ .audio_offset = 44, .audio_bytes = 4001, .frames = 1000, .rate = 48_000, .depth = .s24, .order = .little } };
+    try testing.expectEqual(@as(u64, 1000), p.frames());
+    try testing.expectEqual(@as(u32, 48_000), p.rate());
+    try testing.expectEqual(@as(?u8, 24), p.bits());
+    try testing.expectEqual(@as(u64, 44), p.audioOffset());
+    const m: Header = .{ .mp3 = .{ .audio_offset = 417, .frames = 1, .rate = 44_100, .skip = 529 } };
+    try testing.expectEqual(@as(?u8, null), m.bits());
+    try testing.expectEqual(@as(?audio_key.Region, null), m.region(1 << 20));
+}
+
+test "a region is the audio's present bytes: a WAV whole and cut short, a FLAC to the file's end" {
+    const p: Header = .{ .pcm = .{ .audio_offset = 44, .audio_bytes = 4001, .frames = 1000, .rate = 44_100, .depth = .s16, .order = .little } };
+    // the chunk's odd byte past the last frame is in it; what follows the chunk is not
+    try testing.expectEqual(audio_key.Region{ .offset = 44, .len = 4001 }, p.region(44 + 4002 + 100).?);
+    // a file cut short of what its chunk says is keyed by what it holds
+    try testing.expectEqual(audio_key.Region{ .offset = 44, .len = 1000 }, p.region(44 + 1000).?);
+    try testing.expectEqual(audio_key.Region{ .offset = 44, .len = 0 }, p.region(10).?);
+    const f: Header = .{ .flac = .{ .audio_offset = 8292, .frames = 1, .rate = 44_100, .depth = .s16, .min_block = 4096, .max_block = 4096 } };
+    try testing.expectEqual(audio_key.Region{ .offset = 8292, .len = 100_000 }, f.region(8292 + 100_000).?);
+}
+
+/// A header written as the vectors write it.
+fn written(header: Header, out: []u8) ![]const u8 {
+    return switch (header) {
+        .pcm => |i| std.fmt.bufPrint(out, "pcm:offset={d},bytes={d},frames={d},rate={d},depth={d},order={s}", .{ i.audio_offset, i.audio_bytes, i.frames, i.rate, header.bits().?, @tagName(i.order) }),
+        .flac => |i| std.fmt.bufPrint(out, "flac:offset={d},frames={d},rate={d},depth={d},min={d},max={d}", .{ i.audio_offset, i.frames, i.rate, i.bits(), i.min_block, i.max_block }),
+        .mp3 => |i| std.fmt.bufPrint(out, "mp3:offset={d},frames={d},rate={d},skip={d}", .{ i.audio_offset, i.frames, i.rate, i.skip }),
+    };
+}
+
+test "the header vectors: each file's header, or the refusal it is, as testdata/headers.txt says" {
+    var lines = std.mem.tokenizeScalar(u8, @embedFile("testdata/headers.txt"), '\n');
+    var count: usize = 0;
+    var file: [4096]u8 = undefined;
+    var text: [160]u8 = undefined;
+    while (lines.next()) |line| {
+        if (line[0] == '#') continue;
+        var fields = std.mem.tokenizeScalar(u8, line, ' ');
+        const name = fields.next().?;
+        const bytes = try std.fmt.hexToBytes(&file, fields.next().?);
+        const expected = fields.next().?;
+        const said = if (parse(Bytes{ .bytes = bytes })) |h| try written(h, &text) else |e| refusal(e).word();
+        testing.expectEqualStrings(expected, said) catch |e| {
+            std.debug.print("vector {s}\n", .{name});
+            return e;
+        };
+        count += 1;
+    }
+    try testing.expectEqual(@as(usize, 54), count);
+}

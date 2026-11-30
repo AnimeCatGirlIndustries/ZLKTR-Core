@@ -11,16 +11,30 @@
 //! decision still open may change; docs/open.md lists them.
 const std = @import("std");
 
-/// How far the tag readers look (tags.zig): every walk over a file's chunks, a tag's frames
-/// or a FLAC's blocks and comments stops at these, so a damaged file costs a bounded number
-/// of reads.
-pub const tags = struct {
-    /// Chunks of a WAV or an AIFF looked at for the ID3 chunk.
+/// How far the audio readers look (audio/), and what a file must be for a deck to play
+/// it. docs/spec/audio.md.
+pub const audio = struct {
+    /// Chunks of a WAV or an AIFF looked at, by the header readers, the picture find and
+    /// the tag readers alike. A file with more before what is looked for is refused.
     pub const max_chunks = 64;
+    /// Metadata blocks of a FLAC looked at, by the same three.
+    pub const max_blocks = 64;
+    /// The most samples a FLAC frame may hold for a deck to play the file: four times the
+    /// format's subset limit at these rates, 4,608 (xzii's choice, kept). A file whose
+    /// header says more is refused `unsupported_block`.
+    pub const flac_max_block = 16_384;
+    /// The samples an MP3 decoder gives before the first it was given: its filter bank's
+    /// delay, which every decoder of the format has (the LAME project's figure, which
+    /// minimp3's gapless reader uses).
+    pub const mp3_decoder_delay = 529;
+};
+
+/// How far the tag readers look (tags.zig): every walk over a tag's frames or a FLAC's
+/// comments stops at these, and over a file's chunks or blocks at `audio`'s, so a damaged
+/// file costs a bounded number of reads.
+pub const tags = struct {
     /// Frames of an ID3v2 tag looked at.
     pub const max_frames = 256;
-    /// Metadata blocks of a FLAC looked at for its comments.
-    pub const max_blocks = 64;
     /// Comments of a FLAC's comment block looked at.
     pub const max_comments = 512;
     /// The longest comment value read from a FLAC: Serato's largest object read, in base64,

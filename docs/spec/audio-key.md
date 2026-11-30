@@ -68,6 +68,6 @@ for (bytes) |*b| { x ^= x << 13; x ^= x >> 17; x ^= x << 5; b.* = @truncate(x >>
 
 | Gap |
 |---|
-| Not checked against real files on the unit's stick. That bears only on where each container's region begins, which is the tag readers' |
-| Where a container's audio region begins and ends is each container reader's to say. The tag readers here ([tags.md](tags.md)) do not give it; nothing in this library does yet. An MP3's region in particular (ID3v2 before, ID3v1 and APE after, a Xing frame) is not defined |
+| Not checked against real files on the unit's stick. That bears only on where each container's region begins, which is the header readers' |
+| A WAV's, an AIFF's and a FLAC's region is `audio.Header.region` ([audio.md](audio.md)), from the header readers. An MP3's (ID3v2 before, ID3v1 and APE after, a Xing frame) is not defined, and `region` gives none for one; a definition is proposed in audio.md's Open, for Colin |
 | Two files whose audio differs only outside the three windows have one key. Accepted: a key is an identity for matching, checked with the length, not a checksum; a transfer is verified by a hash of the whole file |
