@@ -157,6 +157,141 @@ This check complements pairing; it does not repair the resume-binding gap or
 provide the message seal. Those remain [ninep-plan.md's gaps](../ninep-plan.md#gaps-and-risks)
 and O30/O42. Discovery cannot make an unsealed 9P session safe.
 
+## The machine
+
+**Proposed. Nothing here is built** (plan step 27). `src/discovery.zig`: one device's side of
+discovery on one interface, the same value on the deck and on the desktop. It is the
+deck's `src/deck/net/discovery.zig` moved here as it stands, with both address families
+and with what was the deck's own made parameters. The desktop's `Advertisement.zig` makes
+the same records by hand and never browses; it takes this in its place and so finds decks.
+
+It is given the time, the interface's addresses and each datagram received, and gives back
+the datagrams to send. No I/O, no clock, no random source, no allocation: the platform owns
+the sockets, the joins, the interface and when each call is made.
+
+```zig
+pub const Kind = enum { desktop, deck, other };
+
+/// The longest name kept or announced: the profile's.
+pub const name_most = 32;
+
+/// What this device says of itself. `name` and `host_prefix` are copied at `init`.
+pub const Announced = struct {
+    uid: ids.Uid,
+    kind: Kind,                // `deck` or `desktop`: TXT's kind
+    name: []const u8,          // 1 to 32 bytes, as `nameOk` has it
+    host_prefix: []const u8,   // the host label is `<prefix>-<uid>`: `deck`, `desktop`
+    port: u16,                 // the TCP listener's, never 0
+};
+
+/// The addresses this device is reached at on the interface, each absent or present.
+pub const Addresses = struct {
+    v4: ?[4]u8 = null,
+    /// The link-local address, and one that is not (a routable one), when there is one.
+    v6_link: ?[16]u8 = null,
+    v6_other: ?[16]u8 = null,
+};
+
+/// A device heard. A value: nothing in it is borrowed.
+pub const Peer = struct {
+    uid: ids.Uid,
+    kind: Kind,
+    name: [name_most]u8,
+    name_len: u8,
+    /// At least one is present. Of several AAAA records the link-local one is kept.
+    address4: ?[4]u8,
+    address6: ?[16]u8,
+    port: u16,
+    until_ns: u64,             // when its records run out, on the caller's clock
+};
+
+pub const Shape = struct {
+    peers: u8,                 // devices kept
+    browse_every_s: u32,       // the gap between questions, after the first two
+    questions: u8 = 8,         // of one datagram decoded
+    records: u8 = 16,
+};
+
+pub fn Discovery(comptime shape: Shape) type {
+    return struct {
+        pub fn init(announced: Announced) error{BadName}!Self;
+        /// The interface's addresses now. A change, or none at all, lets every peer go
+        /// (a candidate belongs to the link it was heard on) and starts the announcements
+        /// and the browse again; with none, nothing is sent.
+        pub fn addressesAre(self: *Self, addresses: Addresses, now_ns: u64) void;
+        /// When there is next something to send, if ever.
+        pub fn due(self: *const Self) ?u64;
+        /// The datagram due now, written into `out`; the caller sends it to each group it
+        /// has joined. Null when none is due.
+        pub fn send(self: *Self, now_ns: u64, out: []u8) ?[]const u8;
+        /// This device's records, for the stop: with `goodbye`, every TTL 0.
+        pub fn announcement(self: *const Self, out: []u8, goodbye: bool) mdns.Error![]const u8;
+        /// A datagram from either group, which the platform has already held to the
+        /// interface and, where it can, to a hop limit or TTL of 255. Read during the call.
+        pub fn heard(self: *Self, bytes: []const u8, now_ns: u64) void;
+        /// Peers whose records ran out are let go.
+        pub fn expire(self: *Self, now_ns: u64) void;
+        pub fn peer(self: *const Self, uid: ids.Uid) ?Peer;
+        pub fn table(self: *const Self) []const ?Peer;
+        /// Whether the peers changed since this was last asked.
+        pub fn changed(self: *Self) bool;
+    };
+}
+
+/// Whether text may be a device's name: 1 to 32 bytes of UTF-8 with no control character.
+pub fn nameOk(name: []const u8) bool;
+```
+
+| Rule of [design.md](../design.md#rules) | How it is met |
+|---|---|
+| No I/O, no clock, no random source | bytes and times are handed in; a question is answered at the next `send`, and when that is called is the caller's, so a caller that wants the standard's random delay makes it |
+| No allocation | the peers' table and the storage a datagram is decoded into are in the value, sized by `Shape`; `out` is the caller's |
+| Bounded work a call | `heard`: one decode of at most `mdns.datagram_most` bytes into the placed storage, then each record against each (`records` squared); every other call a scan of one table |
+| Lifetimes | `bytes` and `out` are used during the call; `Announced`'s text is copied at `init`; a `Peer` is a value. The value holds no pointer into itself and may be moved |
+| A machine's numbers | the table's size and the browse period come in `Shape`; the group, the port and the TTLs are format facts in `constants.mdns` |
+| The deck's processor | no atomics, no `usize` on the wire, nothing large on the stack: the decode storage is in the value |
+
+What changes from the deck's code as it moves, and nothing else does:
+
+| Change | |
+|---|---|
+| Both families | `addressesAre` takes an address of each kind. The announcement is the PTR, SRV and TXT and an A, an AAAA or both: an AAAA for the link-local address and one for the other when it is there, so five or six records where there were four. A question for the host's AAAA is answered as one for its A is. A peer is kept from a datagram giving the PTR, SRV and TXT and at least one address record for the SRV's target |
+| The deck's values are parameters | the kind announced, the host label's prefix, the name, the browse period, the table's size |
+| The session key leaves `Peer` | the deck's network thread filled it where it published; it is the program's and stays there, beside the peer |
+| TXT is read as the profile says | keys without regard to ASCII case, the first of a duplicate, a `uid` of exactly 16 hexadecimal digits. The deck's code took any hexadecimal `uid` |
+| A name is checked once | `nameOk` here, in place of the desktop's `validName` and the deck's trust in its configuration |
+
+What it does not become by moving. It keeps the deck's bounded form: a peer is known from
+one datagram that holds its whole chain, as both programs send it today. Records arriving
+apart, a cache a record, probing and conflicts, known-answer suppression and the unicast
+replies of [Sending and receiving](#sending-and-receiving) are still the profile's target
+and are not built by this step.
+
+What stays in each program: the sockets and their joins, one a family; the interface's
+choice and its addresses; the check of a datagram's interface and hop limit before `heard`;
+sending what `send` gives to each group; the wait after a failed send or join; and what is
+published of the peers. On the deck that is `threads/Net.zig`, `net/multicast.zig` and
+`os.net`; on the desktop `Discovery.zig`'s loop and `platforms/`.
+
+Agreed between the deck's network line and the desktop (O14), closing three gaps:
+
+| Question | Agreed |
+|---|---|
+| Does a device listen on both families | yes: it joins `224.0.0.251` and `ff02::fb` on the selected interface, accepts TCP on both, and answers with A and AAAA. The AAAA is at least the link-local address, which works with no router, and a routable one as well when there is one |
+| `IPV6_V6ONLY` | one socket a family, with `IPV6_V6ONLY` set on the IPv6 one explicitly, for mDNS and for the TCP listener alike: the default varies by system, and a mapped address blurs the family and the interface discovery checks |
+| Which family is tried first | IPv4 when the peer gave both, then IPv6 on a failed connect, before the retry's wait; IPv6 when it is all the peer gave. To be looked at again once IPv6 with a scope is shown on the unit, perhaps with a short head start for IPv6 (RFC 8305) |
+
+How it is checked: the deck's eight pure tests move with it (the announcements and
+questions at a join, a question answered, a link lost and rejoined, a desktop's answer
+kept to its records' end, the device's own announcement ignored and a goodbye, foreign
+classes and authority records, an oversized or malformed TXT), each run for IPv4 alone as
+now; and new ones for an AAAA alone, both families in one datagram, the link-local AAAA
+preferred, one peer heard on both groups, a `uid` that is not 16 digits, each kind and
+prefix. The desktop's hand-built announcement is kept as a vector, so the one
+implementation still reads what the old one sent. Adoption: the deck deletes
+`net/discovery.zig` and the desktop its `Advertisement.zig` records in the change that
+takes this, the deck with its emulator's `deck` area.
+
 ## Ownership and bounds
 
 | Owner | Responsibility |
@@ -205,11 +340,10 @@ copying unit identities. Loopback success does not establish the physical path.
 
 | Gap | Owner / next decision |
 |---|---|
+| The machine is a plan: its interface is to be agreed by the desktop before its code ([The machine](#the-machine)) | The deck's network line with the desktop (O14) |
+| IPv6 with a link-local scope is shown on no unit, so IPv4 is tried first | Looked at again after a reading on the unit |
 | O35 still needs the shared profile reviewed against both consumers | Core with XZ and desktop; the three existing TXT fields remain compatible |
 | TXT versioning and the interface scope need explicit agreement | Core with both consumers; `txtvers` remains a proposal |
-| Whether a deck listens on both families: joins `ff02::fb` and accepts TCP on IPv6 as well as on IPv4 | The consumers' to agree (O14) |
-| The `IPV6_V6ONLY` behaviour: whether a consumer's IPv6 sockets, for mDNS on 5353 and for the TCP listener, also take IPv4 as mapped addresses or each family has its own socket | The consumers' to agree (O14); a platform's default is not relied on |
-| Which family a consumer tries first when a host target has both, and when it falls back to the other | The consumers' to agree (O14) |
 | Full cache and network-turn resource costs remain unmeasured | XZ with desktop; codec layout and adoption checks are recorded in [the work plan](../plan.md#discovery-and-multicast), not a complete stack or timing bound |
 | Cache, responder and platform completion work remains | The owned work list and current source findings are in [the work plan](../plan.md#discovery-and-multicast) |
 | Physical recovery and edge-case coverage beyond the main discovery-to-LOAD/audio path remains | XZ with desktop; in-flight selection/replacement, pagination boundaries, offline cached playback, link/address changes, withdrawal/reconnect and wired/Wi-Fi coverage; evidence is in [the work plan](../plan.md#discovery-and-multicast) |
