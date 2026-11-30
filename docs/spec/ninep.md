@@ -568,4 +568,4 @@ build runs the same tests ([design.md](../design.md#builds)). The server machine
 | An open is never flushed: a server that holds an open's step for ever holds its slot until the caller's deadline ends the session |
 | The client is tested against this library's server only; no server that is not ours is run against it |
 | The seal's cost on the deck's A9: about 1.1 ms a page, 22.5 MB/s (ninep-plan.md, Readings): a fifth of a core at sixteen lanes, on the disk thread. Zig's ChaCha20-Poly1305 does not use NEON there |
-| A sealed session between a deck and a desktop has not crossed a real network: the link's tests join two links in memory |
+| A sealed session between a deck and a desktop has not crossed a real network: sealed sessions have run desktop to desktop over loopback, and the deck's threads against core's link on the emulator ([ninep-plan.md](../ninep-plan.md#readings)); a deck against the desktop's `serve` on the new core is step H5 |
