@@ -65,7 +65,11 @@ serving device shows a code (`constants.ninep.pairing`: six digits, for a minute
 tries); the person types it on the device that wants access. The two run CPace, the
 balanced PAKE of draft-irtf-cfrg-cpace-21, for ristretto255 and SHA-512 (its section
 8.3), in initiator-responder mode with the server as initiator, and the draft's optional
-confirmation (its section 10.4) both ways.
+confirmation (its section 10.4) both ways. A connection made again resumes under the kept
+key with a fresh exchange of its own, and either way one key schedule gives the
+connection's seal keys and its binding (the design and its reasons:
+[ninep-plan.md](../ninep-plan.md#the-handshake-and-keying-o42), O42, answered by Colin on
+2026-11-29).
 
 | CPace's input | Here |
 |---|---|
@@ -80,17 +84,37 @@ confirmation (its section 10.4) both ways.
 | Step | Bytes |
 |---|---|
 | A person asks the serving device to pair; it issues a `Shown` code and puts it on its screen. Nothing on the network issues one | |
-| The client sends `Tauth(afid, uname = its uid, aname)`; the server makes an `Offer`: a fresh sid and scalar, and Ya on the code's generator, or zero with no code shown | |
-| The client reads `afid`: a `Challenge` | kind 1[1] server uid[8] sid[16] Ya[32]: 57 bytes |
-| The client writes to `afid`: a `Response` | kind[1] Yb[32] tag[64]: 97 bytes. Kind 2 pairs (`pair`), with Yb and Tb; kind 3 resumes (`resume`), Yb zero and the tag an HMAC-SHA512 under the session key over the challenge |
-| The server judges it (`Shown.judge` for kind 2, `Offer.resumeWith` for kind 3) and, when it checks, the client reads `afid` again: a `Confirmation` | kind 4[1] tag[64]: 65 bytes. Ta for a pairing, the server's resume tag for a resume. The client checks it (`Pending.confirm`) before it sends `Tattach` |
+| The client sends `Tauth(afid, uname = its uid, aname)`; the server makes an `Offer`: a fresh sid and scalar, Ya on the code's generator (zero with no code shown), and Yr on the base point from a scalar of its own (the draft's `sample_scalar` of `SHA-512("zlktr 9P2000 resume scalar" \|\| the offer's random bytes)`, its first 32 bytes) | |
+| The client reads `afid`: a `Challenge` | kind 5[1] server uid[8] sid[16] Ya[32] Yr[32]: 89 bytes |
+| The client writes to `afid`: a `Response` | kind[1] Y[32] tag[64]: 97 bytes. Kind 2 pairs (`pair`): Yb and Tb. Kind 7 resumes (`resume`): Yc on the base point, and HMAC-SHA512 under the kept key over `zlktr 9P2000 resume client` and the transcript T (below) |
+| The server judges it (`Shown.judge` for kind 2, `Offer.resumeWith` for kind 7) and, when it checks, the client reads `afid` again: a `Confirmation` | kind 4[1] tag[64]: 65 bytes. Ta for a pairing; for a resume the same HMAC with `server`. The client checks it (`Pending.confirm`) before it sends `Tattach` |
 | `Tattach` with that `afid` succeeds; without a judged one it is refused `not_paired` | |
 
-`Shown.judge` gives `accepted` with the session key and the confirmation; `wrong`, which
+| A resume | |
+|---|---|
+| The transcript T | lv_cat of `zlktr 9P2000 resume`, the server's uid, the client's (8 bytes each, little endian), sid, Yr, Yc. Both uids are in every tag, so a tag made for one pair of devices, or a challenge reflected back to its maker, does not check: the class closed, not one case |
+| The exchange | E = yr·Yc = yc·Yr. E dies with the connection, so a kept key learned later opens no connection recorded before: forward secrecy |
+| Its order | the server judges the client's tag before it works out E or gives its own |
+
+| The key schedule | for a pairing and a resume alike |
+|---|---|
+| Its secret | CPace's ISK for a pairing; the kept key and E (`key \|\| E`) for a resume |
+| Extract | HKDF-SHA512 under the salt `zlktr 9P2000 keys` |
+| Expand | 32 bytes each, under `zlktr 9P2000 to server`, `zlktr 9P2000 to client` and `zlktr 9P2000 binding`, each followed by `SHA-512(challenge record \|\| response record)` |
+| `Keys` | `to_server` and `to_client`, the seal's keys for each direction ([the seal](#the-seal)), and `binding`, never sent and never kept past the connection: what something signed over one connection alone is signed over. `Shown.judge`'s `accepted`, `Offer.resumeWith` and `Pending.confirm` give them, the same at both ends |
+| The kept key | made by a pairing only, `SHA-512("zlktr 9P2000 session" \|\| ISK)`, and kept by a resume as it is (Colin, 2026-11-29: not rotated, not now) |
+
+| Kinds | |
+|---|---|
+| 1, 3 | retired: an earlier build's challenge (one point, 57 bytes) and resume (no exchange). Never used again. A server given kind 3 refuses `unsupported_version`; a client given kind 1 fails `version`, so the newer end says the builds differ. An older end sees a record of the wrong length, `malformed` |
+| 2, 4, 5, 7 | the response by code, the confirmation, the challenge, the response by key |
+| 6 | kept for the parked venue response |
+
+`Shown.judge` gives `accepted` with the session key, the confirmation and the keys; `wrong`, which
 costs a try; or `spent` once accepted, past its minute or out of tries. A point that does
 not decode or gives the identity costs a try. `pair` refuses before sending anything when
 the typed text is not six digits (`NotACode`), when no code is shown (`NoCodeShown`), or
-when the server's point is not one (`Refused`). `pair` and `Offer.make` return `BadRandom` when the random bytes mask to a zero scalar, which only a failed random source gives; nothing a caller hands in stops the program.
+when the server's point is not one (`Refused`); `resume` refuses a resume point that is not one (`Refused`). `pair`, `resume` and `Offer.make` return `BadRandom` when the random bytes mask to a zero scalar, which only a failed random source gives; nothing a caller hands in stops the program.
 
 **The order of the tags is ours, and holds the design up.** The draft's confirmation gives none and works in parallel. Here the server sends its tag only after the client's has checked. A server that sent its tag first would let anyone take one from each `Tauth` and test guesses of the code against it offline, without ever answering, and so without costing a try. The client, the other way, sends its tag before it has seen the server's.
 
@@ -100,9 +124,10 @@ when the server's point is not one (`Refused`). `pair` and `Offer.make` return `
 | Record a pairing and guess the code from it offline | no: K needs a scalar that never crosses, so a recording gives nothing to test a guess against |
 | Stand in the middle of a pairing | one guess a run, which costs a try of the code shown: three chances in a million a code |
 | Pose as the serving device to a client | it cannot complete: its confirmation needs the code, and the client sends `Tattach` only after checking it. But the client's tag goes first, so the impostor gets one guess of the code each time a person types it there: bounded by the person, not by a counter |
-| Read or take over a connection after `Tattach` | yes: nothing after it is authenticated or encrypted |
+| Read or take over a connection after `Tattach` | until the link seals (ninep-plan.md, H3), yes: nothing after it is authenticated or encrypted |
 | Keep a person from pairing | yes: three junk responses spend a shown code, and the person at the serving device shows another |
-| Make the server work | each `Tauth` while a code is shown costs it a scalar multiplication. The caller bounds the offers it holds outstanding; what one costs on the deck is a gap |
+| Make the server work | each `Tauth` costs it a scalar multiplication (Yr), and one more while a code is shown. The caller bounds the offers it holds outstanding; pairing's longest call read 9.4 to 10.7 ms on the deck ([ninep-plan.md](../ninep-plan.md#readings)) |
+| Learn a kept key later and read what was recorded | no: a pairing's keys come from ISK, a resume's from E, and neither crosses |
 
 ## The server machine
 
@@ -159,7 +184,9 @@ stores it in the fid table and hands it back, and knows nothing else of it.
 | `pairing(host, client: Uid) Pairing` | `Pairing = struct { server: Uid, shown: ?*pairing.Shown, session: ?pairing.Key, now: MonoNs, random: [48]u8 }`: this device's uid, the code, the key held, the time, fresh bytes | `Tauth`, and a read or write on an auth fid |
 | `keepSession(host, client: Uid, key: *const pairing.Key) void` | the session key kept for that client | once, when a pairing is accepted |
 
-`Peer = struct { client: Uid, proved: enum { code, session } }` is the client the connection's pairing or resume proved (`Tauth`'s uname, checked by the response) and how: by the code shown, or by a session key. It is handed to the host at `attach`, which keeps it with what it attached.
+`Peer = struct { client: Uid, proved: enum { code, session }, binding: pairing.Binding }` is the client the connection's pairing or resume proved (`Tauth`'s uname, checked by the response), how (by the code shown, or by a session key), and the connection's binding from the key schedule. It is handed to the host at `attach`, which keeps it with what it attached.
+
+`keys() ?pairing.Keys` gives the connection's keys once a pairing or resume has checked, the same the client's opening gives, for the link to seal with ([the seal](#the-seal)); they outlive the auth fid, and `reset` (and so a `Tversion`) wipes them.
 
 `Pairing.shown` points to the host's own `Shown`, valid during the call: `Shown.judge`
 spends a try, and the code on acceptance, so judging a copy would give unlimited tries
@@ -323,11 +350,11 @@ pub const Opening = struct {
 };
 
 pub const Opened = union(enum) { more, session: Session, failed: Failed };
-pub const Session = struct { msize: u32, server: Uid, key: pairing.Key, root: Qid };
+pub const Session = struct { msize: u32, server: Uid, key: pairing.Key, root: Qid, keys: pairing.Keys };
 pub const Failed = union(enum) {
     ended: End,          // as the client's; and a record of pairing's that is not one, or a server's point that is no point
     refused: ?Refusal,   // the server's word: `not_paired`, `busy`, `no_such_library`
-    version,             // it does not speak 9P2000, or offers a message size below the least or above what was asked
+    version,             // it does not speak 9P2000, offers a message size below the least or above what was asked, or sends an earlier build's challenge
     no_code_shown, not_a_code, bad_random,   // pairing's own, before a response is sent
     impostor,            // the confirmation does not check: it never saw the code, or holds another key
 };
@@ -429,7 +456,7 @@ pub const Direction = struct {
     key: Key,        // 32 bytes, one direction's
     count: u64 = 0,  // records sealed or opened: the next nonce
     pub fn init(key: Key) Direction;
-    pub fn seal(self: *Direction, record: []u8, message_len: usize) error{Exhausted}![]u8;
+    pub fn seal(self: *Direction, record: []u8, message_len: usize) error{ Exhausted, NoSpace }![]u8;
     pub fn open(self: *Direction, record: []u8) error{ Forged, Exhausted }![]u8;
     pub fn wipe(self: *Direction) void;
 };
@@ -442,6 +469,7 @@ pub fn frameSize(first: *const [4]u8, msize: u32) error{Malformed}!u32;
 | A direction | one key and one count each way: client to server, server to client. Each end holds one `Direction` to seal and one to open. A `Direction` is placed, never copied: two copies would seal two records under one nonce |
 | `Forged` | the record does not open at the next count: changed anywhere, cut, replayed, taken out of order, or sealed under another key. The count does not move and what the record held is lost; the connection ends |
 | `Exhausted` | the count is spent (2^64 - 1 records): the connection ends rather than use a nonce twice |
+| `NoSpace` | `record` is shorter than the message and the 20 bytes: the caller's sizing, answered with nothing changed, never a stop. The link's buffers are `msize + 20`, so it never meets it |
 | `frameSize` | a record's whole length from its first four bytes: `Malformed` when it could not hold a 9P header and a tag, or would carry a message over `msize`, before anything more is read |
 | `wipe` | the key zeroed where it lies, when the connection ends |
 | Work a call | one pass over one message, at most `msize` bytes |
@@ -532,5 +560,4 @@ build runs the same tests ([design.md](../design.md#builds)). The server machine
 | A late read is flushed, and its slot is free only at the `Rflush`: a far end that answers neither holds it until the caller finds the request late again. How long a deadline is, and so how soon a stall is flushed and the read asked again, is each caller's, from its readings |
 | An open is never flushed: a server that holds an open's step for ever holds its slot until the caller's deadline ends the session |
 | The client is tested against this library's server only; no server that is not ours is run against it |
-| The seal is built as a record and not yet used: the link does not seal (step H3), and its keys are not yet made (step H1). Its cost over a page on the deck's A9 is M5, unmeasured |
-| A resume tag binds the challenge, and so the server's uid and a fresh sid, but not the answering client's uid: it proves "holds the key", not "is the peer the key was made with". The opening's own-name check closes the one case found (a key held as server and client, reflected); putting both uids into the resume tag would close the class. A change of pairing's records, for the handshake's rethink (O42) |
+| The seal is built as a record and not yet used: the link does not seal (step H3), though both machines now make its keys (step H1). Its cost over a page on the deck's A9 is M5, unmeasured |

@@ -47,11 +47,13 @@ pub const Direction = struct {
 
     /// Seals the message lying at `record[prefix..][0..message_len]` in place: its length
     /// is written before it and its tag after, and the record's bytes, `message_len +
-    /// overhead` long, are returned. `record` is at least that long. Changes `self` and
-    /// `record`.
-    pub fn seal(self: *Direction, record: []u8, message_len: usize) error{Exhausted}![]u8 {
+    /// overhead` long, are returned. `NoSpace`, with nothing changed, when `record` is
+    /// shorter than that or the message is longer than a record's length can say: the
+    /// caller's sizing, never a stop. Changes `self` and `record`.
+    pub fn seal(self: *Direction, record: []u8, message_len: usize) error{ Exhausted, NoSpace }![]u8 {
+        if (message_len > std.math.maxInt(u32) - tag_bytes or record.len < message_len + overhead) return error.NoSpace;
         if (self.count == std.math.maxInt(u64)) return error.Exhausted;
-        const length: u32 = @intCast(message_len + tag_bytes); // a message is at most msize, a u32
+        const length: u32 = @intCast(message_len + tag_bytes); // held to a u32 above
         std.mem.writeInt(u32, record[0..length_bytes], length, .little);
         const message = record[prefix..][0..message_len];
         const tag = record[prefix + message_len ..][0..tag_bytes];
@@ -230,6 +232,16 @@ test "a record under the other direction's key does not open" {
     const pair = try sealedPair(&tclunk, &buffer);
     var other: Direction = .init(@splat(0x43));
     try testing.expectError(error.Forged, other.open(pair.record));
+}
+
+test "a record buffer too short is NoSpace, with nothing changed" {
+    var buffer: [64]u8 = undefined;
+    @memcpy(buffer[prefix..][0..tclunk.len], &tclunk);
+    var sealer: Direction = .init(@splat(1));
+    try testing.expectError(error.NoSpace, sealer.seal(buffer[0 .. tclunk.len + overhead - 1], tclunk.len));
+    try testing.expectEqual(@as(u64, 0), sealer.count);
+    try testing.expectEqualSlices(u8, &tclunk, buffer[prefix..][0..tclunk.len]);
+    _ = try sealer.seal(buffer[0 .. tclunk.len + overhead], tclunk.len);
 }
 
 test "a spent count seals and opens nothing" {

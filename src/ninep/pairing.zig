@@ -7,7 +7,10 @@
 //! recorder learns nothing to guess the code with offline, and an attacker in the middle
 //! gets one guess a run. Each side then proves it holds the key with a tag (the draft's
 //! confirmation, both ways), and both keep a session key, with which a connection made
-//! again resumes without the code.
+//! again resumes without the code: a resume makes a fresh exchange of its own on the base
+//! point, its tags under the kept key over both uids and both points, so a key learned
+//! later opens no connection recorded before. Either way one key schedule gives the
+//! connection's seal keys and its binding. docs/ninep-plan.md, The handshake and keying.
 //!
 //! Pure: the random bits, the time and every buffer are the caller's.
 const std = @import("std");
@@ -17,6 +20,7 @@ const MonoNs = @import("../units.zig").MonoNs;
 
 const Sha512 = std.crypto.hash.sha2.Sha512;
 const HmacSha512 = std.crypto.auth.hmac.sha2.HmacSha512;
+const HkdfSha512 = std.crypto.kdf.hkdf.HkdfSha512;
 const Ristretto255 = std.crypto.ecc.Ristretto255;
 
 /// A point as it crosses: ristretto255's encoding.
@@ -30,46 +34,81 @@ pub const Tag = [HmacSha512.mac_length]u8;
 /// The session key both ends keep in memory after a pairing.
 pub const Key = [Sha512.digest_length]u8;
 pub const Code = [constants.ninep.pairing.code_digits]u8;
+/// A connection's binding: worked out alike at both ends from the exchange that keyed it,
+/// never sent and never kept past the connection, so that something signed over it means
+/// nothing on any other connection.
+pub const Binding = [32]u8;
 
-/// The first byte of what crosses the auth file.
+/// What the key schedule gives a connection, at both ends alike. A value; the caller wipes
+/// it when the connection ends.
+pub const Keys = struct {
+    /// The seal's key for what the client sends.
+    to_server: [32]u8,
+    /// And for what the server sends.
+    to_client: [32]u8,
+    binding: Binding,
+};
+
+/// The first byte of what crosses the auth file. A number is never renumbered or used
+/// again: a retired kind is named, so the newer end can say a build differs.
 pub const Kind = enum(u8) {
-    challenge = 1,
+    /// Retired: a challenge with the code's point alone.
+    retired_challenge = 1,
     /// A response that pairs with the code.
     by_code = 2,
-    /// A response that resumes with a session key; its point is zero and unused.
-    by_session = 3,
+    /// Retired: a resume that made no exchange of its own.
+    retired_by_session = 3,
     /// The server's answer to a response that checked.
     confirmed = 4,
+    /// The challenge: the code's point, or zero, and the resume's point.
+    challenge = 5,
+    // 6: kept for the parked venue response (docs/spec/ninep.md, Parked).
+    /// A response that resumes with a kept key, with a point of its own.
+    by_session = 7,
 
     pub fn fromNumber(number: u8) ?Kind {
         return std.enums.fromInt(Kind, number);
     }
+
+    /// Whether a record's first byte is a kind an earlier build sent: the build at the other
+    /// end differs.
+    pub fn retired(number: u8) bool {
+        const kind = fromNumber(number) orelse return false;
+        return switch (kind) {
+            .retired_challenge, .retired_by_session => true,
+            .by_code, .confirmed, .challenge, .by_session => false,
+        };
+    }
 };
 
-/// kind[1] server uid[8] sid[16] Ya[32].
-pub const challenge_bytes = 1 + 8 + 16 + 32;
+/// kind[1] server uid[8] sid[16] Ya[32] Yr[32].
+pub const challenge_bytes = 1 + 8 + 16 + 32 + 32;
 /// kind[1] Yb[32] tag[64].
 pub const response_bytes = 1 + 32 + 64;
 /// kind[1] tag[64].
 pub const confirmation_bytes = 1 + 64;
 
-/// What the server writes first. `public` is all zero when no code is shown: only a
-/// resume can answer it. A value.
+/// What the server writes first. `public` is the code's point, all zero when no code is
+/// shown; `resume_point` is the resume's, on the base point, always there. A value.
 pub const Challenge = struct {
     server: Uid,
     sid: Sid,
     public: Public,
+    resume_point: Public,
 
     pub fn encode(self: Challenge, out: *[challenge_bytes]u8) void {
         out[0] = @backingInt(Kind.challenge);
         std.mem.writeInt(u64, out[1..9], self.server.value(), .little);
         out[9..25].* = self.sid;
         out[25..57].* = self.public;
+        out[57..89].* = self.resume_point;
     }
 
+    /// `Malformed` for anything that is not this build's challenge. An earlier build's is
+    /// shorter: the caller tells it by its first byte, with `Kind.retired`.
     pub fn decode(bytes: *const [challenge_bytes]u8) error{Malformed}!Challenge {
         if (Kind.fromNumber(bytes[0]) != .challenge) return error.Malformed;
-        return .{ .server = .from(std.mem.readInt(u64, bytes[1..9], .little)), .sid = bytes[9..25].*, .public = bytes[25..57].* };
+        return .{ .server = .from(std.mem.readInt(u64, bytes[1..9], .little)), .sid = bytes[9..25].*, .public = bytes[25..57].*, .resume_point = bytes[57..89].* };
     }
 
     fn codeShown(self: Challenge) bool {
@@ -89,7 +128,10 @@ pub const Response = struct {
         out[33..97].* = self.tag;
     }
 
-    pub fn decode(bytes: *const [response_bytes]u8) error{Malformed}!Response {
+    /// `Retired` for an earlier build's resume, so the server can say the builds differ;
+    /// `Malformed` for anything else that is no response.
+    pub fn decode(bytes: *const [response_bytes]u8) error{ Malformed, Retired }!Response {
+        if (Kind.retired(bytes[0])) return error.Retired;
         const kind = Kind.fromNumber(bytes[0]) orelse return error.Malformed;
         if (kind != .by_code and kind != .by_session) return error.Malformed;
         return .{ .kind = kind, .public = bytes[1..33].*, .tag = bytes[33..97].* };
@@ -145,9 +187,9 @@ pub const Shown = struct {
     }
 
     pub const Verdict = union(enum) {
-        /// The response checked: the session key to keep for this client, and the
-        /// confirmation to write. The code is spent.
-        accepted: struct { session: Key, confirmation: Confirmation },
+        /// The response checked: the session key to keep for this client, the
+        /// confirmation to write, and the connection's keys. The code is spent.
+        accepted: struct { session: Key, confirmation: Confirmation, keys: Keys },
         /// It did not; tries remain.
         wrong,
         /// The code is spent, by use, time or tries: only a person at the device shows
@@ -170,7 +212,7 @@ pub const Shown = struct {
                 const run = Run.of(offer.challenge, k, response.public);
                 if (std.crypto.timing_safe.eql(Tag, run.tagB(), response.tag)) {
                     self.tries_left = 0;
-                    return .{ .accepted = .{ .session = run.session(), .confirmation = .{ .tag = run.tagA() } } };
+                    return .{ .accepted = .{ .session = run.session(), .confirmation = .{ .tag = run.tagA() }, .keys = schedule(&run.isk, &transcriptHash(offer.challenge, response)) } };
                 }
             } else |_| {}
         }
@@ -179,34 +221,46 @@ pub const Shown = struct {
     }
 };
 
-/// The server's side of one `Tauth`: the challenge it sent and the scalar behind its
-/// point. A value, dropped after the run.
+/// The server's side of one `Tauth`: the challenge it sent and the scalars behind its
+/// points. A value, dropped after the run.
 pub const Offer = struct {
     challenge: Challenge,
     client: Uid,
     scalar: [32]u8,
+    resume_scalar: [32]u8,
 
     /// An offer to `client` (its uid, from `Tauth`'s uname). With a code shown, its point
-    /// is on the code's generator; with none, it is zero and only a resume can answer.
-    /// `sid` and `random` are random bytes the caller draws; `BadRandom` when `random`
-    /// masks to a zero scalar, which only a failed random source gives.
+    /// is on the code's generator; with none, it is zero and only a resume can answer. The
+    /// resume's point is always made, on the base point, from a scalar of its own derived
+    /// from `random` under a label. `sid` and `random` are random bytes the caller draws;
+    /// `BadRandom` when `random` masks to a zero scalar, which only a failed random source
+    /// gives.
     ///
-    /// Each offer made while a code is shown costs a scalar multiplication, and anyone on
-    /// the network can ask for one with a `Tauth`: the caller bounds the offers it holds
-    /// outstanding.
+    /// Each offer costs a scalar multiplication, and one more while a code is shown, and
+    /// anyone on the network can ask for one with a `Tauth`: the caller bounds the offers
+    /// it holds outstanding.
     pub fn make(shown: ?*const Shown, server: Uid, client: Uid, sid: Sid, random: Random) error{BadRandom}!Offer {
         const y = sampleScalar(random);
+        if (std.mem.allEqual(u8, &y, 0)) return error.BadRandom;
+        const yr = resumeScalar(random);
         var public: Public = @splat(0);
         if (shown) |s| public = try scalarMult(y, generator(&s.code, &channel(server, client), &sid));
-        return .{ .challenge = .{ .server = server, .sid = sid, .public = public }, .client = client, .scalar = y };
+        const resume_point = try scalarMult(yr, Ristretto255.basePoint);
+        return .{ .challenge = .{ .server = server, .sid = sid, .public = public, .resume_point = resume_point }, .client = client, .scalar = y, .resume_scalar = yr };
     }
 
     /// Answers a `.by_session` response under the session key held for this client: the
-    /// confirmation to write, or null when it does not check.
-    pub fn resumeWith(self: Offer, session: *const Key, response: Response) ?Confirmation {
+    /// confirmation to write and the connection's keys, or null when it does not check.
+    /// The client's tag is judged before anything of the server's is worked out or given.
+    pub fn resumeWith(self: Offer, session: *const Key, response: Response) ?struct { confirmation: Confirmation, keys: Keys } {
         if (response.kind != .by_session) return null;
-        if (!std.crypto.timing_safe.eql(Tag, resumeTag(session, "client", self.challenge), response.tag)) return null;
-        return .{ .tag = resumeTag(session, "server", self.challenge) };
+        const t = resumeTranscript(self.challenge.server, self.client, &self.challenge.sid, &self.challenge.resume_point, &response.public);
+        if (!std.crypto.timing_safe.eql(Tag, resumeTag(session, "client", &t), response.tag)) return null;
+        const e = scalarMultVfy(self.resume_scalar, response.public) catch return null;
+        return .{
+            .confirmation = .{ .tag = resumeTag(session, "server", &t) },
+            .keys = schedule(&resumedSecret(session, &e), &transcriptHash(self.challenge, response)),
+        };
     }
 };
 
@@ -214,12 +268,14 @@ pub const Offer = struct {
 pub const Pending = struct {
     session: Key,
     expect: Tag,
+    keys: Keys,
 
-    /// The session key, once the server's confirmation shows it holds the same: null
-    /// when it does not, and the client is talking to something that never saw the code.
-    pub fn confirm(self: Pending, confirmation: Confirmation) ?Key {
+    /// The session key to keep and the connection's keys, once the server's confirmation
+    /// shows it holds the same: null when it does not, and the client is talking to
+    /// something that never saw the code, or holds another key.
+    pub fn confirm(self: Pending, confirmation: Confirmation) ?struct { session: Key, keys: Keys } {
         if (!std.crypto.timing_safe.eql(Tag, self.expect, confirmation.tag)) return null;
-        return self.session;
+        return .{ .session = self.session, .keys = self.keys };
     }
 };
 
@@ -248,18 +304,37 @@ pub fn pair(typed: []const u8, challenge: Challenge, client: Uid, random: Random
     const yb = try scalarMult(y, generator(typed, &channel(challenge.server, client), &challenge.sid));
     const k = scalarMultVfy(y, challenge.public) catch return error.Refused;
     const run = Run.of(challenge, k, yb);
+    const response: Response = .{ .kind = .by_code, .public = yb, .tag = run.tagB() };
     return .{
-        .response = .{ .kind = .by_code, .public = yb, .tag = run.tagB() },
-        .pending = .{ .session = run.session(), .expect = run.tagA() },
+        .response = response,
+        .pending = .{ .session = run.session(), .expect = run.tagA(), .keys = schedule(&run.isk, &transcriptHash(challenge, response)) },
     };
 }
 
-/// The client's resume under a session key from an earlier pairing, and the tag the
-/// server's confirmation must carry.
-pub fn @"resume"(session: *const Key, challenge: Challenge) struct { response: Response, pending: Pending } {
+pub const ResumeError = error{
+    /// The server's resume point is not one: an encoding that does not decode, or the
+    /// identity.
+    Refused,
+    /// `random` masks to a zero scalar, which only a failed random source gives.
+    BadRandom,
+};
+
+/// The client's resume under a session key from an earlier pairing, as `client`: a point
+/// of its own on the base point and a tag under the key over both uids and both points;
+/// what to hold until the confirmation. `random` is random bytes the caller draws.
+pub fn @"resume"(session: *const Key, challenge: Challenge, client: Uid, random: Random) ResumeError!struct { response: Response, pending: Pending } {
+    const yc = sampleScalar(random);
+    const point = try scalarMult(yc, Ristretto255.basePoint);
+    const e = scalarMultVfy(yc, challenge.resume_point) catch return error.Refused;
+    const t = resumeTranscript(challenge.server, client, &challenge.sid, &challenge.resume_point, &point);
+    const response: Response = .{ .kind = .by_session, .public = point, .tag = resumeTag(session, "client", &t) };
     return .{
-        .response = .{ .kind = .by_session, .public = @splat(0), .tag = resumeTag(session, "client", challenge) },
-        .pending = .{ .session = session.*, .expect = resumeTag(session, "server", challenge) },
+        .response = response,
+        .pending = .{
+            .session = session.*,
+            .expect = resumeTag(session, "server", &t),
+            .keys = schedule(&resumedSecret(session, &e), &transcriptHash(challenge, response)),
+        },
     };
 }
 
@@ -393,14 +468,79 @@ fn tagOver(key: []const u8, y: []const u8, ad: []const u8) Tag {
     return out;
 }
 
-fn resumeTag(session: *const Key, comptime side: []const u8, challenge: Challenge) Tag {
-    var c: [challenge_bytes]u8 = undefined;
-    challenge.encode(&c);
+/// The resume's transcript: lv_cat of a label, the server's uid, the client's, the sid, the
+/// server's point and the client's. Both uids are in it, so a tag made for one pair of
+/// devices, or one reflected back to its maker, does not check for another.
+const resume_label = "zlktr 9P2000 resume";
+const resume_transcript_bytes = 1 + resume_label.len + 1 + 8 + 1 + 8 + 1 + 16 + 1 + 32 + 1 + 32;
+
+fn resumeTranscript(server: Uid, client: Uid, sid: *const Sid, server_point: *const Public, client_point: *const Public) [resume_transcript_bytes]u8 {
+    var cat: Cat(resume_transcript_bytes) = .{};
+    cat.lv(resume_label);
+    cat.lv(&std.mem.toBytes(std.mem.nativeToLittle(u64, server.value())));
+    cat.lv(&std.mem.toBytes(std.mem.nativeToLittle(u64, client.value())));
+    cat.lv(sid);
+    cat.lv(server_point);
+    cat.lv(client_point);
+    std.debug.assert(cat.len == resume_transcript_bytes);
+    return cat.bytes;
+}
+
+/// A resume's tag: HMAC-SHA512 under the kept key over a label naming the side and the
+/// transcript.
+fn resumeTag(session: *const Key, comptime side: []const u8, transcript: *const [resume_transcript_bytes]u8) Tag {
     var h = HmacSha512.init(session);
     h.update("zlktr 9P2000 resume " ++ side);
-    h.update(&c);
+    h.update(transcript);
     var out: Tag = undefined;
     h.final(&out);
+    return out;
+}
+
+/// The resume's scalar, apart from the code's: SHA-512 of a label and the offer's random
+/// bytes, its first 32 bytes masked as the draft's sample_scalar.
+fn resumeScalar(random: Random) [32]u8 {
+    var h = Sha512.init(.{});
+    h.update("zlktr 9P2000 resume scalar");
+    h.update(&random);
+    return sampleScalar(h.finalResult()[0..32].*);
+}
+
+/// What a resume keys a connection from: the kept key and the exchange's point.
+fn resumedSecret(session: *const Key, e: *const Public) [Sha512.digest_length + 32]u8 {
+    return session.* ++ e.*;
+}
+
+/// SHA-512 of the challenge's record and the response's, as they crossed.
+fn transcriptHash(challenge: Challenge, response: Response) [Sha512.digest_length]u8 {
+    var c: [challenge_bytes]u8 = undefined;
+    challenge.encode(&c);
+    var r: [response_bytes]u8 = undefined;
+    response.encode(&r);
+    var h = Sha512.init(.{});
+    h.update(&c);
+    h.update(&r);
+    return h.finalResult();
+}
+
+/// The key schedule, for a pairing and a resume alike: HKDF-SHA512, extracted from the
+/// exchange's secret under a label of ours, expanded under a label for each output and the
+/// transcript's hash.
+fn schedule(secret: []const u8, transcript: *const [Sha512.digest_length]u8) Keys {
+    const prk = HkdfSha512.extract("zlktr 9P2000 keys", secret);
+    return .{
+        .to_server = expand(&prk, "zlktr 9P2000 to server", transcript),
+        .to_client = expand(&prk, "zlktr 9P2000 to client", transcript),
+        .binding = expand(&prk, "zlktr 9P2000 binding", transcript),
+    };
+}
+
+fn expand(prk: *const [HkdfSha512.prk_length]u8, comptime label: []const u8, transcript: *const [Sha512.digest_length]u8) [32]u8 {
+    var info: [label.len + Sha512.digest_length]u8 = undefined;
+    @memcpy(info[0..label.len], label);
+    @memcpy(info[label.len..], transcript);
+    var out: [32]u8 = undefined;
+    HkdfSha512.expand(&out, &info, prk.*);
     return out;
 }
 
@@ -538,8 +678,11 @@ test "the code typed on the client pairs once; both confirm and hold the same se
     const offer = try Offer.make(&shown, server_uid, client_uid, @splat(0xA5), @splat(0x11));
     const client = try pair("123456", offer.challenge, client_uid, @splat(0x22));
     const verdict = shown.judge(offer, client.response, t0.after(1));
-    const session = client.pending.confirm(verdict.accepted.confirmation) orelse return error.TestUnexpectedResult;
-    try testing.expectEqualSlices(u8, &session, &verdict.accepted.session);
+    const confirmed = client.pending.confirm(verdict.accepted.confirmation) orelse return error.TestUnexpectedResult;
+    try testing.expectEqualSlices(u8, &confirmed.session, &verdict.accepted.session);
+    // both ends hold the same connection keys, and the two directions differ
+    try testing.expectEqual(verdict.accepted.keys, confirmed.keys);
+    try testing.expect(!std.mem.eql(u8, &confirmed.keys.to_server, &confirmed.keys.to_client));
     try testing.expectEqual(Shown.Verdict.spent, shown.judge(offer, client.response, t0.after(2)));
 }
 
@@ -550,12 +693,118 @@ test "a session key resumes, both ways confirmed; another key does not" {
     const server_session = shown.judge(first_offer, client.response, t0).accepted.session;
 
     const again = try Offer.make(null, server_uid, client_uid, @splat(4), @splat(5));
-    const r = @"resume"(&client.pending.session, again.challenge);
-    const confirmation = again.resumeWith(&server_session, r.response) orelse return error.TestUnexpectedResult;
-    try testing.expect(r.pending.confirm(confirmation) != null);
+    const r = try @"resume"(&client.pending.session, again.challenge, client_uid, @splat(6));
+    const accepted = again.resumeWith(&server_session, r.response) orelse return error.TestUnexpectedResult;
+    const confirmed = r.pending.confirm(accepted.confirmation) orelse return error.TestUnexpectedResult;
+    try testing.expectEqual(accepted.keys, confirmed.keys);
+    try testing.expectEqualSlices(u8, &server_session, &confirmed.session);
     var other: Key = server_session;
     other[0] ^= 1;
-    try testing.expectEqual(@as(?Confirmation, null), again.resumeWith(&other, r.response));
+    try testing.expect(again.resumeWith(&other, r.response) == null);
+}
+
+test "a resume and its connection keys, as the vectors made apart from this code" {
+    var lines = std.mem.tokenizeScalar(u8, @embedFile("testdata/resume.txt"), '\n');
+    var seen: usize = 0;
+    while (lines.next()) |line| {
+        if (!std.mem.startsWith(u8, line, "resume ")) continue;
+        var f = std.mem.tokenizeScalar(u8, line["resume ".len..], ' ');
+        var key: Key = undefined;
+        _ = try std.fmt.hexToBytes(&key, f.next().?);
+        const server: Uid = .from(try std.fmt.parseInt(u64, f.next().?, 16));
+        const client: Uid = .from(try std.fmt.parseInt(u64, f.next().?, 16));
+        var sid: Sid = undefined;
+        _ = try std.fmt.hexToBytes(&sid, f.next().?);
+        var random_s: Random = undefined;
+        _ = try std.fmt.hexToBytes(&random_s, f.next().?);
+        var random_c: Random = undefined;
+        _ = try std.fmt.hexToBytes(&random_c, f.next().?);
+        var want_challenge: [challenge_bytes]u8 = undefined;
+        _ = try std.fmt.hexToBytes(&want_challenge, f.next().?);
+        var want_response: [response_bytes]u8 = undefined;
+        _ = try std.fmt.hexToBytes(&want_response, f.next().?);
+        var want_confirmation: [confirmation_bytes]u8 = undefined;
+        _ = try std.fmt.hexToBytes(&want_confirmation, f.next().?);
+        var want: Keys = undefined;
+        _ = try std.fmt.hexToBytes(&want.to_server, f.next().?);
+        _ = try std.fmt.hexToBytes(&want.to_client, f.next().?);
+        _ = try std.fmt.hexToBytes(&want.binding, f.next().?);
+
+        const offer = try Offer.make(null, server, client, sid, random_s);
+        var c: [challenge_bytes]u8 = undefined;
+        offer.challenge.encode(&c);
+        try testing.expectEqualSlices(u8, &want_challenge, &c);
+        const r = try @"resume"(&key, offer.challenge, client, random_c);
+        var rb: [response_bytes]u8 = undefined;
+        r.response.encode(&rb);
+        try testing.expectEqualSlices(u8, &want_response, &rb);
+        const accepted = offer.resumeWith(&key, r.response) orelse return error.TestUnexpectedResult;
+        var cb: [confirmation_bytes]u8 = undefined;
+        accepted.confirmation.encode(&cb);
+        try testing.expectEqualSlices(u8, &want_confirmation, &cb);
+        try testing.expectEqual(want, accepted.keys);
+        try testing.expectEqual(want, (r.pending.confirm(accepted.confirmation) orelse return error.TestUnexpectedResult).keys);
+        seen += 1;
+    }
+    try testing.expectEqual(@as(usize, 2), seen);
+}
+
+test "a resume's tags name both devices: a reflected challenge, another client's, and a moved point do not check" {
+    const key: Key = @splat(0x33);
+    const offer = try Offer.make(null, server_uid, client_uid, @splat(4), @splat(5));
+    // reflected: the server's own challenge answered in the server's name, as a device
+    // holding one key both ways would answer its own
+    const reflected = try @"resume"(&key, offer.challenge, server_uid, @splat(6));
+    try testing.expect(offer.resumeWith(&key, reflected.response) == null);
+    // another client's resume of this challenge, under the same key
+    const other = try @"resume"(&key, offer.challenge, .from(1), @splat(6));
+    try testing.expect(offer.resumeWith(&key, other.response) == null);
+    // a point changed on the way
+    var moved = (try @"resume"(&key, offer.challenge, client_uid, @splat(6))).response;
+    moved.public[0] ^= 1;
+    try testing.expect(offer.resumeWith(&key, moved) == null);
+    // and the server's own point changed on the way: the client's tag no longer checks
+    var changed = offer.challenge;
+    changed.resume_point = (try Offer.make(null, server_uid, client_uid, @splat(4), @splat(9))).challenge.resume_point;
+    const answered = try @"resume"(&key, changed, client_uid, @splat(6));
+    try testing.expect(offer.resumeWith(&key, answered.response) == null);
+}
+
+test "two resumes under one kept key make different connection keys" {
+    const key: Key = @splat(0x33);
+    const first = try Offer.make(null, server_uid, client_uid, @splat(4), @splat(5));
+    const second = try Offer.make(null, server_uid, client_uid, @splat(7), @splat(8));
+    const a = first.resumeWith(&key, (try @"resume"(&key, first.challenge, client_uid, @splat(6))).response).?;
+    const b = second.resumeWith(&key, (try @"resume"(&key, second.challenge, client_uid, @splat(9))).response).?;
+    try testing.expect(!std.mem.eql(u8, &a.keys.to_server, &b.keys.to_server));
+    try testing.expect(!std.mem.eql(u8, &a.keys.binding, &b.keys.binding));
+}
+
+test "a resume refuses a server point that is no point, and a random source of zeros" {
+    const key: Key = @splat(0x33);
+    var offer = try Offer.make(null, server_uid, client_uid, @splat(4), @splat(5));
+    try testing.expectError(error.BadRandom, @"resume"(&key, offer.challenge, client_uid, @splat(0)));
+    offer.challenge.resume_point = @splat(0);
+    try testing.expectError(error.Refused, @"resume"(&key, offer.challenge, client_uid, @splat(6)));
+}
+
+test "a retired kind is named, so the newer end can say the builds differ" {
+    try testing.expect(Kind.retired(1));
+    try testing.expect(Kind.retired(3));
+    try testing.expect(!Kind.retired(@backingInt(Kind.challenge)));
+    try testing.expect(!Kind.retired(9));
+    var r: [response_bytes]u8 = @splat(0);
+    r[0] = 3;
+    try testing.expectError(error.Retired, Response.decode(&r));
+}
+
+test "the record kinds keep their numbers" {
+    try testing.expectEqual(@as(u8, 1), @backingInt(Kind.retired_challenge));
+    try testing.expectEqual(@as(u8, 2), @backingInt(Kind.by_code));
+    try testing.expectEqual(@as(u8, 3), @backingInt(Kind.retired_by_session));
+    try testing.expectEqual(@as(u8, 4), @backingInt(Kind.confirmed));
+    try testing.expectEqual(@as(u8, 5), @backingInt(Kind.challenge));
+    try testing.expectEqual(@as(u8, 7), @backingInt(Kind.by_session));
 }
 
 test "a wrong code costs a try and the client sees no confirmation; the third spends it; so does time" {
@@ -578,7 +827,7 @@ test "a client that reached something without the code sees its confirmation ref
     const client = try pair("424242", offer.challenge, client_uid, @splat(3));
     var forged: Confirmation = .{ .tag = client.pending.expect };
     forged.tag[0] ^= 1;
-    try testing.expectEqual(@as(?Key, null), client.pending.confirm(forged));
+    try testing.expect(client.pending.confirm(forged) == null);
 }
 
 test "a response for another client, a point changed, or the identity does not pair" {
