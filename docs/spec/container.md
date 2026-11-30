@@ -19,7 +19,7 @@ a pull (D28); nothing allocates on a stick while its lanes play (D9).
 | Path | Is | Written by |
 |---|---|---|
 | `library.db`, `library.db-journal` | the database and its kept journal ([drive.md](drive.md#what-a-drive-holds)); the assets table is in it | its one writer at a time |
-| `pack-<nnnn>.zpk` | a **pack**: a container file holding entries of any kind, for any track; `<nnnn>` four decimal digits from `0000`. A few a library, each at most `pack_max_bytes` | the desktop creates, grows and compacts; a deck appends into space already grown |
+| `pack-<nnnn>.zpk` | a **pack**: a container file holding entries of any kind, for any track; `<nnnn>` four decimal digits from `0000`. A few a library, each at most `pack_max_bytes` | the desktop creates, grows and compacts; a deck may grow an existing pack under its rule and appends into space already grown, and never makes a pack |
 | `incoming/` | as [drive.md](drive.md#what-a-drive-holds) states; unchanged | |
 
 Flat: no `analysis/` and no subdirectory of packs. A mount reads `.zlktr/` once (it already
@@ -139,7 +139,7 @@ A pack is the second exception to "a file is written whole"
 | An entry is only ever written past a pack's **live end**: the greatest `offset + length` of any row naming that pack, rounded up to an aligned offset. Nothing below it is written again | a pull mid-write damages only bytes no row names |
 | The entry is written, the pack synced, and only then the row committed (inserted, or updated to the new offset, length, version and hash) | the row is the one moment the asset exists; a row never names an unsynced entry |
 | A pull before the commit leaves bytes past the live end that no row names; the next write overwrites them. No repair is needed | |
-| Writing into a pack never changes its size: a pack is grown ahead by `pack_grow_bytes` of zeros, written whole, with its directory entry synced, and only when no lane of that drive holds audio | a deck's write during a set allocates no cluster and touches no directory entry, the cost the write rule bounds |
+| Writing into a pack never changes its size: a pack is grown ahead by `pack_grow_bytes` of zeros, written whole (never by `ftruncate` or `fallocate`, so the file's valid data length follows the written bytes), with its directory entry synced, and only when no load is reading that drive (a deck plays a track from memory once loaded; what a write delays is a load. A deck that later streams from a drive also keeps its `write_ahead_ms` resident first) | a deck's write during a set allocates no cluster and touches no directory entry, the cost the write rule bounds |
 | A new pack is made by the drive's sequence (`.part`, `.new`, rename over, each synced) with its header and its first grown step | a pack exists whole or not at all |
 | Replacing an asset is writing its new entry and pointing the row at it. The old entry becomes dead space; it is never written over in place | the old bytes stay valid until the commit, so a reader sees one or the other |
 | Dead space is reclaimed only by the desktop, by **compaction**, and only on a drive mounted on the desktop, never over 9P while the drive is in a deck (a pack is up to a GiB through a deck's disk thread): a pack's live entries copied into a new pack written whole; the rows moved to it in batches under D21's cap, each batch committed on its own, readers taking either location as valid since the old pack is untouched until it is deleted; the old pack deleted only after the last batch commits. A cut compaction leaves an unnamed new pack, deleted at the next open. Compaction, and the drive preparation it belongs to, leaves grown free space in the newest pack (`constants.drive.pack_reserve`, to measure) before the drive goes back to a deck, so a deck's fills during a set have room (from the desktop's review) | compaction rewrites up to a GiB: a desktop's work, never a deck's. A deck never compacts, and never deletes a pack |
@@ -152,11 +152,19 @@ A pack is the second exception to "a file is written whole"
 | The desktop | every kind, from the audio and its tags; packs made, grown, compacted; an asset replaced when its analysis is newer, a deck's peaks-only waveform among them | whenever it holds the drive |
 | A deck, as it reads a file | a missing `overview` or `detail` chunk it filled from the pages it read (peaks only, flagged), and a `sample_index` it had to scan for an MP3 with none (xzii's design, its `docs/components/deck/spec/storage.md`: peaks filled as pages are published) | only under its write rule while lanes play, into space a pack already has; with no grown space left, it keeps nothing and writes nothing: it is made again next time |
 | A deck, by the DJ | a `grid` edited at the deck (tables.md's "A grid edit") | under its write rule, as a point set is; where it lives is Q1 |
-| Sync | entries the receiver lacks, verified by their hash, appended to its own packs with rows | as a file transfer: not while that drive's lanes hold audio (D9) |
+| Sync | entries the receiver lacks, verified by their hash, appended to its own packs with rows | as a file transfer: not while a load reads that drive (D9) |
 
-A deck never writes an entry another device's row names, never grows or makes a pack while
-any lane of that drive holds audio, and never writes into a pack whose `library` is not its
-drive's library.
+A deck never writes an entry another device's row names, never makes a pack, grows one only
+while no load reads that drive, and never writes into a pack whose `library` is not its
+drive's library. With no pack, or no grown space in the newest, it writes nothing and keeps
+what it made in memory for the load. A deck's first build writes the overview and the detail
+it makes at a load (flagged peaks only) and no sample index: it decodes a track whole from its
+start and never seeks.
+
+A detail chunk a deck fills is made from the audio as the deck converted it to its engine's
+rate, so its rows are a hundredth of a second of that audio, 441 frames at 44,100 Hz, not
+the file's frames over 100; a hundred rows a second either way, so they line up in time, and
+the desktop replaces them (flagged peaks only).
 
 ## How it is checked
 
@@ -172,7 +180,7 @@ drive's library.
 | Gap |
 |---|
 | Nothing is measured: an entry's read and write on the unit's stick, a grow step beside playing lanes, a pull during an append. The ms figures are arithmetic from 4 ms a page |
-| Whether exFAT on the deck's kernel keeps a grown file's valid data length at its size, so a write inside it updates no directory entry; if not, a write during a set costs a directory entry's page too |
+| A pack grown by writing zeros keeps its valid data length, so no write inside it extends the file. But Linux's exFAT updates a file's modified time on every write, which rewrites its directory entry at writeback, unless the drive is mounted `lazytime` (the deck mounts `noatime` today): so a write inside grown space may still dirty a directory page. To measure on the deck's kernel: `zlktr-xz`'s files session runs it as a machine case on the emulator (append into grown space; read the entry's timestamps and the volume's dirty pages before and after) |
 | The `.part`/`.new` repair is still `deck.conf`'s alone ([drive.md](drive.md#gaps)); a pack's names join it once the mount's one listing of `.zlktr/` is specified |
 | The assets table is being added to [tables.md](tables.md) in parallel; the `library` field, the rounding of the live end and the row's `length` meaning the whole entry are this spec's assumptions of it |
 | Glyph blocks (xzii's container plan) and a synthesis layer's transients are not kinds yet; each comes as a new `AssetKind` with its layout |
@@ -183,6 +191,7 @@ drive's library.
 
 | Who | Said |
 |---|---|
+| The deck, `zlktr-xz`'s files session (2026-11-29) | agrees with Q1 and Q7 (the overview and detail, not the sample index in its first build); the growth rule worded by what is read, not what is held; growth never by `ftruncate`; the modified-time cost to measure; a deck's detail rows at its engine's rate; a deck grows an existing pack but never makes one, and writes nothing with no grown space. All taken above |
 | The desktop (2026-11-29) | agrees with the recommendation on every question (Q1 to Q7); refines compaction as above (batches under D21, never over 9P, a free reserve left for a deck); asset rows describe a library's own packs and behave as `file` and `root` do for sync: never merged, never carried by `changes` as content, the receiver taking entries it lacks by hash and writing its own rows; a compaction's new revs on asset rows mean nothing to a peer. On Q1, a DJ's edited grid merges as a point does: changed on one side, that side; on both, the local library's, the drive's kept in the conflict list |
 
 ## Open questions for Colin
@@ -194,5 +203,5 @@ drive's library.
 | Q3 | Detail waveforms in packs of their own, so a desktop may leave them off a small drive and a deck fills them as it reads | a writer's choice, allowed but not required |
 | Q4 | The first figures: 1 GiB a pack, grown 16 MiB at a time, entries aligned to 4 KiB | take them as first figures, in `constants.drive`, to measure on the unit |
 | Q5 | Who reclaims dead space, and when | the desktop alone, compacting a pack when its live bytes fall under half; a deck never compacts or deletes |
-| Q6 | The largest sample index a deck reads (`sample_index_max`) and its spacing | a pair for every MP3 frame (1,152 samples) is about 220 KB for six minutes at 44,100 Hz; one every 32 frames (about 0.84 s) is about 7 KB. Recommend at most 2,048 pairs (32 KiB, the largest body read), every 32 compressed frames or wider so a long file fits (32 frames covers about 28 minutes at 44,100 Hz), the deck decoding forward from the pair before the frame asked for |
+| Q6 | The largest sample index a deck reads (`sample_index_max`) and its spacing | a pair for every MP3 frame (1,152 samples) is about 220 KB for six minutes at 44,100 Hz; one every 32 frames (about 0.84 s) is about 7 KB. Recommend at most 2,048 pairs (32 KiB, the largest body read), every 32 compressed frames or wider so a long file fits (32 frames covers about 28 minutes at 44,100 Hz), the deck decoding forward from the pair before the frame asked for. An index would also let a deck load an MP3 with no Xing or Info tag (its frame count then known), which it refuses today |
 | Q7 | Whether a deck writes what it fills (peaks-only waveforms, a scanned index) at all, or only holds it in memory for the load | write it, under its write rule into grown space, flagged peaks only, as xzii's container plan proposed (K5); the desktop replaces it with a full one |
