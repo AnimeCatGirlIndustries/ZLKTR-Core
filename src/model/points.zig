@@ -32,6 +32,13 @@ pub const Id = union(enum) {
 /// A loop, from `in` up to and not including `out`.
 pub const Loop = struct { in: Frames, out: Frames };
 
+/// A point that is cleared whole: the cue, a hot cue, or a loop with both its ends.
+pub const Which = union(enum) {
+    cue,
+    hot_cue: u8,
+    loop: u8,
+};
+
 pub const Error = error{
     /// The index names no hot cue or loop.
     NoSuchPoint,
@@ -82,6 +89,28 @@ pub const Points = struct {
         if (out <= in) return error.EmptyLoop;
         self.loop[index] = .{ .in = in, .out = out };
         self.defined |= loopBit(index);
+    }
+
+    /// The point is no longer defined: its bit cleared and its value 0, so two sets that
+    /// define the same points are equal as values. Clearing a point that is not defined
+    /// does nothing. `NoSuchPoint` for a hot cue or a loop past the set's count.
+    pub fn clear(self: *Points, which: Which) Error!void {
+        switch (which) {
+            .cue => {
+                self.cue = 0;
+                self.defined &= ~cue_bit;
+            },
+            .hot_cue => |i| {
+                if (i >= hot_cues) return error.NoSuchPoint;
+                self.hot[i] = 0;
+                self.defined &= ~hotBit(i);
+            },
+            .loop => |i| {
+                if (i >= loops) return error.NoSuchPoint;
+                self.loop[i] = .{ .in = 0, .out = 0 };
+                self.defined &= ~loopBit(i);
+            },
+        }
     }
 
     /// Put a library's point row into the set, as its shape says.
@@ -213,4 +242,41 @@ test "a library's point row goes into the set by its shape" {
 
 test "a set is small and holds no optional" {
     try testing.expect(@sizeOf(Points) <= 216);
+}
+
+test "a point cleared is not defined, its value is 0, and a set with the same points defined is the same value" {
+    const length: Frames = 100_000;
+    var p: Points = .{};
+    try p.set(.cue, 500, length);
+    try p.set(.{ .hot_cue = 3 }, 700, length);
+    try p.setLoop(5, 1_000, 2_000, length);
+    try p.clear(.cue);
+    try p.clear(.{ .hot_cue = 3 });
+    try p.clear(.{ .loop = 5 });
+    try testing.expectEqual(@as(?Frames, null), p.cuePoint());
+    try testing.expectEqual(@as(?Frames, null), p.hotCue(3));
+    try testing.expectEqual(@as(?Loop, null), p.loopAt(5));
+    try testing.expectEqual(@as(usize, 1), p.count());
+    // what was set and then cleared leaves nothing behind
+    try testing.expect(std.meta.eql(Points{}, p));
+    // one point cleared leaves the others as they were
+    try p.set(.cue, 500, length);
+    try p.set(.{ .hot_cue = 0 }, 900, length);
+    try p.clear(.{ .hot_cue = 0 });
+    try testing.expectEqual(@as(?Frames, 500), p.cuePoint());
+    var only_cue: Points = .{};
+    try only_cue.set(.cue, 500, length);
+    try testing.expect(std.meta.eql(only_cue, p));
+}
+
+test "clearing a point that is not defined does nothing; one past the set's count is refused" {
+    var p: Points = .{};
+    try p.set(.cue, 500, 100_000);
+    const before = p;
+    try p.clear(.{ .hot_cue = hot_cues - 1 });
+    try p.clear(.{ .loop = loops - 1 });
+    try testing.expect(std.meta.eql(before, p));
+    try testing.expectError(error.NoSuchPoint, p.clear(.{ .hot_cue = hot_cues }));
+    try testing.expectError(error.NoSuchPoint, p.clear(.{ .loop = loops }));
+    try testing.expect(std.meta.eql(before, p));
 }

@@ -19,6 +19,7 @@ const std = @import("std");
 const constants = @import("../constants.zig");
 const units = @import("../units.zig");
 const enums = @import("enums.zig");
+const points = @import("points.zig");
 
 const Beats = units.Beats;
 const BeatFrames = units.BeatFrames;
@@ -168,6 +169,38 @@ pub const Grid = union(enums.GridState) {
             },
         }
     }
+
+    /// Why a loop of beats is refused.
+    pub const LoopError = error{
+        /// The grid is `none` or `tempo`: a loop of beats needs every beat's place.
+        NoBeats,
+        /// The loop would start at or past the track's end, or end past it. It is never
+        /// cut short.
+        OutOfTrack,
+        /// A loop of no beats.
+        EmptyLoop,
+    };
+
+    /// A loop of `beats` whole beats of the grid, from the frame `from`, in a track `length`
+    /// frames long: it starts at `from`, on a beat or not, and ends at the first frame at
+    /// which the track's beat is `beats` beats on, so across a change of tempo it is that
+    /// many of the grid's beats long. Two searches of the anchors, exact in 128-bit
+    /// integers.
+    pub fn loopOf(self: *const Grid, from: Frames, beats: u32, length: Frames) LoopError!points.Loop {
+        if (from >= length) return error.OutOfTrack;
+        if (beats == 0) return error.EmptyLoop;
+        const anchors = switch (self.*) {
+            .none, .tempo => return error.NoBeats,
+            .grid => |*a| a,
+        };
+        // a beat past `from`'s is at a frame past it: `frameAt` gives the first frame at
+        // which the beat is reached
+        const at = anchors.beatAt(from) + @as(Beats, beats) * units.beat;
+        const out = anchors.frameAt(at).?;
+        std.debug.assert(out > from);
+        if (out > length) return error.OutOfTrack;
+        return .{ .in = from, .out = out };
+    }
 };
 
 const testing = std.testing;
@@ -262,4 +295,41 @@ test "a full grid: every anchor found, before the first and after the last" {
     try testing.expect(a.beatAt(0) < 0);
     const last: Frames = 1_000 + (max_anchors - 1) * 22_050;
     try testing.expectEqual(@as(Beats, max_anchors) * units.beat, a.beatAt(last + 22_050));
+}
+
+test "a loop of beats on one tempo: from a beat, between two, and from before the first anchor" {
+    const length: Frames = 10_000_000;
+    // one anchor at the track's start, 120 beats a minute: 22,050 frames a beat
+    const g = gridOf(&.{0}, &.{0}, at120);
+    // from beat 1, four beats: to beat 5
+    try testing.expectEqual(points.Loop{ .in = 22_050, .out = 5 * 22_050 }, try g.loopOf(22_050, 4, length));
+    // from between two beats it starts where it was asked, and is four beats long
+    try testing.expectEqual(points.Loop{ .in = 1_000, .out = 1_000 + 4 * 22_050 }, try g.loopOf(1_000, 4, length));
+    try testing.expectEqual(points.Loop{ .in = 1_000, .out = 1_000 + 8 * 22_050 }, try g.loopOf(1_000, 8, length));
+    // a grid whose first anchor is past the track's start carries its tempo back to it
+    const late = gridOf(&.{44_100}, &.{2}, at120);
+    try testing.expectEqual(points.Loop{ .in = 0, .out = 4 * 22_050 }, try late.loopOf(0, 4, length));
+}
+
+test "a loop of beats across a change of tempo is that many of the grid's beats long" {
+    const length: Frames = 10_000_000;
+    // 120 beats a minute for four beats, then 150 (17,640 frames a beat) from beat 4
+    const g = gridOf(&.{ 0, 4 * 22_050 }, &.{ 0, 4 }, at150);
+    // from beat 2, four beats: two at 120 and two at 150
+    try testing.expectEqual(points.Loop{ .in = 2 * 22_050, .out = 4 * 22_050 + 2 * 17_640 }, try g.loopOf(2 * 22_050, 4, length));
+}
+
+test "a loop of beats is refused with no beats' places, for no beats, and past the track's end" {
+    const length: Frames = 100_000;
+    const none: Grid = .{ .none = .no_source };
+    const tempo_only: Grid = .{ .tempo = at120 };
+    try testing.expectError(error.NoBeats, none.loopOf(1_000, 4, length));
+    try testing.expectError(error.NoBeats, tempo_only.loopOf(1_000, 4, length));
+    const g = gridOf(&.{0}, &.{0}, at120);
+    try testing.expectError(error.EmptyLoop, g.loopOf(1_000, 0, length));
+    // four beats from 20,000 end at 108,200: past a track of 100,000, refused and not cut
+    try testing.expectError(error.OutOfTrack, g.loopOf(20_000, 4, length));
+    // a loop ending on the track's last frame's end is whole
+    try testing.expectEqual(points.Loop{ .in = length - 4 * 22_050, .out = length }, try g.loopOf(length - 4 * 22_050, 4, length));
+    try testing.expectError(error.OutOfTrack, g.loopOf(length, 4, length));
 }

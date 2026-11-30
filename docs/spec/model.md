@@ -180,62 +180,45 @@ table (`rt.Published`), no float, no next-beat search, no stated-bar flag. A gri
 cue, eight hot cues, eight loops, and a word of which are defined, 212 bytes with no
 optional in it. `set` and `setLoop` refuse what is no point by name; `put` takes a library
 row's typed shape (`Point.where()`), so a row and the set meet in one place; `count` and
-`positions` give what a deck keeps resident. Jumping to a point and clearing one ran nowhere
-in xzii and come with the engine.
+`positions` give what a deck keeps resident; `clear` takes a point out ([below](#a-cleared-point-and-a-loop-of-beats)).
+Jumping to a point is the deck's.
 
-### Proposed: a cleared point, and a loop of beats
+### A cleared point, and a loop of beats
 
-**Proposed** ([design.md](../design.md), "How a piece arrives"): the two things of cues and
-loops both programs need over a track's stored points, designed with zlktr-xz's cues and
-loops line. What a press does on a deck (CUE held, a loop playing round, a key refused
-given the transport and the platter) is the deck's, in its arena's frames; it converts
-to and from these, the file's own frames, through `units.framesAt` at its edge (zlktr-xz's
+The two things of cues and loops both programs do over a track's stored points. What a
+press does on a deck (CUE held, a loop playing round, a key refused given the transport
+and the platter) is the deck's, in its arena's frames; it converts to and from these, the
+file's own frames, through `units.framesAt` at its edge (zlktr-xz's
 `docs/components/deck/spec/engine.md`, "Proposed: cues and loops"). The desktop makes the
 same edits when it edits what a deck will play.
 
-**A point cleared.** `Points.clear(which)`, where `which` is a union over the points:
-
-```zig
-pub const Which = union(enum) { cue, hot_cue: u8, loop: u8 };
-pub fn clear(self: *Points, which: Which) Error!void
-```
+**A point cleared.** `Points.clear(which)`, `Which = union(enum) { cue, hot_cue: u8, loop: u8 }`.
 
 | Case | Does |
 |---|---|
-| The point is defined | it is not, from then: its bit is cleared and its value set to 0, so two sets with the same points defined are equal as values |
-| The point is not defined | nothing; no error: clearing is idempotent |
+| The point is defined | it is not, from then: its bit is cleared and its value set to 0, so two sets that define the same points are equal as values |
+| The point is not defined | nothing: clearing is idempotent |
 | A hot cue or a loop past the set's count | `NoSuchPoint` |
 
-`Id` (a point that is one position) stays as it is for `set`; `Which` names a loop as well,
-since a loop is cleared whole. Setting the cue and setting a loop are `set` and `setLoop`,
-already here.
+`Id` (a point that is one position) stays for `set`; `Which` names a loop as well, since a
+loop is cleared whole.
 
-**A loop of beats.** `Grid.loopOf(from, beats, length)`: a loop of `beats` whole beats
-starting at the frame `from`, by the track's grid, in a track `length` frames long.
-
-```zig
-pub const LoopError = error{ NoBeats, OutOfTrack, EmptyLoop };
-pub fn loopOf(self: *const Grid, from: Frames, beats: u32, length: Frames) LoopError!points.Loop
-```
+**A loop of beats.** `Grid.loopOf(from, beats, length) LoopError!points.Loop`, in
+[`model/grid.zig`](../../src/model/grid.zig), `LoopError = error{ NoBeats, OutOfTrack, EmptyLoop }`.
 
 | Case | Gives |
 |---|---|
-| `grid` | `in` is `from`; `out` is the first frame at which the track's beat is at least `beatAt(from) + beats` beats (`Anchors.frameAt`), so a loop across a change of tempo is that many of the grid's beats long, and the loop begins where it was asked, not on a beat |
-| `none` or `tempo` | `NoBeats`: a loop of beats needs every beat's place. A tempo alone would give a length, but a deck's beat loop is refused with no grid (the controls' line and the deck's agree), so the two programs refuse alike |
+| `grid` | `in` is `from`; `out` is the first frame at which the track's beat is at least `beatAt(from)` and `beats` beats (`Anchors.frameAt`): the loop begins where it was asked, on a beat or not, and across a change of tempo it is that many of the grid's beats long |
+| `none` or `tempo` | `NoBeats`: a loop of beats needs every beat's place, and both programs refuse alike |
 | `beats` is 0 | `EmptyLoop` |
-| `out` past `length` | `OutOfTrack`: never cut short at the track's end |
-| `from` at or past `length` | `OutOfTrack` |
+| `from` at or past `length`, or `out` past it | `OutOfTrack`: never cut short at the track's end |
 
-| Rule ([design.md](../design.md)) | How |
-|---|---|
-| No float; exact on 32 bits | beats and frames are integers; `beatAt` and `frameAt` are exact in 128-bit integers already |
-| A constant bound | `clear` is constant; `loopOf` is two searches of at most `max_anchors` anchors each (`beatAt`, `frameAt`), as each is today |
-| No allocation | none; both work on the caller's value |
-
-How it is checked, when built: `clear` on each kind, defined and not, past the count, and
-two sets equal after a set and a clear; `loopOf` on a grid of one tempo (four beats is four
-beats' frames), across an anchor where the tempo changes, from a frame between two beats,
-at the track's end, with `none`, `tempo` and 0 beats, each in the deck's 32-bit build.
+Both are integers only, exact in the 128-bit `beatAt` and `frameAt`; `clear` is a constant
+amount of work and `loopOf` two searches of at most `max_anchors` anchors; neither
+allocates. Checked in `model/points.zig` (each kind cleared, defined and not, past the count,
+and the value after a set and a clear) and `model/grid.zig` (one tempo from a beat, from
+between two and from before the first anchor; across a change of tempo; `none`, `tempo`, no
+beats, past the end and ending on it), in the deck's 32-bit build as well.
 
 ## Not here yet
 
