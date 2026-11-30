@@ -926,15 +926,18 @@ const Tree = struct {
     pub fn pairing(self: *Tree, _: Uid) server.Pairing {
         return .{
             .server = .from(0x1111_2222_3333_4444),
-            .shown = if (self.shown) |*s| s else null,
+            .shown = self.shown,
             .session = self.kept,
             .now = .from(1_000_000_000),
             .random = @splat(0x5A),
         };
     }
 
-    pub fn keepSession(self: *Tree, _: Uid, key: *const cpace.Key) void {
-        self.kept = key.*;
+    pub fn judged(self: *Tree, j: server.Judged) bool {
+        const shown = if (self.shown) |*s| s else return false;
+        if (!j.applyTo(shown)) return false;
+        self.kept = j.session.?.*;
+        return true;
     }
 };
 

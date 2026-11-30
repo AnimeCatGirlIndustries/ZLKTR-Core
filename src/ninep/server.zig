@@ -82,18 +82,39 @@ pub const Peer = struct {
     };
 };
 
-/// What pairing needs from outside, for one client. A value but for `shown`, which points
-/// to the host's own code, valid during the call: judging it spends its tries.
+/// What pairing needs from outside, for one client. A value: nothing in it points into
+/// the host, so the host may answer under a lock it then lets go.
 pub const Pairing = struct {
     /// This device's uid.
     server: Uid,
-    /// The code a person asked to be shown, or null.
-    shown: ?*cpace.Shown,
+    /// A copy of the code a person asked to be shown, as it stands, or null. An offer is
+    /// made on it; what a response judged against it comes to goes back by `judged`.
+    shown: ?cpace.Shown,
     /// A copy of the session key held for the client, or null.
     session: ?cpace.Key,
     now: MonoNs,
     /// Fresh random bytes: an offer's sid, then its scalar.
     random: [48]u8,
+};
+
+/// What a response by the code came to, for the host to apply to its own code under its
+/// own lock (`Host.judged`): the machine judged a copy, and the code may have changed
+/// since, on another connection.
+pub const Judged = struct {
+    client: Uid,
+    /// The code the offer was made on and the response judged against, as `pairing` gave
+    /// it at the `Tauth`.
+    against: cpace.Shown,
+    now: MonoNs,
+    /// The session key to keep for the client when the response checked; null when it
+    /// did not, which costs the code a try.
+    session: ?*const cpace.Key,
+
+    /// What a host with its code in hand does: a try taken, or the code spent. True when
+    /// an acceptance stands; the host then keeps `session` for `client`.
+    pub fn applyTo(self: Judged, shown: *cpace.Shown) bool {
+        return shown.apply(&self.against, self.session != null, self.now);
+    }
 };
 
 pub const Outcome = union(enum) {
@@ -137,6 +158,8 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
             fid: u32 = 0,
             client: Uid = .from(0),
             offer: cpace.Offer = undefined,
+            /// The code the offer was made on, as the host gave it then; null with none.
+            shown: ?cpace.Shown = null,
             confirmation: cpace.Confirmation = undefined,
             proved: Peer.Proved = .code,
         };
@@ -278,10 +301,10 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
             if (client == outside.server) return self.refuse(area, tag, .not_paired);
             // a random source that gave zeros is the host's fault, not a full table: the
             // host should raise it as a fault of its own
-            const offer = cpace.Offer.make(outside.shown, outside.server, client, outside.random[0..16].*, outside.random[16..48].*) catch
+            const offer = cpace.Offer.make(if (outside.shown) |*s| s else null, outside.server, client, outside.random[0..16].*, outside.random[16..48].*) catch
                 return self.refuse(area, tag, .read_failed);
             free.* = .{ .state = .auth, .id = m.afid };
-            self.auth = .{ .stage = .offered, .fid = m.afid, .client = client, .offer = offer };
+            self.auth = .{ .stage = .offered, .fid = m.afid, .client = client, .offer = offer, .shown = outside.shown };
             return self.reply(area, tag, .{ .rauth = .{ .aqid = .{ .type = p.qid_type.auth, .version = 0, .path = m.afid } } });
         }
 
@@ -314,15 +337,23 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
             const outside = host.pairing(self.auth.client);
             switch (response.kind) {
                 .by_code => {
-                    const shown = outside.shown orelse return self.refuse(area, tag, .not_paired);
-                    switch (shown.judge(self.auth.offer, response, outside.now)) {
+                    // judged against the code the offer was made on, a copy; what it
+                    // comes to is the host's to apply to its own code, which another
+                    // connection may have spent or a person replaced since
+                    const against = self.auth.shown orelse return self.refuse(area, tag, .not_paired);
+                    switch (against.judge(self.auth.offer, response, outside.now)) {
                         .accepted => |a| {
-                            host.keepSession(self.auth.client, &a.session);
+                            if (!host.judged(.{ .client = self.auth.client, .against = against, .now = outside.now, .session = &a.session }))
+                                return self.refuse(area, tag, .not_paired);
                             self.auth.confirmation = a.confirmation;
                             self.auth.proved = .code;
                             self.keyed = a.keys;
                         },
-                        .wrong, .spent => return self.refuse(area, tag, .not_paired),
+                        .wrong => {
+                            _ = host.judged(.{ .client = self.auth.client, .against = against, .now = outside.now, .session = null });
+                            return self.refuse(area, tag, .not_paired);
+                        },
+                        .spent => return self.refuse(area, tag, .not_paired),
                     }
                 },
                 .by_session => {
@@ -646,6 +677,7 @@ const big = 64 * 1024;
 const TestHost = struct {
     pub const Node = u32;
     shown: ?cpace.Shown = null,
+    judgings: u32 = 0,
     kept: ?cpace.Key = null,
     now: MonoNs = .from(1_000_000_000),
     pending_reads: bool = false,
@@ -730,15 +762,19 @@ const TestHost = struct {
     pub fn pairing(self: *TestHost, _: Uid) Pairing {
         return .{
             .server = .from(0x1111_2222_3333_4444),
-            .shown = if (self.shown) |*s| s else null,
+            .shown = self.shown,
             .session = self.kept,
             .now = self.now,
             .random = if (self.zero_random) @splat(0) else @splat(0x5A),
         };
     }
 
-    pub fn keepSession(self: *TestHost, _: Uid, key: *const cpace.Key) void {
-        self.kept = key.*;
+    pub fn judged(self: *TestHost, j: Judged) bool {
+        self.judgings += 1;
+        const shown = if (self.shown) |*s| s else return false;
+        if (!j.applyTo(shown)) return false;
+        self.kept = j.session.?.*;
+        return true;
     }
 };
 
@@ -806,6 +842,94 @@ test "a client pairs with the code shown, attaches, walks, opens, reads and clun
     _ = (try rig.ask(10, .{ .tclunk = .{ .fid = 1 } })).rclunk;
     try testing.expectEqual(@as(u32, 1), rig.host.clunks);
     try rig.refusedWith(11, .{ .tread = .{ .fid = 1, .offset = 0, .count = 1 } }, "unknown_fid");
+}
+
+/// One connection among several of one host: its machine and its buffers.
+const Connection = struct {
+    server: TestServer = .init(big),
+    in: [big]u8 = undefined,
+    out: [big]u8 = undefined,
+
+    fn ask(self: *Connection, host: *TestHost, tag: u16, message: p.Message) !p.Message {
+        const bytes = try codec.encode(&self.in, big, tag, message);
+        const outcome = self.server.answer(host, bytes, &self.out);
+        return (try codec.decode(outcome.reply, big)).message;
+    }
+
+    /// The version, a `Tauth` in `uname` and its challenge read.
+    fn offered(self: *Connection, host: *TestHost, uname: []const u8) !cpace.Challenge {
+        _ = try self.ask(host, p.no_tag, .{ .tversion = .{ .msize = big, .version = "9P2000" } });
+        _ = (try self.ask(host, 1, .{ .tauth = .{ .afid = 9, .uname = uname, .aname = "" } })).rauth;
+        const bytes = (try self.ask(host, 2, .{ .tread = .{ .fid = 9, .offset = 0, .count = 100 } })).rread.data;
+        return cpace.Challenge.decode(bytes[0..cpace.challenge_bytes]);
+    }
+
+    /// The client's response by `code` written to the auth fid: what the server said.
+    fn answered(self: *Connection, host: *TestHost, code: []const u8, challenge: cpace.Challenge, client: Uid) !p.Message {
+        const made = try cpace.pair(code, challenge, client, @splat(0x33));
+        var response: [cpace.response_bytes]u8 = undefined;
+        made.response.encode(&response);
+        return self.ask(host, 3, .{ .twrite = .{ .fid = 9, .offset = 0, .data = &response } });
+    }
+};
+
+test "two connections answer one code: each is judged against a copy and the host applies both, so no try is lost and the code is accepted once" {
+    var host: TestHost = .{};
+    host.shown = cpace.Shown.issue(123_456, host.now);
+    const other_uid: Uid = .from(2);
+    var a: Connection = .{};
+    var b: Connection = .{};
+    // both hold an offer on the code before either answers
+    const challenge_a = try a.offered(&host, client_uname);
+    const challenge_b = try b.offered(&host, "0000000000000002");
+    try testing.expectEqualStrings("not_paired", (try a.answered(&host, "222222", challenge_a, client_uid)).rerror.ename);
+    try testing.expectEqualStrings("not_paired", (try b.answered(&host, "333333", challenge_b, other_uid)).rerror.ename);
+    try testing.expectEqual(constants.ninep.pairing.code_tries - 2, host.shown.?.tries_left);
+    // both then answer rightly: the first is accepted and its key kept, the second is
+    // refused, the code having been spent since its offer
+    _ = (try a.answered(&host, "123456", challenge_a, client_uid)).rwrite;
+    const kept = host.kept.?;
+    try testing.expectEqualStrings("not_paired", (try b.answered(&host, "123456", challenge_b, other_uid)).rerror.ename);
+    try testing.expectEqual(kept, host.kept.?);
+    try testing.expectEqual(@as(u32, 4), host.judgings);
+    // the accepted connection reads its confirmation and has its keys; the other has none
+    _ = (try a.ask(&host, 5, .{ .tread = .{ .fid = 9, .offset = 0, .count = 100 } })).rread;
+    try testing.expect(a.server.sealing() != null);
+    try testing.expectEqual(@as(?cpace.Keys, null), b.server.sealing());
+    // and the refused connection cannot attach
+    try testing.expectEqualStrings("not_paired", (try b.ask(&host, 4, .{ .tattach = .{ .fid = 0, .afid = 9, .uname = "0000000000000002", .aname = "" } })).rerror.ename);
+}
+
+test "a code spent, cancelled or replaced between the offer and the response is refused, though the response is right: nothing is kept" {
+    var host: TestHost = .{};
+    // spent since, as by another connection's tries
+    host.shown = cpace.Shown.issue(123_456, host.now);
+    var spent: Connection = .{};
+    const challenge_spent = try spent.offered(&host, client_uname);
+    host.shown.?.tries_left = 0;
+    try testing.expectEqualStrings("not_paired", (try spent.answered(&host, "123456", challenge_spent, client_uid)).rerror.ename);
+    // cancelled since
+    host.shown = cpace.Shown.issue(123_456, host.now);
+    var cancelled: Connection = .{};
+    const challenge_cancelled = try cancelled.offered(&host, client_uname);
+    host.shown = null;
+    try testing.expectEqualStrings("not_paired", (try cancelled.answered(&host, "123456", challenge_cancelled, client_uid)).rerror.ename);
+    // another shown since: the old code, though typed rightly, pairs nothing and costs
+    // the new one no try
+    host.shown = cpace.Shown.issue(123_456, host.now);
+    var replaced: Connection = .{};
+    const challenge_replaced = try replaced.offered(&host, client_uname);
+    host.shown = cpace.Shown.issue(654_321, host.now.after(1));
+    try testing.expectEqualStrings("not_paired", (try replaced.answered(&host, "123456", challenge_replaced, client_uid)).rerror.ename);
+    try testing.expectEqual(constants.ninep.pairing.code_tries, host.shown.?.tries_left);
+    // its minute out since
+    host.shown = cpace.Shown.issue(123_456, host.now);
+    var late: Connection = .{};
+    const challenge_late = try late.offered(&host, client_uname);
+    host.now = host.now.after(constants.ninep.pairing.code_life_ns);
+    try testing.expectEqualStrings("not_paired", (try late.answered(&host, "123456", challenge_late, client_uid)).rerror.ename);
+    try testing.expectEqual(@as(?cpace.Key, null), host.kept);
+    try testing.expectEqual(@as(?cpace.Keys, null), late.server.sealing());
 }
 
 test "an attach without a pairing, and a uname that is no uid, are refused" {

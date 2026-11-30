@@ -2,9 +2,10 @@
 //! keys accepted pairings gave, by the client's uid, and what a screen draws of it. The
 //! same value on the deck and on the desktop. docs/spec/ninep.md, What a server keeps.
 //!
-//! `pairing.Shown` judges a response against the code, spends a try for a wrong one, and
-//! spends the code when it is accepted, its minute is out or its tries are; this holds
-//! that code between the calls, the key an accepted pairing gives, and the view.
+//! `pairing.Shown` is the code; the server machine judges a response against a copy of it
+//! and says what that came to (`server.Judged`), and this applies it to the code itself: a
+//! try taken for a wrong response, the code spent when it is accepted. It holds the code
+//! between the calls, the key an accepted pairing gives, and the view.
 //!
 //! No I/O, no clock, no random source, no allocation: the caller gives each time and each
 //! random number, and holds the value under whatever lock its connections share. The keys
@@ -84,12 +85,28 @@ pub fn Pairs(comptime keys: u8) type {
             }
         }
 
-        /// An accepted pairing's key, for `client`: kept, and the code it was accepted by
-        /// gone. A client that pairs again replaces its own key; with every place held,
-        /// the key kept longest ago gives way.
-        pub fn keep(self: *Self, client: Uid, key: *const Key, now: MonoNs) void {
+        /// What a response by the code came to, as the server machine judged it against
+        /// its copy: applied to the code itself. A wrong response costs a try. A right one
+        /// spends the code, keeps its key for the client and ends the code `paired`: true
+        /// says it stands. False when it does not: no code is shown, another was shown
+        /// since the one judged, or it was spent meanwhile. The caller holds whatever
+        /// guards this value, so judgings of several connections are applied one at a time.
+        pub fn judged(self: *Self, j: server.Judged) bool {
+            const shown = if (self.shown) |*live| live else return false;
+            if (!j.applyTo(shown)) return false;
+            self.keep(j.client, j.session.?);
+            self.view.paired = j.client;
+            self.end(.paired, j.now);
+            return true;
+        }
+
+        /// A session key kept for `peer`: one an accepted pairing gave (`judged`), or one
+        /// this device was given when it paired outward as a client. A peer that pairs
+        /// again replaces its own key; with every place held, the key kept longest ago
+        /// gives way. The code shown is untouched.
+        pub fn keep(self: *Self, peer: Uid, key: *const Key) void {
             const at = for (self.kept, 0..) |k, i| {
-                if (k != null and k.?.client == client) break i;
+                if (k != null and k.?.client == peer) break i;
             } else for (self.kept, 0..) |k, i| {
                 if (k == null) break i;
             } else oldest: {
@@ -99,10 +116,8 @@ pub fn Pairs(comptime keys: u8) type {
                 };
                 break :oldest i;
             };
-            self.kept[at] = .{ .client = client, .key = key.*, .turn = self.turns };
+            self.kept[at] = .{ .client = peer, .key = key.*, .turn = self.turns };
             self.turns += 1;
-            self.view.paired = client;
-            self.end(.paired, now);
         }
 
         /// A copy of the key kept for `client`, if one is.
@@ -112,11 +127,10 @@ pub fn Pairs(comptime keys: u8) type {
         }
 
         /// What the server machine asks for one client's pairing (`server.Pairing`): this
-        /// device as `uid`, the code shown, the key kept for the client. The code is
-        /// pointed to, for the machine to judge and so spend: valid until this value is
-        /// next changed.
+        /// device as `uid`, a copy of the code shown, a copy of the key kept for the client.
+        /// Nothing in it points here.
         pub fn forServer(self: *Self, uid: Uid, client: Uid, now: MonoNs, random: [48]u8) server.Pairing {
-            return .{ .server = uid, .shown = if (self.shown) |*s| s else null, .session = self.keyFor(client), .now = now, .random = random };
+            return .{ .server = uid, .shown = self.shown, .session = self.keyFor(client), .now = now, .random = random };
         }
 
         /// The view, once for each change since it was last taken.
@@ -194,32 +208,85 @@ test "a try spent is said; the last spent ends the code, said refused" {
     try testing.expectEqual(Ended.refused, p.take().?.ended.?);
 }
 
+/// What the server machine says of a response judged against the code as `p` shows it now.
+fn judging(p: *const P, client: Uid, key: ?*const Key, now: MonoNs) server.Judged {
+    return .{ .client = client, .against = p.shown.?, .now = now, .session = key };
+}
+
 test "an accepted pairing's key is kept by the client's uid and the code is gone, said paired; the same client replaces its own" {
     var p: P = .{};
     p.pair(1, secs(0));
     const key: Key = @splat(7);
-    p.keep(.from(0xA), &key, secs(5));
+    try testing.expect(p.judged(judging(&p, .from(0xA), &key, secs(5))));
     const view = p.take().?;
     try testing.expectEqual(Ended.paired, view.ended.?);
+    try testing.expectEqual(5 * sec, view.ended_at.value());
     try testing.expectEqual(Uid.from(0xA), view.paired.?);
     try testing.expectEqual(key, p.keyFor(.from(0xA)).?);
     try testing.expectEqual(@as(?Key, null), p.keyFor(.from(0xB)));
+    try testing.expect(!p.showing());
     const again: Key = @splat(8);
-    p.keep(.from(0xA), &again, secs(6));
+    p.pair(2, secs(6));
+    try testing.expect(p.judged(judging(&p, .from(0xA), &again, secs(7))));
     try testing.expectEqual(again, p.keyFor(.from(0xA)).?);
 }
 
-test "a full table gives up the key kept longest ago, not a place: a client that paired again is the newest" {
+test "a wrong response costs the code a try; two connections' judgings of one code are each applied, and only the first acceptance stands" {
     var p: P = .{};
+    p.pair(1, secs(0));
+    _ = p.take();
+    // two connections judged against copies taken before either was applied
+    const first = judging(&p, .from(0xA), null, secs(1));
+    const second = judging(&p, .from(0xB), null, secs(1));
+    try testing.expect(!p.judged(first));
+    try testing.expect(!p.judged(second));
+    p.settle(secs(1));
+    try testing.expectEqual(constants.ninep.pairing.code_tries - 2, p.take().?.tries);
+    const key_a: Key = @splat(1);
+    const key_b: Key = @splat(2);
+    const right_a = judging(&p, .from(0xA), &key_a, secs(2));
+    const right_b = judging(&p, .from(0xB), &key_b, secs(2));
+    try testing.expect(p.judged(right_b));
+    try testing.expect(!p.judged(right_a));
+    try testing.expectEqual(key_b, p.keyFor(.from(0xB)).?);
+    try testing.expectEqual(@as(?Key, null), p.keyFor(.from(0xA)));
+    try testing.expectEqual(Uid.from(0xB), p.take().?.paired.?);
+}
+
+test "a judging does not stand against a code cancelled, replaced or past its minute since; nothing is kept and the new code keeps its tries" {
+    var p: P = .{};
+    const key: Key = @splat(7);
+    p.pair(1, secs(0));
+    const cancelled = judging(&p, .from(0xA), &key, secs(1));
+    p.cancel(secs(1));
+    try testing.expect(!p.judged(cancelled));
+    p.pair(1, secs(2));
+    const replaced = judging(&p, .from(0xA), &key, secs(3));
+    p.pair(2, secs(3));
+    try testing.expect(!p.judged(replaced));
+    var wrong = replaced;
+    wrong.session = null;
+    try testing.expect(!p.judged(wrong));
+    try testing.expectEqual(constants.ninep.pairing.code_tries, p.shown.?.tries_left);
+    var late = judging(&p, .from(0xA), &key, secs(4));
+    late.now = secs(3 + 60);
+    try testing.expect(!p.judged(late));
+    try testing.expectEqual(@as(?Key, null), p.keyFor(.from(0xA)));
+}
+
+test "a full table gives up the key kept longest ago, not a place: a peer whose key was replaced is the newest; a key kept ends no code" {
+    var p: P = .{};
+    p.pair(1, secs(0));
     for (0..4) |i| {
         const k: Key = @splat(@intCast(i + 1));
-        p.keep(.from(0xA + i), &k, secs(i));
+        p.keep(.from(0xA + i), &k);
     }
-    // the first client pairs again: the oldest is now the second
+    try testing.expect(p.showing());
+    // the first peer's key is replaced: the oldest is now the second
     const again: Key = @splat(9);
-    p.keep(.from(0xA), &again, secs(10));
+    p.keep(.from(0xA), &again);
     const fifth: Key = @splat(5);
-    p.keep(.from(0xE), &fifth, secs(11));
+    p.keep(.from(0xE), &fifth);
     try testing.expectEqual(again, p.keyFor(.from(0xA)).?);
     try testing.expectEqual(@as(?Key, null), p.keyFor(.from(0xB)));
     try testing.expect(p.keyFor(.from(0xC)) != null);
@@ -227,7 +294,7 @@ test "a full table gives up the key kept longest ago, not a place: a client that
     try testing.expectEqual(fifth, p.keyFor(.from(0xE)).?);
     // and the next gives up the third
     const sixth: Key = @splat(6);
-    p.keep(.from(0xF), &sixth, secs(12));
+    p.keep(.from(0xF), &sixth);
     try testing.expectEqual(@as(?Key, null), p.keyFor(.from(0xC)));
     try testing.expect(p.keyFor(.from(0xD)) != null);
 }
@@ -246,25 +313,24 @@ test "a code ended at the device is gone at once, said cancelled; with none show
     try testing.expect(!p.showing());
 }
 
-test "what the server machine is given: the code shown to judge, the client's kept key, and neither for a stranger with no code" {
+test "what the server machine is given: a copy of the code shown and of the client's kept key, and neither for a stranger with no code" {
     var p: P = .{};
     const ours: Uid = .from(0x51);
     const random: [48]u8 = @splat(3);
     const none = p.forServer(ours, .from(0xA), secs(0), random);
     try testing.expectEqual(ours, none.server);
-    try testing.expectEqual(@as(?*cpace.Shown, null), none.shown);
+    try testing.expectEqual(@as(?cpace.Shown, null), none.shown);
     try testing.expectEqual(@as(?Key, null), none.session);
     p.pair(1, secs(0));
-    const with_code = p.forServer(ours, .from(0xA), secs(1), random);
-    try testing.expect(with_code.shown.? == &p.shown.?);
+    var with_code = p.forServer(ours, .from(0xA), secs(1), random);
+    try testing.expectEqual(p.shown.?, with_code.shown.?);
     try testing.expectEqual(secs(1), with_code.now);
-    // a try the machine spends through the pointer is this value's own
-    with_code.shown.?.tries_left -= 1;
-    p.settle(secs(2));
-    try testing.expectEqual(constants.ninep.pairing.code_tries - 1, p.take().?.tries);
+    // a copy: what is done to it is not done to the code
+    with_code.shown.?.tries_left = 0;
+    try testing.expectEqual(constants.ninep.pairing.code_tries, p.shown.?.tries_left);
     const key: Key = @splat(7);
-    p.keep(.from(0xA), &key, secs(3));
+    try testing.expect(p.judged(judging(&p, .from(0xA), &key, secs(3))));
     const kept = p.forServer(ours, .from(0xA), secs(4), random);
-    try testing.expectEqual(@as(?*cpace.Shown, null), kept.shown);
+    try testing.expectEqual(@as(?cpace.Shown, null), kept.shown);
     try testing.expectEqual(key, kept.session.?);
 }
