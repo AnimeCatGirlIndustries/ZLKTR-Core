@@ -1,4 +1,4 @@
-//! Bounded mDNS messages (RFC 6762), with the A/PTR/SRV/TXT records DNS-SD needs.
+//! Bounded mDNS messages (RFC 6762), with the A/AAAA/PTR/SRV/TXT records DNS-SD needs.
 //! Extracted from zlktr-xz's net/mdns.zig; independent vectors are preserved in
 //! testdata/mdns.txt. docs/spec/mdns.md gives the contract and remaining gaps.
 //! No I/O, clock or allocation. Decoded values own their bytes; no input is borrowed.
@@ -17,14 +17,16 @@ pub const label_most = c.label_bytes;
 /// This codec's receive-buffer bound; not a promise that a link carries this MTU.
 pub const datagram_most = c.datagram_bytes;
 
-/// The mDNS group and port.
+/// The mDNS groups, IPv4 and IPv6, and their port.
 pub const group = c.group;
+pub const group6 = c.group6;
 pub const port = c.port;
 
 pub const Type = enum(u16) {
     a = 1,
     ptr = 12,
     txt = 16,
+    aaaa = 28,
     srv = 33,
     any = 255,
     _,
@@ -127,6 +129,9 @@ pub const Srv = struct { priority: u16 = 0, weight: u16 = 0, port: u16, target: 
 
 pub const Data = union(enum) {
     a: [4]u8,
+    /// An IPv6 address. A link-local one names no interface: the receiving socket's
+    /// interface is its scope.
+    aaaa: [16]u8,
     ptr: Name,
     srv: Srv,
     /// A TXT record's strings as they are on the wire, each a length byte and its bytes;
@@ -293,7 +298,7 @@ pub fn Message(comptime capacity: struct { questions: u8, records: u8 }) type {
                 r.type = @fromBackingInt(std.mem.readInt(u16, bytes[at..][0..2], .big));
                 const wire_class = std.mem.readInt(u16, bytes[at + 2 ..][0..2], .big);
                 const conventional = switch (r.type) {
-                    .a, .ptr, .srv, .txt => true,
+                    .a, .aaaa, .ptr, .srv, .txt => true,
                     .any, _ => false,
                 };
                 r.class = if (conventional) wire_class & c.class_mask else wire_class;
@@ -310,6 +315,10 @@ pub fn Message(comptime capacity: struct { questions: u8, records: u8 }) type {
                     .a => {
                         if (length != 4) return error.Malformed;
                         r.data = .{ .a = bytes[at..][0..4].* };
+                    },
+                    .aaaa => {
+                        if (length != 16) return error.Malformed;
+                        r.data = .{ .aaaa = bytes[at..][0..16].* };
                     },
                     .ptr => {
                         r.data = .{ .ptr = .{} };
@@ -477,6 +486,7 @@ pub fn Writer(comptime remembered: u8) type {
             if (@backingInt(r.section) < @backingInt(self.last_section) or r.class > c.class_mask) return error.Malformed;
             const matches = switch (r.data) {
                 .a => r.type == .a,
+                .aaaa => r.type == .aaaa,
                 .ptr => r.type == .ptr,
                 .srv => r.type == .srv,
                 .txt => |*t| r.type == .txt and validTxt(t.wire()),
@@ -501,6 +511,11 @@ pub fn Writer(comptime remembered: u8) type {
                     try self.room(4);
                     @memcpy(self.buffer[self.at..][0..4], &a);
                     self.at += 4;
+                },
+                .aaaa => |a| {
+                    try self.room(16);
+                    @memcpy(self.buffer[self.at..][0..16], &a);
+                    self.at += 16;
                 },
                 .ptr => |*p| try self.name(p),
                 .srv => |*s| {
@@ -602,6 +617,114 @@ test "the deck's announcement, written by our writer, is the bytes another imple
     try w.record(&.{ .name = instance, .type = .txt, .flush = true, .ttl = 4500, .data = .{ .txt = try .of(&.{ "uid=0123456789abcdef", "kind=deck", "name=DECK" }) } });
     try w.record(&.{ .name = host, .type = .a, .flush = true, .ttl = 120, .data = .{ .a = .{ 192, 0, 2, 30 } } });
     try testing.expectEqualSlices(u8, want, w.finish());
+}
+
+/// 2001:db8::30, from the documentation prefix (RFC 3849).
+const doc6: [16]u8 = .{ 0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x30 };
+/// fe80::1234:5678:9abc:def0, a link-local address with a made-up interface id.
+const link6: [16]u8 = .{ 0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0 };
+
+test "an AAAA record round-trips: written as type 28 with 16 bytes of data, read back the same address, its flush and TTL kept" {
+    const host: Name = try .of(&.{ "deck-0123456789abcdef", "local" });
+    var out: [512]u8 = undefined;
+    var w: Writer(8) = try .init(&out, 0, response_flags);
+    try w.record(&.{ .name = host, .type = .aaaa, .flush = true, .ttl = 120, .data = .{ .aaaa = link6 } });
+    const bytes = w.finish();
+    // the type, the class with flush, the TTL, the length and the data follow the header and the name
+    const rr = bytes[c.header_bytes + host.len ..];
+    try testing.expectEqualSlices(u8, &.{ 0, 28, 0x80, 1, 0, 0, 0, 120, 0, 16 }, rr[0..10]);
+    try testing.expectEqualSlices(u8, &link6, rr[10..26]);
+    try testing.expectEqual(@as(usize, 26), rr.len);
+    const m = try Small.decode(bytes);
+    const r = m.recordSlice()[0];
+    try testing.expectEqual(Type.aaaa, r.type);
+    try testing.expect(r.isInternet() and r.flush and r.name.eql(&host));
+    try testing.expectEqual(@as(u32, 120), r.ttl);
+    try testing.expectEqual(link6, r.data.aaaa);
+    // written again from what was read: the same bytes
+    var again: [512]u8 = undefined;
+    var w2: Writer(8) = try .init(&again, 0, response_flags);
+    try w2.record(&r);
+    try testing.expectEqualSlices(u8, bytes, w2.finish());
+    // an AAAA's data under A, or an A's under AAAA, is refused
+    try testing.expectError(error.Malformed, w2.record(&.{ .name = host, .type = .a, .ttl = 1, .data = .{ .aaaa = doc6 } }));
+    try testing.expectError(error.Malformed, w2.record(&.{ .name = host, .type = .aaaa, .ttl = 1, .data = .{ .a = .{ 192, 0, 2, 30 } } }));
+}
+
+test "an AAAA record whose data is not 16 bytes is refused as Malformed, and nothing of the message is exposed" {
+    const host: Name = try .of(&.{ "deck-0123456789abcdef", "local" });
+    for ([_]u16{ 0, 4, 15, 17 }) |length| {
+        var bytes: [128]u8 = @splat(0);
+        std.mem.writeInt(u16, bytes[2..4], response_flags, .big);
+        std.mem.writeInt(u16, bytes[6..8], 1, .big);
+        var at: usize = c.header_bytes;
+        @memcpy(bytes[at..][0..host.len], host.wire());
+        at += host.len;
+        std.mem.writeInt(u16, bytes[at..][0..2], @backingInt(Type.aaaa), .big);
+        std.mem.writeInt(u16, bytes[at + 2 ..][0..2], class_in, .big);
+        std.mem.writeInt(u32, bytes[at + 4 ..][0..4], 120, .big);
+        const length_at = at + 8;
+        std.mem.writeInt(u16, bytes[length_at..][0..2], length, .big);
+        at += 10;
+        const kept = @min(length, 16);
+        @memcpy(bytes[at..][0..kept], doc6[0..kept]);
+        at += length;
+        var m: Small = .{};
+        try testing.expectError(error.Malformed, m.decodeInto(bytes[0..at]));
+        try testing.expectEqual(@as(usize, 0), m.recordSlice().len);
+        try testing.expectEqual(@as(u16, 0), m.flags);
+        if (length == 15) {
+            // one byte more and the length 16: the same bytes are an address
+            std.mem.writeInt(u16, bytes[length_at..][0..2], 16, .big);
+            bytes[at] = doc6[15];
+            try m.decodeInto(bytes[0 .. at + 1]);
+            try testing.expectEqual(doc6, m.records[0].data.aaaa);
+        }
+    }
+}
+
+test "a response carrying an A and two AAAA for one host is read whole: the service, its port and every address" {
+    const instance: Name = try .of(&.{ "DECK-0123456789abcdef", "_zlktr", "_tcp", "local" });
+    const host: Name = try .of(&.{ "deck-0123456789abcdef", "local" });
+    var out: [512]u8 = undefined;
+    var w: Writer(16) = try .init(&out, 0, response_flags);
+    try w.record(&.{ .name = try .of(&service), .type = .ptr, .ttl = 4500, .data = .{ .ptr = instance } });
+    try w.record(&.{ .name = instance, .type = .srv, .flush = true, .ttl = 120, .data = .{ .srv = .{ .port = 564, .target = host } } });
+    try w.record(&.{ .name = instance, .type = .txt, .flush = true, .ttl = 4500, .data = .{ .txt = try .of(&.{ "uid=0123456789abcdef", "kind=deck", "name=DECK" }) } });
+    try w.record(&.{ .name = host, .type = .a, .flush = true, .ttl = 120, .data = .{ .a = .{ 192, 0, 2, 30 } } });
+    try w.record(&.{ .name = host, .type = .aaaa, .flush = true, .ttl = 120, .data = .{ .aaaa = doc6 } });
+    try w.record(&.{ .name = host, .type = .aaaa, .flush = true, .ttl = 120, .data = .{ .aaaa = link6 } });
+    const m = try Small.decode(w.finish());
+    const records = m.recordSlice();
+    try testing.expectEqual(@as(usize, 6), records.len);
+    try testing.expect(records[0].data.ptr.eql(&records[1].name));
+    try testing.expectEqualStrings("deck", records[2].data.txt.get("kind").?);
+    const target = records[1].data.srv.target;
+    try testing.expectEqual(@as(u16, 564), records[1].data.srv.port);
+    var v4: ?[4]u8 = null;
+    var v6: [2][16]u8 = undefined;
+    var v6_count: usize = 0;
+    for (records) |*r| {
+        if (!r.name.eql(&target)) continue;
+        switch (r.data) {
+            .a => |a| v4 = a,
+            .aaaa => |a| {
+                v6[v6_count] = a;
+                v6_count += 1;
+            },
+            else => return error.TestUnexpectedResult,
+        }
+    }
+    try testing.expectEqual(@as(?[4]u8, .{ 192, 0, 2, 30 }), v4);
+    try testing.expectEqual(@as(usize, 2), v6_count);
+    try testing.expectEqual(doc6, v6[0]);
+    try testing.expectEqual(link6, v6[1]);
+}
+
+test "the IPv6 group is ff02::fb, on the IPv4 group's port" {
+    try testing.expectEqual([16]u8{ 0xff, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xfb }, group6);
+    try testing.expectEqual([4]u8{ 224, 0, 0, 251 }, group);
+    try testing.expectEqual(@as(u16, 5353), port);
 }
 
 test "a message cut short, a name pointing at itself, a pointer forward: each refused" {
@@ -886,7 +1009,7 @@ test "every one-byte mutation of reference query and answer remains bounded and 
                             .ptr => |*n| try testing.expect(n.valid()),
                             .srv => |*s| try testing.expect(s.target.valid()),
                             .txt => |*t| try testing.expect(validTxt(t.wire())),
-                            .a, .txt_oversized, .other => {},
+                            .a, .aaaa, .txt_oversized, .other => {},
                         }
                     }
                 } else |_| {

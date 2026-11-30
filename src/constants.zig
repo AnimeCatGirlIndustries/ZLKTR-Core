@@ -230,7 +230,10 @@ pub const mdns = struct {
     pub const datagram_bytes = 9000;
     /// The profile's copied TXT bound, not the DNS protocol's RDATA limit.
     pub const txt_bytes = 255;
+    /// The IPv4 mDNS group, 224.0.0.251 (RFC 6762 section 3).
     pub const group: [4]u8 = .{ 224, 0, 0, 251 };
+    /// The IPv6 mDNS group, ff02::fb, link-local scope (RFC 6762 section 3). The same port.
+    pub const group6: [16]u8 = .{ 0xff, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xfb };
     pub const port: u16 = 5353;
     pub const ip_ttl: u8 = 255;
     pub const class_in: u16 = 1;
