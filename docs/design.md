@@ -41,6 +41,8 @@ src/
   model/             what a library holds: enums.zig, library.zig, waveform.zig
   rt.zig             the index of rt/
   rt/                ring.zig, published.zig
+  library.zig        the library's database: its own module, `zlktr_library`, linking SQLite
+  library/           sqlite.zig
   ninep.zig          the index of ninep/
   ninep/             9P2000: protocol.zig, codec.zig, header.zig, pairing.zig, server.zig, client.zig, opening.zig, link.zig
   listing.zig        a directory's entries as values, in 9P's stat form
@@ -164,7 +166,8 @@ number that is one machine's (it reaches this library as a compile-time paramete
 
 | Step | Does |
 |---|---|
-| `zig build test` | the tests on this host |
+| `zig build test` | the tests on this host, the library's database's among them |
+| `zig build deck-tests` | the deck's 32-bit test binaries, `core-test` and `library-test`, into `zig-out/deck`, to run on the unit or in an ARMv7 container |
 | `zig build check` | the library, and its tests, compiled for every target: the deck (`arm-linux-musleabihf`, Cortex-A9, ReleaseSafe), freestanding ARM (ReleaseSmall), WebAssembly (`wasm32-wasi`, ReleaseSmall, so that its tests compile too), macOS arm64 and x86_64, Linux x86_64, Windows x86_64 |
 | `zig build` | both |
 | `zig build test-deck -fqemu` | the tests in the deck's 32-bit build, where `qemu-arm` is installed |

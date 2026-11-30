@@ -27,6 +27,50 @@ const targets = [_]struct { name: []const u8, query: std.Target.Query, optimize:
     .{ .name = "windows-x86_64", .optimize = .Debug, .query = .{ .cpu_arch = .x86_64, .os_tag = .windows } },
 };
 
+/// SQLite's options that change what SQL means or what a file holds: the same in every
+/// program that opens a library (docs/spec/schema.md, The SQLite build).
+pub const sqlite_shared_flags = [_][]const u8{
+    "-DSQLITE_DQS=0",
+    "-DSQLITE_LIKE_DOESNT_MATCH_BLOBS",
+    "-DSQLITE_DEFAULT_FOREIGN_KEYS=1",
+    "-DSQLITE_MAX_PAGE_SIZE=65536",
+    "-D_FILE_OFFSET_BITS=64",
+    // SQLite is tested by its authors as it is written; the compiler's checks for undefined
+    // behaviour, which the safe builds turn on for C, are not part of that
+    "-fno-sanitize=undefined",
+    "-g0",
+};
+
+/// The options this repository's own tests build SQLite with: one thread, its memory one
+/// buffer given at start, no WAL, no memory mapping, as the deck builds it. A program's own
+/// options are its; only `sqlite_shared_flags` must be the same.
+const sqlite_test_flags = [_][]const u8{
+    "-DSQLITE_THREADSAFE=0",
+    "-DSQLITE_ENABLE_MEMSYS5",
+    "-DSQLITE_DEFAULT_MEMSTATUS=0",
+    "-DSQLITE_TEMP_STORE=3",
+    "-DSQLITE_OMIT_WAL",
+    "-DSQLITE_MAX_MMAP_SIZE=0",
+    "-DSQLITE_OMIT_LOAD_EXTENSION",
+    "-DSQLITE_OMIT_SHARED_CACHE",
+    "-DSQLITE_OMIT_DEPRECATED",
+    "-DSQLITE_OMIT_AUTOINIT",
+};
+
+/// The library's database module over `core`, with SQLite compiled in.
+fn libraryModule(b: *std.Build, core: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+    const module = b.createModule(.{
+        .root_source_file = b.path("src/library.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .imports = &.{.{ .name = "zlktr_core", .module = core }},
+    });
+    const flags = std.mem.concat(b.allocator, []const u8, &.{ &sqlite_shared_flags, &sqlite_test_flags }) catch @panic("out of memory");
+    module.addCSourceFile(.{ .file = b.path("third_party/sqlite/sqlite3.c"), .flags = flags });
+    return module;
+}
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
@@ -38,8 +82,14 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
 
+    // The library's database, a module of its own because it links C. A consumer that
+    // builds through this file takes `b.dependency("zlktr_core", ...).module("zlktr_library")`.
+    const library = libraryModule(b, core, target, optimize);
+    b.modules.put(b.graph.arena, "zlktr_library", library) catch @panic("out of memory");
+
     const test_step = b.step("test", "Run the tests on this host");
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = core })).step);
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = library })).step);
 
     const check = b.step("check", "Compile the library and its tests for every target");
     for (targets) |t| {
@@ -50,8 +100,13 @@ pub fn build(b: *std.Build) void {
         });
         const lib = b.addLibrary(.{ .name = b.fmt("zlktr_core-{s}", .{t.name}), .root_module = module });
         check.dependOn(&lib.step);
-        // a freestanding target has no test runner; everywhere else the tests must compile
-        if (t.query.os_tag != .freestanding) check.dependOn(&b.addTest(.{ .root_module = module }).step);
+        // a freestanding target has no test runner and no C library; everywhere else the
+        // tests must compile, and the library's database with them
+        if (t.query.os_tag != .freestanding) {
+            check.dependOn(&b.addTest(.{ .root_module = module }).step);
+            const lib_module = libraryModule(b, module, b.resolveTargetQuery(t.query), t.optimize);
+            check.dependOn(&b.addTest(.{ .root_module = lib_module }).step);
+        }
     }
 
     const deck_tests = b.step("test-deck", "Run the tests in the deck's 32-bit build (pass -fqemu off the deck)");
@@ -60,6 +115,17 @@ pub fn build(b: *std.Build) void {
         .target = b.resolveTargetQuery(targets[0].query),
         .optimize = targets[0].optimize,
     }) })).step);
+
+    // The deck's test binaries, installed to run where an ARMv7 machine is: on the unit, or
+    // in a container (docs/design.md, Builds).
+    const deck_bins = b.step("deck-tests", "Install the deck's 32-bit test binaries to zig-out/deck");
+    const deck_target = b.resolveTargetQuery(targets[0].query);
+    const deck_core = b.createModule(.{ .root_source_file = b.path("src/root.zig"), .target = deck_target, .optimize = targets[0].optimize });
+    const deck_library = libraryModule(b, deck_core, deck_target, targets[0].optimize);
+    for ([_]struct { name: []const u8, module: *std.Build.Module }{ .{ .name = "core-test", .module = deck_core }, .{ .name = "library-test", .module = deck_library } }) |t| {
+        const bin = b.addTest(.{ .name = t.name, .root_module = t.module });
+        deck_bins.dependOn(&b.addInstallArtifact(bin, .{ .dest_dir = .{ .override = .{ .custom = "deck" } } }).step);
+    }
 
     b.default_step.dependOn(test_step);
     b.default_step.dependOn(check);

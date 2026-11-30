@@ -62,6 +62,15 @@ layer, which links no C.
 
 ## The SQLite build
 
+Built: `third_party/sqlite` (3.54.1, the archive's hash checked against sqlite.org's), compiled
+into the module `zlktr_library` by `build.zig`, whose `sqlite_shared_flags` are the options
+every program uses alike and whose `sqlite_test_flags` are this repository's own (one thread,
+one buffer, no WAL, no mapping, as the deck builds it). The declarations are
+`src/library/sqlite.zig`. A program that builds through this repository's `build.zig` takes
+`zlktr_library`; one that builds the module itself (as `zlktr-xz` does `zlktr_core`) compiles
+`sqlite3.c` with `sqlite_shared_flags` and options of its own.
+
+
 Agreed between the desktop and xzii's database position, 2026-11-21.
 
 | Topic | |
