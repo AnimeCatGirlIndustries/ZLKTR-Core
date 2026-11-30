@@ -238,6 +238,19 @@ pub const Opening = struct {
         return self.result == null and self.stage == .challenge;
     }
 
+    /// The connection's keys once the confirmation has checked, for the link to seal with
+    /// from the next message on (the attach); null before, and after a failure.
+    pub fn sealing(self: *const Opening) ?cpace.Keys {
+        if (self.result) |r| return switch (r) {
+            .session => |s| s.keys,
+            .more, .failed => null,
+        };
+        return switch (self.stage) {
+            .attach, .clunk => self.keys,
+            .version, .auth, .challenge, .response, .confirmation => null,
+        };
+    }
+
     /// The caller's socket ended or failed, or its deadline for the opening passed.
     pub fn closed(self: *Opening) void {
         if (self.result == null) _ = self.fail(.{ .ended = .closed });
@@ -395,7 +408,7 @@ test "a code typed pairs, the root is attached and the auth fid clunked; the cli
     try testing.expectEqual(@as(u8, p.qid_type.dir), session.root.type);
     try testing.expectEqual(server.Peer{ .client = our_uid, .proved = .code, .binding = session.keys.binding }, rig.tree.peer.?);
     // the server's machine holds the keys the opening gave: one connection, keyed alike
-    try testing.expectEqual(session.keys, rig.far.keys().?);
+    try testing.expectEqual(session.keys, rig.far.sealing().?);
     // ended, it says the same again and sends nothing
     try testing.expect(opening.send(&rig.out) == .idle);
     try testing.expect(opening.receive(&.{}) == .session);

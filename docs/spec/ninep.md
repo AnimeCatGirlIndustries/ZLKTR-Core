@@ -124,7 +124,7 @@ when the server's point is not one (`Refused`); `resume` refuses a resume point 
 | Record a pairing and guess the code from it offline | no: K needs a scalar that never crosses, so a recording gives nothing to test a guess against |
 | Stand in the middle of a pairing | one guess a run, which costs a try of the code shown: three chances in a million a code |
 | Pose as the serving device to a client | it cannot complete: its confirmation needs the code, and the client sends `Tattach` only after checking it. But the client's tag goes first, so the impostor gets one guess of the code each time a person types it there: bounded by the person, not by a counter |
-| Read or take over a connection after `Tattach` | until the link seals (ninep-plan.md, H3), yes: nothing after it is authenticated or encrypted |
+| Read or take over a connection after `Tattach` | no: from the attach on every message is sealed ([the link](#the-link)). Before the link sealed, yes: nothing after it is authenticated or encrypted |
 | Keep a person from pairing | yes: three junk responses spend a shown code, and the person at the serving device shows another |
 | Make the server work | each `Tauth` costs it a scalar multiplication (Yr), and one more while a code is shown. The caller bounds the offers it holds outstanding; pairing's longest call read 9.4 to 10.7 ms on the deck ([ninep-plan.md](../ninep-plan.md#readings)) |
 | Learn a kept key later and read what was recorded | no: a pairing's keys come from ISK, a resume's from E, and neither crosses |
@@ -186,7 +186,7 @@ stores it in the fid table and hands it back, and knows nothing else of it.
 
 `Peer = struct { client: Uid, proved: enum { code, session }, binding: pairing.Binding }` is the client the connection's pairing or resume proved (`Tauth`'s uname, checked by the response), how (by the code shown, or by a session key), and the connection's binding from the key schedule. It is handed to the host at `attach`, which keeps it with what it attached.
 
-`keys() ?pairing.Keys` gives the connection's keys once a pairing or resume has checked, the same the client's opening gives, for the link to seal with ([the seal](#the-seal)); they outlive the auth fid, and `reset` (and so a `Tversion`) wipes them.
+`sealing() ?pairing.Keys` gives the connection's keys once the client has read the confirmation, for the link to seal with from the next message on ([the link](#the-link)); the same the client's opening gives. They outlive the auth fid, and `reset` (and so a `Tversion` before the seal) wipes them.
 
 `Pairing.shown` points to the host's own `Shown`, valid during the call: `Shown.judge`
 spends a try, and the code on acceptance, so judging a copy would give unlimited tries
@@ -347,6 +347,7 @@ pub const Opening = struct {
     pub fn receive(self: *Opening, message: []const u8) Opened;
     pub fn closed(self: *Opening) void;
     pub fn outBytes(aname_bytes: usize) usize;
+    pub fn sealing(self: *const Opening) ?pairing.Keys; // once the confirmation has checked: the link seals from the attach on
 };
 
 pub const Opened = union(enum) { more, session: Session, failed: Failed };
@@ -409,7 +410,7 @@ pub fn step(self: *Self, host: *Host) Step;  // one message: idle, answered (ask
 pub fn complete(self: *Self, host: *Host, token: server.Token, done: Done) void;
 pub fn closed(self: *Self, host: *Host) void;
 pub fn waiting(self: *const Self) usize;  // requests the host holds
-pub fn peek(self: *const Self) ?[]const u8;
+pub fn peek(self: *Self) ?[]const u8;
 ```
 
 | Rule | |
@@ -424,7 +425,13 @@ pub fn peek(self: *const Self) ?[]const u8;
 | A message taken is a view | until `space` is next asked for; what is left moves to the buffer's start once a receive, not once a message |
 | One message a `step` | the server hands the machine one message a call and says `answered`, so a host sets its time and random bytes fresh for each; the caller asks again until `idle` |
 | A code shown only at the `Tauth` | `Client.challenged` is true once the server has taken the `Tauth` and until its challenge is handed over: the text a proof's code points to may be written then (`Opening.challenged`) |
-| `peek` | the server's next whole message, not yet handed over: a view, for a caller that says what a connection does |
+| `peek` | the server's next whole message, not yet handed over: a view, for a caller that says what a connection does. Under the seal it is the opened message, never the record; `*Self`, since a record is opened in place the first time it is looked at |
+| Sealed | once a connection's pairing or resume has checked, every message both ways crosses in a record ([the seal](#the-seal)): from the attach on. A caller never sees a record: it hands over and is given messages, and its own `prefix` and `suffix` stay as they were, since the link adds the record's 4 and 16 bytes to the capacities it gives its machines. Its buffers and frame limit are `msize + 20`. No unsealed mode exists (Colin, 2026-11-29) |
+| When each side seals | the client from the first message after the opening has checked the confirmation (`Opening.sealing`), while its phase is still the opening's, since the attach and the auth fid's clunk are the opening's messages. The server from the message after it answered the confirmation's read (`server.sealing`), between two steps; that reply itself crosses in the clear, since the client checks it before it seals |
+| The counts | each direction's record count is its nonce. The client seals a message as it makes it, which is only once the last is wholly sent; the server seals a reply as it is queued, and replies go in the order they are queued. So each count follows what crosses |
+| What ends a sealed connection | a record that does not open (changed, cut, replayed, reordered, under another key), bytes in the clear after the change, or a sealed `Tversion`: the client's session ends `malformed`; the server's step says `drop` |
+| A `Tversion` once sealed | ends the connection: the keys belong to the pairing a version would reset. A client wanting a new session opens a new connection. A departure from 9P2000, which lets a version reset a connection at any time |
+| The keys | wiped where they lie when the session or connection ends, and on `begin` |
 | `server.holds(token)` | whether the machine still holds a request for the host: how the link knows a pending request's buffers are free |
 | Not the link's | the socket, connecting, deadlines and their clock, how a host does its work |
 
@@ -560,4 +567,5 @@ build runs the same tests ([design.md](../design.md#builds)). The server machine
 | A late read is flushed, and its slot is free only at the `Rflush`: a far end that answers neither holds it until the caller finds the request late again. How long a deadline is, and so how soon a stall is flushed and the read asked again, is each caller's, from its readings |
 | An open is never flushed: a server that holds an open's step for ever holds its slot until the caller's deadline ends the session |
 | The client is tested against this library's server only; no server that is not ours is run against it |
-| The seal is built as a record and not yet used: the link does not seal (step H3), though both machines now make its keys (step H1). Its cost on the deck's A9: about 1.1 ms a page, 22.5 MB/s (ninep-plan.md, Readings) |
+| The seal's cost on the deck's A9: about 1.1 ms a page, 22.5 MB/s (ninep-plan.md, Readings): a fifth of a core at sixteen lanes, on the disk thread. Zig's ChaCha20-Poly1305 does not use NEON there |
+| A sealed session between a deck and a desktop has not crossed a real network: the link's tests join two links in memory |

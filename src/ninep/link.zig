@@ -15,12 +15,19 @@
 //!
 //! A link is placed once and not moved while it is in use: a read's reply is written where
 //! the link holds it, and a host that answers later writes there.
+//!
+//! Sealed: once a connection's pairing or resume has checked, every message both ways
+//! crosses in a record (`seal.zig`), from the attach on. The link adds the record's room to
+//! the capacities it gives its machines, so a caller's own prefix and suffix are unchanged,
+//! and a caller never sees a record: what it is given and what it hands over are messages.
+//! docs/spec/ninep.md, The link; docs/ninep-plan.md, The seal.
 const std = @import("std");
 const p = @import("protocol.zig");
 const header = @import("header.zig");
 const client = @import("client.zig");
 const server = @import("server.zig");
 const opening = @import("opening.zig");
+const seal = @import("seal.zig");
 const constants = @import("../constants.zig");
 const Uid = @import("../ids.zig").Uid;
 
@@ -32,16 +39,41 @@ pub const Ended = union(enum) {
     opening: opening.Failed,
 };
 
-/// What arrived, not yet taken: `bytes[from..have]`, whole messages and the start of the
-/// next. A message taken is a view until `space` is next asked for, which moves what is
-/// left to the buffer's start: once a receive at most, never once a message.
+/// A capacity with the seal's room added before and after each message.
+fn withSeal(comptime Capacity: type, comptime capacity: Capacity) Capacity {
+    var sealed = capacity;
+    sealed.prefix = capacity.prefix + seal.prefix;
+    sealed.suffix = capacity.suffix + seal.suffix;
+    return sealed;
+}
+
+/// One side's two directions once the connection is keyed: what it sends, what it opens.
+const Sealed = struct {
+    out: seal.Direction,
+    in: seal.Direction,
+
+    fn wipe(self: *Sealed) void {
+        self.out.wipe();
+        self.in.wipe();
+    }
+};
+
+/// What arrived, not yet taken: `bytes[from..have]`, whole messages or records and the start
+/// of the next. A message taken is a view until `space` is next asked for, which moves what
+/// is left to the buffer's start: once a receive at most, never once a message. Under a seal
+/// a record is opened in place the first time it is looked at, and its message is a view as
+/// a message is.
 fn Inbox(comptime msize: u32) type {
     return struct {
         const Self = @This();
 
-        bytes: [msize]u8 = undefined,
+        bytes: [msize + seal.overhead]u8 = undefined,
         from: usize = 0,
         have: usize = 0,
+        /// The record at `from`, opened and not yet taken: its length, and its message's
+        /// length after the record's own length field. Kept as offsets from `from`, so
+        /// `space` moving the bytes leaves it right.
+        opened: ?struct { record: usize, message: usize } = null,
 
         fn space(self: *Self) []u8 {
             if (self.from != 0) {
@@ -60,22 +92,40 @@ fn Inbox(comptime msize: u32) type {
         const Whole = union(enum) {
             /// Not a whole message yet.
             none,
-            /// A size field that is no message's.
+            /// A size field that is no message's or record's, or a record that does not open.
             malformed,
             message: []const u8,
         };
 
-        /// The next whole message, not yet taken.
-        fn whole(self: *const Self) Whole {
+        /// The next whole message, not yet taken. With `opener`, what arrives is records: the
+        /// next is opened in place once, and its message given each time it is asked for.
+        fn whole(self: *Self, opener: ?*seal.Direction) Whole {
+            if (self.opened) |o| return .{ .message = self.bytes[self.from + seal.prefix ..][0..o.message] };
             const got = self.bytes[self.from..self.have];
             if (got.len < 4) return .none;
-            const size = header.frameSize(got[0..4], msize) catch return .malformed;
+            const direction = opener orelse {
+                const size = header.frameSize(got[0..4], msize) catch return .malformed;
+                if (got.len < size) return .none;
+                return .{ .message = got[0..size] };
+            };
+            const size = seal.frameSize(got[0..4], msize) catch return .malformed;
             if (got.len < size) return .none;
-            return .{ .message = got[0..size] };
+            const message = direction.open(self.bytes[self.from..][0..size]) catch return .malformed;
+            self.opened = .{ .record = size, .message = message.len };
+            return .{ .message = message };
         }
 
         fn take(self: *Self, message: []const u8) void {
-            self.from += message.len;
+            if (self.opened) |o| {
+                self.from += o.record;
+                self.opened = null;
+            } else self.from += message.len;
+        }
+
+        fn clear(self: *Self) void {
+            self.from = 0;
+            self.have = 0;
+            self.opened = null;
         }
     };
 }
@@ -84,7 +134,7 @@ fn Inbox(comptime msize: u32) type {
 /// of its two buffers.
 pub fn Client(comptime capacity: client.Capacity, comptime msize: u32) type {
     comptime std.debug.assert(msize >= constants.ninep.msize_min);
-    const Machine = client.Client(capacity);
+    const Machine = client.Client(withSeal(client.Capacity, capacity));
     return struct {
         const Self = @This();
 
@@ -113,18 +163,20 @@ pub fn Client(comptime capacity: client.Capacity, comptime msize: u32) type {
         due: usize = 0,
         sent_bytes: usize = 0,
         in: Inbox(msize) = .{},
+        /// From the attach on: both directions' keys and counts.
+        sealed: ?Sealed = null,
 
         /// The socket is connected: the opening begins, with what proves this device to the
         /// far one, asking `asked` as the message size, at most the buffers' `msize`. `aname`
         /// and the proof are borrowed until the opening ends.
         pub fn begin(self: *Self, ours: Uid, aname: []const u8, proof: opening.Proof, random: [32]u8, asked: u32) void {
-            std.debug.assert(opening.Opening.outBytes(aname.len) <= self.out.len and asked <= msize);
+            std.debug.assert(opening.Opening.outBytes(aname.len) + seal.overhead <= self.out.len and asked <= msize);
             self.phase = .{ .opening = .init(ours, asked, aname, proof, random) };
             self.unsaid = false;
             self.due = 0;
             self.sent_bytes = 0;
-            self.in.from = 0;
-            self.in.have = 0;
+            self.in.clear();
+            self.forgetKeys();
         }
 
         /// Whether the opening has had its `Tauth` taken and waits for the challenge: the
@@ -185,7 +237,9 @@ pub fn Client(comptime capacity: client.Capacity, comptime msize: u32) type {
                 self.sent_bytes = 0;
                 self.due = 0;
                 const sending = switch (self.phase) {
-                    .opening => |*o| o.send(&self.out),
+                    // the opening writes at the start of what it is given: the seal's room is
+                    // kept before it, as the machine keeps it by its capacity
+                    .opening => |*o| o.send(self.out[seal.prefix..]),
                     .session => |*machine| machine.send(&self.out),
                     .idle, .ended => return null,
                 };
@@ -196,11 +250,24 @@ pub fn Client(comptime capacity: client.Capacity, comptime msize: u32) type {
                         return null;
                     },
                     .message => |m| {
-                        // the head is written in `out`; a body that lies elsewhere follows it
+                        // the head is written in `out`; a body that lies elsewhere follows it,
+                        // so a sealed message is one record whatever it carries
                         const at = @intFromPtr(m.head.ptr) - @intFromPtr(&self.out);
+                        const len = m.head.len + m.body.len;
                         @memcpy(self.out[at + m.head.len ..][0..m.body.len], m.body);
-                        self.sent_bytes = at;
-                        self.due = at + m.head.len + m.body.len;
+                        if (self.sealed) |*keys| {
+                            // sealed as it is made, and a message is made only when the last
+                            // is wholly sent: the count follows what crosses
+                            const record = keys.out.seal(self.out[at - seal.prefix ..], len) catch {
+                                self.end(.{ .session = .malformed });
+                                return null;
+                            };
+                            self.sent_bytes = at - seal.prefix;
+                            self.due = self.sent_bytes + record.len;
+                        } else {
+                            self.sent_bytes = at;
+                            self.due = at + len;
+                        }
                     },
                 }
             }
@@ -236,7 +303,7 @@ pub fn Client(comptime capacity: client.Capacity, comptime msize: u32) type {
                     .opening, .session => {},
                     .idle, .ended => return .none,
                 }
-                const message = switch (self.in.whole()) {
+                const message = switch (self.in.whole(if (self.sealed) |*keys| &keys.in else null)) {
                     .none => return .none,
                     .malformed => {
                         self.end(.{ .session = .malformed });
@@ -254,13 +321,21 @@ pub fn Client(comptime capacity: client.Capacity, comptime msize: u32) type {
         fn give(self: *Self, message: []const u8) Event {
             switch (self.phase) {
                 .opening => |*o| switch (o.receive(message)) {
-                    .more => return .none,
+                    .more => {
+                        // the confirmation has checked: everything after it is sealed, the
+                        // attach first. The opening is still the phase; its keys are the event
+                        if (self.sealed == null) if (o.sealing()) |keys| {
+                            self.sealed = .{ .out = .init(keys.to_server), .in = .init(keys.to_client) };
+                        };
+                        return .none;
+                    },
                     .session => |session| {
                         self.phase = .{ .session = .init(session.msize) };
                         return .{ .opened = session };
                     },
                     .failed => |why| {
                         self.phase = .{ .ended = .{ .opening = why } };
+                        self.forgetKeys();
                         return .{ .ended = .{ .opening = why } };
                     },
                 },
@@ -269,6 +344,7 @@ pub fn Client(comptime capacity: client.Capacity, comptime msize: u32) type {
                     .done => |d| return .{ .done = .{ .token = d.token, .done = d.done } },
                     .ended => |why| {
                         self.phase = .{ .ended = .{ .session = why } };
+                        self.forgetKeys();
                         return .{ .ended = .{ .session = why } };
                     },
                 },
@@ -281,6 +357,12 @@ pub fn Client(comptime capacity: client.Capacity, comptime msize: u32) type {
             if (self.phase == .ended) return;
             self.phase = .{ .ended = why };
             self.unsaid = true;
+            self.forgetKeys();
+        }
+
+        fn forgetKeys(self: *Self) void {
+            if (self.sealed) |*keys| keys.wipe();
+            self.sealed = null;
         }
     };
 }
@@ -299,11 +381,12 @@ pub fn Client(comptime capacity: client.Capacity, comptime msize: u32) type {
 pub fn Server(comptime Host: type, comptime capacity: server.Capacity, comptime msize: u32) type {
     comptime std.debug.assert(msize >= constants.ninep.msize_min);
     comptime std.debug.assert(capacity.pending >= 1);
-    const Machine = server.Server(Host, capacity);
+    const sealed_capacity = withSeal(server.Capacity, capacity);
+    const Machine = server.Server(Host, sealed_capacity);
     const held: usize = capacity.pending;
     // a reply to what is never held: an `Rflush`, an `Rclunk`, an `Rversion`, a refusal, a
     // record of pairing's
-    const small_bytes = @as(usize, capacity.prefix) + 128 + capacity.suffix;
+    const small_bytes = @as(usize, sealed_capacity.prefix) + 128 + sealed_capacity.suffix;
     return struct {
         const Self = @This();
 
@@ -338,18 +421,20 @@ pub fn Server(comptime Host: type, comptime capacity: server.Capacity, comptime 
         /// Bytes sent of the first ready reply.
         sent_bytes: usize,
         dropped: bool,
+        /// From the message after the confirmation's read on: both directions' keys.
+        sealed: ?Sealed,
 
         /// For a connection accepted: everything cleared, in place, with no buffer touched.
         /// The value is large (two buffers a request held); it is made where it stays.
         pub fn init(self: *Self) void {
             self.machine = .init(msize);
-            self.in.from = 0;
-            self.in.have = 0;
+            self.in.clear();
             for (&self.slots) |*slot| slot.* = .{};
             self.first = 0;
             self.count = 0;
             self.sent_bytes = 0;
             self.dropped = false;
+            self.sealed = null;
         }
 
         /// Where the next bytes received go. Empty while a whole message waits for a
@@ -365,9 +450,11 @@ pub fn Server(comptime Host: type, comptime capacity: server.Capacity, comptime 
         }
 
         /// The next whole message that has arrived, not yet handed to the machine: a view,
-        /// for a caller that says what a connection does. Null when none is whole.
-        pub fn peek(self: *const Self) ?[]const u8 {
-            return switch (self.in.whole()) {
+        /// for a caller that says what a connection does. Null when none is whole. Under the
+        /// seal it is the opened message, never the record: its record is opened in place
+        /// here if `step` has not yet.
+        pub fn peek(self: *Self) ?[]const u8 {
+            return switch (self.in.whole(self.opener())) {
                 .message => |m| m,
                 .none, .malformed => null,
             };
@@ -390,7 +477,7 @@ pub fn Server(comptime Host: type, comptime capacity: server.Capacity, comptime 
         /// is sent and after the host completes a request.
         pub fn step(self: *Self, host: *Host) Step {
             if (self.dropped) return .drop;
-            const message = switch (self.in.whole()) {
+            const message = switch (self.in.whole(self.opener())) {
                 .none => return .idle,
                 .malformed => {
                     self.closed(host);
@@ -398,6 +485,12 @@ pub fn Server(comptime Host: type, comptime capacity: server.Capacity, comptime 
                 },
                 .message => |m| m,
             };
+            // a version once sealed would reset what the keys belong to: the client opens a
+            // new connection instead
+            if (self.sealed != null and message.len > 4 and message[4] == @backingInt(p.Type.tversion)) {
+                self.closed(host);
+                return .drop;
+            }
             const outcome, const index = if (self.free()) |i| full: {
                 // the request stays where a host that answers later can still read it
                 const request = self.requests[i][0..message.len];
@@ -415,7 +508,7 @@ pub fn Server(comptime Host: type, comptime capacity: server.Capacity, comptime 
             };
             self.in.take(message);
             switch (outcome) {
-                .reply => |bytes| self.ready(index, bytes),
+                .reply => |bytes| self.ready(host, index, bytes),
                 .pending => |token| {
                     std.debug.assert(index != spare);
                     self.slots[index].state = .pending;
@@ -423,6 +516,11 @@ pub fn Server(comptime Host: type, comptime capacity: server.Capacity, comptime 
                 },
                 .drop => self.closed(host),
             }
+            // the confirmation's read was answered just now, in the clear: everything after
+            // it is sealed. One message a step, so the change falls between two messages
+            if (!self.dropped and self.sealed == null) if (self.machine.sealing()) |keys| {
+                self.sealed = .{ .out = .init(keys.to_client), .in = .init(keys.to_server) };
+            };
             self.reap();
             return if (self.dropped) .drop else .answered;
         }
@@ -434,7 +532,7 @@ pub fn Server(comptime Host: type, comptime capacity: server.Capacity, comptime 
             const index = for (self.slots[0..held], 0..) |slot, i| {
                 if (slot.state == .pending and slot.token.slot == token.slot and slot.token.generation == token.generation) break i;
             } else return;
-            if (self.machine.complete(host, token, done, &self.replies[index])) |bytes| self.ready(index, bytes) else self.slots[index].state = .free;
+            if (self.machine.complete(host, token, done, &self.replies[index])) |bytes| self.ready(host, index, bytes) else self.slots[index].state = .free;
             // a removal clunks its fid, and what else was pending on it is forgotten
             self.reap();
         }
@@ -468,6 +566,8 @@ pub fn Server(comptime Host: type, comptime capacity: server.Capacity, comptime 
             for (&self.slots) |*slot| slot.state = .free;
             self.count = 0;
             self.dropped = true;
+            if (self.sealed) |*keys| keys.wipe();
+            self.sealed = null;
         }
 
         /// Requests the host holds, for whoever sizes a wait or says what a connection does.
@@ -486,11 +586,27 @@ pub fn Server(comptime Host: type, comptime capacity: server.Capacity, comptime 
             return if (index == spare) &self.small_reply else &self.replies[index];
         }
 
-        fn ready(self: *Self, index: usize, bytes: []const u8) void {
+        fn opener(self: *Self) ?*seal.Direction {
+            return if (self.sealed) |*keys| &keys.in else null;
+        }
+
+        /// A reply queued to be sent, sealed as it is queued: replies are sent in the order
+        /// they are queued, so the count follows what crosses.
+        fn ready(self: *Self, host: *Host, index: usize, bytes: []const u8) void {
+            var at = @intFromPtr(bytes.ptr) - @intFromPtr(self.outOf(index).ptr);
+            var len = bytes.len;
+            if (self.sealed) |*keys| {
+                const record = keys.out.seal(self.outOf(index)[at - seal.prefix ..], len) catch {
+                    self.closed(host);
+                    return;
+                };
+                at -= seal.prefix;
+                len = record.len;
+            }
             self.slots[index] = .{
                 .state = .ready,
-                .at = @intFromPtr(bytes.ptr) - @intFromPtr(self.outOf(index).ptr),
-                .len = bytes.len,
+                .at = at,
+                .len = len,
             };
             self.order[(self.first + self.count) % self.order.len] = @intCast(index);
             self.count += 1;
@@ -916,4 +1032,126 @@ test "a request past its deadline is flushed and the session goes on; late again
     try testing.expectEqual(TestClient.Event.none, rig.near.next());
     rig.near.late(asked);
     try testing.expectEqual(TestClient.Event{ .ended = .{ .session = .late } }, rig.near.next());
+}
+
+test "after the confirmation every message crosses sealed, under the session's keys, the count following each direction" {
+    const rig = try Rig.make(small);
+    defer rig.destroy();
+    try rig.open();
+    // both ends keyed alike: the attach and the auth fid's clunk went sealed, two records
+    // each way
+    const keys = rig.far.machine.sealing().?;
+    try testing.expectEqual(@as(u64, 2), rig.near.sealed.?.out.count);
+    try testing.expectEqual(@as(u64, 2), rig.far.sealed.?.in.count);
+    try testing.expectEqual(@as(u64, 2), rig.far.sealed.?.out.count);
+    try testing.expectEqual(@as(u64, 2), rig.near.sealed.?.in.count);
+
+    try testing.expect(rig.near.submit(.{ .open = .{ .path = "tone.wav", .access = .read } }) == .token);
+    const bytes = rig.near.pending().?;
+    // not a 9P message: its first four bytes are the record's length, the message's and the tag's
+    try testing.expectEqual(@as(usize, std.mem.readInt(u32, bytes[0..4], .little)) + 4, bytes.len);
+    try testing.expectError(error.Malformed, @import("codec.zig").decode(bytes, small));
+    // it opens only under the client's key at the next count, to the walk the open began with
+    var wrong: [256]u8 = undefined;
+    @memcpy(wrong[0..bytes.len], bytes);
+    var other: seal.Direction = .{ .key = keys.to_server, .count = 3 };
+    try testing.expectError(error.Forged, other.open(wrong[0..bytes.len]));
+    // a failed open loses what the record held, so the right one opens a copy of its own
+    var copy: [256]u8 = undefined;
+    @memcpy(copy[0..bytes.len], bytes);
+    var opener: seal.Direction = .{ .key = keys.to_server, .count = 2 };
+    const message = try opener.open(copy[0..bytes.len]);
+    try testing.expect((try @import("codec.zig").decode(message, small)).message == .twalk);
+    // the far end's peek gives the opened message, not the record
+    @memcpy(rig.far.space()[0..bytes.len], bytes);
+    rig.far.arrived(bytes.len);
+    rig.near.sent(bytes.len);
+    try testing.expect((try @import("codec.zig").decode(rig.far.peek().?, small)).message == .twalk);
+    rig.run();
+    try testing.expect((try rig.said()).done.done == .opened);
+}
+
+test "a sealed record changed on the way ends the connection, at either end" {
+    // to the server
+    {
+        const rig = try Rig.make(small);
+        defer rig.destroy();
+        try rig.open();
+        try testing.expect(rig.near.submit(.{ .open = .{ .path = "tone.wav", .access = .read } }) == .token);
+        const bytes = rig.near.pending().?;
+        const into = rig.far.space();
+        @memcpy(into[0..bytes.len], bytes);
+        into[9] ^= 0x01;
+        rig.far.arrived(bytes.len);
+        try testing.expectEqual(Rig.TestServer.Step.drop, rig.far.step(&rig.tree));
+    }
+    // to the client
+    {
+        const rig = try Rig.make(small);
+        defer rig.destroy();
+        try rig.open();
+        try testing.expect(rig.near.submit(.{ .open = .{ .path = "tone.wav", .access = .read } }) == .token);
+        const bytes = rig.near.pending().?;
+        @memcpy(rig.far.space()[0..bytes.len], bytes);
+        rig.far.arrived(bytes.len);
+        rig.near.sent(bytes.len);
+        try testing.expectEqual(Rig.TestServer.Step.answered, rig.far.step(&rig.tree));
+        const reply = rig.far.pending().?;
+        const into = rig.near.space();
+        @memcpy(into[0..reply.len], reply);
+        into[reply.len - 1] ^= 0x80;
+        rig.near.arrived(reply.len);
+        try testing.expectEqual(TestClient.Event{ .ended = .{ .session = .malformed } }, rig.near.next());
+    }
+}
+
+test "a message in the clear after the confirmation, and a version sealed, end the connection" {
+    const codec = @import("codec.zig");
+    {
+        const rig = try Rig.make(small);
+        defer rig.destroy();
+        try rig.open();
+        var clear: [64]u8 = undefined;
+        const bytes = try codec.encode(&clear, small, 1, .{ .tclunk = .{ .fid = 0 } });
+        @memcpy(rig.far.space()[0..bytes.len], bytes);
+        rig.far.arrived(bytes.len);
+        try testing.expectEqual(Rig.TestServer.Step.drop, rig.far.step(&rig.tree));
+    }
+    {
+        const rig = try Rig.make(small);
+        defer rig.destroy();
+        try rig.open();
+        // a version, sealed as the client would seal its next message
+        var record: [64]u8 = undefined;
+        const message = try codec.encode(record[seal.prefix..], small, p.no_tag, .{ .tversion = .{ .msize = small, .version = "9P2000" } });
+        var sealer: seal.Direction = .{ .key = rig.far.machine.sealing().?.to_server, .count = rig.near.sealed.?.out.count };
+        const sealed = try sealer.seal(&record, message.len);
+        @memcpy(rig.far.space()[0..sealed.len], sealed);
+        rig.far.arrived(sealed.len);
+        try testing.expectEqual(Rig.TestServer.Step.drop, rig.far.step(&rig.tree));
+    }
+}
+
+test "a session opened by a kept key is sealed too, and its keys are not the pairing's" {
+    const rig = try Rig.make(1500);
+    defer rig.destroy();
+    try rig.open();
+    const paired = rig.far.machine.sealing().?;
+    const key = rig.tree.kept.?;
+    // a new connection: the far end keeps its key for this client and shows no code
+    rig.far.closed(&rig.tree);
+    rig.far.init();
+    rig.dropped = false;
+    rig.tree.shown = null;
+    rig.near.begin(our_uid, "", .{ .session = &key }, @splat(0x23), small);
+    rig.run();
+    try testing.expect((try rig.said()) == .opened);
+    const resumed = rig.far.machine.sealing().?;
+    try testing.expect(!std.mem.eql(u8, &paired.to_server, &resumed.to_server));
+    const tone = try rig.file("tone.wav");
+    var page: [24_576]u8 = undefined;
+    try testing.expect(rig.near.submit(.{ .read = .{ .file = tone, .offset = 0, .into = &page } }) == .token);
+    rig.run();
+    try testing.expectEqual(@as(u32, page.len), (try rig.said()).done.done.read);
+    for (page, 0..) |b, i| if (b != Far.byteAt(i)) return error.TestUnexpectedResult;
 }
