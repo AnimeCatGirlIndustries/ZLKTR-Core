@@ -182,11 +182,22 @@ Each with who took it, where and on what. None is from the unit yet.
 | 2026-11-24 | `zlktr-xz`'s files session: its probe `peer-read` (branch `peer-volume`, 215b5dc), the deck's session glue (`files/peer.zig`) over core main 0848cc0, a blocking TCP socket from a Linux container on a Mac, through Docker's network, to the desktop's `zlktr serve --code` (9cd5ba2) on that Mac | the first session over a real socket: paired by the code, `lib/` and a library's `audio/` listed, a 10.6 MB WAV opened and read whole | connect 1.6 ms; the opening 9.7 ms, 131,072 agreed (128 KiB asked); an open 4.2 ms. 64 KiB reads one at a time: 291 MB/s, 224 µs a read on average, 425 µs at most; four in flight: 319 MB/s. 512-byte reads, 200 of them: 95 µs least, 114 µs on average, 168 µs at most. No fault of the client's: no short buffer, no framing or tag error |
 | 2026-11-24 | the unit, by `zlktr-xz`'s files session with `xs` (its probe `peer-read`, `peer-volume` f9debaf; its reads block until answered and apply no deadline), to the desktop's `zlktr serve --code` on Colin's Mac. **Path: Wi-Fi** (the Mac's only addressed interface is its Wi-Fi); host load 1.4 to 2.6. Run 1, 64 KiB asked, 60 s | a 3.2 MB WAV | connect 13.8 ms; the opening 54.5 ms, its longest receive (M3) 9.4 ms; an open 35.7 ms. M2, pages of 24,576 bytes at 1 / 2 / 4 in flight: 1,209 / 2,073 / 2,514 kB/s. M1, one page at a time, 3,094 reads: 8.7 ms least, 19.4 ms mean, 44.2 ms at the 99th, 394 ms most; none under 5.8 ms, 3,074 under 49 ms (20 over) |
 | 2026-11-24 | the same, run 2, 128 KiB asked, 30 s | the same file | connect 6.9 ms; the opening 64.9 ms, M3 10.7 ms; an open 36.8 ms. M2: 1,329 / 1,940 / 2,111 kB/s. M1, 1,435 reads: 9.0 ms least, 20.9 ms mean, 55.6 ms at the 99th, **907 ms most**; 1,414 under 49 ms (21 over) |
+| 2026-11-29 | the unit, by this session with `xs`: a benchmark of this library's own `seal` and `pairing` at core 689cb47 (a binary not kept; ReleaseSafe, the deck's target and processor), one thread in the default class, beside the running deck program (load 3.6), two runs | M5 and M3: the seal and the handshake's calls, no network | seal or open a page of 24,576 bytes: 1.07 to 1.10 ms at the median (about 22.5 MB/s), 1.66 ms at most; a 64 KiB message 2.95 ms (22.2 MB/s); an 11-byte message 4.7 µs. A server's offer with no code shown (Yr) 3.1 ms; with a code shown (Ya and Yr) 7.0 ms; judging a pairing 3.9 ms; judging a resume 3.8 ms. The client's resume 6.9 ms; its pairing (the challenge's receive) 7.7 ms. The two runs agree within 3 % |
 
 What it shows: the client and the opening work against a real socket and a server that is
 not a test's, and several reads in flight work. What it does not: anything of the unit.
 The Mac's processor, not the A9, decoded every message; the link was a host's, not the
 unit's 100 Mbit port (11.9 MiB a second at most); and serve answers every read from memory.
+What the seal and the handshake cost on the deck (M5, M3), from the run of 2026-11-29:
+
+| | |
+|---|---|
+| A page sealed or opened | about 1.1 ms of one A9 core, 22.5 MB/s. Zig's ChaCha20-Poly1305 does not use the A9's NEON on this target |
+| What a load of lanes costs | two lanes (0.53 MB/s): about 2.4 % of a core. Sixteen (4.2 MB/s): about 19 %. The wired port's ceiling (12.5 MB/s): about 55 %, every byte opened on the disk thread |
+| So | the seal does not stop the deck streaming at any number of lanes the network carries, but at sixteen lanes it is a fifth of a core on the disk thread, beside a FLAC page's 4 ms. A faster ChaCha20-Poly1305 for the A9 (NEON) is the lever if a reading of the whole deck says that fifth matters; not built, not proposed until then |
+| The handshake | every call under 8 ms, once a connection: the client's resume 6.9 ms, its pairing 7.7 ms. K3's price on a serving deck, one scalar multiplication a `Tauth`, is 3.1 ms |
+| H3 | may proceed: M5 is read |
+
 What the unit's runs over Wi-Fi show, against [what is measured](#what-is-measured):
 
 | | |
