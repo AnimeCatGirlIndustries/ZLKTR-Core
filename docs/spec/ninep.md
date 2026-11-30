@@ -560,4 +560,4 @@ build runs the same tests ([design.md](../design.md#builds)). The server machine
 | A late read is flushed, and its slot is free only at the `Rflush`: a far end that answers neither holds it until the caller finds the request late again. How long a deadline is, and so how soon a stall is flushed and the read asked again, is each caller's, from its readings |
 | An open is never flushed: a server that holds an open's step for ever holds its slot until the caller's deadline ends the session |
 | The client is tested against this library's server only; no server that is not ours is run against it |
-| The seal is built as a record and not yet used: the link does not seal (step H3), though both machines now make its keys (step H1). Its cost over a page on the deck's A9 is M5, unmeasured |
+| The seal is built as a record and not yet used: the link does not seal (step H3), though both machines now make its keys (step H1). Its cost on the deck's A9: about 1.1 ms a page, 22.5 MB/s (ninep-plan.md, Readings) |
