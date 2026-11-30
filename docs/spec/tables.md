@@ -1,5 +1,11 @@
 # The library database: its tables
 
+**Proposed, not agreed** (2026-11-29). Colin has drawn up no specifics of the schema: what is
+his is O9 and O10's shape only ([open.md](../open.md)). The tables, columns and indexes here
+are sessions' proposals, held until he reads them or a library session he starts takes them
+up. Nothing further is built on them meanwhile. The SQLite build, `create`, `openDrive`,
+`openLocal` and the identity and version check need no table decision.
+
 Moved from the desktop's `docs/spec/schema.md` at b721e81 ([open.md](../open.md), O14).
 **Version 1.** The definition is [schema.sql](schema.sql), the same text as
 `src/library/schema.zig`, which `library.create` runs; whether anything reads or writes its

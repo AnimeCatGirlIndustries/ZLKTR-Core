@@ -1,5 +1,11 @@
 # The schema module: what the deck holds it to
 
+**Proposed, not agreed** (2026-11-29). Colin has drawn up no specifics of the schema: what is
+his is O9 and O10's shape only ([open.md](../open.md)). The tables, columns and indexes here
+are sessions' proposals, held until he reads them or a library session he starts takes them
+up. Nothing further is built on them meanwhile. The SQLite build, `create`, `openDrive`,
+`openLocal` and the identity and version check need no table decision.
+
 Step 9 of [plan.md](../plan.md), which says what of it is built; [In code](#in-code) below says
 where. The tables are [tables.md](tables.md) and [schema.sql](schema.sql). These are the
 constraints xzii's database position gave on 2026-11-21, agreed with Library/Disk, whose

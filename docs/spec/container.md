@@ -1,9 +1,9 @@
 # The container: what can be made again, in packs under `.zlktr/`
 
-**Proposed** ([design.md](../design.md#how-a-piece-arrives), step 1: documents only; plan
+**Proposed, not agreed**: Colin has not read it (2026-11-29), and nothing is built on it until he has or a library session of his takes it up ([design.md](../design.md#how-a-piece-arrives), step 1: documents only; plan
 step 24). Colin's decision of 2026-11-29 ([open.md](../open.md), O9, O10): one database file
 a library; assets a table pointing to a file; a container format of our own for the
-analysis, the beat grid and the like; all of it under `.zlktr`. This settles the layout,
+analysis, the beat grid and the like; all of it under `.zlktr`. This plan proposes the layout,
 the container's bytes, how an asset is replaced, who writes it and how it is checked. The
 assets table itself is [tables.md](tables.md)'s (kind, audio key, path relative to
 `.zlktr/`, offset and length inside the file, version, content hash); this spec relies on

@@ -1,4 +1,5 @@
--- The library database, version 1. Described in tables.md; this file is the definition.
+-- The library database, version 1: PROPOSED, not agreed (tables.md says why). Described in
+-- tables.md; this file is the definition.
 -- Moved from the desktop's docs/spec/schema.sql at b721e81 (open.md, O14). The same text,
 -- byte for byte, is src/library/schema.zig's, which `library.create` runs; a test there
 -- holds the two together, so a change is made to both.
