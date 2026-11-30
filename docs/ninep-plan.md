@@ -318,10 +318,27 @@ response; HKDF-SHA512 under labels of ours gives:
 
 | | Question | Proposed |
 |---|---|---|
-| K3 | Does a resume make a fresh exchange (forward secrecy), at one more scalar multiplication a `Tauth` on a serving deck and about 10 ms a resume on the deck? | yes |
-| K4 | May pairing's records change (new kinds), so that a build before cannot open a session with a build after? | yes: nothing has shipped |
-| K5 | Once the seal exists, is an unsealed connection still allowed for development? | no: one system, as the remediation holds; tests seal too |
-| K6 | Is the kept key replaced at every resume? | not now: an end that loses the confirmation would hold a key the other has dropped, and a person would pair again |
+| K3 | Does a resume make a fresh exchange (forward secrecy), at one more scalar multiplication a `Tauth` on a serving deck and about 10 ms a resume on the deck? | **yes** (Colin, 2026-11-29, in this session) |
+| K4 | May pairing's records change (new kinds), so that a build before cannot open a session with a build after? | **yes**, nothing has shipped (Colin, 2026-11-29) |
+| K5 | Once the seal exists, is an unsealed connection still allowed for development? | **no**: one system; tests seal too (Colin, 2026-11-29) |
+| K6 | Is the kept key replaced at every resume? | **not now** (Colin, 2026-11-29): an end that loses the confirmation would hold a key the other has dropped, and a person would pair again |
+
+### From the review
+
+The desktop's session and the network line's ("9p and network code audit", which wrote the
+link) read the plan on 2026-11-29; core's main session merged it.
+
+| | Settled |
+|---|---|
+| Builds that differ | the newer end says so by name: a server given a retired response kind refuses `unsupported_version`; a client given a retired challenge kind fails `version`. An older end cannot be taught to say it, and sees a record of the wrong length, `malformed` |
+| A record's bound | `msize + 20` by definition: `msize` stays the size 9P agrees, and the link adds the seal's 20 bytes to every buffer and frame limit itself, so no consumer passes them |
+| Tracing | above the link only: a program's `--trace` logs each message as it is taken. No key is ever written out, which would be an unsealed mode by another name. `link.Server.peek` gives the opened message |
+| `serve --code` | stays, for development only: a fixed code is not an unsealed mode |
+| `--listen-any` | loses `--i-know-it-is-unsealed`, which has nothing left to guard |
+| When each side changes | the client's link while its phase is still the opening's, at the opening's own "keys ready", since the attach and the auth fid's clunk are the opening's messages. The server's between two steps, after the step that answered the confirmation's read: a step takes one message, so there is no batch to split |
+| The counts | a reply is sealed when it is queued to be sent (`ready`) or sent (`pending`), never at `complete`, which is not in the order replies are sent. The client seals in `pending`, which makes a message only when the last is wholly sent |
+| Opening in place | the Inbox's view of a message lasts until `space` is next asked for, so a record is opened where it lies. A server's held request is opened into its slot's buffer, taking the copy's place; when every slot is held, the message is answered where it lies |
+| A `Tversion` once sealed | ends the connection: the keys belong to the pairing a version would reset. A client wanting a new session opens a new connection. A departure from 9P, which lets a version reset a connection, said so in the spec |
 
 ## Asked of Colin
 
