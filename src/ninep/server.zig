@@ -149,6 +149,8 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
         /// The connection's keys, from the pairing or resume that checked; they outlive the
         /// auth fid, and go with the version. Wiped by `reset`.
         keyed: ?cpace.Keys = null,
+        /// The client has read the confirmation: every message after it is sealed.
+        sealed: bool = false,
 
         pub fn init(ours_msize: u32) Self {
             return .{ .ours = ours_msize };
@@ -236,13 +238,16 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
             self.auth = .{};
             if (self.keyed) |*k| std.crypto.secureZero(u8, std.mem.asBytes(k));
             self.keyed = null;
+            self.sealed = false;
             self.msize = 0;
         }
 
-        /// The connection's keys once a pairing or resume has checked, for the link to seal
-        /// with; null before. The same values the client's opening gives.
-        pub fn keys(self: *const Self) ?cpace.Keys {
-            return self.keyed;
+        /// The connection's keys once the client has read the confirmation, for the link to
+        /// seal with from the next message on; null before. The confirmation's own reply is
+        /// not sealed: the client checks it before it seals. The same keys the client's
+        /// opening gives.
+        pub fn sealing(self: *const Self) ?cpace.Keys {
+            return if (self.sealed) self.keyed else null;
         }
 
         // ---- the version, and pairing
@@ -294,6 +299,7 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
                 },
             };
             if (count < bytes.len) return self.refuse(area, tag, .malformed);
+            if (self.auth.stage == .accepted) self.sealed = true;
             return self.reply(area, tag, .{ .rread = .{ .data = bytes } });
         }
 
@@ -783,7 +789,7 @@ const Rig = struct {
         try testing.expectEqual(client_uid, self.host.peer.?.client);
         try testing.expectEqual(Peer.Proved.code, self.host.peer.?.proved);
         try testing.expectEqualSlices(u8, &confirmed.keys.binding, &self.host.peer.?.binding);
-        try testing.expectEqual(confirmed.keys, self.server.keys().?);
+        try testing.expectEqual(confirmed.keys, self.server.sealing().?);
     }
 };
 
@@ -855,10 +861,10 @@ test "a session key resumes without a code" {
     const confirmed = r.pending.confirm(try cpace.Confirmation.decode(confirmation_bytes[0..cpace.confirmation_bytes])) orelse return error.TestUnexpectedResult;
     _ = (try rig.ask(5, .{ .tattach = .{ .fid = 0, .afid = 9, .uname = client_uname, .aname = "" } })).rattach;
     try testing.expectEqual(Peer.Proved.session, rig.host.peer.?.proved);
-    try testing.expectEqual(confirmed.keys, rig.server.keys().?);
+    try testing.expectEqual(confirmed.keys, rig.server.sealing().?);
     // a version forgets the keys with everything else
     _ = try rig.ask(p.no_tag, .{ .tversion = .{ .msize = big, .version = "9P2000" } });
-    try testing.expectEqual(@as(?cpace.Keys, null), rig.server.keys());
+    try testing.expectEqual(@as(?cpace.Keys, null), rig.server.sealing());
 }
 
 test "an earlier build's resume is refused as a version this server does not speak" {
