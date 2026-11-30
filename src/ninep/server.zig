@@ -65,11 +65,14 @@ pub fn Done(comptime Node: type) type {
     };
 }
 
-/// The peer a connection's pairing or resume proved: its uid and how, handed to the host
-/// at `attach`, which keeps it with what it attached. A value.
+/// The peer a connection's pairing or resume proved: its uid, how, and the connection's
+/// binding, handed to the host at `attach`, which keeps it with what it attached. A value.
 pub const Peer = struct {
     client: Uid,
     proved: Proved,
+    /// Worked out alike at both ends from the exchange that keyed the connection, never
+    /// sent: what something to be signed over this connection alone is signed over.
+    binding: cpace.Binding,
 
     pub const Proved = enum {
         /// By the code a person read off this device's screen.
@@ -143,6 +146,9 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
         fids: [capacity.fids]Fid = @splat(.{}),
         slots: [capacity.pending]Slot = @splat(.{}),
         auth: Auth = .{},
+        /// The connection's keys, from the pairing or resume that checked; they outlive the
+        /// auth fid, and go with the version. Wiped by `reset`.
+        keyed: ?cpace.Keys = null,
 
         pub fn init(ours_msize: u32) Self {
             return .{ .ours = ours_msize };
@@ -228,7 +234,15 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
                 f.state = .free;
             }
             self.auth = .{};
+            if (self.keyed) |*k| std.crypto.secureZero(u8, std.mem.asBytes(k));
+            self.keyed = null;
             self.msize = 0;
+        }
+
+        /// The connection's keys once a pairing or resume has checked, for the link to seal
+        /// with; null before. The same values the client's opening gives.
+        pub fn keys(self: *const Self) ?cpace.Keys {
+            return self.keyed;
         }
 
         // ---- the version, and pairing
@@ -267,7 +281,7 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
         }
 
         fn authRead(self: *Self, area: []u8, tag: u16, count: u32) Outcome {
-            var record: [cpace.confirmation_bytes]u8 = undefined;
+            var record: [@max(cpace.challenge_bytes, cpace.confirmation_bytes)]u8 = undefined;
             const bytes: []const u8 = switch (self.auth.stage) {
                 .none => unreachable, // an auth fid exists only with an offer
                 .offered => blk: {
@@ -275,8 +289,8 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
                     break :blk record[0..cpace.challenge_bytes];
                 },
                 .accepted => blk: {
-                    self.auth.confirmation.encode(&record);
-                    break :blk &record;
+                    self.auth.confirmation.encode(record[0..cpace.confirmation_bytes]);
+                    break :blk record[0..cpace.confirmation_bytes];
                 },
             };
             if (count < bytes.len) return self.refuse(area, tag, .malformed);
@@ -286,7 +300,11 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
         fn authWrite(self: *Self, host: *Host, area: []u8, tag: u16, data: []const u8) Outcome {
             if (self.auth.stage != .offered) return self.refuse(area, tag, .not_paired);
             if (data.len != cpace.response_bytes) return self.refuse(area, tag, .malformed);
-            const response = cpace.Response.decode(data[0..cpace.response_bytes]) catch return self.refuse(area, tag, .malformed);
+            // an earlier build's resume is named, so its user is told the builds differ
+            const response = cpace.Response.decode(data[0..cpace.response_bytes]) catch |err| return self.refuse(area, tag, switch (err) {
+                error.Retired => .unsupported_version,
+                error.Malformed => .malformed,
+            });
             const outside = host.pairing(self.auth.client);
             switch (response.kind) {
                 .by_code => {
@@ -296,16 +314,19 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
                             host.keepSession(self.auth.client, &a.session);
                             self.auth.confirmation = a.confirmation;
                             self.auth.proved = .code;
+                            self.keyed = a.keys;
                         },
                         .wrong, .spent => return self.refuse(area, tag, .not_paired),
                     }
                 },
                 .by_session => {
                     const session = outside.session orelse return self.refuse(area, tag, .not_paired);
-                    self.auth.confirmation = self.auth.offer.resumeWith(&session, response) orelse return self.refuse(area, tag, .not_paired);
+                    const accepted = self.auth.offer.resumeWith(&session, response) orelse return self.refuse(area, tag, .not_paired);
+                    self.auth.confirmation = accepted.confirmation;
                     self.auth.proved = .session;
+                    self.keyed = accepted.keys;
                 },
-                .challenge, .confirmed => unreachable, // Response.decode refuses them
+                .challenge, .confirmed, .retired_challenge, .retired_by_session => unreachable, // Response.decode refuses them
             }
             self.auth.stage = .accepted;
             return self.reply(area, tag, .{ .rwrite = .{ .count = @intCast(data.len) } });
@@ -318,7 +339,7 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
             if (m.afid == p.no_fid or self.auth.stage != .accepted or self.auth.fid != m.afid) return self.refuse(area, tag, .not_paired);
             if (self.freeFidCount() == 0) return self.refuse(area, tag, .out_of_memory);
             const slot = self.reserve(tag, .attach, m.fid) orelse return self.refuse(area, tag, .busy);
-            const peer: Peer = .{ .client = self.auth.client, .proved = self.auth.proved };
+            const peer: Peer = .{ .client = self.auth.client, .proved = self.auth.proved, .binding = self.keyed.?.binding }; // accepted, so keyed
             return self.after(host, area, slot, host.attach(m.aname, peer, self.tokenOf(slot)));
         }
 
@@ -755,11 +776,14 @@ const Rig = struct {
         _ = (try self.ask(3, .{ .twrite = .{ .fid = 9, .offset = 0, .data = &response } })).rwrite;
         const confirmation_bytes = (try self.ask(4, .{ .tread = .{ .fid = 9, .offset = 0, .count = 100 } })).rread.data;
         const confirmation = try cpace.Confirmation.decode(confirmation_bytes[0..cpace.confirmation_bytes]);
-        try testing.expect(client.pending.confirm(confirmation) != null);
+        const confirmed = client.pending.confirm(confirmation) orelse return error.TestUnexpectedResult;
         _ = (try self.ask(5, .{ .tattach = .{ .fid = 0, .afid = 9, .uname = client_uname, .aname = "" } })).rattach;
-        // the host is told the client the pairing proved
+        // the host is told the client the pairing proved, and the connection's binding,
+        // which the client worked out alike; both ends hold the same keys
         try testing.expectEqual(client_uid, self.host.peer.?.client);
         try testing.expectEqual(Peer.Proved.code, self.host.peer.?.proved);
+        try testing.expectEqualSlices(u8, &confirmed.keys.binding, &self.host.peer.?.binding);
+        try testing.expectEqual(confirmed.keys, self.server.keys().?);
     }
 };
 
@@ -823,12 +847,28 @@ test "a session key resumes without a code" {
     _ = try rig.ask(1, .{ .tauth = .{ .afid = 9, .uname = client_uname, .aname = "" } });
     const challenge_bytes = (try rig.ask(2, .{ .tread = .{ .fid = 9, .offset = 0, .count = 100 } })).rread.data;
     const challenge = try cpace.Challenge.decode(challenge_bytes[0..cpace.challenge_bytes]);
-    const r = cpace.@"resume"(&key, challenge);
+    const r = try cpace.@"resume"(&key, challenge, client_uid, @splat(0x23));
     var response: [cpace.response_bytes]u8 = undefined;
     r.response.encode(&response);
     _ = (try rig.ask(3, .{ .twrite = .{ .fid = 9, .offset = 0, .data = &response } })).rwrite;
-    _ = (try rig.ask(4, .{ .tattach = .{ .fid = 0, .afid = 9, .uname = client_uname, .aname = "" } })).rattach;
+    const confirmation_bytes = (try rig.ask(4, .{ .tread = .{ .fid = 9, .offset = 0, .count = 100 } })).rread.data;
+    const confirmed = r.pending.confirm(try cpace.Confirmation.decode(confirmation_bytes[0..cpace.confirmation_bytes])) orelse return error.TestUnexpectedResult;
+    _ = (try rig.ask(5, .{ .tattach = .{ .fid = 0, .afid = 9, .uname = client_uname, .aname = "" } })).rattach;
     try testing.expectEqual(Peer.Proved.session, rig.host.peer.?.proved);
+    try testing.expectEqual(confirmed.keys, rig.server.keys().?);
+    // a version forgets the keys with everything else
+    _ = try rig.ask(p.no_tag, .{ .tversion = .{ .msize = big, .version = "9P2000" } });
+    try testing.expectEqual(@as(?cpace.Keys, null), rig.server.keys());
+}
+
+test "an earlier build's resume is refused as a version this server does not speak" {
+    var rig: Rig = .{};
+    _ = try rig.ask(p.no_tag, .{ .tversion = .{ .msize = big, .version = "9P2000" } });
+    rig.host.kept = @splat(1);
+    _ = try rig.ask(1, .{ .tauth = .{ .afid = 9, .uname = client_uname, .aname = "" } });
+    var old: [cpace.response_bytes]u8 = @splat(0);
+    old[0] = @backingInt(cpace.Kind.retired_by_session);
+    try rig.refusedWith(2, .{ .twrite = .{ .fid = 9, .offset = 0, .data = &old } }, "unsupported_version");
 }
 
 test "a walk: in full, stopped part way, refused at its first name, a clone, and .. at the root" {

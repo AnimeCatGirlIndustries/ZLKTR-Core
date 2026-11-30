@@ -205,7 +205,6 @@ playing.
 
 | | |
 |---|---|
-| A resume proves the key, not the peer | the resume tags bind the challenge (the server's uid, a fresh sid) but not the answering client's uid. The opening's own-name check closes the case found; the server's refusal of a `Tauth` in its own name is hygiene beside it and does not meet the attack, whose reflector claims the peer's uid. Both uids in the resume tag would close the class. For the handshake's rethink (O42), since it changes pairing's records (core's main session, 2026-11-23) |
 | Nothing over a network is measured | every number of a peer is xzii's plan's: the round trip, the deadline (500 ms), the rate |
 | The first sessions are not sealed | after `Tattach` nothing is authenticated or encrypted ([spec/ninep.md](spec/ninep.md#pairing)); anyone on the network can read a connection or take it over. As built today; the seal is C9 (K1) |
 | A write's bytes and the seal | a `Twrite` is sent as its header and the caller's bytes where they lie; a sealed record cannot leave them in the clear, so C9 either seals them in place or copies them. Unsolved until the seal has a form |
