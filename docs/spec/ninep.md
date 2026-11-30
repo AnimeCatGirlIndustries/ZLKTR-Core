@@ -410,6 +410,42 @@ end's buffers, its late answer nothing; the socket's end forgetting the rest; by
 are no message ending either side; a late request flushed, and late again ending the
 session.
 
+## The seal
+
+[`src/ninep/seal.zig`](../../src/ninep/seal.zig): one whole 9P message as a sealed record,
+as every message crosses once a connection's pairing or resume has checked
+([open.md](../open.md), O30). Its keys come from the handshake
+([ninep-plan.md](../ninep-plan.md#the-handshake-and-keying-o42)); the link seals and opens
+with it ([ninep-plan.md](../ninep-plan.md#the-seal-plan-step-15), step H3).
+
+| Part | Bytes |
+|---|---|
+| length | 4, little endian: what follows, the message and the tag. A message is at most the agreed `msize`, so a record is at most `msize + 20` |
+| message | one whole 9P message, sealed by ChaCha20-Poly1305 (RFC 8439) under the direction's key. The nonce is four zero bytes and the direction's count of records as eight bytes, little endian. The associated data is the length's four bytes |
+| tag | 16 |
+
+```zig
+pub const Direction = struct {
+    key: Key,        // 32 bytes, one direction's
+    count: u64 = 0,  // records sealed or opened: the next nonce
+    pub fn init(key: Key) Direction;
+    pub fn seal(self: *Direction, record: []u8, message_len: usize) error{Exhausted}![]u8;
+    pub fn open(self: *Direction, record: []u8) error{ Forged, Exhausted }![]u8;
+    pub fn wipe(self: *Direction) void;
+};
+pub fn frameSize(first: *const [4]u8, msize: u32) error{Malformed}!u32;
+```
+
+| Topic | Rule |
+|---|---|
+| In place | `seal` takes the message where it lies at `record[prefix..]`, writes the length before it and the tag after it, and returns the record; `open` returns the message as a view into the record. `prefix` is 4 and `suffix` 16: the room a machine keeps before and after each message |
+| A direction | one key and one count each way: client to server, server to client. Each end holds one `Direction` to seal and one to open. A `Direction` is placed, never copied: two copies would seal two records under one nonce |
+| `Forged` | the record does not open at the next count: changed anywhere, cut, replayed, taken out of order, or sealed under another key. The count does not move and what the record held is lost; the connection ends |
+| `Exhausted` | the count is spent (2^64 - 1 records): the connection ends rather than use a nonce twice |
+| `frameSize` | a record's whole length from its first four bytes: `Malformed` when it could not hold a 9P header and a tag, or would carry a message over `msize`, before anything more is read |
+| `wipe` | the key zeroed where it lies, when the connection ends |
+| Work a call | one pass over one message, at most `msize` bytes |
+
 ## A directory's entries
 
 [`src/listing.zig`](../../src/listing.zig): a directory's entries as values, the same
@@ -496,4 +532,5 @@ build runs the same tests ([design.md](../design.md#builds)). The server machine
 | A late read is flushed, and its slot is free only at the `Rflush`: a far end that answers neither holds it until the caller finds the request late again. How long a deadline is, and so how soon a stall is flushed and the read asked again, is each caller's, from its readings |
 | An open is never flushed: a server that holds an open's step for ever holds its slot until the caller's deadline ends the session |
 | The client is tested against this library's server only; no server that is not ours is run against it |
+| The seal is built as a record and not yet used: the link does not seal (step H3), and its keys are not yet made (step H1). Its cost over a page on the deck's A9 is M5, unmeasured |
 | A resume tag binds the challenge, and so the server's uid and a fresh sid, but not the answering client's uid: it proves "holds the key", not "is the peer the key was made with". The opening's own-name check closes the one case found (a key held as server and client, reflected); putting both uids into the resume tag would close the class. A change of pairing's records, for the handshake's rethink (O42) |

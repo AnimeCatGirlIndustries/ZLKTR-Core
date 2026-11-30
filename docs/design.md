@@ -44,7 +44,7 @@ src/
   library.zig        the library's database: its own module, `zlktr_library`, linking SQLite
   library/           sqlite.zig, schema.zig, connection.zig
   ninep.zig          the index of ninep/
-  ninep/             9P2000: protocol.zig, codec.zig, header.zig, pairing.zig, server.zig, client.zig, opening.zig, link.zig
+  ninep/             9P2000: protocol.zig, codec.zig, header.zig, pairing.zig, server.zig, client.zig, opening.zig, link.zig, seal.zig
   listing.zig        a directory's entries as values, in 9P's stat form
   mdns.zig           owned DNS messages, caller-placed decoding and bounded encoding
   testdata/          vectors a module's tests embed; ninep/testdata/ beside its own
