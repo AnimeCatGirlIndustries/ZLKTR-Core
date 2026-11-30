@@ -55,6 +55,9 @@ pub const Refusal = enum(u16) {
     no_audio = 136,
     /// The library carries no key, and what was asked needs one.
     no_key = 137,
+    /// The file is not a library's: not an SQLite database, or one whose `application_id`
+    /// is not `constants.schema.application_id`.
+    not_a_library = 138,
     // 160..: sync and transfer
     hash_mismatch = 160,
     /// What was named is not as the asker last saw it: a row written since, or a remote

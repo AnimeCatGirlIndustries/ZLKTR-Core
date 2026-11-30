@@ -114,6 +114,24 @@ pub const schema = struct {
     pub const application_id = 0x5A4C4B54;
     /// SQLite's `user_version`. A device refuses, by name, a version it does not know.
     pub const version = 1;
+    /// SQLite's page size, fixed when a library is made: a deck may make one (docs/open.md,
+    /// O13), so it is a format fact. 4 KiB measured best on the unit by xzii's database
+    /// position (docs/review-shared-specs.md, D8).
+    pub const page_bytes = 4096;
+    /// SQLite's `auto_vacuum`, fixed when a library is made: 0, none. PROVISIONAL (D8 asks
+    /// it): a drive's free pages stay inside its file, grown ahead in steps, so a write
+    /// while a set plays allocates nothing and moves no page; the desktop compacts with
+    /// `VACUUM`. To measure on the unit.
+    pub const auto_vacuum = 0;
+    /// The rollback journal a drive's connection keeps, in bytes (`journal_size_limit`).
+    /// PROVISIONAL: xzii's open as built, a guess (D8).
+    pub const drive_journal_limit_bytes = 4 * 1024 * 1024;
+    /// The most rows one transaction writes, in any library a deck may read, by any writer
+    /// (D21): the least `changes_rows` a device may state, so an answer that never splits a
+    /// rev stays within every device's. Each transaction is whole on its own: what a row
+    /// names is committed in the same one or an earlier one. PROVISIONAL: to measure on the
+    /// unit.
+    pub const transaction_rows = 256;
     /// How far apart `list_track.position` values are on insert, so a move writes one row.
     pub const list_position_step = 1024;
     /// `track.quality` of a lossless file is `lossless_base + depth_bits * depth_weight +
