@@ -108,7 +108,7 @@ class Library:
                 )
 
     def row_waveforms(self) -> None:
-        self.db.executemany("INSERT INTO row_waveform (track, columns) VALUES (?, ?)", ((i + 1, os.urandom(1024)) for i in range(len(self.keys))))
+        self.db.executemany("INSERT INTO row_waveform (track, columns) VALUES (?, ?)", ((i + 1, random.randbytes(1024)) for i in range(len(self.keys))))
 
     def entries(self, chunked: bool):
         """Each asset's kind, key, part and place: an overview, a grid, the detail, an artwork."""
