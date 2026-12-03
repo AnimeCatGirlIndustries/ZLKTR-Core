@@ -36,7 +36,11 @@ and, for anything a deck thread may call, the tests in the deck's own 32-bit bui
 - Merging is this session's own (Colin, 2026-11-22: "I don't ever want to approve a merge
   again"). A branch handed over is merged once it is verified here: `zig fmt --check`,
   `zig build` for every target, the deck's 32-bit tests run, and a read of what it changes.
-  Commits on `main` in this checkout follow the same rule. Pushing is still his to ask for.
+  Commits on `main` in this checkout follow the same rule. `main` is pushed to GitHub
+  (`origin`, public) after each verified merge without asking (Colin, 2026-12-03), since
+  `zlktr-xz`'s CI builds core from there at its `core.lock`; each push is first checked
+  for anything private (no Ethernet address, serial, host address, key, or anything from
+  `../xz-vault` or a deck's own software). Nothing but `main` is pushed.
 - A change to a public signature a consumer already calls (`zlktr-xz`, the desktop) is
   told to that consumer before it lands, with the commit, so its build is not broken by
   surprise.
