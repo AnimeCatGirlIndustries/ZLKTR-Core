@@ -7,6 +7,7 @@ nothing else: no I/O, no clock, no thread, no allocation of its own.
 
 | You want | Go to |
 |---|---|
+| How the pieces fit, and how the main mechanisms work | [architecture.md](architecture.md) |
 | What belongs here, the rules the code is held to, the layout, the builds | [design.md](design.md) |
 | What each consumer asked for, and who said it | [requirements.md](requirements.md) |
 | What disagrees, what is undecided, and what is Colin's to decide | [open.md](open.md) |

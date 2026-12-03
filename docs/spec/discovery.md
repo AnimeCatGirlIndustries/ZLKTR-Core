@@ -165,7 +165,7 @@ discovery on one interface, the same value on the deck and on the desktop. It is
 deck's `src/deck/net/discovery.zig` moved here as it stood, with both address families
 and with what was the deck's own made parameters. The desktop's `Advertisement.zig` makes
 the same records by hand and never browses; it takes this in its place and so finds decks.
-Neither program has adopted it yet.
+Which program runs it is [plan.md](../plan.md)'s, row 27.
 
 It is given the time, the interface's addresses and each datagram received, and gives back
 the datagrams to send. No I/O, no clock, no random source, no allocation: the platform owns
@@ -362,7 +362,7 @@ copying unit identities. Loopback success does not establish the physical path.
 
 | Gap | Owner / next decision |
 |---|---|
-| The machine is in neither program yet ([The machine](#the-machine)) | The deck deletes `net/discovery.zig` and the desktop its `Advertisement.zig` records, each in the change that takes it |
+| The desktop does not run the machine yet ([plan.md](../plan.md), row 27) | The desktop deletes its `Advertisement.zig` records in the change that takes it |
 | A full table gives way at the place whose records run out first, whatever is connected | The table knows no connection: a program that must not lose a connected peer keeps it apart, as both do today |
 | IPv6 with a link-local scope is shown on no unit, so IPv4 is tried first | Looked at again after a reading on the unit |
 | O35 still needs the shared profile reviewed against both consumers | Core with XZ and desktop; the three existing TXT fields remain compatible |

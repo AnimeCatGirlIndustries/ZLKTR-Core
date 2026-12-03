@@ -361,7 +361,7 @@ into its one receive buffer and hands them over.
 | Full tables | `full`, by name, with nothing changed. A request given up still counts until its reply comes |
 | `out` | holds `capacity.prefix`, the message and `capacity.suffix`: `outBytes(msize)` for every message to fit. Nothing a caller hands in stops the program |
 | Memory | the machine's tables: a file a few words, a request a few more. The caller's: one buffer to send from and one to receive into, each `msize` and the seal's room, whatever is outstanding |
-| The seal | step 15 adds a stage that seals a message in place after `send` and opens a record into a whole message before `receive`; `prefix` and `suffix` are its room. A `body` sent where it lies is the one thing it must change (the gaps) |
+| The seal | the link does it, not the machine ([the link](#the-link)): it seals a message in place after `send`, copying a `body` into the record beside its head, and opens a record into a whole message before `receive`; `prefix` and `suffix` are its room |
 | Where it is called | every call on one thread or task: the machine has no atomics and no lock |
 | Not the machine's | connecting, connecting again, keeping alive, how long a deadline is, the screen that asks for a code |
 
@@ -615,10 +615,9 @@ cancelled, replaced or timed out between its offer and its response.
 |---|
 | A scalar multiplication's time on the deck's Cortex-A9, and so what a flood of `Tauth`s costs a serving deck within its bound on offers outstanding: **to measure** |
 | The reference vectors hold no `Rauth`, `Tflush`, `Rflush`, `Twstat` or `Rwstat`: plan9port's `9p` client sends none of them. Those five are checked only against the manual |
-| Nothing of the client's machine or the opening has met a socket, and no number of a session over a network is measured ([ninep-plan.md](../ninep-plan.md#what-is-measured)) |
-| The opening does not seal: when the seal exists (step 15), the attach and the auth fid's clunk cross inside it, and the opening changes with the handshake then |
+| The client machine and the opening have met real sockets: unsealed from the unit to a desktop over Wi-Fi (2026-11-24), and sealed only over loopback (desktop to desktop) and in the emulator (the deck's threads). No sealed session over a real network is measured ([ninep-plan.md](../ninep-plan.md#readings)) |
 | The opening's longest call on the deck's Cortex-A9: **to measure** |
-| A write's bytes sent where they lie cannot stay in the clear under the seal: sealed in place or copied, decided with step 15 |
+| Under the seal a write's body is copied into the record beside its head, one copy of up to `msize` bytes a write ([the link](#the-link)); its cost on the deck is not measured apart from the seal's |
 | A late read is flushed, and its slot is free only at the `Rflush`: a far end that answers neither holds it until the caller finds the request late again. How long a deadline is, and so how soon a stall is flushed and the read asked again, is each caller's, from its readings |
 | An open is never flushed: a server that holds an open's step for ever holds its slot until the caller's deadline ends the session |
 | The client is tested against this library's server only; no server that is not ours is run against it |

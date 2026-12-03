@@ -175,7 +175,7 @@ to a deck: 16 files and 8 requests; a larger capacity costs only the tables.
 
 ### Readings
 
-Each with who took it, where and on what. None is from the unit yet.
+Each with who took it, where and on what. Three are from the unit: two unsealed sessions to a desktop over Wi-Fi, and a benchmark of the seal and the handshake.
 
 | Date | Where | What | Reading |
 |---|---|---|---|
