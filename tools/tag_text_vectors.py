@@ -13,7 +13,7 @@ import struct
 import sys
 
 FIELDS = ["title", "artist", "album", "genre", "label", "remixer", "comment", "year", "key", "producer"]
-NUMBERS = ["tempo", "rating", "plays"]
+NUMBERS = ["tempo", "rating", "plays", "serato_plays"]
 TEXT_BYTES = 4096  # constants.tags.text_bytes: the most of one field's text that is read
 
 # ---- the containers
@@ -311,6 +311,19 @@ def vectors() -> list[tuple[str, int, bytes, str]]:
     add("flac_rating_over_a_hundred", 512, flac([b"RATING=101"]), "none")
     add("flac_rating_not_a_whole_number", 512, flac([b"RATING=0.8"]), "none")
     add("flac_play_count_other_name_too_large", 512, flac([b"PLAY_COUNT=99999999999"]), given([], 512, numbers={"plays": (1 << 32) - 1}))
+    # the count Serato keeps, apart from any other; as a library Serato made holds it, beside
+    # a popularity frame of another program's whose counter is zero
+    add("mp3_23_seratos_count", 512,
+        mp3(id3(3, frame(3, b"POPM", popm(b"another@program.invalid", 153, bytes(4))) + frame(3, b"TXXX", txxx(0, "SERATO_PLAYCOUNT", "12")))),
+        given([], 512, numbers={"rating": stars_of_byte(153), "plays": 0, "serato_plays": 12}))
+    add("aiff_24_seratos_count_and_a_producer", 512,
+        aiff(id3(4, frame(4, b"TXXX", txxx(3, "serato_playcount", "7")) + frame(4, b"TXXX", txxx(3, "PRODUCER", "Some One")) + frame(4, b"TXXX", txxx(3, "SERATO_PLAYCOUNT", "8")))),
+        given([("producer", "Some One")], 512, numbers={"serato_plays": 7}))
+    add("wav_23_seratos_count_utf16", 512, wav(id3(3, frame(3, b"TXXX", txxx(1, "SERATO_PLAYCOUNT", "106")))), given([], 512, numbers={"serato_plays": 106}))
+    add("wav_23_seratos_count_of_none", 512, wav(id3(3, frame(3, b"TXXX", txxx(0, "SERATO_PLAYCOUNT", "0")))), given([], 512, numbers={"serato_plays": 0}))
+    add("wav_23_seratos_count_not_a_number", 512, wav(id3(3, frame(3, b"TXXX", txxx(0, "SERATO_PLAYCOUNT", "many")))), "none")
+    add("mp3_22_seratos_count", 512, mp3(id3(2, frame(2, b"TXX", txxx(0, "SERATO_PLAYCOUNT", "3")))), given([], 512, numbers={"serato_plays": 3}))
+    add("flac_seratos_count", 512, flac([b"SERATO_PLAYCOUNT=41", b"PLAYCOUNT=2", b"serato_playcount=5"]), given([], 512, numbers={"plays": 2, "serato_plays": 41}))
     return v
 
 
@@ -323,7 +336,8 @@ def main() -> None:
         "# room: the bytes of the caller's buffer.",
         "# expected: `none`; `error:malformed`; or, joined by `;`, in the fields' order:",
         "#   field=hex   the field's text as it lies in the buffer, UTF-8",
-        "#   #tempo=     the tempo, in millionths of a beat a minute; #rating= stars; #plays= a count",
+        "#   #tempo=     the tempo, in millionths of a beat a minute; #rating= stars; #plays= a count;",
+        "#               #serato_plays= the count Serato keeps",
         "#   cut:field   only part of it is there",
         "#   bad:field   a frame or comment of it held bytes that are not the text its encoding says",
     ]
@@ -331,7 +345,7 @@ def main() -> None:
         lines.append(f"{name} {room} {file.hex()} {expected}")
     with open(out, "w", encoding="ascii", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
-    print(f"{len(lines) - 9} vectors to {out}")
+    print(f"{len(lines) - 10} vectors to {out}")
 
 
 if __name__ == "__main__":

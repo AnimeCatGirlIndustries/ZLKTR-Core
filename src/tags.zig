@@ -396,6 +396,9 @@ pub const Texts = struct {
     rating: ?u8 = null,
     /// The count of plays the tags state; one too large is the largest a `u32` holds.
     plays: ?u32 = null,
+    /// The count of plays Serato keeps of the track and writes into its file, apart from
+    /// `plays`: whoever imports says whose count it takes.
+    serato_plays: ?u32 = null,
 
     pub const Set = std.EnumSet(Field);
 
@@ -473,6 +476,9 @@ pub fn texts(source: anytype, file_bytes: u64, buffer: []u8) Error!Texts {
                     .plays => if (found.plays == null) {
                         found.plays = wholeNumber(digits[0..n]);
                     },
+                    .serato_plays => if (found.serato_plays == null) {
+                        found.serato_plays = wholeNumber(digits[0..n]);
+                    },
                 }
             }
         }
@@ -498,11 +504,17 @@ pub fn texts(source: anytype, file_bytes: u64, buffer: []u8) Error!Texts {
                 switch (other) {
                     // a text a tagger names itself: an encoding, a description, the value
                     .described => {
-                        if (found.found.contains(.producer)) continue;
                         const description = try shortText(source, rest, encoding, &short) orelse continue;
-                        if (!std.ascii.eqlIgnoreCase(description, "PRODUCER")) continue;
+                        const producer = std.ascii.eqlIgnoreCase(description, "PRODUCER");
+                        const serato = std.ascii.eqlIgnoreCase(description, "SERATO_PLAYCOUNT");
+                        if (!producer and !serato) continue;
                         const past = try stringEnd(source, rest, encoding);
-                        found.take(.producer, try readText(source, .{ .offset = rest.offset + past, .len = rest.len - past }, encoding, room[found.used..]));
+                        const value: Span = .{ .offset = rest.offset + past, .len = rest.len - past };
+                        if (producer) {
+                            if (!found.found.contains(.producer)) found.take(.producer, try readText(source, value, encoding, room[found.used..]));
+                        } else if (found.serato_plays == null) {
+                            if (try shortText(source, value, encoding, &short)) |said| found.serato_plays = wholeNumber(said);
+                        }
                     },
                     // the people involved: an encoding, then a role and a name, again and again
                     .people => {
@@ -597,12 +609,13 @@ fn frameOther(id: [4]u8) ?Other {
 }
 
 /// A number a FLAC's comment of this name gives, compared without regard to case.
-const Number = enum { tempo, rating, plays };
+const Number = enum { tempo, rating, plays, serato_plays };
 
 fn commentNumber(name: []const u8) ?Number {
     const names = [_]struct { []const u8, Number }{
-        .{ "BPM", .tempo },       .{ "RATING", .rating },
-        .{ "PLAYCOUNT", .plays }, .{ "PLAY_COUNT", .plays },
+        .{ "BPM", .tempo },                     .{ "RATING", .rating },
+        .{ "PLAYCOUNT", .plays },               .{ "PLAY_COUNT", .plays },
+        .{ "SERATO_PLAYCOUNT", .serato_plays },
     };
     for (names) |known| if (std.ascii.eqlIgnoreCase(name, known[0])) return known[1];
     return null;
@@ -1122,6 +1135,7 @@ fn writtenTexts(found: Texts, buffer: []const u8, out: []u8) []const u8 {
         .{ "#tempo=", if (found.tempo) |v| v else null },
         .{ "#rating=", if (found.rating) |v| v else null },
         .{ "#plays=", if (found.plays) |v| v else null },
+        .{ "#serato_plays=", if (found.serato_plays) |v| v else null },
     };
     for (numbers) |number| {
         if (number[1]) |value| {
@@ -1170,7 +1184,7 @@ test "the text vectors: each file's fields, cut and bad, as testdata/tag_text.tx
         };
         count += 1;
     }
-    try testing.expectEqual(@as(usize, 73), count);
+    try testing.expectEqual(@as(usize, 80), count);
 }
 
 test "a year is the first four digits of the year's text" {
