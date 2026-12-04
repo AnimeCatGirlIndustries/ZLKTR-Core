@@ -141,17 +141,25 @@ class Library:
         )
         return self.db.execute("SELECT count(*) FROM asset").fetchone()[0]
 
-    def without_sort_indexes(self) -> int:
-        """The bytes the browser's sort indexes on `track` hold: the file's size packed, less
-        its size packed without them."""
-        names = [row[0] for row in self.db.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'track' AND name NOT IN ('track_rev', 'track_variation') AND sql IS NOT NULL")]
+    def sort_index_bytes(self) -> int:
+        """The bytes the browser's sort indexes on `track` hold: a copy of the file packed,
+        less the copy packed without them. The library itself keeps its indexes."""
         self.db.commit()
-        self.db.execute("VACUUM")
-        packed = self.bytes()
+        copy = self.path + ".copy"
+        if os.path.exists(copy):
+            os.remove(copy)
+        self.db.execute("VACUUM INTO ?", (copy,))
+        db = sqlite3.connect(copy)
+        names = [row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'track' AND name NOT IN ('track_rev', 'track_variation') AND sql IS NOT NULL")]
+        packed = os.path.getsize(copy)
         for name in names:
-            self.db.execute(f"DROP INDEX {name}")
-        self.db.execute("VACUUM")
-        return packed - self.bytes()
+            db.execute(f"DROP INDEX {name}")
+        db.commit()
+        db.execute("VACUUM")
+        db.close()
+        without = os.path.getsize(copy)
+        os.remove(copy)
+        return packed - without
 
 
 def mib(n: int) -> str:
@@ -190,7 +198,7 @@ def main() -> None:
     print(f"  {mib(whole - rows)}  asset: {count:,} rows")
     print(f"  {mib(whole)}  the file")
     print(f"  {mib(variant.pack_bytes)}  its packs on the drive")
-    print(f"  {mib(variant.without_sort_indexes())}  of the file, packed, is the ten sort indexes on track")
+    print(f"  {mib(variant.sort_index_bytes())}  of the file, packed, is the ten sort indexes on track")
 
 
 if __name__ == "__main__":
