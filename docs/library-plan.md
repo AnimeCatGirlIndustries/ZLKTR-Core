@@ -151,8 +151,10 @@ deck's 32-bit tests in the ARMv7 container.
 | L8 | The deck's storage, whichever of A to D | in zlktr-xz's emulator, then on the unit | B1; C4 |
 | L9 | `library_admin`: migration, compaction, filters worked out, rotation, the snapshot | the desktop's `check-schema`; a drive it made opened by the deck's build | L6, L5 |
 | L10 | The page's surface: plain functions over bytes, for WebAssembly | the `wasm32-wasi` build's tests | L7 |
-| L11 | Import, in `zlktr_core`: one pure function from what the readers give (a file's header, its tags, Serato's grid and markers, the audio key) to the rows of a file: a file, a track, stem 0, its points and its grid, the sort keys made with the library's fold and articles. A scan on any program then walks, reads bytes and hands a write batch over. Asked by the desktop's macOS session (2026-12-03) | vectors: made-up files' headers and tags to their rows; the deck's 32-bit tests | L2 |
+| L11 | Import, in `zlktr_core` (needs L13): one pure function from what the readers give (a file's header, its tags, Serato's grid and markers, the audio key) to the rows of a file: a file, a track, stem 0, its points and its grid, the sort keys made with the library's fold and articles. A scan on any program then walks, reads bytes and hands a write batch over. Asked by the desktop's macOS session (2026-12-03) | vectors: made-up files' headers and tags to their rows; the deck's 32-bit tests | L2 |
 | L12 | A scan's reconciliation, in `zlktr_core`, with no I/O: from a directory's entry (its path's bytes, size and modified time) and the file row found for it, new, unchanged, changed, moved (the same audio key at another path) or missing. A path is bytes (O26); a pushed file's modified time on a deck is not its sender's (D15), so it is never the one test there. Asked by the same | host tests over made-up entries and rows | L2, L11 |
+| L13 | A track's text from a file's tags, in `tags`: title, artist, album, genre, year, label, remixer, comment and the key's text, from ID3v2's text frames (in a WAV, an AIFF, an MP3) and a FLAC's comments, as UTF-8 into the caller's buffer. Missing today: `tags` reads Serato's objects and a tempo, `tags.text` gives a frame's bytes as they lie, and no MP3's tags are read (the desktop's finding, checked here). Whose it is, this plan's or the audio line's, is asked of core | vectors made apart from the code, each of ID3v2's four text encodings among them | 25 of [plan.md](plan.md) |
+| L14 | The database module tested in a build with threads and WAL, as a desktop builds it: a second set of SQLite's options in `build.zig` and a second test binary, so `openLocal` runs past its refusal here and not first in a consumer | the host's tests in both builds | L6 |
 
 L4 and L5 wait on no schema decision but S2's shape of the asset row.
 
@@ -175,6 +177,46 @@ longer. Bytes are the file's growth as each part is loaded.
 Not in it: lists, sessions, plays, tags and notes, which grow with use; the unit's time to
 open either file.
 
+A page along a sort, read by the desktop's macOS session (2026-12-03), a throwaway: the
+variant's file with `track_title` as schema.sql has it, Python's SQLite 3.50.4 on an M1, the
+file cached, read-only, in the two-range form of [spec/tables.md](spec/tables.md#limits),
+both ranges planned as searches of the index; the times include Python's making of rows.
+
+| | Median | 99th | Worst |
+|---|---|---|---|
+| 64 rows a page | 128 us | 179 us | 237 us |
+| 32 rows a page | 78 us | 109 us | 1,143 us, once in 1,365 pages |
+
+The whole library walked in 683 pages of 64 took 88.5 ms; a count along the index 1.5 ms.
+Not exercised: a column of few values (a rating), where the cursor's own value is the long
+range, since every made-up title differs; a cold file; the unit.
+
+## The service's ops, as first drafted
+
+By the desktop's macOS session (2026-12-03, B5), for a window; a proposal nobody has fixed.
+With the deck's line to read before any is (O14).
+
+| Op | Binds | Gives back | For | Bounded |
+|---|---|---|---|---|
+| `facts` | | the library's uid, kind, rev and schema version | both | yes |
+| `page` | a view (the library, or a list's uid); a sort and its direction; a cursor (value, id) or the start; a count up to a cap | capped copies of the browse's columns, and the cursor after the last | both | yes |
+| `find` | a view; a sort; typed text | the cursor of the first row whose key begins with it | both | yes |
+| `track` | a track's uid | the row whole, its files, points and grid | both | yes, by the tables' caps |
+| `lists` | a parent list or the top; a cursor; a count up to a cap | capped copies of list rows | both | yes |
+| `overviews` | up to a screen of tracks | each one's overview, in one op | both | yes |
+| `files` | a root; a cursor by path; a count up to a cap | each file row's path, size, modified time and audio key | a scan's reconciliation (L12) | yes |
+| `write` | a batch of rows | the rev it made, and the tables and lists it touched | both | yes, by the batch's cap |
+| `changed` | a rev | the library's rev now, and the tables and lists touched since | both | yes |
+| `seek` | a view; a sort; a row's ordinal | the cursor at that ordinal | a window's scroll bar | **no**: walks the index |
+| `count` | a view | the rows it shows | a window's scroll bar | **no**: walks the index |
+
+| Weighed here | |
+|---|---|
+| `seek` and `count` | a native table addresses rows by ordinal and wants a total. Not ops of the shared service: statements of `library_admin`, the desktop's module, with their plans tested as every statement's are, called off the window's thread. A deck that wants a total gets a capped count, when it asks |
+| `page` either way from a cursor | yes: a screen scrolled up is the reverse sort from the same cursor |
+| `overviews` | reads packs, not the database: the service gives each asset's place and layer 2 reads it, so the op is the owner's two steps, not one statement |
+| Full text | not shared: the desktop's own index in a file of its own ([spec/schema.md](spec/schema.md#what-a-drives-file-may-hold)) |
+
 ## For Colin
 
 | | Question | Recommended |
@@ -196,7 +238,8 @@ open either file.
 | B2 | the same | the sequences in core: answered, yes, with the four effects above. K2's extent: agreed, with what a chunk's hash must cover |
 | B3 | zlktr-desktop | the service's shape under its `std.Io`; `library_admin`'s list: answered ([reviewed](#reviewed)). The page's surface is still to ask |
 | B4 | both | the API is agreed before it is fixed (O14); `create`'s signature changes when the self row and the fold are written by it |
-| B5 | zlktr-desktop's macOS session | the service's ops, which the desktop drafts first as a table (what each binds, what comes back and in which form, who needs it, what is unbounded); read by the deck's line before any is fixed (O14). Asked for 2026-12-03 |
+| B5 | zlktr-desktop's macOS session | the service's ops: drafted by it ([above](#the-services-ops-as-first-drafted)); put to the deck's line 2026-12-03, and fixed by nobody before it has read them (O14) |
+| B6 | zlktr-core | whose L13 is; and that `build.zig.zon`'s paths leave out `third_party/` and `docs/spec/schema.sql`, so the database module cannot be built from a fetch pinned by hash (the desktop pins by a commit, as zlktr-xz does) |
 
 ## Reviewed
 
