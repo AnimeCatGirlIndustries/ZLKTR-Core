@@ -26,6 +26,52 @@ Figures marked (arith.) are arithmetic from the specs. The database's sizes are
 | The statements, the browse, the write batch | a worker's branch, `worktree-agent-a0033703655238d84` (fdbdcb2), kept and not merged: synchronous, with choices nobody approved. Released to this session by core |
 | How the deck reads and writes a library ([zlktr-xz's library.md](../../zlktr-xz/docs/components/deck/spec/library.md)) | proposed there, built on by nothing |
 
+## O47: a track's row as columns
+
+Colin, 2026-12-03, relayed by the desktop's streaming session and recorded as
+[open.md](open.md)'s O47; said of a desktop's library too large for a controller to browse:
+"yes, I was also thinking a columnar data store a la polars. Then the playlists just have the
+references to the tracks. The library data like playlists, history, filters, etc could be in
+sqlite. Then stream of whatever the columnar store is for the track itself."
+
+It was not said to this session, and it can be read two ways. Until Colin says which (C9),
+**everything below it in this plan that concerns the `file`, `track`, `track_file` and `asset`
+tables, S1 to S13 among them, is held**, and nothing is built on either reading.
+
+| Reading | Is | This plan takes it |
+|---|---|---|
+| The catalogue as columns | the rows that describe tracks (what `file`, `track` and `track_file` hold) leave SQLite for a store laid out a column at a time: every title together, every tempo together. SQLite keeps what changes as a set plays and what a DJ arranges: lists and their rows, which name tracks by uid; sessions and plays; devices; filters | yes: "a la polars" is a frame of rows by columns, "playlists just have the references" puts tracks outside the database, and it answers what was asked, a library a controller can browse without holding it |
+| A file of columns a track | each track's analysis (waveforms, grid) as its own columnar file | no: that is the container's packs under another name, and one file a track is what [spec/container.md](spec/container.md) weighed and refused for exFAT's directories |
+
+The proposal, on the first reading. Its form is undesigned; this is the shape to argue with.
+
+| | Proposed | Because |
+|---|---|---|
+| The store | one file a library under `.zlktr`, a header and then columns: a column of numbers is its width a track, a column of text an offset a track and the text's bytes. A track is a row's number in it; its uid is a column | a value is reached by arithmetic: one read at a computed offset, no tree, no page cache, no decoder, through the `readAt` every reader here takes |
+| The sorts | each of the browser's orders is a column of its own: the tracks' numbers in that order. A page is a run of that column and then each row's values | a page costs the same wherever it is; a typed prefix is a binary search of the order, folding as it goes, with no key stored |
+| A track's assets | where its overview, detail and grid lie in the packs (a pack, an offset, a length) are columns | the `asset` table and S2 go |
+| Who writes it | **the desktop alone, whole**, by the drive's write-whole sequence; a deck never does | a deck's writes while a set plays are plays, sessions, points: all SQLite's, as today. What is prepared and large is read-only on a deck; what is live and small is transactional |
+| A track edited between two writings of the store | a row of SQLite: the track's uid, the field, the value, the rev. A reader lays these over the columns; the desktop folds them in when it next writes the store | a rating changed on a desktop must not rewrite the store; the same serves a deck that edits a track's field |
+| Hidden rows | `deleted`, `content` and `variation_rank` are one-byte or two-byte columns, read whole into memory (44 KB each at the sized library) and judged as a page is walked | no covering index is needed |
+| Over the network | a deck reads a peer's store as it reads a peer's file: the columns of a page, at offsets, over 9P. Its small columns it may hold; the text it reads as it shows it | O36's copy of a whole `library.db` and O43's reservation shrink to the lists and the history |
+| A browser page (the website) | the same reads over HTTP ranges | [spec/server.md](spec/server.md#asked-of-this-library)'s third ask, without SQLite's pages |
+| The format | columns of our own, laid out as Arrow lays a column (values, offsets and bytes, a validity bit where a value may be absent), with a tool here that writes an Arrow file from a store for Polars to read. Not Parquet, whose pages need a decoder and memory a deck has not | a deck reads it with no library; a person still opens it in Polars. Whether the store should itself be an Arrow file is C10 |
+
+Counted with `tools/library_size.py` from the same made-up rows, and written nowhere: the
+store is 17.0 MiB at 43,669 tracks (numbers 7.4, at 178 bytes a track with the assets'
+places; seven columns of text 7.9; ten sorts 1.7), against 50.5 MiB as rows of SQLite. Four
+points a track left in the database are 6.5 MiB more.
+
+What it changes here, if taken:
+
+| | |
+|---|---|
+| The schema | `file`, `track`, `track_file`, `asset` and `row_waveform` are not tables; twelve indexes go. S1, S2, S6, S7, S9, S11 and S12 dissolve; S4's version of two parts now covers two files; S3's `grid` table, the points and the lists stay, naming a track by its uid |
+| The layers | the store's codec joins layer 1 and its reads layer 2, with no SQLite: `page`, `find` and most of `track` become reads of columns, which a deck's disk thread makes itself. The service and its owner (option A) are then for lists and history alone, and browsing waits on no library thread |
+| Sync | "what changed since" for tracks is the edits' rows and the store's own rev; sync's merge is still the desktop's |
+| Import (L11) | its output is a row of columns, not a row of a table; L12 and L13 are as they were |
+| What is lost | a join in SQL between a list and its tracks' fields, so a playlist sorted by anything but its own order is the reader's work (already unbounded on a deck: [review-shared-specs.md](review-shared-specs.md), D17); one transaction over both, so the store is written first and SQLite names the store it goes with, as a pack's entry and its row |
+
 ## The parts and the seams
 
 Four layers. A platform supplies the two seams and nothing else.
@@ -177,6 +223,10 @@ longer. Bytes are the file's growth as each part is loaded.
 Not in it: lists, sessions, plays, tags and notes, which grow with use; the unit's time to
 open either file.
 
+Counted by the same tool for O47, from the same rows, with no store written: a track's row
+as columns is 17.0 MiB (the numbers 7.4, the text 7.9, ten sorts 1.7), and the points left in
+the database 6.5 MiB.
+
 A page along a sort, read by the desktop's macOS session (2026-12-03), a throwaway: the
 variant's file with `track_title` as schema.sql has it, Python's SQLite 3.50.4 on an M1, the
 file cached, read-only, in the two-range form of [spec/tables.md](spec/tables.md#limits),
@@ -245,6 +295,16 @@ title and artist 64 bytes each, a path 4,096.
 | C6 | The version's two parts (S4) | yes, before version 1 is written to any drive |
 | C7 | Whether a deck ever makes a library: O13 says yes, the deck's spec says not in its first build | not in the first build; `create` stays in the module the deck links |
 | C8 | O43, a reading deck's copy of a whole `library.db`: it bounds the database's size and has no session. The deck cannot confirm 64 MiB: most of its memory is the audio arena | a size for that copy, yours or that session's; then a budget for the database stated from L1 and held by a test |
+
+Since O47:
+
+| | Question | Recommended |
+|---|---|---|
+| C9 | Which reading of your columnar store: the catalogue of tracks as columns with SQLite keeping lists, history and filters; or a columnar file for each track's own data | the first, as [above](#o47-a-tracks-row-as-columns) |
+| C10 | The format: columns of our own that a tool turns into an Arrow file for Polars, or the store itself an Arrow file | our own, Arrow's layout a column, and the tool: a deck then reads it with no parser of Arrow's metadata. The store itself as Arrow if opening a stick's file in Polars directly matters to you |
+| C11 | Who writes the store: the desktop alone, whole, with edits between writings as rows of SQLite laid over it | yes: a deck never writes it, and never makes a library (C7) |
+| C12 | Points and a DJ's grid: rows of SQLite, since a deck writes them as a set plays; or columns too | SQLite: they are what a deck edits |
+| C13 | "Snapshot" names two things ([open.md](open.md), O49): your backup of a stick, and the server's portable copy of a library | one word for the backup; the server's becomes a library's **export** |
 
 ## Between sessions
 
