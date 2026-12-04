@@ -40,6 +40,10 @@ pub const tags = struct {
     /// The longest comment value read from a FLAC: Serato's largest object read, in base64,
     /// with room over.
     pub const comment_bytes = 6144;
+    /// The most bytes read of one text for a track's row (`tags.texts`): a title, a
+    /// comment. A longer one is cut and said to be. Even, so that no UTF-16 unit lies
+    /// across it.
+    pub const text_bytes = 4096;
 };
 
 /// A track's defined points.
