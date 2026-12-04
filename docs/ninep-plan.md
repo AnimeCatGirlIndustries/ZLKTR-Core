@@ -361,47 +361,68 @@ from another device asks that device to count the play; the device holding the l
 the write, under its own rules. What the write is (the file's tags and every database that
 holds the track, in one stated order) is the library plan's L15
 ([library-plan.md](library-plan.md#a-tracks-state-written-in-one-place)); this is how the
-ask crosses. A proposal: nothing below is built.
+ask crosses. Reviewed on 2026-12-04 by the library session, the desktop's session and
+`zlktr-xz`'s network line; what each settled is below. A proposal: nothing is built.
 
 ### What crosses
 
-| | Proposed | Why |
+| | | Why |
 |---|---|---|
-| What is sent | the play, not a count: `played <library> <play> ...` on the holder's `ctl` ([spec/tree.md](spec/tree.md#ctl)), `<play>` a uid the deck makes for it | a count sent ("it is now 12") is lost when two decks play the track at once, and doubled when a reply is lost and the deck asks again. A play named by its uid is counted once however often it arrives: what sync already does with plays, a union by uid ([spec/sync.md](spec/sync.md)) |
-| Which track | `track <uid>` when the deck loaded it by its row; `file <path>` when it loaded a file by its path under the library's audio, the path being the rest of the line (a path holds no newline, and so needs no quoting) | the first loads name a directory's entry (`zlktr-xz`'s files plan), and a library a desktop serves from a folder may hold no rows at all |
-| A `ctl` command, not a write into the file | the holder does the write: in place where the bytes fit, its drive's rule for when, and its databases with it | no client rewrites another device's audio bytes, and the one write path stays the holder's alone (core's main session's preference, and mine) |
-| The answer | the write to `ctl` succeeds once the play is kept by the holder: in its database where it has one, else in the file's tag. Where the holder's rule puts the tag write later (a deck writes a drive only while no load reads it), the play is kept and the tag follows | the deck needs to know when it may forget the play; what is durable on the holder is the holder's to say |
-| Refused | `no_such_library`; `unknown_item` (no such track or file); `read_only` (the library or its drive is read-only, or full); `busy` (not now: ask again later); `malformed` (a line that is no `played`) | words the set has |
-| Asked again | the same play uid, on the next session if this one ended before the answer: counted once | a session may drop at any moment ("usb drives and networks can change at any point") |
+| The line | `played <library> <play> file <version> <path>` on the holder's `ctl` ([spec/tree.md](spec/tree.md#ctl)): the library's uid as its directory names it, a uid the player makes for the play, the file's qid version as the player saw it at its open (decimal), and the path under the library's `audio/`, the rest of the line. `played <library> <play> track <uid>` for a player that loaded by a row; no deck does yet | the play, not a count: a count sent is lost when two decks play one track and doubled when a reply is lost. A play named by its uid is counted once however often it arrives. The version makes a file replaced since the play `unknown_item`, not a count against another file (the library session) |
+| One command a write | a `Twrite` carrying more than one line, or a line split across writes, is `malformed`, never assembled | each answer is exactly one play (the desktop; the network line) |
+| The path | given by core's parser as names and checked as a walk is: no empty name, no `.` or `..`, no name beginning with a dot, nothing outside the library's `audio/` | one check for every holder (the desktop) |
+| What it is | **the count's path, not the history's**: a play that counted, by core's one rule of what counts (below), raising the track's count. The holder fills a play's device (the asker, from the pairing) and the time it heard of it; the rest of a play's fields (its session, its deck, its times, how long it was heard) stay empty until sync's records carry whole plays (the library session; the network line) | Colin's word is "simple dumb syncing" for now |
+| A `ctl` command, not a write into the file | the holder does the write | no client rewrites another device's audio bytes, and the one write path stays the holder's |
 
-The deck keeps the plays it has not had answered in a bounded list of its own, asked again
-on the next session to that device; what it does when the list is full (the oldest
-dropped, counted by the deck) is the deck's.
+### What the holder does
+
+| | |
+|---|---|
+| Its order | the play committed in its database in one transaction, with the count; the `ctl` write answered then; the file's tag written after, at once where the holder's rule allows, later where it does not. The tag is always written as the library's count for that track, an absolute number, never "one more", so a tag write deferred, repeated or lost converges (the library session; L15) |
+| When the tag may be written | two kinds (L15, from the desktop's rule narrowed by the library session). The counter's own bytes written over at the same length (digits that do not grow; a `PCNT`'s or `POPM`'s bytes): at any time, since nothing moves and a reader sees the old number or the new. Anything else (a number whose digits grow and push the frames after it, a counter added, a tag that grows, the file written whole) only once no connection holds the file open, and on a deck only while no load reads that drive: a player's offsets come from the header it read, and frames shifting inside a tag can be met by a deck walking them for its picture and text. A deck never rewrites a file whole |
+| A library with no database | the play counted in the file's tag alone. The holder keeps the play uids it has counted in a bounded set while it runs, so a play asked again is counted once, but **asked again after the holder restarted, it is counted twice**: the price of a library with no rows (the library session) |
+| Success | means the play is kept durably: in the database, or in the tag where there is none. Never a play held in memory only (the desktop). So a holder with no database whose tag write must wait (the file is open, the drive is being read) answers `busy`, and the player asks again later, by then perhaps having let the file go |
+
+| The answer | The player |
+|---|---|
+| success | forgets the play |
+| `not_kept`, a new word: this device cannot keep that play, and it is not to be asked again. The desktop's `serve` today, which has no database and no tag writer; a deck holding a stick with no rows whose file has no room for the count | forgets it |
+| `unknown_item` (no such track or file, or the file's version differs), `no_such_library`, `read_only`, `malformed` | forgets it |
+| `busy` | asks again later; a deck waits its reconnect wait (5 s) |
+| the session ends before the answer | asks again, the same uid, on the next session to that device |
 
 ### Who may
 
-| | Proposed |
+| | |
 |---|---|
-| Any paired device, on its sealed connection | may report plays. Pairing is the authority today (a person at the holding device showed the code): a paired device may already read the library whole, and a play only raises a count |
-| What it cannot do through `played` | anything but add one play: no count set, no field written, no file named outside the library. Edits of a track's fields are `apply`'s, with its own rules ([spec/tree.md](spec/tree.md#sync)) |
+| Any paired device, on its sealed connection | may report plays. Pairing is today's authority (a person at the holding device showed the code): a paired device may already read the library whole, and `played` can do nothing but raise a count |
 | When venue features return | a lock may gate `played` as it gates other acts ([spec/lock.md](spec/lock.md), parked) |
 
-### What the client needs
+### The deck as player (`zlktr-xz`'s network line)
 
-The client machine's writing requests, C5, cut to what this needs first: `write` (a file
-opened for writing, bytes at an offset, sent as `Twrite`s one after another, a short count
-asked on, the result the total). `create` and `remove` stay with sending files to a library,
-not needed for a play. A deck sends a play as: open `ctl` for writing, write the line, close
-([spec/ninep.md](spec/ninep.md#the-client-machine)).
+| | |
+|---|---|
+| What it knows | at a load from a peer, the library's uid and the path under `audio/` (its lane keeps both). It must also keep **the holder's uid** at the load: "the peer" is whichever paired device is first in its list at the time, so a play reported later could go to another device. Its unanswered plays are kept by holder |
+| Where it runs | the disk thread: a play is three ops on the peer volume (open `ctl` for writing, write the line, close), under its op deadline |
+| What is lost | unanswered plays are in memory: a restart of the deck program loses them, and with session keys in memory a restart needs a person to pair again anyway. Keeping them on the unit's storage would be a format, Colin's. The list's bound, and what gives way when it is full (the oldest, counted), are the deck's |
+| What it needs first | **a rule of what a play is** (below), and core's client `write` |
+
+### Not yet decided: what counts as a play
+
+The deck records no play today, anywhere: no rule says when a load becomes a play. One rule,
+in core beside `model.Play` ([spec/model.md](spec/model.md)), so a desktop and a deck count
+alike (the network line). Asked of Colin (K7).
 
 ### Its steps
 
 | | Step | Shows it works | Needs |
 |---|---|---|---|
-| P0 | This plan and `played` in [spec/tree.md](spec/tree.md#ctl), agreed with the library session (L15's write behind it), the desktop (the holder that serves today) and `zlktr-xz`'s network line (the deck that sends, and that holds a stick another deck may play from) | their answers | |
-| P1 | The client's `write` (C5's first part) | host tests against the server machine: a write in one message, one asked on after a short count, one longer than a message sent one after another, a refusal; the deck's 32-bit build | P0 |
-| P2 | `played` parsed and its uid kept, as a function of this library's (the line to a value, and the value's checks), so both holders read one grammar | vectors as data; a line refused for each case | P0 |
-| P3 | The holders: the desktop's `ctl`, and a deck's for its stick, each running L15's write | their own tests; a deck playing a file from the desktop over 9P, its count risen in the file's tag | P1, P2, L15 built; their sessions |
+| P0 | This plan and `played` in [spec/tree.md](spec/tree.md#ctl), agreed with the library session, the desktop and the network line | their answers, 2026-12-04 | |
+| P1 | The client's `write` (C5's first part): bytes at an offset on a file opened for writing, sent as `Twrite`s one after another, a short count asked on, the result the total | host tests against the server machine; the deck's 32-bit build; the consumers' tests against the branch | P0 |
+| P2 | `played` parsed and checked, here, as a value both holders read, and `not_kept` in `Refusal` | vectors as data; a line refused for each case | P0 |
+| P3a | The desktop as holder: `ctl` in what it serves, running L15's write, with its library | its own tests; a deck playing a file from the desktop over 9P, its count risen in the file's tag | P1, P2, L15, the desktop's library (the macOS plan) |
+| P3b | A deck as holder: the tree's files served from its disk thread, a deck pairing with a deck, and the library's write on the deck | its own tests | P3a's pieces; the disk and library line ("Filesystem and cache abstraction layer"); not before a deck plays from a desktop |
+| P4 | The deck as player: its lanes keeping the holder's uid and the path, a play's three ops, its list | its tests; P3a's run | P1, K7's rule |
 
 ## Asked of Colin
 
@@ -409,3 +430,5 @@ not needed for a play. A deck sends a play as: open `ctl` for writing, write the
 |---|---|---|---|
 | K1 | May the first sessions run unsealed, on the bench and the emulator | answered, 2026-11-23, relayed by `zlktr-xz`'s coordinator, to whom Colin said it: unsealed sessions are allowed for now, without restriction, until the seal exists. Sealing is decided (O30) and not built, behind the handshake's rethink (O42) | what was proposed, a test's network only and a build option off in what ships, is not required. A program may still choose it |
 | K2 | When the unit may be used to measure | answered, 2026-11-23: "the unit is available any time and may be used." It also answers the file-interface session's Y4. A run still reaches the unit through xzii-services, and the unit is one thing only one session holds at a time | the measures no longer wait on his word, only on the program that takes them. M3 needs no network and no far end (an opening and a page's `receive` against the server's machine in one process), so it can be the first run on the unit, before C3 |
+
+| K7 | What counts as a play, for a count written back and for a deck's own: one rule beside `model.Play` | the deck records no play today; the model holds what was heard (`heard_ms`, `heard_basis`: the fader not at the bottom) | proposed: a load heard for at least 30 s, by `heard_basis`, counts once; to be put to him |
