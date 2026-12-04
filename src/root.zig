@@ -16,6 +16,7 @@
 //!   config_file a drive's deck.conf: the settings a DJ chose, over a program's table
 //!   rt          what threads share without waiting: the ring, the published value
 //!   ninep       9P2000 between devices: the codec over whole messages
+//!   ctl         a device's ctl: the commands another device writes to it, parsed
 //!   listing     a directory's entries as values, whatever holds the directory
 //!   mdns        bounded DNS messages for local discovery, with no socket or clock
 //!   discovery   one device's side of discovery: its records announced, the others' kept
@@ -39,6 +40,7 @@ pub const settings = @import("settings.zig");
 pub const record = @import("record.zig");
 pub const rt = @import("rt.zig");
 pub const ninep = @import("ninep.zig");
+pub const ctl = @import("ctl.zig");
 pub const listing = @import("listing.zig");
 pub const mdns = @import("mdns.zig");
 pub const discovery = @import("discovery.zig");
@@ -62,6 +64,7 @@ test {
     _ = record;
     _ = rt;
     _ = ninep;
+    _ = ctl;
     _ = listing;
     _ = mdns;
     _ = discovery;

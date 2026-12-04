@@ -227,6 +227,13 @@ pub const ninep = struct {
     };
 };
 
+/// What counts as a play: every device counts alike, so a count written back means one thing.
+pub const play = struct {
+    /// A load counts once it has been heard this long in total, heard by its `heard_basis`
+    /// (Colin, 2026-12-04). Cueing and previewing are not heard, and do not count.
+    pub const counted_heard_ms: u32 = 30 * std.time.ms_per_s;
+};
+
 /// Multicast DNS wire facts and the discovery profile's bounded representation.
 pub const mdns = struct {
     pub const header_bytes = 12;

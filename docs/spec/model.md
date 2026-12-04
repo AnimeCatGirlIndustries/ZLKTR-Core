@@ -106,7 +106,7 @@ and what 9P's `error` reply carries, so the two ends say one thing.
 | A device's capacity | 64.. | the same; UI/Interaction |
 | An act asked of a deck | 96.. | UI/Interaction |
 | A library | 128.. | the desktop's `LibraryPresence` and `StickRefusal`. `unknown_schema` is one word for a version a device does not know, newer or older: a deck refuses both |
-| Sync and transfer | 160.. | [tree.md](tree.md), [sync.md](sync.md) |
+| Sync and transfer | 160.. | [tree.md](tree.md), [sync.md](sync.md). `not_kept` (163): a device cannot keep a play reported to it, and it is not to be asked again ([ctl.md](ctl.md)); 162 is kept for the library session's `batch_too_large` |
 | The protocol | 192.. | the 9P codec ([ninep.md](ninep.md)); `not_paired` is an attach with no pairing that succeeded on its connection |
 
 `no_key`, in the library's group, is an act that needs a library's key asked of a library
