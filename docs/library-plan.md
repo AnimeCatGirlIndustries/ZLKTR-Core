@@ -153,7 +153,7 @@ deck's 32-bit tests in the ARMv7 container.
 | L10 | The page's surface: plain functions over bytes, for WebAssembly | the `wasm32-wasi` build's tests | L7 |
 | L11 | Import, in `zlktr_core` (needs L13): one pure function from what the readers give (a file's header, its tags, Serato's grid and markers, the audio key) to the rows of a file: a file, a track, stem 0, its points and its grid, the sort keys made with the library's fold and articles. A scan on any program then walks, reads bytes and hands a write batch over. Asked by the desktop's macOS session (2026-12-03) | vectors: made-up files' headers and tags to their rows; the deck's 32-bit tests | L2 |
 | L12 | A scan's reconciliation, in `zlktr_core`, with no I/O: from a directory's entry (its path's bytes, size and modified time) and the file row found for it, new, unchanged, changed, moved (the same audio key at another path) or missing. A path is bytes (O26); a pushed file's modified time on a deck is not its sender's (D15), so it is never the one test there. Asked by the same | host tests over made-up entries and rows | L2, L11 |
-| L13 | A track's text from a file's tags, in `tags`: title, artist, album, genre, year, label, remixer, comment and the key's text, from ID3v2's text frames (in a WAV, an AIFF, an MP3) and a FLAC's comments, as UTF-8 into the caller's buffer. Missing today: `tags` reads Serato's objects and a tempo, `tags.text` gives a frame's bytes as they lie, and no MP3's tags are read (the desktop's finding, checked here). Whose it is, this plan's or the audio line's, is asked of core | vectors made apart from the code, each of ID3v2's four text encodings among them | 25 of [plan.md](plan.md) |
+| L13 | A track's text from a file's tags, in `tags`: title, artist, album, genre, year, label, remixer, comment and the key's text, from ID3v2's text frames (in a WAV, an AIFF, an MP3) and a FLAC's comments, as UTF-8 into the caller's buffer. Missing today: `tags` reads Serato's objects and a tempo, `tags.text` gives a frame's bytes as they lie, and no MP3's tags are read (the desktop's finding, checked here). This plan's (core, 2026-12-03), built on the walks `tags` shares; its spec is [spec/tags.md](spec/tags.md#a-tracks-text) | vectors made apart from the code, each of ID3v2's four text encodings among them | 25 of [plan.md](plan.md) |
 | L14 | The database module tested in a build with threads and WAL, as a desktop builds it: a second set of SQLite's options in `build.zig` and a second test binary, so `openLocal` runs past its refusal here and not first in a consumer | the host's tests in both builds | L6 |
 
 L4 and L5 wait on no schema decision but S2's shape of the asset row.
@@ -217,6 +217,22 @@ With the deck's line to read before any is (O14).
 | `overviews` | reads packs, not the database: the service gives each asset's place and layer 2 reads it, so the op is the owner's two steps, not one statement |
 | Full text | not shared: the desktop's own index in a file of its own ([spec/schema.md](spec/schema.md#what-a-drives-file-may-hold)) |
 
+The deck's read (zlktr-xz's disk and library line, 2026-12-03), taken as changes to the draft:
+
+| Change | Because |
+|---|---|
+| Every op names its library by a handle; `open` and `close` are ops | a deck has up to three open at once (two drives, a peer's copy in memory); a service holds a fixed table of libraries, one on a desktop's service or several. `open` takes a drive's path or the buffer of a peer's copy and gives the handle and `facts`, or a refusal by name; `close` is an eject's and a leaving drive's step, done before any unmount, an eject's owed writes a last `write` before it |
+| `track`'s result is capped and carries the file's path on that drive, the audio key, the points, the grid and the artwork asset's place | it is LOAD by a row: the loader then opens the path as any file's. Several lookups in one op, with a stated bound, not one statement |
+| A `page` row is fixed fields with caps in bytes, and carries its overview asset's place | a deck copies rows across threads; the place costs one more lookup a row, bounded by the page |
+| `overviews` is the desktop's own, not shared | under option A it would span two threads in one op: a deck's disk thread reads and checks a screen's packs itself, from the places its page holds |
+| `changed`'s lists are capped; over the cap it says everything | a deck then asks again for what it shows |
+| `files` is the desktop's | a deck never scans |
+| A peer's library is the same ops over the copy's handle, read-only | stale is its `facts`' rev against the peer's, and the file fetched again |
+
+The deck's own caps, machine facts given at compile time and never constants here: 32 rows a
+`page` and a `lists` (its screen shows 8), 4 ops in flight, 16 rows a `write`, a page row's
+title and artist 64 bytes each, a path 4,096.
+
 ## For Colin
 
 | | Question | Recommended |
@@ -238,8 +254,8 @@ With the deck's line to read before any is (O14).
 | B2 | the same | the sequences in core: answered, yes, with the four effects above. K2's extent: agreed, with what a chunk's hash must cover |
 | B3 | zlktr-desktop | the service's shape under its `std.Io`; `library_admin`'s list: answered ([reviewed](#reviewed)). The page's surface is still to ask |
 | B4 | both | the API is agreed before it is fixed (O14); `create`'s signature changes when the self row and the fold are written by it |
-| B5 | zlktr-desktop's macOS session | the service's ops: drafted by it ([above](#the-services-ops-as-first-drafted)); put to the deck's line 2026-12-03, and fixed by nobody before it has read them (O14) |
-| B6 | zlktr-core | whose L13 is; and that `build.zig.zon`'s paths leave out `third_party/` and `docs/spec/schema.sql`, so the database module cannot be built from a fetch pinned by hash (the desktop pins by a commit, as zlktr-xz does) |
+| B5 | zlktr-desktop's macOS session, and the deck's line | the service's ops: drafted by the desktop and read by the deck ([above](#the-services-ops-as-first-drafted)), 2026-12-03; fixed with the statements (L6, L7), after the tables |
+| B6 | zlktr-core | answered 2026-12-03: L13 is this plan's; `build.zig.zon`'s paths now hold `third_party` and `docs/spec/schema.sql` (8226722) |
 
 ## Reviewed
 

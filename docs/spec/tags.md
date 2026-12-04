@@ -27,6 +27,54 @@ nothing in a 2.2 tag. A tag of another version is no tag; an unsynchronised one,
 | `syncsafe` | a length written seven bits a byte: a tag's, a 2.4 frame's, and the tag the MP3 header reader passes over |
 | `build` | writers of the same containers, in a test build only (they take the testing allocator); `Bytes`, a file held in memory, for anyone |
 
+## A track's text
+
+**Proposed; not built** ([library-plan.md](../library-plan.md), L13). What an import makes a
+track's row from: nothing read a title before it.
+
+```zig
+pub fn texts(source: anytype, file_bytes: u64, buffer: []u8) Error!Texts
+```
+
+| Topic | |
+|---|---|
+| `Field` | `title`, `artist`, `album`, `genre`, `label`, `remixer`, `comment`, `year`, `key`. Not stored and not sent: a name in this call only |
+| `Texts` | a value: for each field, where its text lies in the caller's `buffer`; and three sets of fields: `found` (the file has text for it), `cut` (only part of it is in `buffer`), `bad` (its bytes are not the text their encoding says). `get(buffer, field)` gives the text or null; `year(buffer)` the year's first four digits as a number |
+| `buffer` | the caller's. Each field's text is written after the one before, as UTF-8. A text that does not fit is cut at a code point's boundary and marked `cut`; a deck gives a small buffer and takes the cut, a desktop a large one. A text marked cut is never the source of a write |
+| Where | a FLAC's comments; a WAV's or an AIFF's ID3 chunk; an ID3v2 tag at a file's first byte, which is an MP3's. `file_bytes` bounds that last tag |
+| Work | one walk of the frames (`constants.tags.max_frames`) or the comments (`max_comments`); of a field's body at most `constants.tags.text_bytes` are read, a longer one cut; no buffer on the stack over 256 bytes |
+| The first wins | of several frames or comments for one field, the first that holds text; an empty one is passed over, and so is one that is `bad` |
+| Errors | `ReadFailed`, the reader's; `Malformed`, a tag that does not hold together, as every call here. A field's own text being wrong is `bad`, never an error: the rest of the row is still read |
+
+| Field | ID3v2.3, 2.4 | 2.2 | A FLAC's comment, in this order |
+|---|---|---|---|
+| `title` | `TIT2` | `TT2` | `TITLE` |
+| `artist` | `TPE1` | `TP1` | `ARTIST` |
+| `album` | `TALB` | `TAL` | `ALBUM` |
+| `genre` | `TCON` | `TCO` | `GENRE` |
+| `label` | `TPUB` | `TPB` | `LABEL`, `ORGANIZATION`, `PUBLISHER` |
+| `remixer` | `TPE4` | `TP4` | `REMIXER`, `MIXARTIST` |
+| `comment` | `COMM` with an empty description | `COM`, the same | `COMMENT`, `DESCRIPTION` |
+| `year` | `TYER`, `TDRC` | `TYE` | `DATE`, `YEAR` |
+| `key` | `TKEY` | `TKE` | `KEY`, `INITIALKEY` |
+
+Whichever comes first in the file fills the field; a comment's name is compared without regard
+to case.
+
+| An ID3v2 text | |
+|---|---|
+| Its first byte is its encoding | 0, ISO-8859-1, each byte the code point of its number; 1, UTF-16 with a byte-order mark, which is required; 2, UTF-16 big endian with none; 3, UTF-8. Another number is `bad` |
+| It ends | at its first zero code unit, or the frame's end: of 2.4's several values the first is given |
+| `bad` | UTF-8 that is not valid; a surrogate alone; encoding 1 with no mark |
+| `COMM` | the encoding, three bytes of a language, a description ended by a zero, then the text. Only one whose description is empty is a comment: a player's own (`iTunNORM` and the like) is passed over |
+| A frame compressed, encrypted, grouped, unsynchronised or with a data length (its header's second flag byte) | passed over: `Frame` gains its two flag bytes for it |
+
+A FLAC's comment is UTF-8 already: read into `buffer` as it lies, and `bad` when it is not
+valid.
+
+Vectors: `src/testdata/tag_text.txt`, made by `tools/tag_text_vectors.py` apart from the Zig
+code, every byte made up: each a file, the buffer's size and what `texts` gives.
+
 ## Rules
 
 | Rule | Because |
@@ -42,3 +90,4 @@ nothing in a 2.2 tag. A tag of another version is no tag; an unsynchronised one,
 |---|
 | The tests build their files in memory with `build`; no file from a real program is among them yet. A WAV, an AIFF and a FLAC tagged by Serato itself, as data under `src/testdata/`, would close it |
 | MP3's tags (ID3v2 at the start, ID3v1 and APE at the end) are not read by `readObject` or `tempo`; the picture find reads the ID3v2 tag at an MP3's start through `Frames` |
+| A track's text (proposed above): ID3v1 and APE tags at a file's end are not read, so an MP3 with no ID3v2 tag has no text; a genre written as a number of ID3v1's list (`(17)`, `17`) is given as written; ISO-8859-1's bytes 0x80 to 0x9F are given as the control characters the standard says, though many taggers mean Windows-1252 by them; a track's number, a disc's and an album's artist are not fields |
