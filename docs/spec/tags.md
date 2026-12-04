@@ -65,7 +65,7 @@ another field, producer, play count, rating". Built.
 |---|---|---|---|---|
 | `producer`, a tenth field of text | `TXXX` whose description is `PRODUCER`; 2.4's `TIPL` and 2.3's `IPLS`, the name after the role `producer` | `TXX`, `IPL`, the same | `PRODUCER` | text, as every field. There is no frame of its own for it: these are where taggers put it. Of several producers the first |
 | `tempo` | `TBPM` | `TBP` | `BPM` | `units.MicroBpm`, by `microBpm`: what `tempo(source)` gives, and from an MP3's tag too, which `tempo` does not read |
-| `rating` | `POPM`, its rating byte | `POP` | `RATING` | stars, 1 to 5; none for a byte or a number of 0. A byte: 1 to 31 is one star, 32 to 95 two, 96 to 159 three, 160 to 223 four, 224 to 255 five, so that the values players write (1, 64, 128, 196, 255) are one to five. A comment's number: 1 to 5 is stars; 6 to 100 a hundredth part, a star to each twenty, to the nearest and never less than one. The mapping is a choice, for Colin to confirm ([library-plan.md](../library-plan.md), C14) |
+| `rating` | `POPM`, its rating byte | `POP` | `RATING` | stars, 1 to 5; none for a byte or a number of 0, which is unrated. A byte (Colin, 2026-12-04): 1 to 57 is one star, 58 to 114 two, 115 to 174 three, 175 to 229 four, 230 to 255 five, so that both scales players write are one to five: 51 a star (51, 102, 153, 204, 255) and 1, 64, 128, 196, 255. A comment's number: 1 to 5 is stars; 6 to 100 a hundredth part, a star to each twenty, to the nearest and never less than one. A comment's number as built; the byte's ranges are Colin's ([library-plan.md](../library-plan.md), C14) |
 | `plays` | `PCNT`; `POPM`'s counter, where it has one | `CNT`, `POP` | `PLAYCOUNT`, `PLAY_COUNT` | a count, `u32`; one too large for it is given as the largest. What a tag says and no more: whether an import keeps it is C15 |
 
 | `serato_plays` | `TXXX` whose description is `SERATO_PLAYCOUNT`, its value decimal text | `TXX`, the same | `SERATO_PLAYCOUNT` | the count Serato itself keeps of the track and writes into the file, apart from `plays`, so that whoever imports says whose count it takes (Colin: a conversion "should use seratos values"). Where Serato writes it is a finding of 2026-12-04, below |
@@ -93,7 +93,7 @@ like any other, and `bad` when it is not valid.
 A text is `cut` when the buffer has no room for all of it, a field with no room at all being
 found, cut and empty; and when it is longer than `constants.tags.text_bytes`.
 
-Vectors: `src/testdata/tag_text.txt`, 80, made by `tools/tag_text_vectors.py` apart from the
+Vectors: `src/testdata/tag_text.txt`, 91, made by `tools/tag_text_vectors.py` apart from the
 Zig code, every byte made up: each a file, the buffer's size and what `texts` gives.
 
 ## What a library Serato made shows
@@ -107,7 +107,7 @@ what they printed are in `../xz-vault/runs/zlktr-core/20261204-serato-play-count
 | The two agree | in 2,413 of 2,441 MP3s that have a count, 148 of 150 FLACs, 149 of 150 AIFFs. In all 27 where they differ, the file says more |
 | `PCNT` | in none of the files looked at |
 | `POPM` | in most of the MP3s, every one written by Traktor: its counter four bytes of zero, its rating a byte of 0, 102, 153, 204 or 255, which is Traktor's scale of 51 a star. Serato has no rating |
-| So | `plays` reads 0 from such a file, and its count is `serato_plays`. The rating's ranges above read Traktor's 51 as two stars and its 102 as three, one too many: ranges that fit both Traktor's values and the other players' (1 to 57, 58 to 114, 115 to 174, 175 to 229, 230 to 255) are proposed to Colin ([library-plan.md](../library-plan.md), C14), since they change vectors |
+| So | `plays` reads 0 from such a file, and its count is `serato_plays`. The rating's ranges were first built to the other scale alone and read Traktor's one star as two; Colin set the ranges above on 2026-12-04, and four vectors' ratings changed with them (the bytes 32, 96, 160 and 224) |
 | `texts` itself, over 3,320 of its files | (1,200 MP3, 1,200 FLAC, 709 WAV, 211 AIFF) gave no error, no field `bad`, and only valid UTF-8; `serato_plays` equal to Serato's database in 3,214, more in 15, absent in 91 (90 of them WAVs); `plays` 0 in 1,099 MP3s, from Traktor's frame |
 | Not looked at | QuickTime files (3,478 of the library), which nothing here reads |
 

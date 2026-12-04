@@ -101,7 +101,7 @@ def comm(encoding: int, description: bytes, text: bytes, language: bytes = b"eng
 
 def stars_of_byte(byte: int) -> int | None:
     """A popularity frame's byte as stars, by the ranges docs/spec/tags.md states."""
-    for most, stars in ((0, None), (31, 1), (95, 2), (159, 3), (223, 4), (255, 5)):
+    for most, stars in ((0, None), (57, 1), (114, 2), (174, 3), (229, 4), (255, 5)):
         if byte <= most:
             return stars
     raise ValueError(byte)
@@ -303,6 +303,9 @@ def vectors() -> list[tuple[str, int, bytes, str]]:
     add("wav_23_the_first_tempo_that_is_a_number", 512, wav(id3(3, frame(3, b"TBPM", latin1("fast")) + frame(3, b"TBPM", latin1("120")) + frame(3, b"TBPM", latin1("121")))),
         given([], 512, numbers={"tempo": micro("120")}))
     for byte in (1, 31, 32, 95, 96, 159, 160, 223, 224):
+        add(f"wav_23_rating_byte_{byte}", 512, wav(id3(3, frame(3, b"POPM", popm(b"", byte)))), given([], 512, numbers={"rating": stars_of_byte(byte)}))
+    # the ranges' ends as Colin set them (2026-12-04), and the two scales players write
+    for byte in (57, 58, 114, 115, 174, 175, 229, 230, 51, 102, 204):
         add(f"wav_23_rating_byte_{byte}", 512, wav(id3(3, frame(3, b"POPM", popm(b"", byte)))), given([], 512, numbers={"rating": stars_of_byte(byte)}))
     add("flac_numbers", 512, flac([b"BPM=127.98", b"RATING=4", b"PLAYCOUNT=7", b"TITLE=T"]), given([("title", "T")], 512, numbers={"tempo": micro("127.98"), "rating": 4, "plays": 7}))
     for said in (6, 29, 30, 50, 80, 100):
