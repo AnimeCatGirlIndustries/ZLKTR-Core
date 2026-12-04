@@ -621,16 +621,17 @@ fn commentNumber(name: []const u8) ?Number {
     return null;
 }
 
-/// The stars a popularity frame's byte is: 0 is unrated; then five ranges, in which the
-/// values players write (1, 64, 128, 196, 255) are one to five.
+/// The stars a popularity frame's byte is: 0 is unrated; then five ranges (Colin,
+/// 2026-12-04), in which the values players write are one to five, both the scale of 51 a
+/// star (51, 102, 153, 204, 255) and the other in use (1, 64, 128, 196, 255).
 fn starsOfByte(byte: u8) ?u8 {
     return switch (byte) {
         0 => null,
-        1...31 => 1,
-        32...95 => 2,
-        96...159 => 3,
-        160...223 => 4,
-        224...255 => 5,
+        1...57 => 1,
+        58...114 => 2,
+        115...174 => 3,
+        175...229 => 4,
+        230...255 => 5,
     };
 }
 
@@ -1184,7 +1185,7 @@ test "the text vectors: each file's fields, cut and bad, as testdata/tag_text.tx
         };
         count += 1;
     }
-    try testing.expectEqual(@as(usize, 80), count);
+    try testing.expectEqual(@as(usize, 91), count);
 }
 
 test "a year is the first four digits of the year's text" {
