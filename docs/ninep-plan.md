@@ -389,6 +389,7 @@ ask crosses. Reviewed on 2026-12-04 by the library session, the desktop's sessio
 | success | forgets the play |
 | `not_kept`, a new word: this device cannot keep that play, and it is not to be asked again. The desktop's `serve` today, which has no database and no tag writer; a deck holding a stick with no rows whose file has no room for the count | forgets it |
 | `unknown_item` (no such track or file, or the file's version differs), `no_such_library`, `read_only`, `malformed` | forgets it |
+| no `ctl` at all: its open refused `no_such_file` (the desktop's `serve` today) | forgets it, as `not_kept`: a holder with no `ctl` cannot keep plays, and asking it again would only fill the player's list |
 | `busy` | asks again later; a deck waits its reconnect wait (5 s) |
 | the session ends before the answer | asks again, the same uid, on the next session to that device |
 
