@@ -72,6 +72,35 @@ What it changes here, if taken:
 | Import (L11) | its output is a row of columns, not a row of a table; L12 and L13 are as they were |
 | What is lost | a join in SQL between a list and its tracks' fields, so a playlist sorted by anything but its own order is the reader's work (already unbounded on a deck: [review-shared-specs.md](review-shared-specs.md), D17); one transaction over both, so the store is written first and SQLite names the store it goes with, as a pack's entry and its row |
 
+### The store as an Arrow file
+
+Colin, 2026-12-04: "we can use a vanilla arrow file in our container format." Taken so, and
+to be confirmed where marked:
+
+| | |
+|---|---|
+| Vanilla | a file any Arrow reader opens: Polars reads it with no tool of ours. So this library reads Arrow's own file form, its footer and its messages' metadata, in Zig with no allocation; and writes it |
+| A profile, not all of Arrow | what this library writes and the only thing a deck reads: record batches not compressed, little endian, columns of whole numbers of 8 to 64 bits, text with 32-bit offsets, and bits; no dictionary, no nesting. A file outside it is refused by name, never guessed at. To specify, with vectors an Arrow library makes apart from the code |
+| In our container | read here as: the Arrow file is an entry of a pack, a kind of its own, so it is replaced as any asset is (the new one written past the live end and synced, then the row that names it committed, the old one whole until then), which is the one transaction over the store and the database that the proposal above lacked. Polars then opens the entry's bytes, which a line of Python cuts from the pack. **To confirm**: if "container" meant only the `.zlktr` directory, it is a file of its own there |
+| Still assumed | that the store is the catalogue of tracks (C9's first reading): one Arrow file a library, not one a track |
+| What it costs a deck | a parser of Arrow's metadata (a FlatBuffers table) once at open, bounded, to learn where each column's bytes lie; after that a value is a read at a computed offset, as proposed. To measure on the unit |
+
+### A track's state written in one place
+
+Colin, 2026-12-04: "for now we should just have each device manage the library they are
+working with. If the controller has a 9p drive mounted and playing files, the play count
+should be updated. Library sync will be something we will dive further into, but for now
+simple dumb syncing. If anything this meta data is a meta file that is written to that
+properly updates state in the file along with the dbs that reference the file."
+
+| Read as | |
+|---|---|
+| One write path | a track's changed state (a play counted, and what else a device changes) is one act that updates the audio file's own tags and every database that holds the track, in a stated order, so the three cannot be left telling different stories by a caller that wrote only one. It is L15's sequence, grown: layer 2, no I/O of its own |
+| Who runs it | the device working with the library: a desktop on its own, a controller on its stick. A controller playing from another device's library over 9P asks that device, which runs it: a write in the tree, which today refuses every write from a deck, and is the tree's to add ([spec/tree.md](spec/tree.md)) |
+| A deck then writes into an audio file | in place, a few bytes, under its write rule (never while a load reads that drive). Never a file rewritten whole on a deck: where the bytes do not fit in place the file's tag is left, the database holds the count, and a desktop writes the file when it next holds the drive |
+| "A meta file" | read as the store and the databases together, not a new file; **to confirm** |
+| Sync | not designed here: "simple dumb" for now, his to open later. Nothing in this plan builds a merge |
+
 ### A track's fields
 
 Colin, to core's session, 2026-12-03, relayed: "bpm is another field, producer, play count,
@@ -299,7 +328,7 @@ title and artist 64 bytes each, a path 4,096.
 | C1 | The schema, read together: which tables are in version 1, and S1 to S13 | a sitting over L1's measures, a group of tables at a time: files and tracks; points and the grid; lists; sessions and plays; assets; then tags, notes and variations |
 | C2 | The container: Q1 to Q7 of [spec/container.md](spec/container.md#open-questions-for-colin), with K1 to K3 | the spec's recommendations, with one detail entry a track |
 | C3 | The row waveform out of the database (S1) | yes |
-| C4 | The deck's owner: A, B, C or D | A, on the deck's terms above: it prefers A, and rules C and D out |
+| C4 | The deck's owner: A, B, C or D | **Answered** (Colin, 2026-12-04): "the library thread should certainly be it's own thing". Option A, on the deck's terms above |
 | C5 | An MP3's audio region ([spec/audio.md](spec/audio.md#open)): a key's definition is yours | as proposed there, with vectors, before any drive holds an MP3's row |
 | C6 | The version's two parts (S4) | yes, before version 1 is written to any drive |
 | C7 | Whether a deck ever makes a library: O13 says yes, the deck's spec says not in its first build | not in the first build; `create` stays in the module the deck links |
@@ -310,15 +339,15 @@ Since O47:
 | | Question | Recommended |
 |---|---|---|
 | C9 | Which reading of your columnar store: the catalogue of tracks as columns with SQLite keeping lists, history and filters; or a columnar file for each track's own data | the first, as [above](#o47-a-tracks-row-as-columns) |
-| C10 | The format: columns of our own that a tool turns into an Arrow file for Polars, or the store itself an Arrow file | our own, Arrow's layout a column, and the tool: a deck then reads it with no parser of Arrow's metadata. The store itself as Arrow if opening a stick's file in Polars directly matters to you |
+| C10 | The format: columns of our own that a tool turns into an Arrow file for Polars, or the store itself an Arrow file | **Answered** (Colin, 2026-12-04): "we can use a vanilla arrow file in our container format". The store is an Arrow file as Arrow defines one, kept in the container ([below](#the-store-as-an-arrow-file)) |
 | C11 | Who writes the store: the desktop alone, whole, with edits between writings as rows of SQLite laid over it | yes: a deck never writes it, and never makes a library (C7) |
 | C12 | Points and a DJ's grid: rows of SQLite, since a deck writes them as a set plays; or columns too | SQLite: they are what a deck edits |
 | C13 | "Snapshot" names two things ([open.md](open.md), O49): your backup of a stick, and the server's portable copy of a library | one word for the backup; the server's becomes a library's **export** |
-| C14 | A rating read from a file's tags. Your own files answer part of it: their `POPM` frames are Traktor's, 51 a star, and the ranges as built read Traktor's one star as two and its two as three | new ranges that fit Traktor's values and the other players' alike: a byte of 1 to 57 one star, 58 to 114 two, 115 to 174 three, 175 to 229 four, 230 to 255 five. It changes seven vectors merged on 2026-12-03, which is yours to approve |
+| C14 | A rating read from a file's tags | **Answered** (Colin, 2026-12-04): "0/null is unrated. 57 one star, 114 two, etc. The ranges sound correct as well." Built: 1 to 57, 58 to 114, 115 to 174, 175 to 229, 230 to 255; four merged vectors changed with it, by his word |
 | C15 | A play count a file's tags state | **Answered** (Colin, to core's session, 2026-12-03, relayed): "play should be synced to the file, and seeded on import. We are going to set up a conversion tool, but that should use seratos values for instance." So an import seeds a track's count from its file's tag; the count is written back to the file as it changes (L15); and a conversion tool, to come, takes its values from Serato's own data (L16). What it leaves open is C16 to C18 |
-| C16 | Which wins when a file's count and the library's differ, and whether a rating is written to the file as a count is | a count only rises: a track's count is its seed and the plays counted here, and where a file says more, the seed rises to it. A rating to the file too, as the same frame holds both (`POPM`); the library's wins, a file's rating taken only at import. Your Serato library agrees with a count that only rises: where its database and a file differ, the file says more, every time |
-| C17 | Who writes into an audio file, and when | the desktop alone, while it holds the drive or as it syncs one, never a deck: a deck's plays are rows, and a file a deck is reading is not rewritten under it. [spec/drive.md](spec/drive.md)'s "a deck never edits an audio file in place" then stands as decided |
-| C18 | What is written: the standard places (`PCNT` and `POPM` in an ID3 tag, `PLAYCOUNT` and `RATING` in a FLAC's comments), which other programs read; or fields of our own | the standard places |
+| C16 | Which wins when a file's count and the library's differ, and whether a rating is written to the file | **Partly answered** (Colin, 2026-12-04): sync is "simple dumb syncing" for now and is taken up later, so no rule of who wins is fixed. Meanwhile a count only rises is this plan's working rule, which his Serato library bears out. A rating to the file: not said |
+| C17 | Who writes into an audio file, and when | **Answered** (Colin, 2026-12-04): "for now we should just have each device manage the library they are working with. If the controller has a 9p drive mounted and playing files, the play count should be updated." So whichever device is working with a library writes it, a controller among them, and through 9P where the library is another device's. [spec/drive.md](spec/drive.md)'s proposal that a deck never edits an audio file in place is overturned ([below](#a-tracks-state-written-in-one-place)) |
+| C18 | What is written: the standard places, or fields of our own | not said. Colin's files hold Serato's own field (`SERATO_PLAYCOUNT`) and no standard counter, so the working choice is to write the field that is there, and Serato's where Serato wrote one |
 
 ## Between sessions
 
