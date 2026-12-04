@@ -58,6 +58,21 @@ pub fn texts(source: anytype, file_bytes: u64, buffer: []u8) Error!Texts
 | `year` | `TYER`, `TDRC` | `TYE` | `DATE`, `YEAR` |
 | `key` | `TKEY` | `TKE` | `KEY`, `INITIALKEY` |
 
+**Proposed, not built**: a producer, and three numbers, after Colin's words to core's session
+(2026-12-03): "bpm is another field, producer, play count, rating".
+
+| | ID3v2.3, 2.4 | 2.2 | A FLAC's comment | Gives |
+|---|---|---|---|---|
+| `producer`, a tenth field of text | `TXXX` whose description is `PRODUCER`; 2.4's `TIPL` and 2.3's `IPLS`, the name after the role `producer` | `TXX`, `IPL`, the same | `PRODUCER` | text, as every field. There is no frame of its own for it: these are where taggers put it. Of several producers the first |
+| `tempo` | `TBPM` | `TBP` | `BPM` | `units.MicroBpm`, by `microBpm`: what `tempo(source)` gives, and from an MP3's tag too, which `tempo` does not read |
+| `rating` | `POPM`, its rating byte | `POP` | `RATING` | stars, 1 to 5; none for a byte or a number of 0. A byte: 1 to 31 is one star, 32 to 95 two, 96 to 159 three, 160 to 223 four, 224 to 255 five, so that the values players write (1, 64, 128, 196, 255) are one to five. A comment's number: 1 to 5 is stars; 6 to 100 a hundredth part, a star to each twenty, to the nearest. The mapping is a choice, for Colin to confirm ([library-plan.md](../library-plan.md), C14) |
+| `plays` | `PCNT`; `POPM`'s counter, where it has one | `CNT`, `POP` | `PLAYCOUNT`, `PLAY_COUNT` | a count, `u32`; one too large for it is given as the largest. What a tag says and no more: whether an import keeps it is C15 |
+
+The three numbers are fields of `Texts` beside the sets, each null when the tags have none or
+it does not read as a number; they take no room in the buffer. A description, a role and a
+number's text are compared and read in at most 32 bytes; of a list of people at most
+`constants.tags.max_people` pairs are looked at.
+
 The order in the file decides, never the order of the names: of `PUBLISHER`, then `LABEL`, the
 publisher is the label; of `TYER` and `TDRC`, whichever is first. A comment's name is compared
 without regard to case.
