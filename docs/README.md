@@ -29,6 +29,7 @@ nothing else: no I/O, no clock, no thread, no allocation of its own.
 | Sync and file transfer between two libraries | [spec/sync.md](spec/sync.md) |
 | What sync moves: `changes`, `apply`, `events` | [spec/sync-records.md](spec/sync-records.md) |
 | The 9P2000 codec, pairing and the two connection machines: what they promise | [spec/ninep.md](spec/ninep.md) |
+| A device's `ctl` commands parsed: `played`; what counts as a play | [spec/ctl.md](spec/ctl.md) |
 | 9P between the programs: the client's design, its steps and what is measured | [ninep-plan.md](ninep-plan.md) |
 | Finding a 9P peer: multicast discovery, service announcements and remaining work | [spec/discovery.md](spec/discovery.md), [plan.md](plan.md#discovery-and-multicast) |
 | The shared mDNS codec: records, classes, sections, bounds and caller-owned storage | [spec/mdns.md](spec/mdns.md) |

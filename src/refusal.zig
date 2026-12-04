@@ -64,6 +64,11 @@ pub const Refusal = enum(u16) {
     /// What was named is not as the asker last saw it: a row written since, or a remote
     /// file whose length or version differs from its row.
     changed = 161,
+    // 162 is kept for `batch_too_large`, which the library session's branch proposes.
+    /// This device cannot keep that play, and it is not to be asked again: it keeps no plays
+    /// for that library (a folder served with no database and no tag writer), or the file
+    /// has no room for the count and this device may not rewrite it.
+    not_kept = 163,
     // 192..: the protocol itself
     malformed = 192,
     unknown_command = 193,
@@ -111,6 +116,8 @@ test "a refusal goes to its word and back, and an unknown word is no refusal" {
     try std.testing.expectEqual(@as(?Refusal, .locked), Refusal.fromWord("locked"));
     try std.testing.expectEqual(@as(?Refusal, null), Refusal.fromWord("no_such_word"));
     try std.testing.expectEqual(@as(?Refusal, .hash_mismatch), Refusal.fromNumber(160));
+    try std.testing.expectEqual(@as(?Refusal, .not_kept), Refusal.fromNumber(163));
+    try std.testing.expectEqual(@as(?Refusal, null), Refusal.fromNumber(162));
     try std.testing.expectEqual(@as(?Refusal, null), Refusal.fromNumber(0));
     try std.testing.expectEqual(@as(usize, "unsupported_encoding".len), Refusal.max_word_bytes);
 }

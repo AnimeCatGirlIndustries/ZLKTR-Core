@@ -211,6 +211,15 @@ pub const Play = struct {
     tempo_micro_bpm: ?MicroBpm,
     key_shift: i8,
     counted: bool,
+
+    /// Whether a load heard `heard_ms` in total counts as a play: at least
+    /// `constants.play.counted_heard_ms`. A device that reads no mixer knows nothing of
+    /// "heard" (`heard_ms` null) and goes by how long the track moved, `played_ms`: a
+    /// reading of Colin's rule where it cannot be applied as said, to confirm. The caller
+    /// sums what was heard in parts. One rule, so a deck and a desktop count alike.
+    pub fn counts(played_ms: u32, heard_ms: ?u32) bool {
+        return (heard_ms orelse played_ms) >= constants.play.counted_heard_ms;
+    }
 };
 
 /// One row of a browser's screen: a track and what is worked out as it is read. A view,
@@ -282,4 +291,16 @@ test "a point is one of the set, inside its track" {
     try testing.expect(!empty.valid(1000));
     empty.end_frame = null;
     try testing.expect(!empty.valid(1000));
+}
+
+test "a load counts as a play once heard 30 s in total; with nothing known of heard, by how long it moved" {
+    try testing.expect(!Play.counts(60_000, 29_999));
+    try testing.expect(Play.counts(60_000, 30_000));
+    // heard in parts: the caller's sum
+    try testing.expect(Play.counts(90_000, 12_000 + 18_000));
+    // moved on headphones only: heard none
+    try testing.expect(!Play.counts(120_000, 0));
+    // no mixer read
+    try testing.expect(!Play.counts(29_999, null));
+    try testing.expect(Play.counts(30_000, null));
 }
