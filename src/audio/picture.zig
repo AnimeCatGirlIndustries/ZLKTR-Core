@@ -148,8 +148,9 @@ fn flacPicture(source: anytype, at: u64, most: usize) error{ReadFailed}!?Found {
 }
 
 /// The ID3v2 tag in `tag`: its JPEG of at most `most` bytes, a front cover over the first,
-/// or none. A tag `tags` refuses (unsynchronised) is none; a frame that does not hold
-/// together ends the walk with what was found before it.
+/// or none. A tag `tags` refuses (unsynchronised) is none; a frame whose body is not its own
+/// bytes (`tags.Frame.plain`) is passed over; a frame that does not hold together ends the
+/// walk with what was found before it.
 fn id3(source: anytype, tag: tags.Span, most: usize) error{ReadFailed}!?Found {
     var walk = (tags.Frames.init(source, tag) catch |e| switch (e) {
         error.ReadFailed => return error.ReadFailed,
@@ -162,7 +163,9 @@ fn id3(source: anytype, tag: tags.Span, most: usize) error{ReadFailed}!?Found {
             error.Malformed => break,
         }) orelse break;
         const picture_frame = if (walk.version == 2) std.mem.eql(u8, &frame.id, "PIC ") else std.mem.eql(u8, &frame.id, "APIC");
-        if (!picture_frame) continue;
+        // a body compressed, encrypted, grouped, unsynchronised or led by a data length
+        // does not lie as its picture's bytes
+        if (!picture_frame or !frame.plain(walk.version)) continue;
         if (try apic(source, walk.version, frame.body, most)) |f| {
             if (f.front) return f;
             if (first == null) first = f;
@@ -269,5 +272,5 @@ test "the picture vectors: found over part of a file and over all of it, as test
         try testing.expectEqual(Result.none, fresh.step(tags.Bytes{ .bytes = file }, file.len, out[0..room]));
         count += 1;
     }
-    try testing.expectEqual(@as(usize, 16), count);
+    try testing.expectEqual(@as(usize, 18), count);
 }

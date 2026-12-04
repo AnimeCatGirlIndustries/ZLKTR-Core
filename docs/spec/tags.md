@@ -68,7 +68,7 @@ without regard to case.
 | It ends | at its first zero code unit, or the frame's end: of 2.4's several values the first is given |
 | `bad` | UTF-8 that is not valid; a surrogate alone; encoding 1 with no mark |
 | `COMM` | the encoding, three bytes of a language, a description ended by a zero, then the text. Only one whose description is empty is a comment: a player's own (`iTunNORM` and the like) is passed over |
-| A frame compressed, encrypted, grouped, unsynchronised or with a data length (its header's second flag byte) | passed over: `Frame` holds its two flag bytes, and `Frame.plain(version)` says whether its body lies as its own bytes. The picture find does not ask it yet (Gaps) |
+| A frame compressed, encrypted, grouped, unsynchronised or with a data length (its header's second flag byte) | passed over: `Frame` holds its two flag bytes, and `Frame.plain(version)` says whether its body lies as its own bytes. The picture find asks it too, and passes such an `APIC` or `PIC` over ([audio.md](audio.md)) |
 
 A FLAC's comment is UTF-8 already: read into `buffer` as it lies, whole, a zero in it text
 like any other, and `bad` when it is not valid.
@@ -95,4 +95,3 @@ Zig code, every byte made up: each a file, the buffer's size and what `texts` gi
 | The tests build their files in memory with `build`; no file from a real program is among them yet. A WAV, an AIFF and a FLAC tagged by Serato itself, as data under `src/testdata/`, would close it |
 | MP3's tags (ID3v2 at the start, ID3v1 and APE at the end) are not read by `readObject` or `tempo`; the picture find reads the ID3v2 tag at an MP3's start through `Frames` |
 | A track's text: ID3v1 and APE tags at a file's end are not read, so an MP3 with no ID3v2 tag has no text; a genre written as a number of ID3v1's list (`(17)`, `17`) is given as written; ISO-8859-1's bytes 0x80 to 0x9F are given as the control characters the standard says, though many taggers mean Windows-1252 by them; a track's number, a disc's and an album's artist are not fields; a text whose zero lies exactly at `text_bytes` is said to be cut |
-| The picture find (`audio/picture.zig`) copies an `APIC` or `PIC` frame's bytes without asking `Frame.plain`, so a frame unsynchronised, compressed, encrypted or led by a data length is not passed over by rule. zlktr-xz's disk and library line takes it, with two picture vectors |
