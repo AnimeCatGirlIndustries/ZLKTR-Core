@@ -72,6 +72,13 @@ What it changes here, if taken:
 | Import (L11) | its output is a row of columns, not a row of a table; L12 and L13 are as they were |
 | What is lost | a join in SQL between a list and its tracks' fields, so a playlist sorted by anything but its own order is the reader's work (already unbounded on a deck: [review-shared-specs.md](review-shared-specs.md), D17); one transaction over both, so the store is written first and SQLite names the store it goes with, as a pack's entry and its row |
 
+### A track's fields
+
+Colin, to core's session, 2026-12-03, relayed: "bpm is another field, producer, play count,
+rating". Read as fields a track carries, from its tags and as columns. Tempo, a play count and
+a rating were columns already; a **producer** is new, a column of text. What a file's tags give
+of the four is [spec/tags.md](spec/tags.md#a-tracks-text), with C14 and C15.
+
 ## The parts and the seams
 
 Four layers. A platform supplies the two seams and nothing else.
@@ -305,6 +312,8 @@ Since O47:
 | C11 | Who writes the store: the desktop alone, whole, with edits between writings as rows of SQLite laid over it | yes: a deck never writes it, and never makes a library (C7) |
 | C12 | Points and a DJ's grid: rows of SQLite, since a deck writes them as a set plays; or columns too | SQLite: they are what a deck edits |
 | C13 | "Snapshot" names two things ([open.md](open.md), O49): your backup of a stick, and the server's portable copy of a library | one word for the backup; the server's becomes a library's **export** |
+| C14 | A rating read from a file's tags ([spec/tags.md](spec/tags.md#a-tracks-text)): a `POPM` byte to stars by the ranges players' own values fall in; a FLAC's `RATING` as stars when 1 to 5 and as a hundredth part when 6 to 100 | as written there; say if your files rate another way |
+| C15 | A play count a file's tags state (`PCNT`, `POPM`'s counter, `PLAYCOUNT`): plays here are rows, and a count has none behind it | read by `tags`; kept by an import as a count of its own, the plays before this library, shown added to the plays counted here and never made into rows. Or ignored: yours |
 
 ## Between sessions
 
