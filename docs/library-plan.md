@@ -239,6 +239,7 @@ deck's 32-bit tests in the ARMv7 container.
 | L14 | The database module tested in a build with threads and WAL, as a desktop builds it: a second set of SQLite's options in `build.zig` and a second test binary, so `openLocal` runs past its refusal here and not first in a consumer | the host's tests in both builds | L6 |
 | L15 | A writer of a file's tags, for a count and a rating (C15): a plan first, documents only. To say: the frame or comment written a format (C18); who writes and when (C17); the write itself as a sequence with no I/O of its own (layer 2), in place where the bytes' length does not change (a `PCNT`'s four bytes, a `POPM`'s byte and counter, a comment's count written at a fixed width) or into a tag's padding, and otherwise the file written whole by the drive's sequence, the desktop's alone; and what a rewritten file does to its row: its size, its modified time, its content hash and its region's offset move, and **its audio key does not**, the region being the audio's bytes and not the tags', which a test is to hold for each format. An MP3 waits on its region (C5) | vectors: a file before and after, the same audio key; a pull at each effect leaves a file that reads | L13; C16 to C18 |
 | L16 | **Found** (2026-12-04, from a library Serato made, on the volume Colin named): Serato keeps a track's count of plays in the file's own tags, an ID3 `TXXX` described `SERATO_PLAYCOUNT` and a FLAC's comment of that name, and the same number in its database; where the two differ the file says more. So the conversion tool reads the file, through `tags`, and needs no reader of Serato's database for a count. Serato has no rating; the ratings in those files are Traktor's. [spec/tags.md](spec/tags.md#what-a-library-serato-made-shows) | the evidence is `../xz-vault/runs/zlktr-core/20261204-serato-play-count/`; `tags.texts` gives `serato_plays` | L13 |
+| L17 | The track store ([spec/store.md](spec/store.md)): a plan first, documents only, written 2026-12-04: Arrow's file form and the profile of it this library writes and reads, how a deck reads it (the tail, the footer, a batch's message, then a value by arithmetic), the reader's interface, the columns, and its place as an entry of a pack. Then the reader, the writer, and vectors made by pyarrow | a file pyarrow wrote read by hand, value for value, and by Polars; 62 columns at 43,669 tracks is 16.9 MiB, its footer 3,240 bytes | C9 and the container's reading, to confirm; the columns with C1 |
 
 L4 and L5 wait on no schema decision but S2's shape of the asset row.
 
@@ -261,7 +262,7 @@ longer. Bytes are the file's growth as each part is loaded.
 Not in it: lists, sessions, plays, tags and notes, which grow with use; the unit's time to
 open either file.
 
-Counted by the same tool for O47, from the same rows, with no store written: a track's row
+An Arrow file of that shape, written by pyarrow with made-up values (62 columns, one record batch), is 16.9 MiB; its footer is 3,240 bytes and its batch's message 3,176, which is what a deck parses at open. Counted by the same tool for O47, from the same rows, with no store written: a track's row
 as columns is 17.0 MiB (the numbers 7.4, the text 7.9, ten sorts 1.7), and the points left in
 the database 6.5 MiB.
 
