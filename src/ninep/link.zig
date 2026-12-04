@@ -647,6 +647,11 @@ const Far = struct {
     held: [4]?Held = @splat(null),
     forgets: u32 = 0,
     clunks: u32 = 0,
+    /// Writes taken: their count, their bytes, and whether every byte was the one its
+    /// offset says (`byteAt`).
+    writes: u32 = 0,
+    written: u64 = 0,
+    written_right: bool = true,
 
     fn byteAt(at: u64) u8 {
         return @truncate(at *% 7 +% at / 251);
@@ -696,8 +701,13 @@ const Far = struct {
         return .{ .refused = .busy };
     }
 
-    pub fn write(_: *Far, _: Node, _: u64, _: []const u8, _: server.Token) server.Answer(u32) {
-        return .{ .refused = .read_only };
+    pub fn write(self: *Far, _: Node, offset: u64, bytes: []const u8, _: server.Token) server.Answer(u32) {
+        self.writes += 1;
+        self.written += bytes.len;
+        for (bytes, 0..) |b, i| if (b != byteAt(offset + i)) {
+            self.written_right = false;
+        };
+        return .{ .done = @intCast(bytes.len) };
     }
 
     pub fn remove(_: *Far, _: Node, _: server.Token) server.Answer(void) {
@@ -1157,4 +1167,31 @@ test "a session opened by a kept key is sealed too, and its keys are not the pai
     rig.run();
     try testing.expectEqual(@as(u32, page.len), (try rig.said()).done.done.read);
     for (page, 0..) |b, i| if (b != Far.byteAt(i)) return error.TestUnexpectedResult;
+}
+
+test "a write as large as a message, and one larger, crosses sealed, a few bytes at a time" {
+    for ([_]usize{ 1500, small }) |piece| {
+        const rig = try Rig.make(piece);
+        defer rig.destroy();
+        try rig.open();
+        try testing.expect(rig.near.submit(.{ .open = .{ .path = "tone.wav", .access = .write } }) == .token);
+        rig.run();
+        const file = (try rig.said()).done.done.opened.file;
+        // the most one Twrite carries: its message is exactly the agreed size, its record 20 more
+        const most = header.maxWrite(small);
+        const bytes = try testing.allocator.alloc(u8, most + 1);
+        defer testing.allocator.free(bytes);
+        for (bytes, 0..) |*b, i| b.* = Far.byteAt(i);
+        try testing.expect(rig.near.submit(.{ .write = .{ .file = file, .offset = 0, .bytes = bytes[0..most] } }) == .token);
+        rig.run();
+        try testing.expectEqual(client.Done{ .wrote = most }, (try rig.said()).done.done);
+        try testing.expectEqual(@as(u32, 1), rig.tree.writes);
+        // one byte more: two messages, one after the other
+        try testing.expect(rig.near.submit(.{ .write = .{ .file = file, .offset = 0, .bytes = bytes } }) == .token);
+        rig.run();
+        try testing.expectEqual(client.Done{ .wrote = most + 1 }, (try rig.said()).done.done);
+        try testing.expectEqual(@as(u32, 3), rig.tree.writes);
+        try testing.expectEqual(@as(u64, 2 * most + 1), rig.tree.written);
+        try testing.expect(rig.tree.written_right);
+    }
 }

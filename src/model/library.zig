@@ -214,9 +214,9 @@ pub const Play = struct {
 
     /// Whether a load heard `heard_ms` in total counts as a play: at least
     /// `constants.play.counted_heard_ms`. A device that reads no mixer knows nothing of
-    /// "heard" (`heard_ms` null) and goes by how long the track moved, `played_ms`: a
-    /// reading of Colin's rule where it cannot be applied as said, to confirm. The caller
-    /// sums what was heard in parts. One rule, so a deck and a desktop count alike.
+    /// "heard" (`heard_ms` null) and goes by how long the track moved, `played_ms`, so a
+    /// track playing muted counts there (Colin, 2026-12-04). The caller sums what was heard
+    /// in parts. One rule, so a deck and a desktop count alike.
     pub fn counts(played_ms: u32, heard_ms: ?u32) bool {
         return (heard_ms orelse played_ms) >= constants.play.counted_heard_ms;
     }

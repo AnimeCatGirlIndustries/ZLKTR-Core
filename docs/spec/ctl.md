@@ -35,6 +35,7 @@ pub const Played = struct {
 | `<version>` | the file's qid version as the player saw it at its open: a decimal `u32`, no leading zero |
 | `<path>` | the rest of the line: names separated by `/`, none empty, none `.` or `..`, none beginning with a dot, UTF-8 with no zero byte. So nothing outside the library's `audio/` can be named. Spaces are a name's own: no quoting is needed |
 | `track <uid>` | nothing after the uid |
+| A holder's answer | the whole line taken, or a refusal: never a short count. The client asks on after a short count, so a holder that took part of a line would be sent the rest as a second command |
 
 What a holder does with a play, and the answers, are [tree.md](tree.md#ctl)'s and the plan's;
 `not_kept` is `Refusal`'s 163 ([model.md](model.md#refusals)).
@@ -44,8 +45,8 @@ What a holder does with a play, and the answers, are [tree.md](tree.md#ctl)'s an
 `model.library.Play.counts(played_ms, heard_ms)`: a load counts once it has been heard for
 `constants.play.counted_heard_ms` (30 s) in total, heard by its `heard_basis` (Colin,
 2026-12-04). The caller sums what was heard in parts. A device that reads no mixer has
-`heard_ms` null and goes by `played_ms`, how long the track moved: a reading where the rule
-cannot be applied as said, **to confirm**.
+`heard_ms` null and goes by `played_ms`, how long the track moved, so a track playing muted
+counts there (Colin, 2026-12-04, asked in the 9P session: "30 s of playing counts").
 
 ## How it is checked
 
@@ -60,4 +61,3 @@ counts: 29.999 s and 30 s, heard in parts, heard none, no mixer read.
 | Gap |
 |---|
 | No holder answers `played` yet: the desktop's waits on its library and L15 (ninep-plan.md, P3a), a deck's on serving the tree from its disk thread (P3b) |
-| A device with no mixer reading counts by how long the track moved: to confirm with Colin |

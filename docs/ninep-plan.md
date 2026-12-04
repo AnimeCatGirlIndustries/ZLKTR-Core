@@ -416,7 +416,9 @@ seconds in total**, heard being the model's `heard_basis` (today the channel's f
 the bottom). Cueing and previewing on headphones do not count. One rule, in core beside
 `model.Play` ([spec/model.md](spec/model.md)): its number in `constants.zig` and the test in
 a function both a deck and a desktop call, so they count alike (the network line). Built with
-P2.
+P2. Where a device reads no mixer and so knows nothing of heard, 30 s of playing counts,
+muted or not (Colin, 2026-12-04). The deck reads its channel faders' bottom stops
+(`zlktr-xz`'s control map), so it can give "fader up" as its basis.
 
 ### Its steps
 
