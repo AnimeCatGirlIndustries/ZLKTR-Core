@@ -39,6 +39,20 @@ pub const Frame = struct {
     /// Four letters or digits; a version 2.2 frame's three, then a space.
     id: [4]u8,
     body: Span,
+    /// The two flag bytes of a 2.3 or 2.4 frame's header; zeros for 2.2, which has none.
+    flags: [2]u8 = .{ 0, 0 },
+
+    /// Whether the body lies in the file as the frame's own bytes, in a tag of major
+    /// `version`: not compressed, encrypted or grouped, and in 2.4 not unsynchronised or
+    /// led by a data length. A frame that is not plain is passed over by every reader of
+    /// text here: its bytes are not undone.
+    pub fn plain(self: Frame, version: u8) bool {
+        return switch (version) {
+            3 => self.flags[1] & 0xE0 == 0,
+            4 => self.flags[1] & 0x4F == 0,
+            else => true,
+        };
+    }
 };
 
 /// The frames of an ID3v2 tag, one at a time.
@@ -95,7 +109,7 @@ pub const Frames = struct {
         self.seen += 1;
         var id: [4]u8 = @splat(' ');
         @memcpy(id[0..id_len], h[0..id_len]);
-        return .{ .id = id, .body = .{ .offset = body, .len = size } };
+        return .{ .id = id, .body = .{ .offset = body, .len = size }, .flags = if (self.version == 2) .{ 0, 0 } else h[8..10].* };
     }
 };
 
@@ -222,37 +236,56 @@ pub fn microBpm(text_value: []const u8) ?units.MicroBpm {
     return if (value > std.math.maxInt(units.MicroBpm)) null else @intCast(value);
 }
 
-/// The value of a FLAC's comment `key` (compared without regard to case), into `buffer`:
-/// as much of it as `buffer` holds. Null when the file has no such comment. A FLAC's
-/// comments are one metadata block: a vendor's name, a count, then each comment as a
-/// length and `KEY=value`; lengths here are little endian, unlike the rest of a FLAC.
-fn comment(source: anytype, key: []const u8, buffer: []u8) Error!?[]const u8 {
-    var walk = try blocks.Blocks.init(source) orelse return null;
-    while (try walk.next(source)) |block| {
-        const len = block.body.len;
-        const body = block.body.offset;
-        if (block.kind == 4) {
+/// A FLAC's comments, one at a time: its comment block is a vendor's name, a count, then
+/// each comment as a length and `KEY=value`; lengths here are little endian, unlike the
+/// rest of a FLAC. At most `bounds.max_comments` are given. A value: it holds no pointer.
+const Comments = struct {
+    /// Where the next comment's length is, where the block ends, and how many are left.
+    at: u64,
+    end: u64,
+    left: u32,
+
+    /// The walk from the first comment; null when the file is no FLAC or has no comment
+    /// block.
+    fn init(source: anytype) Error!?Comments {
+        var walk = try blocks.Blocks.init(source) orelse return null;
+        while (try walk.next(source)) |block| {
+            if (block.kind != 4) continue;
+            const body = block.body.offset;
             var word: [4]u8 = undefined;
             if (try source.readAt(body, &word) != 4) return error.Malformed;
-            var at = body + 4 + std.mem.readInt(u32, &word, .little);
+            const at = body + 4 + std.mem.readInt(u32, &word, .little);
             if (try source.readAt(at, &word) != 4) return error.Malformed;
-            const count = std.mem.readInt(u32, &word, .little);
-            at += 4;
-            for (0..@min(count, bounds.max_comments)) |_| {
-                if (at + 4 > body + len or try source.readAt(at, &word) != 4) return error.Malformed;
-                const size: u64 = std.mem.readInt(u32, &word, .little);
-                at += 4;
-                if (at + size > body + len) return error.Malformed;
-                var lead: [40]u8 = undefined;
-                const have = try source.readAt(at, lead[0..@intCast(@min(size, lead.len))]);
-                if (have > key.len and lead[key.len] == '=' and std.ascii.eqlIgnoreCase(lead[0..key.len], key)) {
-                    const want: usize = @intCast(@min(size - key.len - 1, buffer.len));
-                    if (try source.readAt(at + key.len + 1, buffer[0..want]) != want) return error.Malformed;
-                    return buffer[0..want];
-                }
-                at += size;
-            }
-            return null;
+            return .{ .at = at + 4, .end = body + block.body.len, .left = @min(std.mem.readInt(u32, &word, .little), bounds.max_comments) };
+        }
+        return null;
+    }
+
+    /// The next comment's bytes, `KEY=value`; null after the last.
+    fn next(self: *Comments, source: anytype) Error!?Span {
+        if (self.left == 0) return null;
+        var word: [4]u8 = undefined;
+        if (self.at + 4 > self.end or try source.readAt(self.at, &word) != 4) return error.Malformed;
+        const size: u64 = std.mem.readInt(u32, &word, .little);
+        const at = self.at + 4;
+        if (at + size > self.end) return error.Malformed;
+        self.at = at + size;
+        self.left -= 1;
+        return .{ .offset = at, .len = size };
+    }
+};
+
+/// The value of a FLAC's comment `key` (compared without regard to case), into `buffer`:
+/// as much of it as `buffer` holds. Null when the file has no such comment.
+fn comment(source: anytype, key: []const u8, buffer: []u8) Error!?[]const u8 {
+    var walk = try Comments.init(source) orelse return null;
+    while (try walk.next(source)) |span| {
+        var lead: [40]u8 = undefined;
+        const have = try source.readAt(span.offset, lead[0..@intCast(@min(span.len, lead.len))]);
+        if (have > key.len and lead[key.len] == '=' and std.ascii.eqlIgnoreCase(lead[0..key.len], key)) {
+            const want: usize = @intCast(@min(span.len - key.len - 1, buffer.len));
+            if (try source.readAt(span.offset + key.len + 1, buffer[0..want]) != want) return error.Malformed;
+            return buffer[0..want];
         }
     }
     return null;
@@ -327,6 +360,303 @@ pub fn syncsafe(b: *const [4]u8) ?u32 {
         v = v << 7 | c;
     }
     return v;
+}
+
+/// What a track's row takes from a file's tags. A name in `texts` only: never stored and
+/// never sent, so its numbers may move.
+pub const Field = enum(u8) { title, artist, album, genre, label, remixer, comment, year, key };
+
+const field_names = @typeInfo(Field).@"enum".field_names;
+const field_count = field_names.len;
+
+/// The text a file's tags hold for a track's row: where each field's lies in the buffer
+/// `texts` was given, and which fields are found, cut or bad. A value: it holds no pointer,
+/// and is read against that same buffer, which is the caller's and holds the text for as
+/// long as the caller keeps it.
+pub const Texts = struct {
+    at: [field_count]u32 = @splat(0),
+    len: [field_count]u32 = @splat(0),
+    /// The file has text for the field.
+    found: Set = .empty,
+    /// Only part of the field's text is in the buffer: the buffer had no more room, or the
+    /// text is longer than `bounds.text_bytes`. A text marked cut is never the source of a
+    /// write.
+    cut: Set = .empty,
+    /// A frame or a comment of the field held bytes that are not the text its encoding
+    /// says; it was passed over, and a later one may still have filled the field.
+    bad: Set = .empty,
+    /// The bytes of the buffer the texts take, from its start.
+    used: u32 = 0,
+
+    pub const Set = std.EnumSet(Field);
+
+    /// The field's text, UTF-8, a slice of `buffer`; null when the file has none.
+    pub fn get(self: *const Texts, buffer: []const u8, field: Field) ?[]const u8 {
+        if (!self.found.contains(field)) return null;
+        const i = @backingInt(field);
+        return buffer[self.at[i]..][0..self.len[i]];
+    }
+
+    /// The year the tags state: the first four characters of the year's text as a number
+    /// (`1999`, `2019-05-01`). Null when there is none, it was cut, or it does not begin
+    /// with four digits.
+    pub fn year(self: *const Texts, buffer: []const u8) ?u16 {
+        const said = self.get(buffer, .year) orelse return null;
+        if (said.len < 4) return null;
+        var value: u16 = 0;
+        for (said[0..4]) |c| {
+            if (!std.ascii.isDigit(c)) return null;
+            value = value * 10 + (c - '0');
+        }
+        return value;
+    }
+
+    /// Take what `read` found of `field`, written at `buffer[self.used..]`.
+    fn take(self: *Texts, field: Field, read: Read) void {
+        if (read.bad) return self.bad.insert(field);
+        if (!read.any) return;
+        const i = @backingInt(field);
+        self.at[i] = self.used;
+        self.len[i] = @intCast(read.len);
+        self.used += @intCast(read.len);
+        self.found.insert(field);
+        if (read.cut) self.cut.insert(field);
+    }
+};
+
+/// The text of a track's row from the file's tags (`Field`), as UTF-8 into `buffer`, each
+/// field's after the one before: from a FLAC's comments, a WAV's or an AIFF's ID3 chunk,
+/// or an ID3v2 tag at the file's first byte, which is an MP3's and which `file_bytes`, the
+/// file's length, bounds. docs/spec/tags.md, A track's text.
+///
+/// `buffer` is the caller's, and the result is read against it (`Texts.get`). A text that
+/// does not fit is cut at a code point's boundary and marked so; text that is not what its
+/// encoding says is marked bad and is never an error, so the rest is still read. Of
+/// several frames or comments for one field, the first in the file that holds text fills
+/// it. One walk of the frames or the comments, at most `bounds.text_bytes` read of any one
+/// text, and nothing on the stack over 256 bytes.
+pub fn texts(source: anytype, file_bytes: u64, buffer: []u8) Error!Texts {
+    const room = buffer[0..@min(buffer.len, std.math.maxInt(u32))];
+    var found: Texts = .{};
+    var magic: [4]u8 = undefined;
+    if (try source.readAt(0, &magic) != magic.len) return found;
+    if (std.mem.eql(u8, &magic, "fLaC")) {
+        var walk = try Comments.init(source) orelse return found;
+        while (try walk.next(source)) |span| {
+            var lead: [40]u8 = undefined;
+            const have = try source.readAt(span.offset, lead[0..@intCast(@min(span.len, lead.len))]);
+            const equals = std.mem.indexOfScalar(u8, lead[0..have], '=') orelse continue;
+            const field = commentField(lead[0..equals]) orelse continue;
+            if (found.found.contains(field)) continue;
+            const value: Span = .{ .offset = span.offset + equals + 1, .len = span.len - equals - 1 };
+            found.take(field, try readUtf8(source, value, room[found.used..], false));
+        }
+        return found;
+    }
+    const tag: Span = if (std.mem.eql(u8, magic[0..3], "ID3")) .{ .offset = 0, .len = file_bytes } else try id3Chunk(source) orelse return found;
+    var walk = try Frames.init(source, tag) orelse return found;
+    while (try walk.next(source)) |frame| {
+        const field = frameField(frame.id) orelse continue;
+        if (found.found.contains(field) or !frame.plain(walk.version) or frame.body.len == 0) continue;
+        // the encoding, and of a comment its language and the start of its description
+        var lead: [8]u8 = undefined;
+        const have: usize = @intCast(@min(frame.body.len, lead.len));
+        if (try source.readAt(frame.body.offset, lead[0..have]) != have) return error.Malformed;
+        const encoding = lead[0];
+        var skip: usize = 1;
+        if (field == .comment) {
+            // only a comment whose description is empty is the track's: a player keeps
+            // its own values under descriptions of its own
+            skip = 4;
+            if (encoding == 1 or encoding == 2) {
+                if (encoding == 1 and have >= 6 and isMark(lead[4..6])) skip = 6;
+                if (have < skip + 2 or lead[skip] != 0 or lead[skip + 1] != 0) continue;
+                skip += 2;
+            } else {
+                if (have < 5 or lead[4] != 0) continue;
+                skip = 5;
+            }
+        }
+        const body: Span = .{ .offset = frame.body.offset + skip, .len = frame.body.len - skip };
+        found.take(field, try readText(source, body, encoding, room[found.used..]));
+    }
+    return found;
+}
+
+/// The field an ID3v2 frame fills: 2.3's and 2.4's four letters, 2.2's three and a space.
+fn frameField(id: [4]u8) ?Field {
+    const names = [_]struct { *const [4]u8, Field }{
+        .{ "TIT2", .title },   .{ "TT2 ", .title },
+        .{ "TPE1", .artist },  .{ "TP1 ", .artist },
+        .{ "TALB", .album },   .{ "TAL ", .album },
+        .{ "TCON", .genre },   .{ "TCO ", .genre },
+        .{ "TPUB", .label },   .{ "TPB ", .label },
+        .{ "TPE4", .remixer }, .{ "TP4 ", .remixer },
+        .{ "COMM", .comment }, .{ "COM ", .comment },
+        .{ "TYER", .year },    .{ "TDRC", .year },
+        .{ "TYE ", .year },    .{ "TKEY", .key },
+        .{ "TKE ", .key },
+    };
+    for (names) |name| if (std.mem.eql(u8, &id, name[0])) return name[1];
+    return null;
+}
+
+/// The field a FLAC's comment of this name fills, compared without regard to case.
+fn commentField(name: []const u8) ?Field {
+    const names = [_]struct { []const u8, Field }{
+        .{ "TITLE", .title },         .{ "ARTIST", .artist },
+        .{ "ALBUM", .album },         .{ "GENRE", .genre },
+        .{ "LABEL", .label },         .{ "ORGANIZATION", .label },
+        .{ "PUBLISHER", .label },     .{ "REMIXER", .remixer },
+        .{ "MIXARTIST", .remixer },   .{ "COMMENT", .comment },
+        .{ "DESCRIPTION", .comment }, .{ "DATE", .year },
+        .{ "YEAR", .year },           .{ "KEY", .key },
+        .{ "INITIALKEY", .key },
+    };
+    for (names) |known| if (std.ascii.eqlIgnoreCase(name, known[0])) return known[1];
+    return null;
+}
+
+/// What one text's reading found: the bytes written, whether the file has any text
+/// there, whether only part of it was written, and whether it is not what its encoding
+/// says (then nothing written counts).
+const Read = struct { len: usize = 0, any: bool = false, cut: bool = false, bad: bool = false };
+
+fn isMark(b: *const [2]u8) bool {
+    return (b[0] == 0xFF and b[1] == 0xFE) or (b[0] == 0xFE and b[1] == 0xFF);
+}
+
+/// An ID3v2 text at `span`, in the encoding its frame's first byte names, as UTF-8 into
+/// `out`: up to its first zero code unit or the span's end.
+fn readText(source: anytype, span: Span, encoding: u8, out: []u8) Error!Read {
+    var read: Read = .{};
+    if (encoding == 3) return readUtf8(source, span, out, true);
+    if (encoding > 3) {
+        read.bad = true;
+        return read;
+    }
+    const limit: u64 = @min(span.len, bounds.text_bytes);
+    // read an even number of bytes at a time, so no UTF-16 unit lies across two reads
+    var raw: [256]u8 = undefined;
+    var at: u64 = 0;
+    var order: std.builtin.Endian = .big;
+    var marked = encoding != 1;
+    // the first half of a pair, waiting for the second
+    var high: ?u16 = null;
+    while (at < limit) {
+        const want: usize = @intCast(@min(limit - at, raw.len));
+        if (try source.readAt(span.offset + at, raw[0..want]) != want) return error.Malformed;
+        at += want;
+        if (encoding == 0) {
+            // ISO-8859-1: a byte is the code point of its number
+            for (raw[0..want]) |c| {
+                if (c == 0) return read;
+                read.any = true;
+                const n: usize = if (c < 0x80) 1 else 2;
+                if (read.len + n > out.len) {
+                    read.cut = true;
+                    return read;
+                }
+                if (n == 1) {
+                    out[read.len] = c;
+                } else {
+                    out[read.len] = 0xC0 | (c >> 6);
+                    out[read.len + 1] = 0x80 | (c & 0x3F);
+                }
+                read.len += n;
+            }
+            continue;
+        }
+        var i: usize = 0;
+        if (!marked) {
+            // UTF-16 with a byte-order mark, which is required
+            marked = true;
+            if (want < 2 or !isMark(raw[0..2])) {
+                read.bad = true;
+                return read;
+            }
+            order = if (raw[0] == 0xFF) .little else .big;
+            i = 2;
+        }
+        while (i + 2 <= want) : (i += 2) {
+            const unit = std.mem.readInt(u16, raw[i..][0..2], order);
+            var point: u21 = unit;
+            if (high) |first| {
+                if (unit < 0xDC00 or unit > 0xDFFF) {
+                    read.bad = true;
+                    return read;
+                }
+                point = 0x10000 + ((@as(u21, first) - 0xD800) << 10) + (unit - 0xDC00);
+                high = null;
+            } else if (unit == 0) {
+                return read;
+            } else if (unit >= 0xD800 and unit <= 0xDBFF) {
+                read.any = true;
+                high = unit;
+                continue;
+            } else if (unit >= 0xDC00 and unit <= 0xDFFF) {
+                read.bad = true;
+                return read;
+            }
+            read.any = true;
+            var utf8: [4]u8 = undefined;
+            const n = std.unicode.utf8Encode(point, &utf8) catch unreachable;
+            if (read.len + n > out.len) {
+                read.cut = true;
+                return read;
+            }
+            @memcpy(out[read.len..][0..n], utf8[0..n]);
+            read.len += n;
+        }
+    }
+    if (span.len > limit) {
+        read.cut = true;
+    } else if (high != null) {
+        read.bad = true;
+    }
+    return read;
+}
+
+/// UTF-8 at `span` into `out` as it lies: up to its first zero when `ends_at_zero` (an
+/// ID3v2 text), whole otherwise (a FLAC's comment). Cut at a code point's boundary when it
+/// is longer than `out` or than `bounds.text_bytes`; bad when what is given is not valid
+/// UTF-8.
+fn readUtf8(source: anytype, span: Span, out: []u8, ends_at_zero: bool) Error!Read {
+    const want: usize = @intCast(@min(@min(span.len, bounds.text_bytes), out.len));
+    if (want != 0 and try source.readAt(span.offset, out[0..want]) != want) return error.Malformed;
+    var read: Read = .{ .len = want };
+    var ended = false;
+    if (ends_at_zero) if (std.mem.indexOfScalar(u8, out[0..want], 0)) |zero| {
+        read.len = zero;
+        ended = true;
+    };
+    if (!ended and span.len > want) {
+        // more lies in the file than was read: text, unless it is the zero that ends it
+        var one: [1]u8 = undefined;
+        if (try source.readAt(span.offset + want, &one) != 1) return error.Malformed;
+        if (!ends_at_zero or one[0] != 0) {
+            read.cut = true;
+            read.any = true;
+            read.len = wholeCharacters(out[0..want]);
+        }
+    }
+    if (read.len != 0) read.any = true;
+    if (!std.unicode.utf8ValidateSlice(out[0..read.len])) return .{ .bad = true };
+    return read;
+}
+
+/// The length of `bytes` without a last character whose bytes are not all there.
+fn wholeCharacters(bytes: []const u8) usize {
+    var i = bytes.len;
+    var back: usize = 0;
+    while (i > 0 and back < 4) : (back += 1) {
+        i -= 1;
+        const c = bytes[i];
+        if (c & 0xC0 == 0x80) continue;
+        const need: usize = if (c < 0x80) 1 else if (c & 0xE0 == 0xC0) 2 else if (c & 0xF0 == 0xE0) 3 else if (c & 0xF8 == 0xF0) 4 else 1;
+        return if (i + need > bytes.len) i else bytes.len;
+    }
+    return bytes.len;
 }
 
 const testing = std.testing;
@@ -568,4 +898,100 @@ test "a stated tempo is read as millionths of a beat a minute with integers only
     try testing.expectEqual(@as(?units.MicroBpm, 99_999_999), microBpm("99.999999"));
     for ([_][]const u8{ "", ".5", "128.", "12a", "1.2.3", "99.9999999", "-120", "5000" }) |bad|
         try testing.expectEqual(@as(?units.MicroBpm, null), microBpm(bad));
+}
+
+/// What `texts` gave, written as the vectors write it.
+fn writtenTexts(found: Texts, buffer: []const u8, out: []u8) []const u8 {
+    var n: usize = 0;
+    const put = struct {
+        fn f(into: []u8, at: *usize, bytes: []const u8) void {
+            @memcpy(into[at.*..][0..bytes.len], bytes);
+            at.* += bytes.len;
+        }
+    }.f;
+    inline for (field_names) |name| {
+        if (found.get(buffer, @field(Field, name))) |said| {
+            if (n != 0) put(out, &n, ";");
+            put(out, &n, name ++ "=");
+            for (said) |c| {
+                put(out, &n, &.{ "0123456789abcdef"[c >> 4], "0123456789abcdef"[c & 15] });
+            }
+        }
+    }
+    inline for (.{ .{ "cut:", found.cut }, .{ "bad:", found.bad } }) |set| {
+        inline for (field_names) |name| {
+            if (set[1].contains(@field(Field, name))) {
+                if (n != 0) put(out, &n, ";");
+                put(out, &n, set[0] ++ name);
+            }
+        }
+    }
+    return if (n == 0) "none" else out[0..n];
+}
+
+test "the text vectors: each file's fields, cut and bad, as testdata/tag_text.txt says" {
+    const vectors = @embedFile("testdata/tag_text.txt");
+    var lines = std.mem.tokenizeScalar(u8, vectors, '\n');
+    var count: usize = 0;
+    const store = struct {
+        var file: [8192]u8 = undefined;
+        var buffer: [8192]u8 = undefined;
+        var said: [20_000]u8 = undefined;
+    };
+    while (lines.next()) |line| {
+        if (line[0] == '#') continue;
+        var fields = std.mem.tokenizeScalar(u8, line, ' ');
+        const name = fields.next().?;
+        const room = try std.fmt.parseInt(usize, fields.next().?, 10);
+        const bytes = try std.fmt.hexToBytes(&store.file, fields.next().?);
+        const expected = fields.next().?;
+        const said = if (texts(Bytes{ .bytes = bytes }, bytes.len, store.buffer[0..room])) |found| said: {
+            try testing.expect(found.used <= room);
+            break :said writtenTexts(found, &store.buffer, &store.said);
+        } else |e| switch (e) {
+            error.Malformed => "error:malformed",
+            error.ReadFailed => "error:read_failed",
+        };
+        testing.expectEqualStrings(expected, said) catch |e| {
+            std.debug.print("vector {s}\n", .{name});
+            return e;
+        };
+        count += 1;
+    }
+    try testing.expectEqual(@as(usize, 39), count);
+}
+
+test "a year is the first four digits of the year's text" {
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(testing.allocator);
+    var frames: std.ArrayList(u8) = .empty;
+    defer frames.deinit(testing.allocator);
+    try build.frame(&frames, "TYER", "\x002019-05-01");
+    var tag: std.ArrayList(u8) = .empty;
+    defer tag.deinit(testing.allocator);
+    try build.tag(&tag, frames.items);
+    try build.wav(&out, tag.items);
+    var buffer: [32]u8 = undefined;
+    const found = try texts(Bytes{ .bytes = out.items }, out.items.len, &buffer);
+    try testing.expectEqualStrings("2019-05-01", found.get(&buffer, .year).?);
+    try testing.expectEqual(@as(?u16, 2019), found.year(&buffer));
+    try testing.expectEqual(@as(?[]const u8, null), found.get(&buffer, .title));
+    // cut short of four digits, or not digits, is no year
+    var small: [3]u8 = undefined;
+    const cut = try texts(Bytes{ .bytes = out.items }, out.items.len, &small);
+    try testing.expect(cut.cut.contains(.year));
+    try testing.expectEqual(@as(?u16, null), cut.year(&small));
+}
+
+test "a frame says whether its body lies as its own bytes" {
+    const body: Span = .{ .offset = 0, .len = 0 };
+    try testing.expect((Frame{ .id = "TIT2".*, .body = body }).plain(3));
+    try testing.expect(!(Frame{ .id = "TIT2".*, .body = body, .flags = .{ 0, 0x80 } }).plain(3));
+    try testing.expect(!(Frame{ .id = "TIT2".*, .body = body, .flags = .{ 0, 0x40 } }).plain(3));
+    try testing.expect(!(Frame{ .id = "TIT2".*, .body = body, .flags = .{ 0, 0x20 } }).plain(3));
+    // the first flag byte says what to do with the frame when the tag is altered, not how it is stored
+    try testing.expect((Frame{ .id = "TIT2".*, .body = body, .flags = .{ 0xE0, 0 } }).plain(3));
+    for ([_]u8{ 0x40, 0x08, 0x04, 0x02, 0x01 }) |flag| try testing.expect(!(Frame{ .id = "TIT2".*, .body = body, .flags = .{ 0, flag } }).plain(4));
+    try testing.expect((Frame{ .id = "TIT2".*, .body = body, .flags = .{ 0x70, 0 } }).plain(4));
+    try testing.expect((Frame{ .id = "TT2 ".*, .body = body }).plain(2));
 }

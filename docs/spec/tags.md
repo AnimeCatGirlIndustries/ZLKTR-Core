@@ -29,8 +29,8 @@ nothing in a 2.2 tag. A tag of another version is no tag; an unsynchronised one,
 
 ## A track's text
 
-**Proposed; not built** ([library-plan.md](../library-plan.md), L13). What an import makes a
-track's row from: nothing read a title before it.
+Built ([library-plan.md](../library-plan.md), L13). What an import makes a track's row from:
+nothing read a title before it.
 
 ```zig
 pub fn texts(source: anytype, file_bytes: u64, buffer: []u8) Error!Texts
@@ -39,14 +39,14 @@ pub fn texts(source: anytype, file_bytes: u64, buffer: []u8) Error!Texts
 | Topic | |
 |---|---|
 | `Field` | `title`, `artist`, `album`, `genre`, `label`, `remixer`, `comment`, `year`, `key`. Not stored and not sent: a name in this call only |
-| `Texts` | a value: for each field, where its text lies in the caller's `buffer`; and three sets of fields: `found` (the file has text for it), `cut` (only part of it is in `buffer`), `bad` (its bytes are not the text their encoding says). `get(buffer, field)` gives the text or null; `year(buffer)` the year's first four digits as a number |
+| `Texts` | a value: for each field, where its text lies in the caller's `buffer`; and three sets of fields: `found` (the file has text for it), `cut` (only part of it is in `buffer`), `bad` (a frame or a comment of it held bytes that are not the text their encoding says; a later one may still have filled the field). `get(buffer, field)` gives the text or null; `year(buffer)` the year's first four digits as a number |
 | `buffer` | the caller's. Each field's text is written after the one before, as UTF-8. A text that does not fit is cut at a code point's boundary and marked `cut`; a deck gives a small buffer and takes the cut, a desktop a large one. A text marked cut is never the source of a write |
 | Where | a FLAC's comments; a WAV's or an AIFF's ID3 chunk; an ID3v2 tag at a file's first byte, which is an MP3's. `file_bytes` bounds that last tag |
 | Work | one walk of the frames (`constants.tags.max_frames`) or the comments (`max_comments`); of a field's body at most `constants.tags.text_bytes` are read, a longer one cut; no buffer on the stack over 256 bytes |
 | The first wins | of several frames or comments for one field, the first that holds text; an empty one is passed over, and so is one that is `bad` |
 | Errors | `ReadFailed`, the reader's; `Malformed`, a tag that does not hold together, as every call here. A field's own text being wrong is `bad`, never an error: the rest of the row is still read |
 
-| Field | ID3v2.3, 2.4 | 2.2 | A FLAC's comment, in this order |
+| Field | ID3v2.3, 2.4 | 2.2 | A FLAC's comment, by any of these names |
 |---|---|---|---|
 | `title` | `TIT2` | `TT2` | `TITLE` |
 | `artist` | `TPE1` | `TP1` | `ARTIST` |
@@ -58,8 +58,9 @@ pub fn texts(source: anytype, file_bytes: u64, buffer: []u8) Error!Texts
 | `year` | `TYER`, `TDRC` | `TYE` | `DATE`, `YEAR` |
 | `key` | `TKEY` | `TKE` | `KEY`, `INITIALKEY` |
 
-Whichever comes first in the file fills the field; a comment's name is compared without regard
-to case.
+The order in the file decides, never the order of the names: of `PUBLISHER`, then `LABEL`, the
+publisher is the label; of `TYER` and `TDRC`, whichever is first. A comment's name is compared
+without regard to case.
 
 | An ID3v2 text | |
 |---|---|
@@ -67,13 +68,16 @@ to case.
 | It ends | at its first zero code unit, or the frame's end: of 2.4's several values the first is given |
 | `bad` | UTF-8 that is not valid; a surrogate alone; encoding 1 with no mark |
 | `COMM` | the encoding, three bytes of a language, a description ended by a zero, then the text. Only one whose description is empty is a comment: a player's own (`iTunNORM` and the like) is passed over |
-| A frame compressed, encrypted, grouped, unsynchronised or with a data length (its header's second flag byte) | passed over: `Frame` gains its two flag bytes for it |
+| A frame compressed, encrypted, grouped, unsynchronised or with a data length (its header's second flag byte) | passed over: `Frame` holds its two flag bytes, and `Frame.plain(version)` says whether its body lies as its own bytes. The picture find does not ask it yet (Gaps) |
 
-A FLAC's comment is UTF-8 already: read into `buffer` as it lies, and `bad` when it is not
-valid.
+A FLAC's comment is UTF-8 already: read into `buffer` as it lies, whole, a zero in it text
+like any other, and `bad` when it is not valid.
 
-Vectors: `src/testdata/tag_text.txt`, made by `tools/tag_text_vectors.py` apart from the Zig
-code, every byte made up: each a file, the buffer's size and what `texts` gives.
+A text is `cut` when the buffer has no room for all of it, a field with no room at all being
+found, cut and empty; and when it is longer than `constants.tags.text_bytes`.
+
+Vectors: `src/testdata/tag_text.txt`, 39, made by `tools/tag_text_vectors.py` apart from the
+Zig code, every byte made up: each a file, the buffer's size and what `texts` gives.
 
 ## Rules
 
@@ -90,4 +94,5 @@ code, every byte made up: each a file, the buffer's size and what `texts` gives.
 |---|
 | The tests build their files in memory with `build`; no file from a real program is among them yet. A WAV, an AIFF and a FLAC tagged by Serato itself, as data under `src/testdata/`, would close it |
 | MP3's tags (ID3v2 at the start, ID3v1 and APE at the end) are not read by `readObject` or `tempo`; the picture find reads the ID3v2 tag at an MP3's start through `Frames` |
-| A track's text (proposed above): ID3v1 and APE tags at a file's end are not read, so an MP3 with no ID3v2 tag has no text; a genre written as a number of ID3v1's list (`(17)`, `17`) is given as written; ISO-8859-1's bytes 0x80 to 0x9F are given as the control characters the standard says, though many taggers mean Windows-1252 by them; a track's number, a disc's and an album's artist are not fields |
+| A track's text: ID3v1 and APE tags at a file's end are not read, so an MP3 with no ID3v2 tag has no text; a genre written as a number of ID3v1's list (`(17)`, `17`) is given as written; ISO-8859-1's bytes 0x80 to 0x9F are given as the control characters the standard says, though many taggers mean Windows-1252 by them; a track's number, a disc's and an album's artist are not fields; a text whose zero lies exactly at `text_bytes` is said to be cut |
+| The picture find (`audio/picture.zig`) copies an `APIC` or `PIC` frame's bytes without asking `Frame.plain`, so a frame unsynchronised, compressed, encrypted or led by a data length is not passed over by rule. zlktr-xz's disk and library line takes it, with two picture vectors |
