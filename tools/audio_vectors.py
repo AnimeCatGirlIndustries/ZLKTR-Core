@@ -175,11 +175,12 @@ def id3v2(major: int, frames: bytes, padding=16, flags=0, footer=False) -> bytes
     return tag
 
 
-def id3_frame(major: int, fid: bytes, body: bytes) -> bytes:
+def id3_frame(major: int, fid: bytes, body: bytes, flags: bytes = b"\x00\x00") -> bytes:
+    """A frame; `flags` its header's two flag bytes (2.3 and 2.4 only)."""
     if major == 2:
         return fid + struct.pack(">I", len(body))[1:] + body
     size = struct.pack(">I", len(body)) if major == 3 else syncsafe(len(body))
-    return fid + size + b"\x00\x00" + body
+    return fid + size + flags + body
 
 
 def mp3_line(offset, frames, rate, skip) -> str:
@@ -303,14 +304,14 @@ def apic(major: int, kind: int, data: bytes, mime=b"image/jpeg", description=b""
     return head + data, len(head)
 
 
-def tag_with(major: int, frames: list[tuple[bytes, bytes, int | None]], flags=0) -> tuple[bytes, dict]:
-    """An ID3v2 tag of frames (id, body, picture's offset in the body or None); where each
-    picture lands, from the tag's start."""
+def tag_with(major: int, frames: list[tuple], flags=0) -> tuple[bytes, dict]:
+    """An ID3v2 tag of frames (id, body, picture's offset in the body or None, and
+    optionally the frame's two flag bytes); where each picture lands, from the tag's start."""
     out = b""
     places = {}
     head = 10
-    for i, (fid, body, pic) in enumerate(frames):
-        f = id3_frame(major, fid, body)
+    for i, (fid, body, pic, *frame_flags) in enumerate(frames):
+        f = id3_frame(major, fid, body, *frame_flags)
         if pic is not None:
             places[i] = head + len(out) + (len(f) - len(body)) + pic
         out += f
@@ -364,6 +365,15 @@ def pictures() -> list[tuple[str, int, int, bytes, str, str]]:
     many = [(b"TXXX", b"\x00", None)] * 256 + [(b"APIC", b3, b3_at)]
     t, _ = tag_with(3, many)
     whole("mp3_picture_past_the_frames_looked_at", t + enc, "none")
+    # a frame whose body does not lie as its own bytes (2.4: unsynchronised 0x02 in its
+    # second flag byte; 2.3: compressed 0x80) is passed over, and a plain one after it found
+    x, x_at = apic(4, 3, jpeg(6, 16))
+    t, _ = tag_with(4, [(b"APIC", x, x_at, b"\x00\x02")])
+    whole("mp3_v24_unsynchronised_frame_passed_over", t + enc, "none")
+    c, c_at = apic(3, 3, jpeg(6, 17))
+    o, o_at = apic(3, 0, jpeg(7, 18))
+    t, places = tag_with(3, [(b"APIC", c, c_at, b"\x00\x80"), (b"APIC", o, o_at)])
+    whole("mp3_v23_compressed_front_passed_over_plain_after_found", t + enc, f"jpeg={places[1]}+7")
 
     # WAV: the tag in a chunk after the audio
     s, s_at = apic(3, 3, jpeg(6, 13))
