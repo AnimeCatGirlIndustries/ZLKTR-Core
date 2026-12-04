@@ -4,7 +4,7 @@ Step L1 of that plan: the measure a reading of the schema is made over.
 
     uv run --no-project python tools/library_size.py docs/spec/schema.sql <an empty directory> [tracks]
 
-Makes proposed.db and variant.db in the directory and prints the bytes. `tracks` is 43,669
+Makes proposed.db, variant.db and rest.db in the directory and prints the bytes. `tracks` is 43,669
 unless given: the library the schema is sized for (docs/spec/tables.md, Limits). Pages are
 4,096 bytes, as constants.schema fixes them. Every value is made up: no name, path or key
 from a real library. The row sizes are choices, stated below; a real library's differ.
@@ -27,6 +27,23 @@ DETAIL_CHUNK_SECONDS = 10.24  # constants.waveform.detail_chunk_rows at 100 rows
 TRACKS_AN_ARTWORK = 10  # an album's tracks share one
 PACK_BYTES = 1 << 30
 BLOCK = 4096
+
+# What a track's row would take as columns (docs/open.md, O47: track data in a columnar
+# store), counted here and written nowhere: no such store is designed. A column of numbers
+# is its width a track; a column of text is a 4-byte offset a track and the text's bytes.
+COLUMN_BYTES = {
+    8: ["uid", "audio_key", "size_bytes", "mtime_ms", "frames", "region_offset", "region_bytes", "added_ms",
+        "last_played_rev", "last_played_ms", "variation_group", "rev", "artwork"],
+    4: ["tempo_micro_bpm", "gain_mdb", "rate_hz", "quality", "colour", "play_count"],
+    2: ["year", "bitrate_kbps", "variation_rank"],
+    1: ["kind", "container", "encoding", "channels", "depth_bits", "key", "rating", "content", "variation_kind",
+        "variation_pinned", "rotation", "analysis", "missing", "deleted"],
+}
+TEXT_COLUMNS = ["path", "title", "artist", "album", "genre", "label", "comment"]
+# where a track's overview, detail and grid lie in the packs: a pack, an offset, a length
+PLACE_BYTES = 3 * (2 + 4 + 4)
+# the browser's sorts, each the tracks' numbers in that order
+SORTS = 10
 
 # The plan's S1 and S2: no stored row waveform; one detail entry a track; the pack a number.
 VARIANT = """
@@ -72,6 +89,7 @@ class Library:
         self.db.execute("PRAGMA synchronous = OFF")
         self.db.executescript(schema + more)
         self.keys: list[int] = []
+        self.text_bytes = 0
 
     def bytes(self) -> int:
         self.db.commit()
@@ -86,23 +104,35 @@ class Library:
             key = bits()
             self.keys.append(key)
             title, artist, album, genre = text(8, 40), text(6, 24), text(6, 30), text(4, 12)
+            label, said = text(4, 16), text(0, 40)
+            path = f"{artist}/{album}/{i % 20:02d} {title}.flac"
+            self.text_bytes += sum(len(s.encode()) for s in (path, title, artist, album, genre, label, said))
             db.execute(
                 "INSERT INTO file (id, audio_key, root, path, size_bytes, mtime_ms, container, encoding, rate_hz,"
                 " channels, depth_bits, frames, region_offset, region_bytes, analysis, rev)"
                 " VALUES (?, ?, 1, ?, ?, ?, 2, 1, 44100, 2, 16, ?, 8192, ?, 2, 1)",
-                (i, key, f"{artist}/{album}/{i % 20:02d} {title}.flac", 35_000_000 + i, 1_700_000_000_000 + i, 15_900_000 + i, 34_000_000 + i),
+                (i, key, path, 35_000_000 + i, 1_700_000_000_000 + i, 15_900_000 + i, 34_000_000 + i),
             )
             db.execute(
                 "INSERT INTO track (id, uid, title, title_key, artist, artist_key, album, album_key, genre, genre_key,"
                 " label, comment, year, tempo_micro_bpm, key, gain_mdb, frames, rate_hz, rating, added_ms, quality, rev)"
                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 44100, ?, ?, 1016044, 1)",
                 (i, bits(), title, title.encode(), artist, artist.encode(), album, album.encode(), genre, genre.encode(),
-                 text(4, 16), text(0, 40), 1990 + i % 35, 120_000_000 + (i % 400) * 100_000, i % 24, i % 6000 - 3000,
+                 label, said, 1990 + i % 35, 120_000_000 + (i % 400) * 100_000, i % 24, i % 6000 - 3000,
                  15_900_000 + i, i % 6, 1_700_000_000_000 + i),
             )
             db.execute("INSERT INTO track_file (track, stem, file, rev) VALUES (?, 0, ?, 1)", (i, i))
             for slot in range(POINTS_A_TRACK):
                 db.execute(
+                    "INSERT INTO point (track, kind, slot, frame, swatch, colour, rev) VALUES (?, ?, ?, ?, ?, 13369344, 1)",
+                    (i, 0 if slot == 0 else 1, 0 if slot == 0 else slot, 1_323_000 * slot, slot),
+                )
+
+    def points_only(self, tracks: int) -> None:
+        """What stays in the database of a track under O47, as counted here: its points."""
+        for i in range(1, tracks + 1):
+            for slot in range(POINTS_A_TRACK):
+                self.db.execute(
                     "INSERT INTO point (track, kind, slot, frame, swatch, colour, rev) VALUES (?, ?, ?, ?, ?, 13369344, 1)",
                     (i, 0 if slot == 0 else 1, 0 if slot == 0 else slot, 1_323_000 * slot, slot),
                 )
@@ -199,6 +229,18 @@ def main() -> None:
     print(f"  {mib(whole)}  the file")
     print(f"  {mib(variant.pack_bytes)}  its packs on the drive")
     print(f"  {mib(variant.sort_index_bytes())}  of the file, packed, is the ten sort indexes on track")
+
+    numbers = sum(width * len(names) for width, names in COLUMN_BYTES.items()) + PLACE_BYTES
+    texts = 4 * len(TEXT_COLUMNS) * tracks + variant.text_bytes
+    rest = Library(os.path.join(out, "rest.db"), schema)
+    empty = rest.bytes()
+    rest.points_only(tracks)
+    print("\nwith O47: a track's row as columns, counted from the same rows and written nowhere")
+    print(f"  {mib(numbers * tracks)}  the columns of numbers: {numbers} bytes a track, its assets' places among them")
+    print(f"  {mib(texts)}  the {len(TEXT_COLUMNS)} columns of text: an offset a track, and the text")
+    print(f"  {mib(SORTS * 4 * tracks)}  {SORTS} sorts, each the tracks' numbers in order")
+    print(f"  {mib(numbers * tracks + texts + SORTS * 4 * tracks)}  the store")
+    print(f"  {mib(rest.bytes() - empty)}  the points, left in the database, whose empty file is {empty // 1024} KiB")
 
 
 if __name__ == "__main__":
