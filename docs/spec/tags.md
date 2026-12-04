@@ -38,7 +38,7 @@ pub fn texts(source: anytype, file_bytes: u64, buffer: []u8) Error!Texts
 
 | Topic | |
 |---|---|
-| `Field` | `title`, `artist`, `album`, `genre`, `label`, `remixer`, `comment`, `year`, `key`. Not stored and not sent: a name in this call only |
+| `Field` | `title`, `artist`, `album`, `genre`, `label`, `remixer`, `comment`, `year`, `key`, `producer`. Not stored and not sent: a name in this call only |
 | `Texts` | a value: for each field, where its text lies in the caller's `buffer`; and three sets of fields: `found` (the file has text for it), `cut` (only part of it is in `buffer`), `bad` (a frame or a comment of it held bytes that are not the text their encoding says; a later one may still have filled the field). `get(buffer, field)` gives the text or null; `year(buffer)` the year's first four digits as a number |
 | `buffer` | the caller's. Each field's text is written after the one before, as UTF-8. A text that does not fit is cut at a code point's boundary and marked `cut`; a deck gives a small buffer and takes the cut, a desktop a large one. A text marked cut is never the source of a write |
 | Where | a FLAC's comments; a WAV's or an AIFF's ID3 chunk; an ID3v2 tag at a file's first byte, which is an MP3's. `file_bytes` bounds that last tag |
@@ -58,14 +58,14 @@ pub fn texts(source: anytype, file_bytes: u64, buffer: []u8) Error!Texts
 | `year` | `TYER`, `TDRC` | `TYE` | `DATE`, `YEAR` |
 | `key` | `TKEY` | `TKE` | `KEY`, `INITIALKEY` |
 
-**Proposed, not built**: a producer, and three numbers, after Colin's words to core's session
-(2026-12-03): "bpm is another field, producer, play count, rating".
+A producer, and three numbers, after Colin's words to core's session (2026-12-03): "bpm is
+another field, producer, play count, rating". Built.
 
 | | ID3v2.3, 2.4 | 2.2 | A FLAC's comment | Gives |
 |---|---|---|---|---|
 | `producer`, a tenth field of text | `TXXX` whose description is `PRODUCER`; 2.4's `TIPL` and 2.3's `IPLS`, the name after the role `producer` | `TXX`, `IPL`, the same | `PRODUCER` | text, as every field. There is no frame of its own for it: these are where taggers put it. Of several producers the first |
 | `tempo` | `TBPM` | `TBP` | `BPM` | `units.MicroBpm`, by `microBpm`: what `tempo(source)` gives, and from an MP3's tag too, which `tempo` does not read |
-| `rating` | `POPM`, its rating byte | `POP` | `RATING` | stars, 1 to 5; none for a byte or a number of 0. A byte: 1 to 31 is one star, 32 to 95 two, 96 to 159 three, 160 to 223 four, 224 to 255 five, so that the values players write (1, 64, 128, 196, 255) are one to five. A comment's number: 1 to 5 is stars; 6 to 100 a hundredth part, a star to each twenty, to the nearest. The mapping is a choice, for Colin to confirm ([library-plan.md](../library-plan.md), C14) |
+| `rating` | `POPM`, its rating byte | `POP` | `RATING` | stars, 1 to 5; none for a byte or a number of 0. A byte: 1 to 31 is one star, 32 to 95 two, 96 to 159 three, 160 to 223 four, 224 to 255 five, so that the values players write (1, 64, 128, 196, 255) are one to five. A comment's number: 1 to 5 is stars; 6 to 100 a hundredth part, a star to each twenty, to the nearest and never less than one. The mapping is a choice, for Colin to confirm ([library-plan.md](../library-plan.md), C14) |
 | `plays` | `PCNT`; `POPM`'s counter, where it has one | `CNT`, `POP` | `PLAYCOUNT`, `PLAY_COUNT` | a count, `u32`; one too large for it is given as the largest. What a tag says and no more: whether an import keeps it is C15 |
 
 The three numbers are fields of `Texts` beside the sets, each null when the tags have none or
@@ -91,7 +91,7 @@ like any other, and `bad` when it is not valid.
 A text is `cut` when the buffer has no room for all of it, a field with no room at all being
 found, cut and empty; and when it is longer than `constants.tags.text_bytes`.
 
-Vectors: `src/testdata/tag_text.txt`, 39, made by `tools/tag_text_vectors.py` apart from the
+Vectors: `src/testdata/tag_text.txt`, 73, made by `tools/tag_text_vectors.py` apart from the
 Zig code, every byte made up: each a file, the buffer's size and what `texts` gives.
 
 ## Rules
@@ -109,4 +109,4 @@ Zig code, every byte made up: each a file, the buffer's size and what `texts` gi
 |---|
 | The tests build their files in memory with `build`; no file from a real program is among them yet. A WAV, an AIFF and a FLAC tagged by Serato itself, as data under `src/testdata/`, would close it |
 | MP3's tags (ID3v2 at the start, ID3v1 and APE at the end) are not read by `readObject` or `tempo`; the picture find reads the ID3v2 tag at an MP3's start through `Frames` |
-| A track's text: ID3v1 and APE tags at a file's end are not read, so an MP3 with no ID3v2 tag has no text; a genre written as a number of ID3v1's list (`(17)`, `17`) is given as written; ISO-8859-1's bytes 0x80 to 0x9F are given as the control characters the standard says, though many taggers mean Windows-1252 by them; a track's number, a disc's and an album's artist are not fields; a text whose zero lies exactly at `text_bytes` is said to be cut |
+| A track's text: ID3v1 and APE tags at a file's end are not read, so an MP3 with no ID3v2 tag has no text; a genre written as a number of ID3v1's list (`(17)`, `17`) is given as written; ISO-8859-1's bytes 0x80 to 0x9F are given as the control characters the standard says, though many taggers mean Windows-1252 by them; a track's number, a disc's and an album's artist are not fields; a text whose zero lies exactly at `text_bytes` is said to be cut; in a list of people in UTF-16 each string must have its own byte-order mark, and one without is not read; of several producers only the first is given; a rating written as a fraction (`0.8`) is none |

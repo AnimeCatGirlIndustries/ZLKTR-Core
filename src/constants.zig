@@ -44,6 +44,9 @@ pub const tags = struct {
     /// comment. A longer one is cut and said to be. Even, so that no UTF-16 unit lies
     /// across it.
     pub const text_bytes = 4096;
+    /// Pairs of a role and a name looked at in an ID3v2 list of the people involved, for
+    /// the one whose role is a producer.
+    pub const max_people = 16;
 };
 
 /// A track's defined points.

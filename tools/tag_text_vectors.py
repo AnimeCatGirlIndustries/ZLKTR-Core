@@ -12,7 +12,8 @@ import os
 import struct
 import sys
 
-FIELDS = ["title", "artist", "album", "genre", "label", "remixer", "comment", "year", "key"]
+FIELDS = ["title", "artist", "album", "genre", "label", "remixer", "comment", "year", "key", "producer"]
+NUMBERS = ["tempo", "rating", "plays"]
 TEXT_BYTES = 4096  # constants.tags.text_bytes: the most of one field's text that is read
 
 # ---- the containers
@@ -98,7 +99,47 @@ def comm(encoding: int, description: bytes, text: bytes, language: bytes = b"eng
 # ---- what a reader gives
 
 
-def given(found: list[tuple[str, str | bytes]], room: int, bad: tuple[str, ...] = (), raw_cut: tuple[str, ...] = ()) -> str:
+def stars_of_byte(byte: int) -> int | None:
+    """A popularity frame's byte as stars, by the ranges docs/spec/tags.md states."""
+    for most, stars in ((0, None), (31, 1), (95, 2), (159, 3), (223, 4), (255, 5)):
+        if byte <= most:
+            return stars
+    raise ValueError(byte)
+
+
+def stars_of_number(n: int) -> int | None:
+    """A comment's rating as stars: 1 to 5 as it stands; 6 to 100 a hundredth part."""
+    if 1 <= n <= 5:
+        return n
+    if 6 <= n <= 100:
+        return max(1, (2 * n + 20) // 40)  # a star to each twenty, to the nearest, a half upward
+    return None
+
+
+def micro(tempo: str) -> int:
+    whole, _, fraction = tempo.partition(".")
+    return int(whole) * 1_000_000 + int((fraction + "000000")[:6])
+
+
+def popm(email: bytes, rating: int, counter: bytes = b"") -> bytes:
+    return email + b"\x00" + bytes([rating]) + counter
+
+
+def txxx(encoding: int, description: str, value: str) -> bytes:
+    codec = {0: "latin-1", 1: "utf-16-le", 2: "utf-16-be", 3: "utf-8"}[encoding]
+    mark = b"\xff\xfe" if encoding == 1 else b""
+    zero = b"\x00\x00" if encoding in (1, 2) else b"\x00"
+    return bytes([encoding]) + mark + description.encode(codec) + zero + mark + value.encode(codec)
+
+
+def people(encoding: int, pairs: list[tuple[str, str]]) -> bytes:
+    codec = {0: "latin-1", 1: "utf-16-le", 2: "utf-16-be", 3: "utf-8"}[encoding]
+    mark = b"\xff\xfe" if encoding == 1 else b""
+    zero = b"\x00\x00" if encoding in (1, 2) else b"\x00"
+    return bytes([encoding]) + zero.join(mark + s.encode(codec) for pair in pairs for s in pair)
+
+
+def given(found: list[tuple[str, str | bytes]], room: int, bad: tuple[str, ...] = (), raw_cut: tuple[str, ...] = (), numbers: dict | None = None) -> str:
     """`found`: each field the file has text for, in the file's order, with the text whole.
     The texts are written one after another into `room` bytes; one that does not fit is cut
     at a code point's boundary. `raw_cut`: fields whose text is longer than is read at all."""
@@ -124,6 +165,7 @@ def given(found: list[tuple[str, str | bytes]], room: int, bad: tuple[str, ...] 
         texts[field] = fits
         used += len(fits)
     parts = [f"{f}={texts[f].hex()}" for f in FIELDS if f in texts]
+    parts += [f"#{n}={numbers[n]}" for n in NUMBERS if numbers and numbers.get(n) is not None]
     parts += [f"cut:{f}" for f in FIELDS if f in cut]
     parts += [f"bad:{f}" for f in FIELDS if f in bad]
     return ";".join(parts) if parts else "none"
@@ -231,6 +273,44 @@ def vectors() -> list[tuple[str, int, bytes, str]]:
     add("flac_a_zero_is_text", 512, flac([b"TITLE=a\x00b"]), given([("title", b"a\x00b")], 512))
     add("flac_no_comments", 512, flac(None), "none")
     add("flac_unknown_names_only", 512, flac([b"ENCODER=x", b"NOTAFIELD=y", b"=z", b"novalue"]), "none")
+    # a producer: a text a tagger names itself, the people involved, a FLAC's comment
+    add("wav_23_producer_described", 512,
+        wav(id3(3, frame(3, b"TXXX", txxx(0, "CATALOG", "MU-001")) + frame(3, b"TXXX", txxx(0, "PRODUCER", "Some Producer")))),
+        given([("producer", "Some Producer")], 512))
+    add("wav_23_producer_described_utf16_any_case", 512, wav(id3(3, frame(3, b"TXXX", txxx(1, "Producer", "Pr\u00f6d \u00dcser")))), given([("producer", "Pr\u00f6d \u00dcser")], 512))
+    add("aiff_24_producer_among_the_people", 512,
+        aiff(id3(4, frame(4, b"TIPL", people(3, [("engineer", "Eng One"), ("producer", "Pro Two"), ("mixer", "Mix Three"), ("producer", "Pro Four")])))),
+        given([("producer", "Pro Two")], 512))
+    add("wav_23_producer_among_the_people_utf16", 512, wav(id3(3, frame(3, b"IPLS", people(1, [("mixer", "M"), ("PRODUCER", "\u30d7\u30ed")])))), given([("producer", "\u30d7\u30ed")], 512))
+    add("mp3_22_producer", 512, mp3(id3(2, frame(2, b"IPL", people(0, [("arranger", "A"), ("producer", "Two Two")])) + frame(2, b"TXX", txxx(0, "PRODUCER", "Later")))),
+        given([("producer", "Two Two")], 512))
+    add("wav_23_no_producer_among_the_people", 512, wav(id3(3, frame(3, b"IPLS", people(0, [("mixer", "M"), ("engineer", "E")])))), "none")
+    add("flac_producer", 512, flac([b"producer=Somebody", b"PRODUCER=Later"]), given([("producer", "Somebody")], 512))
+
+    # a tempo, a rating, a count of plays
+    add("mp3_23_tempo_rating_plays", 512,
+        mp3(id3(3, frame(3, b"TBPM", latin1("127.98")) + frame(3, b"POPM", popm(b"made@up.invalid", 196, (42).to_bytes(4, "big"))) + frame(3, b"PCNT", (7).to_bytes(4, "big")))),
+        given([], 512, numbers={"tempo": micro("127.98"), "rating": stars_of_byte(196), "plays": 42}))
+    add("wav_23_counter_before_popularity", 512,
+        wav(id3(3, frame(3, b"PCNT", (256).to_bytes(4, "big")) + frame(3, b"POPM", popm(b"", 255, (9).to_bytes(4, "big"))))),
+        given([], 512, numbers={"rating": 5, "plays": 256}))
+    add("wav_23_popularity_without_a_counter", 512, wav(id3(3, frame(3, b"POPM", popm(b"x", 64)))), given([], 512, numbers={"rating": 2}))
+    add("wav_23_unrated_and_a_count_too_large", 512, wav(id3(3, frame(3, b"POPM", popm(b"", 0, (1 << 32).to_bytes(5, "big"))))),
+        given([], 512, numbers={"plays": (1 << 32) - 1}))
+    add("mp3_22_numbers", 512, mp3(id3(2, frame(2, b"TBP", latin1("128")) + frame(2, b"POP", popm(b"", 128)) + frame(2, b"CNT", (3).to_bytes(4, "big")))),
+        given([], 512, numbers={"tempo": micro("128"), "rating": 3, "plays": 3}))
+    add("wav_23_tempo_utf16", 512, wav(id3(3, frame(3, b"TBPM", utf16("128.5")))), given([], 512, numbers={"tempo": micro("128.5")}))
+    add("wav_23_the_first_tempo_that_is_a_number", 512, wav(id3(3, frame(3, b"TBPM", latin1("fast")) + frame(3, b"TBPM", latin1("120")) + frame(3, b"TBPM", latin1("121")))),
+        given([], 512, numbers={"tempo": micro("120")}))
+    for byte in (1, 31, 32, 95, 96, 159, 160, 223, 224):
+        add(f"wav_23_rating_byte_{byte}", 512, wav(id3(3, frame(3, b"POPM", popm(b"", byte)))), given([], 512, numbers={"rating": stars_of_byte(byte)}))
+    add("flac_numbers", 512, flac([b"BPM=127.98", b"RATING=4", b"PLAYCOUNT=7", b"TITLE=T"]), given([("title", "T")], 512, numbers={"tempo": micro("127.98"), "rating": 4, "plays": 7}))
+    for said in (6, 29, 30, 50, 80, 100):
+        add(f"flac_rating_{said}_of_a_hundred", 512, flac([f"rating={said}".encode()]), given([], 512, numbers={"rating": stars_of_number(said)}))
+    add("flac_ratings_that_are_none", 512, flac([b"RATING=0", b"PLAY_COUNT=x"]), "none")
+    add("flac_rating_over_a_hundred", 512, flac([b"RATING=101"]), "none")
+    add("flac_rating_not_a_whole_number", 512, flac([b"RATING=0.8"]), "none")
+    add("flac_play_count_other_name_too_large", 512, flac([b"PLAY_COUNT=99999999999"]), given([], 512, numbers={"plays": (1 << 32) - 1}))
     return v
 
 
@@ -243,6 +323,7 @@ def main() -> None:
         "# room: the bytes of the caller's buffer.",
         "# expected: `none`; `error:malformed`; or, joined by `;`, in the fields' order:",
         "#   field=hex   the field's text as it lies in the buffer, UTF-8",
+        "#   #tempo=     the tempo, in millionths of a beat a minute; #rating= stars; #plays= a count",
         "#   cut:field   only part of it is there",
         "#   bad:field   a frame or comment of it held bytes that are not the text its encoding says",
     ]
@@ -250,7 +331,7 @@ def main() -> None:
         lines.append(f"{name} {room} {file.hex()} {expected}")
     with open(out, "w", encoding="ascii", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
-    print(f"{len(lines) - 8} vectors to {out}")
+    print(f"{len(lines) - 9} vectors to {out}")
 
 
 if __name__ == "__main__":
