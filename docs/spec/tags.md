@@ -68,6 +68,8 @@ another field, producer, play count, rating". Built.
 | `rating` | `POPM`, its rating byte | `POP` | `RATING` | stars, 1 to 5; none for a byte or a number of 0. A byte: 1 to 31 is one star, 32 to 95 two, 96 to 159 three, 160 to 223 four, 224 to 255 five, so that the values players write (1, 64, 128, 196, 255) are one to five. A comment's number: 1 to 5 is stars; 6 to 100 a hundredth part, a star to each twenty, to the nearest and never less than one. The mapping is a choice, for Colin to confirm ([library-plan.md](../library-plan.md), C14) |
 | `plays` | `PCNT`; `POPM`'s counter, where it has one | `CNT`, `POP` | `PLAYCOUNT`, `PLAY_COUNT` | a count, `u32`; one too large for it is given as the largest. What a tag says and no more: whether an import keeps it is C15 |
 
+| `serato_plays`, **proposed, not built** | `TXXX` whose description is `SERATO_PLAYCOUNT`, its value decimal text | `TXX`, the same | `SERATO_PLAYCOUNT` | the count Serato itself keeps of the track and writes into the file, apart from `plays`, so that whoever imports says whose count it takes (Colin: a conversion "should use seratos values"). Where Serato writes it is a finding of 2026-12-04, below |
+
 The three numbers are fields of `Texts` beside the sets, each null when the tags have none or
 it does not read as a number; they take no room in the buffer. A description, a role and a
 number's text are compared and read in at most 32 bytes; of a list of people at most
@@ -93,6 +95,20 @@ found, cut and empty; and when it is longer than `constants.tags.text_bytes`.
 
 Vectors: `src/testdata/tag_text.txt`, 73, made by `tools/tag_text_vectors.py` apart from the
 Zig code, every byte made up: each a file, the buffer's size and what `texts` gives.
+
+## What a library Serato made shows
+
+Read 2026-12-04, counts only, from a library of 43,669 tracks Serato made; the scripts and
+what they printed are in `../xz-vault/runs/zlktr-core/20261204-serato-play-count/`.
+
+| | |
+|---|---|
+| Serato's count of plays | is in the file itself: an ID3 `TXXX` frame described `SERATO_PLAYCOUNT`, decimal text, in an MP3 and an AIFF; a comment of that name in a FLAC. Written as 0 for a track never played. Its own database holds the same number (a field `utpc`) |
+| The two agree | in 2,413 of 2,441 MP3s that have a count, 148 of 150 FLACs, 149 of 150 AIFFs. In all 27 where they differ, the file says more |
+| `PCNT` | in none of the files looked at |
+| `POPM` | in most of the MP3s, every one written by Traktor: its counter four bytes of zero, its rating a byte of 0, 102, 153, 204 or 255, which is Traktor's scale of 51 a star. Serato has no rating |
+| So | `plays` reads 0 from such a file, and its count is `serato_plays`. The rating's ranges above read Traktor's 51 as two stars and its 102 as three, one too many: ranges that fit both Traktor's values and the other players' (1 to 57, 58 to 114, 115 to 174, 175 to 229, 230 to 255) are proposed to Colin ([library-plan.md](../library-plan.md), C14), since they change vectors |
+| Not looked at | WAV files; QuickTime files, which nothing here reads |
 
 ## Rules
 
