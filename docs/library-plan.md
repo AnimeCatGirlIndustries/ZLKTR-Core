@@ -123,7 +123,7 @@ Each is a proposal for the sitting with Colin (C1), not a decision.
 | S10 | `track.key` and `track.kind` rest on O7 and O3, undecided; a stored case is never renumbered | NULL and one case until decided; no number stored that a decision could move |
 | S11 | Twelve indexes on `track`, ten of them five-column sorts: 9 MiB of the file with keys of 8 to 40 bytes, more at the 64-byte cap. A write's cost with them on the unit is unmeasured | keep or cut each at the sitting; the cost of a track's write is the deck's to measure |
 | S12 | `file.path` has no cap and a deck's slot is 1,024 bytes (D7); a path cannot be cut | a cap as a format fact, refused by the writer |
-| S13 | Eighteen tables at once, tags, notes, variations and filter views among them (O8 is unanswered) | with S4 in place, a smaller version 1 and the rest as minors, or all of it now: Colin's (C1) |
+| S13 | Eighteen tables at once, tags, notes, variations and filter views among them (O8 is unanswered) | with S4 in place, a smaller version 1 and the rest as minors, or all of it now: Colin's (C1). A smaller one, as a suggestion: `meta`, `library` (the self row), `root`, `file`, `track`, `track_file`, `point`, `grid`, `list`, `list_track`, `device`, `session`, `play`, `rev_writer`, `asset`; `tag`, `track_tag`, `note` and the peers' rows as minors. `track`'s variation columns stay, since the sort indexes cover `variation_rank` and an index reshaped is not an addition |
 
 ## The container: what a first reading finds
 
@@ -147,10 +147,12 @@ deck's 32-bit tests in the ARMv7 container.
 | L4 | The container's codec and `AssetKind` (layer 1) | vectors by `tools/container_vectors.py`; `tools/pack_check.py` | C2 |
 | L5 | The container's machines (layer 2) | host tests against a file in memory: a pull at every effect of an append leaves every row's entry whole | L4; B2 |
 | L6 | The database: statements, browse and capped copy, the write batch, read again from fdbdcb2 against the settled tables | the plan of every statement; the worker's tests, carried | L2 |
-| L7 | The service, and storage in memory by `sqlite3_deserialize` | host tests with two threads; the deck's build with its one buffer | L6; B1 |
+| L7 | The service, and storage in memory by `sqlite3_deserialize`. A write's result names its rev and the tables and lists it touched, and an op answers which tables and lists changed since a rev, so a window or a deck's screen reads again only what moved: sync's index ranges, and nothing finer | host tests with two threads; the deck's build with its one buffer | L6; B1 |
 | L8 | The deck's storage, whichever of A to D | in zlktr-xz's emulator, then on the unit | B1; C4 |
 | L9 | `library_admin`: migration, compaction, filters worked out, rotation, the snapshot | the desktop's `check-schema`; a drive it made opened by the deck's build | L6, L5 |
 | L10 | The page's surface: plain functions over bytes, for WebAssembly | the `wasm32-wasi` build's tests | L7 |
+| L11 | Import, in `zlktr_core`: one pure function from what the readers give (a file's header, its tags, Serato's grid and markers, the audio key) to the rows of a file: a file, a track, stem 0, its points and its grid, the sort keys made with the library's fold and articles. A scan on any program then walks, reads bytes and hands a write batch over. Asked by the desktop's macOS session (2026-12-03) | vectors: made-up files' headers and tags to their rows; the deck's 32-bit tests | L2 |
+| L12 | A scan's reconciliation, in `zlktr_core`, with no I/O: from a directory's entry (its path's bytes, size and modified time) and the file row found for it, new, unchanged, changed, moved (the same audio key at another path) or missing. A path is bytes (O26); a pushed file's modified time on a deck is not its sender's (D15), so it is never the one test there. Asked by the same | host tests over made-up entries and rows | L2, L11 |
 
 L4 and L5 wait on no schema decision but S2's shape of the asset row.
 
@@ -194,6 +196,7 @@ open either file.
 | B2 | the same | the sequences in core: answered, yes, with the four effects above. K2's extent: agreed, with what a chunk's hash must cover |
 | B3 | zlktr-desktop | the service's shape under its `std.Io`; `library_admin`'s list: answered ([reviewed](#reviewed)). The page's surface is still to ask |
 | B4 | both | the API is agreed before it is fixed (O14); `create`'s signature changes when the self row and the fold are written by it |
+| B5 | zlktr-desktop's macOS session | the service's ops, which the desktop drafts first as a table (what each binds, what comes back and in which form, who needs it, what is unbounded); read by the deck's line before any is fixed (O14). Asked for 2026-12-03 |
 
 ## Reviewed
 
