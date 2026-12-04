@@ -292,11 +292,13 @@ pub const Request = union(enum) {
     read_once: struct { file: File, offset: u64, into: []u8 },  // one reply: what a stream's read gives
     stat: File,
     close: File,
+    write: struct { file: File, offset: u64, bytes: []const u8 },  // Twrites one after another
 };
 
 pub const Done = union(enum) {
     opened: struct { file: File, bytes: u64, version: u32, path: u64, directory: bool },
     read: u32,
+    wrote: u32,
     stat: Stat,
     ok,
     refused: ?Refusal,
@@ -364,12 +366,9 @@ into its one receive buffer and hands them over.
 | The seal | the link does it, not the machine ([the link](#the-link)): it seals a message in place after `send`, copying a `body` into the record beside its head, and opens a record into a whole message before `receive`; `prefix` and `suffix` are its room |
 | Where it is called | every call on one thread or task: the machine has no atomics and no lock |
 | Not the machine's | connecting, connecting again, keeping alive, how long a deadline is, the screen that asks for a code |
+| A write | `bytes` at `offset` on a file opened for writing (`write` or `read_write`), sent as `Twrite`s one after another, each at most `header.maxWrite(msize)`, the next when the last has answered: never several at once, since a far end paces a sender by its answers. A short count is asked on; a count of 0 ends the request with what was taken. The result is `wrote`, the total. A count over what was sent ends the session `malformed`. Refused at `submit`: `not_open` for a file opened for reading only, `malformed` for no bytes. `bytes` is borrowed as a read's `into` is; under the link's seal each message is copied into its record |
 
-The writing requests (`write`, `create`, `remove`) follow the reading ones
-([ninep-plan.md](../ninep-plan.md), C5). A file is sent to a device as the tree has it
-([tree.md](tree.md#sending-files-to-a-library)): created under `incoming/`, written, and
-committed through `ctl`. 9P2000's only rename is a `Twstat`, which the tree refuses, so the
-machine offers no rename and no sync.
+`create` and `remove` follow ([ninep-plan.md](../ninep-plan.md), C5), for sending files to a device as the tree has it ([tree.md](tree.md#sending-files-to-a-library)): created under `incoming/`, written, and committed through `ctl`. 9P2000's only rename is a `Twstat`, which the tree refuses, so the machine offers no rename and no sync. A play is reported by a write to `ctl` ([ninep-plan.md](../ninep-plan.md#a-play-written-back-to-the-library-it-came-from))
 
 ### The opening
 

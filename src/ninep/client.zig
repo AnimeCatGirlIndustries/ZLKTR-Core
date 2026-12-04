@@ -36,6 +36,9 @@ pub const Access = enum { read, write, read_write };
 /// Bytes of a file at an offset, into the caller's buffer.
 pub const Read = struct { file: File, offset: u64, into: []u8 };
 
+/// Bytes written at an offset of a file opened for writing.
+pub const Write = struct { file: File, offset: u64, bytes: []const u8 };
+
 /// What is asked. A view: a path, and a read's `into`, are borrowed until the request's
 /// result, its `forget`, or the session's end.
 pub const Request = union(enum) {
@@ -47,6 +50,9 @@ pub const Request = union(enum) {
     read: Read,
     /// One reply and no more: what a stream's read gives.
     read_once: Read,
+    /// Sent as `Twrite`s one after another, each at most a message's; a short count is
+    /// asked on, so fewer bytes than given means the far end took no more.
+    write: Write,
     stat: File,
     /// The file is stale from `submit` on.
     close: File,
@@ -62,6 +68,9 @@ pub const Done = union(enum) {
     /// Bytes placed at the start of `into`. For a `read` of a file, fewer than asked only
     /// at the file's end.
     read: u32,
+    /// Bytes the far end took, in order from the offset: all of them unless it took none
+    /// at some point.
+    wrote: u32,
     stat: p.Stat,
     ok,
     /// The server's refusal; null for a word this build does not know.
@@ -142,7 +151,7 @@ pub fn Client(comptime capacity: Capacity) type {
             reading: bool = false,
         };
 
-        const Kind = enum { open, read, stat, close };
+        const Kind = enum { open, read, stat, close, write };
         /// Where an open is.
         const Step = enum {
             walk,
@@ -193,6 +202,8 @@ pub fn Client(comptime capacity: Capacity) type {
             offset: u64 = 0,
             into: []u8 = &.{},
             filled: u32 = 0,
+            // a write; `offset` and `filled` are a read's and a write's alike
+            data: []const u8 = &.{},
         };
 
         msize: u32,
@@ -232,6 +243,16 @@ pub fn Client(comptime capacity: Capacity) type {
                 },
                 .read => |r| return self.submitRead(r, false),
                 .read_once => |r| return self.submitRead(r, true),
+                .write => |w| {
+                    const index = self.held(w.file) orelse return .{ .refused = .unknown_fid };
+                    if (self.entries[index].access == .read) return .{ .refused = .not_open };
+                    if (w.bytes.len == 0 or w.bytes.len > std.math.maxInt(u32)) return .{ .refused = .malformed };
+                    const free = self.freeSlot() orelse return .{ .full = .requests };
+                    const slot = self.reserve(free, .write, index);
+                    slot.offset = w.offset;
+                    slot.data = w.bytes;
+                    return .{ .token = self.tokenOf(free) };
+                },
                 .stat => |file| {
                     const entry = self.held(file) orelse return .{ .refused = .unknown_fid };
                     const index = self.freeSlot() orelse return .{ .full = .requests };
@@ -244,7 +265,7 @@ pub fn Client(comptime capacity: Capacity) type {
                     // what is outstanding on the file is given up; a read's claim on the
                     // entry ends here, since the entry may be another file's by its reply
                     for (&self.slots) |*s| if (s.used and s.entry == entry) switch (s.kind) {
-                        .read, .stat => {
+                        .read, .stat, .write => {
                             s.directory = false;
                             self.giveUp(s);
                         },
@@ -301,6 +322,7 @@ pub fn Client(comptime capacity: Capacity) type {
                     .read => .{ .tread = .{ .fid = fid, .offset = slot.offset +| slot.filled, .count = self.asking(slot) } },
                     .stat => .{ .tstat = .{ .fid = fid } },
                     .close => .{ .tclunk = .{ .fid = fid } },
+                    .write => .{ .twrite = .{ .fid = fid, .offset = slot.offset +| slot.filled, .data = slot.data[slot.filled..][0..self.writing(slot)] } },
                 },
                 .flush_due => flush: {
                     tag = flushTag(index);
@@ -336,7 +358,8 @@ pub fn Client(comptime capacity: Capacity) type {
                 .rstat => |st| .{ .stat = st.stat },
                 .rclunk => .clunked,
                 .rflush => .flushed,
-                .rversion, .rauth, .rattach, .rcreate, .rwrite, .rremove, .rwstat => .other,
+                .rwrite => |w| .{ .wrote = w.count },
+                .rversion, .rauth, .rattach, .rcreate, .rremove, .rwstat => .other,
             };
             if (decoded.tag >= 2 * capacity.requests) return self.ended(.unknown_tag);
             if (decoded.tag >= capacity.requests) {
@@ -366,6 +389,7 @@ pub fn Client(comptime capacity: Capacity) type {
                 .open => self.openReply(index, reply),
                 .read => self.readReply(index, reply),
                 .stat => self.statReply(index, reply),
+                .write => self.writeReply(index, reply),
                 .close => self.closeReply(index, reply),
             };
         }
@@ -425,6 +449,8 @@ pub fn Client(comptime capacity: Capacity) type {
             opened: p.Qid,
             /// An `Rread`: its data.
             read: []const u8,
+            /// An `Rwrite`: how many bytes were taken.
+            wrote: u32,
             stat: p.Stat,
             clunked,
             flushed,
@@ -449,7 +475,7 @@ pub fn Client(comptime capacity: Capacity) type {
                         return .none;
                     },
                     .refused => |refusal| return self.openFailed(index, refusal),
-                    .opened, .read, .stat, .clunked, .flushed, .other => return self.ended(.malformed),
+                    .opened, .read, .stat, .clunked, .flushed, .other, .wrote => return self.ended(.malformed),
                 },
                 .open => switch (reply) {
                     .opened => |qid| {
@@ -460,7 +486,7 @@ pub fn Client(comptime capacity: Capacity) type {
                         return .none;
                     },
                     .refused => |refusal| return self.openFailed(index, refusal),
-                    .walked, .read, .stat, .clunked, .flushed, .other => return self.ended(.malformed),
+                    .walked, .read, .stat, .clunked, .flushed, .other, .wrote => return self.ended(.malformed),
                 },
                 .stat => switch (reply) {
                     .stat => |st| {
@@ -478,7 +504,7 @@ pub fn Client(comptime capacity: Capacity) type {
                         return self.finish(index, .{ .opened = opened });
                     },
                     .refused => |refusal| return self.openFailed(index, refusal),
-                    .walked, .opened, .read, .clunked, .flushed, .other => return self.ended(.malformed),
+                    .walked, .opened, .read, .clunked, .flushed, .other, .wrote => return self.ended(.malformed),
                 },
                 .undo => switch (reply) {
                     // a clunk frees its fid whether it is refused or not
@@ -490,7 +516,7 @@ pub fn Client(comptime capacity: Capacity) type {
                         }
                         return self.finish(index, .{ .refused = slot.refusal });
                     },
-                    .walked, .opened, .read, .stat, .flushed, .other => return self.ended(.malformed),
+                    .walked, .opened, .read, .stat, .flushed, .other, .wrote => return self.ended(.malformed),
                 },
             }
         }
@@ -548,15 +574,38 @@ pub fn Client(comptime capacity: Capacity) type {
                     if (slot.directory) self.entries[slot.entry].reading = false;
                     return self.finish(index, .{ .refused = refusal });
                 },
-                .walked, .opened, .stat, .clunked, .flushed, .other => return self.ended(.malformed),
+                .walked, .opened, .stat, .clunked, .flushed, .other, .wrote => return self.ended(.malformed),
             }
+        }
+
+        fn writeReply(self: *Self, index: u16, reply: Reply) Event {
+            const slot = &self.slots[index];
+            switch (reply) {
+                .wrote => |count| {
+                    if (count > self.writing(slot)) return self.ended(.malformed);
+                    slot.filled += count;
+                    // a far end that took none takes no more: the total is the answer
+                    if (count != 0 and slot.filled != slot.data.len) {
+                        self.due(slot, .due);
+                        return .none;
+                    }
+                    return self.finish(index, .{ .wrote = slot.filled });
+                },
+                .refused => |refusal| return self.finish(index, .{ .refused = refusal }),
+                .walked, .opened, .read, .stat, .clunked, .flushed, .other => return self.ended(.malformed),
+            }
+        }
+
+        /// What a write's next `Twrite` carries: what is left, at most a message's.
+        fn writing(self: *const Self, slot: *const Slot) u32 {
+            return @intCast(@min(slot.data.len - slot.filled, header.maxWrite(self.msize)));
         }
 
         fn statReply(self: *Self, index: u16, reply: Reply) Event {
             switch (reply) {
                 .stat => |st| return self.finish(index, .{ .stat = st }),
                 .refused => |refusal| return self.finish(index, .{ .refused = refusal }),
-                .walked, .opened, .read, .clunked, .flushed, .other => return self.ended(.malformed),
+                .walked, .opened, .read, .clunked, .flushed, .other, .wrote => return self.ended(.malformed),
             }
         }
 
@@ -566,7 +615,7 @@ pub fn Client(comptime capacity: Capacity) type {
                 .clunked => .ok,
                 // a clunk frees its fid whether it is refused or not
                 .refused => |refusal| .{ .refused = refusal },
-                .walked, .opened, .read, .stat, .flushed, .other => return self.ended(.malformed),
+                .walked, .opened, .read, .stat, .flushed, .other, .wrote => return self.ended(.malformed),
             };
             self.entries[slot.entry].state = .free;
             if (slot.forgotten) {
@@ -591,6 +640,7 @@ pub fn Client(comptime capacity: Capacity) type {
             // nothing it borrowed is named again
             slot.path = "";
             slot.into = &.{};
+            slot.data = &.{};
             switch (slot.kind) {
                 // an open not yet sent took nothing; one under way runs to its clunk
                 .open => switch (slot.wire) {
@@ -603,7 +653,7 @@ pub fn Client(comptime capacity: Capacity) type {
                     .sent => {},
                     .flush_due, .flushing => unreachable, // an open is never flushed
                 },
-                .read, .stat => switch (slot.wire) {
+                .read, .stat, .write => switch (slot.wire) {
                     // nothing is in flight
                     .due => self.release(slot),
                     .sent => self.due(slot, .flush_due),
@@ -790,6 +840,12 @@ const Tree = struct {
     reads: u32 = 0,
     clunks: u32 = 0,
     forgets: u32 = 0,
+    /// `sink` (7) takes writes: each `Twrite` counted; at most 1,000 bytes a call while
+    /// `short`, none while `stuck`.
+    writes: u32 = 0,
+    short: bool = false,
+    stuck: bool = false,
+    sink: [large_bytes]u8 = undefined,
 
     const names = [_]struct { node: Node, name: []const u8 }{
         .{ .node = 1, .name = "a" },
@@ -797,6 +853,7 @@ const Tree = struct {
         .{ .node = 3, .name = "dir" },
         .{ .node = 5, .name = "events" },
         .{ .node = 6, .name = "locked" },
+        .{ .node = 7, .name = "sink" },
         .{ .node = 101, .name = "d" },
     };
 
@@ -900,8 +957,14 @@ const Tree = struct {
         return @intCast(put);
     }
 
-    pub fn write(_: *Tree, _: Node, _: u64, bytes: []const u8, _: server.Token) server.Answer(u32) {
-        return .{ .done = @intCast(bytes.len) };
+    pub fn write(self: *Tree, opened: Node, offset: u64, bytes: []const u8, _: server.Token) server.Answer(u32) {
+        if (opened & ~opened_bit != 7) return .{ .refused = .read_only };
+        self.writes += 1;
+        const n: usize = if (self.stuck) 0 else if (self.short) @min(bytes.len, 1000) else bytes.len;
+        if (offset + n > self.sink.len) return .{ .refused = .out_of_memory };
+        const at: usize = @intCast(offset);
+        @memcpy(self.sink[at..][0..n], bytes[0..n]);
+        return .{ .done = @intCast(n) };
     }
 
     pub fn remove(_: *Tree, _: Node, _: server.Token) server.Answer(void) {
@@ -1483,4 +1546,89 @@ test "the seal's room is kept before and after each message" {
     try testing.expectEqual(@intFromPtr(&out[5]), @intFromPtr(head.ptr));
     try testing.expect(head.len <= out.len - 21);
     try testing.expect((try codec.decode(head, big)).message == .twalk);
+}
+
+test "a write in one message, and one longer than a message sent as Twrites one after another" {
+    const rig = try Rig.make();
+    defer rig.destroy();
+    const token = try rig.submit(.{ .open = .{ .path = "sink", .access = .write } });
+    rig.run();
+    const sink = (try rig.done(token)).opened.file;
+
+    rig.tree.writes = 0;
+    const line = "played 579f0bfa60dbc068 0123456789abcdef file 7 a/b.wav\n";
+    const small = try rig.submit(.{ .write = .{ .file = sink, .offset = 0, .bytes = line } });
+    rig.run();
+    try testing.expectEqual(Done{ .wrote = line.len }, try rig.done(small));
+    try testing.expectEqual(@as(u32, 1), rig.tree.writes);
+    try testing.expectEqualStrings(line, rig.tree.sink[0..line.len]);
+
+    const bytes = try testing.allocator.alloc(u8, large_bytes);
+    defer testing.allocator.free(bytes);
+    for (bytes, 0..) |*b, i| b.* = largeByte(i);
+    rig.tree.writes = 0;
+    const long = try rig.submit(.{ .write = .{ .file = sink, .offset = 0, .bytes = bytes } });
+    rig.run();
+    try testing.expectEqual(Done{ .wrote = large_bytes }, try rig.done(long));
+    // 150,000 bytes at 65,513 a message: three, one after another
+    try testing.expectEqual(@as(u32, 3), rig.tree.writes);
+    try testing.expectEqualSlices(u8, bytes, &rig.tree.sink);
+}
+
+test "a short count is asked on; a far end that takes none ends the write with what it took" {
+    const rig = try Rig.make();
+    defer rig.destroy();
+    const token = try rig.submit(.{ .open = .{ .path = "sink", .access = .read_write } });
+    rig.run();
+    const sink = (try rig.done(token)).opened.file;
+    var bytes: [5000]u8 = undefined;
+    for (&bytes, 0..) |*b, i| b.* = @truncate(i);
+
+    rig.tree.short = true;
+    rig.tree.writes = 0;
+    const short = try rig.submit(.{ .write = .{ .file = sink, .offset = 100, .bytes = &bytes } });
+    rig.run();
+    try testing.expectEqual(Done{ .wrote = 5000 }, try rig.done(short));
+    try testing.expectEqual(@as(u32, 5), rig.tree.writes);
+    try testing.expectEqualSlices(u8, &bytes, rig.tree.sink[100..][0..5000]);
+
+    rig.tree.stuck = true;
+    rig.tree.writes = 0;
+    const stuck = try rig.submit(.{ .write = .{ .file = sink, .offset = 0, .bytes = &bytes } });
+    rig.run();
+    try testing.expectEqual(Done{ .wrote = 0 }, try rig.done(stuck));
+    try testing.expectEqual(@as(u32, 1), rig.tree.writes);
+}
+
+test "a write refused by the far end, and one not asked of a file open for writing" {
+    const rig = try Rig.make();
+    defer rig.destroy();
+    const writable = try rig.submit(.{ .open = .{ .path = "a", .access = .write } });
+    rig.run();
+    const a = (try rig.done(writable)).opened.file;
+    const refused = try rig.submit(.{ .write = .{ .file = a, .offset = 0, .bytes = "x" } });
+    rig.run();
+    try testing.expectEqual(Done{ .refused = .read_only }, try rig.done(refused));
+    // the session goes on
+    const reading = try rig.open("a");
+    try rig.refused(.{ .write = .{ .file = reading.file, .offset = 0, .bytes = "x" } }, .not_open);
+    try rig.refused(.{ .write = .{ .file = a, .offset = 0, .bytes = "" } }, .malformed);
+    try rig.refused(.{ .write = .{ .file = .{ .index = 0, .generation = 99 }, .offset = 0, .bytes = "x" } }, .unknown_fid);
+}
+
+test "a write given up before it is sent is gone at once; a far end that says it took more than it was sent ends the session" {
+    const rig = try Rig.make();
+    defer rig.destroy();
+    const token = try rig.submit(.{ .open = .{ .path = "sink", .access = .write } });
+    rig.run();
+    const sink = (try rig.done(token)).opened.file;
+
+    const given_up = try rig.submit(.{ .write = .{ .file = sink, .offset = 0, .bytes = "abc" } });
+    rig.client.forget(given_up);
+    try testing.expectEqual(@as(?[]u8, null), rig.sendOne()); // not yet sent: gone at once
+
+    const sent = try rig.submit(.{ .write = .{ .file = sink, .offset = 0, .bytes = "abc" } });
+    _ = rig.sendOne().?;
+    const event = try rig.forge(sent.slot, .{ .rwrite = .{ .count = 4 } });
+    try testing.expectEqual(Event{ .ended = .malformed }, event);
 }
