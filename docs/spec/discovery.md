@@ -362,7 +362,6 @@ copying unit identities. Loopback success does not establish the physical path.
 
 | Gap | Owner / next decision |
 |---|---|
-| The desktop does not run the machine yet ([plan.md](../plan.md), row 27) | The desktop deletes its `Advertisement.zig` records in the change that takes it |
 | A full table gives way at the place whose records run out first, whatever is connected | The table knows no connection: a program that must not lose a connected peer keeps it apart, as both do today |
 | IPv6 with a link-local scope is shown on no unit, so IPv4 is tried first | Looked at again after a reading on the unit |
 | O35 still needs the shared profile reviewed against both consumers | Core with XZ and desktop; the three existing TXT fields remain compatible |
