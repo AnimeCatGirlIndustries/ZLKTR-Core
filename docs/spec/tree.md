@@ -94,9 +94,10 @@ One command a line; the write succeeds or fails with the refusal's word.
 | `commit <library> <name> <hash>` | a file in `incoming/` is whole: verified, synced, moved into place (below). The one way to commit |
 | `cancel <job>` | |
 | `clock <ms>` | the wall time now, from a device that has a clock: the deck has none, and dates its running session from this |
+| `played <library> <play> track <uid>`, `played <library> <play> file <path>` | **proposed** ([ninep-plan.md](../ninep-plan.md#a-play-written-back-to-the-library-it-came-from)): a play of that track, or of the file at that path under the library's audio (the rest of the line), on the asking device. `<play>` is the uid the player made for it: the same play asked again is counted once. Succeeds once the play is kept by this device, which writes the count into the file's tags and its databases by its own rule (library-plan.md, L15). Refused `no_such_library`, `unknown_item`, `read_only` or `busy` |
 
 Nothing here plays, cues or moves a deck's lanes: transport stays in the DJ's hands at the
-unit. A controller locked by a venue gates some of these ([lock.md](lock.md)).
+unit. `played` reports a play that happened elsewhere; it plays nothing. A controller locked by a venue gates some of these ([lock.md](lock.md)).
 
 ### `events`
 
