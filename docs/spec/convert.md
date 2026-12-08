@@ -1,6 +1,6 @@
 # convert: a file's frames at a player's rate, made a chunk at a time
 
-Plan step 31. `src/audio/convert.zig` (to be made). The rate arithmetic of `zlktr-xz`'s
+Plan step 31. [`src/audio/convert.zig`](../../src/audio/convert.zig). The rate arithmetic of `zlktr-xz`'s
 `src/deck/disk/convert.zig`, moved: which of a file's frames a chunk of the converted track
 needs, and the chunk made from exactly those through this library's resampler
 ([sinc.md](sinc.md)), at a step of the file's rate over the target's. A file is converted
@@ -43,7 +43,8 @@ length and a frame's place are `units.Frames`; a chunk's number and a count are 
 
 | Function | Does | Effects |
 |---|---|---|
-| `fits(file_rate) bool` | whether a file at that rate is converted without folding: within what the resampler's kernel narrows for (`constants.sinc`), and not 0. Which of those a program takes is its own list | none |
+| `fits(file_rate, file_frames) bool` | whether a file is converted: its rate within what the resampler's kernel narrows for (`constants.sinc`), so nothing folds, and not 0; its frames as many as the resampler's walk counts, 32 bits of them. Asked first: `needs` and `make` take a file that fits as given, and a file that does not is refused by its caller by name (`too_long` for its length), since a length comes from a file and nothing a caller hands in stops the program. Which of the rates that fit a program takes is its own list | none |
+| the track's length | `units.framesAt(file_frames, file_rate, target_rate)`, rounded to the nearest frame: the one length every program gives a converted track, so the deck and the desktop agree on its last frame (asked by the desktop: its buffer's size, how many chunks, how much of the last is the track) | |
 | `needs(chunk, file_rate, file_frames) Frames` | the file's frames chunk `chunk` reads: at the target rate, its own; at another, the frames under it and the kernel's reach either side. Cut to the file: a chunk past its end needs none | none |
 | `blocksOf(file_rate) u32` | the calls of `make` a chunk is made in: 1 at the target rate, else a chunk's blocks of 128 | none |
 | `make(chunk, b, source, named, file_rate, file_frames, out: *[chunk_frames][2]f32)` | block `b` of chunk `chunk` into its place in `out`, from `source`, exactly the frames `needs` named for that chunk (`named`). What the file does not hold is silence. A chunk's blocks may be made in any order, each once | writes its block of `out` |
@@ -66,14 +67,13 @@ that adopts this.
 
 | Tests that move | From |
 |---|---|
-| a chunk's frames found from its first and last blocks are every block's; the rates `fits`; a chunk at the target rate is its own frames, cut to the file; a chunk at another rate reaches the kernel's span either side; a file at the target rate is its frames as they are, and the same through the resampler at a step of 1; a tone at 48,000 Hz is the same tone at 44,100, whole across the chunks' edges, made in any order; a chunk is the same whenever it is made, each block at its exact place; a chunk asks only for frames the file has | `disk/convert.zig`, its output read as `[2]f32` where it read a stored page |
+| a chunk's frames found from its first and last blocks are every block's; the rates `fits`, and a length one past 32 bits does not; a chunk at the target rate is its own frames, cut to the file; a chunk at another rate reaches the kernel's span either side; a file at the target rate is its frames as they are, and the same through the resampler at a step of 1; a tone at 48,000 Hz is the same tone at 44,100, whole across the chunks' edges, made in any order; a chunk is the same whenever it is made, each block at its exact place; a chunk asks only for frames the file has | `disk/convert.zig`, its output read as `[2]f32` where it read a stored page |
 | what is held to full scale and counted | stays in `zlktr-xz`, with the rounding |
 
 ## Open
 
 - The resampler's walk counts a track's frames in 32 bits: a file is converted while its
-  frames fit them (twelve hours at 96,000 Hz). `needs` and `make` take `units.Frames` and
-  assert it.
+  frames fit them (twelve hours at 96,000 Hz), and `fits` says so first.
 - The desktop's output stage, from its engine's 44,100 Hz to a device's rate, is its own
   question (its audio.md, Open). If it is a conversion of a continuous stream, chunks numbered
   from the stream's start serve it with these same calls; that is a note, not a promise.
