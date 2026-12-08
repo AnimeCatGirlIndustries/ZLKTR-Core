@@ -171,7 +171,7 @@ number that is one machine's (it reaches this library as a compile-time paramete
 | Step | Does |
 |---|---|
 | `zig build test` | the tests on this host, the library's database's among them |
-| `zig build deck-tests` | the deck's 32-bit test binaries, `core-test` and `library-test`, into `zig-out/deck`, to run on the unit or in an ARMv7 container |
+| `zig build deck-tests` | the deck's 32-bit test binaries, `core-test`, `library-test` and `mp3-test`, into `zig-out/deck`, to run on the unit or in an ARMv7 container |
 | `zig build check` | the library, and its tests, compiled for every target: the deck (`arm-linux-musleabihf`, Cortex-A9, ReleaseSafe), freestanding ARM (ReleaseSmall), WebAssembly (`wasm32-wasi`, ReleaseSmall, so that its tests compile too), macOS arm64 and x86_64, Linux x86_64, Windows x86_64 |
 | `zig build` | both |
 | `zig build test-deck -fqemu` | the tests in the deck's 32-bit build, where `qemu-arm` is installed |
