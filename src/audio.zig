@@ -12,6 +12,7 @@
 //!   mp3      an MP3's header: its length and delay, from the encoder's tag
 //!   picture  the JPEG embedded in any of them, found as the file is read
 //!   waveform the overview and a window of detail rows, made from the frames a chunk at a time
+//!   convert  a file's frames at a player's rate, a chunk at a time through the resampler
 pub const header = @import("audio/header.zig");
 pub const pcm = @import("audio/pcm.zig");
 pub const chunks = @import("audio/chunks.zig");
@@ -21,6 +22,7 @@ pub const flac = @import("audio/flac.zig");
 pub const mp3 = @import("audio/mp3.zig");
 pub const picture = @import("audio/picture.zig");
 pub const waveform = @import("audio/waveform.zig");
+pub const convert = @import("audio/convert.zig");
 
 pub const Header = header.Header;
 pub const Error = header.Error;
@@ -37,4 +39,5 @@ test {
     _ = mp3;
     _ = picture;
     _ = waveform;
+    _ = convert;
 }
