@@ -1,6 +1,6 @@
 # decoders: a file's frames out of its bytes
 
-Plan step 30. The decoding side of `zlktr-xz`'s `src/deck/codec/`, moved, after the
+Plan step 30. [`src/audio/pcm.zig`](../../src/audio/pcm.zig), [`src/audio/flac.zig`](../../src/audio/flac.zig), [`src/mp3.zig`](../../src/mp3.zig). The decoding side of `zlktr-xz`'s `src/deck/codec/`, moved, after the
 reading side ([audio.md](audio.md)): a WAV's or an AIFF's frames unpacked, a FLAC frame
 decoded, an MP3's frames decoded by the vendored minimp3. Each is handed bytes its caller
 holds and the facts `audio.parse` gave, and writes the frames into the caller's memory.
@@ -11,7 +11,7 @@ waveforms ([waveform.md](waveform.md)) and to play a preview.
 | File | Holds |
 |---|---|
 | `audio/pcm.zig` | `unpack`, beside `Info`: a WAV's or an AIFF's frames at 24-bit scale |
-| `audio/flac.zig` | beside `Info`, `parse` and `Blocks`: `FrameError`, `FrameHeader`, `Frame`, `Block`, `frameHeader`, `decode`: a frame's header checked against itself and the file, and the frame decoded |
+| `audio/flac.zig` | beside `Info`, `parse` and `Blocks`: `FrameError`, `FrameHeader`, `Frame`, `Samples`, `frameHeader`, `decode`: a frame's header checked against itself and the file, and the frame decoded |
 | `src/mp3.zig`, `third_party/minimp3/` | `Decoder`: MP3 frames one after another through minimp3. A module of its own, `zlktr_mp3`, since it links C (design.md, "How a piece arrives"), as the library's database is; never reached from `src/root.zig` |
 
 | Caller | For |
@@ -33,7 +33,7 @@ caller rounds them.
 | `flac.FrameError` | `BadFrame`, the bytes begin no frame or it does not hold together; `BadChecksum`, its own check failed; `Truncated`, it ends past the bytes given; `Mismatch`, it is not as the file's header said (channels, depth, more samples than `constants.audio.flac_max_block`) | |
 | `flac.FrameHeader` | `first: u64`, the track's frame its first sample is; `samples: u16`; `channels: u4` (1 as they are, 8, 9, 10 the three stereo forms); `len`, its bytes with its check | value |
 | `flac.Frame` | `first: u64`, `samples: u16`, `bytes: usize`, what a decoded frame was | value |
-| `flac.Block` | `[2][flac_max_block]i32`: a frame's samples, each channel its own | the caller's memory, 128 KiB: never on a stack |
+| `flac.Samples` | `[2][flac_max_block]i32`: a frame's samples, each channel its own (`flac.Block` is a metadata block, `audio.md`'s) | the caller's memory, 128 KiB: never on a stack |
 | `zlktr_mp3.Decoder` | minimp3's state (its bit reservoir and overlap) and the last frame's samples, interleaved: `pcm: [2 * mp3.max_frame_samples]f32`. `init()` | value, placed and kept by the caller across frames |
 | `zlktr_mp3.Decoder.Frame` | `samples: u32`, a channel's in `pcm`, 0 for bytes passed over that held no frame; `channels: u32`, one or two; `bytes: usize`, what it took | value |
 
@@ -41,7 +41,7 @@ caller rounds them.
 |---|---|---|
 | `pcm.unpack(info, bytes, out: [][2]i32)` | the frames `bytes` holds, at 24-bit scale, into `out`; a frame of `out` past what the bytes hold is silence (a file ended short of its header) | writes `out` |
 | `flac.frameHeader(info, bytes) FrameError!FrameHeader` | the frame header `bytes` begins with, checked: its sync, its own CRC-8, the channels, depth and block the file allows. A place that passes is a frame's start | none |
-| `flac.decode(info, bytes, out: *Block) FrameError!Frame` | the frame `bytes` begins with, decoded into `out`: constant, verbatim, fixed and LPC subframes, Rice-coded residuals of both kinds, wasted bits, the three stereo forms, checked by its CRC-16 | writes `out` |
+| `flac.decode(info, bytes, out: *Samples) FrameError!Frame` | the frame `bytes` begins with, decoded into `out`: constant, verbatim, fixed and LPC subframes, Rice-coded residuals of both kinds, wasted bits, the three stereo forms, checked by its CRC-16 | writes `out` |
 | `zlktr_mp3.Decoder.frame(bytes, at_end) ?Frame` | the frame `bytes` begins with, decoded into `pcm`; null when they hold no whole frame (more is needed, or, `at_end`, there is none). A frame is given to minimp3 only when the whole of it has arrived, by `audio.mp3.frameHeader`'s length, so it never passes over bytes that are a frame still arriving. A frame found whose bit reservoir is not whole (the first after a decoding begun mid-file) is silence of its length, so frames are counted from a resume point as from the start | changes only the decoder |
 
 ## What the rules ask, and how it meets them

@@ -73,6 +73,20 @@ fn libraryModule(b: *std.Build, core: *std.Build.Module, target: std.Build.Resol
     return module;
 }
 
+/// The MP3 decoder's module over `core`, with minimp3 compiled in, freestanding: it takes
+/// nothing of a C library but what the Zig compiler's runtime gives every target.
+fn mp3Module(b: *std.Build, core: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+    const module = b.createModule(.{
+        .root_source_file = b.path("src/mp3.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zlktr_core", .module = core }},
+    });
+    module.addIncludePath(b.path("third_party/minimp3/include"));
+    module.addCSourceFile(.{ .file = b.path("third_party/minimp3/minimp3.c"), .flags = &.{ "-std=c99", "-ffreestanding", "-fno-sanitize=undefined" } });
+    return module;
+}
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
@@ -88,10 +102,14 @@ pub fn build(b: *std.Build) void {
     // builds through this file takes `b.dependency("zlktr_core", ...).module("zlktr_library")`.
     const library = libraryModule(b, core, target, optimize);
     b.modules.put(b.graph.arena, "zlktr_library", library) catch @panic("out of memory");
+    // The MP3 decoder, likewise: `b.dependency("zlktr_core", ...).module("zlktr_mp3")`.
+    const mp3 = mp3Module(b, core, target, optimize);
+    b.modules.put(b.graph.arena, "zlktr_mp3", mp3) catch @panic("out of memory");
 
     const test_step = b.step("test", "Run the tests on this host");
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = core })).step);
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = library })).step);
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = mp3 })).step);
 
     const check = b.step("check", "Compile the library and its tests for every target");
     for (targets) |t| {
@@ -102,12 +120,16 @@ pub fn build(b: *std.Build) void {
         });
         const lib = b.addLibrary(.{ .name = b.fmt("zlktr_core-{s}", .{t.name}), .root_module = module });
         check.dependOn(&lib.step);
+        // the MP3 decoder on every target, freestanding and WebAssembly among them
+        const mp3_module = mp3Module(b, module, b.resolveTargetQuery(t.query), t.optimize);
+        check.dependOn(&b.addLibrary(.{ .name = b.fmt("zlktr_mp3-{s}", .{t.name}), .root_module = mp3_module }).step);
         // a freestanding target has no test runner and no C library; everywhere else the
         // tests must compile, and the library's database with them
         if (t.query.os_tag != .freestanding) {
             check.dependOn(&b.addTest(.{ .root_module = module }).step);
             const lib_module = libraryModule(b, module, b.resolveTargetQuery(t.query), t.optimize);
             check.dependOn(&b.addTest(.{ .root_module = lib_module }).step);
+            check.dependOn(&b.addTest(.{ .root_module = mp3_module }).step);
         }
     }
 
@@ -124,7 +146,8 @@ pub fn build(b: *std.Build) void {
     const deck_target = b.resolveTargetQuery(targets[0].query);
     const deck_core = b.createModule(.{ .root_source_file = b.path("src/root.zig"), .target = deck_target, .optimize = targets[0].optimize });
     const deck_library = libraryModule(b, deck_core, deck_target, targets[0].optimize);
-    for ([_]struct { name: []const u8, module: *std.Build.Module }{ .{ .name = "core-test", .module = deck_core }, .{ .name = "library-test", .module = deck_library } }) |t| {
+    const deck_mp3 = mp3Module(b, deck_core, deck_target, targets[0].optimize);
+    for ([_]struct { name: []const u8, module: *std.Build.Module }{ .{ .name = "core-test", .module = deck_core }, .{ .name = "library-test", .module = deck_library }, .{ .name = "mp3-test", .module = deck_mp3 } }) |t| {
         const bin = b.addTest(.{ .name = t.name, .root_module = t.module });
         deck_bins.dependOn(&b.addInstallArtifact(bin, .{ .dest_dir = .{ .override = .{ .custom = "deck" } } }).step);
     }
