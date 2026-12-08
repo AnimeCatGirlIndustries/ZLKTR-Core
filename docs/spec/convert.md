@@ -1,0 +1,81 @@
+# convert: a file's frames at a player's rate, made a chunk at a time
+
+Plan step 31. `src/audio/convert.zig` (to be made). The rate arithmetic of `zlktr-xz`'s
+`src/deck/disk/convert.zig`, moved: which of a file's frames a chunk of the converted track
+needs, and the chunk made from exactly those through this library's resampler
+([sinc.md](sinc.md)), at a step of the file's rate over the target's. A file is converted
+once, at its load, so that nothing after it knows the file had another rate (Colin,
+2026-11-22: "we'll use the same engine, but convert once on load"). The deck converts every
+file to its arena's 44,100 Hz this way; the desktop's playback converts to its engine's
+44,100 Hz the same way, so a track sounds as it does on the deck (the desktop's macOS
+session, for its playback step: one track auditioned, converted once at load, held whole).
+
+| File | Holds |
+|---|---|
+| `src/audio.zig` | the map: a line more, `convert` |
+| `audio/convert.zig` | `Convert(target_rate, chunk_frames)`: `fits`, `Frames`, `needs`, `blocksOf`, `make` |
+
+| Caller | For |
+|---|---|
+| `zlktr-xz`, `src/deck/disk/Loader.zig` | `needs` for each page of a track, its frames had by `disk/decode.zig`; `make` a block at a time within the disk thread's turn, into a page's frames, which the deck rounds to its arena's 24 bits and counts what it held to full scale |
+| the desktop's playback | `needs` and `make` over a track decoded whole, every chunk in turn, or the chunk at a seek first |
+
+## Interfaces
+
+Pure: nothing is kept between calls, nothing allocated, the source frames borrowed for the
+call. A track is the file converted: its frame `n` is at `n * file_rate / target_rate` of the
+file. A chunk is `chunk_frames` of the track's frames, named by its number from the start.
+The place of every block of a chunk is worked from that block's own first frame and the two
+rates by whole-number division, never by a sum carried from the block before, so chunks made
+in any order, on any day, are the same chunks, meet exactly at their edges, and nothing
+drifts along a track. A file at the target rate is its own frames, as they are.
+
+Source frames are `[2]i32` at 24-bit scale, as the decoders give them
+([decoders.md](decoders.md)); a chunk's frames are `[2]f32`, as the resampler's `fill`
+writes them and a deck's block reads them, between -1 and 1 or beyond where the waveform
+between a file's samples goes past full scale (the caller holds or rounds them). A track's
+length and a frame's place are `units.Frames`; a chunk's number and a count are `u32`.
+
+| Type | Is | Kind |
+|---|---|---|
+| `Convert(target_rate: u32, chunk_frames: u32)` | the namespace of one player's conversion: its rate and its chunk, compile-time. `chunk_frames` a multiple of the resampler's block (128) | type |
+| `Frames` | `first: units.Frames`, `count: u32`: a run of a file's own frames | value |
+
+| Function | Does | Effects |
+|---|---|---|
+| `fits(file_rate) bool` | whether a file at that rate is converted without folding: within what the resampler's kernel narrows for (`constants.sinc`), and not 0. Which of those a program takes is its own list | none |
+| `needs(chunk, file_rate, file_frames) Frames` | the file's frames chunk `chunk` reads: at the target rate, its own; at another, the frames under it and the kernel's reach either side. Cut to the file: a chunk past its end needs none | none |
+| `blocksOf(file_rate) u32` | the calls of `make` a chunk is made in: 1 at the target rate, else a chunk's blocks of 128 | none |
+| `make(chunk, b, source, named, file_rate, file_frames, out: *[chunk_frames][2]f32)` | block `b` of chunk `chunk` into its place in `out`, from `source`, exactly the frames `needs` named for that chunk (`named`). What the file does not hold is silence. A chunk's blocks may be made in any order, each once | writes its block of `out` |
+
+## What the rules ask, and how it meets them
+
+| Rule ([design.md](../design.md)) | Here |
+|---|---|
+| std only, no I/O, no allocation | it imports `std` and this library's `sinc` and `units`; its working memory is the call's stack, a block at a time |
+| A machine's numbers as compile-time parameters | the target rate and the chunk are compile-time; a file's rate and length are each file's, given at each call |
+| `f32` only for samples | the chunk's samples; a place is a whole number of 2^-32 of a file's frame, worked in 128 bits |
+
+## What stays in the program
+
+`zlktr-xz` keeps the arena's page: rounding a chunk's frames to 24 bits, holding a sample
+beyond full scale and counting it, and storing the page (`arena/sample.zig`). It keeps its
+list of the rates it takes (`config.arena.file_rates`, each one `fits`), the refusal of any
+other, and when the loader makes which page. Its `disk/convert.zig` is deleted in the change
+that adopts this.
+
+| Tests that move | From |
+|---|---|
+| a chunk's frames found from its first and last blocks are every block's; the rates `fits`; a chunk at the target rate is its own frames, cut to the file; a chunk at another rate reaches the kernel's span either side; a file at the target rate is its frames as they are, and the same through the resampler at a step of 1; a tone at 48,000 Hz is the same tone at 44,100, whole across the chunks' edges, made in any order; a chunk is the same whenever it is made, each block at its exact place; a chunk asks only for frames the file has | `disk/convert.zig`, its output read as `[2]f32` where it read a stored page |
+| what is held to full scale and counted | stays in `zlktr-xz`, with the rounding |
+
+## Open
+
+- The resampler's walk counts a track's frames in 32 bits: a file is converted while its
+  frames fit them (twelve hours at 96,000 Hz). `needs` and `make` take `units.Frames` and
+  assert it.
+- The desktop's output stage, from its engine's 44,100 Hz to a device's rate, is its own
+  question (its audio.md, Open). If it is a conversion of a continuous stream, chunks numbered
+  from the stream's start serve it with these same calls; that is a note, not a promise.
+- Whether the deck's block and arena move to core is Colin's to decide (the desktop's
+  audio.md, Open); nothing here depends on it.
