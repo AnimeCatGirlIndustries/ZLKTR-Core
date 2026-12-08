@@ -48,6 +48,11 @@ pub const Row = struct {
     unit: []const u8 = "",
 };
 
+/// A fader's three curves, as the mixer's menu numbers them.
+const curves = [_]Option{ .{ .name = "curve1" }, .{ .name = "curve2" }, .{ .name = "curve3" } };
+/// An output's attenuation, each option standing for its decibels.
+const attenuations = [_]Option{ .{ .name = "0db", .value = 0 }, .{ .name = "-6db", .value = -6 }, .{ .name = "-12db", .value = -12 } };
+
 /// Every setting. A new one is a line here, its name never reused for another meaning.
 pub const rows = [_]Row{
     // a deck's platter: how long a stop and a start take, and whether the deck's other
@@ -61,6 +66,18 @@ pub const rows = [_]Row{
     // what both jogs' displays show, set together from the menu (`zlktr-xz`'s jog display;
     // Colin: default simple, as the stock start sends it)
     .{ .name = "jog.display", .kind = .{ .choice = &.{ .{ .name = "info" }, .{ .name = "simple" }, .{ .name = "artwork" } } }, .default = 1, .label = "Jog display" },
+    // the mixer's settings: each moved alone in the mixer's frame on the unit within 2 ms
+    // under the stock utility menu (`zlktr-xz`'s links line, its links.md, "The mixer's
+    // settings"). The bytes are the deck's; these rows are only the settings' meaning, and
+    // the defaults the unit's own
+    .{ .name = "mixer.channel_fader_curve", .kind = .{ .choice = &curves }, .default = 1, .label = "Channel fader curve" },
+    .{ .name = "mixer.crossfader_curve", .kind = .{ .choice = &curves }, .default = 1, .label = "Crossfader curve" },
+    .{ .name = "mixer.master_attenuator", .kind = .{ .choice = &attenuations }, .default = 0, .label = "Master attenuator", .unit = "dB" },
+    .{ .name = "mixer.booth_attenuator", .kind = .{ .choice = &attenuations }, .default = 0, .label = "Booth attenuator", .unit = "dB" },
+    .{ .name = "mixer.eq_curve", .kind = .{ .choice = &.{ .{ .name = "equalizer" }, .{ .name = "isolator" } } }, .default = 0, .label = "EQ curve" },
+    // which outputs the master equalizer acts on
+    .{ .name = "mixer.master_eq", .kind = .{ .choice = &.{ .{ .name = "master_out" }, .{ .name = "master_out_and_booth" } } }, .default = 0, .label = "Master EQ" },
+    .{ .name = "mixer.peak_limiter", .kind = .boolean, .default = 1, .label = "Peak limiter" },
 };
 
 comptime {
@@ -214,13 +231,51 @@ test "a choice is written by its name, stored as its index, and refuses any othe
 
 test "every choice's options keep their index" {
     // a drive holds the index: an option is added at the end, never moved or removed
-    const jog = rows[Settings(1).find("jog.display").?].kind.choice;
-    for ([_][]const u8{ "info", "simple", "artwork" }, 0..) |name, i| try testing.expectEqualStrings(name, jog[i].name);
+    const pinned = [_]struct { []const u8, []const []const u8 }{
+        .{ "jog.display", &.{ "info", "simple", "artwork" } },
+        .{ "mixer.channel_fader_curve", &.{ "curve1", "curve2", "curve3" } },
+        .{ "mixer.crossfader_curve", &.{ "curve1", "curve2", "curve3" } },
+        .{ "mixer.master_attenuator", &.{ "0db", "-6db", "-12db" } },
+        .{ "mixer.booth_attenuator", &.{ "0db", "-6db", "-12db" } },
+        .{ "mixer.eq_curve", &.{ "equalizer", "isolator" } },
+        .{ "mixer.master_eq", &.{ "master_out", "master_out_and_booth" } },
+    };
+    for (pinned) |p| {
+        const options = rows[Settings(1).find(p[0]).?].kind.choice;
+        try testing.expectEqual(p[1].len, options.len);
+        for (p[1], 0..) |name, i| try testing.expectEqualStrings(name, options[i].name);
+    }
+    const attenuation = rows[Settings(1).find("mixer.master_attenuator").?].kind.choice;
+    for ([_]i32{ 0, -6, -12 }, 0..) |db, i| try testing.expectEqual(@as(?i32, db), attenuation[i].value);
+}
+
+test "the mixer's settings: one for the machine, the unit's defaults, written by name" {
+    const Table = Settings(2);
+    const C = Codec(Table);
+    const base = Table.Values.defaults();
+    const defaults = [_]struct { []const u8, u32 }{
+        .{ "mixer.channel_fader_curve", 1 }, .{ "mixer.crossfader_curve", 1 },
+        .{ "mixer.master_attenuator", 0 },   .{ "mixer.booth_attenuator", 0 },
+        .{ "mixer.eq_curve", 0 },            .{ "mixer.master_eq", 0 },
+        .{ "mixer.peak_limiter", 1 },
+    };
+    for (defaults) |d| {
+        const row = Table.find(d[0]).?;
+        try testing.expectEqual(Scope.one, rows[row].scope);
+        try testing.expectEqual(Class.user, rows[row].class);
+        try testing.expectEqual(d[1], base.v[row][0]);
+    }
+    var values: Table.Values = undefined;
+    try testing.expectEqual(config_file.Result{ .loaded = 3 }, C.parse("mixer.booth_attenuator = -12db\nmixer.peak_limiter = off\nmixer.master_eq = master_out_and_booth\n", .drive, &base, &values));
+    try testing.expectEqual(@as(u32, 2), values.v[Table.find("mixer.booth_attenuator").?][0]);
+    try testing.expectEqual(@as(u32, 0), values.v[Table.find("mixer.peak_limiter").?][0]);
+    try testing.expectEqual(config_file.Result{ .refused = .{ .line = 1, .why = .no_such_deck } }, C.parse("deck1.mixer.eq_curve = isolator\n", .drive, &base, &values));
+    try testing.expectEqual(config_file.Result{ .refused = .{ .line = 1, .why = .wrong_value } }, C.parse("mixer.master_attenuator = -6\n", .drive, &base, &values));
 }
 
 test "the longest value fits, and a boolean is on or off" {
     const Table = Settings(2);
-    try testing.expectEqual(@as(usize, 7), Table.max_value_bytes); // "artwork"
+    try testing.expectEqual(@as(usize, 20), Table.max_value_bytes); // "master_out_and_booth"
     var out: [Table.max_value_bytes]u8 = undefined;
     try testing.expectEqualStrings("5000", Table.formatValue(rows[0].kind, 5000, &out));
     try testing.expectEqualStrings("off", Table.formatValue(.boolean, 0, &out));
