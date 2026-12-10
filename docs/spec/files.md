@@ -1,6 +1,6 @@
 # files: an act on a file as a value, what is in flight, a file written whole, a page of a directory
 
-Plan step 33. The files' vocabulary and the navigator's paging of `zlktr-xz`, moved: an act
+Plan step 33. [`src/files.zig`](../../src/files.zig), [`src/listing.zig`](../../src/listing.zig). The files' vocabulary and the navigator's paging of `zlktr-xz`, moved: an act
 on a file as a value (`Op`) and its result (`Done`), whatever holds the file; the table of
 what is in flight (`Flights`); a file written whole, and read back, by the rule every writer
 of a drive follows ([drive.md](drive.md#what-a-drive-holds)), as machines that name
@@ -15,7 +15,7 @@ feeds back what came of it.
 | `files/op.zig` | `Volume`, `File`, `Path`, `root`, `name_bytes`, `wellFormed`, `Access`, `Op`, `list_least`, `Opened`, `Done`, `Fault` |
 | `files/flights.zig` | `Shape`, `Id`, `Flights(Who, shape)` |
 | `files/whole.zig` | `Outcome`, `Write`, `Read`, `name_most` |
-| `listing.zig` | beside `Entry`, `next`, `put`: `Name(bytes)`, `Row`, `Page(rows, name_bytes)`, a page of entries |
+| `listing.zig` | beside `Entry`, `next`, `put`: `Name(bytes)`, `Page(rows, name_bytes)` and its `Row`, a page of entries |
 
 | Caller | For |
 |---|---|
@@ -42,9 +42,9 @@ to its result.
 | `Shape`, `Id` | `flights: u16`, `volumes: u8`; an entry's name, `slot: u16`, `generation: u16`, 32 bits so that it rides in a ring request's word | value |
 | `Flights(Who, shape)` | every op handed over and not yet answered: each `Flight` its asker (`Who`), its op, its volume, its deadline in the monotonic clock's nanoseconds, and the performer's own count of bytes moved, step and fault; how many are in flight in all and for each volume, and each volume's limit. `begin`, `get`, `end`, `overdue(now)`, `leaving(volume)`, `soonest` | value, placed once |
 | `whole.Write`, `whole.Read` | the machines: `init(volume, name, bytes or into)`; `next() ?Op`, the op to ask, null while one is out or at the end; `done(Done)`; `outcome`. A `Write` puts `bytes` under `name` in the volume's root by drive.md's rule (`.part`, synced and closed; renamed to `.new`, the directory synced; renamed over the file, the directory synced); a `Read` first removes a part file and gives a staged file the file's name, then reads it whole into `into` | value; the name and the bytes borrowed until it ends |
-| `listing.Name(bytes)` | a name held in a value: at most `bytes`, `of(text)`, `slice()` | value |
-| `listing.Row` | `name: Name(name_bytes)`, `directory: bool`, `bytes: u64` | value |
-| `listing.Page(rows, name_bytes)` | a page of a directory being taken: `begin(boundary, backwards)`, the entries after a name, or before it, or from the start (`""`); `take(entry)`, an entry from a listing in any order: one before or at the boundary is passed over, one already held is passed over, else it goes in name order and the page keeps its `rows` nearest the boundary; then `count`, `rows`, and `before` and `after`, whether entries lie beyond the page either way | value |
+| `listing.Name(bytes)` | a name held in a value: at most `bytes`; `of(text)`, null for a longer text; `slice()` | value |
+| `Page(...).Row` | `name: Name(name_bytes)`, `directory: bool`, `bytes: u64` | value |
+| `listing.Page(rows, name_bytes)` | a page of a directory being taken: `begin(boundary, backwards) ?Page`, the entries after a name, or before it, or from the start (`""`), null for a boundary longer than a name holds; `take(entry) bool`, an entry from a listing in any order: one before or at the boundary is passed over, one already held is passed over, else it goes in name order and the page keeps its `rows` nearest the boundary; false for a name longer than a name holds, which is passed over; then `count`, `rowsSlice()`, and `before()` and `after()`, whether entries lie beyond the page either way | value |
 
 | Function | Does | Effects |
 |---|---|---|
