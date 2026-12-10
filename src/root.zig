@@ -17,7 +17,8 @@
 //!   rt          what threads share without waiting: the ring, the published value
 //!   ninep       9P2000 between devices: the codec over whole messages
 //!   ctl         a device's ctl: the commands another device writes to it, parsed
-//!   listing     a directory's entries as values, whatever holds the directory
+//!   listing     a directory's entries as values, whatever holds the directory; a page of them
+//!   files       an act on a file as a value, what is in flight, a file written whole
 //!   mdns        bounded DNS messages for local discovery, with no socket or clock
 //!   discovery   one device's side of discovery: its records announced, the others' kept
 //!   sinc        the windowed-sinc resampler: frames at a step, or from one rate to another
@@ -42,6 +43,7 @@ pub const rt = @import("rt.zig");
 pub const ninep = @import("ninep.zig");
 pub const ctl = @import("ctl.zig");
 pub const listing = @import("listing.zig");
+pub const files = @import("files.zig");
 pub const mdns = @import("mdns.zig");
 pub const discovery = @import("discovery.zig");
 pub const sinc = @import("sinc.zig");
@@ -66,6 +68,7 @@ test {
     _ = ninep;
     _ = ctl;
     _ = listing;
+    _ = files;
     _ = mdns;
     _ = discovery;
     _ = sinc;
