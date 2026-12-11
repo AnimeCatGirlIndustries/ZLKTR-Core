@@ -1,0 +1,108 @@
+# scene: the screen as data, from a model of plain fields
+
+**Proposed; documents only.** Plan step 36, after [draw.md](draw.md). Written by
+`zlktr-xz`'s screen line and committed here by core's session. `src/scene.zig` and
+`src/scene/`, moved from `zlktr-xz`'s `src/deck/scene/`.
+
+The deck's screen as a frame's list of draw commands, built from a screen model of plain
+fields or this library's own types, and nothing else, so that the same model is the same list
+every time. The deck builds its screen with it; the desktop is to build the same screen from
+a model it makes, to develop the screen there and verify it last on the emulator and the unit
+(Colin: "everything to be as portable as possible").
+
+| File | Holds |
+|---|---|
+| `src/scene.zig` | the map, and `Scene(comptime layout: Layout) type`, the namespace every part is reached through |
+| `scene/layout.zig` | `Layout`: a machine's numbers for its screen, integers and one enum type |
+| `scene/screen.zig` | the whole frame: the decks' view, the browser or the menu over it, the pairing box, the overlays; the ground alone in standby; the blink, counted in panel refreshes |
+| `scene/decks.zig` | each deck's band (its track's name, PLAY or PAUSE, its tempo, the next track loading or refused, its CUE or LOOP line), its whole-track strip with the playhead's mark, the cue's tick and the loop's span, and its scrolling lane with the cue's and the loop's lines |
+| `scene/overlay.zig`, `scene/overlay_times.zig` | each deck's brake, start and lift panel and its flank block, from `control.vinyl` ([control.md](control.md)); when it is out, from two times |
+| `scene/menu.zig` | the settings menu: its tabs, named by the caller, and a tab's rows of text, scrolled |
+| `scene/browser.zig` | the file browser: its buttons, the path, a page of rows each a name, what it is and whether OPEN enters it |
+| `scene/pairing.zig` | the pairing code's box, its figures drawn as fills, from `ninep.pairs`' view |
+| `scene/targets.zig` | every touch target's place: the same boxes the scene draws, which the caller hit-tests |
+| `scene/cell.zig`, `scene/palette.zig` | a cell's text and mark; the inks by what each is for, and their colours |
+| `scene/face.zig`, `scene/face/` | the face: Spleen 8x16, read at compile time into a `draw.Face` and its page |
+
+| Caller | For |
+|---|---|
+| `zlktr-xz`, `src/deck/threads/Draw.zig` | a frame each refresh, from the model its `threads/screen_model.zig` makes of what the threads publish |
+| `zlktr-xz`, `src/deck/control/` | `targets` to hit-test a touch, `overlay_times` for the overlay's state |
+| the desktop | the same frames from a model it makes, drawn by its own display |
+
+## Interfaces
+
+`Scene(comptime layout: Layout)` returns a namespace of the parts above, each reaching the
+layout through it, none keeping its own copy. Pure: no I/O, no allocation, integers only. A
+frame is built into the caller's `draw.List`, reset first. What each part is given (a deck's
+view, the menu's rows, a browser page, the pairing) holds slices that must stay as they are
+until the build returns, and nothing is kept between frames.
+
+`Layout` is a plain struct, given once by the program, each value with its source in the
+program:
+
+| Field | Is |
+|---|---|
+| `panel_width`, `panel_height` | the panel, in pixels |
+| `Deck` | the program's deck enum type, two members: the first drawn on the left, the second mirrored on the right |
+| `flank_width`, `header_height`, `overview_width`, `marker_height`, `cue_tick_height`, `lane_margin`, `playhead_row` | the side columns, the bands, the strip, its marks, the lane and the playhead's row |
+| `overlay_*`, `menu_*` (with `menu_tabs`, `menu_label_chars`), `pairing_*`, `browser_row_end` | the overlay's, the menu's, the pairing box's and the browser's sizes |
+| `loop_strip_cover`, `loop_lane_cover`, `loop_out_looping`, `overlay_dark` | covers and line heights |
+| `rate` | the frames a second a deck's places are in (the deck's 44,100) |
+| `blink_refreshes` | the screen's one blink, counted in panel refreshes |
+| `overlay_hide`, `overlay_pop`, `pairing_said` | times, as `units.MonoNs`, never a bare count of milliseconds |
+
+The model's parts, in the scene's own types:
+
+| Part | Is |
+|---|---|
+| A deck's view, `decks.DeckView` | its name, transport, tempo, waveform sources, place and length, cue, loop, and the next track loading or its `Refusal` |
+| The overlay's, `overlay.PanelView` | core's `control.vinyl`, and two `MonoNs` times |
+| A menu, `menu.Shown` | the tabs' names, the tab shown, its scroll and its rows, each a label, a value or none for a heading, dim or not, touched or not |
+| A browser page | `browser.Page` |
+| The pairing, `pairing.Pairing` | core's `ninep.pairs` view, and the last desktop's name, at most `discovery.name_most` |
+
+Of this library the scene takes `control.vinyl`, `Refusal`, `ninep.pairs`' view and
+`discovery.name_most`, and those suffice: nothing of a program is reached (checked by the
+screen line).
+
+## The face
+
+Spleen 8x16 by Frederic Cambus, BSD 2-Clause. Its BDF, cut to U+0020 to U+007E and U+00A0 to
+U+00FF (191 glyphs), and its LICENSE sit under `src/scene/face/`, with the README of the cut
+(the release, its hash, the cut's command) and each file's SHA-256, as `third_party/sqlite`'s
+README is. They sit under `src/`, not `third_party/`, because this library has no build-time
+imports (`zlktr-xz` builds it from `src/root.zig` by path), and `@embedFile` reaches only
+under `src/`. `face.zig` reads the BDF at compile time into the glyphs and a page of 250 by
+144. The licence's notice is kept with the files.
+
+## Rules met
+
+- std, `draw` and this library only; no I/O, no allocation, integers only.
+- A machine's numbers are one compile-time value, `Layout`, as `Settings(decks)` and
+  `Convert(rate, chunk)` take theirs; a panel's geometry stays the program's and reaches this
+  library as that value.
+- Times are refreshes or `units.MonoNs`.
+- What the menu's rows say and what a touch on a row means stay the program's: the scene
+  draws rows of text and gives places.
+
+## What stays in zlktr-xz
+
+`threads/screen_model.zig` (what the program's state says: a deck's view from its report and
+lane, the menu's words, a browser page from its navigator), `control/menu.zig` (the menu's
+tabs and rows and what a touch acts on), the draw thread, the display, `config.zig`'s values
+(given as `Layout`) and the board.
+
+## Before it moves, in zlktr-xz
+
+1. The menu's meaning out of the scene: done (`zlktr-xz`'s branch `scene-menu-meaning`).
+2. The scene's numbers through one `Layout` inside `zlktr-xz`, so that every part reads
+   `layout`, and its times as refreshes or `MonoNs`. Then the move is a copy.
+
+## How it is checked
+
+The scene's own tests, moved whole (about 90: each part's frame, its largest fitting its
+list, targets and hit-testing, the face's glyphs and page, the times), at `zlktr-xz`'s layout
+given as a test's `Layout`. Then the deck's 32-bit tests in the ARMv7 container. At adoption,
+`zlktr-xz`'s display area on the emulator: the pictures of the whole program, the touch
+through the controls thread to a picture, and the display's rate.
