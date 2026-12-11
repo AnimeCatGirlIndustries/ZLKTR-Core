@@ -23,6 +23,7 @@
 //!   discovery   one device's side of discovery: its records announced, the others' kept
 //!   sinc        the windowed-sinc resampler: frames at a step, or from one rate to another
 //!   sortkey     text folded so that bytes order it; a typed prefix as ranges of keys
+//!   control     what a deck's controls mean: catch-up, a key held, a tempo slider, vinyl times
 //!
 //! Rules that hold for everything here (docs/design.md, Rules): no I/O, no clock, no
 //! thread, no global state, no allocation the caller did not hand over; every size fixed
@@ -48,6 +49,7 @@ pub const mdns = @import("mdns.zig");
 pub const discovery = @import("discovery.zig");
 pub const sinc = @import("sinc.zig");
 pub const sortkey = @import("sortkey.zig");
+pub const control = @import("control.zig");
 
 pub const Refusal = refusal.Refusal;
 
@@ -73,4 +75,5 @@ test {
     _ = discovery;
     _ = sinc;
     _ = sortkey;
+    _ = control;
 }
