@@ -33,7 +33,12 @@ a model it makes, to develop the screen there and verify it last on the emulator
 ## Interfaces
 
 `Scene(comptime layout: Layout)` returns a namespace of the parts above, each reaching the
-layout through it, none keeping its own copy. Pure: no I/O, no allocation, integers only. A
+layout through it, none keeping its own copy. `Layout` is a plain struct of `comptime_int`
+fields and `Deck: type`, an enum with `left` and `right`. Each part that depends on the
+layout is `pub fn Of(comptime N: type) type`, reaching the layout and its siblings through
+`N`. A part's tests are inside its instance, since Zig lets no generic struct share a name
+with its file's level; `scene.zig`'s test block runs them through `std.testing.refAllDecls` of
+`Scene(layout.for_tests)`, the XDJ-XZ's numbers kept as test data. Pure: no I/O, no allocation, integers only. A
 frame is built into the caller's `draw.List`, reset first. What each part is given (a deck's
 view, the menu's rows, a browser page, the pairing) holds slices that must stay as they are
 until the build returns, and nothing is kept between frames.
@@ -49,15 +54,15 @@ program:
 | `overlay_*`, `menu_*` (with `menu_tabs`, `menu_label_chars`), `pairing_*`, `browser_row_end` | the overlay's, the menu's, the pairing box's and the browser's sizes |
 | `loop_strip_cover`, `loop_lane_cover`, `loop_out_looping`, `overlay_dark` | covers and line heights |
 | `rate` | the frames a second a deck's places are in (the deck's 44,100) |
-| `blink_refreshes` | the screen's one blink, counted in panel refreshes |
-| `overlay_hide`, `overlay_pop`, `pairing_said` | times, as `units.MonoNs`, never a bare count of milliseconds |
+| `blink_frames` | the screen's one blink, counted in panel refreshes |
+| `overlay_hide_ns`, `overlay_pop_ns`, `pairing_said_ns` | spans, in nanoseconds, never a bare count of milliseconds |
 
 The model's parts, in the scene's own types:
 
 | Part | Is |
 |---|---|
 | A deck's view, `decks.DeckView` | its name, transport, tempo, waveform sources, place and length, cue, loop, and the next track loading or its `Refusal` |
-| The overlay's, `overlay.PanelView` | core's `control.vinyl`, and two `MonoNs` times |
+| The overlay's, `overlay.PanelView` | core's `control.vinyl`, and two moments, `units.MonoNs` |
 | A menu, `menu.Shown` | the tabs' names, the tab shown, its scroll and its rows, each a label, a value or none for a heading, dim or not, touched or not |
 | A browser page | `browser.Page` |
 | The pairing, `pairing.Pairing` | core's `ninep.pairs` view, and the last desktop's name, at most `discovery.name_most` |
@@ -82,7 +87,7 @@ under `src/`. `face.zig` reads the BDF at compile time into the glyphs and a pag
 - A machine's numbers are one compile-time value, `Layout`, as `Settings(decks)` and
   `Convert(rate, chunk)` take theirs; a panel's geometry stays the program's and reaches this
   library as that value.
-- Times are refreshes or `units.MonoNs`.
+- A moment is a `units.MonoNs` (a frame's `lit_ns`, the overlay's showing and last change); a span is nanoseconds from `Layout`; the blink is counted in refreshes. `units.MonoNs` is a clock reading, never a duration.
 - What the menu's rows say and what a touch on a row means stay the program's: the scene
   draws rows of text and gives places.
 
@@ -97,7 +102,8 @@ tabs and rows and what a touch acts on), the draw thread, the display, `config.z
 
 1. The menu's meaning out of the scene: done (`zlktr-xz`'s branch `scene-menu-meaning`).
 2. The scene's numbers through one `Layout` inside `zlktr-xz`, so that every part reads
-   `layout`, and its times as refreshes or `MonoNs`. Then the move is a copy.
+   `layout`, and its times as moments, spans and refreshes as above: built on `zlktr-xz`'s
+   branch `scene-layout`. Then the move is a copy.
 
 ## How it is checked
 
