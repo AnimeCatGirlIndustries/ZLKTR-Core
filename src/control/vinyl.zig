@@ -100,10 +100,11 @@ comptime {
 /// What a deck keeps of its vinyl: the table's four rows, as values. `of` and `into` read
 /// and write them in a table's `Values` for one deck.
 pub const Kept = struct {
-    brake_ms: u32,
-    start_ms: u32,
-    lift_ms: u32,
-    locked: bool,
+    /// The rows' own defaults, so `Kept{}` is what a deck keeps before anything is set.
+    brake_ms: u32 = brake_row.default,
+    start_ms: u32 = start_row.default,
+    lift_ms: u32 = lift_row.default,
+    locked: bool = locked_row.default != 0,
 
     /// Deck `deck`'s kept vinyl in `values`, of a table `settings.Settings(decks)`.
     pub fn of(comptime Table: type, values: *const Table.Values, deck: usize) Kept {
@@ -359,4 +360,8 @@ test "a time past its row's range is held to the row's top, whether from a drive
     _ = s.turned(far, 0, true, .brake);
     try testing.expect(s.turned(far, far.top, false, .brake).moved);
     try testing.expectEqual(most(.brake), s.times.brake_ms);
+}
+
+test "a Kept of nothing set is the rows' defaults, and what a new Vinyl keeps" {
+    try std.testing.expectEqual((Vinyl{}).kept(), Kept{});
 }

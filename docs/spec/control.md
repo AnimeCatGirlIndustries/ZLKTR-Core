@@ -119,6 +119,7 @@ the adoption.
 
 ## Open
 
+- A time is `u32` here, where `zlktr-xz`'s surface keeps `u16` and narrows under a compile-time check that `vinyl.most` fits (its adoption, 3401fb1). Whether core's times narrow to `u16` is left until a second program wants it.
 - Whether a preset chosen uncatches the knob (today) or lets a turn update the time is the
   owner's question in `zlktr-xz`; it changes `Vinyl.choose` alone.
 - The step's own rules (what a SHIFT, a slider, a knob mean to a deck) follow once
