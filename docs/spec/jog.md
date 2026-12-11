@@ -1,15 +1,9 @@
 # jog: a turntable's platter read from a jog, and the platter's state machine
 
-**Proposed; documents only; held.** Plan step 32. Written by `zlktr-xz`'s jog line and
-handed to core on 2026-12-08. The code does not move until two things are settled:
-
-- **Colin's decision on moving the deck's engine into core.** `engine/platter.zig` is part of
-  the deck's engine, and work on the engine is his to start (core's review, R15, R20, R23 and
-  R24).
-- **The owner's recording sitting at the unit.** Its thresholds and hold band may change the
-  machine's shape.
-
-The plan can be read and reviewed now.
+**Proposed; documents only.** Plan step 32. Written by `zlktr-xz`'s jog line and handed to
+core on 2026-12-08. Colin, asked in core's session on 2026-12-10: move it now. The thresholds
+still change later, from the owner's recording sitting at the unit. The rest of the deck's
+engine (core's review, R15, R20, R23 and R24) stays his to start.
 
 `src/jog/tracker.zig`, `src/jog/platter.zig`: `zlktr-xz`'s `src/deck/jog/tracker.zig` and
 `src/deck/engine/platter.zig`, moved.
@@ -113,7 +107,6 @@ same blocks. The deck's 32-bit tests run in the ARMv7 container, as for every pi
 
 ## Open
 
-- When: after Colin's decision on the engine, and after the owner's recording sitting.
 - The 16-bit wrap of `Sample.count` is the XDJ jog's. A controller with another counter
   unwraps to 16 bits in its reader, or `Jog` takes the count's width.
 - The cost of the 128-bit products on the Cortex-A9, once a reply and once a block: not
