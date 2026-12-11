@@ -51,6 +51,8 @@ src/
   listing.zig        a directory's entries as values, in 9P's stat form
   mdns.zig           owned DNS messages, caller-placed decoding and bounded encoding
   discovery.zig      one device's side of discovery on an interface, both address families
+  control.zig        the index of control/
+  control/           what a deck's controls mean: catchup.zig, hold.zig, tempo.zig, vinyl.zig
   testdata/          vectors a module's tests embed; ninep/testdata/ beside its own
 tools/               what made each set of vectors, named in the vectors' header
 docs/
