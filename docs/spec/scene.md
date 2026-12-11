@@ -1,6 +1,6 @@
 # scene: the screen as data, from a model of plain fields
 
-**Proposed; documents only.** Plan step 36, after [draw.md](draw.md). Written by
+**Built.** Plan step 36, after [draw.md](draw.md). Written by
 `zlktr-xz`'s screen line and committed here by core's session. `src/scene.zig` and
 `src/scene/`, moved from `zlktr-xz`'s `src/deck/scene/`.
 
