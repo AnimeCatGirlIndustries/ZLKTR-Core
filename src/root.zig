@@ -22,6 +22,7 @@
 //!   mdns        bounded DNS messages for local discovery, with no socket or clock
 //!   discovery   one device's side of discovery: its records announced, the others' kept
 //!   sinc        the windowed-sinc resampler: frames at a step, or from one rate to another
+//!   draw        a frame as a list of draw commands, apart from any display
 //!   jog         a turntable's platter read from a jog, and the platter's state machine
 //!   sortkey     text folded so that bytes order it; a typed prefix as ranges of keys
 //!   control     what a deck's controls mean: catch-up, a key held, a tempo slider, vinyl times
@@ -49,6 +50,7 @@ pub const files = @import("files.zig");
 pub const mdns = @import("mdns.zig");
 pub const discovery = @import("discovery.zig");
 pub const sinc = @import("sinc.zig");
+pub const draw = @import("draw.zig");
 pub const jog = @import("jog.zig");
 pub const sortkey = @import("sortkey.zig");
 pub const control = @import("control.zig");
@@ -76,6 +78,7 @@ test {
     _ = mdns;
     _ = discovery;
     _ = sinc;
+    _ = draw;
     _ = jog;
     _ = sortkey;
     _ = control;
