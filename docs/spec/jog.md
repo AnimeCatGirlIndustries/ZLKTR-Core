@@ -1,6 +1,6 @@
 # jog: a turntable's platter read from a jog, and the platter's state machine
 
-**Proposed; documents only.** Plan step 32. Written by `zlktr-xz`'s jog line and handed to
+Built on the branch `jog`, by `zlktr-xz`'s jog line, for core's verifying. Plan step 32. Written by `zlktr-xz`'s jog line and handed to
 core on 2026-12-08. Colin, asked in core's session on 2026-12-10: move it now. The thresholds
 still change later, from the owner's recording sitting at the unit. The rest of the deck's
 engine (core's review, R15, R20, R23 and R24) stays his to start.
@@ -67,13 +67,15 @@ argument, a `units.MonoNs` on the clock the jog's replies are stamped by. No flo
 | `touched(state, tracker, seen, on) Moved`, `turned(state, tracker, seen, moved, at) Moved`, `unshifted(state, tracker, seen) State` | the touch went on or off; a reply moved the count (a scrub's turn with SHIFT; under the touch, followed by the hold; untouched, gated by the state: a nudge or a hold by motion from rest, a spin caught by a braking hand); SHIFT let go | none |
 | `released(tracker, seen) Held`, `resumed(tracker, seen) State`, `loaded(state, tracker, at) State`, `cued(state, tracker, cue_frame) State` | a let-go on a motor at rest; the platter given the jog back after a loop's end was moved; a load or an unload; CUE putting the deck on a frame | none |
 | `tick(state, tracker, seen, t) Moved` | what the clock alone moves, at the block's time `t` on the platter: a nudge or a coast ended when still; an untouched hold ended once still for the release and the deck within a frame of its place; a provisional spin confirmed | none |
-| `Limits.follow(held, p, still) Held`, `Limits.correction(e, speed) Step`, `Limits.nudgePpm(speed) i64` | a held platter's follow point (the exact count while it moves; the band's rest point while a touching hand rests); the correction that keeps a held deck on its place; a nudge's bend of the motor | none |
+| `follow(limits, held, p, still) Held`, `correction(limits, e, speed) Step`, `nudgePpm(limits, speed) i64` (`Of`'s: the correction and the nudge need the jog's turn and the frames' rate) | a held platter's follow point (the exact count while it moves; the band's rest point while a touching hand rests); the correction that keeps a held deck on its place; a nudge's bend of the motor | none |
 | `framesOfPlace(counts) i64`, `count_frames`, `settled` | a place's frames at the jog's turn; a count's frames; within a frame | none |
 
-The platter's functions take the tracker by `*const` for the call and keep nothing of it. In
-the deck today they take its `Tracker` type. In core they are a namespace generic over the jog
-and the frames' rate (`platter.Of(jog, rate)`), since a count's frames are
-`turn_ps × rate / 10^12` over `counts_a_turn`.
+The platter's functions take the tracker by `*const` for the call and keep nothing of it. The
+state's types are values of no jog, at the file's top; the functions are a namespace generic
+over the jog and the frames' rate (`platter.Of(jog, rate)`, with its `Tracker`), since a
+count's frames are a turn's frames (`turn_ps × rate / 10^12`, whole) over `counts_a_turn`.
+Times kept in the state are `MonoNs`: a hold's `off` (let go then) and `still_since`, a spin's
+`provisional_until`, a sight's `time`, and `Seen.wake`.
 
 ## What the rules ask, and how it meets them
 
@@ -98,7 +100,8 @@ trace and the report.
 ## How it is checked
 
 The tracker's 16 tests move with it; they already read a jog described in the test. The
-platter's 6 tests move with it, given `Limits` written in the test in place of the deck's.
+platter's 6 tests move with it, given `Limits` written in the test in place of the deck's,
+and a seventh compiles every function of `Of` at the cases' jog.
 Most of the platter's transitions are tested through the deck's `next` and block step in
 zlktr-xz's `engine/deck.zig` (about 60 cases). Those stay there until the deck's model moves,
 and run against core's platter once zlktr-xz adopts it. Across the move, the replay of the
