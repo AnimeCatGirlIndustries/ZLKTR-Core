@@ -21,6 +21,41 @@ Its ids are its own: `C` a step, `M` a measure, `K` a question for Colin.
 | "the main task we should aim for is, does this work, and can we stream on the system" | the first build is for evidence: a deck fills its arena from another device, and the rate and the round trip are measured on the unit. Completeness comes after |
 | "no blocking, try to be async and expose those apis, we need to have constant time and constant memory usage, extremely mindful of state and side effects" | [the constraints](#the-constraints-and-how-each-is-kept) |
 
+## Where this stands, for whoever picks it up
+
+Written 2026-12-12, when Colin moved development into the umbrella repository `ZLKTR`, with
+this library as one of its submodules, and wound down the sessions that worked in the
+standalone folders. The session that held 9P ("9p protocol development plan") ends here;
+its branch `ninep-client` has nothing unmerged. Whether a step is built is
+[plan.md](plan.md)'s rows 15 and 19; this says what is open, who holds each piece, and what
+was learned.
+
+| Done, in this library | |
+|---|---|
+| The client machine | the reading requests (C1), a late request flushed with the session kept (C8), and `write` (P1) |
+| The opening | pairing by a code, resume by a kept key (C2); a challenge in its own name refused |
+| The handshake and keying (O42) | CPace as built; a resume with a fresh exchange and both uids in its tags (H1); one HKDF schedule; the sealed record (H2); every message sealed in the link from the attach on, no unsealed mode (H3). Colin's K3 to K6 |
+| A play written back | `played` parsed (`ctl.zig`), `not_kept` (163), and what counts as a play beside `model.Play`: 30 s heard in total, and 30 s of playing where no mixer is read (P2, K7) |
+| Readings | the unit over Wi-Fi to a desktop (M1, M2); the seal's and the handshake's cost on the A9 (M5, M3); a sealed session desktop to desktop with nothing of a file in the clear on the wire; the deck's threads sealed against this library's link on the emulator ([Readings](#readings)) |
+
+| Open | Held by | Where it stands |
+|---|---|---|
+| H5: a deck streaming from a desktop on the new core, over a real network | `zlktr-xz` and the desktop | the unit's image is `zlktr-xz` ac2e726, core lock a4ba20e; the desktop's main (0fa511e) locks 8586e776. The two interoperate: the handshake's and the wire's files are byte-identical between those commits (checked 2026-12-12). The first run pairs by Colin's flow: the deck shows its code under PAIR and serves on 564, the desktop's headless `pair` types it. Then the deck must resume to the desktop with that key: this library supports it (one key both ways is safe since H1); whether the image's deck does it is `zlktr-xz`'s, unchecked. Evidence goes under `xz-vault/sittings/` |
+| M1, M2 on a wired path; M4 (a cable pulled); both decks playing | `zlktr-xz`, with Colin at the unit | unread. Only a wired path answers whether sixteen lanes stream; Wi-Fi gave two with room |
+| P3a: the desktop as holder of `played` | the desktop, and the library session for L15 | waits on the desktop's library and L15's write. Until then the desktop serves no `ctl`, and a deck forgets the plays it reports there |
+| P3b: a deck as holder | `zlktr-xz`'s disk and library line | needs the tree served from the disk thread, a deck pairing with a deck, and the library's write on the deck. Not before a deck plays from a desktop |
+| P4: the deck reporting plays | `zlktr-xz`'s network line | built on its branch `net-played` (e0c66a6); its landing waits on Colin. What tells it a play counted (a meter in the controls thread, from the faders' stops) is not built |
+| C5's `create` and `remove` | this library, when a caller asks | wait on their first caller, and on the tree's choice for a path under `incoming/` ([spec/tree.md](spec/tree.md#gaps)) |
+| A reason for a server link's drop | this library, when asked | proposed to the desktop, which will ask for it with its events; nothing needs it yet |
+| A faster ChaCha20-Poly1305 on the A9 | this library | only if a reading of the whole deck says the seal's fifth of a core at sixteen lanes matters |
+| Venue features | Colin | parked; the binding and the resume's point are what they will need of the handshake |
+
+| Learned | |
+|---|---|
+| Build the consumers before a hand-over | a grep of their source missed two tests that broke on H1. The desktop takes a core by `-Dzlktr-core=PATH` and builds from an export; `zlktr-xz` takes one only at a committed hash through its `core.lock`, so its network line runs its checks. In the umbrella, how a consumer finds this library is [design.md](design.md#builds)'s |
+| A reading says its path | tunnel, Wi-Fi or wired; Colin will have no tunnel to a server, ever: he runs the far end himself |
+| The far end is Colin's | the desktop's server runs on his machine, started by him; his firewall allows each new build |
+
 ## The remediation, 2026-11-26
 
 Colin, 2026-11-26: the network path blocks and need not; audit 9P and the network code in
