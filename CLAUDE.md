@@ -49,8 +49,10 @@ and, for anything a deck thread may call, the tests in the deck's own 32-bit bui
 - Never in a commit or a message: a unit's Ethernet address or serial number, or any
   host's address; anything taken from a deck's own software or storage; and no reference
   to where private material is kept (Colin, 2026-12-12: nothing here points at a store of
-  evidence, by path or by name). A finding is written here as what it shows, with its date
-  and who took it. A test's bytes are made by the test or by a tool here and say what they
+  evidence, by path or by name). That removes the path, never the data: a reading is
+  written here outright, its numbers and results with the builds, the date and who took it.
+  What stays out is identity values, raw logs and captures, manuals, firmware and backups,
+  and any path to where they are kept. A test's bytes are made by the test or by a tool here and say what they
   are for; every address and serial in this library's vectors is made up.
 - A number is declared once, in `src/constants.zig`.
 - A fact is written in one document and linked from the others. A spec ends with its gaps.

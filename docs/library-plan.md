@@ -30,7 +30,7 @@ elsewhere. Read the rest of this document for the reasons; this section is the s
 | Next, once C9 is answered | the store's reader in `zlktr_core` (core asked: every offset and length from Arrow's footer checked against the entry, no count from the file driving a loop past a constant, vectors for a truncated footer and a lying offset; `unsupported_store` the next free number in its group); its writer; vectors by pyarrow, `uv run --with pyarrow`; then L11 (import), L12 (a scan's reconciliation), L15 (the tag writer) |
 | Kept, not merged | a worker's commit fdbdcb2, on a branch of its own in core's repository: statements, browse and write batch over the tables as first proposed, synchronous. Much of it is moot if C9 is taken as proposed; its internals may serve the lists and history. Refusal 162 is held for its `batch_too_large` (core's `refusal.zig` says so); `create`'s signature change in it was never told to a consumer |
 | Who to ask | the deck's library and disk line ("Filesystem and cache abstraction layer" while it ran) for the deck's terms of option A, the detail extent and the deck's caps; the desktop's sessions for the service's shape and `library_admin`'s list; the 9P session for `played` and the tree's write. Their answers are recorded in [Reviewed](#reviewed) and [Between sessions](#between-sessions) |
-| Evidence | where Serato keeps a play count, and the real-file run of `tags.texts`; counts only , read 2026-12-04 by this session; never committed |
+| Evidence | where Serato keeps a play count, and the real-file run of `tags.texts`; counts only, read 2026-12-04 by this session |
 
 ## What is settled, and what is not
 

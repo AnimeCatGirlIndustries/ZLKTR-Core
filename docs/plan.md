@@ -94,7 +94,7 @@ reporting `localNetworkDenied`, establishing an OS permission blocker for
 native LAN access from that agent session. A later successful user-terminal
 check is recorded below; it does not establish access from other launch
 contexts. The earlier Bonjour browser's ready state did not establish
-permission. Its evidence, a TCP policy probe and a network-path probe, is the desktop owner's.
+permission.
 
 XZ's `ninep-browser` commit `383b829` uses placed decoding storage and removes
 its copied codec, vectors and generator. It adds confirmed membership state,
@@ -105,12 +105,12 @@ The affected emulator areas (deck, drive, supervisor, boot and root) passed on
 the first run: eight test binaries, boot and root including 17 SSH checks.
 Consumer tests cover class/section/TXT cases, retry/goodbye, rejection of a
 wrong confirmed UID, and preserving a live session across discovery withdrawal
-or a conflicting endpoint. The handoff and its logs are the deck owner's.
+or a conflicting endpoint.
 These checks are not physical discovery evidence.
 
 The desktop owner's final independent peer-contract check passed 1/1 against
 desktop `7b323f2`, XZ `383b829` and core `895459b`; the relevant XZ source
-hashes matched the commit. Its evidence, the run's peer log, is the desktop owner's.
+hashes matched the commit.
 
 Desktop's second MC5 slice is committed in `2d1e8fe`, using core `7dc9718`
 and XZ `61ec87c`. Its handoff records 20/20 tests, 5/5 native build steps,
@@ -122,8 +122,7 @@ index, TTL and payload/control truncation; unknown or foreign receive scope
 is rejected. A separate unavailable-interface process retains one TCP stream
 across retries and exits zero on SIGTERM with an idle peer.
 
-Its evidence (verification, build and peer logs, the retry's result) is the desktop owner's. The staged
-executable matches both the tested native
+The staged executable matches both the tested native
 build and recorded executable hash; the desktop owner prepared it for Colin's
 manual restart. Physical interface changes and discovery-to-LOAD remain
 unverified, as does Linux runtime behavior. Polling can miss a brief macOS
@@ -132,7 +131,7 @@ The shared codec API is unchanged; cache and scheduler interfaces still need
 both consumers' review.
 
 The native host multicast recheck passed from Colin's terminal using the pinned
-`2d1e8fe` executable. Its evidence (the result, server and check logs, four raw packet captures) is the desktop owner's. The independent
+`2d1e8fe` executable. The independent
 python-zeroconf check received two startup announcements and a PTR query reply,
 matched the advertised UID to the 9P challenge, then observed a complete
 TTL-zero goodbye and clean shutdown with an idle TCP peer. Inspection here
@@ -157,7 +156,7 @@ intentionally returns null before the first publication and already tests this
 case. The shared API is unchanged.
 
 The desktop stayed at the code prompt, so unit-side desktop discovery, reciprocal
-pairing, browsing and LOAD were not reached. Its evidence is the sitting's records, kept by its owners. The owners report the installed
+pairing, browsing and LOAD were not reached. The owners report the installed
 app restored and the unit lease released. The native host multicast pass remains
 valid.
 
@@ -168,7 +167,7 @@ regression fails on the old code and passes with the fix, including PAIR and
 CANCEL. An occupied-listener check leaves generation zero and PAIR inactive;
 the Draw machine test checks disabled/enabled pixels around first publication.
 Formatting, 69/69 build steps, 33/33 test steps and the affected emulator areas
-passed: nine test binaries plus boot/root checks. Its evidence and handoff are the deck owner's.
+passed: nine test binaries plus boot/root checks.
 The staged candidate matches its recorded hash. Core `452eab9` used for those
 checks has the same source as `7dc9718`.
 
@@ -211,7 +210,7 @@ fix: a late eligible peer arriving while idle, and a refused endpoint becoming
 available without another publication, UI action or loaded track. The final
 focused pass took 8,218 ms. Formatting, 69/69 build steps, 33/33 test steps and
 the affected emulator areas passed: eight test binaries plus boot/root checks,
-with no retry. Its evidence and handoff are the deck owner's.
+with no retry.
 The staged `9d0bf27` executable matches its recorded hash. The desktop owner
 prepared a fresh code prompt for the next coordinated physical activation.
 
@@ -236,8 +235,7 @@ served WAV header. The tested files were 20.56–22.36 seconds at 44,100 Hz:
 
 Colin explicitly confirmed selected-track audible playback, loading another
 deck while one played, encoder/touch selection, and navigation through three
-pages and back. Evidence is `trial-20261126T0553Z-dmesg-final-live.log`,
-the sitting's load and operator summaries and the desktop's load check, kept by their owners.
+pages and back.
 The final capture records zero warning/error/panic markers. This establishes
 the main physical discovery, pairing, browser-selected 9P LOAD, whole-track
 caching and selected-track audio path for this bounded short-file trial.
@@ -266,7 +264,7 @@ MC2's record cache and MC3's mDNS responder scheduling.
 | Desktop `ninep-resume`, `e7df294`, worktree `../zlktr-desktop/.tmp/ninep-resume` | `Advertisement.zig` sends the four-record service bundle; `platforms/posix/Network.zig` owns the native socket. The owner reports native build and 14 tests, reciprocal pairing/read/reconnect, current-XZ decoder compatibility, idle-TCP SIGTERM and Linux cross-compilation | No desktop browser: pairing still takes an explicit address. Native announcement fails with `HostUnreachable`; Python sends with the same interface/options. Cause unknown; permission is a hypothesis. No successful live query/withdrawal or Linux runtime check |
 | XZ `ninep-browser`, handover `2225801` | `src/deck/net/mdns.zig`, `discovery.zig` and `threads/Net.zig` supply the deck's codec, browser/responder and socket integration. The handover records pure/system/emulator checks and selected-file loading against a test peer | A complete PTR/SRV/TXT/A bundle is required. The physical discovery-to-browser-to-LOAD path remains unproven. The XZ handover repeats the desktop's send failure; it is not an independent XZ multicast failure |
 
-The desktop's and the deck's evidence (verification, server, native and peer logs; the sitting's records) is kept by their owners and never committed. The earlier 9P/Wi-Fi read measurements
+The earlier 9P/Wi-Fi read measurements
 prove direct peer reads, not multicast discovery or navigator LOAD.
 
 | Work | Source finding / gap | Owner and completion evidence |
