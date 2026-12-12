@@ -41,6 +41,9 @@ and, for anything a deck thread may call, the tests in the deck's own 32-bit bui
   `zlktr-xz`'s CI builds core from there at its `core.lock`; each push is first checked
   for anything private (no Ethernet address, serial, host address, key, local path, or
   anything from a deck's own software). Nothing but `main` is pushed.
+- The umbrella `ZLKTR` is this session's to keep (Colin, 2026-12-12): a component's pointer is
+  moved when its owner says a commit is on its origin's main, checked to check out, then
+  committed in `ZLKTR` and pushed. Its submodules are fetched and pushed over SSH.
 - A change to a public signature a consumer already calls (`zlktr-xz`, the desktop) is
   told to that consumer before it lands, with the commit, so its build is not broken by
   surprise.
