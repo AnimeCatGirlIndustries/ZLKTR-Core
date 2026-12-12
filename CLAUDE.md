@@ -9,10 +9,10 @@ the rules the code is held to are [docs/design.md](docs/design.md).
 
 | Question | Claim | How to confirm |
 |---|---|---|
-| Repository and checkout | `/Volumes/PMD/Projects/zlktr-core`, on `main`, one checkout | `git rev-parse --show-toplevel --abbrev-ref HEAD` |
+| Repository and checkout | `zlktr-core` inside the umbrella repository `ZLKTR` (a submodule; Colin, 2026-12-12), on `main`. The standalone checkout `/Volumes/PMD/Projects/zlktr-core` is being wound down | `git rev-parse --show-toplevel --abbrev-ref HEAD --show-superproject-working-tree` |
 | Language | Zig 0.17.1, standard library only | `zig version` |
 | Exclusive resources | none: no port, device, lock or lease. Docker is used only to run the deck's test binary | |
-| Peers | the consumers' sessions: `zlktr-xz`'s coordinator and its streams, the desktop's, the server's | `ListAgents` |
+| Peers | the consumers' sessions: `zlktr-xz`'s coordinator and its streams, the desktop's, the server's; the umbrella's | `ListAgents` |
 
 ## Before a change is done
 

@@ -188,16 +188,32 @@ docker run --rm --platform linux/arm/v7 -v <dir>:/t:ro alpine:3 /t/core-test
 
 A consumer may take the package as a dependency
 (`b.dependency("zlktr_core", .{ .target = target, .optimize = optimize }).module("zlktr_core")`),
-pinned by hash once releases are pinned. xzii does not: a `.path` in a `build.zig.zon` is
-relative to the checkout, and its worktrees lie at another depth from this repository than
-its main checkout, so xzii's build makes the module itself from `src/root.zig`, finding
-this checkout by an option, a variable or git's common directory. That holds only while:
+pinned by hash once releases are pinned. `zlktr-xz` and the desktop do not: each pins core by
+a commit in its own `core.lock`, takes that commit's `src` (and, for what links C, its
+`third_party/` part) out of core's repository with `git archive`, and makes the module itself
+from `src/root.zig`.
+
+How a consumer finds core's repository, in this order:
+
+| | |
+|---|---|
+| `-Dzlktr-core=PATH`, or the environment's `ZLKTR_CORE` | stated by whoever builds |
+| the umbrella's `zlktr-core` | inside the umbrella repository (`ZLKTR`, which holds every component as a submodule): `git rev-parse --show-superproject-working-tree` names it; from a worktree of a submodule, the part of git's common directory before `/.git/modules/` does |
+| `zlktr-core` beside the consumer's main checkout | a standalone checkout: the parent of git's common directory's parent |
+
+Inside the umbrella, git's common directory of a submodule is `ZLKTR/.git/modules/<name>`,
+so "the parent of the common directory's parent" alone finds `ZLKTR/.git`, not the
+umbrella: the second row comes before the third. Core's own build finds nothing of another
+project. Any checkout or worktree of core serves, since they share their commits; keep core's
+whole history in it (the umbrella's README says so), since a `core.lock` may name any commit.
+
+That holds only while:
 
 | Rule | |
 |---|---|
 | `src/root.zig` and everything it reaches import only `std` and this repository's own files | the module needs nothing from this `build.zig` |
 | The module `zlktr_core` has no imports and no build options | a module that needs C (the database module) is a module of its own, apart from it |
-| A change to either is told to xzii's 9P position before it is merged | xzii's wiring follows it |
+| A change to either is told to `zlktr-xz` and the desktop before it is merged | their build's wiring follows it |
 
 ## Gaps
 
