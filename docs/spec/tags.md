@@ -98,18 +98,37 @@ Zig code, every byte made up: each a file, the buffer's size and what `texts` gi
 
 ## What a library Serato made shows
 
-Read 2026-12-04 by the library session, counts only, from a library of 43,669 tracks Serato
-made.
+A reading, 2026-12-04, by zlktr-core's library session, on the host (macOS, Apple M1), of a
+library Serato made on one of Colin's volumes: Serato's `_Serato_/database V2` (30,748,814
+bytes, its version text `2.0/Serato Scratch LIVE Database`) and the audio files it names.
+Read-only; what was printed was counts, field names and lengths, never a track's name, path
+or text. Four Python scripts written for it (Python 3.13.12, run by `uv run --no-project`,
+reading the bytes with `struct` and no library of Serato's), and then `tags.texts` itself at
+483fa09, through a throwaway Zig 0.17.1 program linking the C library for its file calls.
+None of the scripts is kept in this repository.
 
-| | |
+| The library | |
 |---|---|
-| Serato's count of plays | is in the file itself: an ID3 `TXXX` frame described `SERATO_PLAYCOUNT`, decimal text, in an MP3 and an AIFF; a comment of that name in a FLAC. Written as 0 for a track never played. Its own database holds the same number (a field `utpc`) |
-| The two agree | in 2,413 of 2,441 MP3s that have a count, 148 of 150 FLACs, 149 of 150 AIFFs. In all 27 where they differ, the file says more |
-| `PCNT` | in none of the files looked at |
-| `POPM` | in most of the MP3s, every one written by Traktor: its counter four bytes of zero, its rating a byte of 0, 102, 153, 204 or 255, which is Traktor's scale of 51 a star. Serato has no rating |
+| Tracks | 43,669: 23,280 MP3, 11,092 WAV (`wave` to Serato), 5,608 FLAC, 3,478 QuickTime, 211 AIFF |
+| Serato's database's count | a field `utpc`, four bytes big endian, on 4,877 tracks, from 1 to 106, 53,026 in all; absent on a track never played. A flag `bply` is set on 64 tracks, each of which has a `utpc` |
+| Its history | 7 sessions, 33 entries. Their paths, written differently from the database's, were not matched to tracks, and nothing here rests on them |
+
+| Serato's count in the files | |
+|---|---|
+| Where | the file itself: an ID3 `TXXX` frame described `SERATO_PLAYCOUNT`, decimal text, in an MP3, an AIFF and a WAV; a comment of that name in a FLAC. Written as 0 for a track never played |
+| Against the database, by the scripts | MP3s with a count: 2,413 of 2,441 equal, 25 differ, 3 have none; without: 150 of 150 equal (as 0). FLAC with a count: 148 of 150 equal, 2 differ; without: 150 of 150. AIFF without a count: 149 of 150 equal, 1 has none. In all 27 that differ, the file says more |
+| `PCNT` | in none of 1,357 MP3s whose tags were walked |
+| `POPM` | in 1,628 of 1,800 MP3s read, every one under one address, Traktor's; its counter four bytes, every one 0; its rating byte 0 in 1,563, 204 in 32, 153 in 28, 102 in 4, 255 in 1: Traktor's scale of 51 a star. Serato has no rating |
 | So | `plays` reads 0 from such a file, and its count is `serato_plays`. The rating's ranges were first built to the other scale alone and read Traktor's one star as two; Colin set the ranges above on 2026-12-04, and four vectors' ratings changed with them (the bytes 32, 96, 160 and 224) |
-| `texts` itself, over 3,320 of its files | (1,200 MP3, 1,200 FLAC, 709 WAV, 211 AIFF) gave no error, no field `bad`, and only valid UTF-8; `serato_plays` equal to Serato's database in 3,214, more in 15, absent in 91 (90 of them WAVs); `plays` 0 in 1,099 MP3s, from Traktor's frame |
-| Not looked at | QuickTime files (3,478 of the library), which nothing here reads |
+
+| `tags.texts` over 3,320 of its files | |
+|---|---|
+| Which | up to 600 a type with a count and 600 without: 1,200 MP3, 1,200 FLAC, 709 WAV, 211 AIFF, into a buffer of 16 KiB |
+| What it gave | no error; no field `bad`; every text valid UTF-8; none cut |
+| `serato_plays` | equal to the database's count in 3,214, more in 15 (9 FLAC, 6 MP3), absent in 91 (90 WAV, 1 AIFF) |
+| `plays` | 0 in 1,099 MP3s, from Traktor's `POPM`; absent in every FLAC, WAV and AIFF |
+| A genre | in 1,190 of 1,200 MP3s; the other 10 hold an empty `TCON`, as a second walk of their frames in Python agreed |
+| Not looked at | QuickTime files, which nothing here reads |
 
 ## Rules
 
