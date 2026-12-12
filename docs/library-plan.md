@@ -14,6 +14,24 @@ stock"; "async, non blocking, and portable".
 Figures marked (arith.) are arithmetic from the specs. The database's sizes are
 [measured](#measured) on a host, with made-up rows; nothing is measured on the unit.
 
+## Where this stands, for whoever picks it up
+
+Written 2026-12-12, as the library session ends and work moves to the umbrella repository
+`ZLKTR`, where this library is the submodule `zlktr-core` (Colin's word, relayed by core's
+session). Every branch of this session is merged into core's `main`; nothing is held
+elsewhere. Read the rest of this document for the reasons; this section is the state.
+
+| | State |
+|---|---|
+| Built and merged | L1, the database measured (`tools/library_size.py`); L13, a track's text and numbers from its tags (`tags.texts`: ten text fields, tempo, rating, plays and Serato's own count), with 91 vectors from `tools/tag_text_vectors.py`, run once by hand over 3,320 real files of a library Serato made |
+| Written as specs, nothing built | the track store as an Arrow file ([spec/store.md](spec/store.md), L17); the write path of a track's state, database first and then the file's tag as a whole count ([below](#a-tracks-state-written-in-one-place)), agreed with the 9P session's `played`; the service's ops as the desktop drafted them and the deck read them ([below](#the-services-ops-as-first-drafted)) |
+| Decided by Colin | C4 (the deck's SQLite on a thread of its own), C10 (a vanilla Arrow file in our container), C14 (the rating's ranges), C15 (a play count seeded at import and written to the file), C17 (each device manages the library it works with, a controller's plays over 9P counted too), and the play rule (heard 30 s in total, once; the 9P session's K7) |
+| Waiting on Colin, in the order they unblock | **C9** whether the store is the catalogue of tracks, and whether "in our container" means an entry of a pack or a file of its own under `.zlktr` (store.md marks both): these gate the store's reader and writer. **C1** the schema's sitting, now over what SQLite keeps beside the store, and **C6** the version's two parts, before any drive is written. **C2** the container's Q1 to Q7 with the detail extent agreed with the deck (K2). **C5** an MP3's audio region: no MP3 has an audio key until it is defined. **C7**, **C8**, **C16**, **C18** |
+| Next, once C9 is answered | the store's reader in `zlktr_core` (core asked: every offset and length from Arrow's footer checked against the entry, no count from the file driving a loop past a constant, vectors for a truncated footer and a lying offset; `unsupported_store` the next free number in its group); its writer; vectors by pyarrow, `uv run --with pyarrow`; then L11 (import), L12 (a scan's reconciliation), L15 (the tag writer) |
+| Kept, not merged | the worker's branch `worktree-agent-a0033703655238d84` (fdbdcb2): statements, browse and write batch over the tables as first proposed, synchronous. Much of it is moot if C9 is taken as proposed; its internals may serve the lists and history. Refusal 162 is held for its `batch_too_large` (core's `refusal.zig` says so); `create`'s signature change in it was never told to a consumer |
+| Who to ask | the deck's library and disk line ("Filesystem and cache abstraction layer" while it ran) for the deck's terms of option A, the detail extent and the deck's caps; the desktop's sessions for the service's shape and `library_admin`'s list; the 9P session for `played` and the tree's write. Their answers are recorded in [Reviewed](#reviewed) and [Between sessions](#between-sessions) |
+| Evidence kept outside | `../xz-vault/runs/zlktr-core/20261204-serato-play-count/`: where Serato keeps a play count, and the real-file run of `tags.texts`; counts only |
+
 ## What is settled, and what is not
 
 | | State |
