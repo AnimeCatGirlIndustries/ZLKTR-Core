@@ -220,9 +220,12 @@ fn configureLocal(db: *sqlite.Db) Error!void {
 
 const testing = std.testing;
 
-/// A path under the test's own temporary directory, which `tmp` keeps until cleaned up.
+/// A path under the test's own temporary directory, which `tmp` keeps until cleaned up: the
+/// directory's real, absolute path, so the test does not depend on where it is run from.
 fn testPath(tmp: *const testing.TmpDir, name: []const u8, buffer: []u8) ![:0]const u8 {
-    return std.mem.printSentinel(buffer, ".zig-cache/tmp/{s}/{s}", .{ &tmp.sub_path, name }, 0);
+    var dir_path: [std.fs.max_path_bytes]u8 = undefined;
+    const len = try tmp.dir.realPath(testing.io, &dir_path);
+    return std.mem.printSentinel(buffer, "{s}/{s}", .{ dir_path[0..len], name }, 0);
 }
 
 const test_drive: Drive = .{ .cache_kib = 256, .chunk_bytes = 64 * 1024 };
@@ -235,7 +238,7 @@ test "a drive's library made: its page size, encoding, vacuum, identity and conn
     try sqlite.startForTests();
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
-    var buffer: [256]u8 = undefined;
+    var buffer: [std.fs.max_path_bytes]u8 = undefined;
     const path = try testPath(&tmp, "library.db", &buffer);
     const made = try create(path, null, .{ .drive = test_drive });
     defer made.close();
@@ -264,7 +267,7 @@ test "a library made is opened again, for writing and for reading; a second crea
     try sqlite.startForTests();
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
-    var buffer: [256]u8 = undefined;
+    var buffer: [std.fs.max_path_bytes]u8 = undefined;
     const path = try testPath(&tmp, "library.db", &buffer);
     {
         const made = try create(path, null, .{ .drive = test_drive });
@@ -293,7 +296,7 @@ test "a file that is no library, or another program's database, or another versi
     try sqlite.startForTests();
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
-    var buffer: [256]u8 = undefined;
+    var buffer: [std.fs.max_path_bytes]u8 = undefined;
 
     // bytes that are not SQLite's
     const bytes: [8192]u8 = @splat('x');
@@ -341,7 +344,7 @@ test "a local library needs WAL: a build without it refuses to open one as local
     try sqlite.startForTests();
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
-    var buffer: [256]u8 = undefined;
+    var buffer: [std.fs.max_path_bytes]u8 = undefined;
     const path = try testPath(&tmp, "library.db", &buffer);
     (try create(path, null, .{ .drive = test_drive })).close();
     // this repository's tests build SQLite without WAL, as the deck does
@@ -354,7 +357,7 @@ test "a VFS that does not exist is refused, not replaced by the default" {
     try sqlite.startForTests();
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
-    var buffer: [256]u8 = undefined;
+    var buffer: [std.fs.max_path_bytes]u8 = undefined;
     const path = try testPath(&tmp, "library.db", &buffer);
     try testing.expectError(error.Unreadable, create(path, "no-such-vfs", .{ .drive = test_drive }));
 }

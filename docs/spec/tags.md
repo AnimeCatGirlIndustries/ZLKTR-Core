@@ -98,8 +98,8 @@ Zig code, every byte made up: each a file, the buffer's size and what `texts` gi
 
 ## What a library Serato made shows
 
-Read 2026-12-04, counts only, from a library of 43,669 tracks Serato made; the scripts and
-what they printed are in `../xz-vault/runs/zlktr-core/20261204-serato-play-count/`.
+Read 2026-12-04 by the library session, counts only, from a library of 43,669 tracks Serato
+made.
 
 | | |
 |---|---|

@@ -355,8 +355,8 @@ copies as well as its placed buffers before accepting it on the deck.
 | Resource cost | Full cache, unrelated multicast traffic and repeated queries cannot overrun the deck's stack or turn budget; measured bounds recorded by the owner |
 
 Use synthetic identities in committed vectors and messages. Physical captures,
-addresses and timing logs go in `xz-vault`; the work plan links evidence without
-copying unit identities. Loopback success does not establish the physical path.
+addresses and timing logs are never committed, and no document points at where they are
+kept; the work plan states what a reading showed. Loopback success does not establish the physical path.
 
 ## Gaps
 

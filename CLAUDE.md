@@ -9,7 +9,7 @@ the rules the code is held to are [docs/design.md](docs/design.md).
 
 | Question | Claim | How to confirm |
 |---|---|---|
-| Repository and checkout | `zlktr-core` inside the umbrella repository `ZLKTR` (a submodule; Colin, 2026-12-12), on `main`. The standalone checkout `/Volumes/PMD/Projects/zlktr-core` is being wound down | `git rev-parse --show-toplevel --abbrev-ref HEAD --show-superproject-working-tree` |
+| Repository and checkout | `zlktr-core` inside the umbrella repository `ZLKTR` (a submodule; Colin, 2026-12-12), on `main`. The standalone checkout beside it is being wound down | `git rev-parse --show-toplevel --abbrev-ref HEAD --show-superproject-working-tree` |
 | Language | Zig 0.17.1, standard library only | `zig version` |
 | Exclusive resources | none: no port, device, lock or lease. Docker is used only to run the deck's test binary | |
 | Peers | the consumers' sessions: `zlktr-xz`'s coordinator and its streams, the desktop's, the server's; the umbrella's | `ListAgents` |
@@ -39,20 +39,18 @@ and, for anything a deck thread may call, the tests in the deck's own 32-bit bui
   Commits on `main` in this checkout follow the same rule. `main` is pushed to GitHub
   (`origin`, public) after each verified merge without asking (Colin, 2026-12-03), since
   `zlktr-xz`'s CI builds core from there at its `core.lock`; each push is first checked
-  for anything private (no Ethernet address, serial, host address, key, or anything from
-  `../xz-vault` or a deck's own software). Nothing but `main` is pushed.
+  for anything private (no Ethernet address, serial, host address, key, local path, or
+  anything from a deck's own software). Nothing but `main` is pushed.
 - A change to a public signature a consumer already calls (`zlktr-xz`, the desktop) is
   told to that consumer before it lands, with the commit, so its build is not broken by
   surprise.
 - A stored enum's case is never renumbered; an audio-key vector never changes. Either is a
   change of format and is Colin's to approve.
 - Never in a commit or a message: a unit's Ethernet address or serial number, or any
-  host's address; anything taken from a deck's own software or storage. What is kept but
-  never checked in (vendor manuals and firmware, a unit's identity and flash backups,
-  captures and logs from sittings) is in `../xz-vault`, organized and indexed by its own
-  `README.md`. A document here points to a file there by path and says what it shows; it
-  never quotes an identity value. Evidence for a finding goes there, the finding itself is
-  written here. A test's bytes are made by the test or by a tool here and say what they
+  host's address; anything taken from a deck's own software or storage; and no reference
+  to where private material is kept (Colin, 2026-12-12: nothing here points at a store of
+  evidence, by path or by name). A finding is written here as what it shows, with its date
+  and who took it. A test's bytes are made by the test or by a tool here and say what they
   are for; every address and serial in this library's vectors is made up.
 - A number is declared once, in `src/constants.zig`.
 - A fact is written in one document and linked from the others. A spec ends with its gaps.
