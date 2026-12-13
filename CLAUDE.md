@@ -42,8 +42,9 @@ and, for anything a deck thread may call, the tests in the deck's own 32-bit bui
   for anything private (no Ethernet address, serial, host address, key, local path, or
   anything from a deck's own software). Nothing but `main` is pushed.
 - The umbrella `ZLKTR` is this session's to keep (Colin, 2026-12-12): a component's pointer is
-  moved when its owner says a commit is on its origin's main, checked to check out, then
-  committed in `ZLKTR` and pushed. Its submodules are fetched and pushed over SSH.
+  moved when its owner says a commit is on its origin's main: recorded on `ZLKTR`'s `main` with
+  git's plumbing (a temporary index, `commit-tree`, `update-ref`) and pushed, never by
+  switching the umbrella's checkout or a submodule's working tree, which others may be on. Its submodules are fetched and pushed over SSH.
 - A change to a public signature a consumer already calls (`zlktr-xz`, the desktop) is
   told to that consumer before it lands, with the commit, so its build is not broken by
   surprise.
