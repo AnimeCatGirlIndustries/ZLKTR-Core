@@ -449,7 +449,7 @@ const Drive = struct {
         switch (op) {
             .open => |o| switch (o.access) {
                 .write_new => return .{ .opened = .{ .file = self.opened(self.make(o.path)), .bytes = 0, .version = 0 } },
-                .read => {
+                .read, .write => {
                     const i = self.find(o.path) orelse return .{ .failed = .not_found };
                     return .{ .opened = .{ .file = self.opened(i), .bytes = self.entry[i].?.n, .version = 0 } };
                 },

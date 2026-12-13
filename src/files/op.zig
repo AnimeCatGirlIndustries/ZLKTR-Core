@@ -64,6 +64,10 @@ pub const Access = enum {
     read,
     /// A file to write: made if it is not there, emptied if it is.
     write_new,
+    /// A file there already, to write where it is: neither made nor emptied. How another
+    /// device's `ctl` is opened, to write a command to it (docs/spec/ctl.md); a program
+    /// may refuse it of its drives.
+    write,
     /// A directory, held so that its names can be synced.
     directory,
     /// A block device's node, read as the device's own bytes: how a drive's first sector

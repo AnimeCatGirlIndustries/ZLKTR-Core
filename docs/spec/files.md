@@ -35,7 +35,7 @@ to its result.
 | `Volume` | where files are: an index into its performer's table of volumes, `enum(u8)` with `of(i)`, `index()` | value |
 | `File` | a file held open: `slot: u16`, `generation: u16`, so one since closed and its slot given to another is known | value |
 | `Path`, `root`, `name_bytes` | `[:0]const u8`, names separated by `/` from the volume's root; the root is `""`; a name is at most 765 bytes (exFAT's 255 UTF-16 units as UTF-8) | |
-| `Access` | `read`; `write_new` (made, or emptied); `directory` (held to sync its names); `device` (a block device's node read as its bytes: the deck's first sector of a stick) | value |
+| `Access` | `read`; `write_new` (made, or emptied); `write` (a file there already, written where it is, neither made nor emptied: another device's `ctl`, to write a command to; a program may refuse it of its drives); `directory` (held to sync its names); `device` (a block device's node read as its bytes: the deck's first sector of a stick) | value |
 | `Op` | `open { volume, path, access }`; `read { file, offset, into }`, short only at the file's end; `list { file, into }`, whole entries in `listing`'s form from where the last list ended, none at the end, `into` at least `list_least`; `write { file, offset, bytes }`, all or a fault; `sync`; `close`, the file let go whatever the result; `rename { volume, from, to }`, over whatever has `to`; `remove { volume, path }` | value; its slices borrowed |
 | `Done` | `opened { file, bytes, version }`; `read: u32`; `listed: u32`; `wrote`; `ok`; `failed: Fault` | value |
 | `Fault` | `gone`, the volume left; `late`, given up at its deadline; `not_found`; `not_a_file`; `no_space`; `read_only`; `refused`; `failing` | value |
