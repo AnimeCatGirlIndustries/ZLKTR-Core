@@ -1,0 +1,254 @@
+# deck: a deck's model, its cues and its loops
+
+**Proposed.** Plan steps 37 to 42. Nothing here is code yet. Colin, 2026-12-16: "We should
+probably have most of the work in core, and then it is simply just wired in. We are no
+longer siloing ourselves to just one subsystem. If we need to make changes to core, xz, and
+the emulator; that needs to be part of a cohesive plan, and done in this session as well."
+That is his word for what [open.md](../open.md) held as W3, for the deck's model: its state,
+its events and its step. The block that reads the audio stays in each program.
+
+A deck is a turntable with a track on it: a tempo, a motor, a platter under a hand, a place
+in the track, a cue point and a loop. `zlktr-xz` has that model in its own tree today
+(`src/deck/engine/deck.zig`, `command.zig`), over core's `jog` and `sinc`. It moves here, and
+what a deck does with cues and loops beyond CUE and the manual loop is built here, once, for
+both programs:
+
+- the deck program runs it on its deck's thread, once an event and once a block, and makes
+  the block from its arena;
+- the desktop runs the same model for a deck of its own, replays a recording of the unit
+  against a change before it reaches the unit, and edits the points a deck plays.
+
+## The plan, across the projects
+
+One plan, each project's part landed by that project's rules. A step's code follows its
+plan; a step is adopted by `zlktr-xz` in the change that moves its `core.lock`, and its copy
+goes in that change.
+
+| Step | Here | In `zlktr-xz` | Elsewhere | Shows it works |
+|---|---|---|---|---|
+| 37 | **The model moved**: `src/deck/`, the deck's state, what it is sent, `next`, `step` and what a block leaves, generic over a `Description`. No change of behaviour | `engine/deck.zig` keeps `make` (the block from the arena) and the deck at the unit's numbers; `engine/command.zig` keeps the ring. The copy goes | the desktop may run a deck from here on | the deck's tests moved, on the host and in the 32-bit build; the unit's recorded turns replayed to the same trace byte for byte before and after; `zlktr-xz`'s `deck` and `far` areas |
+| 38 | **A track's marks**: its stored points and its grid as a deck holds them. Serato's values made the model's; the model at another rate; an MP3's tag found | the loader reads a file's tags, makes the marks in the arena's frames and publishes them a lane; the deck's thread holds them beside its deck; the pages round each point are made early and kept | | a tagged file loaded in `zlktr-xz`'s `drive` area says its points; core's vectors for each container |
+| 39 | **Hot cues**: eight, set, played, held and cleared | the pads and their mode keys charted into controls, the events on the deck's ring, the marks on the screen; the first machine tests that press CUE, a loop key and a pad | the emulator's far ends already pass any key's bit: no change | pure tests here; `zlktr-xz`'s `far` area pressing each key |
+| 40 | **Beat loops**: a loop of beats from the grid or from a tempo alone, halved and doubled | 4 BEAT, the BEAT LOOP pads, LOOP IN held; `LOOP 4 BEATS` on the screen | | pure tests; the `far` area |
+| 41 | **Quantize**: a point set on the nearest beat, a jump taken on the beat | the QUANTIZE key and its light | | pure tests; the `far` area |
+| 42 | **Stored loops and the beat jump**: a loop kept in one of eight places, called and cleared; the playhead moved by beats | MEMORY, CALL and DELETE, the BEAT JUMP pads | | pure tests; the `far` area |
+
+Not in these steps, and why, is "Open".
+
+## Step 37: the model moved
+
+### What moves, and what stays
+
+| From `zlktr-xz` | To | |
+|---|---|---|
+| `engine/deck.zig`: `Transport`, `Playing`, `Preview`, `Adjusting`, `Loop`, `Track`, `Tempo`, `Settings`, `Deck`, `Cut`, `Refused`, `Event`, `Reply`, `Next`, `Stepped`; `next`, `step`, `stepOf` and what they call | `src/deck/model.zig`, in `Of(description)` | as they are |
+| `engine/deck.zig`, `make`: what the deck is after its block (the place the block left, a start run off, a place past the greatest step given up, an end met) | `Of(description).after(before, stepped, outcome)` | split from the making: `make` there becomes the block made, then `after` |
+| `engine/command.zig`: `Surface`, `Adjust`, `Slider`, `Pressed`, `TempoReset`, `Load`, `Command` | `src/deck/sent.zig`; `Load` and `Command` in `Of(description)`, since a load names the program's track | as they are |
+| the tests of all of it | beside the code | a block in a test is walked, not made: `sinc.position.Walk` at the block's two steps gives where it ends, which is all the model reads of a block |
+
+Staying in `zlktr-xz`: the block made from the arena (`engine/block.zig`, and `make` in
+`engine/deck.zig`), the ring, the report and the trace, the thread, the jog's bytes, the
+numbers. Staying its tests: every test that reads a block's audio.
+
+### The description
+
+`deck.Of(comptime d: Description)`: a namespace generic over what a program's deck is made of.
+
+| Field | Is | `zlktr-xz` gives |
+|---|---|---|
+| `Loaded: type` | what a load names a track by: held, compared and handed back, never read here | `arena.Loaded` |
+| `jog: jog.tracker.Jog` | the jog's numbers, for the tracker and the platter | `config.deck.jog`'s |
+| `rate: u32` | the deck's frames a second | `config.arena.rate` (44,100) |
+| `block_frames: u32` | the frames of a block: a motor's ramp is a share of a speed a block | `config.audio.block_frames` (128) |
+| `tempo_limit_ppm: i32` | the tempo held to this either way before it is a step | `config.deck.tempo_limit_ppm` |
+| `scrub_turn_frames: u32` | the frames a turn of the jog moves the playhead in a scrub | `config.deck.jog.scrub_turn_frames` |
+| `shape: sinc.shape.Shape` | the resampler's shape, for the greatest step a block holds | `sinc.shape.shared` |
+
+The platter's thresholds stay a run-time value (`jog.platter.Limits`), given to `next` and
+`step` as today.
+
+### The calls
+
+| Call | Does |
+|---|---|
+| `next(deck, tracker, limits, event, wake) Next` | one event applied: a command, the surface, or a reply's edges with its time. The deck after it, the cut it made, the press it refused, what the platter's machine noted |
+| `stepOf(tempo_ppm) Step` | the step of a tempo: the one place a speed is made from a tempo |
+| `step(deck, tracker, limits, wake) Stepped` | the step of the deck's next block and the deck as it begins. Nothing is read of a track |
+| `after(before, stepped, outcome) After` | the deck after a block that ended at `outcome.at`, held at the greatest step or not, on an end of the track or not: its place, a held place given up, an end's stop. `After` says the deck, the frames given up and whether an end was met in this block |
+
+Every type is a value; nothing allocates, does I/O or reads a clock; no float. A position is
+`sinc.position.Position`, a step `sinc.position.Step`, a time `units.MonoNs`. A deck's place
+and its points are whole numbers of its own frames in 32 bits ([open.md](../open.md), O33):
+a program refuses a track longer than that at its load.
+
+### What it must still fit
+
+| Budget | Now | Held by |
+|---|---|---|
+| `Deck` | at most 192 bytes on the deck's 32-bit build: read whole every block | a compile-time assertion, moved with it |
+| `Command` | 12 bytes, at most 16 | the assertion and the test, in `zlktr-xz` beside its ring |
+| A turn's arithmetic | 64-bit steps, and 128-bit products where the tracker and the grid need them: their cost on the unit's processor is `zlktr-xz`'s to measure again after the move ([jog.md](jog.md), Open) | `zlktr-xz`'s `src/measure/turn.zig` |
+
+### How it is checked
+
+`zig fmt --check`, `zig build` (every target) and the deck's 32-bit tests here. Then in
+`zlktr-xz`, at the adoption: its pure tests; the unit's recorded turns replayed through
+`tools/jog-replay`, the trace the same byte for byte as before the move; the `deck` and `far`
+areas on the emulator. The replay reads the trace's text and the names of the model's enum
+cases, so no case is renamed in this step.
+
+## Step 38: a track's marks
+
+A deck's model reads two things of its track beyond its length: its stored points and its
+beat grid. Both are core's already (`model.points.Points`, `model.grid.Grid`), in a file's
+own frames. Nothing makes them from a file, and nothing gives them to a deck.
+
+| Piece | Is |
+|---|---|
+| `model.marks.Marks` | a track's marks: `points: Points` and `grid: Grid`, in one rate's frames, and no pointer. About 3.3 KiB, so a deck holds it beside its state in memory of its own, as it holds its jog's tracker, and gives it to `next` by `*const` |
+| `model.marks.pointsOf(entries, rate_hz, length) Points` | Serato's markers made the model's: a cue's milliseconds a frame at the file's rate, its index the hot cue's, a loop's two ends a stored loop; an entry out of the track, a loop whose end is not past its start or an index past the model's eight is left out and counted. Serato stores no main cue: `Points.cue` stays undefined. A cue's colour and name are read by `serato.markers` and not kept by `Points` (Open) |
+| `model.marks.gridOf(grid, markers, rate_hz, length) Grid` | Serato's beat grid made the model's: each marker's seconds a frame, its beats to the next the anchor's beat number, the last marker's tempo the tail; `Grid.none` with its reason when it does not hold. The only float is Serato's own value, read once into whole frames and micro-beats |
+| `Marks.at(from_hz, to_hz, length) Marks` | the same points and grid in another rate's frames (`units.framesAt`, `units.beatFramesAt`): a deck converts once, at its load. Two points that land on one frame stay two; an anchor that would no longer be past the one before makes the grid `none`, `malformed` |
+| `tags`: an MP3's tag | `tags.readObject` and `tags.tempo` find an ID3v2 tag at an MP3's start as they find a WAV's and an AIFF's chunk and a FLAC's comments. A tag at the file's end only (ID3v1) holds neither |
+
+`serato.zig` still holds only Serato's values as stored ([serato.md](serato.md)). What turns
+them into the model's was left to each program; it is one function here from this step,
+since the deck's loader and the desktop's scanner need the same one.
+
+A program reads the tags with its own file reads, calls these, converts and gives its deck
+the marks with the load or after it: a WAV's and an AIFF's tag lies after the audio, so
+marks may come after the track plays. Marks that come late fill only what the deck has not
+set itself since the load.
+
+`next` changes no mark: where an event sets or clears one it says so (`Next.edit`: which
+point, and its frame or loop, or cleared), and the program applies it to its `Marks` with
+`Points.set`, `setLoop` or `clear`, and tells whoever else shows or keeps them. So a deck's
+state stays small and the model stays a function of values.
+
+## Steps 39 to 42: what a deck does
+
+What is felt, written here to be read by the owner at the unit; built as written, and
+changed if he says so. What is built today (CUE, the manual loop, IN and OUT ADJUST) is
+`zlktr-xz`'s `docs/components/deck/spec/deck.md`, "Cues and loops", and moves unchanged.
+
+Common to all of it:
+
+- **A jump is a cut on its frame.** The deck's next block begins exactly there at the speed
+  it is to play, with no fade and no line up to it (Colin: "no ramp, if something is a cue,
+  it starts playing from there, filter and catch artifacts"). Each is counted by its kind
+  (Colin: "count them, decide by ear").
+- **A jump tells the platter.** A hold goes on anchored at the new frame where the platter
+  is; a nudge ends, Free, so that it keeps nothing of the place the deck left; a spin on a
+  playing deck goes on to the motor. (`jog.platter.cued` ends a nudge with this step: today
+  it leaves one alone, which no caller yet meets.)
+- **Where the deck is**, for a press: the whole frame nearest where its next block starts,
+  as for the keys built today. A press is taken at the turn that reads it.
+- **A point is where audio is.** A program keeps the frames round every point resident, so
+  a jump never waits for a disk (Colin: "you should be able to jump to any point you have
+  defined sample perfect (in idea, there should be zero gap or waiting for disk)"). A jump
+  to frames not resident is silence until they are, counted, and the block does not wait.
+- **A scrub takes no jump, and an empty deck none.** Refused, counted.
+
+### Hot cues (step 39)
+
+Eight points, `Points.hot`. Sent as `hot_cue` (the point's number, and whether SHIFT is
+held) at a pad's press and `hot_cue_up` (its number) when it is let go.
+
+| Pressed | The deck | Does | A cut |
+|---|---|---|---|
+| a point not set | loaded | the point is set where the deck is; the deck goes on as it was | |
+| a point set | playing | goes to the point and plays on from it | `hot_cue` |
+| a point set | stopped | goes to the point and sounds from it at the tempo's step for as long as the pad is held; let go, it goes back to the point and stops, as CUE does from the cue point; PLAY pressed meanwhile, it plays on | `hot_cue`, and again at the let-go |
+| a point set, under a hand | stopped or playing | goes to the point; the hold goes on from it where the platter is, so the hand has the record at the point | `hot_cue` when playing |
+| with SHIFT, a point set | loaded | the point is cleared | |
+| with SHIFT, a point not set | | refused | |
+
+- A jump to a hot cue moves the cue point to it: CUE then returns there.
+- A hot cue played out of a loop leaves the loop (it stays set); one played to a place inside
+  the loop that plays keeps it.
+- Only one press sounds a stopped deck at a time: CUE held, or one pad. A second pad pressed
+  while one holds the deck sounding takes the deck to its own point and the hold with it.
+
+### Beat loops (step 40)
+
+A loop a number of beats long, from where the deck is, looping at once.
+
+| Sent | The deck | Does | A cut |
+|---|---|---|---|
+| `beat_loop` (a length: 1/4, 1/2, 1, 2, 4, 8, 16 or 32 beats) | loaded, not looping that loop | a loop from where the deck is, that many beats of the grid long (`Grid.loopOf`), and the deck loops | |
+| `beat_loop`, the length the loop that plays was made with | looping | leaves the loop and plays on; the loop stays set | |
+| `four_beat` (whether SHIFT is held) | not looping | as `beat_loop` of 4 | |
+| `four_beat` | looping | the loop doubled; with SHIFT, halved | `reloop` when the deck is sent back |
+| `loop_in_held` (IN held past the controls' hold time) | a start set, not looping | a loop of 4 beats from the start set | |
+| `loop_halve`, `loop_double` | a loop set or looping | the loop's end moved to half or twice its length from its start | `reloop` when the deck is sent back |
+
+- With a grid of a tempo alone (`Grid.tempo`), a beat's length is the tempo's and the loop
+  starts where the deck is: `Grid.loopOf` gives it (today it refuses, `NoBeats`). With no
+  grid the press is refused, counted.
+- A loop that would end past the track is refused, never cut short.
+- Halved, the loop is never shorter than one frame. A deck left past the new end by a
+  halving goes to where it would have been in the shorter loop: its place past the start,
+  less whole lengths of the new loop. So a loop halved on the beat stays on the beat.
+- Doubled past the track's end, refused.
+- A manual loop is halved and doubled the same way: by its length in frames, no grid needed.
+
+### Quantize (step 41)
+
+A level on the surface (`quantize`), read once a turn like SHIFT. It changes nothing on a
+deck whose grid has no beat's place.
+
+- **A point set is on the beat.** A hot cue set, a loop's start (IN), a loop's end (OUT), a
+  beat loop's start: the frame of the grid's beat nearest where the deck is.
+- **A jump is taken on the beat.** A hot cue played on a playing deck, a reloop, a beat jump:
+  the deck plays on and makes the jump so that the beat it was coming to lands on the
+  point. The jump is made at the start of the block that would reach that beat, to the
+  point less the frames still to go: a cut at a block's start, and the beat exact to the
+  frame. On a stopped deck a jump is at once, as without quantize.
+- A press that would wait longer than one beat for its beat (a deck moved meanwhile by the
+  hand, or stopped) is taken at once.
+
+One jump waits at a time: a second replaces the first.
+
+### Stored loops and the beat jump (step 42)
+
+Eight loops, `Points.loops`.
+
+| Sent | The deck | Does | A cut |
+|---|---|---|---|
+| `loop_store` | a loop set or looping | the loop is kept in the first place not in use; refused when all eight are, or with no loop | |
+| `loop_call` (next or previous) | loaded | the stored loop whose start is next after, or last before, where the deck is: the deck goes to its start and stops there, the cue point with it, and the loop is set: PLAY plays into it, and it loops. Refused with none that way | `cue` when playing |
+| `loop_delete` | the loop set or looping is a stored one | that place is cleared; the deck's own loop stays | |
+| `beat_jump` (a number of beats, forwards or back) | loaded, a grid | the deck goes that many beats of the grid on or back, held to the track; a loop that plays moves with it by the same beats | `jump` |
+
+### What is counted, and said
+
+`Cut` gains `hot_cue`; `Refused` gains a case a kind of press. The cases built today keep
+their names. A program's report says the cue point and the loop's state as today; the points
+themselves it publishes from its `Marks` when one changes, not every block.
+
+## Open
+
+- **Slip** (Colin: "Slip needs to be supported"): a second place that goes on at the motor's
+  step under a loop, a hold or a hot cue held, to which the deck returns. It is a field of
+  `Playing` and a rule of every jump, so it is planned on this model once the model is here:
+  not in steps 37 to 42.
+- **Reverse**: the model plays backwards under a hand already, and a loop is walked either
+  way; a REVERSE key is a motor that wants the tempo's step negated. Not planned here.
+- **Where a point set on a deck is kept.** A deck's edits live in its `Marks` until the
+  track is unloaded. Writing them to the library waits on the library's tables
+  ([open.md](../open.md), W1); writing them back into a file's tags is not proposed. Until
+  one is built a point set on a deck is lost at the unload. Colin's to say.
+- **A main cue from a file.** Serato stores none; the cue point at a load is the track's
+  first frame until the library gives one.
+- **A point's colour and name.** `serato.markers` reads them; `Points` has no place for
+  them. Colin, of the screen: "the color should be user selectable". The library's `point`
+  row has its two colours ([tables.md](tables.md)); the model follows it when a screen
+  draws them.
+- **A grid from analysis.** No program works a tempo or a grid out of the audio. A file with
+  no grid in its tags has none.
+- **A bar.** Serato states no bar's first beat, so a loop or a jump is counted in beats, never
+  bars.
+- **A press is taken at the turn**, 3 to 10 ms after it on the unit: a first value, as for
+  the keys built today.
+- **The lights' patterns** (a key lit, off or blinking at a rate, from a deck's state) are
+  proposed for core in `zlktr-xz`'s links spec and are not this piece's.
