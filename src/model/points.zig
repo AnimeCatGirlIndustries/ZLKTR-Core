@@ -122,6 +122,20 @@ pub const Points = struct {
         };
     }
 
+    /// What this set does not define, taken from `from`: each point not defined here that is
+    /// defined there. What is defined here stays.
+    pub fn fill(self: *Points, from: *const Points) void {
+        const take = from.defined & ~self.defined;
+        if (take & cue_bit != 0) self.cue = from.cue;
+        for (0..hot_cues) |i| if (take & hotBit(i) != 0) {
+            self.hot[i] = from.hot[i];
+        };
+        for (0..loops) |i| if (take & loopBit(i) != 0) {
+            self.loop[i] = from.loop[i];
+        };
+        self.defined |= take;
+    }
+
     pub fn cuePoint(self: *const Points) ?Frames {
         return if (self.defined & cue_bit != 0) self.cue else null;
     }
@@ -279,4 +293,31 @@ test "clearing a point that is not defined does nothing; one past the set's coun
     try testing.expectError(error.NoSuchPoint, p.clear(.{ .hot_cue = hot_cues }));
     try testing.expectError(error.NoSuchPoint, p.clear(.{ .loop = loops }));
     try testing.expect(std.meta.eql(before, p));
+}
+
+test "a set filled from another takes what it does not define and keeps what it does" {
+    const length: Frames = 1_000_000;
+    var mine: Points = .{};
+    try mine.set(.{ .hot_cue = 1 }, 111, length);
+    try mine.setLoop(2, 200, 300, length);
+    var theirs: Points = .{};
+    try theirs.set(.cue, 5, length);
+    try theirs.set(.{ .hot_cue = 0 }, 10, length);
+    try theirs.set(.{ .hot_cue = 1 }, 20, length);
+    try theirs.setLoop(2, 400, 500, length);
+    try theirs.setLoop(7, 600, 700, length);
+    mine.fill(&theirs);
+    try testing.expectEqual(@as(?Frames, 5), mine.cuePoint());
+    try testing.expectEqual(@as(?Frames, 10), mine.hotCue(0));
+    try testing.expectEqual(@as(?Frames, 111), mine.hotCue(1));
+    try testing.expectEqual(@as(?Loop, .{ .in = 200, .out = 300 }), mine.loopAt(2));
+    try testing.expectEqual(@as(?Loop, .{ .in = 600, .out = 700 }), mine.loopAt(7));
+    try testing.expectEqual(@as(?Frames, null), mine.hotCue(2));
+    // filled from an empty set, and an empty set filled: nothing lost, everything taken
+    const before = mine;
+    mine.fill(&.{});
+    try testing.expectEqual(before, mine);
+    var empty: Points = .{};
+    empty.fill(&theirs);
+    try testing.expectEqual(theirs, empty);
 }

@@ -26,6 +26,15 @@ pub const Marks = struct {
     points: Points = .{},
     grid: Grid = .{ .none = .no_source },
 
+    /// What these marks do not hold, taken from `from`, marks of the same track in the same
+    /// frames: each point not defined here (`Points.fill`), and the grid when there is none
+    /// here. What is here stays: a deck's own points over its file's, when the file's tags
+    /// are read after the deck has set some.
+    pub fn fill(self: *Marks, from: *const Marks) void {
+        self.points.fill(&from.points);
+        if (self.grid == .none) self.grid = from.grid;
+    }
+
     /// These marks, in frames at `from_hz`, as marks of the same audio at `to_hz`, where it
     /// is `to_length` frames long, into `out`. The length is given, not reckoned: whoever
     /// converted the audio knows how many frames it made. A position goes to its nearest
@@ -556,4 +565,20 @@ test "a read of marks: markers that do not hold together are said and give no po
 
 test "marks hold no pointer and fit in a page" {
     try testing.expect(@sizeOf(Marks) <= 4096);
+}
+
+test "marks filled from a file's: the points not set and the grid when there is none; a point set and a grid held stay" {
+    var mine: Marks = .{};
+    try mine.points.set(.{ .hot_cue = 0 }, 7, 1_000);
+    var file: Marks = .{ .grid = .{ .tempo = 22_050 << 32 } };
+    try file.points.set(.{ .hot_cue = 0 }, 9, 1_000);
+    try file.points.set(.{ .hot_cue = 3 }, 30, 1_000);
+    mine.fill(&file);
+    try testing.expectEqual(@as(?Frames, 7), mine.points.hotCue(0));
+    try testing.expectEqual(@as(?Frames, 30), mine.points.hotCue(3));
+    try testing.expectEqual(Grid{ .tempo = 22_050 << 32 }, mine.grid);
+    // a grid held is not replaced
+    const other: Marks = .{ .grid = .{ .tempo = 11_025 << 32 } };
+    mine.fill(&other);
+    try testing.expectEqual(Grid{ .tempo = 22_050 << 32 }, mine.grid);
 }

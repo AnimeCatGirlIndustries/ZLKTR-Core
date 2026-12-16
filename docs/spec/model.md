@@ -259,6 +259,11 @@ beat grid (`pointsOf`, `gridOf`), read from a file's tags in one call (`read`) a
 converted to another rate's frames (`Marks.at`). Its rules are
 [deck.md](deck.md#step-38-a-tracks-marks)'s.
 
+**Marks filled.** `Marks.fill(from)` takes from other marks of the same track what these do
+not hold: each point not defined here (`Points.fill`), and the grid when there is none here.
+What is here stays. A deck's own points stand over its file's so, when the file's tags are
+read after the deck has set some (a WAV's tag lies after its audio).
+
 ## Not here yet
 
 | Thing | Where it stands |
