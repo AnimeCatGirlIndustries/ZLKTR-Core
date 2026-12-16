@@ -367,6 +367,16 @@ themselves it publishes from its `Marks` when one changes, not every block.
   track is unloaded. Writing them to the library waits on the library's tables
   ([open.md](../open.md), W1); writing them back into a file's tags is not proposed. Until
   one is built a point set on a deck is lost at the unload. Colin's to say.
+- **A deck before its loop's start.** IN ADJUST can move a loop's start forwards past the
+  deck, and nothing takes the deck with it (an end moved back past the deck sends it to the
+  start, a cut): the deck plays on into its loop and loops at its end, with no cut, and a
+  hand holding the record still there holds it before the loop (both tested). A hand
+  *turning* it there is not tested and is odd: the hold's place is still taken the nearest
+  way round the loop's length, though the deck is not inside the loop, so a turn of more
+  than half the loop's length in a block moves the deck by whole lengths of the loop.
+  Whether a start moved past the deck should take the deck to the start, as the end does,
+  is for Colin's ear at the unit; that rule would leave a looping deck always inside its
+  loop.
 - **A main cue from a file.** Serato stores none; the cue point at a load is the track's
   first frame until the library gives one.
 - **A point's colour and name.** `serato.markers` reads them; `Points` has no place for
