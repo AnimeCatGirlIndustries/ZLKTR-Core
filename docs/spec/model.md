@@ -221,6 +221,11 @@ loop is cleared whole.
 
 A loop is never shorter than a frame.
 
+**The tempo at a frame.** `Grid.beatFramesAt(frame) ?BeatFrames` is a beat's length where
+the frame is: the grid's in that stretch, a tempo alone the whole track's, null with `none`.
+What a screen says of a deck's tempo in beats a minute is this, through
+`units.microBpmFromBeatFrames`.
+
 **What length a loop is.** `Grid.beatsIn(loop) ?Beats` is the beats a stretch of the track
 holds, rounded down, null with `none`. `Grid.expOf(loop, length) ?i8` is the power of two
 of beats a loop is long, when it is one: the loop of two to that power beats from its start
