@@ -225,8 +225,9 @@ beats, past the end and ending on it), in the deck's 32-bit build as well.
 
 [`model/marks.zig`](../../src/model/marks.zig). A track's points and its grid as one value,
 `Marks`, what a deck holds of its track beside the audio; made from Serato's markers and
-beat grid (`pointsOf`, `gridOf`) and converted to another rate's frames (`Marks.at`). Its
-rules are [deck.md](deck.md#step-38-a-tracks-marks)'s.
+beat grid (`pointsOf`, `gridOf`), read from a file's tags in one call (`read`) and
+converted to another rate's frames (`Marks.at`). Its rules are
+[deck.md](deck.md#step-38-a-tracks-marks)'s.
 
 ## Not here yet
 
