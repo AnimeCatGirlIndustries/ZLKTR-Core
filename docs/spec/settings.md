@@ -29,6 +29,7 @@ so the deck and the desktop read and write one file the same way. The file's for
 | `mixer.eq_curve` | choice: `equalizer`, `isolator` | equalizer | one | EQ curve | the same |
 | `mixer.master_eq` | choice: `master_out`, `master_out_and_booth`: which outputs the master equalizer acts on | master_out | one | Master EQ | the same |
 | `mixer.peak_limiter` | boolean | on | one | Peak limiter | the same |
+| `quantize` | boolean | on | one | Quantize | the QUANTIZE key, one for every deck ([deck.md](deck.md), "Quantize"); on is a first value, nobody's reading |
 
 A deck writes `deck.conf` a few seconds after a change (Colin, OQ3), whole, by
 [drive.md](drive.md)'s sequence, and only under its write rule.
