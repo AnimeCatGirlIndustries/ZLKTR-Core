@@ -36,6 +36,9 @@ pub const Surface = struct {
     /// QUANTIZE on: a point set is put on the grid's nearest beat, and a jump on a playing
     /// deck is taken on the beat (docs/spec/deck.md, "Quantize").
     quantize: bool = false,
+    /// SLIP on: what takes a playing deck away from where its motor would have it, a hand, a
+    /// loop or a hot cue's pad held, is undone when it ends (docs/spec/deck.md, "Slip").
+    slip: bool = false,
 };
 
 /// The loop's end the jog moves while its key is held (zlktr-xz's deck spec, "IN and OUT
@@ -143,6 +146,12 @@ pub fn Of(comptime Loaded: type) type {
             loop_delete,
             /// The deck moved a number of beats on or back.
             beat_jump: BeatJump,
+            /// A SLIP LOOP pad pressed: a loop of two to this power beats for as long as it is
+            /// held, the deck's motor going on underneath (docs/spec/deck.md, "Slip").
+            slip_loop: i8,
+            /// That pad let go, named by its length: the deck leaves the loop and is where it
+            /// would have been.
+            slip_loop_up: i8,
         };
     };
 }
@@ -163,8 +172,8 @@ test "a load holds what the program names its track by and its length; the surfa
 
 test "the cases and the fields a recorded trace names keep their names and their order" {
     const S = Of(Lane);
-    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "hot_cue", "hot_cue_up", "beat_loop", "four_beat", "loop_in_held", "loop_halve", "loop_double", "loop_store", "loop_call", "loop_delete", "beat_jump" }, std.meta.fieldNames(S.Command));
+    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "hot_cue", "hot_cue_up", "beat_loop", "four_beat", "loop_in_held", "loop_halve", "loop_double", "loop_store", "loop_call", "loop_delete", "beat_jump", "slip_loop", "slip_loop_up" }, std.meta.fieldNames(S.Command));
     try testing.expectEqualSlices([]const u8, &.{ "none", "in", "out" }, std.meta.fieldNames(Adjust));
-    try testing.expectEqualSlices([]const u8, &.{ "shift", "brake_ms", "start_ms", "lift_ms", "adjust", "slider", "quantize" }, std.meta.fieldNames(Surface));
+    try testing.expectEqualSlices([]const u8, &.{ "shift", "brake_ms", "start_ms", "lift_ms", "adjust", "slider", "quantize", "slip" }, std.meta.fieldNames(Surface));
     try testing.expectEqualSlices([]const u8, &.{ "play", "cue", "cue_up" }, std.meta.fieldNames(Pressed));
 }

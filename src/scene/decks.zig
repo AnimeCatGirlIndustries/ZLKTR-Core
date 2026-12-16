@@ -55,6 +55,8 @@ pub fn Of(comptime N: type) type {
             pads: ?Pads = null,
             /// QUANTIZE on: `Q` before what the pads send.
             quantize: bool = false,
+            /// SLIP on: `S` before that.
+            slip: bool = false,
             /// What the deck's lane says of the load asked of it, beside the track it holds.
             next: Next = .none,
         };
@@ -63,7 +65,7 @@ pub fn Of(comptime N: type) type {
         pub const Span = struct { in: u32, out: u32 };
 
         /// What a deck's pads send: its pad mode.
-        pub const Pads = enum { hot_cue, beat_loop, beat_jump };
+        pub const Pads = enum { hot_cue, beat_loop, slip_loop, beat_jump };
 
         /// A deck's loop: started (its in alone), set (in and out), or looping, its ends in the
         /// arena's frames.
@@ -201,10 +203,11 @@ pub fn Of(comptime N: type) type {
             return switch (pads) {
                 .hot_cue => "HOT CUE",
                 .beat_loop => "BEAT LOOP",
+                .slip_loop => "SLIP LOOP",
                 .beat_jump => "BEAT JUMP",
             };
         }
-        const pads_chars = "Q BEAT LOOP".len;
+        const pads_chars = "S Q BEAT LOOP".len;
         /// Characters of a tempo in beats a minute at most: `999.99`.
         const bpm_chars = 6;
 
@@ -422,12 +425,20 @@ pub fn Of(comptime N: type) type {
             }
         }
 
-        /// What the band's first line says of the pads: `Q` while QUANTIZE is on, and what the
-        /// pads send; nothing when neither is said.
+        /// What the band's first line says of the pads: `S` while SLIP is on, `Q` while
+        /// QUANTIZE is on, and what the pads send, a space between; nothing when none is said.
         fn padsSaid(deck: *const DeckView, out: *[pads_chars]u8) []const u8 {
-            const words = if (deck.pads) |pads| padsText(pads) else "";
-            if (!deck.quantize) return std.fmt.bufPrint(out, "{s}", .{words}) catch unreachable;
-            return std.fmt.bufPrint(out, "Q{s}{s}", .{ if (words.len == 0) "" else " ", words }) catch unreachable;
+            var len: usize = 0;
+            for ([_][]const u8{ if (deck.slip) "S" else "", if (deck.quantize) "Q" else "", if (deck.pads) |pads| padsText(pads) else "" }) |word| {
+                if (word.len == 0) continue;
+                if (len != 0) {
+                    out[len] = ' ';
+                    len += 1;
+                }
+                @memcpy(out[len..][0..word.len], word);
+                len += word.len;
+            }
+            return out[0..len];
         }
 
         /// The deck's tempo in beats a minute, to the hundredth, `128.00`: its grid's tempo at
@@ -691,7 +702,14 @@ pub fn Of(comptime N: type) type {
             try testing.expectEqualStrings("Q HOT CUE", padsSaid(&deck, &out));
             deck.pads = .beat_jump;
             try testing.expectEqualStrings("Q BEAT JUMP", padsSaid(&deck, &out));
+            deck.slip = true;
+            deck.pads = .slip_loop;
+            try testing.expectEqualStrings("S Q SLIP LOOP", padsSaid(&deck, &out));
             deck.quantize = false;
+            try testing.expectEqualStrings("S SLIP LOOP", padsSaid(&deck, &out));
+            deck.pads = null;
+            try testing.expectEqualStrings("S", padsSaid(&deck, &out));
+            deck.slip = false;
             deck.pads = .beat_loop;
             try testing.expectEqualStrings("BEAT LOOP", padsSaid(&deck, &out));
             // a name longer than the line: it and BEAT LOOP on the first line, a space between
