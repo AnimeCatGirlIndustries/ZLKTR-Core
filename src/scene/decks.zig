@@ -44,9 +44,26 @@ pub fn Of(comptime N: type) type {
             /// The track's hot cues the deck holds, by their number, in the arena's frames; null
             /// for one not set.
             hot: [hot_cues]?u32 = @splat(null),
+            /// The track's stored loops the deck holds, by their number, in the arena's frames;
+            /// null for one not kept.
+            loops: [stored_loops]?Span = @splat(null),
+            /// The track's beat grid, in the arena's frames; null with none. Read during `build`
+            /// and not kept.
+            grid: ?*const core.model.grid.Grid = null,
+            /// What the deck's pads send, said at the right end of the band's first line; null
+            /// says nothing.
+            pads: ?Pads = null,
+            /// QUANTIZE on: `Q` before what the pads send.
+            quantize: bool = false,
             /// What the deck's lane says of the load asked of it, beside the track it holds.
             next: Next = .none,
         };
+
+        /// A stretch of the track, in the arena's frames: a stored loop's ends.
+        pub const Span = struct { in: u32, out: u32 };
+
+        /// What a deck's pads send: its pad mode.
+        pub const Pads = enum { hot_cue, beat_loop, beat_jump };
 
         /// A deck's loop: started (its in alone), set (in and out), or looping, its ends in the
         /// arena's frames.
@@ -70,8 +87,9 @@ pub fn Of(comptime N: type) type {
             refused: core.Refusal,
         };
 
-        /// The hot cues a track has.
+        /// The hot cues a track has, and its stored loops.
         pub const hot_cues = core.model.points.hot_cues;
+        pub const stored_loops = core.model.points.loops;
 
         /// The frame's waveforms, by their number in a waveform command: each deck's overview, then
         /// each deck's scrolling rows.
@@ -156,11 +174,39 @@ pub fn Of(comptime N: type) type {
         /// and for each deck its band, its track's name, whether it plays, its tempo, its third line
         /// (a word and a name), its strip, the strip's loop span, cue tick and mark, its lane's
         /// waveform, the lane's loop span, in and out lines, the cue's line and the playhead's line;
-        /// and for each hot cue its tick on the strip, and its line and its number on the lane.
+        /// for each hot cue its tick on the strip, and its line and its number on the lane; for
+        /// each stored loop its span on the strip and its two lines on the lane; the lane's beats;
+        /// and what the pads send. The glyphs are at their most with nothing said of the pads: a
+        /// name gives up more room than that takes.
         pub const worst = struct {
-            pub const commands = 3 + N.deck_count * (1 + 3 + 2 + 4 + 6 + 3 * hot_cues);
+            pub const commands = 3 + N.deck_count * (1 + 3 + 1 + 2 + 4 + 6 + 3 * hot_cues + 3 * stored_loops + lane_beats);
             pub const glyphs = N.deck_count * (text_w / face.advance + @max(playing.len, paused.len) + tempo_chars + text_w / face.advance - 1 + hot_cues);
         };
+
+        /// A lane's beats are drawn while they are no nearer than this many rows: a choice. A
+        /// grid with more beats in the lane's sight than that leaves draws none: lines that
+        /// close say nothing, and the list holds a known most.
+        const beat_rows_least = 8;
+        /// The most beats a lane draws.
+        pub const lane_beats = (layout.panel_height - layout.header_height - 1) / beat_rows_least + 1;
+        /// A beat's line that is not a bar's first, of 255: a choice.
+        const beat_cover = 96;
+        /// A stored loop's lines across the lane, of 255: a choice, fainter than the deck's own
+        /// loop's. Its span on the strip is half the deck's own loop's cover.
+        const stored_cover = 128;
+
+        /// What the pads send, in words; and the most characters the band's first line gives it,
+        /// `Q` and a space before the longest.
+        fn padsText(pads: Pads) []const u8 {
+            return switch (pads) {
+                .hot_cue => "HOT CUE",
+                .beat_loop => "BEAT LOOP",
+                .beat_jump => "BEAT JUMP",
+            };
+        }
+        const pads_chars = "Q BEAT LOOP".len;
+        /// Characters of a tempo in beats a minute at most: `999.99`.
+        const bpm_chars = 6;
 
         const loading = "LOADING";
         const not_loaded = "NOT LOADED";
@@ -221,7 +267,13 @@ pub fn Of(comptime N: type) type {
                     }
                     continue;
                 }
-                list.text(&face.face, x, b.y + pad, deck.name, text_w, palette.label, whole);
+                // the name; and at the line's right end what the pads send, `Q` before it while
+                // QUANTIZE is on, the name giving up that much of the line and a space
+                var mode: [pads_chars]u8 = undefined;
+                const pads = padsSaid(deck, &mode);
+                const mode_w: u16 = if (pads.len == 0) 0 else @intCast((pads.len + 1) * face.advance);
+                list.text(&face.face, x, b.y + pad, deck.name, text_w - mode_w, palette.label, whole);
+                if (pads.len != 0) list.text(&face.face, @intCast(@as(i32, b.x) + half_w - pad - @as(i32, @intCast(pads.len * face.advance))), b.y + pad, pads, text_w, palette.dim, whole);
                 list.text(&face.face, x, second, if (deck.playing) playing else paused, text_w, palette.label, whole);
                 var buf: [tempo_chars]u8 = undefined;
                 const tempo = tempoText(deck.tempo_ppm, &buf);
@@ -235,6 +287,12 @@ pub fn Of(comptime N: type) type {
                         var buf3: [@max(cue_chars, loop_chars)]u8 = undefined;
                         const said = if (deck.loop.state == .looping) loopText(deck.loop, buf3[0..loop_chars]) else cueText(deck.cue, buf3[0..cue_chars]);
                         list.text(&face.face, x, third, said, text_w, palette.label, whole);
+                        // at the line's right end, the deck's tempo in beats a minute: the grid's
+                        // at the playhead, at the deck's tempo
+                        var bpm_buf: [bpm_chars]u8 = undefined;
+                        if (bpmText(deck, &bpm_buf)) |bpm| {
+                            list.text(&face.face, @intCast(@as(i32, b.x) + half_w - pad - @as(i32, @intCast(bpm.len * face.advance))), third, bpm, text_w, palette.label, whole);
+                        }
                     },
                     .loading => |name| if (blink_on) {
                         list.text(&face.face, x, third, loading, text_w, palette.dim, whole);
@@ -248,6 +306,14 @@ pub fn Of(comptime N: type) type {
                 const s = strip(which);
                 if (deck.overview) list.wave(s, overviewSource(which), palette.overview, whole);
                 if (deck.frames != 0) {
+                    // each stored loop's span over the waveform, fainter than the deck's own and
+                    // under it
+                    for (deck.loops) |kept| if (kept) |span| {
+                        const in_down = @as(u64, @min(span.in, deck.frames)) * s.h / deck.frames;
+                        const out_down = @as(u64, @min(span.out, deck.frames)) * s.h / deck.frames;
+                        const h: u16 = @intCast(@max(1, out_down -| in_down));
+                        list.fill(.{ .x = s.x, .y = s.y + @as(i16, @intCast(@min(in_down, s.h - h))), .w = s.w, .h = h }, palette.loop, layout.loop_strip_cover / 2);
+                    };
                     // a set loop's span over the waveform, from its in to its out
                     switch (deck.loop.state) {
                         .set, .looping => {
@@ -277,6 +343,16 @@ pub fn Of(comptime N: type) type {
                 const l = lanes(which);
                 if (deck.detail) list.scroll(l, scrollSource(which), draw.wave.top(placeOf(deck.at), l.y, playhead_y), palette.lane, whole);
                 if (deck.frames != 0) {
+                    // the track's beats in the lane's sight, under everything else drawn on it
+                    if (deck.grid) |grid| switch (grid.*) {
+                        .none, .tempo => {},
+                        .grid => |*anchors| beats(list, l, deck, anchors),
+                    };
+                    // each stored loop's in and out lines, where the lane shows them
+                    for (deck.loops) |kept| if (kept) |span| {
+                        across(list, l, rowOf(deck.at, span.in), 1, palette.loop, stored_cover);
+                        across(list, l, rowOf(deck.at, span.out), 1, palette.loop, stored_cover);
+                    };
                     // the loop: a set one's span under its ink, from its out row above to its in row,
                     // and its in and out lines; a started one's in line alone; the out line thicker
                     // while the deck loops, out from the span
@@ -322,6 +398,52 @@ pub fn Of(comptime N: type) type {
             const foot = @min(y + h, @as(i32, l.y) + l.h);
             if (foot <= top) return;
             list.fill(.{ .x = l.x, .y = @intCast(top), .w = l.w, .h = @intCast(foot - top) }, ink, cover);
+        }
+
+        /// The grid's beats the lane `l` shows about the deck's playhead, a line each: a bar's
+        /// first whole, the others fainter. None when there are more than the lane draws.
+        fn beats(list: *List, l: Rect, deck: *const DeckView, anchors: *const core.model.grid.Anchors) void {
+            const unit = core.units.beat;
+            // the track's frames at the lane's foot and at its top, time running up
+            const behind: u64 = @as(u64, @intCast(@as(i32, l.y) + l.h - 1 - playhead_y)) * row_frames;
+            const ahead: u64 = @as(u64, @intCast(playhead_y - @as(i32, l.y))) * row_frames;
+            const first: u64 = deck.at -| behind;
+            const last: u64 = @min(deck.at + ahead, deck.frames);
+            // the first whole beat at or after the foot's frame, and the last at or before the top's
+            const from = @divFloor(anchors.beatAt(first) + unit - 1, unit);
+            const to = @divFloor(anchors.beatAt(last), unit);
+            if (to < from or to - from >= lane_beats) return;
+            var beat = from;
+            while (beat <= to) : (beat += 1) {
+                const frame = anchors.frameAt(beat * unit) orelse continue;
+                if (frame > last) break;
+                const strong = @mod(beat - anchors.bar_beat, 4) == 0;
+                across(list, l, rowOf(deck.at, @intCast(frame)), 1, palette.beat, if (strong) whole else beat_cover);
+            }
+        }
+
+        /// What the band's first line says of the pads: `Q` while QUANTIZE is on, and what the
+        /// pads send; nothing when neither is said.
+        fn padsSaid(deck: *const DeckView, out: *[pads_chars]u8) []const u8 {
+            const words = if (deck.pads) |pads| padsText(pads) else "";
+            if (!deck.quantize) return std.fmt.bufPrint(out, "{s}", .{words}) catch unreachable;
+            return std.fmt.bufPrint(out, "Q{s}{s}", .{ if (words.len == 0) "" else " ", words }) catch unreachable;
+        }
+
+        /// The deck's tempo in beats a minute, to the hundredth, `128.00`: its grid's tempo at
+        /// the playhead (a tempo alone, the whole track's) at the deck's tempo. Null with no
+        /// grid, and for one past what the line holds.
+        pub fn bpmText(deck: *const DeckView, out: *[bpm_chars]u8) ?[]const u8 {
+            const grid = deck.grid orelse return null;
+            const beat_frames = switch (grid.*) {
+                .none => return null,
+                .tempo => |tempo| tempo,
+                .grid => |*anchors| anchors.beatFrames(deck.at),
+            };
+            const track: u64 = core.units.microBpmFromBeatFrames(layout.rate, beat_frames);
+            const hundredths = track * @as(u64, @intCast(@as(i64, 1_000_000) + deck.tempo_ppm)) / 1_000_000 / 10_000;
+            if (hundredths > 99_999) return null;
+            return std.fmt.bufPrint(out, "{d}.{d:0>2}", .{ hundredths / 100, hundredths % 100 }) catch unreachable;
         }
 
         /// A loop as LOOP and its length: in beats when it is a power of two of the grid's beats,
@@ -419,10 +541,179 @@ pub fn Of(comptime N: type) type {
             var full: DeckView = .{ .name = &name, .playing = false, .tempo_ppm = -150_000, .overview = true, .detail = true, .at = 30 * 44_100, .frames = 60 * 44_100, .cue = 30 * 44_100, .loop = .{ .state = .looping, .in = 29 * 44_100, .out = 31 * 44_100 }, .next = .{ .loading = &name } };
             // every hot cue set and in the lane's sight: a fifth of a second apart about the playhead
             for (&full.hot, 0..) |*point, n| point.* = @intCast(29 * 44_100 + n * 8_820);
+            // every stored loop kept, both its ends in the lane's sight
+            for (&full.loops, 0..) |*kept, n| kept.* = .{ .in = @intCast(29 * 44_100 + n * 4_410 + 100), .out = @intCast(29 * 44_100 + n * 4_410 + 2_100) };
+            // a grid whose beats are as near as the lane draws them, 8 rows (750 beats a minute),
+            // the first on the lane's foot row: as many beats in sight as there can be
+            const l = lanes(.left);
+            const foot: u64 = full.at - @as(u64, @intCast(@as(i32, l.y) + l.h - 1 - playhead_y)) * row_frames;
+            const grid: core.model.grid.Grid = .{ .grid = try .of(&.{foot}, &.{0}, core.units.beatFramesFromMicroBpm(44_100, 750_000_000), 0) };
+            full.grid = &grid;
+            build(&list, &.{ full, full }, true);
+            try testing.expectEqual(@as(u32, 0), list.dropped);
+            // with nothing said of the pads the glyphs are at their most, and the commands one
+            // a deck short of theirs
+            try testing.expectEqual(@as(usize, worst.commands - N.deck_count), list.items().len);
+            try testing.expectEqual(@as(usize, worst.glyphs), list.placed().len);
+            var beat_lines: usize = 0;
+            for (list.items()) |c| beat_lines += @intFromBool(c.ink == palette.beat);
+            try testing.expectEqual(@as(usize, N.deck_count * lane_beats), beat_lines);
+            // what the pads send said, at its longest: every command; the name twelve characters
+            // shorter, for the nine glyphs of `Q BEAT LOOP`
+            full.pads = .beat_loop;
+            full.quantize = true;
             build(&list, &.{ full, full }, true);
             try testing.expectEqual(@as(u32, 0), list.dropped);
             try testing.expectEqual(@as(usize, worst.commands), list.items().len);
-            try testing.expectEqual(@as(usize, worst.glyphs), list.placed().len);
+            try testing.expectEqual(@as(usize, worst.glyphs - N.deck_count * 3), list.placed().len);
+        }
+
+        test "a deck's stored loops: each one kept a span on the strip at half the deck's own loop's cover and under it; on the lane its in and out lines, fainter, where the lane shows them" {
+            var list: List = .empty;
+            const s = strip(.left);
+            const l = lanes(.left);
+            // a minute's track heard at 30 s: the first stored loop from a second ahead to two,
+            // the eighth the track's first second, out of the lane's sight; and the deck's own
+            // loop set
+            var deck: DeckView = .{ .name = "A", .at = 30 * 44_100, .frames = 60 * 44_100, .loop = .{ .state = .set, .in = 30 * 44_100, .out = 30 * 44_100 + 4_410 } };
+            deck.loops[0] = .{ .in = 31 * 44_100, .out = 32 * 44_100 };
+            deck.loops[7] = .{ .in = 0, .out = 44_100 };
+            build(&list, &.{ deck, .{} }, false);
+            var spans: [stored_loops + 1]Cmd = undefined;
+            var n_spans: usize = 0;
+            for (list.items()) |c| {
+                if (c.op == .fill and c.ink == palette.loop and c.rect.x == s.x) {
+                    spans[n_spans] = c;
+                    n_spans += 1;
+                }
+            }
+            // the two kept, then the deck's own over them: 31 s to 32 s of 60 down 424 rows
+            try testing.expectEqual(@as(usize, 3), n_spans);
+            try testing.expectEqual(Rect{ .x = s.x, .y = s.y + 219, .w = s.w, .h = 7 }, spans[0].rect);
+            try testing.expectEqual(@as(u8, layout.loop_strip_cover / 2), spans[0].cover);
+            try testing.expectEqual(Rect{ .x = s.x, .y = s.y, .w = s.w, .h = 7 }, spans[1].rect);
+            try testing.expectEqual(@as(u8, layout.loop_strip_cover / 2), spans[1].cover);
+            try testing.expectEqual(@as(u8, layout.loop_strip_cover), spans[2].cover);
+            // on the lane: the first's in line a hundred rows above the playhead's, its out two
+            // hundred; nothing of the eighth; then the deck's own loop's three
+            var fills: [8]Cmd = undefined;
+            const across_lane = lanesFills(&list, palette.loop, &fills);
+            try testing.expectEqual(@as(usize, 5), across_lane.len);
+            try testing.expectEqual(Rect{ .x = l.x, .y = playhead_y - 100, .w = l.w, .h = 1 }, across_lane[0].rect);
+            try testing.expectEqual(Rect{ .x = l.x, .y = playhead_y - 200, .w = l.w, .h = 1 }, across_lane[1].rect);
+            try testing.expectEqual(@as(u8, stored_cover), across_lane[0].cover);
+            try testing.expectEqual(@as(u8, stored_cover), across_lane[1].cover);
+        }
+
+        test "the grid's beats on the lane: a line at each beat in sight, a bar's first whole and the others fainter; a grid with more beats in sight than the lane draws, a tempo alone and no grid draw none" {
+            var list: List = .empty;
+            var fills: [lane_beats]Cmd = undefined;
+            const l = lanes(.left);
+            // a minute's track heard at 30 s; beats half a second apart (120 a minute, 50 rows),
+            // the first at the track's start: the playhead is on beat 60, a bar's first
+            const at = 30 * 44_100;
+            var grid: core.model.grid.Grid = .{ .grid = try .of(&.{0}, &.{0}, core.units.beatFramesFromMicroBpm(44_100, 120_000_000), 0) };
+            const deck: DeckView = .{ .name = "A", .at = at, .frames = 60 * 44_100, .grid = &grid };
+            build(&list, &.{ deck, .{} }, false);
+            const drawn = lanesFills(&list, palette.beat, &fills);
+            // 119 rows under the playhead's line and 304 above it: beats 58 to 66, from the foot up
+            try testing.expectEqual(@as(usize, 9), drawn.len);
+            for (drawn, 0..) |line, n| {
+                const beat: i32 = 58 + @as(i32, @intCast(n));
+                try testing.expectEqual(Rect{ .x = l.x, .y = @intCast(playhead_y - (beat - 60) * 50), .w = l.w, .h = 1 }, line.rect);
+                try testing.expectEqual(@as(u8, if (@mod(beat, 4) == 0) whole else beat_cover), line.cover);
+            }
+            // the bar's first stated as beat 1: the bars' lines move by one
+            grid.grid.bar_beat = 1;
+            build(&list, &.{ deck, .{} }, false);
+            for (lanesFills(&list, palette.beat, &fills), 0..) |line, n| {
+                try testing.expectEqual(@as(u8, if (@mod(58 + n, 4) == 1) whole else beat_cover), line.cover);
+            }
+            // near the track's end no beat is drawn past it: heard a second before the end, the
+            // beats to the end and none beyond
+            var ending = deck;
+            ending.at = 59 * 44_100;
+            build(&list, &.{ ending, .{} }, false);
+            const to_end = lanesFills(&list, palette.beat, &fills);
+            try testing.expectEqual(Rect{ .x = l.x, .y = playhead_y - 100, .w = l.w, .h = 1 }, to_end[to_end.len - 1].rect);
+            // beats two rows apart (3,000 a minute): more in sight than the lane draws, so none
+            grid = .{ .grid = try .of(&.{0}, &.{0}, core.units.beatFramesFromMicroBpm(44_100, 3_000_000_000), 0) };
+            build(&list, &.{ deck, .{} }, false);
+            try testing.expectEqual(@as(usize, 0), lanesFills(&list, palette.beat, &fills).len);
+            // a tempo alone has no beat's place, and no grid none
+            grid = .{ .tempo = core.units.beatFramesFromMicroBpm(44_100, 120_000_000) };
+            build(&list, &.{ deck, .{} }, false);
+            try testing.expectEqual(@as(usize, 0), lanesFills(&list, palette.beat, &fills).len);
+            grid = .{ .none = .no_source };
+            build(&list, &.{ deck, .{} }, false);
+            try testing.expectEqual(@as(usize, 0), lanesFills(&list, palette.beat, &fills).len);
+        }
+
+        test "the deck's tempo in beats a minute: its grid's at the playhead at the deck's tempo, a tempo alone the whole track's; nothing with no grid" {
+            var buf: [bpm_chars]u8 = undefined;
+            var grid: core.model.grid.Grid = .{ .tempo = core.units.beatFramesFromMicroBpm(44_100, 120_000_000) };
+            var deck: DeckView = .{ .name = "A", .at = 0, .frames = 60 * 44_100, .grid = &grid };
+            try testing.expectEqualStrings("120.00", bpmText(&deck, &buf).?);
+            // 5% up
+            deck.tempo_ppm = 50_000;
+            try testing.expectEqualStrings("126.00", bpmText(&deck, &buf).?);
+            deck.tempo_ppm = -80_000;
+            try testing.expectEqualStrings("110.40", bpmText(&deck, &buf).?);
+            // every beat's place, the tempo changing at ten seconds from 120 to 174.5: the
+            // playhead's stretch is said
+            deck.tempo_ppm = 0;
+            grid = .{ .grid = try .of(&.{ 0, 10 * 44_100 }, &.{ 0, 20 }, core.units.beatFramesFromMicroBpm(44_100, 174_500_000), 0) };
+            try testing.expectEqualStrings("120.00", bpmText(&deck, &buf).?);
+            deck.at = 20 * 44_100;
+            try testing.expectEqualStrings("174.50", bpmText(&deck, &buf).?);
+            // no grid, and none given: nothing
+            grid = .{ .none = .no_source };
+            try testing.expectEqual(@as(?[]const u8, null), bpmText(&deck, &buf));
+            deck.grid = null;
+            try testing.expectEqual(@as(?[]const u8, null), bpmText(&deck, &buf));
+            // on the band's third line, at its right end, beside the cue's
+            grid = .{ .tempo = core.units.beatFramesFromMicroBpm(44_100, 128_000_000) };
+            deck.grid = &grid;
+            var list: List = .empty;
+            build(&list, &.{ deck, .{} }, false);
+            const b = band(.left);
+            var found = false;
+            for (list.items()) |c| {
+                if (c.op != .glyphs or c.rect.y != b.y + 3 * pad + 2 * face.line) continue;
+                if (c.rect.x == @as(i32, b.x) + half_w - pad - bpm_chars * face.advance) found = true;
+            }
+            try testing.expect(found);
+        }
+
+        test "what the pads send is said at the right end of the band's first line, Q before it while QUANTIZE is on; the name gives up that much of the line and a space" {
+            var out: [pads_chars]u8 = undefined;
+            var deck: DeckView = .{ .name = "A" };
+            try testing.expectEqualStrings("", padsSaid(&deck, &out));
+            deck.quantize = true;
+            try testing.expectEqualStrings("Q", padsSaid(&deck, &out));
+            deck.pads = .hot_cue;
+            try testing.expectEqualStrings("Q HOT CUE", padsSaid(&deck, &out));
+            deck.pads = .beat_jump;
+            try testing.expectEqualStrings("Q BEAT JUMP", padsSaid(&deck, &out));
+            deck.quantize = false;
+            deck.pads = .beat_loop;
+            try testing.expectEqualStrings("BEAT LOOP", padsSaid(&deck, &out));
+            // a name longer than the line: it and BEAT LOOP on the first line, a space between
+            const name: [64]u8 = @splat('W');
+            deck.name = &name;
+            var list: List = .empty;
+            build(&list, &.{ deck, .{} }, false);
+            const b = band(.left);
+            var name_glyphs: usize = 0;
+            var said_at: ?i16 = null;
+            for (list.items()) |c| {
+                if (c.op != .glyphs or c.rect.y != b.y + pad) continue;
+                if (c.ink == palette.label) name_glyphs = c.run().count;
+                if (c.ink == palette.dim) said_at = c.rect.x;
+            }
+            const chars = text_w / face.advance;
+            try testing.expectEqual(@as(usize, chars - "BEAT LOOP".len - 1), name_glyphs);
+            try testing.expectEqual(@as(?i16, @intCast(@as(i32, b.x) + half_w - pad - @as(i32, "BEAT LOOP".len * face.advance))), said_at);
         }
 
         test "the same decks are the same list" {

@@ -109,9 +109,12 @@ pub fn Of(comptime N: type) type {
             const code: pairing.Pairing = .{ .code = .{ 8, 8, 8, 8, 8, 8 }, .until_ns = t + 30 * std.time.ns_per_s, .tries = 3 };
             build(&list, &.{ full, full }, .{ .tabs = &.{ "DECK", "MIXER", "SYSTEM", "INFO", "NETWORK" }, .tab = 3, .rows = &rows }, null, &code, &.{ up, up }, .{ .lit_ns = t + std.time.ns_per_s, .refresh = 0 });
             try testing.expectEqual(@as(u32, 0), list.dropped);
-            // the decks and overlays at their largest exactly; the menu within its own
+            // within every view's largest; and the menu and the code's box are there, over these
+            // decks and the overlays at their largest
             try testing.expect(list.items().len <= decks.worst.commands + menu.worst.commands + pairing.worst.commands + overlay.worst.commands);
-            try testing.expect(list.items().len > decks.worst.commands + overlay.worst.commands);
+            var alone: List = .empty;
+            decks.build(&alone, &.{ full, full }, true);
+            try testing.expect(list.items().len > alone.items().len + overlay.worst.commands);
         }
     };
 }

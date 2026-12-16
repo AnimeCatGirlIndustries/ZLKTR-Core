@@ -15,7 +15,7 @@ a model it makes, to develop the screen there and verify it last on the emulator
 | `src/scene.zig` | the map, and `Scene(comptime layout: Layout) type`, the namespace every part is reached through |
 | `scene/layout.zig` | `Layout`: a machine's numbers for its screen, integers and one enum type |
 | `scene/screen.zig` | the whole frame: the decks' view, the browser or the menu over it, the pairing box, the overlays; the ground alone in standby; the blink, counted in panel refreshes |
-| `scene/decks.zig` | each deck's band (its track's name, PLAY or PAUSE, its tempo, the next track loading or refused, its CUE or LOOP line, a loop that is a power of two of the grid's beats said in beats, `LOOP 4 BEATS`, `LOOP 1/2 BEAT`), its whole-track strip with the playhead's mark, the cue's tick, each hot cue's tick and the loop's span, and its scrolling lane with the cue's and the loop's lines and each hot cue's line, its number (1 to 8) over the line's left end. The hot cues share one ink, `hot` |
+| `scene/decks.zig` | each deck's band (its track's name, PLAY or PAUSE, its tempo, the next track loading or refused, its CUE or LOOP line, a loop that is a power of two of the grid's beats said in beats, `LOOP 4 BEATS`, `LOOP 1/2 BEAT`), its whole-track strip with the playhead's mark, the cue's tick, each hot cue's tick and the loop's span, and its scrolling lane with the cue's and the loop's lines and each hot cue's line, its number (1 to 8) over the line's left end. The hot cues share one ink, `hot`. Each stored loop is a span on the strip at half the deck's own loop's cover and under it, and its in and out lines across the lane, fainter than the deck's own (`stored_cover`). The grid's beats are lines across the lane in the ink `beat`, a bar's first whole and the others fainter (`beat_cover`), from the grid's anchors alone: a tempo with no anchor has no beat's place and draws none, and no beat is drawn before the first row or past the last the lane shows. Beats nearer than 8 rows (`beat_rows_least`, so more than `lane_beats` in sight) are not drawn: lines that close say nothing, and the list holds a known most. At the right end of the band's first line, dim, what the pads send (`HOT CUE`, `BEAT LOOP`, `BEAT JUMP`), `Q` before it while quantize is on, the name giving up that room and a space; at the right end of the third line, beside CUE or LOOP, the deck's tempo in beats a minute to the hundredth (`128.00`): the grid's at the playhead, at the deck's tempo, and nothing with no grid or above `999.99`. The covers, the 8 rows and the two inks' colours are choices, first values for an eye at the panel |
 | `scene/overlay.zig`, `scene/overlay_times.zig` | each deck's brake, start and lift panel and its flank block, from `control.vinyl` ([control.md](control.md)); when it is out, from two times |
 | `scene/menu.zig` | the settings menu: its tabs, named by the caller, and a tab's rows of text, scrolled |
 | `scene/browser.zig` | the file browser: its buttons, the path, a page of rows each a name, what it is and whether OPEN enters it |
@@ -61,14 +61,15 @@ The model's parts, in the scene's own types:
 
 | Part | Is |
 |---|---|
-| A deck's view, `decks.DeckView` | its name, transport, tempo, waveform sources, place and length, cue, loop (its state, its ends, and the power of two of beats it is long when it is one), the hot cues set (`hot`, by number, in frames), and the next track loading or its `Refusal` |
+| A deck's view, `decks.DeckView` | its name, transport, tempo, waveform sources, place and length, cue, loop (its state, its ends, and the power of two of beats it is long when it is one), the hot cues set (`hot`, by number, in frames), the stored loops kept (`loops`, by number, each its two ends in frames), the track's grid (`grid`, a pointer to `model.grid.Grid` in the deck's frames, or none), what the pads send (`pads`, or none to say nothing of them) and whether quantize is on (`quantize`), and the next track loading or its `Refusal`. A field left at its default draws nothing: a program that fills none of the last four draws what it drew before them |
 | The overlay's, `overlay.PanelView` | core's `control.vinyl`, and two moments, `units.MonoNs` |
 | A menu, `menu.Shown` | the tabs' names, the tab shown, its scroll and its rows, each a label, a value or none for a heading, dim or not, touched or not |
 | A browser page | `browser.Page` |
 | The pairing, `pairing.Pairing` | core's `ninep.pairs` view, and the last desktop's name, at most `discovery.name_most` |
 
-Of this library the scene takes `control.vinyl`, `Refusal`, `ninep.pairs`' view and
-`discovery.name_most`, and those suffice: nothing of a program is reached (checked by the
+Of this library the scene takes `control.vinyl`, `Refusal`, `ninep.pairs`' view,
+`discovery.name_most`, `model.grid` (a deck's beats and its tempo) and `model.points`' count
+of stored loops, and those suffice: nothing of a program is reached (checked by the
 screen line).
 
 ## The face
