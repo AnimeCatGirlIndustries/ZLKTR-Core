@@ -1,6 +1,8 @@
 # deck: a deck's model, its cues and its loops
 
-**Proposed.** Plan steps 37 to 42. Nothing here is code yet. Colin, 2026-12-16: "We should
+Plan steps 37 to 42. **Step 37 is built**, on the branch `deck-model`: `src/deck.zig`,
+`src/deck/` and the resampler's `block` ([sinc.md](sinc.md)). **Steps 38 to 42 are proposed**:
+nothing of them is code yet. Colin, 2026-12-16: "We should
 probably have most of the work in core, and then it is simply just wired in. We are no
 longer siloing ourselves to just one subsystem. If we need to make changes to core, xz, and
 the emulator; that needs to be part of a cohesive plan, and done in this session as well."
@@ -8,10 +10,10 @@ That is his word for what [open.md](../open.md) held as W3, for the deck's model
 its events and its step. The block that reads the audio stays in each program.
 
 A deck is a turntable with a track on it: a tempo, a motor, a platter under a hand, a place
-in the track, a cue point and a loop. `zlktr-xz` has that model in its own tree today
-(`src/deck/engine/deck.zig`, `command.zig`), over core's `jog` and `sinc`. It moves here, and
-what a deck does with cues and loops beyond CUE and the manual loop is built here, once, for
-both programs:
+in the track, a cue point and a loop. The model was `zlktr-xz`'s
+(`src/deck/engine/deck.zig`, `command.zig`), over core's `jog` and `sinc`. From step 37 it is
+here, and `zlktr-xz` deletes its copy in the change that adopts it. What a deck does with
+cues and loops beyond CUE and the manual loop is built here, once, for both programs:
 
 - the deck program runs it on its deck's thread, once an event and once a block, and makes
   the block from its arena;
@@ -26,7 +28,7 @@ goes in that change.
 
 | Step | Here | In `zlktr-xz` | Elsewhere | Shows it works |
 |---|---|---|---|---|
-| 37 | **The model moved**: `src/deck/`, the deck's state, what it is sent, `next`, `step` and what a block leaves, generic over a `Description`. No change of behaviour | `engine/deck.zig` keeps `make` (the block from the arena) and the deck at the unit's numbers; `engine/command.zig` keeps the ring. The copy goes | the desktop may run a deck from here on | the deck's tests moved, on the host and in the 32-bit build; the unit's recorded turns replayed to the same trace byte for byte before and after; `zlktr-xz`'s `deck` and `far` areas |
+| 37 | **The model moved** (built, on the branch `deck-model`): `src/deck/`, the deck's state, what it is sent, `next`, `step` and what a block leaves, generic over a `Description`; the block's walk as a deck asks it, `sinc.Resampler(shape).block`. No change of behaviour | `engine/deck.zig` keeps `make` (the block from the arena) and the deck at the unit's numbers; `engine/command.zig` keeps the ring. The copy goes | the desktop may run a deck from here on | the deck's tests moved, on the host and in the 32-bit build; the unit's recorded turns replayed to the same trace byte for byte before and after; `zlktr-xz`'s `deck` and `far` areas |
 | 38 | **A track's marks**: its stored points and its grid as a deck holds them. Serato's values made the model's; the model at another rate; an MP3's tag found | the loader reads a file's tags, makes the marks in the arena's frames and publishes them a lane; the deck's thread holds them beside its deck; the pages round each point are made early and kept | | a tagged file loaded in `zlktr-xz`'s `drive` area says its points; core's vectors for each container |
 | 39 | **Hot cues**: eight, set, played, held and cleared | the pads and their mode keys charted into controls, the events on the deck's ring, the marks on the screen; the first machine tests that press CUE, a loop key and a pad | the emulator's far ends already pass any key's bit: no change | pure tests here; `zlktr-xz`'s `far` area pressing each key |
 | 40 | **Beat loops**: a loop of beats from the grid or from a tempo alone, halved and doubled | 4 BEAT, the BEAT LOOP pads, LOOP IN held; `LOOP 4 BEATS` on the screen | | pure tests; the `far` area |
@@ -37,18 +39,33 @@ Not in these steps, and why, is "Open".
 
 ## Step 37: the model moved
 
-### What moves, and what stays
+Built, on the branch `deck-model`. The code is `zlktr-xz`'s at its `956684a`, moved with no
+change of behaviour: every body as it was, the program's numbers read from a `Description`
+in place of its configuration.
+
+| File | Holds |
+|---|---|
+| `src/deck.zig` | the map: `model`, `sent`; `Of`, `Description` |
+| `deck/model.zig` | `Description`; at its top `Transport`, `Preview`, `Adjusting`, `Loop`, `Tempo`, `Settings`, `Cut`, `Refused`, `Reply`, `Outcome`; in `Of(description)` `Platter`, `Tracker`, `Load`, `Command`, `Playing`, `Track`, `Deck`, `Event`, `Next`, `Stepped`, `After`, and `stepOf`, `next`, `step`, `after` |
+| `deck/sent.zig` | at its top `Surface`, `Adjust`, `Slider`, `Pressed`, `TempoReset`; in `Of(Loaded)` `Load`, `Command` |
+| `sinc/resample.zig` | added to `Resampler(shape)`: `begins`, `Block`, `block`, the position half of a deck's block ([sinc.md](sinc.md), "A deck's block") |
+
+### What moved, and what stays
 
 | From `zlktr-xz` | To | |
 |---|---|---|
-| `engine/deck.zig`: `Transport`, `Playing`, `Preview`, `Adjusting`, `Loop`, `Track`, `Tempo`, `Settings`, `Deck`, `Cut`, `Refused`, `Event`, `Reply`, `Next`, `Stepped`; `next`, `step`, `stepOf` and what they call | `src/deck/model.zig`, in `Of(description)` | as they are |
+| `engine/deck.zig`: `Transport`, `Preview`, `Adjusting`, `Loop`, `Tempo`, `Settings`, `Cut`, `Refused`, `Reply` | `src/deck/model.zig`, at the file's top | as they are: they hold nothing of a program |
+| `engine/deck.zig`: `Playing`, `Track`, `Deck`, `Event`, `Next`, `Stepped`; `next`, `step`, `stepOf` and what they call | `src/deck/model.zig`, in `Of(description)` | as they are; in `step` the deck as the block begins is named `begun`, since `after` is now a function's name |
 | `engine/deck.zig`, `make`: what the deck is after its block (the place the block left, a start run off, a place past the greatest step given up, an end met) | `Of(description).after(before, stepped, outcome)` | split from the making: `make` there becomes the block made, then `after` |
-| `engine/command.zig`: `Surface`, `Adjust`, `Slider`, `Pressed`, `TempoReset`, `Load`, `Command` | `src/deck/sent.zig`; `Load` and `Command` in `Of(description)`, since a load names the program's track | as they are |
-| the tests of all of it | beside the code | a block in a test is walked, not made: `sinc.position.Walk` at the block's two steps gives where it ends, which is all the model reads of a block |
+| `engine/command.zig`: `Surface`, `Adjust`, `Slider`, `Pressed`, `TempoReset` | `src/deck/sent.zig`, at the file's top | as they are |
+| `engine/command.zig`: `Load`, `Command` | `src/deck/sent.zig`, in `Of(Loaded)` | as they are, a load naming the program's track. `fade` and `start` stay cases: they are the program's thread's, and the model is unchanged by them |
+| `engine/block.zig`: `begins`, and the position half of `make` (the two steps held, the start moved, the walk) | `sinc.Resampler(shape).block` | so the program's block and the model's tests share one walk |
+| the tests of the model | beside the code | a block in a test is walked, not made: `Resampler.block` gives where it ends, which is all the model reads of a block |
 
 Staying in `zlktr-xz`: the block made from the arena (`engine/block.zig`, and `make` in
-`engine/deck.zig`), the ring, the report and the trace, the thread, the jog's bytes, the
-numbers. Staying its tests: every test that reads a block's audio.
+`engine/deck.zig`, with what a block is reported as), the ring and the size of a command on
+it, the report and the trace, the thread, the jog's bytes, the numbers. Staying its tests:
+every test that reads a block's audio.
 
 ### The description
 
@@ -59,43 +76,66 @@ numbers. Staying its tests: every test that reads a block's audio.
 | `Loaded: type` | what a load names a track by: held, compared and handed back, never read here | `arena.Loaded` |
 | `jog: jog.tracker.Jog` | the jog's numbers, for the tracker and the platter | `config.deck.jog`'s |
 | `rate: u32` | the deck's frames a second | `config.arena.rate` (44,100) |
-| `block_frames: u32` | the frames of a block: a motor's ramp is a share of a speed a block | `config.audio.block_frames` (128) |
-| `tempo_limit_ppm: i32` | the tempo held to this either way before it is a step | `config.deck.tempo_limit_ppm` |
+| `block_frames: u32` | the frames of a block: a motor's start or brake is a share of a speed a block | `config.audio.block_frames` (128) |
+| `tempo_limit_ppm: i32` | the tempo held to this either way before it is a step; not negative | `config.deck.tempo_limit_ppm` |
 | `scrub_turn_frames: u32` | the frames a turn of the jog moves the playhead in a scrub | `config.deck.jog.scrub_turn_frames` |
-| `shape: sinc.shape.Shape` | the resampler's shape, for the greatest step a block holds | `sinc.shape.shared` |
+| `shape: sinc.Shape` | the resampler's shape, for the greatest step a block holds | `sinc.shape.shared` |
 
-The platter's thresholds stay a run-time value (`jog.platter.Limits`), given to `next` and
-`step` as today.
+`Of(d).Platter` is `jog.platter.Of(d.jog, d.rate)` and `Of(d).Tracker` its tracker: a program
+takes its tracker and its platter from here, or makes them from the same numbers, which is
+the same type. The platter's thresholds stay a run-time value (`jog.platter.Limits`), given
+to `next` and `step` as before.
 
 ### The calls
 
 | Call | Does |
 |---|---|
-| `next(deck, tracker, limits, event, wake) Next` | one event applied: a command, the surface, or a reply's edges with its time. The deck after it, the cut it made, the press it refused, what the platter's machine noted |
+| `next(deck, tracker, limits, event, wake_ns) Next` | one event applied: a command, the surface, or a reply's edges with its time. The deck after it, the cut it made, the press it refused, what the platter's machine noted |
 | `stepOf(tempo_ppm) Step` | the step of a tempo: the one place a speed is made from a tempo |
-| `step(deck, tracker, limits, wake) Stepped` | the step of the deck's next block and the deck as it begins. Nothing is read of a track |
-| `after(before, stepped, outcome) After` | the deck after a block that ended at `outcome.at`, held at the greatest step or not, on an end of the track or not: its place, a held place given up, an end's stop. `After` says the deck, the frames given up and whether an end was met in this block |
+| `step(deck, tracker, limits, wake_ns) Stepped` | the step of the deck's next block and the deck as it begins: the two steps the block is asked at (`from`, `asked`), a held platter's place, a scrub's jump, the correction, what the clock moved in the platter's machine, the tracker's answer. Nothing is read of a track |
+| `after(before, stepped, outcome) After` | the deck after the block `stepped` asked. `before` is the deck `step` was given; `outcome` is what the block's walk found: where it left the deck (`at`), whether a step was held at the greatest (`held`), whether it ran off an end (`ended`). A walk run back off the start leaves the deck on frame 0; a held platter's place past the greatest step is given up and its anchor moved; an end of the track stops the deck. `After` says the deck, the step the block ended at, the frames given up, and whether an end was met in this block. An empty deck is unchanged, at a step of 0, and `outcome` is not read |
+
+A block, for a program: `step`; then the block made at `stepped.deck`'s place from
+`stepped.from` to `stepped.asked` round the deck's loop (`Loop.played`), whose walk is
+`sinc.Resampler(d.shape).block`; then `after` with that walk's `walked.at`, `held` and
+`walked.ended`. Everything `zlktr-xz`'s `make` returned is in `After`, `Stepped` and its own
+block.
 
 Every type is a value; nothing allocates, does I/O or reads a clock; no float. A position is
-`sinc.position.Position`, a step `sinc.position.Step`, a time `units.MonoNs`. A deck's place
-and its points are whole numbers of its own frames in 32 bits ([open.md](../open.md), O33):
-a program refuses a track longer than that at its load.
+`sinc.position.Position`, a step `sinc.position.Step`. A time is given as nanoseconds, a
+`u64` on the clock the jog's replies are stamped by (`wake_ns`, `Reply.ns`), as `zlktr-xz`
+gives it, and is a `units.MonoNs` from where the tracker and the platter take it. A deck's
+place and its points are whole numbers of its own frames in 32 bits ([open.md](../open.md),
+O33): a program refuses a track longer than that at its load.
 
 ### What it must still fit
 
 | Budget | Now | Held by |
 |---|---|---|
-| `Deck` | at most 192 bytes on the deck's 32-bit build: read whole every block | a compile-time assertion, moved with it |
-| `Command` | 12 bytes, at most 16 | the assertion and the test, in `zlktr-xz` beside its ring |
+| `Deck` | at most 192 bytes: read whole every block. 192 at `zlktr-xz`'s numbers, on the host and on the deck's 32-bit build | a compile-time assertion in `Of`, moved with it, so it holds for every description |
+| `Command` | 12 bytes at `zlktr-xz`'s load, at most 16 | the assertion and the test, in `zlktr-xz` beside its ring: the size is its `Loaded`'s to give |
+| A track's length | below 2^31 frames: a place is held to the track as a signed 64-bit number of 2^-32 of a frame (`within`), and a longer track fails its assertion | the program's load, which refuses a track far shorter (`zlktr-xz`: an hour) |
 | A turn's arithmetic | 64-bit steps, and 128-bit products where the tracker and the grid need them: their cost on the unit's processor is `zlktr-xz`'s to measure again after the move ([jog.md](jog.md), Open) | `zlktr-xz`'s `src/measure/turn.zig` |
 
 ### How it is checked
 
-`zig fmt --check`, `zig build` (every target) and the deck's 32-bit tests here. Then in
-`zlktr-xz`, at the adoption: its pure tests; the unit's recorded turns replayed through
-`tools/jog-replay`, the trace the same byte for byte as before the move; the `deck` and `far`
-areas on the emulator. The replay reads the trace's text and the names of the model's enum
-cases, so no case is renamed in this step.
+`zig fmt --check`, `zig build` (every target) and the deck's 32-bit tests here, at
+`zlktr-xz`'s numbers as values and a load named in 32 bits as it names one.
+
+| | |
+|---|---|
+| `zlktr-xz`'s `engine/deck.zig` | 56 tests |
+| Moved whole | 48: 43 as they are; 5 that read the frame a block began on from a sample of a counting track read it from the walk's first place |
+| Split | 6: the model's part here, under the same sentence but for the first; what is asserted of the block's audio (silence, a block still by the program's rule) stays in `zlktr-xz` |
+| Staying whole | 2: a playing deck's block is its track's frames as they are; a deck whose lane was unloaded plays silence, counted |
+| New here | `sent`: a load holds the program's track's name, and the names and order a recorded trace reads; `sinc.resample`: a deck's block begins on the nearest whole frame and plays the track's frames, and holds each step and is the walk from where it begins |
+| Side by side, before the move was committed (2026-12-16, by the session that moved it; the harness is not kept) | `zlktr-xz`'s model at `956684a`, copied whole with its block's audio cut away, and this one given the same 800 random streams: 8.8 million events and 3.2 million blocks, every `Next`, `Stepped` and block's outcome the same field by field, and the two `Deck`s the same size |
+
+Then in `zlktr-xz`, at the adoption: its pure tests; the unit's recorded turns replayed
+through `tools/jog-replay`, the trace the same byte for byte as before the move; the `deck`
+and `far` areas on the emulator. The replay reads the trace's text and the names of the
+model's enum cases, so no case, and no field of the deck's state or of what it is sent, is
+renamed or reordered in this step.
 
 ## Step 38: a track's marks
 
@@ -129,7 +169,7 @@ state stays small and the model stays a function of values.
 
 What is felt, written here to be read by the owner at the unit; built as written, and
 changed if he says so. What is built today (CUE, the manual loop, IN and OUT ADJUST) is
-`zlktr-xz`'s `docs/components/deck/spec/deck.md`, "Cues and loops", and moves unchanged.
+`zlktr-xz`'s `docs/components/deck/spec/deck.md`, "Cues and loops", moved unchanged in step 37.
 
 Common to all of it:
 

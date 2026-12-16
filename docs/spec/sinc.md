@@ -14,11 +14,12 @@ whole number.
 | `sinc/kernel.zig` | `Kernel(shape)`: the kernel's table; `Stretch`, how it is laid for a step; `frame`, one output frame from the source frames round a place |
 | `sinc/position.zig` | `Position`, `Step`, `unit`, `Loop`, `Ramp`, `Walk`: a place, a speed, a step's line, and the walk a block makes |
 | `sinc/reach.zig` | `Span`, `Spans`, `walk`: the walk made once, its places kept, the frames it reads named |
-| `sinc/resample.zig` | `Resampler(shape)`: `held`, `walk`, `fill`, `spanFrames`, `Walked`; `Source` |
+| `sinc/resample.zig` | `Resampler(shape)`: `held`, `walk`, `fill`, `spanFrames`, `Walked`; `begins`, `block`, `Block`; `Source` |
 
 | Caller | For |
 |---|---|
 | `zlktr-xz`, `src/deck/engine/block.zig` | a deck's block, on a deck's thread, at a deck's speed |
+| `deck` (`src/deck/model.zig`) | the greatest step a block holds (`held`); in its tests, a deck's block walked and not made (`block`) |
 | `zlktr-xz`, `src/deck/disk/convert.zig` | a file at another rate made the deck's 44,100 Hz as it is loaded, at a step of the file's rate over 44,100, with no loop |
 | the desktop | a preview at the deck's shape, so it sounds as the deck plays; a render at any shape |
 
@@ -40,6 +41,8 @@ frames the walk named, its fill.
 | `held(step)` | `step`, or the greatest step that way when it is greater | |
 | `walk(places, at, from, to, loop, frames) Walked` | a block's walk: `places[k]` is where output frame k is read (a `Position` as one `u64`), for a block of `places.len` frames (fewer than 2^32) of a track of `frames`, at a step that moves from `from` to `to`, each held first, round `loop` if one is given. A block that is to be silence while its position moves needs nothing more | `places` is the caller's; `fill` reads it back; nothing is kept |
 | `fill(out, source, places, walked)` | fills `out` from `source`, each frame read at its place; what the walk did not make is silence | `out` and `source` are the caller's; nothing is kept |
+| `begins(at, from, to) Position` | where a deck's block begins: `at`, or the nearest whole frame to it ([A deck's block](#a-decks-block)) | |
+| `block(places, at, from, to, loop, frames) Block` | a deck's block, its position's half: the two steps each held, the start moved by `begins`, then `walk`. `Block` says the walk (`walked`, which `fill` takes), whether a step was held (`held`), whether the start was moved (`moved`), and the two steps as held (`first`, `last`) | `places` is the caller's, as for `walk` |
 | `spanFrames(out_frames)` | the most frames a span holds: the room a caller keeps for each of the two | comptime |
 
 | `Source`, `Walked` | |
@@ -96,6 +99,19 @@ made at compile time; a value between two entries is the line between them.
 | A walk outside a held loop | past `out` going forwards, or before `in` going back, which a block reaches only by turning round out there: it goes on where it is to the block's edge, and the next block begins inside the loop. A walk outside the loop heading towards it walks into it |
 | Around a seam | the kernel reads the track's own frames either side of the place, not the loop's other end |
 | A step of 0 | the place stays; every output frame is the same frame |
+
+### A deck's block
+
+`Resampler(shape).block`, moved from `zlktr-xz`'s `engine/block.zig` with plan step 37
+([deck.md](deck.md)): what a deck asks of a block before any audio is read, so the program
+that makes the block and one that only follows a deck's place walk it the same.
+
+| Step | Rule |
+|---|---|
+| The two steps | each held to the greatest (`held`); the block says when either was (`Block.held`) |
+| Where it begins (`begins`) | at the position given. But a block at exactly `unit` forwards from first to last, from a position between two frames, begins on the nearest whole frame, half a frame going up: from there it is the track's frames as they are and stays on whole frames, where left between two every frame after would be filtered. The one place a position is moved that nothing asked to move, by half a frame at most (11 microseconds at 44,100 Hz); the block says so (`Block.moved`) |
+| Not moved | a block in reverse, at any other step, or whose step moves, though it begins at exactly `unit`; a position on a whole frame; `Position.before_start`, which is no place between two frames |
+| The walk | `walk` from there at the two held steps |
 
 ### A step that moves
 
@@ -166,7 +182,7 @@ signal is made in its test.
 | `src/sinc/kernel.zig` | the table is 1 at its centre and 0 on every other whole frame; the reach by step, to its limit; a place on a frame gives that frame; a level passes as it is at any place and stretch; frames the source does not hold are silence; on whole frames the kernel reaching one frame gives what the whole kernel gives; a centre outside the source on either side reads silence, as a fixed-width frame number |
 | `src/sinc/position.zig` | a position as one number; a position past a loop's far end played from inside it; a walk forwards, in reverse, round a loop and off either end; the rule of the two ends; what is not a loop is none; a step's line, exact at both ends, and held past `Ramp.greatest`; a walk outside a loop that turns round stays outside; no wrap-round and no sum past a number at the top of 32 bits of frames |
 | `src/sinc/reach.zig` | one span with no seam; a span cut to the track; two spans across a seam; a loop shorter than the block's travel; a step that moves; a block from past an end; a seam at the top of 32 bits of frames; a walk begun outside a loop that turns round; random walks at steps that move, loops of every length and walks begun outside them: every place under one of the two spans and neither span over its bound |
-| `src/sinc/resample.zig` | a step of 1 gives the track's frames both ways and reads no other frame; the walk alone is the walk of a block that is filled; a loop plays round; either end ends the block; at rest past an end; a step of 0; a step past the greatest held; a block cut into two calls is the same block; 1,500 random blocks from the spans alone equal the same blocks from the whole track, with the walk checked against the rule in wide whole numbers; blocks against the kernel's formula worked directly, steady and moving; the tones below |
+| `src/sinc/resample.zig` | a step of 1 gives the track's frames both ways and reads no other frame; the walk alone is the walk of a block that is filled; a loop plays round; either end ends the block; at rest past an end; a step of 0; a step past the greatest held; a deck's block begins on the nearest whole frame at exactly its own speed forwards and nowhere else, holds each step and says so, and is the walk from where it begins; a block cut into two calls is the same block; 1,500 random blocks from the spans alone equal the same blocks from the whole track, with the walk checked against the rule in wide whole numbers; blocks against the kernel's formula worked directly, steady and moving; the tones below |
 
 | Tone test | Held to |
 |---|---|

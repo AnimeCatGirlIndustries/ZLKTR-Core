@@ -1,0 +1,18 @@
+//! A deck's model: its state, what it is sent, an event applied, the step of its next block
+//! and what a block leaves of it, generic over what a program's deck is made of.
+//! docs/spec/deck.md.
+//!
+//! This file is the map: one line a file.
+//!
+//!   model   a deck's state, `next`, `stepOf`, `step` and `after`, in `Of(description)`
+//!   sent    what a deck is sent: the surface's levels, and the events that name a program's track
+pub const model = @import("deck/model.zig");
+pub const sent = @import("deck/sent.zig");
+
+pub const Of = model.Of;
+pub const Description = model.Description;
+
+test {
+    _ = model;
+    _ = sent;
+}

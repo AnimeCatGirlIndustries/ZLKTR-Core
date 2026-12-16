@@ -582,6 +582,6 @@ test "CUE: a spin ends, Free and coasting; a hold goes on anchored at the cue po
     try testing.expectEqual(State{ .free = .{ .coasting = true } }, P.cued(.{ .free = .{ .coasting = true } }, &jog_, 1_000));
 }
 
-test "every transition compiles at the cases' jog: most are tested through the deck's next and block step in zlktr-xz" {
+test "every transition compiles at the cases' jog: most are tested through the deck's next and block step, in deck/model.zig" {
     std.testing.refAllDecls(P);
 }

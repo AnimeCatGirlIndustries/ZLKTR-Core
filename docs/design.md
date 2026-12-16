@@ -53,6 +53,8 @@ src/
   discovery.zig      one device's side of discovery on an interface, both address families
   control.zig        the index of control/
   control/           what a deck's controls mean: catchup.zig, hold.zig, tempo.zig, vinyl.zig
+  deck.zig           the index of deck/
+  deck/              a deck's model: model.zig, sent.zig
   testdata/          vectors a module's tests embed; ninep/testdata/ beside its own
 tools/               what made each set of vectors, named in the vectors' header
 docs/

@@ -96,6 +96,50 @@ pub fn Resampler(comptime shape: Shape) type {
             return .{ .spans = walked.spans, .stretch = stretch, .frames = frames, .at = walked.at, .made = walked.made, .ended = walked.ended };
         }
 
+        /// Where a block begins: the position given; or, for a deck that is back at exactly its
+        /// own speed forwards and staying there, with its position between two frames, the nearest
+        /// whole frame to it (half a frame goes up). From a whole frame at that step the block is
+        /// the track's frames as they are and stays on whole frames; left between two, every frame
+        /// after would be filtered. The one place a position is moved that nothing asked to move:
+        /// by half a frame at most, 11 microseconds at 44,100 frames a second.
+        pub fn begins(at: Position, from: Step, to: Step) Position {
+            if (from != position.unit or to != from or at.part == 0 or std.meta.eql(at, Position.before_start)) return at;
+            return .{ .frame = at.frame +| @intFromBool(at.part >= 1 << 31) };
+        }
+
+        /// A deck's block, walked: what `block` found.
+        pub const Block = struct {
+            /// The block's walk, from where it began: what `fill` is handed back, and where the
+            /// deck is after the block.
+            walked: Walked,
+            /// A step asked for was greater than the greatest, and was held at the greatest.
+            held: bool,
+            /// The block moved the position onto a whole frame before it began (`begins`): for
+            /// the caller to count.
+            moved: bool,
+            /// The two steps the block was walked at: those asked, each held.
+            first: Step,
+            last: Step,
+        };
+
+        /// A deck's block, its position's half: the two steps each held to the greatest
+        /// (`held`), the start moved onto a whole frame where the rule says (`begins`), then
+        /// the walk (`walk`), with `walk`'s arguments and `places`. What a deck's model reads
+        /// of a block is all here, so a program that makes the block's audio and one that
+        /// only follows the deck's place share one walk.
+        pub fn block(places: []u64, at: Position, from: Step, to: Step, loop: ?Loop, frames: u32) Block {
+            const first = held(from);
+            const last = held(to);
+            const start = begins(at, first, last);
+            return .{
+                .walked = walk(places, start, first, last, loop, frames),
+                .held = first != from or last != to,
+                .moved = !std.meta.eql(start, at),
+                .first = first,
+                .last = last,
+            };
+        }
+
         /// Fill `out`, a block whose walk was made into `places`, from `source`: the frames of
         /// the spans that walk named. Each frame is read at its place; what the walk did not make
         /// is silence.
@@ -320,6 +364,65 @@ test "a step greater than the R.greatest is R.held at the greatest" {
     try testing.expectEqualSlices([2]f32, &kept, &asked);
     // the room a caller keeps for a span: a block's travel at the R.greatest step and the reach both sides
     try testing.expectEqual(@as(u32, 127 * 8 + 128), R.spanFrames(block));
+}
+
+test "back at exactly its own speed forwards between two frames, a deck's block begins on the nearest whole frame and plays the track's frames" {
+    const track = noise(1024, 12);
+    var out: [block][2]f32 = undefined;
+    var places: [block]u64 = undefined;
+    // under half a frame past frame 300: frame 300, and the block is the frames themselves, nothing else read
+    var b = R.block(&places, .{ .frame = 300, .part = 0x7fff_ffff }, unit, unit, null, track.len);
+    try testing.expect(b.moved and !b.held);
+    try testing.expectEqual(Spans{ .before = .{ .first = 300, .count = block } }, b.walked.spans);
+    R.fill(&out, sourceOf(&track, b.walked.spans), &places, b.walked);
+    try testing.expectEqualSlices([2]f32, track[300..][0..block], &out);
+    try testing.expectEqual(Position{ .frame = 300 + block }, b.walked.at);
+    // half a frame or more: the frame above
+    b = R.block(&places, .{ .frame = 300, .part = 0x8000_0000 }, unit, unit, null, track.len);
+    try testing.expect(b.moved);
+    R.fill(&out, sourceOf(&track, b.walked.spans), &places, b.walked);
+    try testing.expectEqualSlices([2]f32, track[301..][0..block], &out);
+    try testing.expectEqual(Position{ .frame = 301 + block }, b.walked.at);
+    // a whole frame is where it is
+    b = R.block(&places, .{ .frame = 300 }, unit, unit, null, track.len);
+    try testing.expect(!b.moved);
+    try testing.expectEqual(Position{ .frame = 300 + block }, b.walked.at);
+    // in reverse, and at any other step, the position is left as it is
+    try testing.expectEqual(Position{ .frame = 400, .part = 5 }, R.begins(.{ .frame = 400, .part = 5 }, -unit, -unit));
+    try testing.expectEqual(Position{ .frame = 400, .part = 5 }, R.begins(.{ .frame = 400, .part = 5 }, unit + 1, unit + 1));
+    b = R.block(&places, .{ .frame = 450, .part = 5 }, -unit, -unit, null, track.len);
+    try testing.expect(!b.moved);
+    try testing.expectEqual(Position{ .frame = 450 - block, .part = 5 }, b.walked.at);
+    // a deck at rest before the track's first frame is not between two frames: it begins on the first
+    try testing.expectEqual(Position.before_start, R.begins(Position.before_start, unit, unit));
+    b = R.block(&places, Position.before_start, unit, unit, null, track.len);
+    try testing.expect(!b.moved);
+    try testing.expectEqual(Position{ .frame = block }, b.walked.at);
+    // a step that is moving is not moved onto a whole frame, though it begins at exactly 1
+    try testing.expect(!R.block(&places, .{ .frame = 600, .part = 7 }, unit, unit + 1000, null, track.len).moved);
+    try testing.expect(!R.block(&places, .{ .frame = 600, .part = 7 }, unit - 1000, unit, null, track.len).moved);
+}
+
+test "a deck's block holds each of its two steps to the greatest and says so, and is the walk from where it begins" {
+    var places: [block]u64 = undefined;
+    var same: [block]u64 = undefined;
+    const loop: Loop = .{ .in = 1000, .out = 1300 };
+    const moves = [_][2]Step{ .{ unit, unit }, .{ 8 * unit, 8 * unit }, .{ 20 * unit, 20 * unit }, .{ unit, -20 * unit }, .{ 8 * unit + 1, unit }, .{ 0, stepOf(1.06) }, .{ stepOf(-2.5), 0 } };
+    for (moves) |move| {
+        for ([_]Position{ .{ .frame = 1100, .part = 0x9000_0000 }, .{ .frame = 5 }, .{ .frame = 4090, .part = 1 }, Position.before_start }) |at| {
+            for ([_]?Loop{ null, loop }) |l| {
+                const b = R.block(&places, at, move[0], move[1], l, 4096);
+                try testing.expectEqual(R.held(move[0]), b.first);
+                try testing.expectEqual(R.held(move[1]), b.last);
+                try testing.expectEqual(@abs(move[0]) > R.greatest or @abs(move[1]) > R.greatest, b.held);
+                const start = R.begins(at, b.first, b.last);
+                try testing.expectEqual(!std.meta.eql(start, at), b.moved);
+                const w = R.walk(&same, start, b.first, b.last, l, 4096);
+                try testing.expectEqual(w, b.walked);
+                try testing.expectEqualSlices(u64, same[0..w.made], places[0..w.made]);
+            }
+        }
+    }
 }
 
 test "a block cut into two calls is the same block" {
