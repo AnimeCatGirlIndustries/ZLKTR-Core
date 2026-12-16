@@ -25,6 +25,7 @@
 //!   draw        a frame as a list of draw commands, apart from any display
 //!   scene       the screen as data: a frame's draw list from a model of plain fields
 //!   jog         a turntable's platter read from a jog, and the platter's state machine
+//!   deck        a deck's model: its state, what it is sent, an event applied, a block's step
 //!   sortkey     text folded so that bytes order it; a typed prefix as ranges of keys
 //!   control     what a deck's controls mean: catch-up, a key held, a tempo slider, vinyl times
 //!
@@ -54,6 +55,7 @@ pub const sinc = @import("sinc.zig");
 pub const draw = @import("draw.zig");
 pub const scene = @import("scene.zig");
 pub const jog = @import("jog.zig");
+pub const deck = @import("deck.zig");
 pub const sortkey = @import("sortkey.zig");
 pub const control = @import("control.zig");
 
@@ -83,6 +85,7 @@ test {
     _ = draw;
     _ = scene;
     _ = jog;
+    _ = deck;
     _ = sortkey;
     _ = control;
 }

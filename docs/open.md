@@ -25,7 +25,7 @@ and the document it touches then says the answer.
 | W10 | The desktop's macOS plan | Proposed by the session "OS X desktop target spec and build": a native app in place of the `zlktr` CLI, with a headless shell over the same commands | His review |
 | W11 | Whether emu's own AGENTS.md change stands | It took the two rules of 2026-12-12 into its AGENTS.md on a relay, where `zlktr-xz` and the desktop asked him first | His confirmation |
 | W12 | The two rules in `zlktr-xz` | Its coordinator waits on his word, in its own session, before changing its AGENTS.md (no evidence store named; tests self-contained) | Confirm them there |
-| W13 | `zlktr-xz`'s `net-play` | The deck sends `played` to a holder's ctl (ninep-plan P4); built and pinned at core `bf2382b`, it builds; it lands on his word | His word |
+| W13 | `zlktr-xz`'s `net-play` | The deck sends `played` to a holder's ctl (ninep-plan P4); built and pinned at core `bf2382b`. It was to land on his word and landed without it at the cut-over to the umbrella (2026-12-16, zlktr-xz `70fc1d6` to `bee4813`), by the session that took the landing queue over and read the hold only afterwards; nothing asks a play of it until the controls' meter is built | His word on whether it stays: a no is those six commits reverted |
 | W14 | `ZLKTR_BUILD_DIR` in `~/.dotfiles` | Set in `dot_zshenv.tmpl` and applied on 2026-12-12, not committed in the dotfiles repository | Commit it |
 
 ## For Colin

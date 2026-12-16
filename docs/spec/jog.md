@@ -16,8 +16,8 @@ engine (core's review, R15, R20, R23 and R24) stays his to start.
 The deck runs both on its thread, once a reply and once a block. The desktop would run the
 same two: for a deck of its own, for a controller other than the XDJ's jog, and to replay a
 recording of the unit's jog against a change before it reaches the unit. The deck's own step,
-its `next` and its state follow in a plan of their own, once its `load` takes the loaded
-track as a type parameter.
+its `next` and its state are plan step 37 ([deck.md](deck.md)), `src/deck/`, where a load
+names the program's track by a type parameter.
 
 | File | Holds |
 |---|---|
@@ -27,7 +27,7 @@ track as a type parameter.
 
 | Caller | For |
 |---|---|
-| `zlktr-xz`, `src/deck/threads/deck.zig` through `engine/deck.zig` (`next`, `step`) | each reply's `Sample` fed to the deck's `Tracker`, and its edges given to the platter's transitions; `tick`, the follow point and the correction once a block |
+| `deck` (`src/deck/model.zig`: `next`, `step`), for `zlktr-xz`'s `src/deck/threads/deck.zig` | each reply's `Sample` fed to the deck's `Tracker`, and its edges given to the platter's transitions; `tick`, the follow point and the correction once a block |
 | `zlktr-xz`, `src/deck/jog/root.zig` | the deck's `Tracker(jog)` and its `Limits`, both from `config.deck.jog` |
 | `zlktr-xz`, `src/deck/jog/reply.zig` | stays there: the XDJ jog's 24 bytes made into a `Sample`, and PLAY's and CUE's edges (its `Keys`); neither is the tracker's |
 | `zlktr-xz`, `tools/jog-replay/` | a recorded trace replayed through both, with `Limits` given on the command line |
@@ -93,18 +93,18 @@ Times kept in the state are `MonoNs`: a hold's `off` (let go then) and `still_si
 ## What stays in zlktr-xz
 
 The jog's bytes and keys (`jog/reply.zig`); the deck's `Jog` and `Limits` from its config
-(`jog/root.zig`); the deck's step, `next` and state (`engine/deck.zig`), until their own
-plan; the making of a block (`deck.make`, `engine/block.zig`, the arena); the thread, the
-trace and the report.
+(`jog/root.zig`); the making of a block (`deck.make`, `engine/block.zig`, the arena); the
+thread, the trace and the report. The deck's step, `next` and state are core's `deck` from
+plan step 37 ([deck.md](deck.md)).
 
 ## How it is checked
 
 The tracker's 16 tests move with it; they already read a jog described in the test. The
 platter's 6 tests move with it, given `Limits` written in the test in place of the deck's,
 and a seventh compiles every function of `Of` at the cases' jog.
-Most of the platter's transitions are tested through the deck's `next` and block step in
-zlktr-xz's `engine/deck.zig` (about 60 cases). Those stay there until the deck's model moves,
-and run against core's platter once zlktr-xz adopts it. Across the move, the replay of the
+Most of the platter's transitions are tested through the deck's `next` and block step: the
+deck's cases, moved from zlktr-xz's `engine/deck.zig` with the deck's model (plan step 37,
+[deck.md](deck.md)) and now beside it in `src/deck/model.zig`. Across the move, the replay of the
 unit's recorded traces is the check: before and after adoption, each recording replays to the
 same blocks. The deck's 32-bit tests run in the ARMv7 container, as for every piece.
 
