@@ -4092,3 +4092,56 @@ test "IN held past the hold time makes a loop, and a jump that waits is gone wit
     try testing.expect(held.track.loaded.loop == .looping);
     try testing.expectEqual(@as(?Waiting, null), held.track.loaded.waiting);
 }
+
+test "the jog's link lost while a loop's end is held: the end stays and is still held; what the platter turned while the link was away is not the end's, and the next count is" {
+    var deck: D.Deck = undefined;
+    var h = looping(&deck);
+    deck = surfaced(deck, .{ .adjust = .out });
+    h.reply(&deck, 1 * ms, 8, periodFor(500));
+    try testing.expectEqual(sinc.Loop{ .in = 256, .out = 738 }, loopOf(deck));
+    // the link goes: nothing of the loop moves, the end is held still, the platter free
+    deck = D.next(deck, &no_marks, &h.jog, deck_limits, .{ .reply = .{ .edges = h.jog.lost(.from(2 * ms)), .ns = 2 * ms } }, 2 * ms).deck;
+    try testing.expectEqual(sinc.Loop{ .in = 256, .out = 738 }, loopOf(deck));
+    try testing.expectEqual(Adjusting{ .end = .out }, deck.track.loaded.adjusting.?);
+    try testing.expect(deck.platter == .free);
+    // it answers again, the platter ten counts on: they are not owed to the end
+    h.raw +%= 10;
+    const back: Sample = .{ .down = false, .touch = false, .count = h.raw, .period = null };
+    deck = D.next(deck, &no_marks, &h.jog, deck_limits, .{ .reply = .{ .edges = h.jog.feed(back, .from(30 * ms), 0), .ns = 30 * ms } }, 30 * ms).deck;
+    try testing.expectEqual(sinc.Loop{ .in = 256, .out = 738 }, loopOf(deck));
+    // and the next count moves it, 12.25 frames
+    h.reply(&deck, 31 * ms, 1, periodFor(500));
+    try testing.expectEqual(@as(u32, 750), loopOf(deck).out);
+}
+
+test "a loop's start moved forwards past the deck: no cut, the deck plays on into its loop and loops at its end; a hand holding it still there holds it before its loop" {
+    var deck: D.Deck = undefined;
+    var h = looping(&deck);
+    try testing.expectEqual(@as(u32, 256), firstFrame(&deck));
+    // the deck at 384; the start turned twenty counts on, to 501
+    deck = surfaced(deck, .{ .adjust = .in });
+    const moved = D.next(deck, &no_marks, &h.jog, deck_limits, .{ .reply = .{ .edges = .{ .moved = 20 }, .ns = 1 * ms } }, 1 * ms);
+    try testing.expectEqual(@as(?Cut, null), moved.cut);
+    try testing.expectEqual(sinc.Loop{ .in = 501, .out = 640 }, loopOf(moved.deck));
+    try testing.expectEqual(Position{ .frame = 384 }, moved.deck.track.loaded.at);
+    // let go: it plays on to the loop's end and from its start, then round it
+    deck = surfaced(moved.deck, .{});
+    try testing.expectEqual(@as(u32, 384), firstFrame(&deck));
+    try testing.expectEqual(@as(u32, 512), firstFrame(&deck));
+    try testing.expectEqual(@as(u32, 501), firstFrame(&deck));
+    try testing.expectEqual(@as(u32, 629), firstFrame(&deck));
+
+    // the same deck before its loop, a hand on the record as IN is let go: held where it is,
+    // nothing taking it into the loop while the record is still
+    deck = moved.deck;
+    h.touch = true;
+    deck = D.next(deck, &no_marks, &h.jog, deck_limits, .{ .surface = .{} }, 2 * ms).deck;
+    h.press(&deck, 3 * ms, true);
+    try testing.expect(deck.platter == .held);
+    var wake: u64 = 4 * ms;
+    for (0..50) |_| {
+        _ = h.block_(&deck, wake);
+        wake += block_ns;
+    }
+    try testing.expectEqual(Position{ .frame = 384 }, deck.track.loaded.at);
+}
