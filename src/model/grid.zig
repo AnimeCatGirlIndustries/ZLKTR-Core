@@ -172,36 +172,141 @@ pub const Grid = union(enums.GridState) {
 
     /// Why a loop of beats is refused.
     pub const LoopError = error{
-        /// The grid is `none` or `tempo`: a loop of beats needs every beat's place.
+        /// The grid is `none`: a loop of beats needs a beat's length.
         NoBeats,
         /// The loop would start at or past the track's end, or end past it. It is never
         /// cut short.
         OutOfTrack,
-        /// A loop of no beats.
+        /// A loop of no beats, or of less.
         EmptyLoop,
     };
 
-    /// A loop of `beats` whole beats of the grid, from the frame `from`, in a track `length`
-    /// frames long: it starts at `from`, on a beat or not, and ends at the first frame at
-    /// which the track's beat is `beats` beats on, so across a change of tempo it is that
-    /// many of the grid's beats long. Two searches of the anchors, exact in 128-bit
-    /// integers.
-    pub fn loopOf(self: *const Grid, from: Frames, beats: u32, length: Frames) LoopError!points.Loop {
+    /// A loop `beats` long (micro-beats: `units.beat` is one beat, and a part of a beat is
+    /// a length too), from the frame `from`, in a track `length` frames long. It starts at
+    /// `from`, on a beat or not. With every beat's place (`grid`) it ends at the first frame
+    /// at which the track's beat is `beats` on, so across a change of tempo it is that many
+    /// of the grid's beats long: two searches of the anchors. With a tempo alone it ends
+    /// the first frame that many of the tempo's beats after `from`. Exact in 128-bit
+    /// integers, and never shorter than a frame.
+    pub fn loopOf(self: *const Grid, from: Frames, beats: Beats, length: Frames) LoopError!points.Loop {
         if (from >= length) return error.OutOfTrack;
-        if (beats == 0) return error.EmptyLoop;
-        const anchors = switch (self.*) {
-            .none, .tempo => return error.NoBeats,
-            .grid => |*a| a,
+        if (beats <= 0) return error.EmptyLoop;
+        const out: Frames = switch (self.*) {
+            .none => return error.NoBeats,
+            .tempo => |tempo| from + @max(1, std.math.lossyCast(Frames, divCeil(@as(u128, @intCast(beats)) * tempo, beat_fixed))),
+            // a beat past `from`'s is at a frame past it: `frameAt` gives the first frame at
+            // which the beat is reached
+            .grid => |*a| a.frameAt(a.beatAt(from) + beats).?,
         };
-        // a beat past `from`'s is at a frame past it: `frameAt` gives the first frame at
-        // which the beat is reached
-        const at = anchors.beatAt(from) + @as(Beats, beats) * units.beat;
-        const out = anchors.frameAt(at).?;
         std.debug.assert(out > from);
         if (out > length) return error.OutOfTrack;
         return .{ .in = from, .out = out };
     }
+
+    /// The beats a stretch of the track is long, from `loop.in` to `loop.out`, in
+    /// micro-beats, rounded down; null with no beat's length (`none`).
+    pub fn beatsIn(self: *const Grid, loop: points.Loop) ?Beats {
+        return switch (self.*) {
+            .none => null,
+            .tempo => |tempo| std.math.lossyCast(Beats, @as(u128, loop.out - loop.in) * beat_fixed / tempo),
+            .grid => |*a| a.beatAt(loop.out) - a.beatAt(loop.in),
+        };
+    }
+
+    /// The power of two of beats `loop` is long, when it is one: the loop of two to that
+    /// power beats from its start (`loopOf`) ends within a frame of its end, so a loop made
+    /// from two beats' frames is one as a loop made by `loopOf` is. Null for any other loop,
+    /// and with no beat's length. A bounded count of steps and at most one `loopOf`.
+    pub fn expOf(self: *const Grid, loop: points.Loop, length: Frames) ?i8 {
+        if (loop.out <= loop.in) return null;
+        const have = self.beatsIn(loop) orelse return null;
+        var exp: i8 = loop_min_exp;
+        while (exp <= loop_max_exp) : (exp += 1) {
+            const beats = beatsOf(exp).?;
+            // within a quarter of the length: no two powers of two are
+            if (@abs(have - beats) * 4 > beats) continue;
+            const exact = self.loopOf(loop.in, beats, length +| 1) catch return null;
+            const off = if (exact.out > loop.out) exact.out - loop.out else loop.out - exact.out;
+            return if (off <= 1) exp else null;
+        }
+        return null;
+    }
+
+    /// The frame of the grid's beat nearest `frame`, in a track `length` frames long: where
+    /// a point set there is put, on the beat. Null with no beat's place (`none`, `tempo`),
+    /// and when the nearest beat is past the track's end. A beat before the file's first
+    /// frame has none, and the beat after it is taken.
+    pub fn beatNear(self: *const Grid, frame: Frames, length: Frames) ?Frames {
+        const a = switch (self.*) {
+            .none, .tempo => return null,
+            .grid => |*a| a,
+        };
+        const near = @divFloor(a.beatAt(frame) + @divExact(units.beat, 2), units.beat) * units.beat;
+        const at = a.frameAt(near) orelse a.frameAt(near + units.beat).?;
+        return if (at < length) at else null;
+    }
+
+    /// The frame of the first of the grid's beats at or after `frame`: the beat a deck there
+    /// is coming to, a deck on a beat's frame being on it. Null with no beat's place, and
+    /// when that beat is past the track's end.
+    pub fn beatFrom(self: *const Grid, frame: Frames, length: Frames) ?Frames {
+        const a = switch (self.*) {
+            .none, .tempo => return null,
+            .grid => |*a| a,
+        };
+        const before = @divFloor(a.beatAt(frame), units.beat) * units.beat;
+        const at = if (a.frameAt(before)) |on| (if (on == frame) on else a.frameAt(before + units.beat).?) else a.frameAt(before + units.beat).?;
+        return if (at < length) at else null;
+    }
+
+    /// Why a jump of beats has no frame.
+    pub const JumpError = error{
+        /// The grid is `none`: a jump of beats needs a beat's length.
+        NoBeats,
+        /// The jump would land before the file's first frame.
+        BeforeStart,
+    };
+
+    /// The frame `beats` on from `frame`, or back from it when `beats` is negative
+    /// (micro-beats): where a jump of beats lands. With every beat's place it is the first
+    /// frame at which the track's beat is that many on, so a jump on by a loop's beats from
+    /// its start lands on its end (`loopOf`); with a tempo alone, that many of the tempo's
+    /// beats in frames, to the nearest. The track's end is the caller's to hold it to.
+    pub fn frameOn(self: *const Grid, frame: Frames, beats: Beats) JumpError!Frames {
+        switch (self.*) {
+            .none => return error.NoBeats,
+            .tempo => |tempo| {
+                const by = std.math.lossyCast(Frames, (@as(u128, @abs(beats)) * tempo + beat_fixed / 2) / beat_fixed);
+                if (beats >= 0) return frame +| by;
+                return if (by <= frame) frame - by else error.BeforeStart;
+            },
+            .grid => |*a| return a.frameAt(a.beatAt(frame) + beats) orelse error.BeforeStart,
+        }
+    }
+
+    /// One beat in the fixed point a tempo's frames a beat are in.
+    const beat_fixed: u128 = @as(u128, units.beat) << constants.tempo.beat_frames_fraction_bits;
+
+    fn divCeil(num: u128, den: u128) u128 {
+        return (num + den - 1) / den;
+    }
 };
+
+/// The shortest and the longest loop of beats, as powers of two of a beat.
+pub const loop_min_exp = constants.grid.loop_min_exp;
+pub const loop_max_exp = constants.grid.loop_max_exp;
+
+/// Two to the power `exp` beats, in micro-beats: a beat loop's length. Null for a power
+/// outside `loop_min_exp` to `loop_max_exp`.
+pub fn beatsOf(exp: i8) ?Beats {
+    if (exp < loop_min_exp or exp > loop_max_exp) return null;
+    return if (exp >= 0) units.beat << @intCast(exp) else units.beat >> @intCast(-exp);
+}
+
+comptime {
+    // the shortest loop of beats is a whole count of micro-beats
+    std.debug.assert((units.beat >> -loop_min_exp) << -loop_min_exp == units.beat);
+}
 
 const testing = std.testing;
 
@@ -302,13 +407,13 @@ test "a loop of beats on one tempo: from a beat, between two, and from before th
     // one anchor at the track's start, 120 beats a minute: 22,050 frames a beat
     const g = gridOf(&.{0}, &.{0}, at120);
     // from beat 1, four beats: to beat 5
-    try testing.expectEqual(points.Loop{ .in = 22_050, .out = 5 * 22_050 }, try g.loopOf(22_050, 4, length));
+    try testing.expectEqual(points.Loop{ .in = 22_050, .out = 5 * 22_050 }, try g.loopOf(22_050, 4 * units.beat, length));
     // from between two beats it starts where it was asked, and is four beats long
-    try testing.expectEqual(points.Loop{ .in = 1_000, .out = 1_000 + 4 * 22_050 }, try g.loopOf(1_000, 4, length));
-    try testing.expectEqual(points.Loop{ .in = 1_000, .out = 1_000 + 8 * 22_050 }, try g.loopOf(1_000, 8, length));
+    try testing.expectEqual(points.Loop{ .in = 1_000, .out = 1_000 + 4 * 22_050 }, try g.loopOf(1_000, 4 * units.beat, length));
+    try testing.expectEqual(points.Loop{ .in = 1_000, .out = 1_000 + 8 * 22_050 }, try g.loopOf(1_000, 8 * units.beat, length));
     // a grid whose first anchor is past the track's start carries its tempo back to it
     const late = gridOf(&.{44_100}, &.{2}, at120);
-    try testing.expectEqual(points.Loop{ .in = 0, .out = 4 * 22_050 }, try late.loopOf(0, 4, length));
+    try testing.expectEqual(points.Loop{ .in = 0, .out = 4 * 22_050 }, try late.loopOf(0, 4 * units.beat, length));
 }
 
 test "a loop of beats across a change of tempo is that many of the grid's beats long" {
@@ -316,20 +421,117 @@ test "a loop of beats across a change of tempo is that many of the grid's beats 
     // 120 beats a minute for four beats, then 150 (17,640 frames a beat) from beat 4
     const g = gridOf(&.{ 0, 4 * 22_050 }, &.{ 0, 4 }, at150);
     // from beat 2, four beats: two at 120 and two at 150
-    try testing.expectEqual(points.Loop{ .in = 2 * 22_050, .out = 4 * 22_050 + 2 * 17_640 }, try g.loopOf(2 * 22_050, 4, length));
+    try testing.expectEqual(points.Loop{ .in = 2 * 22_050, .out = 4 * 22_050 + 2 * 17_640 }, try g.loopOf(2 * 22_050, 4 * units.beat, length));
 }
 
-test "a loop of beats is refused with no beats' places, for no beats, and past the track's end" {
+test "a loop of beats is refused with no beat's length, for no beats, and past the track's end" {
     const length: Frames = 100_000;
     const none: Grid = .{ .none = .no_source };
-    const tempo_only: Grid = .{ .tempo = at120 };
-    try testing.expectError(error.NoBeats, none.loopOf(1_000, 4, length));
-    try testing.expectError(error.NoBeats, tempo_only.loopOf(1_000, 4, length));
+    try testing.expectError(error.NoBeats, none.loopOf(1_000, 4 * units.beat, length));
     const g = gridOf(&.{0}, &.{0}, at120);
     try testing.expectError(error.EmptyLoop, g.loopOf(1_000, 0, length));
+    try testing.expectError(error.EmptyLoop, g.loopOf(1_000, -units.beat, length));
     // four beats from 20,000 end at 108,200: past a track of 100,000, refused and not cut
-    try testing.expectError(error.OutOfTrack, g.loopOf(20_000, 4, length));
+    try testing.expectError(error.OutOfTrack, g.loopOf(20_000, 4 * units.beat, length));
     // a loop ending on the track's last frame's end is whole
-    try testing.expectEqual(points.Loop{ .in = length - 4 * 22_050, .out = length }, try g.loopOf(length - 4 * 22_050, 4, length));
-    try testing.expectError(error.OutOfTrack, g.loopOf(length, 4, length));
+    try testing.expectEqual(points.Loop{ .in = length - 4 * 22_050, .out = length }, try g.loopOf(length - 4 * 22_050, 4 * units.beat, length));
+    try testing.expectError(error.OutOfTrack, g.loopOf(length, 4 * units.beat, length));
+}
+
+test "a part of a beat is a loop's length: a quarter and a half of one, exact where the tempo gives whole frames" {
+    const length: Frames = 10_000_000;
+    const g = gridOf(&.{0}, &.{0}, at120);
+    try testing.expectEqual(points.Loop{ .in = 22_050, .out = 22_050 + 11_025 }, try g.loopOf(22_050, units.beat / 2, length));
+    // a quarter of 22,050 frames is 5,512.5: the first frame that has reached the beat
+    try testing.expectEqual(points.Loop{ .in = 22_050, .out = 22_050 + 5_513 }, try g.loopOf(22_050, units.beat / 4, length));
+    try testing.expectEqual(@as(?Beats, units.beat / 2), g.beatsIn(.{ .in = 22_050, .out = 22_050 + 11_025 }));
+}
+
+test "with a tempo alone a loop of beats is that many of the tempo's beats from where it is asked" {
+    const length: Frames = 10_000_000;
+    const g: Grid = .{ .tempo = at120 };
+    try testing.expectEqual(points.Loop{ .in = 1_000, .out = 1_000 + 4 * 22_050 }, try g.loopOf(1_000, 4 * units.beat, length));
+    try testing.expectEqual(points.Loop{ .in = 1_000, .out = 1_000 + 5_513 }, try g.loopOf(1_000, units.beat / 4, length));
+    try testing.expectError(error.OutOfTrack, g.loopOf(length - 1_000, units.beat, length));
+    try testing.expectEqual(@as(?Beats, 4 * units.beat), g.beatsIn(.{ .in = 1_000, .out = 1_000 + 4 * 22_050 }));
+    try testing.expectEqual(@as(?i8, 2), g.expOf(.{ .in = 1_000, .out = 1_000 + 4 * 22_050 }, length));
+    try testing.expectEqual(@as(?Beats, null), (Grid{ .none = .no_source }).beatsIn(.{ .in = 0, .out = 1 }));
+}
+
+test "the powers of two of a beat a loop is long: each from its own loop, one made of two beats' frames, and none for any other" {
+    const length: Frames = 100_000_000;
+    // 128 beats a minute at 44,100: 20,671.875 frames a beat, so a beat's frame is rounded
+    const tempo = units.beatFramesFromMicroBpm(44_100, 128_000_000);
+    const g = gridOf(&.{1_234}, &.{0}, tempo);
+    var exp: i8 = loop_min_exp;
+    while (exp <= 10) : (exp += 1) {
+        const loop = try g.loopOf(50_000, beatsOf(exp).?, length);
+        try testing.expectEqual(@as(?i8, exp), g.expOf(loop, length));
+    }
+    // from beat 3's frame to beat 7's, each the first frame that has reached its beat
+    const a = &g.grid;
+    const four: points.Loop = .{ .in = a.frameAt(3 * units.beat).?, .out = a.frameAt(7 * units.beat).? };
+    try testing.expectEqual(@as(?i8, 2), g.expOf(four, length));
+    // two frames longer is no loop of beats; nor is three beats, nor one of no length
+    try testing.expectEqual(@as(?i8, null), g.expOf(.{ .in = four.in, .out = four.out + 2 }, length));
+    try testing.expectEqual(@as(?i8, null), g.expOf(.{ .in = four.in, .out = a.frameAt(6 * units.beat).? }, length));
+    try testing.expectEqual(@as(?i8, null), g.expOf(.{ .in = 5, .out = 5 }, length));
+    try testing.expectEqual(@as(?i8, null), (Grid{ .none = .too_many }).expOf(four, length));
+    // a loop that ends on the track's end is one still
+    const last = try g.loopOf(50_000, 4 * units.beat, length);
+    try testing.expectEqual(@as(?i8, 2), g.expOf(last, last.out));
+    try testing.expectEqual(@as(?Beats, null), beatsOf(loop_min_exp - 1));
+    try testing.expectEqual(@as(?Beats, null), beatsOf(loop_max_exp + 1));
+    try testing.expectEqual(@as(?Beats, units.beat / 64), beatsOf(-6));
+}
+
+test "the beat nearest a frame and the beat a frame is coming to: on a beat's frame both are it; none with no beat's place, nor past the track's end" {
+    const length: Frames = 1_000_000;
+    // 128 beats a minute at 44,100: 20,671.875 frames a beat, the first at frame 1,234
+    const g = gridOf(&.{1_234}, &.{0}, units.beatFramesFromMicroBpm(44_100, 128_000_000));
+    const a = &g.grid;
+    for (0..40) |n| {
+        const on = a.frameAt(@as(Beats, @intCast(n)) * units.beat).?;
+        const next = a.frameAt(@as(Beats, @intCast(n + 1)) * units.beat).?;
+        try testing.expectEqual(@as(?Frames, on), g.beatNear(on, length));
+        try testing.expectEqual(@as(?Frames, on), g.beatFrom(on, length));
+        // a frame past it, it is still the nearest, and the next is the one to come
+        try testing.expectEqual(@as(?Frames, on), g.beatNear(on + 1, length));
+        try testing.expectEqual(@as(?Frames, next), g.beatFrom(on + 1, length));
+        // past half way the next is the nearest
+        try testing.expectEqual(@as(?Frames, on), g.beatNear(on + 10_000, length));
+        try testing.expectEqual(@as(?Frames, next), g.beatNear(on + 11_000, length));
+        try testing.expectEqual(@as(?Frames, next), g.beatFrom(next - 1, length));
+    }
+    // before the first anchor the tempo is carried back: beat -1 falls before the file
+    try testing.expectEqual(@as(?Frames, 1_234), g.beatNear(0, length));
+    try testing.expectEqual(@as(?Frames, 1_234), g.beatFrom(0, length));
+    // the last beat inside a track of 30,000 frames is beat 1, at 21,906
+    try testing.expectEqual(@as(?Frames, 21_906), g.beatNear(29_999, 30_000));
+    try testing.expectEqual(@as(?Frames, null), g.beatFrom(29_999, 30_000));
+    try testing.expectEqual(@as(?Frames, null), g.beatNear(40_000, 41_000));
+    const tempo_only: Grid = .{ .tempo = at120 };
+    try testing.expectEqual(@as(?Frames, null), tempo_only.beatNear(5, length));
+    try testing.expectEqual(@as(?Frames, null), tempo_only.beatFrom(5, length));
+    try testing.expectEqual(@as(?Frames, null), (Grid{ .none = .no_source }).beatFrom(5, length));
+}
+
+test "the frame a number of beats on or back: by the grid's beats across a change of tempo, a loop's beats on from its start its end; by a tempo's frames; none before the file's first frame, nor with no beat's length" {
+    // 120 beats a minute for four beats, then 150 (17,640 frames a beat) from beat 4
+    const g = gridOf(&.{ 0, 4 * 22_050 }, &.{ 0, 4 }, at150);
+    try testing.expectEqual(@as(Frames, 4 * 22_050 + 2 * 17_640), try g.frameOn(2 * 22_050, 4 * units.beat));
+    try testing.expectEqual(@as(Frames, 2 * 22_050), try g.frameOn(4 * 22_050 + 2 * 17_640, -4 * units.beat));
+    // between two beats it keeps its part of the beat: 1,000 frames past beat 1, to past beat 2
+    try testing.expectEqual(@as(Frames, 2 * 22_050 + 1_000), try g.frameOn(22_050 + 1_000, units.beat));
+    try testing.expectEqual(@as(Frames, 11_025), try g.frameOn(0, @divExact(units.beat, 2)));
+    try testing.expectEqual(@as(Frames, 0), try g.frameOn(22_050, -units.beat));
+    try testing.expectError(error.BeforeStart, g.frameOn(22_050, -8 * units.beat));
+    const loop = try g.loopOf(30_000, 4 * units.beat, 10_000_000);
+    try testing.expectEqual(loop.out, try g.frameOn(loop.in, 4 * units.beat));
+
+    const tempo_only: Grid = .{ .tempo = at120 };
+    try testing.expectEqual(@as(Frames, 1_000 + 4 * 22_050), try tempo_only.frameOn(1_000, 4 * units.beat));
+    try testing.expectEqual(@as(Frames, 50_000 - 22_050), try tempo_only.frameOn(50_000, -units.beat));
+    try testing.expectError(error.BeforeStart, tempo_only.frameOn(1_000, -units.beat));
+    try testing.expectError(error.NoBeats, (Grid{ .none = .no_source }).frameOn(1_000, units.beat));
 }

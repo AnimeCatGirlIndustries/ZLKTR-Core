@@ -33,6 +33,9 @@ pub const Surface = struct {
     adjust: Adjust = .none,
     /// The tempo the TEMPO slider asks where it stands; null before it is read.
     slider: ?Slider = null,
+    /// QUANTIZE on: a point set is put on the grid's nearest beat, and a jump on a playing
+    /// deck is taken on the beat (docs/spec/deck.md, "Quantize").
+    quantize: bool = false,
 };
 
 /// The loop's end the jog moves while its key is held (zlktr-xz's deck spec, "IN and OUT
@@ -53,6 +56,30 @@ pub const Pressed = struct {
     play: bool = false,
     cue: bool = false,
     cue_up: bool = false,
+};
+
+/// A hot cue's pad pressed (docs/spec/deck.md, "Hot cues"): which of the track's hot cues,
+/// from 0, and whether SHIFT was down when it was pressed.
+pub const HotCue = struct {
+    n: u8,
+    shift: bool,
+};
+
+/// The 4 BEAT key pressed (docs/spec/deck.md, "Beat loops"): whether SHIFT was down when it
+/// was pressed.
+pub const FourBeat = struct {
+    shift: bool,
+};
+
+/// CALL pressed (docs/spec/deck.md, "Stored loops and the beat jump"): which way from where
+/// the deck is the stored loop called lies.
+pub const LoopCall = enum(u8) { next, previous };
+
+/// A jump of beats (docs/spec/deck.md, "Stored loops and the beat jump"): two to the power
+/// `exp` beats, as a beat loop's length is said, on or back.
+pub const BeatJump = struct {
+    exp: i8,
+    back: bool,
 };
 
 /// What a deck is sent that names a track: `Loaded` is what a program's load names a track
@@ -89,6 +116,33 @@ pub fn Of(comptime Loaded: type) type {
             /// and by whatever runs a deck with no owner (a test, a measuring program). The
             /// program's thread's case, like `fade`: the model is unchanged by it.
             start,
+            /// A hot cue's pad pressed: the point set, played, or with SHIFT cleared.
+            hot_cue: HotCue,
+            /// A hot cue's pad let go: the number of its point.
+            hot_cue_up: u8,
+            /// A loop of beats asked, from where the deck is: its length, two to this power
+            /// beats (-2 is a quarter of a beat, 5 is 32). Asked of the deck that loops that
+            /// loop, it leaves it.
+            beat_loop: i8,
+            /// The 4 BEAT key: a loop of four beats; on a looping deck the loop doubled, or
+            /// with SHIFT halved.
+            four_beat: FourBeat,
+            /// IN held past the controls' hold time: a loop of four beats from the start it
+            /// set.
+            loop_in_held,
+            /// The loop's end moved to half its length from its start.
+            loop_halve,
+            /// The loop's end moved to twice its length from its start.
+            loop_double,
+            /// MEMORY pressed: the deck's loop kept among the track's stored loops.
+            loop_store,
+            /// CALL pressed: the deck goes to the stored loop next after, or last before,
+            /// where it is.
+            loop_call: LoopCall,
+            /// DELETE pressed: the stored loop the deck's loop is, cleared.
+            loop_delete,
+            /// The deck moved a number of beats on or back.
+            beat_jump: BeatJump,
         };
     };
 }
@@ -109,8 +163,8 @@ test "a load holds what the program names its track by and its length; the surfa
 
 test "the cases and the fields a recorded trace names keep their names and their order" {
     const S = Of(Lane);
-    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start" }, std.meta.fieldNames(S.Command));
+    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "hot_cue", "hot_cue_up", "beat_loop", "four_beat", "loop_in_held", "loop_halve", "loop_double", "loop_store", "loop_call", "loop_delete", "beat_jump" }, std.meta.fieldNames(S.Command));
     try testing.expectEqualSlices([]const u8, &.{ "none", "in", "out" }, std.meta.fieldNames(Adjust));
-    try testing.expectEqualSlices([]const u8, &.{ "shift", "brake_ms", "start_ms", "lift_ms", "adjust", "slider" }, std.meta.fieldNames(Surface));
+    try testing.expectEqualSlices([]const u8, &.{ "shift", "brake_ms", "start_ms", "lift_ms", "adjust", "slider", "quantize" }, std.meta.fieldNames(Surface));
     try testing.expectEqualSlices([]const u8, &.{ "play", "cue", "cue_up" }, std.meta.fieldNames(Pressed));
 }
