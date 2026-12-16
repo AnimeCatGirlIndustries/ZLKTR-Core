@@ -105,15 +105,20 @@ own frames. Nothing makes them from a file, and nothing gives them to a deck.
 
 | Piece | Is |
 |---|---|
-| `model.marks.Marks` | a track's marks: `points: Points` and `grid: Grid`, in one rate's frames, and no pointer. About 3.3 KiB, so a deck holds it beside its state in memory of its own, as it holds its jog's tracker, and gives it to `next` by `*const` |
-| `model.marks.pointsOf(entries, rate_hz, length) Points` | Serato's markers made the model's: a cue's milliseconds a frame at the file's rate, its index the hot cue's, a loop's two ends a stored loop; an entry out of the track, a loop whose end is not past its start or an index past the model's eight is left out and counted. Serato stores no main cue: `Points.cue` stays undefined. A cue's colour and name are read by `serato.markers` and not kept by `Points` (Open) |
-| `model.marks.gridOf(grid, markers, rate_hz, length) Grid` | Serato's beat grid made the model's: each marker's seconds a frame, its beats to the next the anchor's beat number, the last marker's tempo the tail; `Grid.none` with its reason when it does not hold. The only float is Serato's own value, read once into whole frames and micro-beats |
-| `Marks.at(from_hz, to_hz, length) Marks` | the same points and grid in another rate's frames (`units.framesAt`, `units.beatFramesAt`): a deck converts once, at its load. Two points that land on one frame stay two; an anchor that would no longer be past the one before makes the grid `none`, `malformed` |
-| `tags`: an MP3's tag | `tags.readObject` and `tags.tempo` find an ID3v2 tag at an MP3's start as they find a WAV's and an AIFF's chunk and a FLAC's comments. A tag at the file's end only (ID3v1) holds neither |
+| `model.marks.Marks` | a track's marks: `points: Points` and `grid: Grid`, in one rate's frames, and no pointer. About 3.3 KiB, so a deck holds it beside its state in memory of its own, as it holds its jog's tracker, and gives it to `next` by `*const`. Everything here writes one through a pointer and returns none |
+| `model.marks.pointsOf(entries, rate_hz, length, out) u32` | Serato's markers (`serato.markers`' entries) made the model's: a cue's milliseconds its nearest frame at the file's rate, its index the hot cue's, a loop's two ends a stored loop; an entry out of the track, a loop whose end is not past its start or an index past the model's eight is left out, and how many were is returned. Serato stores no main cue: `Points.cue` stays undefined. A cue's colour and name are read by `serato.markers` and not kept by `Points` (Open) |
+| `model.marks.gridOf(object, tag_tempo, rate_hz, length, scratch, out)` | a track's grid from its tags. Serato's beat grid (the bytes `tags.readObject` gave) made the model's: each marker's seconds its nearest frame, its beats to the next the anchor's beat number, the first marker beat 0 and no bar stated, the last marker's tempo the tail. With no such object, or one of no marker, the tag's stated tempo (`tags.tempo`) is `Grid.tempo`. `Grid.none` with its reason otherwise: no source, more markers than a grid holds, a tempo out of range, markers that do not hold together (`Grid.holds`). The only float is Serato's own value, read once into whole frames and millionths of a beat a minute |
+| `Marks.at(from_hz, to_hz, to_length, out) u32` | the same points and grid in another rate's frames (`units.framesAt`, `units.beatFramesAt`), for a track `to_length` frames long there, which whoever converted the audio says: a deck converts once, at its load. Two points that land on one frame stay two; a point past the shorter track's last frame is held on it; a loop left with no frame is left out and counted; anchors that no longer rise, or leave the track, make the grid `none`, `malformed` |
+| `tags`: an MP3's tag | `tags.readObject` and `tags.tempo` find an ID3v2 tag at an MP3's first byte as they find a WAV's and an AIFF's chunk and a FLAC's comments. A tag at the file's end only (ID3v1) holds neither |
+
+Built: [`model/marks.zig`](../../src/model/marks.zig) and `tags.zig`'s `id3Tag`, with their
+tests: each rule above on bytes the tests make, the conversion between rates, an MP3's tag
+followed by audio and an MP3 with none. A deck's own use of them (the marks beside it, the
+edits `next` says) is steps 39 to 42.
 
 `serato.zig` still holds only Serato's values as stored ([serato.md](serato.md)). What turns
-them into the model's was left to each program; it is one function here from this step,
-since the deck's loader and the desktop's scanner need the same one.
+them into the model's was left to each program; it is `model.marks` from this step, since
+the deck's loader and the desktop's scanner need the same one.
 
 A program reads the tags with its own file reads, calls these, converts and gives its deck
 the marks with the load or after it: a WAV's and an AIFF's tag lies after the audio, so
