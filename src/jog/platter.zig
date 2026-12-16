@@ -401,10 +401,11 @@ pub fn Of(comptime jog: tracker.Jog, comptime rate: u32) type {
             };
         }
 
-        /// CUE put the deck on `cue_frame`: back to its cue point, or a cue marked where it stands
-        /// . A hold goes on, anchored at that frame where the platter
-        /// is, so the hand moves the record from the cue and a coast goes on from it; a spin ends,
-        /// Free and coasting; anything else goes on.
+        /// A press put the deck on `cue_frame`: CUE back to its cue point, a cue marked where it
+        /// stands, or a jump to a point. A hold goes on, anchored at that frame where the platter
+        /// is, so the hand moves the record from there and a coast goes on from it; a spin ends,
+        /// Free and coasting; a nudge ends, Free, so that it keeps nothing of the place the deck
+        /// left; anything else goes on.
         pub fn cued(state: State, jog_: *const Tracker, cue_frame: u32) State {
             return switch (state) {
                 // the platter turns on from the spin: ignored until it has been still, as at a load
@@ -418,7 +419,8 @@ pub fn Of(comptime jog: tracker.Jog, comptime rate: u32) type {
                     moved.rest = if (held.rest != null) count else null;
                     break :blk .{ .held = moved };
                 },
-                .free, .nudge, .scrub => state,
+                .nudge => .{ .free = .{} },
+                .free, .scrub => state,
             };
         }
 
@@ -570,7 +572,7 @@ test "a nudge bends by 250,000 parts a million for a turn a second, held to 4%" 
     try testing.expectEqual(-tenth, P.nudgePpm(test_limits, -@divTrunc(unit, 10)));
 }
 
-test "CUE: a spin ends, Free and coasting; a hold goes on anchored at the cue point where the platter is" {
+test "CUE, or a jump to a point: a spin ends, Free and coasting; a hold goes on anchored at the point where the platter is; a nudge ends, Free" {
     const jog_: P.Tracker = .{ .count = 40 };
     try testing.expectEqual(State{ .free = .{ .coasting = true } }, P.cued(.{ .spin = undefined }, &jog_, 1_000));
     const held: Held = .{ .anchor_count = 5 * one, .anchor_frame = 7 << 32, .follow = 9 * one, .rest = 9 * one, .by = .touch };
@@ -580,6 +582,8 @@ test "CUE: a spin ends, Free and coasting; a hold goes on anchored at the cue po
     try testing.expectEqual(40 * one, moved.follow);
     try testing.expectEqual(@as(?i64, 40 * one), moved.rest);
     try testing.expectEqual(State{ .free = .{ .coasting = true } }, P.cued(.{ .free = .{ .coasting = true } }, &jog_, 1_000));
+    // a nudge ends: it keeps nothing of the place the deck left
+    try testing.expectEqual(State{ .free = .{} }, P.cued(.{ .nudge = undefined }, &jog_, 1_000));
 }
 
 test "every transition compiles at the cases' jog: most are tested through the deck's next and block step, in deck/model.zig" {

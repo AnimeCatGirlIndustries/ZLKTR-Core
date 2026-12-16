@@ -31,6 +31,11 @@ const sinc = @import("../sinc.zig");
 const command = @import("sent.zig");
 const platter = @import("../jog/platter.zig");
 const tracker = @import("../jog/tracker.zig");
+const points = @import("../model/points.zig");
+
+/// A track's marks, in the deck's frames: what a program holds beside its deck and gives
+/// `next` to read (`model/marks.zig`).
+pub const Marks = @import("../model/marks.zig").Marks;
 
 const Position = sinc.position.Position;
 const Step = sinc.position.Step;
@@ -65,7 +70,52 @@ pub const Transport = union(enum) {
     playing,
 };
 
-pub const Preview = enum(u8) { none, held, play_on };
+/// A press that sounds a stopped deck from a point for as long as it is held: CUE from the
+/// cue point, or a hot cue's pad from its point. One at a time: whose it is, since only that
+/// key's let-go ends it, and whether PLAY was pressed meanwhile, so that the deck plays on
+/// when the key is let go.
+pub const Preview = packed struct(u8) {
+    how: How = .none,
+    /// The key: CUE, or a hot cue's pad (`pad`).
+    by: u4 = cue,
+    _: u2 = 0,
+
+    pub const How = enum(u2) { none, held, play_on };
+
+    pub const none: Preview = .{};
+
+    /// CUE's key.
+    pub const cue = 0;
+
+    /// The key of hot cue `n`'s pad.
+    pub fn pad(n: u8) u4 {
+        return @intCast(n + 1);
+    }
+};
+
+comptime {
+    // every hot cue's pad is a key
+    std.debug.assert(points.hot_cues < std.math.maxInt(u4));
+}
+
+/// A change an event asks of the track's marks. The model changes no mark, so a deck's state
+/// stays small and the model a function of values: the program applies the change to the
+/// marks it holds beside its deck (`apply`) and tells whoever shows or keeps them.
+pub const Edit = union(enum) {
+    /// A point set on a frame.
+    set: struct { id: points.Id, frame: u32 },
+    /// A point cleared.
+    clear: points.Which,
+
+    /// The change made to `marks`, a track's `frames` long. What the model asks is always a
+    /// point of the track.
+    pub fn apply(self: Edit, marks: *Marks, frames: u32) void {
+        switch (self) {
+            .set => |s| marks.points.set(s.id, s.frame, frames) catch unreachable,
+            .clear => |which| marks.points.clear(which) catch unreachable,
+        }
+    }
+};
 
 /// A loop's end moved by the jog (zlktr-xz's deck spec, "IN and OUT ADJUST"): which, and
 /// where the jog's counts have put it past that whole frame, in 2^-32 of a frame: within half
@@ -140,6 +190,8 @@ pub const Cut = enum {
     cue,
     /// RELOOP took the deck back to its loop's start.
     reloop,
+    /// A hot cue's pad took the deck to its point, or back to it at the let-go.
+    hot_cue,
 };
 
 /// A press the deck's state refused: counted, and nothing changed.
@@ -148,6 +200,9 @@ pub const Refused = enum {
     loop_out,
     /// RELOOP with no loop set.
     reloop,
+    /// A hot cue's pad on an empty deck or a scrubbing one, of a point there is none of, or
+    /// with SHIFT of a point not set.
+    hot_cue,
 };
 
 /// A reply of a deck's jog, as the deck learns of it: what it changed of the platter, what
@@ -276,6 +331,8 @@ pub fn Of(comptime d: Description) type {
             refused: ?Refused = null,
             /// What the platter's state machine did that is counted.
             noted: ?platter.Noted = null,
+            /// What the event asks changed of the track's marks, for the program to apply.
+            edit: ?Edit = null,
         };
 
         /// A place held to a track of `frames`: its first frame to just past its last.
@@ -304,17 +361,19 @@ pub fn Of(comptime d: Description) type {
             deck.tempo.ppm = ppm;
         }
 
-        /// One event applied, the tracker as it stands after the reply it may carry. `wake_ns` is
-        /// the turn's wake, on the clock the jog's replies are stamped by. The gating table of
-        /// zlktr-xz's controls spec is this function and the platter's state machine.
-        pub fn next(deck: Deck, jog_: *const Tracker, limits: *const platter.Limits, event: Event, wake_ns: u64) Next {
-            var out = taken(deck, jog_, limits, event, wake_ns);
+        /// One event applied, the tracker as it stands after the reply it may carry. `marks` are
+        /// the track's, in the deck's frames, as the program holds them: read, never changed
+        /// (`Next.edit`). `wake_ns` is the turn's wake, on the clock the jog's replies are
+        /// stamped by. The gating table of zlktr-xz's controls spec is this function and the
+        /// platter's state machine.
+        pub fn next(deck: Deck, marks: *const Marks, jog_: *const Tracker, limits: *const platter.Limits, event: Event, wake_ns: u64) Next {
+            var out = taken(deck, marks, jog_, limits, event, wake_ns);
             settle(&out.deck, jog_, limits, wake_ns);
             return out;
         }
 
         /// An event applied, before an adjustment of the loop is begun or ended by what it changed.
-        fn taken(deck: Deck, jog_: *const Tracker, limits: *const platter.Limits, event: Event, wake_ns: u64) Next {
+        fn taken(deck: Deck, marks: *const Marks, jog_: *const Tracker, limits: *const platter.Limits, event: Event, wake_ns: u64) Next {
             const sounding = switch (deck.track) {
                 .empty => false,
                 .loaded => |playing| playing.transport == .playing,
@@ -371,6 +430,11 @@ pub fn Of(comptime d: Description) type {
                     },
                     .loop_out => return loopOut(to),
                     .reloop => return reloop(to),
+                    .hot_cue => |pad| return pressHot(to, marks, jog_, pad),
+                    .hot_cue_up => |n| {
+                        const cut = letGoHot(&to, jog_, n);
+                        return .{ .deck = to, .cut = cut };
+                    },
                     .fade, .start => return .{ .deck = to },
                 },
                 .surface => |surface| {
@@ -418,9 +482,9 @@ pub fn Of(comptime d: Description) type {
             switch (deck.track) {
                 .empty => return null,
                 .loaded => |*playing| {
-                    // sounding from the cue with CUE held: it plays on when CUE is let go
-                    if (playing.preview == .held) {
-                        playing.preview = .play_on;
+                    // sounding from a point with its key held: it plays on when the key is let go
+                    if (playing.preview.how == .held) {
+                        playing.preview.how = .play_on;
                         return null;
                     }
                     const sounding = playing.transport == .playing;
@@ -479,7 +543,7 @@ pub fn Of(comptime d: Description) type {
                 playing.motor = tempo_step;
                 playing.step = tempo_step;
                 playing.slid = false;
-                playing.preview = .held;
+                playing.preview = .{ .how = .held };
                 return .cue;
             }
             const frame = here(playing.*);
@@ -497,18 +561,90 @@ pub fn Of(comptime d: Description) type {
                 .empty => return null,
                 .loaded => |*p| p,
             };
-            switch (playing.preview) {
-                .none => return null,
+            // a pad has the hold: CUE's let-go is not its
+            if (playing.preview.by != Preview.cue) return null;
+            return if (letGo(deck, jog_)) .cue else null;
+        }
+
+        /// The key that sounds a stopped deck from its point is let go: the deck goes back to the
+        /// point and stops, at once, and that is said; one whose PLAY was pressed meanwhile plays
+        /// on. The point is the deck's cue point: a hot cue played moved it there.
+        fn letGo(deck: *Deck, jog_: *const Tracker) bool {
+            const playing = &deck.track.loaded;
+            switch (playing.preview.how) {
+                .none => return false,
                 .play_on => {
                     playing.preview = .none;
-                    return null;
+                    return false;
                 },
                 .held => {
                     stopAt(playing, playing.cue);
                     deck.platter = Platter.cued(deck.platter, jog_, playing.cue);
-                    return .cue;
+                    return true;
                 },
             }
+        }
+
+        /// A hot cue's pad pressed (docs/spec/deck.md, "Hot cues"). A point not set is set where
+        /// the deck is, and the deck goes on as it was. A point set: the deck goes to it, the cue
+        /// point with it. Playing, it plays on from there; stopped with the motor heard, it sounds
+        /// from there at the tempo's speed while the pad is held; under a hand the hold goes on
+        /// from the point where the platter is. With SHIFT a point set is cleared. A scrub takes
+        /// no pad, and an empty deck none.
+        fn pressHot(deck: Deck, marks: *const Marks, jog_: *const Tracker, pad: command.HotCue) Next {
+            var to = deck;
+            const playing = switch (to.track) {
+                .empty => return .{ .deck = deck, .refused = .hot_cue },
+                .loaded => |*p| p,
+            };
+            if (pad.n >= points.hot_cues or deck.platter == .scrub) return .{ .deck = deck, .refused = .hot_cue };
+            const set = marks.points.hotCue(pad.n);
+            if (pad.shift) {
+                if (set == null) return .{ .deck = deck, .refused = .hot_cue };
+                return .{ .deck = deck, .edit = .{ .clear = .{ .hot_cue = pad.n } } };
+            }
+            const point = set orelse return .{ .deck = deck, .edit = .{ .set = .{ .id = .{ .hot_cue = pad.n }, .frame = here(playing.*) } } };
+            // a point of the track: its last frame at the most, as a press finds the deck
+            const frame: u32 = @intCast(@min(point, playing.frames -| 1));
+            playing.cue = frame;
+            playing.at = .{ .frame = frame };
+            // out of the loop that plays, the deck leaves it; the loop stays set
+            switch (playing.loop) {
+                .looping => |l| if (frame < l.in or frame >= l.out) {
+                    playing.loop = .{ .set = l };
+                },
+                .none, .started, .set => {},
+            }
+            const motor_heard = switch (deck.platter) {
+                .free => |free| !free.coasting,
+                .nudge => true,
+                .held, .spin, .scrub => false,
+            };
+            to.platter = Platter.cued(deck.platter, jog_, frame);
+            if (playing.transport == .playing) {
+                // sounding from a point already, CUE's or another pad's: this pad has the hold now
+                if (playing.preview.how != .none) playing.preview.by = Preview.pad(pad.n);
+                return .{ .deck = to, .cut = .hot_cue };
+            }
+            if (!motor_heard) return .{ .deck = to };
+            const tempo_step = stepOf(deck.tempo.ppm);
+            playing.transport = .playing;
+            playing.motor = tempo_step;
+            playing.step = tempo_step;
+            playing.slid = false;
+            playing.preview = .{ .how = .held, .by = Preview.pad(pad.n) };
+            return .{ .deck = to, .cut = .hot_cue };
+        }
+
+        /// A hot cue's pad let go: when it is the pad that sounds the deck, the deck goes back to
+        /// the point and stops, as CUE's let-go does.
+        fn letGoHot(deck: *Deck, jog_: *const Tracker, n: u8) ?Cut {
+            const playing = switch (deck.track) {
+                .empty => return null,
+                .loaded => |*p| p,
+            };
+            if (n >= points.hot_cues or playing.preview.by != Preview.pad(n)) return null;
+            return if (letGo(deck, jog_)) .hot_cue else null;
         }
 
         /// OUT pressed: with a start set and the deck past it, the loop's end where the deck is,
@@ -881,6 +1017,9 @@ const ms = std.time.ns_per_ms;
 /// A jog never heard: the tracker of a link that has not answered.
 const idle: D.Tracker = .{};
 
+/// A track with no marks.
+const no_marks: Marks = .{};
+
 /// What a block was and what it left, as the cases read it.
 const Rendered = struct {
     /// The deck after the block.
@@ -932,7 +1071,7 @@ fn render(deck: D.Deck, jog_: *const D.Tracker, limits: *const platter.Limits, w
 }
 
 fn command_(deck: D.Deck, sent: D.Command) D.Next {
-    return D.next(deck, &idle, deck_limits, .{ .command = sent }, 0);
+    return D.next(deck, &no_marks, &idle, deck_limits, .{ .command = sent }, 0);
 }
 
 fn loadedDeck() D.Deck {
@@ -941,15 +1080,15 @@ fn loadedDeck() D.Deck {
 
 /// PLAY pressed, as an edge of the jog's reply.
 fn play(deck: D.Deck) D.Next {
-    return D.next(deck, &idle, deck_limits, .{ .reply = .{ .pressed = .{ .play = true }, .ns = 0 } }, 0);
+    return D.next(deck, &no_marks, &idle, deck_limits, .{ .reply = .{ .pressed = .{ .play = true }, .ns = 0 } }, 0);
 }
 
 /// CUE pressed, and CUE let go, as edges of the jog's reply.
 fn cueDown(deck: D.Deck) D.Next {
-    return D.next(deck, &idle, deck_limits, .{ .reply = .{ .pressed = .{ .cue = true }, .ns = 0 } }, 0);
+    return D.next(deck, &no_marks, &idle, deck_limits, .{ .reply = .{ .pressed = .{ .cue = true }, .ns = 0 } }, 0);
 }
 fn cueUp(deck: D.Deck) D.Next {
-    return D.next(deck, &idle, deck_limits, .{ .reply = .{ .pressed = .{ .cue_up = true }, .ns = 0 } }, 0);
+    return D.next(deck, &no_marks, &idle, deck_limits, .{ .reply = .{ .pressed = .{ .cue_up = true }, .ns = 0 } }, 0);
 }
 
 /// The frame a block began on: where its walk read its first frame.
@@ -961,7 +1100,7 @@ fn firstFrame(deck: *D.Deck) u32 {
 
 /// The controls' surface with these times and SHIFT, and the slider where it is.
 fn surfaced(deck: D.Deck, surface: command.Surface) D.Deck {
-    return D.next(deck, &idle, deck_limits, .{ .surface = surface }, 0).deck;
+    return D.next(deck, &no_marks, &idle, deck_limits, .{ .surface = surface }, 0).deck;
 }
 
 /// The slider read at `ppm`, its `n`th reading.
@@ -1159,7 +1298,7 @@ const Hand = struct {
         const r: Sample = .{ .down = moved < 0, .touch = h.touch, .count = h.raw, .period = period };
         const edges = h.jog.feed(r, .from(ns), h.seq);
         h.seq +%= 1;
-        const n = D.next(deck.*, &h.jog, deck_limits, .{ .reply = .{ .edges = edges, .ns = ns } }, ns);
+        const n = D.next(deck.*, &no_marks, &h.jog, deck_limits, .{ .reply = .{ .edges = edges, .ns = ns } }, ns);
         deck.* = n.deck;
         if (n.noted) |noted| h.noted = noted;
     }
@@ -1676,7 +1815,7 @@ test "a hold begun on an empty deck is anchored at a load where the platter is t
         wake += block_ns;
     }
     // the track loaded: the hold goes on from where the platter is, at the track's first frame
-    deck = D.next(deck, &h.jog, deck_limits, .{ .command = .{ .load = .{ .of = lane0, .frames = long_frames } } }, wake).deck;
+    deck = D.next(deck, &no_marks, &h.jog, deck_limits, .{ .command = .{ .load = .{ .of = lane0, .frames = long_frames } } }, wake).deck;
     for (0..20) |_| {
         _ = h.block_(&deck, wake);
         wake += block_ns;
@@ -1698,7 +1837,7 @@ test "a hold that outlasts the jog's link going and coming back moves by the cou
     }
     // the link goes for less than the release time: the touch taken as off, the platter
     // followed as a let-go on a deck at rest, the hold not yet over
-    deck = D.next(deck, &h.jog, deck_limits, .{ .reply = .{ .edges = h.jog.lost(.from(wake)), .ns = wake } }, wake).deck;
+    deck = D.next(deck, &no_marks, &h.jog, deck_limits, .{ .reply = .{ .edges = h.jog.lost(.from(wake)), .ns = wake } }, wake).deck;
     for (0..5) |_| {
         _ = h.block_(&deck, wake);
         wake += block_ns;
@@ -1708,7 +1847,7 @@ test "a hold that outlasts the jog's link going and coming back moves by the cou
     // the 16-bit wrap
     h.raw = 4;
     const r: Sample = .{ .down = false, .touch = true, .count = h.raw, .period = null };
-    deck = D.next(deck, &h.jog, deck_limits, .{ .reply = .{ .edges = h.jog.feed(r, .from(wake), 0), .ns = wake } }, wake).deck;
+    deck = D.next(deck, &no_marks, &h.jog, deck_limits, .{ .reply = .{ .edges = h.jog.feed(r, .from(wake), 0), .ns = wake } }, wake).deck;
     for (0..200) |_| {
         _ = h.block_(&deck, wake);
         wake += block_ns;
@@ -1842,7 +1981,7 @@ test "a load during a spin ends it, the new track still; the platter on an empty
     h.press(&deck, 1 * ms, true);
     h.press(&deck, 2 * ms, false);
     try testing.expect(deck.platter == .spin);
-    const loaded = D.next(deck, &h.jog, deck_limits, .{ .command = .{ .load = .{ .of = lane0, .frames = 100 } } }, 3 * ms);
+    const loaded = D.next(deck, &no_marks, &h.jog, deck_limits, .{ .command = .{ .load = .{ .of = lane0, .frames = 100 } } }, 3 * ms);
     try testing.expect(loaded.deck.platter == .free);
     try testing.expectEqual(Transport.stopped, loaded.deck.track.loaded.transport);
     var empty: D.Deck = .{};
@@ -2152,7 +2291,7 @@ test "a load, PLAY and a pause during a hold: the hold goes on at the new track'
     var h = handAt(&deck, 0);
     h.press(&deck, 1 * ms, true);
     // a load: the hold goes on, its place the new track's first frame
-    deck = D.next(deck, &h.jog, deck_limits, .{ .command = .{ .load = .{ .of = lane0, .frames = long_frames } } }, 2 * ms).deck;
+    deck = D.next(deck, &no_marks, &h.jog, deck_limits, .{ .command = .{ .load = .{ .of = lane0, .frames = long_frames } } }, 2 * ms).deck;
     try testing.expect(deck.platter == .held);
     try testing.expectEqual(@as(i64, 0), deck.platter.held.anchor_frame);
     // PLAY under the hand: the transport plays and the motor rises, but the deck is the
@@ -2197,7 +2336,7 @@ test "a hand already on the record when the jog's link answers again holds it at
     try testing.expect(deck.platter == .held);
     // the link stops answering mid-hold: the touch taken as off, a let-go on the running motor
     const edges = h.jog.lost(.from(wake));
-    deck = D.next(deck, &h.jog, deck_limits, .{ .reply = .{ .edges = edges, .ns = wake } }, wake).deck;
+    deck = D.next(deck, &no_marks, &h.jog, deck_limits, .{ .reply = .{ .edges = edges, .ns = wake } }, wake).deck;
     try testing.expect(deck.platter == .spin);
     // back to the motor at the lift ramp, within the test's short track
     for (0..60) |_| {
@@ -2211,7 +2350,7 @@ test "a hand already on the record when the jog's link answers again holds it at
     const r: Sample = .{ .down = false, .touch = true, .count = h.raw, .period = null };
     const first = h.jog.feed(r, .from(wake), h.seq);
     try testing.expectEqual(@as(?bool, true), first.touch);
-    deck = D.next(deck, &h.jog, deck_limits, .{ .reply = .{ .edges = first, .ns = wake } }, wake).deck;
+    deck = D.next(deck, &no_marks, &h.jog, deck_limits, .{ .reply = .{ .edges = first, .ns = wake } }, wake).deck;
     try testing.expect(deck.platter == .held);
     try testing.expectEqual(at, deck.platter.held.anchor_frame);
     try testing.expectEqual(Transport.playing, deck.track.loaded.transport);
@@ -2258,9 +2397,9 @@ test "CUE on a stopped deck away from its cue point moves the point there; on it
 
 test "PLAY pressed while the deck sounds from its cue point: it plays on when CUE is let go; an empty deck takes no CUE" {
     var deck = cueDown(loadedDeck()).deck;
-    try testing.expectEqual(Preview.held, deck.track.loaded.preview);
+    try testing.expectEqual(Preview{ .how = .held }, deck.track.loaded.preview);
     deck = play(deck).deck;
-    try testing.expectEqual(Preview.play_on, deck.track.loaded.preview);
+    try testing.expectEqual(Preview{ .how = .play_on }, deck.track.loaded.preview);
     _ = renderBlocks(&deck, 2);
     const on = cueUp(deck);
     try testing.expectEqual(@as(?Cut, null), on.cut);
@@ -2276,7 +2415,7 @@ test "PLAY pressed while the deck sounds from its cue point: it plays on when CU
 /// CUE pressed and let go through the hand's tracker, at `ns`.
 fn cueAt(h: *Hand, deck: *D.Deck, ns: u64, down: bool) ?Cut {
     const pressed: command.Pressed = if (down) .{ .cue = true } else .{ .cue_up = true };
-    const n = D.next(deck.*, &h.jog, deck_limits, .{ .reply = .{ .pressed = pressed, .ns = ns } }, ns);
+    const n = D.next(deck.*, &no_marks, &h.jog, deck_limits, .{ .reply = .{ .pressed = pressed, .ns = ns } }, ns);
     deck.* = n.deck;
     return n.cut;
 }
@@ -2434,7 +2573,7 @@ test "LOOP OUT held on a looping deck: the jog moves the loop's end, 12.25 frame
     try testing.expect(deck.platter == .free);
     try testing.expectEqual(@as(u32, 640), firstFrame(&deck));
     // OUT let go with the hand on the record: the hand holds it where the deck is
-    deck = D.next(deck, &h.jog, deck_limits, .{ .surface = .{} }, 5 * ms).deck;
+    deck = D.next(deck, &no_marks, &h.jog, deck_limits, .{ .surface = .{} }, 5 * ms).deck;
     try testing.expectEqual(@as(?Adjusting, null), deck.track.loaded.adjusting);
     try testing.expect(deck.platter == .held);
     try testing.expectEqual(sinc.Loop{ .in = 256, .out = 714 }, loopOf(deck));
@@ -2477,7 +2616,7 @@ test "a loop's end moved stops at the track's ends and a frame from the other en
     var cut: ?Cut = null;
     var ns: u64 = 4 * ms;
     while (loopOf(deck).out > at) : (ns += 1 * ms) {
-        const n = D.next(deck, &h.jog, deck_limits, .{ .reply = .{ .edges = .{ .moved = -4 }, .ns = ns } }, ns);
+        const n = D.next(deck, &no_marks, &h.jog, deck_limits, .{ .reply = .{ .edges = .{ .moved = -4 }, .ns = ns } }, ns);
         deck = n.deck;
         cut = n.cut orelse cut;
     }
@@ -2536,4 +2675,188 @@ test "SHIFT and IN while looping goes back to the loop's start; IN alone keeps t
     const exited = command_(deck, .reloop).deck;
     const anew = command_(exited, .loop_in).deck;
     try testing.expectEqual(Loop{ .started = 3 * block_frames }, anew.track.loaded.loop);
+}
+
+/// Marks with these hot cues: each its number and its frame.
+fn marksWith(hot: []const struct { u8, u32 }) Marks {
+    var marks: Marks = .{};
+    for (hot) |h| marks.points.set(.{ .hot_cue = h[0] }, h[1], long_frames) catch unreachable;
+    return marks;
+}
+
+/// A hot cue's pad pressed, and let go, as the program sends them.
+fn padDown(deck: D.Deck, marks: *const Marks, n: u8, shift: bool) D.Next {
+    return D.next(deck, marks, &idle, deck_limits, .{ .command = .{ .hot_cue = .{ .n = n, .shift = shift } } }, 0);
+}
+fn padUp(deck: D.Deck, marks: *const Marks, n: u8) D.Next {
+    return D.next(deck, marks, &idle, deck_limits, .{ .command = .{ .hot_cue_up = n } }, 0);
+}
+
+test "a hot cue not set is set where the deck is, the deck going on as it was; with SHIFT one set is cleared; the program applies each to its marks" {
+    var marks: Marks = .{};
+    var deck = play(longTrack()).deck;
+    _ = renderBlocks(&deck, 3);
+    const at = deck.track.loaded.at.frame;
+    try testing.expect(at != 0);
+
+    const set = padDown(deck, &marks, 2, false);
+    try testing.expectEqual(deck, set.deck);
+    try testing.expectEqual(@as(?Cut, null), set.cut);
+    try testing.expectEqual(@as(?Refused, null), set.refused);
+    try testing.expectEqual(Edit{ .set = .{ .id = .{ .hot_cue = 2 }, .frame = at } }, set.edit.?);
+    set.edit.?.apply(&marks, long_frames);
+    try testing.expectEqual(@as(?u64, at), marks.points.hotCue(2));
+
+    const cleared = padDown(deck, &marks, 2, true);
+    try testing.expectEqual(deck, cleared.deck);
+    try testing.expectEqual(Edit{ .clear = .{ .hot_cue = 2 } }, cleared.edit.?);
+    cleared.edit.?.apply(&marks, long_frames);
+    try testing.expectEqual(@as(?u64, null), marks.points.hotCue(2));
+}
+
+test "a pad refused, and nothing changed: with SHIFT a point not set, a point there is none of, an empty deck, a scrub" {
+    const marks = marksWith(&.{.{ 0, 1000 }});
+    const deck = longTrack();
+    for ([_]D.Next{
+        padDown(deck, &marks, 1, true),
+        padDown(deck, &marks, 8, false),
+        padDown(.{}, &marks, 0, false),
+    }) |refused| {
+        try testing.expectEqual(@as(?Refused, .hot_cue), refused.refused);
+        try testing.expectEqual(@as(?Edit, null), refused.edit);
+        try testing.expectEqual(@as(?Cut, null), refused.cut);
+    }
+    var scrubbing = deck;
+    scrubbing.platter = .{ .scrub = undefined };
+    const scrubbed = padDown(scrubbing, &marks, 0, false);
+    try testing.expectEqual(@as(?Refused, .hot_cue), scrubbed.refused);
+    try testing.expectEqual(Position{ .frame = 0 }, scrubbed.deck.track.loaded.at);
+    // a pad let go that holds nothing, and one there is none of, change nothing
+    try testing.expectEqual(deck, padUp(deck, &marks, 0).deck);
+    try testing.expectEqual(deck, padUp(deck, &marks, 200).deck);
+}
+
+test "a hot cue played on a playing deck: the next block begins on its point, a cut, and the deck plays on; the cue point went with it, so CUE returns there" {
+    const marks = marksWith(&.{.{ 1, 5000 }});
+    var deck = play(longTrack()).deck;
+    _ = renderBlocks(&deck, 3);
+    const jumped = padDown(deck, &marks, 1, false);
+    try testing.expectEqual(@as(?Cut, .hot_cue), jumped.cut);
+    try testing.expectEqual(@as(?Edit, null), jumped.edit);
+    deck = jumped.deck;
+    try testing.expectEqual(Transport.playing, deck.track.loaded.transport);
+    try testing.expectEqual(Preview.none, deck.track.loaded.preview);
+    try testing.expectEqual(@as(u32, 5000), firstFrame(&deck));
+    try testing.expectEqual(@as(u32, 5000 + block_frames), firstFrame(&deck));
+    // the pad let go changes nothing of a deck that plays
+    try testing.expectEqual(deck, padUp(deck, &marks, 1).deck);
+    const back = cueDown(deck);
+    try testing.expectEqual(@as(?Cut, .cue), back.cut);
+    try testing.expectEqual(Position{ .frame = 5000 }, back.deck.track.loaded.at);
+    try testing.expectEqual(Transport.stopped, back.deck.track.loaded.transport);
+}
+
+test "a hot cue on a stopped deck sounds from its point while its pad is held, and goes back to the point and stops when it is let go, a cut each way; PLAY pressed meanwhile, it plays on" {
+    const marks = marksWith(&.{.{ 0, 3000 }});
+    var deck = longTrack();
+    const down = padDown(deck, &marks, 0, false);
+    try testing.expectEqual(@as(?Cut, .hot_cue), down.cut);
+    deck = down.deck;
+    try testing.expectEqual(Preview{ .how = .held, .by = Preview.pad(0) }, deck.track.loaded.preview);
+    try testing.expectEqual(@as(u32, 3000), firstFrame(&deck));
+    // at the tempo's step from its first block: no start time
+    try testing.expectEqual(D.stepOf(0), deck.track.loaded.step);
+    _ = renderBlocks(&deck, 4);
+    const up = padUp(deck, &marks, 0);
+    try testing.expectEqual(@as(?Cut, .hot_cue), up.cut);
+    deck = up.deck;
+    try testing.expectEqual(Position{ .frame = 3000 }, deck.track.loaded.at);
+    try testing.expectEqual(Transport.stopped, deck.track.loaded.transport);
+    try testing.expectEqual(Preview.none, deck.track.loaded.preview);
+    try testing.expectEqual(@as(Step, 0), renderBlocks(&deck, 1).step);
+
+    // PLAY while the pad holds it: no cut, and at the let-go it plays on
+    deck = padDown(deck, &marks, 0, false).deck;
+    _ = renderBlocks(&deck, 2);
+    const played = play(deck);
+    try testing.expectEqual(@as(?Cut, null), played.cut);
+    deck = played.deck;
+    try testing.expectEqual(Preview{ .how = .play_on, .by = Preview.pad(0) }, deck.track.loaded.preview);
+    const on = padUp(deck, &marks, 0);
+    try testing.expectEqual(@as(?Cut, null), on.cut);
+    deck = on.deck;
+    try testing.expectEqual(Transport.playing, deck.track.loaded.transport);
+    try testing.expectEqual(Preview.none, deck.track.loaded.preview);
+    try testing.expectEqual(@as(u32, 3000 + 2 * block_frames), firstFrame(&deck));
+}
+
+test "one press sounds a stopped deck at a time: a pad pressed while CUE or another pad holds it takes the deck to its point and the hold with it, and only its let-go stops the deck" {
+    const marks = marksWith(&.{ .{ 0, 3000 }, .{ 1, 7000 } });
+    var deck = longTrack();
+    // CUE on the cue point sounds the deck
+    deck = cueDown(deck).deck;
+    try testing.expectEqual(Preview{ .how = .held }, deck.track.loaded.preview);
+    // a pad takes it
+    const taken = padDown(deck, &marks, 0, false);
+    try testing.expectEqual(@as(?Cut, .hot_cue), taken.cut);
+    deck = taken.deck;
+    try testing.expectEqual(Preview{ .how = .held, .by = Preview.pad(0) }, deck.track.loaded.preview);
+    try testing.expectEqual(@as(u32, 3000), firstFrame(&deck));
+    // CUE let go is not the hold's
+    const cue_up = cueUp(deck);
+    try testing.expectEqual(@as(?Cut, null), cue_up.cut);
+    try testing.expectEqual(deck, cue_up.deck);
+    // the second pad takes it from the first
+    deck = padDown(deck, &marks, 1, false).deck;
+    try testing.expectEqual(Preview{ .how = .held, .by = Preview.pad(1) }, deck.track.loaded.preview);
+    try testing.expectEqual(@as(u32, 7000), firstFrame(&deck));
+    try testing.expectEqual(deck, padUp(deck, &marks, 0).deck);
+    const up = padUp(deck, &marks, 1);
+    try testing.expectEqual(@as(?Cut, .hot_cue), up.cut);
+    try testing.expectEqual(Position{ .frame = 7000 }, up.deck.track.loaded.at);
+    try testing.expectEqual(Transport.stopped, up.deck.track.loaded.transport);
+}
+
+test "a hot cue played to a place outside the loop that plays leaves the loop, still set; to a place inside, the deck loops on" {
+    const marks = marksWith(&.{ .{ 0, 100 }, .{ 1, 9000 } });
+    var deck = play(longTrack()).deck;
+    deck = command_(deck, .loop_in).deck;
+    _ = renderBlocks(&deck, 3);
+    deck = command_(deck, .loop_out).deck;
+    const loop = deck.track.loaded.loop.looping;
+    try testing.expect(loop.in == 0 and loop.out > 100);
+    deck = padDown(deck, &marks, 0, false).deck;
+    try testing.expectEqual(Loop{ .looping = loop }, deck.track.loaded.loop);
+    try testing.expectEqual(@as(u32, 100), firstFrame(&deck));
+    deck = padDown(deck, &marks, 1, false).deck;
+    try testing.expectEqual(Loop{ .set = loop }, deck.track.loaded.loop);
+    try testing.expectEqual(@as(u32, 9000), firstFrame(&deck));
+    try testing.expectEqual(@as(u32, 9000 + block_frames), firstFrame(&deck));
+}
+
+test "a hot cue under a hand: the deck is on its point and the hold goes on anchored there where the platter is, no sound of its own; a nudge ends; a point past a shorter track's end is its last frame" {
+    const marks = marksWith(&.{ .{ 0, 3000 }, .{ 1, long_frames - 1 } });
+    const turned: D.Tracker = .{ .count = 40 };
+    var deck = longTrack();
+    deck.platter = .{ .held = .{ .anchor_count = 0, .anchor_frame = 0, .follow = 0, .rest = 0, .by = .touch } };
+    const held = D.next(deck, &marks, &turned, deck_limits, .{ .command = .{ .hot_cue = .{ .n = 0, .shift = false } } }, 0);
+    try testing.expectEqual(@as(?Cut, null), held.cut);
+    try testing.expectEqual(Position{ .frame = 3000 }, held.deck.track.loaded.at);
+    try testing.expectEqual(Transport.stopped, held.deck.track.loaded.transport);
+    try testing.expectEqual(Preview.none, held.deck.track.loaded.preview);
+    try testing.expectEqual(@as(u32, 3000), held.deck.track.loaded.cue);
+    try testing.expectEqual(@as(i64, 3000) << 32, held.deck.platter.held.anchor_frame);
+    try testing.expectEqual(40 * tracker.one, held.deck.platter.held.anchor_count);
+
+    // a playing deck's nudge keeps nothing of the place the deck left
+    var nudged = play(longTrack()).deck;
+    nudged.platter = .{ .nudge = undefined };
+    const jumped = padDown(nudged, &marks, 0, false);
+    try testing.expectEqual(@as(?Cut, .hot_cue), jumped.cut);
+    try testing.expectEqual(platter.State{ .free = .{} }, jumped.deck.platter);
+
+    // the marks of a longer track than the deck holds: the point is held to the track
+    const short = loadedDeck();
+    const far = padDown(short, &marks, 1, false);
+    try testing.expectEqual(Position{ .frame = track_frames - 1 }, far.deck.track.loaded.at);
 }

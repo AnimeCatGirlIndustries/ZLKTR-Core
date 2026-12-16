@@ -55,6 +55,13 @@ pub const Pressed = struct {
     cue_up: bool = false,
 };
 
+/// A hot cue's pad pressed (docs/spec/deck.md, "Hot cues"): which of the track's hot cues,
+/// from 0, and whether SHIFT was down when it was pressed.
+pub const HotCue = struct {
+    n: u8,
+    shift: bool,
+};
+
 /// What a deck is sent that names a track: `Loaded` is what a program's load names a track
 /// by, held, compared and handed back, never read here.
 pub fn Of(comptime Loaded: type) type {
@@ -89,6 +96,10 @@ pub fn Of(comptime Loaded: type) type {
             /// and by whatever runs a deck with no owner (a test, a measuring program). The
             /// program's thread's case, like `fade`: the model is unchanged by it.
             start,
+            /// A hot cue's pad pressed: the point set, played, or with SHIFT cleared.
+            hot_cue: HotCue,
+            /// A hot cue's pad let go: the number of its point.
+            hot_cue_up: u8,
         };
     };
 }
@@ -109,7 +120,7 @@ test "a load holds what the program names its track by and its length; the surfa
 
 test "the cases and the fields a recorded trace names keep their names and their order" {
     const S = Of(Lane);
-    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start" }, std.meta.fieldNames(S.Command));
+    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "hot_cue", "hot_cue_up" }, std.meta.fieldNames(S.Command));
     try testing.expectEqualSlices([]const u8, &.{ "none", "in", "out" }, std.meta.fieldNames(Adjust));
     try testing.expectEqualSlices([]const u8, &.{ "shift", "brake_ms", "start_ms", "lift_ms", "adjust", "slider" }, std.meta.fieldNames(Surface));
     try testing.expectEqualSlices([]const u8, &.{ "play", "cue", "cue_up" }, std.meta.fieldNames(Pressed));

@@ -1,8 +1,9 @@
 # deck: a deck's model, its cues and its loops
 
-Plan steps 37 to 42. **Steps 37 and 38 are built**; step 37: `src/deck.zig`,
+Plan steps 37 to 42. **Steps 37 to 39 are built**; step 37: `src/deck.zig`,
 `src/deck/` and the resampler's `block` ([sinc.md](sinc.md)); step 38: `model/marks.zig` and
-`tags.Where`. **Steps 39 to 42 are proposed**: nothing of them is code yet. Colin, 2026-12-16: "We should
+`tags.Where`; step 39: hot cues, below. **Steps 40 to 42 are proposed**: nothing of them is
+code yet. Colin, 2026-12-16: "We should
 probably have most of the work in core, and then it is simply just wired in. We are no
 longer siloing ourselves to just one subsystem. If we need to make changes to core, xz, and
 the emulator; that needs to be part of a cohesive plan, and done in this session as well."
@@ -90,7 +91,7 @@ to `next` and `step` as before.
 
 | Call | Does |
 |---|---|
-| `next(deck, tracker, limits, event, wake_ns) Next` | one event applied: a command, the surface, or a reply's edges with its time. The deck after it, the cut it made, the press it refused, what the platter's machine noted |
+| `next(deck, marks, tracker, limits, event, wake_ns) Next` | one event applied: a command, the surface, or a reply's edges with its time. The deck after it, the cut it made, the press it refused, what the platter's machine noted, and what it asks changed of the track's marks (`Next.edit`, an `Edit` the program applies with `Edit.apply`). `marks` are the track's, in the deck's frames, read and never changed |
 | `stepOf(tempo_ppm) Step` | the step of a tempo: the one place a speed is made from a tempo |
 | `step(deck, tracker, limits, wake_ns) Stepped` | the step of the deck's next block and the deck as it begins: the two steps the block is asked at (`from`, `asked`), a held platter's place, a scrub's jump, the correction, what the clock moved in the platter's machine, the tracker's answer. Nothing is read of a track |
 | `after(before, stepped, outcome) After` | the deck after the block `stepped` asked. `before` is the deck `step` was given; `outcome` is what the block's walk found: where it left the deck (`at`), whether a step was held at the greatest (`held`), whether it ran off an end (`ended`). A walk run back off the start leaves the deck on frame 0; a held platter's place past the greatest step is given up and its anchor moved; an end of the track stops the deck. `After` says the deck, the step the block ended at, the frames given up, and whether an end was met in this block. An empty deck is unchanged, at a step of 0, and `outcome` is not read |
@@ -187,8 +188,7 @@ Common to all of it:
   (Colin: "count them, decide by ear").
 - **A jump tells the platter.** A hold goes on anchored at the new frame where the platter
   is; a nudge ends, Free, so that it keeps nothing of the place the deck left; a spin on a
-  playing deck goes on to the motor. (`jog.platter.cued` ends a nudge with this step: today
-  it leaves one alone, which no caller yet meets.)
+  playing deck goes on to the motor (`jog.platter.cued`).
 - **Where the deck is**, for a press: the whole frame nearest where its next block starts,
   as for the keys built today. A press is taken at the turn that reads it.
 - **A point is where audio is.** A program keeps the frames round every point resident, so
@@ -198,6 +198,12 @@ Common to all of it:
 - **A scrub takes no jump, and an empty deck none.** Refused, counted.
 
 ### Hot cues (step 39)
+
+Built: `sent.HotCue` and the cases `hot_cue` and `hot_cue_up`, `pressHot` and `letGoHot` in
+[`deck/model.zig`](../../src/deck/model.zig), with a test a row of the table below. The
+press that sounds a stopped deck is one value, `Preview`: whether one does, whether PLAY was
+pressed meanwhile, and whose key it is (CUE's, or a pad's), in the byte it had, so `Deck` is
+no larger.
 
 Eight points, `Points.hot`. Sent as `hot_cue` (the point's number, and whether SHIFT is
 held) at a pad's press and `hot_cue_up` (its number) when it is let go.
