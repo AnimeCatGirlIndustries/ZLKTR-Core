@@ -2,8 +2,10 @@
 
 [`src/serato.zig`](../../src/serato.zig). Moved from xzii's `deck/library/beatgrid.zig`
 and `markers.zig`, where the deck reads a track's grid and points; what was Serato's moved
-here, and what turns Serato's values into a program's (frames, its grid, its points) stays
-with each program. [tags.md](tags.md) finds the objects' bytes in a file.
+here. What turns Serato's values into the model's (frames, a grid, points) is
+`model.marks` ([deck.md](deck.md#step-38-a-tracks-marks)), one function for every program;
+this file holds Serato's values as stored. [tags.md](tags.md) finds the objects' bytes in
+a file.
 
 ## The objects
 

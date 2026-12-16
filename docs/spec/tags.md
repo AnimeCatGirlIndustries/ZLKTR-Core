@@ -21,8 +21,8 @@ nothing in a 2.2 tag. A tag of another version is no tag; an unsynchronised one,
 
 | Call | Gives |
 |---|---|
-| `readObject(source, which, out)` | one of Serato's objects (`Serato BeatGrid`, `Serato Markers2`) as its bytes: from an ID3 `GEOB` frame of that description, or from a FLAC comment (`SERATO_BEATGRID`, `SERATO_MARKERS_V2`) whose value is base64 of a `GEOB`-like body. The same bytes from either container |
-| `tempo(source)` | the tag's tempo as `units.MicroBpm`: ID3's `TBPM`, a FLAC's `BPM`, decimal text read with integers only (`microBpm`: digits, an optional point, at most six decimals). Whether it is in range (`units.inRange`) is the caller's to judge, so a tempo out of range is told from none |
+| `readObject(source, which, out)` | one of Serato's objects (`Serato BeatGrid`, `Serato Markers2`) as its bytes: from an ID3 `GEOB` frame of that description (the tag a WAV's or an AIFF's ID3 chunk, or the one at a file's first byte, which is an MP3's), or from a FLAC comment (`SERATO_BEATGRID`, `SERATO_MARKERS_V2`) whose value is base64 of a `GEOB`-like body. The same bytes from either container |
+| `tempo(source)` | the tag's tempo as `units.MicroBpm`: ID3's `TBPM` (in a WAV's or an AIFF's chunk, or an MP3's tag), a FLAC's `BPM`, decimal text read with integers only (`microBpm`: digits, an optional point, at most six decimals). Whether it is in range (`units.inRange`) is the caller's to judge, so a tempo out of range is told from none |
 | `id3Chunk`, `Frames`, `object`, `text`, `base64` | the pieces the two are made of; `Frames` is also the picture find's walk |
 | `syncsafe` | a length written seven bits a byte: a tag's, a 2.4 frame's, and the tag the MP3 header reader passes over |
 | `build` | writers of the same containers, in a test build only (they take the testing allocator); `Bytes`, a file held in memory, for anyone |
@@ -64,7 +64,7 @@ another field, producer, play count, rating". Built.
 | | ID3v2.3, 2.4 | 2.2 | A FLAC's comment | Gives |
 |---|---|---|---|---|
 | `producer`, a tenth field of text | `TXXX` whose description is `PRODUCER`; 2.4's `TIPL` and 2.3's `IPLS`, the name after the role `producer` | `TXX`, `IPL`, the same | `PRODUCER` | text, as every field. There is no frame of its own for it: these are where taggers put it. Of several producers the first |
-| `tempo` | `TBPM` | `TBP` | `BPM` | `units.MicroBpm`, by `microBpm`: what `tempo(source)` gives, and from an MP3's tag too, which `tempo` does not read |
+| `tempo` | `TBPM` | `TBP` | `BPM` | `units.MicroBpm`, by `microBpm`: what `tempo(source)` gives |
 | `rating` | `POPM`, its rating byte | `POP` | `RATING` | stars, 1 to 5; none for a byte or a number of 0, which is unrated. A byte (Colin, 2026-12-04): 1 to 57 is one star, 58 to 114 two, 115 to 174 three, 175 to 229 four, 230 to 255 five, so that both scales players write are one to five: 51 a star (51, 102, 153, 204, 255) and 1, 64, 128, 196, 255. A comment's number: 1 to 5 is stars; 6 to 100 a hundredth part, a star to each twenty, to the nearest and never less than one. A comment's number as built; the byte's ranges are Colin's ([library-plan.md](../library-plan.md), C14) |
 | `plays` | `PCNT`; `POPM`'s counter, where it has one | `CNT`, `POP` | `PLAYCOUNT`, `PLAY_COUNT` | a count, `u32`; one too large for it is given as the largest. What a tag says and no more: whether an import keeps it is C15 |
 
@@ -144,5 +144,5 @@ None of the scripts is kept in this repository.
 | Gap |
 |---|
 | The tests build their files in memory with `build`, and the vectors' files are made up: no file from a real program is among them, and none may be, a real file being someone's. `texts` has been run over real files once, by hand ([above](#what-a-library-serato-made-shows)); `readObject` and `tempo` have not |
-| MP3's tags (ID3v2 at the start, ID3v1 and APE at the end) are not read by `readObject` or `tempo`; the picture find reads the ID3v2 tag at an MP3's start through `Frames` |
+| An MP3's tags at its end (ID3v1 and APE) are not read by `readObject` or `tempo`, which read the ID3v2 tag at its first byte (`id3Tag`), as the picture find does through `Frames`; an ID3v2 tag after other bytes at a file's start is not found |
 | A track's text: ID3v1 and APE tags at a file's end are not read, so an MP3 with no ID3v2 tag has no text; a genre written as a number of ID3v1's list (`(17)`, `17`) is given as written; ISO-8859-1's bytes 0x80 to 0x9F are given as the control characters the standard says, though many taggers mean Windows-1252 by them; a track's number, a disc's and an album's artist are not fields; a text whose zero lies exactly at `text_bytes` is said to be cut; in a list of people in UTF-16 each string must have its own byte-order mark, and one without is not read; of several producers only the first is given; a rating written as a fraction (`0.8`) is none |

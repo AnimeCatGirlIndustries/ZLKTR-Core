@@ -113,6 +113,16 @@ pub const Frames = struct {
     }
 };
 
+/// Where the file's ID3v2 tag is: at its first byte, which is an MP3's, its length the
+/// tag's own header's to say (`Frames.init` reads no further); else the body of a WAV's or
+/// an AIFF's ID3 chunk. Null when the file has neither.
+fn id3Tag(source: anytype) Error!?Span {
+    var magic: [3]u8 = undefined;
+    if (try source.readAt(0, &magic) != magic.len) return null;
+    if (std.mem.eql(u8, &magic, "ID3")) return .{ .offset = 0, .len = std.math.maxInt(u32) };
+    return id3Chunk(source);
+}
+
 /// A general object (`GEOB`): what it calls itself and where its bytes are.
 pub const Object = struct {
     /// Its description, in `buffer`.
@@ -166,8 +176,8 @@ pub const Serato = enum {
 };
 
 /// The bytes of one of Serato's objects from the file's tags, into `out`: as much of it as
-/// `out` holds. Null when the file has none. A WAV or an AIFF keeps it as a general object
-/// of its ID3 tag; a FLAC as a comment whose value is the same object in base64, behind
+/// `out` holds. Null when the file has none. A WAV, an AIFF or an MP3 keeps it as a general
+/// object of its ID3 tag; a FLAC as a comment whose value is the same object in base64, behind
 /// the type, an empty file name and the object's name, each ended by a zero.
 pub fn readObject(source: anytype, which: Serato, out: []u8) Error!?[]const u8 {
     var magic: [4]u8 = undefined;
@@ -189,7 +199,8 @@ pub fn readObject(source: anytype, which: Serato, out: []u8) Error!?[]const u8 {
     return out[0..want];
 }
 
-/// The tempo the file's tags state: an ID3 tag's `TBPM`, a FLAC's `BPM` comment, as
+/// The tempo the file's tags state: an ID3 tag's `TBPM` (a WAV's, an AIFF's or an MP3's), a
+/// FLAC's `BPM` comment, as
 /// millionths of a beat a minute. Null when there is none or it is not a decimal number
 /// (`microBpm`). Whether it is a tempo a clock may have (`units.inRange`) is the caller's
 /// to judge, so that a tempo out of range is told from no tempo.
@@ -202,8 +213,8 @@ pub fn tempo(source: anytype) Error!?units.MicroBpm {
         const value = try comment(source, "BPM", &value_bytes) orelse return null;
         return microBpm(value);
     }
-    const chunk = try id3Chunk(source) orelse return null;
-    var walk = try Frames.init(source, chunk) orelse return null;
+    const tag = try id3Tag(source) orelse return null;
+    var walk = try Frames.init(source, tag) orelse return null;
     while (try walk.next(source)) |frame| {
         if (std.mem.eql(u8, &frame.id, "TBPM")) return microBpm(try text(source, frame, &digits));
     }
@@ -322,8 +333,8 @@ pub fn base64(encoded: []const u8, out: []u8) []const u8 {
 /// Where the bytes of an ID3 tag's general object called `name` are, or null when the
 /// file's tag holds none.
 fn findObject(source: anytype, name: []const u8) Error!?Span {
-    const chunk = try id3Chunk(source) orelse return null;
-    var walk = try Frames.init(source, chunk) orelse return null;
+    const tag = try id3Tag(source) orelse return null;
+    var walk = try Frames.init(source, tag) orelse return null;
     var description: [64]u8 = undefined;
     while (try walk.next(source)) |frame| {
         if (!std.mem.eql(u8, &frame.id, "GEOB")) continue;
@@ -1097,6 +1108,29 @@ test "an object is the same bytes from an ID3 tag and from a FLAC's comment; a f
     try testing.expectEqual(@as(?units.MicroBpm, 128_500_000), try tempo(Bytes{ .bytes = flac.items }));
     try testing.expectEqual(@as(?units.MicroBpm, null), try tempo(Bytes{ .bytes = wav.items }));
     try testing.expectEqual(@as(?[]const u8, null), try readObject(Bytes{ .bytes = "fLaC\x80\x00\x00\x00" }, .beat_grid, &out));
+}
+
+test "an MP3's tag is at its first byte: its objects and its tempo are read from there, and a file with no tag has none" {
+    var out: [64]u8 = undefined;
+    var frames: std.ArrayList(u8) = .empty;
+    defer frames.deinit(testing.allocator);
+    try build.geob(&frames, "Serato Markers2", "the markers' bytes");
+    try build.frame(&frames, "TBPM", "\x00127.98");
+    try build.geob(&frames, "Serato BeatGrid", "the grid's bytes");
+    var mp3: std.ArrayList(u8) = .empty;
+    defer mp3.deinit(testing.allocator);
+    try build.tag(&mp3, frames.items);
+    // the audio after the tag: a frame's sync and whatever follows
+    try mp3.appendSlice(testing.allocator, "\xFF\xFB\x90\x00");
+    try mp3.appendNTimes(testing.allocator, 0x55, 400);
+    try testing.expectEqualStrings("the grid's bytes", (try readObject(Bytes{ .bytes = mp3.items }, .beat_grid, &out)).?);
+    try testing.expectEqualStrings("the markers' bytes", (try readObject(Bytes{ .bytes = mp3.items }, .markers, &out)).?);
+    try testing.expectEqual(@as(?units.MicroBpm, 127_980_000), try tempo(Bytes{ .bytes = mp3.items }));
+
+    // an MP3 that begins at its audio
+    const bare = "\xFF\xFB\x90\x00" ++ @as([64]u8, @splat(0x55));
+    try testing.expectEqual(@as(?[]const u8, null), try readObject(Bytes{ .bytes = bare }, .beat_grid, &out));
+    try testing.expectEqual(@as(?units.MicroBpm, null), try tempo(Bytes{ .bytes = bare }));
 }
 
 test "a FLAC's comment block that does not hold together is malformed" {
