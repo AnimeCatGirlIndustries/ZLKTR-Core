@@ -15,7 +15,7 @@ a model it makes, to develop the screen there and verify it last on the emulator
 | `src/scene.zig` | the map, and `Scene(comptime layout: Layout) type`, the namespace every part is reached through |
 | `scene/layout.zig` | `Layout`: a machine's numbers for its screen, integers and one enum type |
 | `scene/screen.zig` | the whole frame: the decks' view, the browser or the menu over it, the pairing box, the overlays; the ground alone in standby; the blink, counted in panel refreshes |
-| `scene/decks.zig` | each deck's band (its track's name, PLAY or PAUSE, its tempo, the next track loading or refused, its CUE or LOOP line), its whole-track strip with the playhead's mark, the cue's tick and the loop's span, and its scrolling lane with the cue's and the loop's lines |
+| `scene/decks.zig` | each deck's band (its track's name, PLAY or PAUSE, its tempo, the next track loading or refused, its CUE or LOOP line, a loop that is a power of two of the grid's beats said in beats, `LOOP 4 BEATS`, `LOOP 1/2 BEAT`), its whole-track strip with the playhead's mark, the cue's tick, each hot cue's tick and the loop's span, and its scrolling lane with the cue's and the loop's lines and each hot cue's line, its number (1 to 8) over the line's left end. The hot cues share one ink, `hot` |
 | `scene/overlay.zig`, `scene/overlay_times.zig` | each deck's brake, start and lift panel and its flank block, from `control.vinyl` ([control.md](control.md)); when it is out, from two times |
 | `scene/menu.zig` | the settings menu: its tabs, named by the caller, and a tab's rows of text, scrolled |
 | `scene/browser.zig` | the file browser: its buttons, the path, a page of rows each a name, what it is and whether OPEN enters it |
@@ -61,7 +61,7 @@ The model's parts, in the scene's own types:
 
 | Part | Is |
 |---|---|
-| A deck's view, `decks.DeckView` | its name, transport, tempo, waveform sources, place and length, cue, loop, and the next track loading or its `Refusal` |
+| A deck's view, `decks.DeckView` | its name, transport, tempo, waveform sources, place and length, cue, loop (its state, its ends, and the power of two of beats it is long when it is one), the hot cues set (`hot`, by number, in frames), and the next track loading or its `Refusal` |
 | The overlay's, `overlay.PanelView` | core's `control.vinyl`, and two moments, `units.MonoNs` |
 | A menu, `menu.Shown` | the tabs' names, the tab shown, its scroll and its rows, each a label, a value or none for a heading, dim or not, touched or not |
 | A browser page | `browser.Page` |

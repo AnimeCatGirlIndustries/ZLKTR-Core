@@ -41,6 +41,9 @@ pub fn Of(comptime N: type) type {
             cue: u32 = 0,
             /// The deck's loop: its state and ends, in the arena's frames.
             loop: Loop = .{},
+            /// The track's hot cues the deck holds, by their number, in the arena's frames; null
+            /// for one not set.
+            hot: [hot_cues]?u32 = @splat(null),
             /// What the deck's lane says of the load asked of it, beside the track it holds.
             next: Next = .none,
         };
@@ -51,6 +54,9 @@ pub fn Of(comptime N: type) type {
             state: State = .none,
             in: u32 = 0,
             out: u32 = 0,
+            /// The power of two of beats the loop is long by the track's grid, when it is one
+            /// (core's `Grid.expOf`): said in beats in place of seconds.
+            beats: ?i8 = null,
 
             pub const State = enum { none, started, set, looping };
         };
@@ -63,6 +69,9 @@ pub fn Of(comptime N: type) type {
             loading: []const u8,
             refused: core.Refusal,
         };
+
+        /// The hot cues a track has.
+        pub const hot_cues = core.model.points.hot_cues;
 
         /// The frame's waveforms, by their number in a waveform command: each deck's overview, then
         /// each deck's scrolling rows.
@@ -146,10 +155,11 @@ pub fn Of(comptime N: type) type {
         /// The frame at its largest, which the list is made to hold: the screen, the two columns,
         /// and for each deck its band, its track's name, whether it plays, its tempo, its third line
         /// (a word and a name), its strip, the strip's loop span, cue tick and mark, its lane's
-        /// waveform, the lane's loop span, in and out lines, the cue's line and the playhead's line.
+        /// waveform, the lane's loop span, in and out lines, the cue's line and the playhead's line;
+        /// and for each hot cue its tick on the strip, and its line and its number on the lane.
         pub const worst = struct {
-            pub const commands = 3 + N.deck_count * (1 + 3 + 2 + 4 + 6);
-            pub const glyphs = N.deck_count * (text_w / face.advance + @max(playing.len, paused.len) + tempo_chars + text_w / face.advance - 1);
+            pub const commands = 3 + N.deck_count * (1 + 3 + 2 + 4 + 6 + 3 * hot_cues);
+            pub const glyphs = N.deck_count * (text_w / face.advance + @max(playing.len, paused.len) + tempo_chars + text_w / face.advance - 1 + hot_cues);
         };
 
         const loading = "LOADING";
@@ -158,8 +168,13 @@ pub fn Of(comptime N: type) type {
         /// hundredth (`60:00.00`).
         const cue_chars = "CUE 60:00.00".len;
         /// Characters of the loop's line at most: LOOP and its length to the hundredth of a second,
-        /// an hour at most (`3600.00`).
-        const loop_chars = "LOOP 3600.00 S".len;
+        /// an hour at most (`3600.00`), or in beats, the most a loop of beats is long.
+        const loop_chars = @max("LOOP 3600.00 S".len, "LOOP 65536 BEATS".len);
+
+        comptime {
+            // the longest loop of beats said is the longest there is
+            std.debug.assert(core.model.grid.loop_max_exp == 16 and core.model.grid.loop_min_exp == -6);
+        }
 
         comptime {
             // the third line at its widest is LOADING, a space and the rest of the line a name
@@ -243,9 +258,14 @@ pub fn Of(comptime N: type) type {
                         },
                         .none, .started => {},
                     }
-                    // the cue's tick, as far down as the cue point is into the track, under the
-                    // playhead's mark where they meet
+                    // each hot cue's tick, as the cue's and under it; then the cue's tick, as far
+                    // down as the cue point is into the track, under the playhead's mark where they
+                    // meet
                     const tick = layout.cue_tick_height;
+                    for (deck.hot) |point| if (point) |frame| {
+                        const hot_down: u32 = @intCast(@as(u64, @min(frame, deck.frames)) * (s.h - tick) / deck.frames);
+                        list.fill(.{ .x = s.x, .y = s.y + @as(i16, @intCast(hot_down)), .w = s.w, .h = tick }, palette.hot, whole);
+                    };
                     const cue_down: u32 = @intCast(@as(u64, @min(deck.cue, deck.frames)) * (s.h - tick) / deck.frames);
                     list.fill(.{ .x = s.x, .y = s.y + @as(i16, @intCast(cue_down)), .w = s.w, .h = tick }, palette.cue, whole);
                     const mark = layout.marker_height;
@@ -272,6 +292,16 @@ pub fn Of(comptime N: type) type {
                             across(list, l, out_y - (out_h - 1), out_h, palette.loop, whole);
                         },
                     }
+                    // each hot cue the lane shows: its line, and its number at the line's left end,
+                    // over the line and held inside the lane
+                    for (deck.hot, 0..) |point, n| if (point) |frame| {
+                        const row = rowOf(deck.at, frame);
+                        if (row < l.y or row >= @as(i32, l.y) + l.h) continue;
+                        across(list, l, row, 1, palette.hot, whole);
+                        const number = [1]u8{'1' + @as(u8, @intCast(n))};
+                        const top = std.math.clamp(row - face.line, @as(i32, l.y), @as(i32, l.y) + l.h - face.line);
+                        list.text(&face.face, l.x + 1, @intCast(top), &number, face.advance, palette.hot, whole);
+                    };
                     across(list, l, rowOf(deck.at, deck.cue), 1, palette.cue, whole);
                 }
                 list.fill(.{ .x = l.x, .y = playhead_y, .w = l.w, .h = 1 }, palette.playhead, whole);
@@ -294,9 +324,14 @@ pub fn Of(comptime N: type) type {
             list.fill(.{ .x = l.x, .y = @intCast(top), .w = l.w, .h = @intCast(foot - top) }, ink, cover);
         }
 
-        /// A loop as LOOP and its length in seconds, to the hundredth: "LOOP 2.00 S". A track is an
-        /// hour at most.
+        /// A loop as LOOP and its length: in beats when it is a power of two of the grid's beats,
+        /// "LOOP 4 BEATS", "LOOP 1 BEAT", "LOOP 1/2 BEAT"; else in seconds, to the hundredth,
+        /// "LOOP 2.00 S". A track is an hour at most.
         pub fn loopText(loop: Loop, out: *[loop_chars]u8) []const u8 {
+            if (loop.beats) |exp| if (exp >= core.model.grid.loop_min_exp and exp <= core.model.grid.loop_max_exp) {
+                if (exp < 0) return std.fmt.bufPrint(out, "LOOP 1/{d} BEAT", .{@as(u32, 1) << @intCast(-exp)}) catch unreachable;
+                return std.fmt.bufPrint(out, "LOOP {d} BEAT{s}", .{ @as(u32, 1) << @intCast(exp), if (exp == 0) "" else "S" }) catch unreachable;
+            };
             const hundredths: u64 = @min(@as(u64, loop.out -| loop.in) * 100 / layout.rate, 60 * 60 * 100);
             return std.fmt.bufPrint(out, "LOOP {d}.{d:0>2} S", .{ hundredths / 100, hundredths % 100 }) catch unreachable;
         }
@@ -381,7 +416,9 @@ pub fn Of(comptime N: type) type {
             // names with no space in them, longer than a band; a tempo of the most characters; a
             // loop looping about the playhead, the cue in the lane's sight
             const name: [64]u8 = @splat('W');
-            const full: DeckView = .{ .name = &name, .playing = false, .tempo_ppm = -150_000, .overview = true, .detail = true, .at = 30 * 44_100, .frames = 60 * 44_100, .cue = 30 * 44_100, .loop = .{ .state = .looping, .in = 29 * 44_100, .out = 31 * 44_100 }, .next = .{ .loading = &name } };
+            var full: DeckView = .{ .name = &name, .playing = false, .tempo_ppm = -150_000, .overview = true, .detail = true, .at = 30 * 44_100, .frames = 60 * 44_100, .cue = 30 * 44_100, .loop = .{ .state = .looping, .in = 29 * 44_100, .out = 31 * 44_100 }, .next = .{ .loading = &name } };
+            // every hot cue set and in the lane's sight: a fifth of a second apart about the playhead
+            for (&full.hot, 0..) |*point, n| point.* = @intCast(29 * 44_100 + n * 8_820);
             build(&list, &.{ full, full }, true);
             try testing.expectEqual(@as(u32, 0), list.dropped);
             try testing.expectEqual(@as(usize, worst.commands), list.items().len);
@@ -595,6 +632,74 @@ pub fn Of(comptime N: type) type {
             try testing.expectEqualStrings("LOOP 2.00 S", loopText(.{ .state = .looping, .in = 44_100, .out = 3 * 44_100 }, &buf));
             try testing.expectEqualStrings("LOOP 0.50 S", loopText(.{ .state = .looping, .in = 0, .out = 22_050 }, &buf));
             try testing.expectEqualStrings("LOOP 3600.00 S", loopText(.{ .state = .looping, .in = 0, .out = 60 * 60 * 44_100 }, &buf));
+        }
+
+        test "a loop of beats' length: LOOP and its beats, a part of a beat as a fraction; a power there is no loop of is said in seconds" {
+            var buf: [loop_chars]u8 = undefined;
+            const two_seconds: Loop = .{ .state = .looping, .in = 44_100, .out = 3 * 44_100 };
+            for ([_]struct { i8, []const u8 }{
+                .{ 2, "LOOP 4 BEATS" },   .{ 0, "LOOP 1 BEAT" },     .{ 1, "LOOP 2 BEATS" },
+                .{ -1, "LOOP 1/2 BEAT" }, .{ -6, "LOOP 1/64 BEAT" }, .{ 16, "LOOP 65536 BEATS" },
+                .{ 17, "LOOP 2.00 S" },   .{ -7, "LOOP 2.00 S" },
+            }) |case| {
+                var loop = two_seconds;
+                loop.beats = case[0];
+                try testing.expectEqualStrings(case[1], loopText(loop, &buf));
+            }
+        }
+
+        test "a deck's hot cues: each one set a tick on the strip in the hot cues' ink, under the cue's tick; on the lane a line at its row with its number over the line's left end, held inside the lane; one out of the lane's sight has a tick and no line" {
+            var list: List = .empty;
+            const s = strip(.left);
+            const l = lanes(.left);
+            // a minute's track heard at 30 s: the second hot cue a second ahead, the eighth at
+            // the track's start, out of the lane's sight
+            var deck: DeckView = .{ .name = "A", .at = 30 * 44_100, .frames = 60 * 44_100, .cue = 0 };
+            deck.hot[1] = 31 * 44_100;
+            deck.hot[7] = 0;
+            build(&list, &.{ deck, .{} }, false);
+            var ticks: [hot_cues]Rect = undefined;
+            var n_ticks: usize = 0;
+            var across_lane: [hot_cues]Rect = undefined;
+            var n_lines: usize = 0;
+            var numbers: usize = 0;
+            var cue_tick: ?usize = null;
+            var last_hot_tick: usize = 0;
+            for (list.items(), 0..) |c, i| {
+                if (c.ink == palette.cue and c.rect.x == s.x) cue_tick = i;
+                if (c.ink != palette.hot) continue;
+                switch (c.op) {
+                    .fill => if (c.rect.x == s.x) {
+                        ticks[n_ticks] = c.rect;
+                        n_ticks += 1;
+                        last_hot_tick = i;
+                    } else {
+                        across_lane[n_lines] = c.rect;
+                        n_lines += 1;
+                    },
+                    else => numbers += 1,
+                }
+            }
+            try testing.expectEqual(@as(usize, 2), n_ticks);
+            // 31 s of 60 down a strip of 424 rows less the tick: (424 - 2) * 31 / 60 = 218
+            try testing.expectEqual(Rect{ .x = s.x, .y = s.y + 218, .w = s.w, .h = 2 }, ticks[0]);
+            try testing.expectEqual(Rect{ .x = s.x, .y = s.y, .w = s.w, .h = 2 }, ticks[1]);
+            try testing.expect(last_hot_tick < cue_tick.?);
+            // a second ahead is a hundred rows above the playhead's line
+            try testing.expectEqual(@as(usize, 1), n_lines);
+            try testing.expectEqual(Rect{ .x = l.x, .y = playhead_y - 100, .w = l.w, .h = 1 }, across_lane[0]);
+            try testing.expectEqual(@as(usize, 1), numbers);
+            try testing.expectEqual(@as(?u8, '2'), laneGlyph(&list, palette.hot));
+        }
+
+        /// The first glyph of the first text in `ink` on the left deck's lane.
+        fn laneGlyph(list: *const List, ink: draw.Ink) ?u8 {
+            const l = lanes(.left);
+            for (list.items()) |c| {
+                if (c.ink != ink or c.op != .glyphs or c.rect.x < l.x or c.rect.x >= l.x + @as(i16, @intCast(l.w))) continue;
+                return @intCast(list.placed()[c.run().first].glyph);
+            }
+            return null;
         }
 
         /// The fills across the left deck's lane in `ink`, in order.

@@ -30,6 +30,9 @@ pub const chosen: draw.Ink = 10;
 pub const cue: draw.Ink = 11;
 /// A deck's loop: its span on the strip and the lane, and its in and out lines.
 pub const loop: draw.Ink = 12;
+/// A deck's hot cues: each one's tick on the whole-track strip, and its line and number
+/// across the lane. One ink for all eight, the number saying which.
+pub const hot: draw.Ink = 13;
 
 /// The colour of each ink, by its number: the design guide's, and the overlay's, chosen beside them (a grey a step above the columns, a
 /// step above that, a grey between the strip's and the columns', and the playhead mark's
@@ -50,10 +53,12 @@ pub const built_in = [_]Colour{
     .rgb(0xE5, 0x39, 0x35),
     // the loop's cyan, a choice (zlktr-xz's screen.md, "Cues and loops")
     .rgb(0x00, 0xAC, 0xC1),
+    // the hot cues' violet, a choice (zlktr-xz's screen.md, "Cues and loops")
+    .rgb(0xAB, 0x47, 0xBC),
 };
 
 comptime {
     // an ink is its colour's place
     std.debug.assert(background == 0 and column == 1 and label == 2 and overview == 3 and position == 4 and playhead == 5 and lane == 6);
-    std.debug.assert(panel == 7 and cell == 8 and dim == 9 and chosen == 10 and cue == 11 and loop == 12 and built_in.len == 13);
+    std.debug.assert(panel == 7 and cell == 8 and dim == 9 and chosen == 10 and cue == 11 and loop == 12 and hot == 13 and built_in.len == 14);
 }
