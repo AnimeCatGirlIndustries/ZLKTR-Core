@@ -83,6 +83,12 @@ pub const grid = struct {
     /// hour holds at the fastest tempo.
     pub const loop_min_exp = -6;
     pub const loop_max_exp = 16;
+    /// The fewest and the most frames a beat is long in a grid that holds, in any of its
+    /// stretches: a frame, and 2^24 frames, which is 87 seconds at 192,000 Hz. No tempo a
+    /// clock may have is outside them at any rate a file has; they are what bounds the
+    /// grid's arithmetic, so that a source's nonsense is no grid and never an overflow.
+    pub const beat_frames_min = 1;
+    pub const beat_frames_max = 1 << 24;
 };
 
 /// Musical time.

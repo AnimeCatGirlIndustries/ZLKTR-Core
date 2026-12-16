@@ -201,7 +201,9 @@ Common to all of it:
   the deck round the loop that plays, and a hold's place goes with it, the nearest to the
   deck of those a whole number of the loop's lengths apart (`roundLoop`, in the block's
   step). A hand turning the record round the loop and resting has the deck inside the loop,
-  where the counts put it round the loop, either way. Built with step 40; before it a hold's
+  where the counts put it round the loop, either way. What a block held at the greatest step
+  gives up is measured the same way, the nearer way round (`after`): a block that went round
+  the loop gives up what the hand ran ahead, never the loop's length with it. Built with step 40; before it a hold's
   place went on past the loop's end, and a resting hand put the deck there, outside its loop.
 
 ### Hot cues (step 39)
@@ -223,6 +225,7 @@ held) at a pad's press and `hot_cue_up` (its number) when it is let go.
 | a point set, under a hand | stopped or playing | goes to the point; the hold goes on from it where the platter is, so the hand has the record at the point | `hot_cue` when playing |
 | with SHIFT, a point set | loaded | the point is cleared | |
 | with SHIFT, a point not set | | refused | |
+| any, in a scrub; any, on a track of no frames | | refused: a scrub takes no pad, to set and to clear as to play | |
 
 - A jump to a hot cue moves the cue point to it: CUE then returns there.
 - A hot cue played out of a loop leaves the loop (it stays set); one played to a place inside
@@ -275,7 +278,7 @@ A loop a number of beats long, from where the deck is, looping at once.
 ### Quantize (step 41)
 
 Built: `Surface.quantize`, `Deck.quantize`, `Waiting` and `Playing.waiting`, `onBeat`,
-`waitFor` and `take` in [`deck/model.zig`](../../src/deck/model.zig); the grid's part is
+`waitFor`, `standing` and `made` in [`deck/model.zig`](../../src/deck/model.zig); the grid's part is
 `Grid.beatNear` and `Grid.beatFrom` ([model.md](model.md#a-cleared-point-and-a-loop-of-beats)).
 
 A level on the surface (`quantize`), read once a turn like SHIFT. It changes nothing on a
@@ -286,7 +289,8 @@ without it.
   beat loop's start: the frame of the grid's beat nearest where the deck is
   (`Grid.beatNear`), behind the deck or ahead of it. An end put on a beat behind the deck
   leaves the deck past it: it is put where it would have been in the loop, as at a halving
-  (`reloop`). A start put ahead is played into. OUT whose nearest beat is at or before the
+  (`reloop`), and so is a deck past the end of a loop of beats whose start was put on a beat
+  behind it. A start put ahead is played into. OUT whose nearest beat is at or before the
   start is refused, as OUT at the start is.
 - **A jump is taken on the beat.** A hot cue played, or RELOOP into a loop set, on a deck
   that plays with its motor heard: the deck plays on and the press waits
@@ -294,13 +298,21 @@ without it.
   beat's frame is on its beat). The jump is made at the start of the block that would reach
   that beat, to the point less the frames still to go: a cut at a block's start, said by
   the block's step (`Stepped.taken`), and the beat lands on the point to the frame. What the
-  jump brings comes with it and not before: the cue point, a loop left or entered.
+  jump brings comes with it and not before: the cue point, a loop left or entered. A point
+  nearer the track's start than the frames still to go has no frame to begin that block on:
+  it is taken by the first block at or past the beat, as far past the point, so the beat
+  still lands on it.
 - **At once, as without quantize:** on a stopped deck, one sounding from a point with its
-  key held, under a hand, in a spin, and where no beat is left in the track.
-- **A wait ends early.** A deck stopped or taken by a hand while a jump waits, or found
-  before where it was at the press (its loop took it back before the beat), is put on the
-  point at its next block. CUE ends the wait and so does a scrub, with no jump; a load
-  holds none.
+  key held, under a hand, in a spin, where no beat is left in the track, and in a loop that
+  ends at or before the beat, which the deck would never reach.
+- **A wait ends early.** The wait is looked at again as each block begins (`standing`). A
+  deck stopped or taken by a hand while a jump waits, one whose loop now ends before the
+  beat, or one found behind where the last block found it (something took it back), is put
+  on the point at that block, before the platter is read, so a hand's hold goes on from the
+  point. CUE ends the wait, on a deck it stops and on one it finds stopped, and so does a
+  scrub, with no jump; a load holds none. A loop made while a jump waits ends the wait too,
+  with no jump: OUT, a loop of beats, IN held. IN alone ends only a RELOOP that waits, whose
+  loop is no longer set.
 - A beat jump (step 42) does not wait: it moves the deck by whole beats, which keeps the
   beat as it is.
 
@@ -323,11 +335,13 @@ Eight loops, `Points.loops`.
 | `loop_store` | a loop set or looping | the loop is kept in the first place not in use (`Edit.loop`); refused when all eight are, with no loop, and for a loop kept already | |
 | `loop_call` (next or previous) | loaded | the stored loop whose start is next after, or last before, where the deck is: the deck goes to its start and stops there, the cue point with it, and the loop is the deck's, looping: PLAY plays into it, and it loops. Refused with none that way | `cue` when playing |
 | `loop_delete` | the loop set or looping is a stored one, by its ends | that place is cleared (`Edit.clear`); the deck's own loop stays. Refused when it is none of them | |
-| `beat_jump` (a length, two to a power beats as a beat loop's is said, on or back) | loaded, a grid or a tempo | the deck goes that many beats of the grid on or back from where its next block starts, its part of a frame kept, held to the track's first and last frame; a loop that plays moves with it by the same beats, so the deck is where it was in it | `jump` |
+| `beat_jump` (a length, two to a power beats as a beat loop's is said, on or back) | loaded, a grid or a tempo | the deck goes that many beats of the grid on or back from where its next block starts, a whole count of frames (`Grid.frameOn`, the nearest), its part of a frame kept, held to the track's first and last frame; a loop that plays moves with it by the same beats, so the deck is where it was in it | `jump` when playing |
 
 - A stored loop that is not of the deck's track (its end past the track's) is none to CALL.
-- A beat jump is at once, with QUANTIZE or without: whole beats keep the beat as it is. A
-  jump that waits for its beat is replaced by it. A loop set and not played stays where it
+- A beat jump is at once, with QUANTIZE or without: whole beats keep the beat as it is. Where
+  the tempo does not change on the way a jump is the same count of frames on as back, so
+  jumps on and back never walk the deck off the beat. A jump that waits for its beat is
+  replaced by it. A loop set and not played stays where it
   is. A loop that plays and would not lie in the track where the jump puts it refuses the
   jump. With a tempo alone the beats are the tempo's; with no grid, refused.
 - CALL and a beat jump are jumps: a scrub takes neither, and an empty deck none; under a

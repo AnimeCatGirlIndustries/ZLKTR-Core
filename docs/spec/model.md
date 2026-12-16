@@ -170,7 +170,10 @@ rows a device reads, never a list here. Two things are shared, and only these: t
 state: `none` carries why (a load's reason, never stored), `tempo` carries one tempo, and
 `grid` carries `Anchors`: at most 256, their frames and their beats as two arrays, a tail
 tempo, and the bar's first beat. `Grid.holds(length)` is the one check, so a reader of a
-grid that holds checks nothing. `Anchors.beatAt`, `frameAt` and `beatFrames` are exact in
+grid that holds checks nothing: anchors rising in frame and in beat inside the track, and
+every tempo some tempo, a beat of 1 to 2^24 frames (`constants.grid`) between each two
+anchors, in the tail and for a tempo alone, which is what bounds the readers' arithmetic. A
+reader given a frame no track has holds its answer at its type's end and never overflows. `Anchors.beatAt`, `frameAt` and `beatFrames` are exact in
 128-bit integers. Moved from xzii with only what its running program used: no publishing
 table (`rt.Published`), no float, no next-beat search, no stated-bar flag. A grid is about
 3 KiB and is placed, never put on a small stack.
@@ -236,11 +239,14 @@ is past the track's end; a beat before the file's first frame has no frame, and 
 after it is taken.
 
 **A jump of beats.** `Grid.frameOn(frame, beats) JumpError!Frames` is the frame `beats` on
-from a frame, or back when `beats` is negative: with every beat's place the first frame at
-which the track's beat is that many on, so a jump on by a loop's beats from its start lands
-on its end; with a tempo alone that many of the tempo's beats in frames. `NoBeats` with
-`none`; `BeforeStart` when it would land before the file's first frame. The track's end is
-the caller's to hold it to.
+from a frame, or back when `beats` is negative, to the nearest frame. Where the tempo does
+not change on the way (one stretch of a grid, or a tempo alone) it is the same count of
+frames from every frame and both ways, exactly, so a jump on and a jump back return to the
+frame they began on, however many are made. Across a change of tempo it is that many of
+the grid's beats, the beat at the frame carried to 2^-16 of a micro-beat
+(`Anchors.frameOn`). It is not a loop's end: `loopOf` ends on the first frame at which the
+beat is reached, a frame later at the most. `NoBeats` with `none`; `BeforeStart` when it
+would land before the file's first frame. The track's end is the caller's to hold it to.
 
 All are integers only, exact in the 128-bit `beatAt` and `frameAt`; `clear` is a constant
 amount of work, `loopOf` two searches of at most `max_anchors` anchors, `expOf` a bounded
