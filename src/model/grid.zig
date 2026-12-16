@@ -246,6 +246,16 @@ pub const Grid = union(enums.GridState) {
         return .{ .in = from, .out = out };
     }
 
+    /// The tempo at a frame, as a beat's length there: the grid's in the stretch the frame
+    /// is in, a tempo alone the whole track's. Null with no beat's length (`none`).
+    pub fn beatFramesAt(self: *const Grid, frame: Frames) ?BeatFrames {
+        return switch (self.*) {
+            .none => null,
+            .tempo => |tempo| tempo,
+            .grid => |*anchors| anchors.beatFrames(frame),
+        };
+    }
+
     /// The beats a stretch of the track is long, from `loop.in` to `loop.out`, in
     /// micro-beats, rounded down; null with no beat's length (`none`), and for a stretch
     /// that ends before it starts.
@@ -643,4 +653,15 @@ test "the grid's readers given what no track has: no overflow, an answer held at
     // a tempo below any a grid holds, read all the same: a loop is no power of two of beats
     const tiny: Grid = .{ .tempo = 1 };
     try testing.expectEqual(@as(?i8, null), tiny.expOf(.{ .in = 0, .out = 4_096 }, 10_000));
+}
+
+test "the tempo at a frame: the grid's in the stretch the frame is in, a tempo alone the whole track's, none with no beats" {
+    // four beats of 22,050 frames (120 a minute), then 150 a minute
+    const g = gridOf(&.{ 0, 88_200 }, &.{ 0, 4 }, at150);
+    try testing.expectEqual(@as(?BeatFrames, at120), g.beatFramesAt(0));
+    try testing.expectEqual(@as(?BeatFrames, at120), g.beatFramesAt(88_199));
+    try testing.expectEqual(@as(?BeatFrames, at150), g.beatFramesAt(88_200));
+    try testing.expectEqual(@as(?BeatFrames, at150), g.beatFramesAt(10_000_000));
+    try testing.expectEqual(@as(?BeatFrames, at120), (Grid{ .tempo = at120 }).beatFramesAt(5));
+    try testing.expectEqual(@as(?BeatFrames, null), (Grid{ .none = .no_source }).beatFramesAt(5));
 }

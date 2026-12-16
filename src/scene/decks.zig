@@ -435,11 +435,7 @@ pub fn Of(comptime N: type) type {
         /// grid, and for one past what the line holds.
         pub fn bpmText(deck: *const DeckView, out: *[bpm_chars]u8) ?[]const u8 {
             const grid = deck.grid orelse return null;
-            const beat_frames = switch (grid.*) {
-                .none => return null,
-                .tempo => |tempo| tempo,
-                .grid => |*anchors| anchors.beatFrames(deck.at),
-            };
+            const beat_frames = grid.beatFramesAt(deck.at) orelse return null;
             const track: u64 = core.units.microBpmFromBeatFrames(layout.rate, beat_frames);
             const hundredths = track * @as(u64, @intCast(@as(i64, 1_000_000) + deck.tempo_ppm)) / 1_000_000 / 10_000;
             if (hundredths > 99_999) return null;
