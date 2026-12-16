@@ -12,6 +12,20 @@
 const std = @import("std");
 const Generation = @import("generation.zig").Generation;
 
+/// `len` bytes from `from` to `to`, a machine word at a time and the rest a byte at a time,
+/// each through a volatile pointer: every load and store is made once, where it is written,
+/// while another thread may be writing the same bytes; and the bytes go straight from the
+/// one to the other. A volatile load of a whole value is not that: the compiler makes it a
+/// copy to the stack and a second copy from there, a value's size of stack for each call.
+fn copy(to: [*]volatile u8, from: [*]const volatile u8, len: usize) void {
+    const word = @sizeOf(usize);
+    const words = len / word;
+    const to_words: [*]align(1) volatile usize = @ptrCast(to);
+    const from_words: [*]align(1) const volatile usize = @ptrCast(from);
+    for (0..words) |i| to_words[i] = from_words[i];
+    for (words * word..len) |i| to[i] = from[i];
+}
+
 /// One value of `T`, replaced whole.
 ///
 /// Lifetime: the value is held inside; a read copies it out, so nothing a reader holds
@@ -28,9 +42,10 @@ pub fn Published(comptime T: type) type {
 
         /// Replace the value. Never waits. The ONE writer's: the generation is taken and
         /// then stored, which two writers would tear.
+        /// The copy is made straight from `new`, so no `T` is put on this call's stack.
         pub fn publish(self: *Self, new: *const T) void {
             self.gen.close();
-            @as(*volatile T, &self.value).* = new.*;
+            copy(@ptrCast(&self.value), @ptrCast(new), @sizeOf(T));
             self.gen.open();
         }
 
@@ -41,7 +56,7 @@ pub fn Published(comptime T: type) type {
         /// One attempt.
         pub fn read(self: *Self, out: *T) ?u32 {
             const at = self.gen.begin() orelse return null;
-            out.* = @as(*const volatile T, &self.value).*;
+            copy(@ptrCast(out), @ptrCast(&self.value), @sizeOf(T));
             return if (self.gen.end(at)) at else null;
         }
 
@@ -76,8 +91,7 @@ pub fn PublishedList(comptime T: type, comptime capacity: u32) type {
             if (new.len > capacity) return false;
             self.gen.close();
             @as(*volatile u32, &self.len).* = @intCast(new.len);
-            const items: [*]volatile T = &self.items;
-            for (new, 0..) |item, i| items[i] = item;
+            copy(@ptrCast(&self.items), @ptrCast(new.ptr), new.len * @sizeOf(T));
             self.gen.open();
             return true;
         }
@@ -88,8 +102,7 @@ pub fn PublishedList(comptime T: type, comptime capacity: u32) type {
             const at = self.gen.begin() orelse return null;
             // a count read during a write may be anything: it is held to the list's size
             const len = @min(@as(*const volatile u32, &self.len).*, capacity);
-            const items: [*]const volatile T = &self.items;
-            for (out[0..len], 0..) |*slot, i| slot.* = items[i];
+            copy(@ptrCast(out), @ptrCast(&self.items), len * @sizeOf(T));
             if (!self.gen.end(at)) return null;
             return .{ .generation = at, .len = len };
         }
@@ -186,4 +199,27 @@ test "a list is read with its count, and one too long is refused" {
     try testing.expectEqual(first.generation, list.generation());
     try testing.expect(list.publish(&.{}));
     try testing.expectEqual(@as(u32, 0), list.read(&mine).?.len);
+}
+
+// A value far larger than its reader's and its writer's stacks: a copy that went through
+// the stack would run off it, and the test binary would end there.
+test "a value larger than a thread's stack is published and read on it: no copy of it is put on the stack" {
+    if (@import("builtin").single_threaded) return error.SkipZigTest;
+    const Big = [1 << 20]u8;
+    const S = struct {
+        var slot: Published(Big) = .{};
+        var written: Big = @splat(0x5a);
+        var mine: Big = @splat(0);
+        var got: ?u32 = null;
+
+        fn run() void {
+            slot.publish(&written);
+            got = slot.read(&mine);
+        }
+    };
+    const small = try std.Thread.spawn(.{ .stack_size = 128 * 1024 }, S.run, .{});
+    small.join();
+    try testing.expect(S.got != null);
+    try testing.expectEqual(@as(u8, 0x5a), S.mine[0]);
+    try testing.expectEqual(@as(u8, 0x5a), S.mine[S.mine.len - 1]);
 }
