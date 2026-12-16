@@ -9,10 +9,10 @@ the rules the code is held to are [docs/design.md](docs/design.md).
 
 | Question | Claim | How to confirm |
 |---|---|---|
-| Repository and checkout | `zlktr-core` inside the umbrella repository `ZLKTR` (a submodule; Colin, 2026-12-12), on `main`. The standalone checkout beside it is being wound down | `git rev-parse --show-toplevel --abbrev-ref HEAD --show-superproject-working-tree` |
+| Repository and checkout | `zlktr-core` inside the umbrella repository `ZLKTR` (a submodule; Colin, 2026-12-12), on `main`. The standalone checkout beside it is retired | `git rev-parse --show-toplevel --abbrev-ref HEAD --show-superproject-working-tree` |
 | Language | Zig 0.17.1, standard library only | `zig version` |
 | Exclusive resources | none: no port, device, lock or lease. Docker is used only to run the deck's test binary | |
-| Peers | the consumers' sessions: `zlktr-xz`'s coordinator and its streams, the desktop's, the server's; the umbrella's | `ListAgents` |
+| Peers | whoever else is working in the umbrella or a worktree of it; the sessions of the standalone folders are retired | `ListAgents` |
 
 ## Before a change is done
 
@@ -37,16 +37,17 @@ and, for anything a deck thread may call, the tests in the deck's own 32-bit bui
   lands here first, and `zlktr-xz` never brings xzii's copy over ([docs/open.md](docs/open.md),
   O40). An API both the deck and another program speak is agreed with `zlktr-xz` before it
   is fixed (O14).
-- Merging is this session's own (Colin, 2026-11-22: "I don't ever want to approve a merge
+- Merging is the working session's own (Colin, 2026-11-22: "I don't ever want to approve a merge
   again"). A branch handed over is merged once it is verified here: `zig fmt --check`,
   `zig build` for every target, the deck's 32-bit tests run, and a read of what it changes.
   Commits on `main` in this checkout follow the same rule. `main` is pushed to GitHub
   (`origin`, public) after each verified merge without asking (Colin, 2026-12-03), since
   `zlktr-xz`'s CI builds core from there at its `core.lock`; each push is first checked
   for anything private (no Ethernet address, serial, host address, key, local path, or
-  anything from a deck's own software). Nothing but `main` is pushed.
-- The umbrella `ZLKTR` is this session's to keep (Colin, 2026-12-12): a component's pointer is
-  moved when its owner says a commit is on its origin's main: recorded on `ZLKTR`'s `main` with
+  anything from a deck's own software). A branch worth keeping is pushed
+  too, never forced (Colin, 2026-12-13).
+- The umbrella `ZLKTR`'s pointers are kept by the session in its main checkout (the umbrella's
+  `AGENTS.md`): a component's pointer is moved when a commit is on its origin's main: recorded on `ZLKTR`'s `main` with
   git's plumbing (a temporary index, `commit-tree`, `update-ref`) and pushed, never by
   switching the umbrella's checkout or a submodule's working tree, which others may be on. Its submodules are fetched and pushed over SSH.
 - A change to a public signature a consumer already calls (`zlktr-xz`, the desktop) is
