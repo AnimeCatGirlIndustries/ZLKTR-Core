@@ -102,7 +102,7 @@ pub fn PublishedList(comptime T: type, comptime capacity: u32) type {
             const at = self.gen.begin() orelse return null;
             // a count read during a write may be anything: it is held to the list's size
             const len = @min(@as(*const volatile u32, &self.len).*, capacity);
-            copy(@ptrCast(out), @ptrCast(&self.items), len * @sizeOf(T));
+            copy(@ptrCast(out), @ptrCast(&self.items), @as(usize, len) * @sizeOf(T));
             if (!self.gen.end(at)) return null;
             return .{ .generation = at, .len = len };
         }
@@ -222,4 +222,20 @@ test "a value larger than a thread's stack is published and read on it: no copy 
     try testing.expect(S.got != null);
     try testing.expectEqual(@as(u8, 0x5a), S.mine[0]);
     try testing.expectEqual(@as(u8, 0x5a), S.mine[S.mine.len - 1]);
+}
+
+test "a short list of large elements is published and read whole: the bytes copied are counted in a full word" {
+    const Wide = extern struct { words: [38]u32 };
+    var list: PublishedList(Wide, 8) = .{};
+    var given: [8]Wide = undefined;
+    for (&given, 0..) |*one, i| one.words = @splat(@intCast(i + 1));
+    try testing.expect(list.publish(&given));
+
+    var got: [8]Wide = undefined;
+    const read = list.read(&got) orelse return error.TestUnexpectedResult;
+    try testing.expectEqual(@as(u32, 8), read.len);
+    for (got, 0..) |one, i| {
+        try testing.expectEqual(@as(u32, @intCast(i + 1)), one.words[0]);
+        try testing.expectEqual(@as(u32, @intCast(i + 1)), one.words[37]);
+    }
 }
