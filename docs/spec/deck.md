@@ -36,6 +36,7 @@ goes in that change.
 | 40 | **Beat loops** (built): a loop of beats from the grid or from a tempo alone, halved and doubled; a hold's place goes round the loop that plays | 4 BEAT, the BEAT LOOP pads, LOOP IN held; `LOOP 4 BEATS` on the screen | | pure tests; the `far` area |
 | 41 | **Quantize** (built): a point set on the nearest beat, a jump taken on the beat | the QUANTIZE key and its light | | pure tests; the `far` area |
 | 42 | **Stored loops and the beat jump** (built): a loop kept in one of eight places, called and cleared; the playhead moved by beats | MEMORY, CALL and DELETE, the BEAT JUMP pads | | pure tests; the `far` area |
+| 43 | **Slip** (built): the place a deck's motor has gone on to while a hand, a loop or a held pad has the deck elsewhere, and the deck back on it when they end | the SLIP key and its level, the SLIP LOOP pads, the place underneath in the report and on the jog's display, `S` on the screen's band | | pure tests; the `far` area |
 
 Not in these steps, and why, is "Open".
 
@@ -114,7 +115,7 @@ O33): a program refuses a track longer than that at its load.
 
 | Budget | Now | Held by |
 |---|---|---|
-| `Deck` | at most 216 bytes: read whole every block. 216 at `zlktr-xz`'s numbers, on the host and on the deck's 32-bit build: 192 as it moved, and 24 for a jump that waits for its beat (step 41) | a compile-time assertion in `Of`, moved with it, so it holds for every description |
+| `Deck` | at most 232 bytes: read whole every block. 232 at `zlktr-xz`'s numbers, on the host and on the deck's 32-bit build: 192 as it moved, 24 for a jump that waits for its beat (step 41), and 16 for slip's place and what holds the deck away (step 43) | a compile-time assertion in `Of`, moved with it, so it holds for every description |
 | `Command` | 12 bytes at `zlktr-xz`'s load, at most 16 | the assertion and the test, in `zlktr-xz` beside its ring: the size is its `Loaded`'s to give |
 | A track's length | below 2^31 frames: a place is held to the track as a signed 64-bit number of 2^-32 of a frame (`within`), and a longer track fails its assertion | the program's load, which refuses a track far shorter (`zlktr-xz`: an hour) |
 | A turn's arithmetic | 64-bit steps, and 128-bit products where the tracker and the grid need them: their cost on the unit's processor is `zlktr-xz`'s to measure again after the move ([jog.md](jog.md), Open) | `zlktr-xz`'s `src/measure/turn.zig` |
@@ -347,6 +348,50 @@ Eight loops, `Points.loops`.
 - CALL and a beat jump are jumps: a scrub takes neither, and an empty deck none; under a
   hand the hold goes on from where the deck was put.
 
+### Slip (step 43)
+
+Built: `Slip` and `Playing.slip`, the surface's `slip`, the cases `slip_loop` and
+`slip_loop_up` of what a deck is sent, and `slipLoop`, `slipSettle` and the place's step in
+`step`, in [`deck/model.zig`](../../src/deck/model.zig), with a test a row below.
+
+Colin: "Slip needs to be supported". With slip, what takes a playing deck away from where
+its motor would have it is undone when it ends: the deck is back where it would have been
+had it played on, on the beat it would have been on.
+
+| What takes the deck away | Begins | Ends |
+|---|---|---|
+| A hand on the record | the platter held, on a playing deck with SLIP on | the platter no longer held: the hand off |
+| A loop | the deck begins to loop, playing, with SLIP on: OUT, a loop of beats, 4 BEAT, IN held, RELOOP into the loop set, at once or on its beat | the deck no longer loops, however it left: RELOOP/EXIT, the loop's own length asked again, a hot cue outside it |
+| A hot cue's pad | pressed for a point set, on a playing deck with SLIP on: the deck goes to the point as without slip, at once or on its beat, and plays on from it | that pad let go; a jump still waiting for its beat is not made |
+| A SLIP LOOP pad: `slip_loop`, a length as `beat_loop`'s | pressed on a playing deck, whatever SLIP is: a loop of that many beats from where the deck is, as `beat_loop` makes it, and never the loop left because its length is asked again | that pad let go, `slip_loop_up` with its length: the deck leaves the loop, which stays set. A pad pressed while another holds has the hold, and only its own let-go ends it |
+
+- **The place underneath** (`Slip.under`) is where the deck was when the first of them
+  began. Each block it goes on by the motor's step, the mean of the block's first and
+  last: the tempo's while the deck plays, braking and starting with PLAY as the motor
+  does, whatever the platter or the loop does to what is heard. It is held to the track:
+  at the track's end it rests there.
+- **A loop that is not slip's is gone round underneath.** A deck that loops a loop made
+  with SLIP off, and is then held by a hand with SLIP on, has its place underneath taken
+  round that loop as the motor would have gone. Under a loop slip began with, or a SLIP
+  LOOP pad's, the place goes on past the loop's end: that is the loop's slip.
+- **When the last of them ends the deck is put on the place underneath**, at the motor's
+  step from the next block: a cut, `Cut.slip`, counted when the place is not where the deck
+  is. A spin ends, Free: the platter coasting on is ignored until it is still, as at a
+  load. A deck stopped by PLAY meanwhile is put on the place its motor braked to.
+- **SLIP is read only when something begins.** Turned off while a deck is away, what holds
+  the deck away ends as it would have and the deck goes back. Turned on while a hand already
+  holds the record, or a loop already plays, nothing begins: that hold and that loop are
+  not slip's.
+- **Nothing begins on a stopped deck.** A hand there finds a place and a pad sounds from
+  its point, as without slip; `slip_loop` there is refused, counted (`Refused.slip_loop`),
+  as it is on an empty deck, with no beat's length, for a length there is none of, and
+  past the track's end.
+- **What puts a deck on a frame and stops it ends slip with no return**: CUE on a playing
+  deck, CALL, a load, the track's end.
+- **A jump of beats while a deck is away** moves the deck and not the place underneath.
+- **A hot cue played with SLIP off on a deck that is away** ends slip with no return: the
+  deck is where the press put it.
+
 ### What is counted, and said
 
 `Cut` gains `hot_cue`; `Refused` gains `hot_cue`, `beat_loop` (a loop of beats not given),
@@ -357,10 +402,11 @@ themselves it publishes from its `Marks` when one changes, not every block.
 
 ## Open
 
-- **Slip** (Colin: "Slip needs to be supported"): a second place that goes on at the motor's
-  step under a loop, a hold or a hot cue held, to which the deck returns. It is a field of
-  `Playing` and a rule of every jump, so it is planned on this model once the model is here:
-  not in steps 37 to 42.
+- **Slip, what is not built.** A pause with slip (PLAY stopping what is heard while the
+  place underneath plays on), and slip with reverse, which waits on reverse. SLIP stays on
+  across a load: whether a load turns it off is Colin's to say at the unit. Whether a
+  hot cue played with SLIP on should leave the cue point where it was (it goes with the
+  deck to the point, as without slip) is his too.
 - **Reverse**: the model plays backwards under a hand already, and a loop is walked either
   way; a REVERSE key is a motor that wants the tempo's step negated. Not planned here.
 - **Where a point set on a deck is kept.** A deck's edits live in its `Marks` until the
