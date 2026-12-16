@@ -66,7 +66,7 @@ being written; a reader takes it, copies, and takes it again.
 | Why one attempt | a reader of a real-time class on the writer's core can pre-empt the writer mid-write; a retry there cannot succeed until the reader yields, and spins its bound for nothing. No retrying read is offered, so a deck thread cannot be handed one |
 | Generation 0 | "never published". Never the generation of a value: the counter skips it when it wraps, so a reader can tell nothing-yet from a value of zeros |
 | `generation()` | the generation alone: a reader holding one reads again only when it has moved |
-| The copy | made straight into `out`, so no `T` is put on the call's stack |
+| The copy | made straight between the caller's value and the held one, a machine word at a time and each word through a volatile pointer, so no `T` is put on the call's stack, by `publish` or by `read`. A volatile load or store of the whole `T` is not that: the compiler copies the value to the stack and from there, so a 32 KiB value cost each call 32 KiB of its thread's stack. The test publishes and reads a 1 MiB value on a thread whose stack is 128 KiB |
 | The two fences | the copy is not an atomic access, so only the generation's own operations order it. The writer's odd marker is a read-modify-write with acquire, so the copy cannot become visible before it; the reader's recheck is a read-modify-write with release (an add of 0), so the copy's reads cannot complete after it. A plain store and a plain load give neither, whatever their ordering, and ARMv7 reorders both |
 | A reader writes | the recheck writes the generation's cache line without changing it, so readers on several cores contend for that line. Accepted: a reader asks once a turn |
 
