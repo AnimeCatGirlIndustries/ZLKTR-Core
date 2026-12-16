@@ -78,6 +78,9 @@ pub const rows = [_]Row{
     // which outputs the master equalizer acts on
     .{ .name = "mixer.master_eq", .kind = .{ .choice = &.{ .{ .name = "master_out" }, .{ .name = "master_out_and_booth" } } }, .default = 0, .label = "Master EQ" },
     .{ .name = "mixer.peak_limiter", .kind = .boolean, .default = 1, .label = "Peak limiter" },
+    // QUANTIZE, one key for every deck: a point set on the nearest beat, a jump taken on the
+    // beat (docs/spec/deck.md, "Quantize"). On until the key says otherwise: a first value
+    .{ .name = "quantize", .kind = .boolean, .default = 1, .label = "Quantize" },
 };
 
 comptime {
@@ -280,4 +283,16 @@ test "the longest value fits, and a boolean is on or off" {
     try testing.expectEqualStrings("5000", Table.formatValue(rows[0].kind, 5000, &out));
     try testing.expectEqualStrings("off", Table.formatValue(.boolean, 0, &out));
     try testing.expectEqual(@as(u32, 1), try Table.parseValue(.boolean, "on"));
+}
+
+test "quantize: one for the machine, on until it is written off" {
+    const Table = Settings(2);
+    const C = Codec(Table);
+    const row = Table.find("quantize").?;
+    const base = Table.Values.defaults();
+    try testing.expectEqual(@as(u32, 1), base.v[row][0]);
+    var values: Table.Values = undefined;
+    try testing.expectEqual(config_file.Result{ .loaded = 1 }, C.parse("quantize = off\n", .drive, &base, &values));
+    try testing.expectEqual(@as(u32, 0), values.v[row][0]);
+    try testing.expectEqual(config_file.Result{ .refused = .{ .line = 1, .why = .no_such_deck } }, C.parse("deck2.quantize = off\n", .drive, &base, &values));
 }
