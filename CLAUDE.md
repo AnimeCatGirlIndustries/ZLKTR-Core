@@ -26,8 +26,12 @@ and, for anything a deck thread may call, the tests in the deck's own 32-bit bui
 
 ## Rules
 
-- Nothing is written in another project's tree. A change another project needs is asked of
-  its owner by message.
+- A piece of work that crosses the projects is one plan, made by one session in a worktree
+  of the umbrella, each project's part on a branch of that project and landed by that
+  project's rules (Colin, 2026-12-16: "We are no longer siloing ourselves to just one
+  subsystem. If we need to make changes to core, xz, and the emulator; that needs to be part
+  of a cohesive plan, and done in this session as well"). Nothing is written in another
+  checkout's working tree: a session works in its own clones.
 - xzii is wound down (its `main` final at `bfd982e7`); its work lands in `zlktr-xz`, which
   builds this library's module from `src/root.zig` at the commit its `core.lock` names, taken from this repository by `git archive` (zlktr-xz's main 3c3bff4): what merges here reaches it only when it moves the lock. A piece this library is to hold
   lands here first, and `zlktr-xz` never brings xzii's copy over ([docs/open.md](docs/open.md),
