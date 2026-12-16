@@ -1,9 +1,10 @@
 # deck: a deck's model, its cues and its loops
 
-Plan steps 37 to 42. **Steps 37 to 39 are built**; step 37: `src/deck.zig`,
+Plan steps 37 to 42, **all built here**; step 37: `src/deck.zig`,
 `src/deck/` and the resampler's `block` ([sinc.md](sinc.md)); step 38: `model/marks.zig` and
-`tags.Where`; step 39: hot cues, below. **Steps 40 to 42 are proposed**: nothing of them is
-code yet. Colin, 2026-12-16: "We should
+`tags.Where`; steps 39 to 42: hot cues, beat loops, quantize, stored loops and the beat
+jump, below, each built as proposed and to be read by Colin at the unit once `zlktr-xz`
+has wired its keys. Colin, 2026-12-16: "We should
 probably have most of the work in core, and then it is simply just wired in. We are no
 longer siloing ourselves to just one subsystem. If we need to make changes to core, xz, and
 the emulator; that needs to be part of a cohesive plan, and done in this session as well."
@@ -31,10 +32,10 @@ goes in that change.
 |---|---|---|---|---|
 | 37 | **The model moved** (built): `src/deck/`, the deck's state, what it is sent, `next`, `step` and what a block leaves, generic over a `Description`; the block's walk as a deck asks it, `sinc.Resampler(shape).block`. No change of behaviour | `engine/deck.zig` keeps `make` (the block from the arena) and the deck at the unit's numbers; `engine/command.zig` keeps the ring. The copy goes | the desktop may run a deck from here on | the deck's tests moved, on the host and in the 32-bit build; the unit's recorded turns replayed to the same trace byte for byte before and after; `zlktr-xz`'s `deck` and `far` areas |
 | 38 | **A track's marks**: its stored points and its grid as a deck holds them. Serato's values made the model's; the model at another rate; an MP3's tag found | the loader reads a file's tags, makes the marks in the arena's frames and publishes them a lane; the deck's thread holds them beside its deck; the pages round each point are made early and kept | | a tagged file loaded in `zlktr-xz`'s `drive` area says its points; core's vectors for each container |
-| 39 | **Hot cues**: eight, set, played, held and cleared | the pads and their mode keys charted into controls, the events on the deck's ring, the marks on the screen; the first machine tests that press CUE, a loop key and a pad | the emulator's far ends already pass any key's bit: no change | pure tests here; `zlktr-xz`'s `far` area pressing each key |
-| 40 | **Beat loops**: a loop of beats from the grid or from a tempo alone, halved and doubled | 4 BEAT, the BEAT LOOP pads, LOOP IN held; `LOOP 4 BEATS` on the screen | | pure tests; the `far` area |
-| 41 | **Quantize**: a point set on the nearest beat, a jump taken on the beat | the QUANTIZE key and its light | | pure tests; the `far` area |
-| 42 | **Stored loops and the beat jump**: a loop kept in one of eight places, called and cleared; the playhead moved by beats | MEMORY, CALL and DELETE, the BEAT JUMP pads | | pure tests; the `far` area |
+| 39 | **Hot cues** (built): eight, set, played, held and cleared | the pads and their mode keys charted into controls, the events on the deck's ring, the marks on the screen; the first machine tests that press CUE, a loop key and a pad | the emulator's far ends already pass any key's bit: no change | pure tests here; `zlktr-xz`'s `far` area pressing each key |
+| 40 | **Beat loops** (built): a loop of beats from the grid or from a tempo alone, halved and doubled; a hold's place goes round the loop that plays | 4 BEAT, the BEAT LOOP pads, LOOP IN held; `LOOP 4 BEATS` on the screen | | pure tests; the `far` area |
+| 41 | **Quantize** (built): a point set on the nearest beat, a jump taken on the beat | the QUANTIZE key and its light | | pure tests; the `far` area |
+| 42 | **Stored loops and the beat jump** (built): a loop kept in one of eight places, called and cleared; the playhead moved by beats | MEMORY, CALL and DELETE, the BEAT JUMP pads | | pure tests; the `far` area |
 
 Not in these steps, and why, is "Open".
 
@@ -93,7 +94,7 @@ to `next` and `step` as before.
 |---|---|
 | `next(deck, marks, tracker, limits, event, wake_ns) Next` | one event applied: a command, the surface, or a reply's edges with its time. The deck after it, the cut it made, the press it refused, what the platter's machine noted, and what it asks changed of the track's marks (`Next.edit`, an `Edit` the program applies with `Edit.apply`). `marks` are the track's, in the deck's frames, read and never changed |
 | `stepOf(tempo_ppm) Step` | the step of a tempo: the one place a speed is made from a tempo |
-| `step(deck, tracker, limits, wake_ns) Stepped` | the step of the deck's next block and the deck as it begins: the two steps the block is asked at (`from`, `asked`), a held platter's place, a scrub's jump, the correction, what the clock moved in the platter's machine, the tracker's answer. Nothing is read of a track |
+| `step(deck, tracker, limits, wake_ns) Stepped` | the step of the deck's next block and the deck as it begins: the two steps the block is asked at (`from`, `asked`), a held platter's place, a scrub's jump, a jump that waited for its beat taken (`taken`, its cut), the correction, what the clock moved in the platter's machine, the tracker's answer. Nothing is read of a track |
 | `after(before, stepped, outcome) After` | the deck after the block `stepped` asked. `before` is the deck `step` was given; `outcome` is what the block's walk found: where it left the deck (`at`), whether a step was held at the greatest (`held`), whether it ran off an end (`ended`). A walk run back off the start leaves the deck on frame 0; a held platter's place past the greatest step is given up and its anchor moved; an end of the track stops the deck. `After` says the deck, the step the block ended at, the frames given up, and whether an end was met in this block. An empty deck is unchanged, at a step of 0, and `outcome` is not read |
 
 A block, for a program: `step`; then the block made at `stepped.deck`'s place from
@@ -310,19 +311,34 @@ One jump waits at a time: a second replaces the first.
 
 ### Stored loops and the beat jump (step 42)
 
+Built: the cases `loop_store`, `loop_call`, `loop_delete` and `beat_jump` of what a deck is
+sent, `Edit.loop`, and `loopStore`, `loopCall`, `loopDelete` and `beatJump` in
+[`deck/model.zig`](../../src/deck/model.zig), with a test a row of the table below; the
+grid's part is `Grid.frameOn` ([model.md](model.md#a-cleared-point-and-a-loop-of-beats)).
+
 Eight loops, `Points.loops`.
 
 | Sent | The deck | Does | A cut |
 |---|---|---|---|
-| `loop_store` | a loop set or looping | the loop is kept in the first place not in use; refused when all eight are, or with no loop | |
-| `loop_call` (next or previous) | loaded | the stored loop whose start is next after, or last before, where the deck is: the deck goes to its start and stops there, the cue point with it, and the loop is set: PLAY plays into it, and it loops. Refused with none that way | `cue` when playing |
-| `loop_delete` | the loop set or looping is a stored one | that place is cleared; the deck's own loop stays | |
-| `beat_jump` (a number of beats, forwards or back) | loaded, a grid | the deck goes that many beats of the grid on or back, held to the track; a loop that plays moves with it by the same beats | `jump` |
+| `loop_store` | a loop set or looping | the loop is kept in the first place not in use (`Edit.loop`); refused when all eight are, with no loop, and for a loop kept already | |
+| `loop_call` (next or previous) | loaded | the stored loop whose start is next after, or last before, where the deck is: the deck goes to its start and stops there, the cue point with it, and the loop is the deck's, looping: PLAY plays into it, and it loops. Refused with none that way | `cue` when playing |
+| `loop_delete` | the loop set or looping is a stored one, by its ends | that place is cleared (`Edit.clear`); the deck's own loop stays. Refused when it is none of them | |
+| `beat_jump` (a length, two to a power beats as a beat loop's is said, on or back) | loaded, a grid or a tempo | the deck goes that many beats of the grid on or back from where its next block starts, its part of a frame kept, held to the track's first and last frame; a loop that plays moves with it by the same beats, so the deck is where it was in it | `jump` |
+
+- A stored loop that is not of the deck's track (its end past the track's) is none to CALL.
+- A beat jump is at once, with QUANTIZE or without: whole beats keep the beat as it is. A
+  jump that waits for its beat is replaced by it. A loop set and not played stays where it
+  is. A loop that plays and would not lie in the track where the jump puts it refuses the
+  jump. With a tempo alone the beats are the tempo's; with no grid, refused.
+- CALL and a beat jump are jumps: a scrub takes neither, and an empty deck none; under a
+  hand the hold goes on from where the deck was put.
 
 ### What is counted, and said
 
-`Cut` gains `hot_cue`; `Refused` gains `hot_cue`, `beat_loop` (a loop of beats not given)
-and `loop_size` (a loop not halved or doubled). The cases built today keep their names. A program's report says the cue point and the loop's state as today; the points
+`Cut` gains `hot_cue`; `Refused` gains `hot_cue`, `beat_loop` (a loop of beats not given),
+`loop_size` (a loop not halved or doubled), `loop_store`, `loop_call`, `loop_delete` and
+`beat_jump`. The cases built today keep their names. A jump that waited for its beat is
+said by the block's step (`Stepped.taken`), every other cut by `next`. A program's report says the cue point and the loop's state as today; the points
 themselves it publishes from its `Marks` when one changes, not every block.
 
 ## Open

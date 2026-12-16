@@ -235,6 +235,13 @@ beat's frame being on it. Both null with no beat's place (`none`, `tempo`) and w
 is past the track's end; a beat before the file's first frame has no frame, and the one
 after it is taken.
 
+**A jump of beats.** `Grid.frameOn(frame, beats) JumpError!Frames` is the frame `beats` on
+from a frame, or back when `beats` is negative: with every beat's place the first frame at
+which the track's beat is that many on, so a jump on by a loop's beats from its start lands
+on its end; with a tempo alone that many of the tempo's beats in frames. `NoBeats` with
+`none`; `BeforeStart` when it would land before the file's first frame. The track's end is
+the caller's to hold it to.
+
 All are integers only, exact in the 128-bit `beatAt` and `frameAt`; `clear` is a constant
 amount of work, `loopOf` two searches of at most `max_anchors` anchors, `expOf` a bounded
 count of steps and at most one `loopOf`; none allocates. Checked in `model/points.zig` (each

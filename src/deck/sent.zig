@@ -71,6 +71,17 @@ pub const FourBeat = struct {
     shift: bool,
 };
 
+/// CALL pressed (docs/spec/deck.md, "Stored loops and the beat jump"): which way from where
+/// the deck is the stored loop called lies.
+pub const LoopCall = enum(u8) { next, previous };
+
+/// A jump of beats (docs/spec/deck.md, "Stored loops and the beat jump"): two to the power
+/// `exp` beats, as a beat loop's length is said, on or back.
+pub const BeatJump = struct {
+    exp: i8,
+    back: bool,
+};
+
 /// What a deck is sent that names a track: `Loaded` is what a program's load names a track
 /// by, held, compared and handed back, never read here.
 pub fn Of(comptime Loaded: type) type {
@@ -123,6 +134,15 @@ pub fn Of(comptime Loaded: type) type {
             loop_halve,
             /// The loop's end moved to twice its length from its start.
             loop_double,
+            /// MEMORY pressed: the deck's loop kept among the track's stored loops.
+            loop_store,
+            /// CALL pressed: the deck goes to the stored loop next after, or last before,
+            /// where it is.
+            loop_call: LoopCall,
+            /// DELETE pressed: the stored loop the deck's loop is, cleared.
+            loop_delete,
+            /// The deck moved a number of beats on or back.
+            beat_jump: BeatJump,
         };
     };
 }
@@ -143,7 +163,7 @@ test "a load holds what the program names its track by and its length; the surfa
 
 test "the cases and the fields a recorded trace names keep their names and their order" {
     const S = Of(Lane);
-    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "hot_cue", "hot_cue_up", "beat_loop", "four_beat", "loop_in_held", "loop_halve", "loop_double" }, std.meta.fieldNames(S.Command));
+    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "hot_cue", "hot_cue_up", "beat_loop", "four_beat", "loop_in_held", "loop_halve", "loop_double", "loop_store", "loop_call", "loop_delete", "beat_jump" }, std.meta.fieldNames(S.Command));
     try testing.expectEqualSlices([]const u8, &.{ "none", "in", "out" }, std.meta.fieldNames(Adjust));
     try testing.expectEqualSlices([]const u8, &.{ "shift", "brake_ms", "start_ms", "lift_ms", "adjust", "slider", "quantize" }, std.meta.fieldNames(Surface));
     try testing.expectEqualSlices([]const u8, &.{ "play", "cue", "cue_up" }, std.meta.fieldNames(Pressed));
