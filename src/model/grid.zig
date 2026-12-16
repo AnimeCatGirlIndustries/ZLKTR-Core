@@ -232,6 +232,33 @@ pub const Grid = union(enums.GridState) {
         return null;
     }
 
+    /// The frame of the grid's beat nearest `frame`, in a track `length` frames long: where
+    /// a point set there is put, on the beat. Null with no beat's place (`none`, `tempo`),
+    /// and when the nearest beat is past the track's end. A beat before the file's first
+    /// frame has none, and the beat after it is taken.
+    pub fn beatNear(self: *const Grid, frame: Frames, length: Frames) ?Frames {
+        const a = switch (self.*) {
+            .none, .tempo => return null,
+            .grid => |*a| a,
+        };
+        const near = @divFloor(a.beatAt(frame) + @divExact(units.beat, 2), units.beat) * units.beat;
+        const at = a.frameAt(near) orelse a.frameAt(near + units.beat).?;
+        return if (at < length) at else null;
+    }
+
+    /// The frame of the first of the grid's beats at or after `frame`: the beat a deck there
+    /// is coming to, a deck on a beat's frame being on it. Null with no beat's place, and
+    /// when that beat is past the track's end.
+    pub fn beatFrom(self: *const Grid, frame: Frames, length: Frames) ?Frames {
+        const a = switch (self.*) {
+            .none, .tempo => return null,
+            .grid => |*a| a,
+        };
+        const before = @divFloor(a.beatAt(frame), units.beat) * units.beat;
+        const at = if (a.frameAt(before)) |on| (if (on == frame) on else a.frameAt(before + units.beat).?) else a.frameAt(before + units.beat).?;
+        return if (at < length) at else null;
+    }
+
     /// One beat in the fixed point a tempo's frames a beat are in.
     const beat_fixed: u128 = @as(u128, units.beat) << constants.tempo.beat_frames_fraction_bits;
 
@@ -431,4 +458,35 @@ test "the powers of two of a beat a loop is long: each from its own loop, one ma
     try testing.expectEqual(@as(?Beats, null), beatsOf(loop_min_exp - 1));
     try testing.expectEqual(@as(?Beats, null), beatsOf(loop_max_exp + 1));
     try testing.expectEqual(@as(?Beats, units.beat / 64), beatsOf(-6));
+}
+
+test "the beat nearest a frame and the beat a frame is coming to: on a beat's frame both are it; none with no beat's place, nor past the track's end" {
+    const length: Frames = 1_000_000;
+    // 128 beats a minute at 44,100: 20,671.875 frames a beat, the first at frame 1,234
+    const g = gridOf(&.{1_234}, &.{0}, units.beatFramesFromMicroBpm(44_100, 128_000_000));
+    const a = &g.grid;
+    for (0..40) |n| {
+        const on = a.frameAt(@as(Beats, @intCast(n)) * units.beat).?;
+        const next = a.frameAt(@as(Beats, @intCast(n + 1)) * units.beat).?;
+        try testing.expectEqual(@as(?Frames, on), g.beatNear(on, length));
+        try testing.expectEqual(@as(?Frames, on), g.beatFrom(on, length));
+        // a frame past it, it is still the nearest, and the next is the one to come
+        try testing.expectEqual(@as(?Frames, on), g.beatNear(on + 1, length));
+        try testing.expectEqual(@as(?Frames, next), g.beatFrom(on + 1, length));
+        // past half way the next is the nearest
+        try testing.expectEqual(@as(?Frames, on), g.beatNear(on + 10_000, length));
+        try testing.expectEqual(@as(?Frames, next), g.beatNear(on + 11_000, length));
+        try testing.expectEqual(@as(?Frames, next), g.beatFrom(next - 1, length));
+    }
+    // before the first anchor the tempo is carried back: beat -1 falls before the file
+    try testing.expectEqual(@as(?Frames, 1_234), g.beatNear(0, length));
+    try testing.expectEqual(@as(?Frames, 1_234), g.beatFrom(0, length));
+    // the last beat inside a track of 30,000 frames is beat 1, at 21,906
+    try testing.expectEqual(@as(?Frames, 21_906), g.beatNear(29_999, 30_000));
+    try testing.expectEqual(@as(?Frames, null), g.beatFrom(29_999, 30_000));
+    try testing.expectEqual(@as(?Frames, null), g.beatNear(40_000, 41_000));
+    const tempo_only: Grid = .{ .tempo = at120 };
+    try testing.expectEqual(@as(?Frames, null), tempo_only.beatNear(5, length));
+    try testing.expectEqual(@as(?Frames, null), tempo_only.beatFrom(5, length));
+    try testing.expectEqual(@as(?Frames, null), (Grid{ .none = .no_source }).beatFrom(5, length));
 }

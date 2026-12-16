@@ -113,7 +113,7 @@ O33): a program refuses a track longer than that at its load.
 
 | Budget | Now | Held by |
 |---|---|---|
-| `Deck` | at most 192 bytes: read whole every block. 192 at `zlktr-xz`'s numbers, on the host and on the deck's 32-bit build | a compile-time assertion in `Of`, moved with it, so it holds for every description |
+| `Deck` | at most 216 bytes: read whole every block. 216 at `zlktr-xz`'s numbers, on the host and on the deck's 32-bit build: 192 as it moved, and 24 for a jump that waits for its beat (step 41) | a compile-time assertion in `Of`, moved with it, so it holds for every description |
 | `Command` | 12 bytes at `zlktr-xz`'s load, at most 16 | the assertion and the test, in `zlktr-xz` beside its ring: the size is its `Loaded`'s to give |
 | A track's length | below 2^31 frames: a place is held to the track as a signed 64-bit number of 2^-32 of a frame (`within`), and a longer track fails its assertion | the program's load, which refuses a track far shorter (`zlktr-xz`: an hour) |
 | A turn's arithmetic | 64-bit steps, and 128-bit products where the tracker and the grid need them: their cost on the unit's processor is `zlktr-xz`'s to measure again after the move ([jog.md](jog.md), Open) | `zlktr-xz`'s `src/measure/turn.zig` |
@@ -273,20 +273,40 @@ A loop a number of beats long, from where the deck is, looping at once.
 
 ### Quantize (step 41)
 
+Built: `Surface.quantize`, `Deck.quantize`, `Waiting` and `Playing.waiting`, `onBeat`,
+`waitFor` and `take` in [`deck/model.zig`](../../src/deck/model.zig); the grid's part is
+`Grid.beatNear` and `Grid.beatFrom` ([model.md](model.md#a-cleared-point-and-a-loop-of-beats)).
+
 A level on the surface (`quantize`), read once a turn like SHIFT. It changes nothing on a
-deck whose grid has no beat's place.
+deck whose grid has no beat's place: with a tempo alone, or no grid, every press is as
+without it.
 
 - **A point set is on the beat.** A hot cue set, a loop's start (IN), a loop's end (OUT), a
-  beat loop's start: the frame of the grid's beat nearest where the deck is.
-- **A jump is taken on the beat.** A hot cue played on a playing deck, a reloop, a beat jump:
-  the deck plays on and makes the jump so that the beat it was coming to lands on the
-  point. The jump is made at the start of the block that would reach that beat, to the
-  point less the frames still to go: a cut at a block's start, and the beat exact to the
-  frame. On a stopped deck a jump is at once, as without quantize.
-- A press that would wait longer than one beat for its beat (a deck moved meanwhile by the
-  hand, or stopped) is taken at once.
+  beat loop's start: the frame of the grid's beat nearest where the deck is
+  (`Grid.beatNear`), behind the deck or ahead of it. An end put on a beat behind the deck
+  leaves the deck past it: it is put where it would have been in the loop, as at a halving
+  (`reloop`). A start put ahead is played into. OUT whose nearest beat is at or before the
+  start is refused, as OUT at the start is.
+- **A jump is taken on the beat.** A hot cue played, or RELOOP into a loop set, on a deck
+  that plays with its motor heard: the deck plays on and the press waits
+  (`Playing.waiting`) for the beat the deck is coming to (`Grid.beatFrom`: a deck on a
+  beat's frame is on its beat). The jump is made at the start of the block that would reach
+  that beat, to the point less the frames still to go: a cut at a block's start, said by
+  the block's step (`Stepped.taken`), and the beat lands on the point to the frame. What the
+  jump brings comes with it and not before: the cue point, a loop left or entered.
+- **At once, as without quantize:** on a stopped deck, one sounding from a point with its
+  key held, under a hand, in a spin, and where no beat is left in the track.
+- **A wait ends early.** A deck stopped or taken by a hand while a jump waits, or found
+  before where it was at the press (its loop took it back before the beat), is put on the
+  point at its next block. CUE ends the wait and so does a scrub, with no jump; a load
+  holds none.
+- A beat jump (step 42) does not wait: it moves the deck by whole beats, which keeps the
+  beat as it is.
 
 One jump waits at a time: a second replaces the first.
+
+`Deck` holds the wait, 16 bytes and whether there is one, and the level: 216 bytes from 192
+([What it must still fit](#what-it-must-still-fit)).
 
 ### Stored loops and the beat jump (step 42)
 

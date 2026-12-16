@@ -33,6 +33,9 @@ pub const Surface = struct {
     adjust: Adjust = .none,
     /// The tempo the TEMPO slider asks where it stands; null before it is read.
     slider: ?Slider = null,
+    /// QUANTIZE on: a point set is put on the grid's nearest beat, and a jump on a playing
+    /// deck is taken on the beat (docs/spec/deck.md, "Quantize").
+    quantize: bool = false,
 };
 
 /// The loop's end the jog moves while its key is held (zlktr-xz's deck spec, "IN and OUT
@@ -142,6 +145,6 @@ test "the cases and the fields a recorded trace names keep their names and their
     const S = Of(Lane);
     try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "hot_cue", "hot_cue_up", "beat_loop", "four_beat", "loop_in_held", "loop_halve", "loop_double" }, std.meta.fieldNames(S.Command));
     try testing.expectEqualSlices([]const u8, &.{ "none", "in", "out" }, std.meta.fieldNames(Adjust));
-    try testing.expectEqualSlices([]const u8, &.{ "shift", "brake_ms", "start_ms", "lift_ms", "adjust", "slider" }, std.meta.fieldNames(Surface));
+    try testing.expectEqualSlices([]const u8, &.{ "shift", "brake_ms", "start_ms", "lift_ms", "adjust", "slider", "quantize" }, std.meta.fieldNames(Surface));
     try testing.expectEqualSlices([]const u8, &.{ "play", "cue", "cue_up" }, std.meta.fieldNames(Pressed));
 }

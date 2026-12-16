@@ -228,6 +228,13 @@ beats, for `constants.grid.loop_min_exp` to `loop_max_exp`: a 64th of a beat, th
 whole count of micro-beats gives, to 65,536 beats. A deck reads a loop's length this way and
 keeps none ([deck.md](deck.md#beat-loops-step-40)).
 
+**A beat's frame.** `Grid.beatNear(frame, length) ?Frames` is the frame of the grid's beat
+nearest a frame, where a point set on the beat is put; `Grid.beatFrom(frame, length) ?Frames`
+the frame of the first beat at or after it, the beat a deck there is coming to, a deck on a
+beat's frame being on it. Both null with no beat's place (`none`, `tempo`) and when the beat
+is past the track's end; a beat before the file's first frame has no frame, and the one
+after it is taken.
+
 All are integers only, exact in the 128-bit `beatAt` and `frameAt`; `clear` is a constant
 amount of work, `loopOf` two searches of at most `max_anchors` anchors, `expOf` a bounded
 count of steps and at most one `loopOf`; none allocates. Checked in `model/points.zig` (each
