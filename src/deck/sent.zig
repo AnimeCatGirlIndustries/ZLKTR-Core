@@ -62,6 +62,12 @@ pub const HotCue = struct {
     shift: bool,
 };
 
+/// The 4 BEAT key pressed (docs/spec/deck.md, "Beat loops"): whether SHIFT was down when it
+/// was pressed.
+pub const FourBeat = struct {
+    shift: bool,
+};
+
 /// What a deck is sent that names a track: `Loaded` is what a program's load names a track
 /// by, held, compared and handed back, never read here.
 pub fn Of(comptime Loaded: type) type {
@@ -100,6 +106,20 @@ pub fn Of(comptime Loaded: type) type {
             hot_cue: HotCue,
             /// A hot cue's pad let go: the number of its point.
             hot_cue_up: u8,
+            /// A loop of beats asked, from where the deck is: its length, two to this power
+            /// beats (-2 is a quarter of a beat, 5 is 32). Asked of the deck that loops that
+            /// loop, it leaves it.
+            beat_loop: i8,
+            /// The 4 BEAT key: a loop of four beats; on a looping deck the loop doubled, or
+            /// with SHIFT halved.
+            four_beat: FourBeat,
+            /// IN held past the controls' hold time: a loop of four beats from the start it
+            /// set.
+            loop_in_held,
+            /// The loop's end moved to half its length from its start.
+            loop_halve,
+            /// The loop's end moved to twice its length from its start.
+            loop_double,
         };
     };
 }
@@ -120,7 +140,7 @@ test "a load holds what the program names its track by and its length; the surfa
 
 test "the cases and the fields a recorded trace names keep their names and their order" {
     const S = Of(Lane);
-    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "hot_cue", "hot_cue_up" }, std.meta.fieldNames(S.Command));
+    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "hot_cue", "hot_cue_up", "beat_loop", "four_beat", "loop_in_held", "loop_halve", "loop_double" }, std.meta.fieldNames(S.Command));
     try testing.expectEqualSlices([]const u8, &.{ "none", "in", "out" }, std.meta.fieldNames(Adjust));
     try testing.expectEqualSlices([]const u8, &.{ "shift", "brake_ms", "start_ms", "lift_ms", "adjust", "slider" }, std.meta.fieldNames(Surface));
     try testing.expectEqualSlices([]const u8, &.{ "play", "cue", "cue_up" }, std.meta.fieldNames(Pressed));

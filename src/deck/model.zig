@@ -32,6 +32,8 @@ const command = @import("sent.zig");
 const platter = @import("../jog/platter.zig");
 const tracker = @import("../jog/tracker.zig");
 const points = @import("../model/points.zig");
+const grid = @import("../model/grid.zig");
+const units = @import("../units.zig");
 
 /// A track's marks, in the deck's frames: what a program holds beside its deck and gives
 /// `next` to read (`model/marks.zig`).
@@ -203,6 +205,12 @@ pub const Refused = enum {
     /// A hot cue's pad on an empty deck or a scrubbing one, of a point there is none of, or
     /// with SHIFT of a point not set.
     hot_cue,
+    /// A loop of beats on an empty deck, with no beat's length, of a length there is none
+    /// of, past the track's end, or from a start that is not set.
+    beat_loop,
+    /// A loop halved or doubled with no loop set, halved at one frame, or doubled past the
+    /// track's end.
+    loop_size,
 };
 
 /// A reply of a deck's jog, as the deck learns of it: what it changed of the platter, what
@@ -435,6 +443,17 @@ pub fn Of(comptime d: Description) type {
                         const cut = letGoHot(&to, jog_, n);
                         return .{ .deck = to, .cut = cut };
                     },
+                    .beat_loop => |exp| return beatLoop(to, marks, exp),
+                    .four_beat => |key| return switch (to.track) {
+                        .empty => beatLoop(to, marks, four_beats),
+                        .loaded => |playing| if (playing.loop != .looping)
+                            beatLoop(to, marks, four_beats)
+                        else
+                            resize(to, marks, jog_, if (key.shift) .halve else .double),
+                    },
+                    .loop_in_held => return loopInHeld(to, marks, jog_),
+                    .loop_halve => return resize(to, marks, jog_, .halve),
+                    .loop_double => return resize(to, marks, jog_, .double),
                     .fade, .start => return .{ .deck = to },
                 },
                 .surface => |surface| {
@@ -686,6 +705,123 @@ pub fn Of(comptime d: Description) type {
             }
         }
 
+        /// The power of two of beats the 4 BEAT key's loop is long.
+        const four_beats = 2;
+
+        /// The loop of two to the power `exp` beats from `from`, by the track's grid: null with
+        /// no beat's length, for a length there is none of, and for one that ends past the
+        /// track, which is never cut short.
+        fn loopOfBeats(marks: *const Marks, from: u32, exp: i8, frames: u32) ?sinc.Loop {
+            const beats = grid.beatsOf(exp) orelse return null;
+            const l = marks.grid.loopOf(from, beats, frames) catch return null;
+            return .{ .in = @intCast(l.in), .out = @intCast(l.out) };
+        }
+
+        /// The power of two of beats a loop is long by the track's grid, when it is one
+        /// (`Grid.expOf`): however it was made.
+        fn beatsOfLoop(marks: *const Marks, l: sinc.Loop, frames: u32) ?i8 {
+            return marks.grid.expOf(.{ .in = l.in, .out = l.out }, frames);
+        }
+
+        /// A loop of beats asked (docs/spec/deck.md, "Beat loops"): a loop of two to the power
+        /// `exp` beats from where the deck is, and the deck loops at once, on as it was. Asked
+        /// of a deck that loops a loop of that length, it leaves the loop, which stays set.
+        /// Refused on an empty deck, with no beat's length, and past the track's end.
+        fn beatLoop(deck: Deck, marks: *const Marks, exp: i8) Next {
+            var to = deck;
+            const playing = switch (to.track) {
+                .empty => return .{ .deck = deck, .refused = .beat_loop },
+                .loaded => |*p| p,
+            };
+            switch (playing.loop) {
+                .looping => |l| if (beatsOfLoop(marks, l, playing.frames) == exp) {
+                    playing.loop = .{ .set = l };
+                    return .{ .deck = to };
+                },
+                .none, .started, .set => {},
+            }
+            const l = loopOfBeats(marks, here(playing.*), exp, playing.frames) orelse return .{ .deck = deck, .refused = .beat_loop };
+            playing.loop = .{ .looping = l };
+            return .{ .deck = to };
+        }
+
+        /// A deck that loops `l` and is at or past its end is put where it would have been in
+        /// the loop: as far past its start, less whole lengths of the loop, so a loop made or
+        /// shortened on the beat keeps the deck on the beat. A cut, and the platter is told.
+        fn intoLoop(deck: *Deck, jog_: *const Tracker, l: sinc.Loop) ?Cut {
+            const playing = &deck.track.loaded;
+            const at = playing.at.fixed();
+            const in = @as(u64, l.in) << 32;
+            const out = @as(u64, l.out) << 32;
+            if (at < out) return null;
+            playing.at = .of(in + (at - in) % (out - in));
+            deck.platter = Platter.cued(deck.platter, jog_, playing.at.frame);
+            return .reloop;
+        }
+
+        /// IN held past the controls' hold time (docs/spec/deck.md, "Beat loops"): a loop of
+        /// four beats from the start IN set, and the deck loops; a deck that has played past
+        /// its end is where it would have been in it. On a looping deck IN held is the jog's
+        /// (IN ADJUST), and nothing is changed. Refused with no start set.
+        fn loopInHeld(deck: Deck, marks: *const Marks, jog_: *const Tracker) Next {
+            var to = deck;
+            const playing = switch (to.track) {
+                .empty => return .{ .deck = deck, .refused = .beat_loop },
+                .loaded => |*p| p,
+            };
+            const in = switch (playing.loop) {
+                .looping => return .{ .deck = deck },
+                .none, .set => return .{ .deck = deck, .refused = .beat_loop },
+                .started => |in| in,
+            };
+            const l = loopOfBeats(marks, in, four_beats, playing.frames) orelse return .{ .deck = deck, .refused = .beat_loop };
+            playing.loop = .{ .looping = l };
+            const cut = intoLoop(&to, jog_, l);
+            return .{ .deck = to, .cut = cut };
+        }
+
+        const Resize = enum { halve, double };
+
+        /// The loop halved or doubled (docs/spec/deck.md, "Beat loops"): its end moved, its
+        /// start kept. A loop a power of two of beats long by the grid becomes the grid's loop
+        /// of half or twice the beats, so it stays on the beat however often it is resized; any
+        /// other, and one past the lengths the grid gives, half or twice its frames. Never
+        /// shorter than a frame, and never past the track's end: refused. A deck left past the
+        /// new end of the loop it plays is put where it would have been in the shorter loop.
+        fn resize(deck: Deck, marks: *const Marks, jog_: *const Tracker, how: Resize) Next {
+            var to = deck;
+            const playing = switch (to.track) {
+                .empty => return .{ .deck = deck, .refused = .loop_size },
+                .loaded => |*p| p,
+            };
+            const l = switch (playing.loop) {
+                .none, .started => return .{ .deck = deck, .refused = .loop_size },
+                .set, .looping => |l| l,
+            };
+            const length = l.out - l.in;
+            const resized: sinc.Loop = resized: {
+                if (beatsOfLoop(marks, l, playing.frames)) |exp| {
+                    const to_exp = switch (how) {
+                        .halve => exp - 1,
+                        .double => exp + 1,
+                    };
+                    if (grid.beatsOf(to_exp) != null) break :resized loopOfBeats(marks, l.in, to_exp, playing.frames) orelse return .{ .deck = deck, .refused = .loop_size };
+                }
+                break :resized .{ .in = l.in, .out = l.in +| switch (how) {
+                    .halve => @max(1, length / 2),
+                    .double => length *| 2,
+                } };
+            };
+            if (resized.out == l.out or resized.out > playing.frames) return .{ .deck = deck, .refused = .loop_size };
+            if (playing.loop == .set) {
+                playing.loop = .{ .set = resized };
+                return .{ .deck = to };
+            }
+            playing.loop = .{ .looping = resized };
+            const cut = intoLoop(&to, jog_, resized);
+            return .{ .deck = to, .cut = cut };
+        }
+
         /// The end of the loop the jog is moving, if it is: LOOP IN or LOOP OUT held on a looping
         /// deck (zlktr-xz's deck spec, "IN and OUT ADJUST").
         fn adjustingOf(deck: Deck) ?Adjusting {
@@ -771,6 +907,28 @@ pub fn Of(comptime d: Description) type {
             setTempo(deck, slider.ppm);
         }
 
+        /// How far a hold's `place` is from where it is round the loop the deck plays: nothing,
+        /// or whole lengths of the loop. In a loop a place is a place round it, so a hold's is
+        /// the nearest to the deck, at `at`, of those a whole number of the loop's lengths
+        /// apart: the walk takes the deck round the loop and the hold's place goes with it. A
+        /// deck put on its place, `resting`, crosses the loop's end as a walk there would: past
+        /// the end from before it, it is as far past the start; before the start from inside,
+        /// as far before the end.
+        fn roundLoop(place: i64, at: u64, l: sinc.Loop, resting: bool) i64 {
+            const length = @as(i64, l.out - l.in) << 32;
+            const from: i64 = @intCast(at);
+            const ahead = place - from;
+            var round: i64 = if (@abs(ahead) * 2 <= length) 0 else @divFloor(ahead + @divTrunc(length, 2), length) * length;
+            if (resting) {
+                const in = @as(i64, l.in) << 32;
+                const out = @as(i64, l.out) << 32;
+                const to = place - round;
+                if (to >= out and from < out) round += length;
+                if (to < in and from >= in) round -= length;
+            }
+            return round;
+        }
+
         /// `motor` gone towards `target` by one block of a change of a speed of one in `time_ms`;
         /// at once when the time is 0.
         fn approach(motor: Step, target: Step, time_ms: u16) Step {
@@ -851,6 +1009,9 @@ pub fn Of(comptime d: Description) type {
                             held.* = Platter.follow(limits.*, held.*, a.place, resting);
                             const moving = held.rest == null;
                             const f = held.follow;
+                            // the walk takes the deck round the loop it plays, and the hold's
+                            // place goes round with it
+                            if (playing.loop.played()) |l| held.anchor_frame -= roundLoop(held.anchor_frame + Platter.framesOfPlace(f - held.anchor_count), playing.at.fixed(), l, resting);
                             const p: i64 = @intCast(within(held.anchor_frame + Platter.framesOfPlace(f - held.anchor_count), playing.frames));
                             held_place = p;
                             // at rest, under the hand or let go: the record stops where the platter
@@ -2859,4 +3020,281 @@ test "a hot cue under a hand: the deck is on its point and the hold goes on anch
     const short = loadedDeck();
     const far = padDown(short, &marks, 1, false);
     try testing.expectEqual(Position{ .frame = track_frames - 1 }, far.deck.track.loaded.at);
+}
+
+/// A track's marks with a grid of one tempo: a beat `beat_frames` frames long, the first on
+/// the track's first frame.
+fn marksAt(beat_frames: u32) Marks {
+    return .{ .grid = .{ .grid = grid.Anchors.of(&.{0}, &.{0}, @as(u64, beat_frames) << 32, 0) catch unreachable } };
+}
+
+/// A command sent a deck whose track has `marks`.
+fn commandWith(deck: D.Deck, marks: *const Marks, sent: D.Command) D.Next {
+    return D.next(deck, marks, &idle, deck_limits, .{ .command = sent }, 0);
+}
+
+/// A playing deck three blocks into the long track: at frame 384.
+fn playingAt384() D.Deck {
+    var deck = play(longTrack()).deck;
+    _ = renderBlocks(&deck, 3);
+    return deck;
+}
+
+test "a loop of beats is from where the deck is, that many of the grid's beats long, and the deck loops at once; asked again at its length the deck leaves it, the loop still set; of another length it is a new loop from where the deck is" {
+    // a beat of 256 frames: two blocks
+    const marks = marksAt(256);
+    var deck = playingAt384();
+    const four = commandWith(deck, &marks, .{ .beat_loop = 2 });
+    try testing.expectEqual(@as(?Refused, null), four.refused);
+    try testing.expectEqual(@as(?Cut, null), four.cut);
+    try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 384 + 1024 } }, four.deck.track.loaded.loop);
+    // the deck goes on as it was, and round: eight blocks on it is at the loop's start
+    try testing.expectEqual(deck.track.loaded.at, four.deck.track.loaded.at);
+    deck = four.deck;
+    _ = renderBlocks(&deck, 8);
+    try testing.expectEqual(@as(u32, 384), firstFrame(&deck));
+
+    // a quarter of a beat, from where the deck is now: a new loop
+    const quarter = commandWith(deck, &marks, .{ .beat_loop = -2 });
+    try testing.expectEqual(Loop{ .looping = .{ .in = 512, .out = 512 + 64 } }, quarter.deck.track.loaded.loop);
+    try testing.expectEqual(@as(?Cut, null), quarter.cut);
+
+    // four beats asked of the deck that loops four: out of the loop, which stays set
+    const left = commandWith(deck, &marks, .{ .beat_loop = 2 });
+    try testing.expectEqual(Loop{ .set = .{ .in = 384, .out = 384 + 1024 } }, left.deck.track.loaded.loop);
+    try testing.expectEqual(@as(?Cut, null), left.cut);
+    try testing.expectEqual(@as(?Refused, null), left.refused);
+    // and asked again of the deck that left it: a loop of four beats from where the deck is
+    const again = commandWith(left.deck, &marks, .{ .beat_loop = 2 });
+    try testing.expectEqual(Loop{ .looping = .{ .in = 512, .out = 512 + 1024 } }, again.deck.track.loaded.loop);
+}
+
+test "a loop of beats refused, and nothing changed: an empty deck, no grid, a length there is none of, an end past the track's; with a tempo alone it is the tempo's beats from where the deck is" {
+    const marks = marksAt(256);
+    const deck = playingAt384();
+    for ([_]struct { D.Deck, *const Marks, i8 }{
+        .{ .{}, &marks, 2 },
+        .{ deck, &no_marks, 2 },
+        .{ deck, &marks, grid.loop_min_exp - 1 },
+        .{ deck, &marks, grid.loop_max_exp + 1 },
+        // 64 beats are 16,384 frames: the track's length, from frame 384 past its end
+        .{ deck, &marks, 6 },
+    }) |case| {
+        const refused = commandWith(case[0], case[1], .{ .beat_loop = case[2] });
+        try testing.expectEqual(@as(?Refused, .beat_loop), refused.refused);
+        try testing.expectEqual(case[0], refused.deck);
+    }
+    // 32 beats end inside the track
+    try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 384 + 8192 } }, commandWith(deck, &marks, .{ .beat_loop = 5 }).deck.track.loaded.loop);
+
+    const tempo_only: Marks = .{ .grid = .{ .tempo = 256 << 32 } };
+    const looped = commandWith(deck, &tempo_only, .{ .beat_loop = 2 });
+    try testing.expectEqual(@as(?Refused, null), looped.refused);
+    try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 384 + 1024 } }, looped.deck.track.loaded.loop);
+    // and that loop is known for four beats: asked again, the deck leaves it
+    try testing.expectEqual(Loop{ .set = .{ .in = 384, .out = 384 + 1024 } }, commandWith(looped.deck, &tempo_only, .{ .beat_loop = 2 }).deck.track.loaded.loop);
+}
+
+test "4 BEAT is a loop of four beats, with SHIFT or without; on a looping deck it doubles the loop, and with SHIFT halves it; a deck left past the halved loop's end is where it would have been in it, a cut" {
+    const marks = marksAt(256);
+    var deck = playingAt384();
+    const shifted = commandWith(deck, &marks, .{ .four_beat = .{ .shift = true } });
+    try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 384 + 1024 } }, shifted.deck.track.loaded.loop);
+    const four = commandWith(deck, &marks, .{ .four_beat = .{ .shift = false } });
+    try testing.expectEqual(shifted.deck, four.deck);
+    try testing.expectEqual(@as(?Refused, .beat_loop), commandWith(deck, &no_marks, .{ .four_beat = .{ .shift = false } }).refused);
+    try testing.expectEqual(@as(?Refused, .beat_loop), commandWith(.{}, &marks, .{ .four_beat = .{ .shift = false } }).refused);
+
+    const doubled = commandWith(four.deck, &marks, .{ .four_beat = .{ .shift = false } });
+    try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 384 + 2048 } }, doubled.deck.track.loaded.loop);
+    try testing.expectEqual(@as(?Cut, null), doubled.cut);
+    const halved = commandWith(doubled.deck, &marks, .{ .four_beat = .{ .shift = true } });
+    try testing.expectEqual(four.deck, halved.deck);
+
+    // six blocks into the loop of four beats, three beats past its start: halved to two beats
+    // under the deck, which is then one beat past the start, on the beat still
+    deck = four.deck;
+    _ = renderBlocks(&deck, 6);
+    try testing.expectEqual(Position{ .frame = 384 + 768 }, deck.track.loaded.at);
+    const under = commandWith(deck, &marks, .{ .four_beat = .{ .shift = true } });
+    try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 384 + 512 } }, under.deck.track.loaded.loop);
+    try testing.expectEqual(@as(?Cut, .reloop), under.cut);
+    deck = under.deck;
+    try testing.expectEqual(@as(u32, 384 + 256), firstFrame(&deck));
+}
+
+test "IN held: a loop of four beats from the start IN set, the deck looping on; a deck already past its end is where it would have been in it, a cut; IN still down, its start is the jog's to move; on a looping deck nothing; refused with no start set" {
+    const marks = marksAt(256);
+    var deck = commandWith(playingAt384(), &marks, .loop_in).deck;
+    try testing.expectEqual(Loop{ .started = 384 }, deck.track.loaded.loop);
+    _ = renderBlocks(&deck, 2);
+    const held = commandWith(deck, &marks, .loop_in_held);
+    try testing.expectEqual(@as(?Refused, null), held.refused);
+    try testing.expectEqual(@as(?Cut, null), held.cut);
+    try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 384 + 1024 } }, held.deck.track.loaded.loop);
+    try testing.expectEqual(deck.track.loaded.at, held.deck.track.loaded.at);
+
+    // ten blocks after IN the deck is a beat past the loop's end: one beat into it
+    _ = renderBlocks(&deck, 8);
+    const late = commandWith(deck, &marks, .loop_in_held);
+    try testing.expectEqual(@as(?Cut, .reloop), late.cut);
+    try testing.expectEqual(Position{ .frame = 384 + 256 }, late.deck.track.loaded.at);
+
+    // the surface says IN down: the loop made, the jog moves its start (IN ADJUST)
+    var down = deck;
+    down.adjust = .in;
+    try testing.expectEqual(@as(?Adjusting, .{ .end = .in }), commandWith(down, &marks, .loop_in_held).deck.track.loaded.adjusting);
+
+    // a looping deck's IN held is the adjustment's alone
+    const looping_ = commandWith(held.deck, &marks, .loop_in_held);
+    try testing.expectEqual(held.deck, looping_.deck);
+    try testing.expectEqual(@as(?Refused, null), looping_.refused);
+
+    for ([_]D.Deck{ .{}, playingAt384(), commandWith(held.deck, &marks, .reloop).deck }) |no_start| {
+        const refused = commandWith(no_start, &marks, .loop_in_held);
+        try testing.expectEqual(@as(?Refused, .beat_loop), refused.refused);
+        try testing.expectEqual(no_start, refused.deck);
+    }
+    // a start whose four beats end past the track's end: refused, the start kept
+    try testing.expectEqual(@as(?Refused, .beat_loop), commandWith(deck, &no_marks, .loop_in_held).refused);
+}
+
+test "a manual loop is halved and doubled by its frames, with no grid: its end moved and its start kept, set or looping; halved to one frame and no further; doubled past the track's end, or with no loop, refused" {
+    var deck: D.Deck = undefined;
+    _ = looping(&deck);
+    try testing.expectEqual(sinc.Loop{ .in = 256, .out = 640 }, loopOf(deck));
+    // a block round the loop the deck is 128 frames into it, inside the loop halved: no cut
+    _ = renderBlocks(&deck, 1);
+    var halved = command_(deck, .loop_halve);
+    try testing.expectEqual(@as(?Cut, null), halved.cut);
+    try testing.expectEqual(sinc.Loop{ .in = 256, .out = 256 + 192 }, loopOf(halved.deck));
+    const doubled = command_(halved.deck, .loop_double);
+    try testing.expectEqual(deck, doubled.deck);
+    // 384, 192, 96, 48, 24, 12, 6, 3, 1 frames, and no shorter
+    for ([_]u32{ 192, 96, 48, 24, 12, 6, 3, 1 }) |length| {
+        halved = command_(deck, .loop_halve);
+        try testing.expectEqual(@as(?Refused, null), halved.refused);
+        deck = halved.deck;
+        try testing.expectEqual(sinc.Loop{ .in = 256, .out = 256 + length }, loopOf(deck));
+    }
+    const least = command_(deck, .loop_halve);
+    try testing.expectEqual(@as(?Refused, .loop_size), least.refused);
+    try testing.expectEqual(deck, least.deck);
+
+    // a loop set and not played: resized the same, and still not played
+    _ = looping(&deck);
+    const set = command_(deck, .reloop).deck;
+    try testing.expectEqual(Loop{ .set = .{ .in = 256, .out = 256 + 768 } }, command_(set, .loop_double).deck.track.loaded.loop);
+    try testing.expectEqual(Loop{ .set = .{ .in = 256, .out = 256 + 192 } }, command_(set, .loop_halve).deck.track.loaded.loop);
+
+    // 384 frames doubled: 768, 1,536, 3,072, and 6,144 would end past the track's 4,096
+    for (0..3) |_| deck = command_(deck, .loop_double).deck;
+    try testing.expectEqual(sinc.Loop{ .in = 256, .out = 256 + 3072 }, loopOf(deck));
+    const past = command_(deck, .loop_double);
+    try testing.expectEqual(@as(?Refused, .loop_size), past.refused);
+    try testing.expectEqual(deck, past.deck);
+
+    for ([_]D.Deck{ .{}, loadedDeck(), command_(loadedDeck(), .loop_in).deck }) |no_loop| {
+        try testing.expectEqual(@as(?Refused, .loop_size), command_(no_loop, .loop_halve).refused);
+        try testing.expectEqual(@as(?Refused, .loop_size), command_(no_loop, .loop_double).refused);
+    }
+}
+
+test "a loop of beats halved and doubled is the grid's loop of half and twice the beats from its start: a quarter of a beat to 32 beats and back exactly, on a tempo no beat of which is a whole frame; made of two beats' frames by IN and OUT it is one too" {
+    // 128 beats a minute at 44,100: 20,671.875 frames a beat, the first at frame 1,234
+    var marks: Marks = .{ .grid = .{ .grid = grid.Anchors.of(&.{1_234}, &.{0}, units.beatFramesFromMicroBpm(44_100, 128_000_000), 0) catch unreachable } };
+    const frames = 4_000_000;
+    var deck = play(command_(.{}, .{ .load = .{ .of = lane0, .frames = frames } }).deck).deck;
+    _ = renderBlocks(&deck, 3);
+    deck = commandWith(deck, &marks, .{ .beat_loop = -2 }).deck;
+    var exp: i8 = -2;
+    while (exp < 5) : (exp += 1) {
+        try testing.expectEqual(try marks.grid.loopOf(384, grid.beatsOf(exp).?, frames), points.Loop{ .in = loopOf(deck).in, .out = loopOf(deck).out });
+        deck = commandWith(deck, &marks, .loop_double).deck;
+    }
+    // doubled seven times by its frames it would be 128 quarters of 5,168 frames, 31 frames
+    // short of the grid's 32 beats
+    try testing.expectEqual(@as(u32, 384 + 661_500), loopOf(deck).out);
+    while (exp > grid.loop_min_exp) : (exp -= 1) {
+        try testing.expectEqual(try marks.grid.loopOf(384, grid.beatsOf(exp).?, frames), points.Loop{ .in = loopOf(deck).in, .out = loopOf(deck).out });
+        deck = commandWith(deck, &marks, .loop_halve).deck;
+    }
+    // the shortest the grid gives, a 64th of a beat, 323 frames: halved from there by its frames
+    try testing.expectEqual(@as(u32, 384 + 323), loopOf(deck).out);
+    try testing.expectEqual(@as(u32, 384 + 161), loopOf(commandWith(deck, &marks, .loop_halve).deck).out);
+
+    // IN on beat 2's frame and OUT on beat 6's: four beats, halved to the grid's two
+    const a = &marks.grid.grid;
+    var manual = command_(.{}, .{ .load = .{ .of = lane0, .frames = frames } }).deck;
+    manual.track.loaded.at = .{ .frame = @intCast(a.frameAt(2 * units.beat).?) };
+    manual = commandWith(manual, &marks, .loop_in).deck;
+    manual.track.loaded.at = .{ .frame = @intCast(a.frameAt(6 * units.beat).?) };
+    manual = commandWith(manual, &marks, .loop_out).deck;
+    manual = commandWith(manual, &marks, .loop_halve).deck;
+    try testing.expectEqual(@as(u32, @intCast(a.frameAt(4 * units.beat).?)), loopOf(manual).out);
+    // asked for two beats, the deck that loops them leaves the loop
+    try testing.expect(commandWith(manual, &marks, .{ .beat_loop = 1 }).deck.track.loaded.loop == .set);
+}
+
+test "a loop halved under a hand: the hold goes on anchored where the deck was put, where the platter is; a nudge ends" {
+    const marks = marksAt(256);
+    const turned: D.Tracker = .{ .count = 40 };
+    var deck = commandWith(playingAt384(), &marks, .{ .beat_loop = 2 }).deck;
+    _ = renderBlocks(&deck, 6);
+    deck.platter = .{ .held = .{ .anchor_count = 0, .anchor_frame = 0, .follow = 0, .rest = null, .by = .touch } };
+    const held = D.next(deck, &marks, &turned, deck_limits, .{ .command = .loop_halve }, 0);
+    try testing.expectEqual(@as(?Cut, .reloop), held.cut);
+    try testing.expectEqual(Position{ .frame = 384 + 256 }, held.deck.track.loaded.at);
+    try testing.expectEqual(@as(i64, 384 + 256) << 32, held.deck.platter.held.anchor_frame);
+    try testing.expectEqual(40 * tracker.one, held.deck.platter.held.anchor_count);
+
+    deck.platter = .{ .nudge = undefined };
+    try testing.expectEqual(platter.State{ .free = .{} }, commandWith(deck, &marks, .loop_halve).deck.platter);
+}
+
+test "a hand turning the record of a looping deck goes round the loop with it: left at rest the deck is inside the loop, where the counts put it round the loop, and the hold's place is there" {
+    var deck: D.Deck = undefined;
+    var h = looping(&deck);
+    const l = loopOf(deck);
+    const length: i64 = @as(i64, l.out - l.in) << 32;
+    _ = h.block_(&deck, 0);
+    h.press(&deck, 1 * ms, true);
+    try testing.expect(deck.platter == .held);
+    const began = heldPlace(deck);
+    var t: u64 = 1 * ms;
+    var wake: u64 = 4 * ms;
+    // 300 counts, three a millisecond: 3,675 frames, nine and a half times round 384
+    for (0..100) |_| {
+        t += 1 * ms;
+        while (wake < t) : (wake += block_ns) _ = h.block_(&deck, wake);
+        h.reply(&deck, t, 3, periodFor(833));
+        // never outside the loop by more than the block that took it there
+        try testing.expect(deck.track.loaded.at.frame < l.out + block_frames);
+    }
+    for (0..300) |_| {
+        _ = h.block_(&deck, wake);
+        wake += block_ns;
+    }
+    const at: i64 = @intCast(deck.track.loaded.at.fixed());
+    try testing.expect(at >= @as(i64, l.in) << 32 and at < @as(i64, l.out) << 32);
+    try testing.expect(@abs(heldPlace(deck) - at) <= 2 * D.Platter.count_frames);
+    const low = @as(i64, l.in) << 32;
+    const turned = @mod(began - low + D.Platter.framesOfPlace(300 * tracker.one), length) + low;
+    try testing.expect(@abs(at - turned) <= 2 * D.Platter.count_frames);
+
+    // and turned back the same 300 counts, round the loop the other way: where it began
+    for (0..100) |_| {
+        t = @max(t, wake) + 1 * ms;
+        while (wake < t) : (wake += block_ns) _ = h.block_(&deck, wake);
+        h.reply(&deck, t, -3, periodFor(833));
+    }
+    for (0..300) |_| {
+        _ = h.block_(&deck, wake);
+        wake += block_ns;
+    }
+    const back: i64 = @intCast(deck.track.loaded.at.fixed());
+    try testing.expect(back >= low and back < @as(i64, l.out) << 32);
+    try testing.expect(@abs(heldPlace(deck) - back) <= 2 * D.Platter.count_frames);
+    const away = @abs(back - (@mod(began - low, length) + low));
+    try testing.expect(@min(away, @abs(length) - away) <= 2 * D.Platter.count_frames);
 }

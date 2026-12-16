@@ -196,6 +196,12 @@ Common to all of it:
   defined sample perfect (in idea, there should be zero gap or waiting for disk)"). A jump
   to frames not resident is silence until they are, counted, and the block does not wait.
 - **A scrub takes no jump, and an empty deck none.** Refused, counted.
+- **A hand goes round a loop.** In a loop a place is a place round it: the block's walk takes
+  the deck round the loop that plays, and a hold's place goes with it, the nearest to the
+  deck of those a whole number of the loop's lengths apart (`roundLoop`, in the block's
+  step). A hand turning the record round the loop and resting has the deck inside the loop,
+  where the counts put it round the loop, either way. Built with step 40; before it a hold's
+  place went on past the loop's end, and a resting hand put the deck there, outside its loop.
 
 ### Hot cues (step 39)
 
@@ -225,26 +231,45 @@ held) at a pad's press and `hot_cue_up` (its number) when it is let go.
 
 ### Beat loops (step 40)
 
+Built: the cases `beat_loop`, `four_beat`, `loop_in_held`, `loop_halve` and `loop_double`
+of what a deck is sent, and `beatLoop`, `loopInHeld` and `resize` in
+[`deck/model.zig`](../../src/deck/model.zig), with a test a row of the table below; the
+grid's part is [model.md](model.md#a-cleared-point-and-a-loop-of-beats). The deck keeps
+nothing new: what length a loop is, is read from the loop and the grid (`Grid.expOf`).
+
 A loop a number of beats long, from where the deck is, looping at once.
 
 | Sent | The deck | Does | A cut |
 |---|---|---|---|
-| `beat_loop` (a length: 1/4, 1/2, 1, 2, 4, 8, 16 or 32 beats) | loaded, not looping that loop | a loop from where the deck is, that many beats of the grid long (`Grid.loopOf`), and the deck loops | |
-| `beat_loop`, the length the loop that plays was made with | looping | leaves the loop and plays on; the loop stays set | |
+| `beat_loop` (a length, two to a power beats: -2 is a quarter of a beat, 5 is 32; a program's pads send 1/4, 1/2, 1, 2, 4, 8, 16 and 32) | loaded, not looping a loop of that length | a loop from where the deck is, that many beats of the grid long (`Grid.loopOf`), and the deck loops | |
+| `beat_loop`, the length of the loop that plays | looping | leaves the loop and plays on; the loop stays set | |
 | `four_beat` (whether SHIFT is held) | not looping | as `beat_loop` of 4 | |
 | `four_beat` | looping | the loop doubled; with SHIFT, halved | `reloop` when the deck is sent back |
-| `loop_in_held` (IN held past the controls' hold time) | a start set, not looping | a loop of 4 beats from the start set | |
+| `loop_in_held` (IN held past the controls' hold time) | a start set, not looping | a loop of 4 beats from the start set; a deck that has played past its end meanwhile is where it would have been in the loop | `reloop` when the deck is sent back |
+| `loop_in_held` | looping | nothing: IN held on a looping deck is the jog's, IN ADJUST | |
 | `loop_halve`, `loop_double` | a loop set or looping | the loop's end moved to half or twice its length from its start | `reloop` when the deck is sent back |
 
 - With a grid of a tempo alone (`Grid.tempo`), a beat's length is the tempo's and the loop
-  starts where the deck is: `Grid.loopOf` gives it (today it refuses, `NoBeats`). With no
-  grid the press is refused, counted.
+  starts where the deck is: `Grid.loopOf` gives it. With no grid the press is refused,
+  counted (`Refused.beat_loop`), as is a length there is none of, IN held with no start
+  set, and any of them on an empty deck.
 - A loop that would end past the track is refused, never cut short.
-- Halved, the loop is never shorter than one frame. A deck left past the new end by a
-  halving goes to where it would have been in the shorter loop: its place past the start,
-  less whole lengths of the new loop. So a loop halved on the beat stays on the beat.
-- Doubled past the track's end, refused.
-- A manual loop is halved and doubled the same way: by its length in frames, no grid needed.
+- **A loop of beats is one by its length, however it was made.** A loop is a power of two
+  of beats long when the grid's loop of that many beats from its start ends within a frame
+  of its end (`Grid.expOf`: a 64th of a beat to 65,536 beats). So a loop made by `beat_loop`
+  is one, and so is a manual loop whose IN and OUT fell on two beats' frames; `beat_loop`
+  of that length leaves it, and it is resized by its beats.
+- A loop of beats halved or doubled becomes the grid's loop of half or twice the beats from
+  its start, so it stays on the beat however often it is resized: doubled by its frames, a
+  quarter of a beat at 128 beats a minute would be 31 frames short of 32 beats after seven
+  doublings. Any other loop, with or without a grid, and a loop of beats past the lengths
+  the grid gives, is halved and doubled by its length in frames.
+- Halved, the loop is never shorter than one frame: a loop of one frame halved is refused
+  (`Refused.loop_size`). A deck left past the new end by a halving goes to where it would
+  have been in the shorter loop: its place past the start, less whole lengths of the new
+  loop. So a loop halved on the beat stays on the beat. The platter is told, as at any jump.
+- Doubled past the track's end, refused, and so is either with no loop set.
+- A loop set and not played is resized the same, and stays not played.
 
 ### Quantize (step 41)
 
@@ -276,8 +301,8 @@ Eight loops, `Points.loops`.
 
 ### What is counted, and said
 
-`Cut` gains `hot_cue`; `Refused` gains a case a kind of press. The cases built today keep
-their names. A program's report says the cue point and the loop's state as today; the points
+`Cut` gains `hot_cue`; `Refused` gains `hot_cue`, `beat_loop` (a loop of beats not given)
+and `loop_size` (a loop not halved or doubled). The cases built today keep their names. A program's report says the cue point and the loop's state as today; the points
 themselves it publishes from its `Marks` when one changes, not every block.
 
 ## Open

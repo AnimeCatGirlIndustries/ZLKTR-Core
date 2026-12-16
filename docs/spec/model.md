@@ -206,20 +206,36 @@ loop is cleared whole.
 
 **A loop of beats.** `Grid.loopOf(from, beats, length) LoopError!points.Loop`, in
 [`model/grid.zig`](../../src/model/grid.zig), `LoopError = error{ NoBeats, OutOfTrack, EmptyLoop }`.
+`beats` is a length in micro-beats (`units.beat` is one), so a part of a beat is a length.
 
 | Case | Gives |
 |---|---|
-| `grid` | `in` is `from`; `out` is the first frame at which the track's beat is at least `beatAt(from)` and `beats` beats (`Anchors.frameAt`): the loop begins where it was asked, on a beat or not, and across a change of tempo it is that many of the grid's beats long |
-| `none` or `tempo` | `NoBeats`: a loop of beats needs every beat's place, and both programs refuse alike |
-| `beats` is 0 | `EmptyLoop` |
+| `grid` | `in` is `from`; `out` is the first frame at which the track's beat is at least `beatAt(from)` and `beats` (`Anchors.frameAt`): the loop begins where it was asked, on a beat or not, and across a change of tempo it is that many of the grid's beats long |
+| `tempo` | `in` is `from`; `out` is the first frame that many of the tempo's beats after it: a tempo alone has a beat's length and no beat's place |
+| `none` | `NoBeats`: a loop of beats needs a beat's length |
+| `beats` is 0 or less | `EmptyLoop` |
 | `from` at or past `length`, or `out` past it | `OutOfTrack`: never cut short at the track's end |
 
-Both are integers only, exact in the 128-bit `beatAt` and `frameAt`; `clear` is a constant
-amount of work and `loopOf` two searches of at most `max_anchors` anchors; neither
-allocates. Checked in `model/points.zig` (each kind cleared, defined and not, past the count,
-and the value after a set and a clear) and `model/grid.zig` (one tempo from a beat, from
-between two and from before the first anchor; across a change of tempo; `none`, `tempo`, no
-beats, past the end and ending on it), in the deck's 32-bit build as well.
+A loop is never shorter than a frame.
+
+**What length a loop is.** `Grid.beatsIn(loop) ?Beats` is the beats a stretch of the track
+holds, rounded down, null with `none`. `Grid.expOf(loop, length) ?i8` is the power of two
+of beats a loop is long, when it is one: the loop of two to that power beats from its start
+(`loopOf`) ends within a frame of its end. Within a frame, since a loop made from two
+beats' frames (each the first frame that has reached its beat) can end a frame from the one
+`loopOf` reckons from the start's own beat. `beatsOf(exp) ?Beats` is two to the power `exp`
+beats, for `constants.grid.loop_min_exp` to `loop_max_exp`: a 64th of a beat, the least a
+whole count of micro-beats gives, to 65,536 beats. A deck reads a loop's length this way and
+keeps none ([deck.md](deck.md#beat-loops-step-40)).
+
+All are integers only, exact in the 128-bit `beatAt` and `frameAt`; `clear` is a constant
+amount of work, `loopOf` two searches of at most `max_anchors` anchors, `expOf` a bounded
+count of steps and at most one `loopOf`; none allocates. Checked in `model/points.zig` (each
+kind cleared, defined and not, past the count, and the value after a set and a clear) and
+`model/grid.zig` (one tempo from a beat, from between two and from before the first anchor;
+across a change of tempo; a part of a beat; a tempo alone; `none`, no beats, past the end
+and ending on it; every power's own loop known for it, one made of two beats' frames, and
+none for any other), in the deck's 32-bit build as well.
 
 ## Marks
 
