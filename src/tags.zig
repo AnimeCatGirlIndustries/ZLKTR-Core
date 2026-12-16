@@ -113,14 +113,59 @@ pub const Frames = struct {
     }
 };
 
-/// Where the file's ID3v2 tag is: at its first byte, which is an MP3's, its length the
-/// tag's own header's to say (`Frames.init` reads no further); else the body of a WAV's or
-/// an AIFF's ID3 chunk. Null when the file has neither.
-fn id3Tag(source: anytype) Error!?Span {
-    var magic: [3]u8 = undefined;
-    if (try source.readAt(0, &magic) != magic.len) return null;
-    if (std.mem.eql(u8, &magic, "ID3")) return .{ .offset = 0, .len = std.math.maxInt(u32) };
-    return id3Chunk(source);
+/// Where a file keeps the tags read here: an ID3v2 tag's bytes (an MP3's at its first byte,
+/// its length the tag's own header's to say; a WAV's or an AIFF's the body of its ID3
+/// chunk), or a FLAC's comment block, walked from its blocks.
+pub const Place = union(enum) { id3: Span, flac };
+
+/// Where a file's tags are, looked for as the file is read. The source gives
+/// `error.ReadFailed` for bytes it does not hold (on a deck: not yet arrived, or let go
+/// already): the walk then waits where it stands and is stepped again, so a WAV's or an
+/// AIFF's chunk after its audio is found when the file's first bytes are long let go. A
+/// value: it holds no pointer. Once it has answered it is not stepped again.
+pub const Where = struct {
+    /// A WAV's or an AIFF's chunks, from the next; null until the file's first bytes are read.
+    walk: ?chunks.Chunks = null,
+
+    pub const Result = union(enum) {
+        at: Place,
+        /// The file keeps no tags this reader reads.
+        none,
+        /// Bytes not held: step again when more are.
+        wait,
+    };
+
+    /// Look on from where the walk stands, in a file `file_bytes` long. Each step reads the
+    /// file's first bytes once and then one header a chunk.
+    pub fn step(self: *Where, source: anytype, file_bytes: u64) Result {
+        if (self.walk == null) {
+            var magic: [4]u8 = undefined;
+            const got = source.readAt(0, &magic) catch return .wait;
+            if (got != magic.len) return .none;
+            if (std.mem.eql(u8, &magic, "fLaC")) return .{ .at = .flac };
+            if (std.mem.eql(u8, magic[0..3], "ID3")) return .{ .at = .{ .id3 = .{ .offset = 0, .len = file_bytes } } };
+            self.walk = (chunks.Chunks.init(source) catch return .wait) orelse return .none;
+        }
+        const walk = &self.walk.?;
+        while (true) {
+            if (walk.at > file_bytes -| 8) return .none;
+            // the walk moves on only once the chunk's header is read
+            var w = walk.*;
+            const chunk = (w.next(source) catch return .wait) orelse return .none;
+            walk.* = w;
+            if (chunks.isId3(chunk.id)) return .{ .at = .{ .id3 = chunk.body } };
+        }
+    }
+};
+
+/// Where the tags of a file held whole are; null when it keeps none.
+fn placeOf(source: anytype) Error!?Place {
+    var where: Where = .{};
+    return switch (where.step(source, std.math.maxInt(u64))) {
+        .at => |place| place,
+        .none => null,
+        .wait => error.ReadFailed,
+    };
 }
 
 /// A general object (`GEOB`): what it calls itself and where its bytes are.
@@ -180,23 +225,31 @@ pub const Serato = enum {
 /// object of its ID3 tag; a FLAC as a comment whose value is the same object in base64, behind
 /// the type, an empty file name and the object's name, each ended by a zero.
 pub fn readObject(source: anytype, which: Serato, out: []u8) Error!?[]const u8 {
-    var magic: [4]u8 = undefined;
-    if (try source.readAt(0, &magic) != magic.len) return null;
-    if (std.mem.eql(u8, &magic, "fLaC")) {
-        var value_bytes: [bounds.comment_bytes]u8 = undefined;
-        const value = try comment(source, which.flacKey(), &value_bytes) orelse return null;
-        // decoded in place: what comes out is never longer than what went in
-        const raw = base64(value, &value_bytes);
-        var at: usize = 0;
-        for (0..3) |_| at = (std.mem.indexOfScalarPos(u8, raw, at, 0) orelse return error.Malformed) + 1;
-        const n = @min(raw.len - at, out.len);
-        @memcpy(out[0..n], raw[at..][0..n]);
-        return out[0..n];
+    return objectAt(source, try placeOf(source) orelse return null, which, out);
+}
+
+/// `readObject` for tags whose place is known (`Where`): what a program that reads a file
+/// as it arrives calls, the file's first bytes no longer needed for an ID3 tag.
+pub fn objectAt(source: anytype, place: Place, which: Serato, out: []u8) Error!?[]const u8 {
+    switch (place) {
+        .flac => {
+            var value_bytes: [bounds.comment_bytes]u8 = undefined;
+            const value = try comment(source, which.flacKey(), &value_bytes) orelse return null;
+            // decoded in place: what comes out is never longer than what went in
+            const raw = base64(value, &value_bytes);
+            var at: usize = 0;
+            for (0..3) |_| at = (std.mem.indexOfScalarPos(u8, raw, at, 0) orelse return error.Malformed) + 1;
+            const n = @min(raw.len - at, out.len);
+            @memcpy(out[0..n], raw[at..][0..n]);
+            return out[0..n];
+        },
+        .id3 => |tag| {
+            const span = try findObject(source, tag, which.id3Name()) orelse return null;
+            const want: usize = @intCast(@min(span.len, out.len));
+            if (try source.readAt(span.offset, out[0..want]) != want) return error.Malformed;
+            return out[0..want];
+        },
     }
-    const span = try findObject(source, which.id3Name()) orelse return null;
-    const want: usize = @intCast(@min(span.len, out.len));
-    if (try source.readAt(span.offset, out[0..want]) != want) return error.Malformed;
-    return out[0..want];
 }
 
 /// The tempo the file's tags state: an ID3 tag's `TBPM` (a WAV's, an AIFF's or an MP3's), a
@@ -205,20 +258,26 @@ pub fn readObject(source: anytype, which: Serato, out: []u8) Error!?[]const u8 {
 /// (`microBpm`). Whether it is a tempo a clock may have (`units.inRange`) is the caller's
 /// to judge, so that a tempo out of range is told from no tempo.
 pub fn tempo(source: anytype) Error!?units.MicroBpm {
-    var magic: [4]u8 = undefined;
-    if (try source.readAt(0, &magic) != magic.len) return null;
-    var digits: [16]u8 = undefined;
-    if (std.mem.eql(u8, &magic, "fLaC")) {
-        var value_bytes: [32]u8 = undefined;
-        const value = try comment(source, "BPM", &value_bytes) orelse return null;
-        return microBpm(value);
+    return tempoAt(source, try placeOf(source) orelse return null);
+}
+
+/// `tempo` for tags whose place is known (`Where`).
+pub fn tempoAt(source: anytype, place: Place) Error!?units.MicroBpm {
+    switch (place) {
+        .flac => {
+            var value_bytes: [32]u8 = undefined;
+            const value = try comment(source, "BPM", &value_bytes) orelse return null;
+            return microBpm(value);
+        },
+        .id3 => |tag| {
+            var digits: [16]u8 = undefined;
+            var walk = try Frames.init(source, tag) orelse return null;
+            while (try walk.next(source)) |frame| {
+                if (std.mem.eql(u8, &frame.id, "TBPM")) return microBpm(try text(source, frame, &digits));
+            }
+            return null;
+        },
     }
-    const tag = try id3Tag(source) orelse return null;
-    var walk = try Frames.init(source, tag) orelse return null;
-    while (try walk.next(source)) |frame| {
-        if (std.mem.eql(u8, &frame.id, "TBPM")) return microBpm(try text(source, frame, &digits));
-    }
-    return null;
 }
 
 /// Decimal text as millionths of a beat a minute, with integers only: digits, then an
@@ -330,10 +389,9 @@ pub fn base64(encoded: []const u8, out: []u8) []const u8 {
     return out[0..n];
 }
 
-/// Where the bytes of an ID3 tag's general object called `name` are, or null when the
-/// file's tag holds none.
-fn findObject(source: anytype, name: []const u8) Error!?Span {
-    const tag = try id3Tag(source) orelse return null;
+/// Where the bytes of the general object called `name` are in the ID3 tag at `tag`, or
+/// null when the tag holds none.
+fn findObject(source: anytype, tag: Span, name: []const u8) Error!?Span {
     var walk = try Frames.init(source, tag) orelse return null;
     var description: [64]u8 = undefined;
     while (try walk.next(source)) |frame| {
@@ -1108,6 +1166,72 @@ test "an object is the same bytes from an ID3 tag and from a FLAC's comment; a f
     try testing.expectEqual(@as(?units.MicroBpm, 128_500_000), try tempo(Bytes{ .bytes = flac.items }));
     try testing.expectEqual(@as(?units.MicroBpm, null), try tempo(Bytes{ .bytes = wav.items }));
     try testing.expectEqual(@as(?[]const u8, null), try readObject(Bytes{ .bytes = "fLaC\x80\x00\x00\x00" }, .beat_grid, &out));
+}
+
+/// A file of which the bytes from `from` up to `to` are held: a read outside them fails, as
+/// a deck's load window fails a read before what it has let go or past what has arrived.
+const Held = struct {
+    bytes: []const u8,
+    from: usize,
+    to: usize,
+
+    pub fn readAt(self: Held, offset: u64, buffer: []u8) error{ReadFailed}!usize {
+        if (offset >= self.bytes.len) return 0;
+        const at: usize = @intCast(offset);
+        const want = @min(buffer.len, self.bytes.len - at);
+        if (at < self.from or at + want > self.to) return error.ReadFailed;
+        @memcpy(buffer[0..want], self.bytes[at..][0..want]);
+        return want;
+    }
+};
+
+test "a file's tags are found as it arrives: a chunk after the audio by a walk that waits and goes on, the file's start let go" {
+    var out: [64]u8 = undefined;
+    var frames: std.ArrayList(u8) = .empty;
+    defer frames.deinit(testing.allocator);
+    try build.geob(&frames, "Serato BeatGrid", "the grid's bytes");
+    try build.frame(&frames, "TBPM", "\x00120");
+    var id3: std.ArrayList(u8) = .empty;
+    defer id3.deinit(testing.allocator);
+    try build.tag(&id3, frames.items);
+    var f: std.ArrayList(u8) = .empty;
+    defer f.deinit(testing.allocator);
+    try f.appendSlice(testing.allocator, "RIFF\x00\x00\x00\x00WAVE");
+    const audio: [600]u8 = @splat(0x55);
+    try build.chunk(&f, "data", &audio, .little);
+    const after_audio = f.items.len;
+    try build.chunk(&f, "id3 ", id3.items, .little);
+    const file = f.items;
+
+    var where: Where = .{};
+    // nothing arrived
+    try testing.expectEqual(Where.Result.wait, where.step(Held{ .bytes = file, .from = 0, .to = 0 }, file.len));
+    // the first bytes and the audio chunk's header: the walk passes the audio and waits at
+    // the header after it
+    try testing.expectEqual(Where.Result.wait, where.step(Held{ .bytes = file, .from = 0, .to = 64 }, file.len));
+    try testing.expectEqual(@as(u64, after_audio), where.walk.?.at);
+    // the window moved on: the file's start is let go, and the chunk's header has arrived
+    const late = Held{ .bytes = file, .from = 500, .to = after_audio + 8 };
+    const place = where.step(late, file.len).at;
+    try testing.expectEqual(@as(u64, after_audio + 8), place.id3.offset);
+    try testing.expectEqual(@as(u64, id3.items.len), place.id3.len);
+    // the tag's own bytes not yet there: the read fails, to be made again
+    try testing.expectError(error.ReadFailed, objectAt(late, place, .beat_grid, &out));
+    const whole = Held{ .bytes = file, .from = 500, .to = file.len };
+    try testing.expectEqualStrings("the grid's bytes", (try objectAt(whole, place, .beat_grid, &out)).?);
+    try testing.expectEqual(@as(?[]const u8, null), try objectAt(whole, place, .markers, &out));
+    try testing.expectEqual(@as(?units.MicroBpm, 120_000_000), try tempoAt(whole, place));
+
+    // a FLAC's and an MP3's are at the file's start; a file of neither kind, and one with no
+    // tag's chunk, have none
+    var fresh: Where = .{};
+    try testing.expectEqual(Where.Result{ .at = .flac }, fresh.step(Bytes{ .bytes = "fLaC\x80\x00\x00\x00" }, 8));
+    fresh = .{};
+    try testing.expectEqual(Where.Result{ .at = .{ .id3 = .{ .offset = 0, .len = id3.items.len } } }, fresh.step(Bytes{ .bytes = id3.items }, id3.items.len));
+    fresh = .{};
+    try testing.expectEqual(Where.Result.none, fresh.step(Bytes{ .bytes = "\xFF\xFB\x90\x00\x00\x00\x00\x00" }, 8));
+    fresh = .{};
+    try testing.expectEqual(Where.Result.none, fresh.step(Bytes{ .bytes = file[0..after_audio] }, after_audio));
 }
 
 test "an MP3's tag is at its first byte: its objects and its tempo are read from there, and a file with no tag has none" {

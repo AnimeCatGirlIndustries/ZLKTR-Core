@@ -13,6 +13,8 @@
 const std = @import("std");
 const units = @import("../units.zig");
 const serato = @import("../serato.zig");
+const tags = @import("../tags.zig");
+const bounds = @import("../constants.zig").tags;
 const grid = @import("grid.zig");
 const points = @import("points.zig");
 
@@ -76,6 +78,57 @@ pub const Marks = struct {
         return left_out;
     }
 };
+
+/// The room a read of a track's marks works in: the caller's, about 11 KiB, used within the
+/// call. Nothing of it is read afterwards.
+pub const Room = struct {
+    object: [bounds.object_bytes]u8 = undefined,
+    decoded: [serato.decodedBytes(bounds.object_bytes)]u8 = undefined,
+    entries: [bounds.max_entries]serato.Entry = undefined,
+    markers: [grid.max_anchors]serato.Marker = undefined,
+};
+
+/// What a read says beside the marks, for a program's log.
+pub const Read = struct {
+    /// Entries of Serato's markers left out (`pointsOf`).
+    left_out: u32 = 0,
+    /// Something of the tags did not hold together, or the markers held more entries than
+    /// are read: what could be read is in the marks, and nothing was taken from the rest.
+    unread: bool = false,
+};
+
+/// A track's marks from the tags at `place` of its file (`tags.Where`), into `out`, for a
+/// track `length` frames long at `rate_hz`, the file's own: Serato's markers its points,
+/// Serato's beat grid or the tag's tempo its grid (`pointsOf`, `gridOf`). Tags that hold
+/// none of them give marks of no point and no grid. `error.ReadFailed` is the source's, for
+/// bytes it does not hold: on a deck the read is made again when more of the file has
+/// arrived, and `out` is then not to be read.
+pub fn read(source: anytype, place: tags.Place, rate_hz: u32, length: Frames, room: *Room, out: *Marks) error{ReadFailed}!Read {
+    var said: Read = .{};
+    out.points = .{};
+    if (try held(tags.objectAt(source, place, .markers, &room.object), &said)) |object| {
+        if (serato.markers(object, &room.decoded, &room.entries)) |entries| {
+            said.left_out = pointsOf(entries, rate_hz, length, &out.points);
+        } else |_| {
+            said.unread = true;
+        }
+    }
+    const tag_tempo = try held(tags.tempoAt(source, place), &said);
+    gridOf(try held(tags.objectAt(source, place, .beat_grid, &room.object), &said), tag_tempo, rate_hz, length, &room.markers, &out.grid);
+    return said;
+}
+
+/// What a read of the tags gave: a failed read is the caller's to make again; tags that do
+/// not hold together are said and hold nothing.
+fn held(result: anytype, said: *Read) error{ReadFailed}!@typeInfo(@TypeOf(result)).error_union.payload {
+    return result catch |err| switch (err) {
+        error.ReadFailed => error.ReadFailed,
+        error.Malformed => {
+            said.unread = true;
+            return null;
+        },
+    };
+}
 
 /// A position at another rate, held to the track's last frame: a point on the last frames
 /// of a file must not fall off a track a frame shorter at a lower rate. A track of no
@@ -376,6 +429,129 @@ test "a grid whose anchors fall on one frame at a lower rate is no grid there, a
     from.grid = .{ .none = .too_many };
     _ = from.at(96_000, 8_000, 8_000, to);
     try testing.expectEqual(Grid{ .none = .too_many }, to.grid);
+}
+
+/// "Serato Markers2" made by a test: the version, then base64 of the version and each
+/// entry (its name, a zero, its length, its body), then zeros.
+fn markersBytes(out: *std.ArrayList(u8), entries: []const struct { []const u8, []const u8 }) !void {
+    var raw: std.ArrayList(u8) = .empty;
+    defer raw.deinit(testing.allocator);
+    try raw.appendSlice(testing.allocator, &.{ 1, 1 });
+    var word: [4]u8 = undefined;
+    for (entries) |e| {
+        try raw.appendSlice(testing.allocator, e[0]);
+        try raw.append(testing.allocator, 0);
+        std.mem.writeInt(u32, &word, @intCast(e[1].len), .big);
+        try raw.appendSlice(testing.allocator, &word);
+        try raw.appendSlice(testing.allocator, e[1]);
+    }
+    try raw.append(testing.allocator, 0);
+    try out.appendSlice(testing.allocator, &.{ 1, 1 });
+    const encoder = std.base64.standard.Encoder;
+    const text = try out.addManyAsSlice(testing.allocator, encoder.calcSize(raw.items.len));
+    _ = encoder.encode(text, raw.items);
+    try out.appendNTimes(testing.allocator, 0, 8);
+}
+
+/// A cue's body at `ms` and a loop's from `start_ms` to `end_ms`, as Serato lays them out.
+fn cueBody(index: u8, ms: u32) [13]u8 {
+    var body: [13]u8 = @splat(0);
+    body[1] = index;
+    std.mem.writeInt(u32, body[2..6], ms, .big);
+    return body;
+}
+
+fn loopBody(index: u8, start_ms: u32, end_ms: u32) [10]u8 {
+    var body: [10]u8 = @splat(0);
+    body[1] = index;
+    std.mem.writeInt(u32, body[2..6], start_ms, .big);
+    std.mem.writeInt(u32, body[6..10], end_ms, .big);
+    return body;
+}
+
+test "a track's marks read from its file's tags: Serato's markers and grid in an ID3 tag, and the tag's tempo when it has no grid" {
+    const room = try testing.allocator.create(Room);
+    defer testing.allocator.destroy(room);
+    const m = try testing.allocator.create(Marks);
+    defer testing.allocator.destroy(m);
+
+    var markers_object: std.ArrayList(u8) = .empty;
+    defer markers_object.deinit(testing.allocator);
+    try markersBytes(&markers_object, &.{
+        .{ "COLOR", &.{ 0, 0xFF, 0xFF, 0xFF } },
+        .{ "CUE", &cueBody(0, 500) },
+        .{ "CUE", &cueBody(3, 99_000) },
+        .{ "LOOP", &loopBody(1, 1000, 3000) },
+        .{ "BPMLOCK", &.{0} },
+    });
+    var grid_object: std.ArrayList(u8) = .empty;
+    defer grid_object.deinit(testing.allocator);
+    try beatGridBytes(&grid_object, &.{.{ 0.25, bits(125.0) }});
+
+    var frames: std.ArrayList(u8) = .empty;
+    defer frames.deinit(testing.allocator);
+    try tags.build.geob(&frames, "Serato Markers2", markers_object.items);
+    try tags.build.frame(&frames, "TBPM", "\x00100");
+    try tags.build.geob(&frames, "Serato BeatGrid", grid_object.items);
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(testing.allocator);
+    try tags.build.tag(&file, frames.items);
+    const place: tags.Place = .{ .id3 = .{ .offset = 0, .len = file.items.len } };
+
+    // ten seconds at 48,000 Hz: the cue at 99 s is past its end
+    const said = try read(tags.Bytes{ .bytes = file.items }, place, 48_000, 480_000, room, m);
+    try testing.expectEqual(Read{ .left_out = 1 }, said);
+    try testing.expectEqual(@as(?Frames, 24_000), m.points.hotCue(0));
+    try testing.expectEqual(@as(?Frames, null), m.points.hotCue(3));
+    try testing.expectEqual(@as(?points.Loop, .{ .in = 48_000, .out = 144_000 }), m.points.loopAt(1));
+    // the grid is Serato's, not the tag's tempo
+    try testing.expectEqual(@as(Frames, 12_000), m.grid.grid.frames[0]);
+    try testing.expectEqual(units.beatFramesFromMicroBpm(48_000, 125_000_000), m.grid.grid.tail);
+
+    // the tempo alone
+    frames.clearRetainingCapacity();
+    file.clearRetainingCapacity();
+    try tags.build.frame(&frames, "TBPM", "\x00100");
+    try tags.build.tag(&file, frames.items);
+    const tempo_only: tags.Place = .{ .id3 = .{ .offset = 0, .len = file.items.len } };
+    try testing.expectEqual(Read{}, try read(tags.Bytes{ .bytes = file.items }, tempo_only, 48_000, 480_000, room, m));
+    try testing.expectEqual(Points{}, m.points);
+    try testing.expectEqual(Grid{ .tempo = units.beatFramesFromMicroBpm(48_000, 100_000_000) }, m.grid);
+}
+
+test "a read of marks: markers that do not hold together are said and give no point; bytes not held fail the read, to be made again" {
+    const room = try testing.allocator.create(Room);
+    defer testing.allocator.destroy(room);
+    const m = try testing.allocator.create(Marks);
+    defer testing.allocator.destroy(m);
+
+    var frames: std.ArrayList(u8) = .empty;
+    defer frames.deinit(testing.allocator);
+    try tags.build.geob(&frames, "Serato Markers2", "\x01\x01not base64 of an object");
+    var grid_object: std.ArrayList(u8) = .empty;
+    defer grid_object.deinit(testing.allocator);
+    try beatGridBytes(&grid_object, &.{.{ 0, bits(140.0) }});
+    try tags.build.geob(&frames, "Serato BeatGrid", grid_object.items);
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(testing.allocator);
+    try tags.build.tag(&file, frames.items);
+    const place: tags.Place = .{ .id3 = .{ .offset = 0, .len = file.items.len } };
+
+    const said = try read(tags.Bytes{ .bytes = file.items }, place, 44_100, 441_000, room, m);
+    try testing.expectEqual(Read{ .unread = true }, said);
+    try testing.expectEqual(Points{}, m.points);
+    try testing.expectEqual(@as(u16, 1), m.grid.grid.count);
+
+    // a source that holds only the tag's first bytes
+    const Short = struct {
+        bytes: []const u8,
+        pub fn readAt(self: @This(), offset: u64, buffer: []u8) error{ReadFailed}!usize {
+            if (offset + buffer.len > 40) return error.ReadFailed;
+            @memcpy(buffer, self.bytes[@intCast(offset)..][0..buffer.len]);
+            return buffer.len;
+        }
+    };
+    try testing.expectError(error.ReadFailed, read(Short{ .bytes = file.items }, place, 44_100, 441_000, room, m));
 }
 
 test "marks hold no pointer and fit in a page" {

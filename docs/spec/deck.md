@@ -110,18 +110,21 @@ own frames. Nothing makes them from a file, and nothing gives them to a deck.
 | `model.marks.gridOf(object, tag_tempo, rate_hz, length, scratch, out)` | a track's grid from its tags. Serato's beat grid (the bytes `tags.readObject` gave) made the model's: each marker's seconds its nearest frame, its beats to the next the anchor's beat number, the first marker beat 0 and no bar stated, the last marker's tempo the tail. With no such object, or one of no marker, the tag's stated tempo (`tags.tempo`) is `Grid.tempo`. `Grid.none` with its reason otherwise: no source, more markers than a grid holds, a tempo out of range, markers that do not hold together (`Grid.holds`). The only float is Serato's own value, read once into whole frames and millionths of a beat a minute |
 | `Marks.at(from_hz, to_hz, to_length, out) u32` | the same points and grid in another rate's frames (`units.framesAt`, `units.beatFramesAt`), for a track `to_length` frames long there, which whoever converted the audio says: a deck converts once, at its load. Two points that land on one frame stay two; a point past the shorter track's last frame is held on it; a loop left with no frame is left out and counted; anchors that no longer rise, or leave the track, make the grid `none`, `malformed` |
 | `tags`: an MP3's tag | `tags.readObject` and `tags.tempo` find an ID3v2 tag at an MP3's first byte as they find a WAV's and an AIFF's chunk and a FLAC's comments. A tag at the file's end only (ID3v1) holds neither |
+| `tags.Where`, `tags.Place` | where a file's tags are, looked for as the file is read: a walk that waits on bytes its source does not hold and goes on from where it stood, as the picture's find does. A deck's loader holds a window of its file, which has let the file's start go by the time a WAV's or an AIFF's tag arrives after the audio; `readObject` and `tempo`, which begin at the file's first byte, are for a file held whole. `tags.objectAt` and `tags.tempoAt` read from a place found |
+| `model.marks.read(source, place, rate_hz, length, room, out)` | the whole of it in one call: the tags at a place read, Serato's markers and grid or the tag's tempo made the marks. A read that fails for bytes not held is made again; tags that do not hold together are said (`Read.unread`) and give nothing. `Room` is the caller's working memory, about 11 KiB |
 
-Built: [`model/marks.zig`](../../src/model/marks.zig) and `tags.zig`'s `id3Tag`, with their
+Built: [`model/marks.zig`](../../src/model/marks.zig) and `tags.zig`'s `Where`, with their
 tests: each rule above on bytes the tests make, the conversion between rates, an MP3's tag
-followed by audio and an MP3 with none. A deck's own use of them (the marks beside it, the
-edits `next` says) is steps 39 to 42.
+followed by audio and an MP3 with none, a WAV's tag found with its start let go. A deck's
+own use of them (the marks beside it, the edits `next` says) is steps 39 to 42.
 
 `serato.zig` still holds only Serato's values as stored ([serato.md](serato.md)). What turns
 them into the model's was left to each program; it is `model.marks` from this step, since
 the deck's loader and the desktop's scanner need the same one.
 
-A program reads the tags with its own file reads, calls these, converts and gives its deck
-the marks with the load or after it: a WAV's and an AIFF's tag lies after the audio, so
+A program finds the tags with its own file reads (`tags.Where`), reads the marks at the
+file's rate (`marks.read`), converts them to its deck's (`Marks.at`) and gives its deck the
+marks with the load or after it: a WAV's and an AIFF's tag lies after the audio, so
 marks may come after the track plays. Marks that come late fill only what the deck has not
 set itself since the load.
 
