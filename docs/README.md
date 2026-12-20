@@ -14,6 +14,7 @@ nothing else: no I/O, no clock, no thread, no allocation of its own.
 | The deck's review of the shared specs, and where each finding stands | [review-shared-specs.md](review-shared-specs.md) |
 | The order of work, and what is built | [plan.md](plan.md) |
 | The library: the schema, the database module, the container and how a platform supplies their I/O, as a plan with its questions | [library-plan.md](library-plan.md) |
+| The library, 9P and the file path read across the projects: what is written twice, what is vestigial, the gaps, and the consolidation proposed (a reading, not merged into the plan) | [library-9p-files-audit.md](library-9p-files-audit.md) |
 | The review of the data model, its state machines and its effects, here and in xzii | [review.md](review.md) |
 | Where a number is declared, and which numbers may be | [spec/constants.md](spec/constants.md) |
 | Frames, time, musical time, tempo, colour, identities | [spec/units.md](spec/units.md) |
