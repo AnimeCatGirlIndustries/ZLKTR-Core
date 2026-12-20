@@ -1,12 +1,6 @@
 # jog: a turntable's platter read from a jog, and the platter's state machine
 
-Built on the branch `jog`, by `zlktr-xz`'s jog line, for core's verifying. Plan step 32. Written by `zlktr-xz`'s jog line and handed to
-core on 2026-12-08. Colin, asked in core's session on 2026-12-10: move it now. The thresholds
-still change later, from the owner's recording sitting at the unit. The rest of the deck's
-engine (core's review, R15, R20, R23 and R24) stays his to start.
-
-`src/jog/tracker.zig`, `src/jog/platter.zig`: `zlktr-xz`'s `src/deck/jog/tracker.zig` and
-`src/deck/engine/platter.zig`, moved.
+The tracker and platter state machine live in `src/jog/`. Verify thresholds against physical jog motion.
 
 - **The tracker** is a model of the physical platter, kept from every reply of a jog: where
   the platter is and how fast it turns, at any time.

@@ -1,9 +1,5 @@
 # control: what a deck's controls mean
 
-**Built.** Plan step 34. Written by `zlktr-xz`'s controls and power line, committed here by
-core's session (Colin's choice: that line does not write in core's tree); the code moved from
-`zlktr-xz`'s `main` at `14342a4`, its tests with it at that machine's numbers as values.
-
 What a controller's knobs, keys and slider mean to a deck, with no controller's bytes in it:
 an absolute control that catches up with the value it sets; a key held, with a cool-down
 after it is let go; a tempo slider's reading as the tempo it asks; a deck's vinyl times

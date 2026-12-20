@@ -4,8 +4,7 @@ Plan step 31. [`src/audio/convert.zig`](../../src/audio/convert.zig). The rate a
 `src/deck/disk/convert.zig`, moved: which of a file's frames a chunk of the converted track
 needs, and the chunk made from exactly those through this library's resampler
 ([sinc.md](sinc.md)), at a step of the file's rate over the target's. A file is converted
-once, at its load, so that nothing after it knows the file had another rate (Colin,
-2026-11-22: "we'll use the same engine, but convert once on load"). The deck converts every
+once, at its load, so that nothing after it knows the file had another rate. The deck converts every
 file to its arena's 44,100 Hz this way; the desktop's playback converts to its engine's
 44,100 Hz the same way, so a track sounds as it does on the deck (the desktop's macOS
 session, for its playback step: one track auditioned, converted once at load, held whole).
@@ -77,5 +76,5 @@ that adopts this.
 - The desktop's output stage, from its engine's 44,100 Hz to a device's rate, is its own
   question (its audio.md, Open). If it is a conversion of a continuous stream, chunks numbered
   from the stream's start serve it with these same calls; that is a note, not a promise.
-- Whether the deck's block and arena move to core is Colin's to decide (the desktop's
+- Whether the deck's block and arena move to core is the owner's to decide (the desktop's
   audio.md, Open); nothing here depends on it.

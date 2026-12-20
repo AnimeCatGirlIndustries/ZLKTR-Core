@@ -175,7 +175,7 @@ decoder with minimp3, until the decoders' plan. In the change that takes this pi
 
 | | |
 |---|---|
-| An MP3's audio region | not defined ([audio-key.md](audio-key.md), Gaps), so `region` gives none for an MP3. Proposed for that spec: from the first frame (the encoder's tag frame included) to the file's end, less an ID3v1 tag (`TAG`, the last 128 bytes), an APEv2 tag (`APETAGEX` footer) and an ID3v2 tag with a footer (`3DI`), found by at most three reads at the end. A key's definition is Colin's to approve |
+| An MP3's audio region | not defined ([audio-key.md](audio-key.md), Gaps), so `region` gives none for an MP3. Proposed for that spec: from the first frame (the encoder's tag frame included) to the file's end, less an ID3v1 tag (`TAG`, the last 128 bytes), an APEv2 tag (`APETAGEX` footer) and an ID3v2 tag with a footer (`3DI`), found by at most three reads at the end. A key's definition is subject to format review |
 | An MP3 without an encoder's tag | refused: its length is known only by decoding it whole. A scan that wants such files counts frames, in the decoders' plan |
 | What is refused | mono, 8 and 32 bits, floating point, compressed AIFF-C: what no deck plays. Whether the desktop lists such files in a library is its own choice |
 | The MP3's tags | `tags` reads no MP3 ([tags.md](tags.md), Gaps). With `Frames` taking the ID3v2 tag at an MP3's start for the picture, the gap narrows to `readObject` and `tempo` finding that tag |

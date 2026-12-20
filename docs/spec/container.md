@@ -1,7 +1,6 @@
 # The container: what can be made again, in packs under `.zlktr/`
 
-**Proposed, not agreed**: Colin has not read it (2026-11-29), and nothing is built on it until he has or a library session of his takes it up ([design.md](../design.md#how-a-piece-arrives), step 1: documents only; plan
-step 24). Colin's decision of 2026-11-29 ([open.md](../open.md), O9, O10): one database file
+**Proposed.** One database file
 a library; assets a table pointing to a file; a container format of our own for the
 analysis, the beat grid and the like; all of it under `.zlktr`. This plan proposes the layout,
 the container's bytes, how an asset is replaced, who writes it and how it is checked. The
@@ -150,7 +149,7 @@ A pack is the second exception to "a file is written whole"
 | Writer | Writes | When |
 |---|---|---|
 | The desktop | every kind, from the audio and its tags; packs made, grown, compacted; an asset replaced when its analysis is newer, a deck's peaks-only waveform among them | whenever it holds the drive |
-| A deck, as it reads a file | a missing `overview` or `detail` chunk it filled from the pages it read (peaks only, flagged), and a `sample_index` it had to scan for an MP3 with none (xzii's design, its `docs/components/deck/spec/storage.md`: peaks filled as pages are published) | only under its write rule while lanes play, into space a pack already has; with no grown space left, it keeps nothing and writes nothing: it is made again next time |
+| A deck, as it reads a file | a missing `overview` or `detail` chunk it filled from the pages it read (peaks only, flagged), and a `sample_index` it had to scan for an MP3 with none (the deck's design, its `docs/components/deck/spec/storage.md`: peaks filled as pages are published) | only under its write rule while lanes play, into space a pack already has; with no grown space left, it keeps nothing and writes nothing: it is made again next time |
 | A deck, by the DJ | a `grid` edited at the deck (tables.md's "A grid edit") | under its write rule, as a point set is; where it lives is Q1 |
 | Sync | entries the receiver lacks, verified by their hash, appended to its own packs with rows | as a file transfer: not while a load reads that drive (D9) |
 
@@ -183,9 +182,9 @@ the desktop replaces them (flagged peaks only).
 | ~~The modified-time cost~~ measured on the deck's kernel (Linux 7.3 exFAT, the emulator, `zlktr-xz`'s files session, 2026-11-29, by the block layer's count of sectors written): a 4 KiB write inside a grown pack, then `fsync` or `fdatasync`, wrote 8 sectors, its own 4 KiB, and nothing more at `syncfs`; no directory entry was written and the modified time did not move, with the deck's mount and with `lazytime` alike. `lazytime` is not needed. One sector at the unmount, thought to be the volume's dirty flag (inferred). Not measured: the same on a real stick on the unit, and the grow step's own cost |
 | The `.part`/`.new` repair is still `deck.conf`'s alone ([drive.md](drive.md#gaps)); a pack's names join it once the mount's one listing of `.zlktr/` is specified |
 | The assets table is in [schema.sql](schema.sql) (plan step 9) with `part`, the whole entry's length and the body's XxHash64 as an integer, as this spec has them. The pack header's `library` field and the rounding of the live end are this spec's alone, not the table's |
-| Glyph blocks (xzii's container plan) and a synthesis layer's transients are not kinds yet; each comes as a new `AssetKind` with its layout |
+| Glyph blocks (the deck's container plan) and a synthesis layer's transients are not kinds yet; each comes as a new `AssetKind` with its layout |
 | Larger artwork for the desktop's screens has no kind |
-| The open questions for Colin follow |
+| The open questions for the owner follow |
 
 ## Reviewed
 
@@ -194,7 +193,7 @@ the desktop replaces them (flagged peaks only).
 | The deck, `zlktr-xz`'s files session (2026-11-29) | agrees with Q1 and Q7 (the overview and detail, not the sample index in its first build); the growth rule worded by what is read, not what is held; growth never by `ftruncate`; the modified-time cost to measure; a deck's detail rows at its engine's rate; a deck grows an existing pack but never makes one, and writes nothing with no grown space. All taken above |
 | The desktop (2026-11-29) | agrees with the recommendation on every question (Q1 to Q7); refines compaction as above (batches under D21, never over 9P, a free reserve left for a deck); asset rows describe a library's own packs and behave as `file` and `root` do for sync: never merged, never carried by `changes` as content, the receiver taking entries it lacks by hash and writing its own rows; a compaction's new revs on asset rows mean nothing to a peer. On Q1, a DJ's edited grid merges as a point does: changed on one side, that side; on both, the local library's, the drive's kept in the conflict list |
 
-## Open questions for Colin
+## Open questions for the owner
 
 | | Question | Recommendation |
 |---|---|---|
@@ -204,4 +203,4 @@ the desktop replaces them (flagged peaks only).
 | Q4 | The first figures: 1 GiB a pack, grown 16 MiB at a time, entries aligned to 4 KiB | take them as first figures, in `constants.drive`, to measure on the unit |
 | Q5 | Who reclaims dead space, and when | the desktop alone, compacting a pack when its live bytes fall under half; a deck never compacts or deletes |
 | Q6 | The largest sample index a deck reads (`sample_index_max`) and its spacing | a pair for every MP3 frame (1,152 samples) is about 220 KB for six minutes at 44,100 Hz; one every 32 frames (about 0.84 s) is about 7 KB. Recommend at most 2,048 pairs (32 KiB, the largest body read), every 32 compressed frames or wider so a long file fits (32 frames covers about 28 minutes at 44,100 Hz), the deck decoding forward from the pair before the frame asked for. An index would also let a deck load an MP3 with no Xing or Info tag (its frame count then known), which it refuses today |
-| Q7 | Whether a deck writes what it fills (peaks-only waveforms, a scanned index) at all, or only holds it in memory for the load | write it, under its write rule into grown space, flagged peaks only, as xzii's container plan proposed (K5); the desktop replaces it with a full one |
+| Q7 | Whether a deck writes what it fills (peaks-only waveforms, a scanned index) at all, or only holds it in memory for the load | write it, under its write rule into grown space, flagged peaks only, as the deck's container plan proposed (K5); the desktop replaces it with a full one |

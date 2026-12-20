@@ -17,11 +17,11 @@ so the deck and the desktop read and write one file the same way. The file's for
 
 | Name | Kind | Default | Scope | Label | From |
 |---|---|---|---|---|---|
-| `vinyl.brake_ms` | integer, 0 to 5000 | 0 | deck | Brake (ms) | `zlktr-xz`'s controller; Colin: 0 to 5 s, 0 an exact cut |
+| `vinyl.brake_ms` | integer, 0 to 5000 | 0 | deck | Brake (ms) | `zlktr-xz`'s controller; 0 to 5 s, 0 an exact cut |
 | `vinyl.start_ms` | integer, 0 to 5000 | 0 | deck | Start (ms) | the same |
 | `vinyl.lift_ms` | integer, 0 to 5000 | 100 | deck | Lift (ms) | `zlktr-xz`'s controls: a speed of one regained in this many ms when a hand lifts off the jog (D117, D118); set by ear |
 | `vinyl.locked` | boolean | off | deck | Lock | the same |
-| `jog.display` | choice: `info`, `simple`, `artwork` | simple | one | Jog display | `zlktr-xz`'s jog display; Colin: the menu's, default simple as the stock start sends it |
+| `jog.display` | choice: `info`, `simple`, `artwork` | simple | one | Jog display | `zlktr-xz`'s jog display; the menu's, default simple as the stock start sends it |
 | `mixer.channel_fader_curve` | choice: `curve1`, `curve2`, `curve3` | curve2 | one | Channel fader curve | `zlktr-xz`'s links line: each mixer row moved alone in the mixer's frame on the unit within 2 ms under the stock utility menu (its links.md, "The mixer's settings"); the defaults are the unit's |
 | `mixer.crossfader_curve` | choice: `curve1`, `curve2`, `curve3` | curve2 | one | Crossfader curve | the same |
 | `mixer.master_attenuator` | choice: `0db`, `-6db`, `-12db`, standing for 0, -6 and -12 dB | 0db | one | Master attenuator (dB) | the same |
@@ -31,7 +31,7 @@ so the deck and the desktop read and write one file the same way. The file's for
 | `mixer.peak_limiter` | boolean | on | one | Peak limiter | the same |
 | `quantize` | boolean | on | one | Quantize | the QUANTIZE key, one for every deck ([deck.md](deck.md), "Quantize"); on is a first value, nobody's reading |
 
-A deck writes `deck.conf` a few seconds after a change (Colin, OQ3), whole, by
+A deck writes `deck.conf` a few seconds after a change, whole, by
 [drive.md](drive.md)'s sequence, and only under its write rule.
 
 ## Gaps
@@ -40,4 +40,4 @@ A deck writes `deck.conf` a few seconds after a change (Colin, OQ3), whole, by
 |---|
 | The three defaults were proposed by the files session and confirmed by the controller's session |
 | BEAT, its fraction and the time held come with the beat grid on the deck and are not rows until something holds and reads them |
-| The view and palette rows of xzii's table come as their owners send them |
+| The view and palette rows of the deck's table come as their owners send them |

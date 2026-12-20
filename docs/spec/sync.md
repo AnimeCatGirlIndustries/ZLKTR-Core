@@ -1,6 +1,5 @@
 # Sync and file transfer
 
-Moved from the desktop's `docs/spec/sync.md` at b721e81 ([open.md](../open.md), O14).
 **Draft 1; nothing is built.** How changes and files move between two libraries. The tables
 are [tables.md](tables.md); the files in a device's tree that carry them are
 [tree.md](tree.md); what crosses in `changes`, `apply` and `events`, field by field, is
@@ -45,7 +44,7 @@ because the deck has none and a computer's clock that jumps would lose or resurr
 ## Merge rules
 
 One rule a table, each chosen so that no question is put to the DJ in the ordinary case.
-These are the desktop's proposal, not yet Colin's decision ([open.md](../open.md), O8).
+These are the desktop's proposal, not yet approved policy ([open.md](../open.md), O8).
 
 | Rows | Rule | Because |
 |---|---|---|
@@ -63,8 +62,7 @@ These are the desktop's proposal, not yet Colin's decision ([open.md](../open.md
 
 A merge is the desktop's alone. The deck appends plays to the library on its stick and never
 merges; a batch arriving for a stick in a deck was merged by the desktop before it was sent.
-The website's edits are a writer's batch the desktop merges as it merges a drive's
-([server.md](server.md#gaps)).
+
 
 The desktop writes merged plays in play order, setting each track's `last_played_rev` as it
 goes, so that the receiving library's `rev` order is play order as far as anything knows it:
@@ -75,7 +73,7 @@ goes, so that the receiving library's `rev` order is play order as far as anythi
 | Plays within a session | `loaded_at_ms` |
 | Sessions with no `started_ms` | after those that have one, in their origin library's `rev` order |
 
-Agreed with xzii's Library/Disk position.
+Agreed with the disk subsystem.
 
 ## Files
 
@@ -88,11 +86,11 @@ Agreed with xzii's Library/Disk position.
 | Committed | one way only: `ctl commit` with the file's hash, which the holder compares with what it wrote before the rename; `Twstat` is refused. The rows that name a file are applied after the file is in place |
 | Answered when | `commit` and `apply` answer once synced to the drive, which on a deck may take a whole set: the reader sets no deadline on them |
 | Resumed | by file: a file is whole or absent, so a broken sync restarts at the first file not there |
-| While a set plays | on the deck, a transfer is the disk thread's lowest-priority work, cut into chunks, under xzii's rule for writing a stick ([schema.md](schema.md#what-the-decks-stick-costs)) |
+| While a set plays | on the deck, a transfer is the disk thread's lowest-priority work, cut into chunks, under the deck's rule for writing a stick ([schema.md](schema.md#what-the-decks-stick-costs)) |
 
 ## Over 9P
 
-Decided by Colin (2026-11-21): files and frames move by 9P2000, the original dialect, not
+files and frames move by 9P2000, the original dialect, not
 HTTP; and a device's state, a screen of rows, a change batch, a load asked for and a job's
 progress are files in the one tree a device serves ([tree.md](tree.md)). The codec, pairing
 and the server's connection machine are [ninep.md](ninep.md); every connection is sealed end
@@ -101,12 +99,11 @@ and resumed by file.
 
 How a deck's disk thread drives a 9P read as it drives a stick's page read (one `Tread` in
 flight a connection, a reply read into its arena page, a missed deadline dropping the
-connection with the pulled stick's answer) is xzii's, in its
+connection with the pulled stick's answer) is the deck's, in its
 `docs/components/deck/notes/streaming-plan.md`.
 
 A device may have no drive of its own, and the far end of a connection is as likely another
-deck as a computer (Colin, 2026-11-21: one device streaming off another, as linked players
-play from the stick in one of them). So nothing names a track by a path: a track is named by
+deck as a computer. So nothing names a track by a path: a track is named by
 library and track `uid`; a device's decks are a list; `DeviceKind` grows by a case; plays
 are written to the library the track is in, by the device that holds it.
 

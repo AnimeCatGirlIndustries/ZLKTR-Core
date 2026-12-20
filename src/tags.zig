@@ -690,8 +690,8 @@ fn commentNumber(name: []const u8) ?Number {
     return null;
 }
 
-/// The stars a popularity frame's byte is: 0 is unrated; then five ranges (Colin,
-/// 2026-12-04), in which the values players write are one to five, both the scale of 51 a
+/// The stars a popularity frame's byte is: 0 is unrated; then five ranges,
+/// in which the values players write are one to five, both the scale of 51 a
 /// star (51, 102, 153, 204, 255) and the other in use (1, 64, 128, 196, 255).
 fn starsOfByte(byte: u8) ?u8 {
     return switch (byte) {

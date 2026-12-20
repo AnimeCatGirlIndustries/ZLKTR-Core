@@ -51,7 +51,7 @@ All thirteen requests of the original dialect and nothing added.
 | Sizes | `msize` is accepted between 32 KiB and the caller's own greatest; what a device asks for is its own (a deck 64 KiB, a desktop up to 1 MiB) |
 | Errors | the reply's string is a `Refusal`'s word |
 | Tested against | bytes recorded from an independent reference 9P2000 client and server, kept as vectors with their source named |
-| Written by | xzii's 9P position, in a worktree and branch of its own, merged here: one codec for every program ([open.md](../open.md), O29) |
+| Written by | the deck's 9P position, in a worktree and branch of its own, merged here: one codec for every program ([open.md](../open.md), O29) |
 
 ## The tree
 

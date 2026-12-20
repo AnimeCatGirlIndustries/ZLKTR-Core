@@ -13,8 +13,7 @@ numbers are in [`constants.zig`](../../src/constants.zig).
 A position is never in seconds and never at an engine's rate: a file converted to another
 rate has positions that are no longer its own. **What is stored and sent is always in the
 file's own frames**, so a library means the same on a device that never resamples. A deck
-that converts a file to its engine's rate as it loads it (Colin, 2026-11-22: every file at
-44,100 Hz in the deck's arena) maps a stored position into its own frames as it loads, and
+that converts a file to its engine's rate as it loads it maps a stored position into its own frames as it loads, and
 a position set on the deck back into the file's before it is stored, both through
 `framesAt(frames, from_hz, to_hz)`: the nearest frame, exact in 128-bit integers. From a
 file at a rate at or above the engine's, an engine frame comes back to itself through the
@@ -100,8 +99,7 @@ reader. It is not alpha.
 
 `ids.controllerUid(address)`: SHA-256 over the context `"zlktr device uid v1"` (a constant of
 this library) and the unit's Ethernet address, its six bytes in order; the uid is the
-digest's first eight bytes, read little-endian. The serial number is not used (Colin,
-2026-11-22..29: "MAC address for now"; [open.md](../open.md), O32). The address is read by
+digest's first eight bytes, read little-endian. The serial number is not used, O32). The address is read by
 the deck's supervisor from the boot loader's environment and never leaves the unit; the uid
 does. A unit whose environment lacks the address has no uid, and says so; nothing is
 invented. Vectors: `src/testdata/controller_uid.txt`, made by `tools/controller_uid_vectors.py`
@@ -117,5 +115,5 @@ first; `AudioKey.shard` is its first byte.
 | Gap |
 |---|
 | A musical key's cases and their order are not chosen ([open.md](../open.md), O7) |
-| A controller's uid can be searched back to its Ethernet address (the maker's three bytes are known, the rest are 24 bits); the address is in every frame the deck sends on its network anyway, and xzii's rule is about not publishing it ([open.md](../open.md), O32) |
+| A controller's uid can be searched back to its Ethernet address (the maker's three bytes are known, the rest are 24 bits); the address is in every frame the deck sends on its network anyway, and the deck's rule is about not publishing it ([open.md](../open.md), O32) |
 | The grid's four functions (`beatAt`, `frameAt`, `nextBeat`, `beatFrames`) are not here yet ([plan.md](../plan.md), step 7) |

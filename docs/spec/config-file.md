@@ -1,6 +1,6 @@
 # A configuration file
 
-[`src/config_file.zig`](../../src/config_file.zig). Moved from xzii's
+[`src/config_file.zig`](../../src/config_file.zig). Moved from the deck's
 `deck/library/config_file.zig`: the form of `deck.conf`, the file on a drive that holds
 the settings a DJ chose. The table of settings (each setting's name, kind, scope, class,
 default, and how its kind is read and written) is the program's, given to `Codec` as a
@@ -55,5 +55,5 @@ same.
 | Gap |
 |---|
 | No file a DJ wrote is among the vectors |
-| Comments a DJ wrote are not kept when a program writes the file back: whether they should be is open with Colin |
-| `venue_locked` is not in the set: a drive's file naming a setting a venue has pinned on the controller is to be refused as `system_setting` refuses a system row ([server.md](server.md#a-venues-visit)). Which settings are pinned is the venue's, given to the deck at run time, so the codec would take it beside the table |
+| Comments a DJ wrote are not kept when a program writes the file back: whether they should be is open with the owner |
+| `venue_locked` is not in the set: a drive's file naming a setting a venue has pinned on the controller is to be refused as `system_setting` refuses a system row ([device-keys.md](device-keys.md#a-venues-visit)). Which settings are pinned is the venue's, given to the deck at run time, so the codec would take it beside the table |

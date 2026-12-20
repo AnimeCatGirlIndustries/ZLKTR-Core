@@ -88,7 +88,7 @@ pub const Track = struct {
     tempo_micro_bpm: ?MicroBpm,
     /// PROVISIONAL: the cases and their order are undecided; stored as its number.
     key: ?u8,
-    /// Thousandths of a decibel (docs/open.md, O6); xzii's loader makes its linear gain from it.
+    /// Thousandths of a decibel (docs/open.md, O6); the deck's loader makes its linear gain from it.
     gain_mdb: ?i32,
     frames: ?Frames,
     rate_hz: ?u32,
@@ -215,7 +215,7 @@ pub const Play = struct {
     /// Whether a load heard `heard_ms` in total counts as a play: at least
     /// `constants.play.counted_heard_ms`. A device that reads no mixer knows nothing of
     /// "heard" (`heard_ms` null) and goes by how long the track moved, `played_ms`, so a
-    /// track playing muted counts there (Colin, 2026-12-04). The caller sums what was heard
+    /// track playing muted counts there. The caller sums what was heard
     /// in parts. One rule, so a deck and a desktop count alike.
     pub fn counts(played_ms: u32, heard_ms: ?u32) bool {
         return (heard_ms orelse played_ms) >= constants.play.counted_heard_ms;

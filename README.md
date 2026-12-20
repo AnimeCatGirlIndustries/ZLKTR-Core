@@ -11,17 +11,18 @@
 > without notice, much is unfinished or unproven on hardware, and nothing here is
 > supported by or affiliated with Pioneer DJ / AlphaTheta.
 
-The library every ZLKTR program shares: the deck program on the XDJ-XZ, the desktop
-program, and a web page through a WebAssembly build. It says what a library, a track, a
+Shared library for the XDJ-XZ deck and desktop applications. It says what a library, a track, a
 device and a deck are as data, and holds the code that stores, sends and shares them.
 
-It is two Zig modules:
+The build exports three Zig modules.
 
 - **`zlktr_core`** (`src/root.zig`): types and pure functions only. No I/O, no clock, no
   threads, no allocation of its own, no C. Every size is fixed when the program is
   compiled, and no atomic is wider than 32 bits, because the deck's processor has none.
 - **`zlktr_library`** (`src/library.zig`): the library's database, with SQLite compiled in
   from `third_party/sqlite`. It is a module of its own because it links C.
+
+- **`zlktr_mp3`** (`src/mp3.zig`) wraps the bundled minimp3 decoder.
 
 ## Where things are
 
@@ -65,20 +66,9 @@ The targets are the deck (32-bit ARM Linux, Cortex-A9), freestanding ARM, WebAss
 macOS, Linux and Windows. To run the tests as the deck's 32-bit build, without the unit:
 
 ```sh
-zig build deck-tests    # writes zig-out/deck/core-test and library-test
+zig build deck-tests    # writes zig-out/deck/core-test, library-test and mp3-test
 docker run --rm --platform linux/arm/v7 -v "$PWD/zig-out/deck:/t:ro" alpine:3 \
-    sh -c '/t/core-test; /t/library-test'
+    sh -c '/t/core-test && /t/library-test && /t/mp3-test'
 ```
 
 Or `zig build test-deck -fqemu` where `qemu-arm` is installed.
-
-## Related projects
-
-| Repository | What it is |
-|---|---|
-| [ZLKTR-XZ](https://github.com/AnimeCatGirlIndustries/ZLKTR-XZ) | The primary ZLKTR runtime on the XDJ-XZ: the deck program, the supervisor (PID 1), and the root images they live in (the utility image, the recovery image with its flash tools, and the system volume for the root on flash) |
-| [ZLKTR-Core](https://github.com/AnimeCatGirlIndustries/ZLKTR-Core) | The core library shared across targets: the data model and its codecs, real-time primitives, 9P with pairing and encryption, mDNS discovery, settings, the library's database |
-| [ZLKTR-Linux](https://github.com/AnimeCatGirlIndustries/ZLKTR-Linux) | The Linux kernel for the XDJ-XZ, with its drivers: the microcontroller links, the audio card, the display |
-| [ZLKTR-UBoot](https://github.com/AnimeCatGirlIndustries/ZLKTR-UBoot) | The U-Boot loader and boot tooling for the XDJ-XZ: network boot by TFTP and the NAND slots |
-| [ZLKTR-Emulation](https://github.com/AnimeCatGirlIndustries/ZLKTR-Emulation) | QEMU, its extensions and tooling for emulating the XDJ-XZ, used to test without the hardware |
-| [ZLKTR-Services](https://github.com/AnimeCatGirlIndustries/ZLKTR-Services) | Development tools for the project's resources: image packaging, the TFTP server, unit and emulator leases, NAND writers |

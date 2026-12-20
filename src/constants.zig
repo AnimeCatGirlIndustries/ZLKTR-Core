@@ -20,7 +20,7 @@ pub const audio = struct {
     /// Metadata blocks of a FLAC looked at, by the same three.
     pub const max_blocks = 64;
     /// The most samples a FLAC frame may hold for a deck to play the file: four times the
-    /// format's subset limit at these rates, 4,608 (xzii's choice, kept). A file whose
+    /// format's subset limit at these rates, 4,608 (the deck's choice, kept). A file whose
     /// header says more is refused `unsupported_block`.
     pub const flac_max_block = 16_384;
     /// The samples an MP3 decoder gives before the first it was given: its filter bank's
@@ -66,7 +66,7 @@ pub const points = struct {
     pub const max = 2 + hot_cues + 2 * loops;
 };
 
-/// A stem set. PROVISIONAL: xzii's deck-kinds plan ties eight to a deck's lanes, and its
+/// A stem set. PROVISIONAL: the deck's deck-kinds plan ties eight to a deck's lanes, and its
 /// decisions wait on the owner (docs/open.md, O3).
 pub const stems = struct {
     /// Stems one item may hold; a plain file is a set of one.
@@ -76,7 +76,7 @@ pub const stems = struct {
 /// A beat grid.
 pub const grid = struct {
     /// The most anchors a stored grid holds. A source with more is no grid: it is never
-    /// cut short. xzii's `config.stream.grid_anchors`.
+    /// cut short. The deck's `config.stream.grid_anchors`.
     pub const max_anchors = 256;
     /// The shortest and the longest loop of beats, each a power of two of a beat: a 64th of
     /// a beat, the least a whole count of micro-beats gives, to 65,536 beats, more than an
@@ -153,8 +153,7 @@ pub const schema = struct {
     /// SQLite's `user_version`. A device refuses, by name, a version it does not know.
     pub const version = 1;
     /// SQLite's page size, fixed when a library is made: a deck may make one (docs/open.md,
-    /// O13), so it is a format fact. 4 KiB measured best on the unit by xzii's database
-    /// position (docs/review-shared-specs.md, D8).
+    /// O13), so it is a format fact. 4 KiB measured best on the unit by the database benchmark (docs/review-shared-specs.md, D8).
     pub const page_bytes = 4096;
     /// SQLite's `auto_vacuum`, fixed when a library is made: 0, none. PROVISIONAL (D8 asks
     /// it): a drive's free pages stay inside its file, grown ahead in steps, so a write
@@ -162,7 +161,7 @@ pub const schema = struct {
     /// `VACUUM`. To measure on the unit.
     pub const auto_vacuum = 0;
     /// The rollback journal a drive's connection keeps, in bytes (`journal_size_limit`).
-    /// PROVISIONAL: xzii's open as built, a guess (D8).
+    /// PROVISIONAL: the deck's open as built, a guess (D8).
     pub const drive_journal_limit_bytes = 4 * 1024 * 1024;
     /// The most rows one transaction writes, in any library a deck may read, by any writer
     /// (D21): the least `changes_rows` a device may state, so an answer that never splits a
@@ -177,12 +176,12 @@ pub const schema = struct {
     pub const quality_lossless_base = 1_000_000;
     pub const quality_depth_weight = 1_000;
     /// The longest public key a library's row holds, of any `KeyAlgorithm`: it sizes the
-    /// deck's fixed field. docs/spec/server.md, A library's key.
+    /// deck's fixed field. docs/spec/device-keys.md, A library's key.
     pub const sign_key_max_bytes = 64;
 };
 
 /// Names a person gives that a deck draws in its header: checked by the desktop before it
-/// sends one and enforced by the deck. UTF-8 in NFC. docs/spec/server.md, A venue's visit.
+/// sends one and enforced by the deck. UTF-8 in NFC. docs/spec/device-keys.md, A venue's visit.
 pub const names = struct {
     /// A venue's name.
     pub const venue_max_bytes = 48;
@@ -211,7 +210,7 @@ pub const sort_key = struct {
     pub const max_prefix_ranges = 9;
 };
 
-/// What a drive holds of ours, all under one dot directory (Colin, 2026-11-29: one database
+/// What a drive holds of ours, all under one dot directory (one database
 /// file a library, assets a table pointing to files, and a container of our own for what
 /// can be made again from the audio; docs/open.md, O9 and O10). The container's name and
 /// form come with its spec.
@@ -220,7 +219,7 @@ pub const drive = struct {
     pub const database = "library.db";
     pub const incoming_directory = "incoming";
     pub const settings_file = "deck.conf";
-    /// The longest settings file read. xzii's configuration plan.
+    /// The longest settings file read. The deck's configuration plan.
     pub const settings_max_bytes = 16 * 1024;
 };
 
@@ -246,8 +245,7 @@ pub const ninep = struct {
 
 /// What counts as a play: every device counts alike, so a count written back means one thing.
 pub const play = struct {
-    /// A load counts once it has been heard this long in total, heard by its `heard_basis`
-    /// (Colin, 2026-12-04). Cueing and previewing are not heard, and do not count.
+    /// A load counts once it has been heard this long in total, heard by its `heard_basis`. Cueing and previewing are not heard, and do not count.
     pub const counted_heard_ms: u32 = 30 * std.time.ms_per_s;
 };
 

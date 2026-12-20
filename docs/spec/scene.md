@@ -1,14 +1,9 @@
 # scene: the screen as data, from a model of plain fields
 
-**Built.** Plan step 36, after [draw.md](draw.md). Written by
-`zlktr-xz`'s screen line and committed here by core's session. `src/scene.zig` and
-`src/scene/`, moved from `zlktr-xz`'s `src/deck/scene/`.
-
 The deck's screen as a frame's list of draw commands, built from a screen model of plain
 fields or this library's own types, and nothing else, so that the same model is the same list
 every time. The deck builds its screen with it; the desktop is to build the same screen from
-a model it makes, to develop the screen there and verify it last on the emulator and the unit
-(Colin: "everything to be as portable as possible").
+a model it makes, to develop the screen there and verify it last on the emulator and the unit.
 
 | File | Holds |
 |---|---|

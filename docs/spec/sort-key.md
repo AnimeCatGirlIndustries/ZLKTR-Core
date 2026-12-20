@@ -3,8 +3,8 @@
 **Built: version 1**, in `src/sortkey.zig` and `src/sortkey/`; step 13 of
 [plan.md](../plan.md). Why a key and not a collation is in
 [schema.md](schema.md#sorting-text-a-sort-key). The cases are the desktop's, from the DJ's
-side; the limits are the deck's, from xzii's database position. Both reviewed the draft
-this was built from: the desktop accepted it for its order, xzii's database position for
+side; the limits are the deck's, from the database module. Both reviewed the draft
+this was built from: the desktop accepted it for its order, the database module for
 the deck's cost.
 
 The key is for finding by eye and by typing, so it errs toward folding together what a DJ
@@ -212,4 +212,4 @@ and the Python tool: all 2,304 agree.
 | Punctuation and spaces outside the tabulated pages (U+1680, U+FE50 and on, U+2E3A) are letters to the fold |
 | Step 2 alone, for telling tag names apart ([tables.md](tables.md#the-tables)), has no function of its own yet |
 | The `meta` keys under which the version and the articles are stored are the schema's to name ([schema.md](schema.md)) |
-| The cost of a fold on the unit is not measured. On a deck it runs only on typed text, a handful of code points; xzii's database position adds it to its library measure |
+| The cost of a fold on the unit is not measured. On a deck it runs only on typed text, a handful of code points; the database module adds it to its library measure |

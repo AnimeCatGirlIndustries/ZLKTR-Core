@@ -936,7 +936,7 @@ test "an attach without a pairing, and a uname that is no uid, are refused" {
     var rig: Rig = .{};
     _ = try rig.ask(p.no_tag, .{ .tversion = .{ .msize = big, .version = "9P2000" } });
     try rig.refusedWith(1, .{ .tattach = .{ .fid = 0, .afid = p.no_fid, .uname = client_uname, .aname = "" } }, "not_paired");
-    try rig.refusedWith(2, .{ .tauth = .{ .afid = 9, .uname = "colin", .aname = "" } }, "malformed");
+    try rig.refusedWith(2, .{ .tauth = .{ .afid = 9, .uname = "invalid-user", .aname = "" } }, "malformed");
     rig.host.shown = cpace.Shown.issue(1, rig.host.now);
     _ = try rig.ask(3, .{ .tauth = .{ .afid = 9, .uname = client_uname, .aname = "" } });
     try rig.refusedWith(4, .{ .tattach = .{ .fid = 0, .afid = 9, .uname = client_uname, .aname = "" } }, "not_paired");

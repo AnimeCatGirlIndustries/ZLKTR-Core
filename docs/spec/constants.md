@@ -20,19 +20,19 @@ name on a drive. The values are not repeated here: the file is the one place.
 | Group | Holds | Source |
 |---|---|---|
 | `tags` | how far the tag readers look: chunks, frames, blocks, comments, a comment's longest value | [tags.md](tags.md) |
-| `points` | hot cues, loops, the most positions a track defines | Serato's format; xzii `deck/model/points.zig` |
-| `stems` | the most stems an item holds. Provisional | xzii's deck-kinds plan |
-| `grid` | the most anchors | xzii `config.stream.grid_anchors`; Timing |
-| `tempo` | micro-beats a beat, the fraction of frames a beat, the tempo range | the Link SDK; xzii `deck/timing/units.zig` |
-| `waveform` | a column's bytes, the overview's and the row's columns | xzii's library plan; Display/GPU |
+| `points` | hot cues, loops, the most positions a track defines | Serato's format; the deck `deck/model/points.zig` |
+| `stems` | the most stems an item holds. Provisional | the deck's deck-kinds plan |
+| `grid` | the most anchors | the deck `config.stream.grid_anchors`; Timing |
+| `tempo` | micro-beats a beat, the fraction of frames a beat, the tempo range | the Link SDK; the deck `deck/timing/units.zig` |
+| `waveform` | a column's bytes, the overview's and the row's columns | the deck's library plan; Display/GPU |
 | `palette` | the swatches a point indexes | Display/GPU |
 | `audio_key` | the window, the windows, the seed | [audio-key.md](audio-key.md) |
 | `device` | a controller's uid: its context string, an Ethernet address's length | [units.md](units.md#a-controllers-uid) |
-| `schema` | the application id, the version, list spacing, the quality formula, a library key's longest | [schema.md](schema.md); [server.md](server.md#a-librarys-key) |
+| `schema` | the application id, the version, list spacing, the quality formula, a library key's longest | [schema.md](schema.md); [device-keys.md](device-keys.md#a-librarys-key) |
 | `sort_key` | the fold's version, a key's length, the tables' bound, the articles' bounds | [sort-key.md](sort-key.md) |
-| `names` | the longest venue name, controller label and display name a deck draws | [server.md](server.md#a-venues-visit) |
+| `names` | the longest venue name, controller label and display name a deck draws | [device-keys.md](device-keys.md#a-venues-visit) |
 | `drive` | the names of what a drive holds. Provisional | [drive.md](drive.md) |
-| `ninep` | the dialect, the message sizes, the service name | [tree.md](tree.md); xzii's streaming plan |
+| `ninep` | the dialect, the message sizes, the service name | [tree.md](tree.md); the deck's streaming plan |
 | `mdns` | DNS wire limits and bits, multicast endpoint, copied TXT and receive bounds | [mdns.md](mdns.md); [discovery.md](discovery.md) |
 | `time` | conversions between units of time | |
 | `rt` | the "never published" generation, the widest atomic | Runtime/Supervisor |
@@ -46,4 +46,4 @@ in the one place, so that the decision changes one line.
 
 | Gap |
 |---|
-| When xzii consumes the library, the numbers its `deck/config.zig` shares with this file (hot cues, loops, anchors, the tempo range, the overview's columns) are to be taken from here and stated there no longer |
+| When the deck consumes the library, the numbers its `deck/config.zig` shares with this file (hot cues, loops, anchors, the tempo range, the overview's columns) are to be taken from here and stated there no longer |

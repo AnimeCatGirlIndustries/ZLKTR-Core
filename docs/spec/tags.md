@@ -1,8 +1,8 @@
 # An audio file's tags
 
-[`src/tags.zig`](../../src/tags.zig). Moved from xzii (its `deck/library/tags.zig`), where
-the deck program reads a track's beat grid and points from them; xzii's copy is deleted
-when xzii takes this one.
+[`src/tags.zig`](../../src/tags.zig). Moved from the deck (its `deck/library/tags.zig`), where
+the deck program reads a track's beat grid and points from them; the deck's copy is deleted
+when the deck takes this one.
 
 ## What it reads
 
@@ -59,17 +59,16 @@ pub fn texts(source: anytype, file_bytes: u64, buffer: []u8) Error!Texts
 | `year` | `TYER`, `TDRC` | `TYE` | `DATE`, `YEAR` |
 | `key` | `TKEY` | `TKE` | `KEY`, `INITIALKEY` |
 
-A producer, and three numbers, after Colin's words to core's session (2026-12-03): "bpm is
-another field, producer, play count, rating". Built.
+Text extraction includes producer, tempo, rating and play counts.
 
 | | ID3v2.3, 2.4 | 2.2 | A FLAC's comment | Gives |
 |---|---|---|---|---|
 | `producer`, a tenth field of text | `TXXX` whose description is `PRODUCER`; 2.4's `TIPL` and 2.3's `IPLS`, the name after the role `producer` | `TXX`, `IPL`, the same | `PRODUCER` | text, as every field. There is no frame of its own for it: these are where taggers put it. Of several producers the first |
 | `tempo` | `TBPM` | `TBP` | `BPM` | `units.MicroBpm`, by `microBpm`: what `tempo(source)` gives |
-| `rating` | `POPM`, its rating byte | `POP` | `RATING` | stars, 1 to 5; none for a byte or a number of 0, which is unrated. A byte (Colin, 2026-12-04): 1 to 57 is one star, 58 to 114 two, 115 to 174 three, 175 to 229 four, 230 to 255 five, so that both scales players write are one to five: 51 a star (51, 102, 153, 204, 255) and 1, 64, 128, 196, 255. A comment's number: 1 to 5 is stars; 6 to 100 a hundredth part, a star to each twenty, to the nearest and never less than one. A comment's number as built; the byte's ranges are Colin's ([library-plan.md](../library-plan.md), C14) |
+| `rating` | `POPM`, its rating byte | `POP` | `RATING` | stars, 1 to 5; none for a byte or a number of 0, which is unrated. A byte: 1 to 57 is one star, 58 to 114 two, 115 to 174 three, 175 to 229 four, 230 to 255 five, so that both scales players write are one to five: 51 a star (51, 102, 153, 204, 255) and 1, 64, 128, 196, 255. A comment's number: 1 to 5 is stars; 6 to 100 a hundredth part, a star to each twenty, to the nearest and never less than one. A comment's number as built; the byte's ranges are the owner's ([library-plan.md](../library-plan.md), C14) |
 | `plays` | `PCNT`; `POPM`'s counter, where it has one | `CNT`, `POP` | `PLAYCOUNT`, `PLAY_COUNT` | a count, `u32`; one too large for it is given as the largest. What a tag says and no more: whether an import keeps it is C15 |
 
-| `serato_plays` | `TXXX` whose description is `SERATO_PLAYCOUNT`, its value decimal text | `TXX`, the same | `SERATO_PLAYCOUNT` | the count Serato itself keeps of the track and writes into the file, apart from `plays`, so that whoever imports says whose count it takes (Colin: a conversion "should use seratos values"). Where Serato writes it is a finding of 2026-12-04, below |
+| `serato_plays` | `TXXX` whose description is `SERATO_PLAYCOUNT`, its value decimal text | `TXX`, the same | `SERATO_PLAYCOUNT` | the count Serato itself keeps of the track and writes into the file, apart from `plays`, so that whoever imports says whose count it takes (a conversion "should use seratos values"). Where Serato writes it is a finding of 2026-12-04, below |
 
 The four numbers are fields of `Texts` beside the sets, each null when the tags have none or
 it does not read as a number; they take no room in the buffer. A description, a role and a
@@ -100,7 +99,7 @@ Zig code, every byte made up: each a file, the buffer's size and what `texts` gi
 ## What a library Serato made shows
 
 A reading, 2026-12-04, by zlktr-core's library session, on the host (macOS, Apple M1), of a
-library Serato made on one of Colin's volumes: Serato's `_Serato_/database V2` (30,748,814
+library Serato made on a test volume: Serato's `_Serato_/database V2` (30,748,814
 bytes, its version text `2.0/Serato Scratch LIVE Database`) and the audio files it names.
 Read-only; what was printed was counts, field names and lengths, never a track's name, path
 or text. Four Python scripts written for it (Python 3.13.12, run by `uv run --no-project`,
@@ -120,7 +119,7 @@ None of the scripts is kept in this repository.
 | Against the database, by the scripts | MP3s with a count: 2,413 of 2,441 equal, 25 differ, 3 have none; without: 150 of 150 equal (as 0). FLAC with a count: 148 of 150 equal, 2 differ; without: 150 of 150. AIFF without a count: 149 of 150 equal, 1 has none. In all 27 that differ, the file says more |
 | `PCNT` | in none of 1,357 MP3s whose tags were walked |
 | `POPM` | in 1,628 of 1,800 MP3s read, every one under one address, Traktor's; its counter four bytes, every one 0; its rating byte 0 in 1,563, 204 in 32, 153 in 28, 102 in 4, 255 in 1: Traktor's scale of 51 a star. Serato has no rating |
-| So | `plays` reads 0 from such a file, and its count is `serato_plays`. The rating's ranges were first built to the other scale alone and read Traktor's one star as two; Colin set the ranges above on 2026-12-04, and four vectors' ratings changed with them (the bytes 32, 96, 160 and 224) |
+| So | `plays` reads 0 from such a file, and its count is `serato_plays`. The rating's ranges were first built to the other scale alone and read Traktor's one star as two; the owner set the ranges above on 2026-12-04, and four vectors' ratings changed with them (the bytes 32, 96, 160 and 224) |
 
 | `tags.texts` over 3,320 of its files | |
 |---|---|
