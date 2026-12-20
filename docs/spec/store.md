@@ -1,9 +1,6 @@
 # The track store: a library's tracks as an Arrow file
 
-**Proposed; nothing is built** ([library-plan.md](../library-plan.md), L17; a plan, documents
-only). Colin's direction ([open.md](../open.md), O47; 2026-12-03 and 2026-12-04): track data
-in "a columnar data store a la polars", playlists holding references to tracks, the library
-data in SQLite; and of its form, "we can use a vanilla arrow file in our container format."
+**Proposed.** See [library decisions](../library-plan.md) C9 for placement and catalogue scope.
 
 It takes the place of the `file`, `track`, `track_file` and `asset` tables of
 [tables.md](tables.md) and of their indexes. What SQLite keeps is the plan's to say.
@@ -90,7 +87,7 @@ Measured: an Arrow file of 62 such columns and 43,669 made-up tracks is 16.9 MiB
 
 | | |
 |---|---|
-| In the container | read here as an entry of a pack ([container.md](container.md)), a kind of its own, its body the Arrow file's bytes whole. **To confirm with Colin**: he may have meant a file of its own under `.zlktr` |
+| In the container | read here as an entry of a pack ([container.md](container.md)), a kind of its own, its body the Arrow file's bytes whole. **To confirm with the owner**: he may have meant a file of its own under `.zlktr` |
 | Named by | one row of the database: the entry's place and hash |
 | Replaced | as any asset is: the new store written past a pack's live end and synced, then the row that names it committed. The old one is whole until then, so a reader sees one or the other, and a pull leaves the old |
 | Written whole | a store is never changed in place. A track's field changed between two writings is a row of the database (the track's uid, the field, the value), laid over the store by a reader and folded in at the next writing |

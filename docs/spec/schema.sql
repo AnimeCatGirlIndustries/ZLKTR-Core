@@ -48,7 +48,7 @@ CREATE TABLE library (
     id            INTEGER PRIMARY KEY,
     uid           INTEGER NOT NULL UNIQUE,
     is_self       INTEGER NOT NULL DEFAULT 0 CHECK (is_self IN (0, 1)),
-    kind          INTEGER NOT NULL,           -- LibraryKind: local, drive, remote (server.md, Gaps)
+    kind          INTEGER NOT NULL,           -- LibraryKind: local, drive, remote (reserved)
     name          TEXT    NOT NULL,
     colour        INTEGER,
     rev           INTEGER NOT NULL DEFAULT 0, -- self: the change counter. A peer: its rev we hold up to
@@ -233,7 +233,7 @@ CREATE INDEX list_track_track ON list_track (track);
 CREATE INDEX list_track_rev   ON list_track (rev);
 
 -- A label a DJ puts on tracks, for filter views to select by. The desktop's proposal,
--- not yet Colin's decision (open.md, O8).
+-- provisional (open.md, O8).
 CREATE TABLE tag (
     id       INTEGER PRIMARY KEY,
     uid      INTEGER NOT NULL UNIQUE,

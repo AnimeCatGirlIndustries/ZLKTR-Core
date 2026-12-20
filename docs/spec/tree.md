@@ -1,14 +1,7 @@
 # The device tree: one 9P tree a device serves
 
-Moved from the desktop's `docs/spec/api.md` at b721e81 ([open.md](../open.md), O14).
-**Draft 2; nothing here is in code** beyond the codec, pairing and the server's connection
-machine ([ninep.md](ninep.md)). Plan step 11. Decided by Colin (2026-11-21): 9P for
-everything between devices, the API small and basic; no HTTP and no JSON.
+The device API uses a 9P2000 file tree. See the [codec](ninep.md), [model](model.md) and [device state](device-state.md).
 
-A device (a deck, a computer) serves one small file tree. Everything another device can
-learn or ask is a file in it. The server is not a device and serves no tree
-([server.md](server.md)). Types named here are [model.md](model.md)'s and
-[device-state.md](device-state.md)'s.
 
 ## The protocol
 
@@ -42,7 +35,7 @@ are text, one a line. An error is 9P's own `error` reply whose string is a `Refu
 
 ## On the deck
 
-Checked with xzii's Library/Disk position, which owns the disk thread.
+Checked with the disk subsystem, which owns the disk thread.
 
 | Rule | Because |
 |---|---|

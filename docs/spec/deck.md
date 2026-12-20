@@ -1,21 +1,10 @@
 # deck: a deck's model, its cues and its loops
 
-Plan steps 37 to 42, **all built here**; step 37: `src/deck.zig`,
-`src/deck/` and the resampler's `block` ([sinc.md](sinc.md)); step 38: `model/marks.zig` and
-`tags.Where`; steps 39 to 42: hot cues, beat loops, quantize, stored loops and the beat
-jump, below, each built as proposed and to be read by Colin at the unit once `zlktr-xz`
-has wired its keys. Colin, 2026-12-16: "We should
-probably have most of the work in core, and then it is simply just wired in. We are no
-longer siloing ourselves to just one subsystem. If we need to make changes to core, xz, and
-the emulator; that needs to be part of a cohesive plan, and done in this session as well."
-That is his word for what [open.md](../open.md) held as W3, for the deck's model: its state,
-its events and its step. The block that reads the audio stays in each program.
+The deck model owns events, motion, jumps, quantization, loops and slip. The consumer reads audio and maps hardware controls. Physical validation remains separate.
+
 
 A deck is a turntable with a track on it: a tempo, a motor, a platter under a hand, a place
-in the track, a cue point and a loop. The model was `zlktr-xz`'s
-(`src/deck/engine/deck.zig`, `command.zig`), over core's `jog` and `sinc`. From step 37 it is
-here, and `zlktr-xz` deletes its copy in the change that adopts it. What a deck does with
-cues and loops beyond CUE and the manual loop is built here, once, for both programs:
+in the track, a cue point and a loop. The same model serves both consumers.
 
 - the deck program runs it on its deck's thread, once an event and once a block, and makes
   the block from its arena;
@@ -132,7 +121,7 @@ O33): a program refuses a track longer than that at its load.
 | Split | 6: the model's part here, under the same sentence but for the first; what is asserted of the block's audio (silence, a block still by the program's rule) stays in `zlktr-xz` |
 | Staying whole | 2: a playing deck's block is its track's frames as they are; a deck whose lane was unloaded plays silence, counted |
 | New here | `sent`: a load holds the program's track's name, and the names and order a recorded trace reads; `sinc.resample`: a deck's block begins on the nearest whole frame and plays the track's frames, and holds each step and is the walk from where it begins |
-| Side by side, before the move was committed (2026-12-16, by the session that moved it; the harness is not kept) | `zlktr-xz`'s model at `956684a`, copied whole with its block's audio cut away, and this one given the same 800 random streams: 8.8 million events and 3.2 million blocks, every `Next`, `Stepped` and block's outcome the same field by field, and the two `Deck`s the same size |
+| Differential check with an earlier implementation (2026-12-16) | `zlktr-xz`'s model at `956684a`, copied whole with its block's audio cut away, and this one given the same 800 random streams: 8.8 million events and 3.2 million blocks, every `Next`, `Stepped` and block's outcome the same field by field, and the two `Deck`s the same size |
 
 Then in `zlktr-xz`, at the adoption: its pure tests; the unit's recorded turns replayed
 through `tools/jog-replay`, the trace the same byte for byte as before the move; the `deck`
@@ -185,17 +174,14 @@ changed if he says so. What is built today (CUE, the manual loop, IN and OUT ADJ
 Common to all of it:
 
 - **A jump is a cut on its frame.** The deck's next block begins exactly there at the speed
-  it is to play, with no fade and no line up to it (Colin: "no ramp, if something is a cue,
-  it starts playing from there, filter and catch artifacts"). Each is counted by its kind
-  (Colin: "count them, decide by ear").
+  it is to play, without a fade. Count jumps by kind and check for audible artifacts.
 - **A jump tells the platter.** A hold goes on anchored at the new frame where the platter
   is; a nudge ends, Free, so that it keeps nothing of the place the deck left; a spin on a
   playing deck goes on to the motor (`jog.platter.cued`).
 - **Where the deck is**, for a press: the whole frame nearest where its next block starts,
   as for the keys built today. A press is taken at the turn that reads it.
 - **A point is where audio is.** A program keeps the frames round every point resident, so
-  a jump never waits for a disk (Colin: "you should be able to jump to any point you have
-  defined sample perfect (in idea, there should be zero gap or waiting for disk)"). A jump
+  a jump never waits for disk. A jump
   to frames not resident is silence until they are, counted, and the block does not wait.
 - **A scrub takes no jump, and an empty deck none.** Refused, counted.
 - **A hand goes round a loop.** In a loop a place is a place round it: the block's walk takes
@@ -354,7 +340,7 @@ Built: `Slip` and `Playing.slip`, the surface's `slip`, the cases `slip_loop` an
 `slip_loop_up` of what a deck is sent, and `slipLoop`, `slipSettle` and the place's step in
 `step`, in [`deck/model.zig`](../../src/deck/model.zig), with a test a row below.
 
-Colin: "Slip needs to be supported". With slip, what takes a playing deck away from where
+With slip, what takes a playing deck away from where
 its motor would have it is undone when it ends: the deck is back where it would have been
 had it played on, on the beat it would have been on.
 
@@ -404,7 +390,7 @@ themselves it publishes from its `Marks` when one changes, not every block.
 
 - **Slip, what is not built.** A pause with slip (PLAY stopping what is heard while the
   place underneath plays on), and slip with reverse, which waits on reverse. SLIP stays on
-  across a load: whether a load turns it off is Colin's to say at the unit. Whether a
+  across a load: whether a load turns it off is open for physical testing. Whether a
   hot cue played with SLIP on should leave the cue point where it was (it goes with the
   deck to the point, as without slip) is his too.
 - **Reverse**: the model plays backwards under a hand already, and a loop is walked either
@@ -412,7 +398,7 @@ themselves it publishes from its `Marks` when one changes, not every block.
 - **Where a point set on a deck is kept.** A deck's edits live in its `Marks` until the
   track is unloaded. Writing them to the library waits on the library's tables
   ([open.md](../open.md), W1); writing them back into a file's tags is not proposed. Until
-  one is built a point set on a deck is lost at the unload. Colin's to say.
+  one is built a point set on a deck is lost at the unload.
 - **A deck before its loop's start.** IN ADJUST can move a loop's start forwards past the
   deck, and nothing takes the deck with it (an end moved back past the deck sends it to the
   start, a cut): the deck plays on into its loop and loops at its end, with no cut, and a
@@ -421,12 +407,12 @@ themselves it publishes from its `Marks` when one changes, not every block.
   way round the loop's length, though the deck is not inside the loop, so a turn of more
   than half the loop's length in a block moves the deck by whole lengths of the loop.
   Whether a start moved past the deck should take the deck to the start, as the end does,
-  is for Colin's ear at the unit; that rule would leave a looping deck always inside its
+  is for listening tests; that rule would leave a looping deck always inside its
   loop.
 - **A main cue from a file.** Serato stores none; the cue point at a load is the track's
   first frame until the library gives one.
 - **A point's colour and name.** `serato.markers` reads them; `Points` has no place for
-  them. Colin, of the screen: "the color should be user selectable". The library's `point`
+  them. Allow user-selectable color. The library's `point`
   row has its two colours ([tables.md](tables.md)); the model follows it when a screen
   draws them.
 - **A grid from analysis.** No program works a tempo or a grid out of the audio. A file with

@@ -191,8 +191,7 @@ own buffers.
 **On hardware:** sealing or opening a 24 KiB page takes about 1.1 ms of one Cortex-A9 core
 (22.5 MB/s), measured on the XDJ-XZ. Zig's ChaCha20-Poly1305 does not use the processor's
 NEON unit. Sealed sessions have run between two desktop programs over loopback, and with
-the deck's threads in the emulator. A sealed session between a deck and a desktop over a
-real network has not been run yet. The readings are in
+the deck's threads in the emulator. Check the consumer plans for physical pairing and recovery coverage. The readings are in
 [ninep-plan.md, Readings](ninep-plan.md#readings).
 
 ## Pairing
@@ -259,7 +258,7 @@ probed for. A device keeps another only from a datagram that gives its whole cha
 records at once, as an answer to a question does. The full mDNS cache, conflict handling
 and suppression rules are not built.
 
-IPv6 rules agreed by the deck and desktop sessions:
+IPv6 rules for deck and desktop
 
 - Each address family gets its own socket, with IPv6-only set explicitly.
 - An IPv6 link-local address is reachable only on the interface it was heard on.

@@ -6,10 +6,6 @@
 //! file's own audio. A set is a value: one array a kind and one word saying which are
 //! defined, 212 bytes with no optional in it.
 //!
-//! Moved from xzii's `deck/model/points.zig` (its final commit, `bfd982e7`), with only what
-//! its running program used: setting a hot cue and a loop from a file's markers, counting
-//! and listing what is defined for the page reservation. Jumping to a point, clearing one
-//! and the buttons that do so ran nowhere in xzii and come with the engine.
 const std = @import("std");
 const constants = @import("../constants.zig");
 const units = @import("../units.zig");

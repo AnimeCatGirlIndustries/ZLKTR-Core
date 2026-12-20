@@ -27,7 +27,7 @@ pub const LibraryKind = enum(u8) {
     remote = 2,
 };
 
-/// What a deck loads. PROVISIONAL: xzii's deck-kinds plan (docs/open.md, O3).
+/// What a deck loads. PROVISIONAL: the deck's deck-kinds plan (docs/open.md, O3).
 pub const ItemKind = enum(u8) { stem_set = 0, deck_program = 1 };
 
 pub const Container = enum(u8) { wav = 0, aiff = 1, flac = 2, mp3 = 3, m4a = 4 };

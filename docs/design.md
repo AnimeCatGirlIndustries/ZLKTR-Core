@@ -19,10 +19,8 @@ a row of the settings table, which is data.
 
 | Consumer | Imports | Supplies |
 |---|---|---|
-| xzii, the deck program | the pieces as they move, one at a time: first the 9P codec, then the library's readers and the published value, the ring, the units and the refusals ([plan.md](plan.md)) | its rings, its threads, its board's numbers as parameters |
+| `zlktr-xz` | deck model, controls, networking, display and audio | threads, board layout, device limits and I/O |
 | zlktr-desktop | the model, the schema, the tag readers, the audio key, the codecs; and the shared specs it once kept, the tables, sync and the tree ([open.md](open.md), O14) | `std.Io`, its allocators, its own mailboxes |
-| The website | the database module, built for WebAssembly and run in the page: it opens and edits a library the server keeps as objects it never opens ([spec/server.md](spec/server.md)) | the library's bytes, by HTTP |
-| The server | nothing: it is Elixir, speaks HTTP, and holds no library data it can read; it cites this library's specs where its answers name the same things | |
 
 ## Layout
 
@@ -66,7 +64,7 @@ docs/
 | `root.zig`, `model.zig` and `rt.zig` are maps only | a reader finds a thing by reading one short file |
 | A file imports `constants.zig` for a number, never another file's copy of it | one place a number |
 | A module that needs C (the schema, with SQLite) is its own module of this package | a consumer that needs only types links no C |
-| The test is beside the code, in the same file | xzii's rule; a type and what it promises are read together |
+| The test is beside the code, in the same file | the deck's rule; a type and what it promises are read together |
 | A spec in `docs/spec/` is named for its module | |
 
 ## Rules
@@ -129,7 +127,7 @@ is said to be.
 | A stored or sent enum has an explicit number a case; none is renumbered or reused; a test pins them | a drive outlives a build |
 | A number read from a drive or a wire becomes an enum through a function that returns null for an unknown one | a newer device's case is not a crash |
 | A value that is one of several things is a tagged union, switched over with no `else` | a new case is a compile error where it matters |
-| What differs between kinds, boards or modes is a table of data read by one piece of code | xzii's "data before code" |
+| What differs between kinds, boards or modes is a table of data read by one piece of code | the deck's "data before code" |
 | A list a user might extend (sorts, palette roles, a setting's options) is data, never an enum here | no hard-coded assumption to fight later |
 
 ## Vectors
@@ -144,23 +142,14 @@ repository**, never only a literal in a Zig test.
 | Format | text: `#` begins a comment; a line is a name and hexadecimal bytes, or as the directory's own `README` states. Nothing that needs this library to read |
 | The Zig tests | embed the same files, so there is one set and it cannot drift |
 | Made again | by a tool under `tools/`, named in the file's header, where the vectors were recorded or generated |
-| Never changed | a vector that changes is a change of format, and Colin's to approve |
+| Never changed | a vector that changes is a change of format, and subject to format review |
 
 Not yet in this form: the audio key's vectors, which are literals in `src/audio_key.zig`
 with their generator in the spec. Pairing's are the CFRG draft's own.
 
 ## How a piece arrives
 
-What moves into this library from a program (`zlktr-xz`'s pieces, by Colin's direction of
-2026-11-29: "as portable as possible", with final verification in the emulator) comes the
-same way every time.
-
-| Step | |
-|---|---|
-| 1. A plan, documents only | a branch adding its spec (`docs/spec/<piece>.md`) and a row of [plan.md](plan.md): what it is, its interface with lifetimes, which rules below it meets and how, what it leaves in the program. Reviewed here before any code |
-| 2. The code | a branch in a worktree of this repository, the interface first where it is large, then the bodies; handed to this session with what ran |
-| 3. Verified and merged here | `zig fmt --check`, `zig build` for every target, the deck's 32-bit tests in an ARMv7 container, and a read of the change |
-| 4. Adopted | the program deletes its own copy in the change that takes this library's, and proves it in its emulator check |
+Keep a portable operation with its tests. Specify borrowing and resource limits, exercise it on the host and ARM, then check the consumer against its new lock.
 
 Where a piece sits: a module a concern under `src/`, its directory and a map file of the same
 name (`src/dsp.zig` and `src/dsp/`), reached from `src/root.zig`. A piece that links C (the
@@ -177,50 +166,11 @@ number that is one machine's (it reaches this library as a compile-time paramete
 | `zig build test` | the tests on this host, the library's database's among them |
 | `zig build deck-tests` | the deck's 32-bit test binaries, `core-test`, `library-test` and `mp3-test`, into `zig-out/deck`, to run on the unit or in an ARMv7 container |
 | `zig build check` | the library, and its tests, compiled for every target: the deck (`arm-linux-musleabihf`, Cortex-A9, ReleaseSafe), freestanding ARM (ReleaseSmall), WebAssembly (`wasm32-wasi`, ReleaseSmall, so that its tests compile too), macOS arm64 and x86_64, Linux x86_64, Windows x86_64 |
-| `zig build` | both |
-| `zig build test-deck -fqemu` | the tests in the deck's 32-bit build, where `qemu-arm` is installed |
 
-This host has no `qemu-arm`. The deck's test binary is run in an ARMv7 container instead:
+See [build commands](../README.md#building-and-testing) for the host, cross-target and ARM checks.
 
-```sh
-zig test src/root.zig -target arm-linux-musleabihf -mcpu cortex_a9 -OReleaseSafe \
-    --test-no-exec -femit-bin=<dir>/core-test
-docker run --rm --platform linux/arm/v7 -v <dir>:/t:ro alpine:3 /t/core-test
-```
-
-A consumer may take the package as a dependency
-(`b.dependency("zlktr_core", .{ .target = target, .optimize = optimize }).module("zlktr_core")`),
-pinned by hash once releases are pinned. `zlktr-xz` and the desktop do not: each pins core by
-a commit in its own `core.lock`, takes that commit's `src` (and, for what links C, its
-`third_party/` part) out of core's repository with `git archive`, and makes the module itself
-from `src/root.zig`.
-
-How a consumer finds core's repository, in this order:
-
-| | |
-|---|---|
-| `-Dzlktr-core=PATH`, or the environment's `ZLKTR_CORE` | stated by whoever builds |
-| the umbrella's `zlktr-core` | inside the umbrella repository (`ZLKTR`, which holds every component as a submodule): `git rev-parse --show-superproject-working-tree` names it; from a worktree of a submodule, the part of git's common directory before `/.git/modules/` does |
-| `zlktr-core` beside the consumer's main checkout | a standalone checkout: the parent of git's common directory's parent |
-
-Inside the umbrella, git's common directory of a submodule is `ZLKTR/.git/modules/<name>`,
-so "the parent of the common directory's parent" alone finds `ZLKTR/.git`, not the
-umbrella: the second row comes before the third. Core's own build finds nothing of another
-project. Any checkout or worktree of core serves, since they share their commits; keep core's
-whole history in it (the umbrella's README says so), since a `core.lock` may name any commit.
-
-That holds only while:
-
-| Rule | |
-|---|---|
-| `src/root.zig` and everything it reaches import only `std` and this repository's own files | the module needs nothing from this `build.zig` |
-| The module `zlktr_core` has no imports and no build options | a module that needs C (the database module) is a module of its own, apart from it |
-| A change to either is told to `zlktr-xz` and the desktop before it is merged | their build's wiring follows it |
+Consumers extract the commit in their own `core.lock` from Core history using `git archive`. Keep the repository complete.
 
 ## Gaps
 
-| Gap |
-|---|
-| Nothing here has run on the unit. The 32-bit tests ran under emulation in a container, which proves the arithmetic and the layout, not the timing or the processor's memory ordering |
-| The ring and the published value are tested between two threads on the host only; under a real-time class with a reader pre-empting the writer on one core, they are **unverified** |
-| No consumer imports the package yet, so `build.zig`'s module has been exercised only by its own tests |
+Host and emulated ARM tests cannot establish real-time scheduling behavior. Exercise publication under reader preemption on the target.

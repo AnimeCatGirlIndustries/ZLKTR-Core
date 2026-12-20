@@ -1,33 +1,13 @@
-# The library, 9P and the file path across the projects: an audit, and the work it proposes
+# Proposal for shared library, 9P and file access
 
-**A reading and a proposal, documents only.** Nothing in `src/` of any project was changed
-for it. The owner asked (2026-12-16) for one session to take the library and its database,
-9P, the metadata's storage format and the workflow of files on the XDJ-XZ, to see where all
-of it stands across the projects, to find what is written twice and what is vestigial, and
-to arrive at "a single library, with data types defined once and used consistently in the
-API we provide". This is that reading. It was taken on 2026-12-16 by that session, by
-reading the code and not the documents, at `zlktr-core` `632f4e2`, `zlktr-xz` `bedd34a` and
-`zlktr-desktop` `20cfde1` (both consumers' `core.lock` naming that core). Core's and the
-desktop's local checks passed there (core: 658 tests); `zlktr-xz`'s were not run, and
-nothing was measured. A line reference is to those commits.
+Consolidate shared IDs, listings, path and wire rules in Core. Decide the
+catalogue layout separately. The browser owns listing and row semantics.
+The UI owns navigation events and selection. Keep the adapter bounded.
 
-It is on a branch `wip/…` and is not merged: the owner has not read it. Where it disagrees
-with another document here, that document is the stale one only where this one says so.
-
-Paths: `core:` is this repository's `src/`, `xz:` is `zlktr-xz`'s `src/deck/`, `dt:` is
-`zlktr-desktop`.
-
-## Where this stands, for whoever picks it up
-
-| | State |
-|---|---|
-| Built by this session | nothing. No branch of any project holds code of its |
-| Written | this document |
-| Taken over | the library ([library-plan.md](library-plan.md)), 9P ([ninep-plan.md](ninep-plan.md)), and in `zlktr-xz` the Disk and library and the Network lines of its board. Those rows on the board were not yet marked with a session: a session that continues this takes them in its first commit there |
-| Hand-overs received | from the sessions that held the library, 9P, the 9P and network audit, and the deck's disk and library line: each reported nothing off its repository's `origin`, and no decision of the owner's that is not already written in [library-plan.md](library-plan.md), [ninep-plan.md](ninep-plan.md) or [open.md](open.md) |
-| Agreed with the session planning the deck's controls and screen refactor | the browser's and the library's behaviour, the listing and its scene are this line's; how a control or a touch reaches them, and the step that holds the selection, are that one's. Its navigation takes a page through an interface, [below](#the-browsers-page-as-the-controls-take-it), and keeps today's `browser.View` behind one adapter until the row type here lands |
-| Waiting on the owner | [the questions](#for-the-owner) |
-| Next, needing no answer | [the consolidation](#the-consolidation-in-order), core first |
+The audit describes Core `632f4e2`, XZ `bedd34a` and Desktop `20cfde1`.
+Line numbers and gaps apply to that snapshot. Recheck each against the
+current [development index](plan.md) before implementing it. Paths use
+`core:` for Core src, `xz:` for XZ src/deck and `dt:` for Desktop.
 
 ## The topology
 
@@ -132,7 +112,7 @@ one number), and what a load says (`xz:disk/lane.zig`).
 | A detail chunk | 1,024 rows (`constants`), up to 4,096 bytes (container.md), 1,022 rows and a hash in a 4 KiB block (library-plan K2, agreed with the deck) |
 | An edited grid | the grid's asset (tables.md); a `grid` table (library-plan S3); a `grid` row (sync-records.md). The schema has none |
 | `list_track` | keyed by list and track in sync-records.md, by list and position in the schema: a track twice in a list cannot be sent |
-| A play's rule | a setting in tables.md; a constant in code, by the owner's word |
+| A play's rule | a setting in tables.md; a constant in code |
 | A deck's capped text | title 128 and artist 96 (schema.md); 64 each (library-plan) |
 
 ## Real time
@@ -169,7 +149,7 @@ found in their path. What was found:
 ## The browser's page, as the controls take it
 
 Stated to the session planning the controls' refactor, and taken by it as the shape its
-navigation is built against; not fixed until the owner answers C9.
+navigation is built against; not fixed until C9 is resolved.
 
 | | |
 |---|---|
@@ -181,7 +161,7 @@ navigation is built against; not fixed until the owner answers C9.
 ## The consolidation, in order
 
 Each is a branch here first, then the consumers adopting it and deleting their copy in the
-change that moves `core.lock`. None waits on the owner.
+change that moves `core.lock`.
 
 | | Piece | Deletes |
 |---|---|---|
@@ -193,14 +173,13 @@ change that moves `core.lock`. None waits on the owner.
 | A6 | the navigator here, over its sources; a listing kept across pages; the row type and the drive's one table | `xz:disk/browser.zig`'s machine, `browser.Row`, the two word tables |
 | A7 | the stale documents above put right, and build state said once | |
 
-Then, on the owner's answers: the store's reader and writer (C9), the schema's sitting (C1,
+After the decisions below, implement the store's reader and writer (C9), the schema's sitting (C1,
 C6), import, the scan, and the statements, as [library-plan.md](library-plan.md) orders them.
 
-## For the owner
+## Open decisions
 
 | | Question | Recommended |
 |---|---|---|
 | 1 | C9 of [library-plan.md](library-plan.md): is the Arrow store the whole catalogue of tracks, and is it an entry of a pack or a file of its own under `.zlktr` | the catalogue; a file of its own, so that any Arrow reader opens it by its path |
 | 2 | The play report on `zlktr-xz`'s `main` ([open.md](open.md), W13): it stays, or its six commits are reverted | stay, since both ends of it are wanted; it is dead code until a holder serves `ctl` and the controls meter a play |
-| 3 | `zlktr-server` has no remote and is in no umbrella: its library, sync and web client specs and its WebAssembly spike are on one disk. The old project is the same, and six of its notes (container, database, remote, stick, streaming, drag) are cited by name from here | a repository for each, or the notes brought here before the old project is retired |
-| 4 | Whether the consolidation above goes ahead before 1 is answered | yes |
+| 3 | Whether the consolidation above goes ahead before 1 is answered | yes |

@@ -1,12 +1,12 @@
 # What a device says of itself
 
 **Proposed; nothing here is in code.** The shape another device reads from a device's
-`state` and `events`, and the command it may send. It is written from what xzii's
+`state` and `events`, and the command it may send. It is written from what the deck's
 UI/Interaction, Timing and Mixer positions said a remote reader should see
 ([requirements.md](../requirements.md#device-state)), and replaces the `DeviceState`,
 `DeckState` and `TimingState` of the desktop's draft where they differ.
 
-It waits on xzii's deck kinds ([open.md](../open.md), O3) before it is written as types.
+It waits on the deck's deck kinds ([open.md](../open.md), O3) before it is written as types.
 
 ## Rules
 
@@ -148,7 +148,7 @@ utility lane, under the preview's rule.
 
 | Gap |
 |---|
-| The deck kinds' seven decisions wait on Colin; until then the kind's union and the stems are provisional |
+| The deck kinds' seven decisions wait on the owner; until then the kind's union and the stems are provisional |
 | How a port and a clock are named on the wire, so that a new device adds none here |
 | The deck's record language (`control.Record`, `Button`, `Value`, `Levels`) is general enough to drive a desktop's virtual deck, by UI/Interaction's reckoning; whether it is shared is not decided |
 | Which fields change often enough to be sent apart from the rest (position, a few times a second) |

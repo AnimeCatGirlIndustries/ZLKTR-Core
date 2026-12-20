@@ -68,7 +68,7 @@ balanced PAKE of draft-irtf-cfrg-cpace-21, for ristretto255 and SHA-512 (its sec
 confirmation (its section 10.4) both ways. A connection made again resumes under the kept
 key with a fresh exchange of its own, and either way one key schedule gives the
 connection's seal keys and its binding (the design and its reasons:
-[ninep-plan.md](../ninep-plan.md#the-handshake-and-keying-o42), O42, answered by Colin on
+[ninep-plan.md](../ninep-plan.md#the-handshake-and-keying-o42), O42, answered by the owner on
 2026-11-29).
 
 | CPace's input | Here |
@@ -102,7 +102,7 @@ connection's seal keys and its binding (the design and its reasons:
 | Extract | HKDF-SHA512 under the salt `zlktr 9P2000 keys` |
 | Expand | 32 bytes each, under `zlktr 9P2000 to server`, `zlktr 9P2000 to client` and `zlktr 9P2000 binding`, each followed by `SHA-512(challenge record \|\| response record)` |
 | `Keys` | `to_server` and `to_client`, the seal's keys for each direction ([the seal](#the-seal)), and `binding`, never sent and never kept past the connection: what something signed over one connection alone is signed over. `Shown.judge`'s `accepted`, `Offer.resumeWith` and `Pending.confirm` give them, the same at both ends |
-| The kept key | made by a pairing only, `SHA-512("zlktr 9P2000 session" \|\| ISK)`, and kept by a resume as it is (Colin, 2026-11-29: not rotated, not now) |
+| The kept key | made by a pairing only, `SHA-512("zlktr 9P2000 session" \|\| ISK)`, and kept by a resume as it is |
 
 | Kinds | |
 |---|---|
@@ -468,7 +468,7 @@ pub fn peek(self: *Self) ?[]const u8;
 | One message a `step` | the server hands the machine one message a call and says `answered`, so a host sets its time and random bytes fresh for each; the caller asks again until `idle` |
 | A code shown only at the `Tauth` | `Client.challenged` is true once the server has taken the `Tauth` and until its challenge is handed over: the text a proof's code points to may be written then (`Opening.challenged`) |
 | `peek` | the server's next whole message, not yet handed over: a view, for a caller that says what a connection does. Under the seal it is the opened message, never the record; `*Self`, since a record is opened in place the first time it is looked at |
-| Sealed | once a connection's pairing or resume has checked, every message both ways crosses in a record ([the seal](#the-seal)): from the attach on. A caller never sees a record: it hands over and is given messages, and its own `prefix` and `suffix` stay as they were, since the link adds the record's 4 and 16 bytes to the capacities it gives its machines. Its buffers and frame limit are `msize + 20`. No unsealed mode exists (Colin, 2026-11-29) |
+| Sealed | once a connection's pairing or resume has checked, every message both ways crosses in a record ([the seal](#the-seal)): from the attach on. A caller never sees a record: it hands over and is given messages, and its own `prefix` and `suffix` stay as they were, since the link adds the record's 4 and 16 bytes to the capacities it gives its machines. Its buffers and frame limit are `msize + 20`. No unsealed mode exists |
 | When each side seals | the client from the first message after the opening has checked the confirmation (`Opening.sealing`), while its phase is still the opening's, since the attach and the auth fid's clunk are the opening's messages. The server from the message after it answered the confirmation's read (`server.sealing`), between two steps; that reply itself crosses in the clear, since the client checks it before it seals |
 | The counts | each direction's record count is its nonce. The client seals a message as it makes it, which is only once the last is wholly sent; the server seals a reply as it is queued, and replies go in the order they are queued. So each count follows what crosses |
 | What ends a sealed connection | a record that does not open (changed, cut, replayed, reordered, under another key), bytes in the clear after the change, or a sealed `Tversion`: the client's session ends `malformed`; the server's step says `drop` |

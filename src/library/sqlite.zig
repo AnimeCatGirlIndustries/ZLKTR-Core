@@ -1,7 +1,6 @@
 //! SQLite as the library's database calls it: the few of its functions needed, declared
 //! here by hand so that nothing reads its header when a program is built
-//! (third_party/sqlite/README.md; docs/spec/schema.md). Moved from xzii's
-//! `deck/library/sqlite.zig` (its final commit, `bfd982e7`), the one set of declarations.
+//! (third_party/sqlite/README.md; docs/spec/schema.md).
 //!
 //! A connection is used from one thread at a time. How SQLite is configured and started
 //! is the program's: `start` gives it one buffer as its whole memory, as the deck does; a

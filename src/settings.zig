@@ -56,7 +56,7 @@ const attenuations = [_]Option{ .{ .name = "0db", .value = 0 }, .{ .name = "-6db
 /// Every setting. A new one is a line here, its name never reused for another meaning.
 pub const rows = [_]Row{
     // a deck's platter: how long a stop and a start take, and whether the deck's other
-    // controls are locked (`zlktr-xz`'s controller; Colin: 0 to 5 s, 0 an exact cut)
+    // controls are locked (`zlktr-xz`'s controller; 0 to 5 s, 0 an exact cut)
     .{ .name = "vinyl.brake_ms", .kind = .{ .integer = .{ .min = 0, .max = 5000 } }, .default = 0, .scope = .deck, .label = "Brake", .unit = "ms" },
     .{ .name = "vinyl.start_ms", .kind = .{ .integer = .{ .min = 0, .max = 5000 } }, .default = 0, .scope = .deck, .label = "Start", .unit = "ms" },
     // how fast a deck's speed returns to its tempo when a hand lifts off its jog: a speed
@@ -64,7 +64,7 @@ pub const rows = [_]Row{
     .{ .name = "vinyl.lift_ms", .kind = .{ .integer = .{ .min = 0, .max = 5000 } }, .default = 100, .scope = .deck, .label = "Lift", .unit = "ms" },
     .{ .name = "vinyl.locked", .kind = .boolean, .default = 0, .scope = .deck, .label = "Lock" },
     // what both jogs' displays show, set together from the menu (`zlktr-xz`'s jog display;
-    // Colin: default simple, as the stock start sends it)
+    // default simple, as the stock start sends it)
     .{ .name = "jog.display", .kind = .{ .choice = &.{ .{ .name = "info" }, .{ .name = "simple" }, .{ .name = "artwork" } } }, .default = 1, .label = "Jog display" },
     // the mixer's settings: each moved alone in the mixer's frame on the unit within 2 ms
     // under the stock utility menu (`zlktr-xz`'s links line, its links.md, "The mixer's

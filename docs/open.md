@@ -1,113 +1,19 @@
-# Open: what disagrees, what is undecided
+# Open decisions
 
-Found on 2026-11-21 by reading xzii's `main` and the desktop's specs, and from what each
-session answered ([requirements.md](requirements.md)). An item leaves this list when it is
-settled, and the spec it touches then says the answer.
+The numbered questions in the specs identify related constraints. The active
+decisions below determine what can be built next.
 
-## Waiting on Colin, gathered 2026-12-13
-
-Written when core's standalone session was retired into the umbrella `ZLKTR`. Every item
-waiting on Colin's word at that time is gathered here: core's own first, then those of other
-projects, so they are not lost in one session's conversation. An item leaves when he answers,
-and the document it touches then says the answer.
-
-| | Waiting on | What is known | Recommended |
-|---|---|---|---|
-| W1 | The library's questions C1 to C18 ([library-plan.md](library-plan.md), "Where this stands") | C9 first: which reading of O47 (a columnar store of the tracks, SQLite for lists, history and filters) he meant; it gates the store's reader and writer ([spec/store.md](spec/store.md)). C4, C10, C14, C15 and C17 are answered | Answer C9, then C1 and C6 |
-| W3 | Moving the rest of the deck's engine into core (core's review R15, R20, R23, R24; the block loop) | The jog and the platter moved on his word (plan step 32); the decoders, waveforms and conversion are in core, so the desktop's playback waits on the engine alone. Colin, 2026-12-16: most of the work in core, as one plan across the projects. The deck's model, its cues and its loops are planned on that word ([spec/deck.md](spec/deck.md), steps 37 to 42); the block that reads the audio stays in each program | The block and the arena, when the desktop's playback asks |
-| W4 | An MP3's audio-key region ([spec/audio-key.md](spec/audio-key.md), [spec/audio.md](spec/audio.md), Open) | No MP3 has a key until it is defined. Proposed: the first frame to the file's end, less an ID3v1, an APEv2 and a footed ID3v2 tag, found by at most three reads at the end. A change of format | Take the proposal |
-| W5 | Whether the deck's sessions may write on their own branches of core's repository | The jog's session did, with core's yes and his confirmation; the screen and controls sessions read `zlktr-xz`'s AGENTS.md as forbidding it and sent text or a commit to copy | Allow it in `zlktr-xz`'s AGENTS.md: a branch handed over is faster and truer than text |
-| W6 | Objects of `zlktr-xz`'s main fetched into core's old standalone repository by a worker porting `control` (2026-12-10), when its sandbox refused a direct read | Read-only, no ref, never pushed; the standalone repository is retired | Nothing, unless he wants ports to read only what is handed over |
-| W7 | Old evidence paths in published history | Core's current tree names no store of private evidence (2026-12-12), but past commits on GitHub do; ZLKTR-Services finds the same in 6 commits. A rewrite would break every `core.lock` naming an old commit | Leave history as it is |
-| W10 | The desktop's macOS plan | Proposed by the session "OS X desktop target spec and build": a native app in place of the `zlktr` CLI, with a headless shell over the same commands | His review |
-| W11 | Whether emu's own AGENTS.md change stands | It took the two rules of 2026-12-12 into its AGENTS.md on a relay, where `zlktr-xz` and the desktop asked him first | His confirmation |
-| W12 | The two rules in `zlktr-xz` | Its coordinator waits on his word, in its own session, before changing its AGENTS.md (no evidence store named; tests self-contained) | Confirm them there |
-| W13 | `zlktr-xz`'s `net-play` | The deck sends `played` to a holder's ctl (ninep-plan P4); built and pinned at core `bf2382b`. It was to land on his word and landed without it at the cut-over to the umbrella (2026-12-16, zlktr-xz `70fc1d6` to `bee4813`), by the session that took the landing queue over and read the hold only afterwards; nothing asks a play of it until the controls' meter is built | His word on whether it stays: a no is those six commits reverted |
-| W14 | `ZLKTR_BUILD_DIR` in `~/.dotfiles` | Set in `dot_zshenv.tmpl` and applied on 2026-12-12, not committed in the dotfiles repository | Commit it |
-
-## For Colin
-
-Each with a recommendation; none is taken as decided.
-
-| | Question | What is known | Recommended |
-|---|---|---|---|
-| O3 | What a deck loads: xzii's deck-kinds decisions D1 to D7 | They wait on you. `ItemKind`, `Stem`, the deck state's kind union and "8 stems" all rest on them | Decide them in xzii; this library follows. Meanwhile each is marked provisional |
-| O7 | A musical key's cases and their order | `Track.key` is stored as its number, provisional; no session has proposed the cases | The desktop proposes them with Library/Disk, from what tags carry (ID3's `TKEY`, Serato's): 0 for unknown, then a fixed stored numbering, never renumbered. The order a screen shows (Camelot, Open Key) is a setting, not the numbering |
-| O8 | The desktop's proposals you have not reviewed: tags (D7), the sync merge rules ("the local library wins", the conflict list), whether a remote may load with nobody at the deck (D5), an undated session (D10), the desktop's toolkit (D3) | Only D1, D2, D6, D9 and D11 of its findings are yours. The model here already carries `Tag` and the play and session shapes those rules assume | Review them in the desktop's findings; nothing here blocks on D3 |
-| O35 | The port and discovery | Colin (relayed by `zlktr-xz`, 2026-11-23): the deck finds desktops automatically, shows the code, and the person types it on the desktop; resume keys remain in memory. On 2026-11-25 Colin asked core to specify multicast and coordinate discovery/broadcast gaps. The shared draft is [spec/discovery.md](spec/discovery.md); implementation evidence and owned completion work are [plan.md](plan.md#discovery-and-multicast). Pairing is settled (O11); native desktop multicast and the physical discovery-to-LOAD flow remain unverified | Review the mDNS/DNS-SD profile, IPv4 and IPv6, with XZ and desktop, preserve the current records while completing the cache/responder, and keep application traffic on TCP/9P. TXT versioning remains proposed. Do not mark O35 complete from the loopback or bundle-compatibility tests |
-
-## Between sessions
-
-Two owners say different things. Each is theirs to settle together.
-
-| | Disagreement | One says | The other says | This library does meanwhile |
-|---|---|---|---|---|
-| O3b | Is "8 stems" a format fact? | Library/Disk: yes | Orchestrator: maybe a machine fact, since the deck-kinds plan ties it to a deck's lanes; ask Audio/Deck | declares it, marked provisional. **No Audio/Deck session is running to ask** |
-
-## Settled
-
-| | Was open | Answer |
+| Area | Decision | What waits |
 |---|---|---|
-| O2 | Whether the grid and the points may move | Restated (2026-11-22, with `zlktr-xz`'s coordinator), since xzii's `main` is final and its condition can no longer be met. On xzii's main the grid's data ran (read from a file's tag by the disk thread, published a lane, drawn by the screen); its newer functions for following a clock ran nowhere. So this library takes the **stored forms** now: the grid and the point as the unions the review gives (R5, R6, R28), the grid's anchors as two arrays, with what xzii's running program used of them and nothing that ran nowhere. A stored point (cue, hot cue, loop) does not wait on the deck kinds; what a deck loads still does (O3). `zlktr-xz`'s disk stream uses these from its first branch and never brings xzii's `model/grid.zig` or `model/points.zig` over |
-| O4 | A stored tempo | `MicroBpm`, as `tempo_micro_bpm`: the desktop's schema took it ([spec/units.md](spec/units.md#musical-time)) |
-| O6 | A track's gain | `gain_mdb`: thousandths of a decibel, an integer, here and in the desktop's schema. xzii's loader's linear `f32` is its own, made from it at the load |
-| O12 | What the server is | Superseded by Colin's decisions, relayed by the server's session on 2026-11-22: it talks to browsers and desktops over HTTPS, speaks no 9P, keeps a library as objects it does not open, and no controller reaches it ([spec/server.md](spec/server.md#decided)). Its first brief is kept in [requirements.md](requirements.md#the-server) |
-| O41 | **Parked** with venue features (Colin, 2026-11-22): how a lock is freed when its venue cannot free it | A lock is kept on the unit, which has no clock; a venue that lapses, closes or loses its desktop leaves the unit locked with nobody to reset it, against your "a venue that stops paying frees its hardware" ([spec/lock.md](spec/lock.md)) | The server's proposal: the unit drops a lock its venue's desktop has not renewed within a number of starts, and a person at the unit can clear a lock by a hold of buttons that also wipes the pins, so no unit is bricked. The wire then needs a renewal (`lock` again, signed by the venue's key). It also bounds how long a revoked venue desktop, which still holds the venue's key, can sign for a unit nobody re-keys. Yours and `zlktr-xz`'s to decide |
-| O42 | The handshake and keying, rethought | Colin (2026-11-22, relayed by xzii's Runtime/Supervisor): venue features are parked and "the hand shake and keying" are to be thought again before they continue. Built and merged meanwhile: pairing by CPace, resume by a session key ([spec/ninep.md](spec/ninep.md)). Parked: the venue's key, the signed reset, an attach proved by a lock's key ([spec/lock.md](spec/lock.md)). Not parked: a library's signing key, the desktop signing it and a deck checking it. Colin, to the 9P session (2026-11-22): "CPak handshake is fine, we can eventually port": the client's first sessions open with CPace and resume as built, as a part of their own that the rethink replaces ([spec/ninep.md](spec/ninep.md#the-opening)); the seal still waits Colin (2026-11-29, in this session): it is done in one of the existing protocol sessions (`9p protocol development plan`), which continues with it | Before the sealed record (plan step 15) is built, since its keys come from the handshake: the rethink should say whether CPace and resume stand as they are |
-| O43 | A reading deck's copy of another's whole `library.db` (your O36) against the deck's memory and a set's commits | Colin (relayed by `zlktr-xz`, 2026-11-22): "I am going to be breaking this into another session." Not settled; it waits on that session ([review-shared-specs.md](review-shared-specs.md), D13) | |
-| O47 | The library's form: a columnar store for track data | Colin, 2026-12-03, relayed by the desktop's streaming session (its `docs/streaming/open.md`, G11): "yes, I was also thinking a columnar data store a la polars. Then the playlists just have the references to the tracks. The library data like playlists, history, filters, etc could be in sqlite. Then stream of whatever the columnar store is for the track itself." Bears on O10, the schema and the container ([library-plan.md](library-plan.md)). Its format, Colin, 2026-12-04 (relayed by the library session): "we can use a vanilla arrow file in our container format". Whether the catalogue of tracks is what goes there, and the store's layout, are the library session's to confirm with him | |
-| O48 | A deck's API as a `/dev`-like 9P tree | Colin, 2026-12-03, relayed the same way (D5): "We should have a /dev like 9p tree that exposes the api." So [tree.md](spec/tree.md)'s `ctl` and state become a deck's API as files; the files are not designed (plan step 11) | |
-| O49 | A backup's name | Colin, 2026-12-03, relayed the same way (B1): "Call it something like snapshot then." It collides with [server.md](spec/server.md)'s **snapshot**, a library's portable copy: name one apart, or make them one. Undecided | |
-| O50 | One sync, wherever the drive is | Colin, 2026-12-03, relayed the same way (T9): playlist sync "syncing this way should obviously be supported in exactly the same way" whether the drive is mounted on the computer or in a controller on the network. [sync.md](spec/sync.md) to say so | |
-| O14 | Where the shared specs live | Colin, in this session (2026-11-22): core takes part, chaired jointly with `zlktr-xz` on the shared APIs. Earlier, in this library's bridge session: "make sure core contains the key specs, docs, and anything that relates to the application side", and "nothing has been locked down; we can change the schema as needed". So here, now, not at step 9. The desktop's `schema.md`, `schema.sql`, `sync.md`, the tree from its `api.md` and the filter grammar moved here, reconciled with this library's model ([spec/tables.md](spec/tables.md), [spec/sync.md](spec/sync.md), [spec/tree.md](spec/tree.md)); the desktop links to them and asks for changes by message. Nothing in the schema is locked |
-| O5 | Whether the detail waveform's row of 441 frames is a format fact | Display/GPU and Library/Disk together: the format is 100 rows a second of the track's own audio, a row being the file's rate over 100 frames; 441 stays the deck's own, a pixel a row at its rate |
-| O27 | How text sorts the same on every device, when `NOCASE` folds ASCII only | the desktop and xzii's database position: no collation. A sort-key column beside each sorted text column, made by one function here, under a binary index ([spec/schema.md](spec/schema.md#sorting-text-a-sort-key)). The fold is built ([spec/sort-key.md](spec/sort-key.md)) |
-| | Which SQLite build options the programs share | the same two: one version, 3.54.1; identical where an option changes what SQL means or what a file holds; each program's own otherwise ([spec/schema.md](spec/schema.md#the-sqlite-build)) |
-| O1 | When the migration starts, and how | Colin (relayed by xzii's Orchestrator, 2026-11-22): "Start the migration to core." Reviewed pieces one at a time, each deleting xzii's copy in the same change; each lands here first, through this session, then in xzii through the Orchestrator. xzii's `projects.md` says so |
-| O34 | Where xzii's refactoring is done | Colin (2026-11-22, in the review's session): a new project, `zlktr-xz`, takes over xzii, and the refactoring is done at that step. The review's bugs are fixed in xzii now; the engine's purity waits for his word ([review.md](review.md)) |
-| O22, O23 | xzii's library plan on the audio key and the grid's stored form | moot: the plan is retired for xzii's `stick-plan.md` (xzii `bfd982e7`); the audio key is [spec/audio-key.md](spec/audio-key.md), the grid's stored form comes with step 7 |
-| O13 | Whether a scan on the deck may create a library on a stick that has none | Colin (relayed by xzii's database position, 2026-11-22): yes, at the schema version the deck knows. Creating is in the `library` module the deck links; migration stays in `library_admin` ([spec/schema.md](spec/schema.md#two-modules)) |
-| O31 | Whether a library's objects are sealed before they leave a computer | Colin, in this session (2026-11-22): yes, by the method there is for the wire: "if we have a method to encrypt over the wire, let's try to do that". So the server stores bytes it cannot read, and the snapshot and the batch are sealed from the start, a page at a time so pages can be read by range. Open: with what key the page opens them. The server's proposal, as a starting point: a sealing key a library, apart from its signing key, made by one of the owner's desktops and kept by each of them; a browser, or a second desktop, gets it by a code shown there and typed on a desktop, the key crossing sealed under that exchange (pairing's CPace serves), never readable by the server; kept for the session or until revoked |
-| O33 | Whether a deck's hot state may hold a track's frames as `u32` | Colin, in this session (2026-11-22): yes. What is stored and sent stays `u64`; the engine's per-block state may hold `u32`, refusing a longer track at the load. Measured first ([review.md](review.md), R30) |
-| O38 | What "the extensions" in this library are, over which devices sync | Colin, in this session (2026-11-22): the device tree plus encryption, over unmodified 9P2000. No new 9P messages ([spec/tree.md](spec/tree.md), [spec/wire.md](spec/wire.md)) |
-| O39 | Publishing the website's build | Colin, in this session (2026-11-22): deferred; the server is a development build for now, built from a core checkout |
-| O40 | Where xzii's code goes | Colin, in `zlktr-xz`'s session (relayed by it, 2026-11-22): xzii is wound down, its `main` final at `bfd982e7`, and nothing more merges there. Its unlanded work lands in `zlktr-xz`, which takes this library's module by path; pieces this library is to hold come here first |
-| O44, O45 | A network eject of a deck that is heard; a scan started from the network | Colin, in `zlktr-xz`'s session (relayed by it, 2026-11-22): "Yes network disks should behave like local", and "Obviously usb drives and networks can change at any point". So an act asked of a library over the network is held to the same act's rules on a local stick, no stricter and no looser: a network `eject` does what an eject at the screen does (that stick's decks stopped, waiting writes made, closed, synced, unmounted) and is not refused because a deck is heard; a remote `scan` runs on a screen scan's terms (one stick, asked for, never in the background, paused while that stick's lanes play) |
-| O46 | Alpha on colours | Colin, in `zlktr-xz`'s screen session (relayed by it, 2026-11-23): "use judgement on what requires an alpha channel, and what doesn't. We have a gpu, we can use this for whatever." The judgement: nothing stored needs alpha today. Every colour that moves (a palette's, a track's, a point's, a tag's) is opaque and stays `units.Colour`; a draw command's cover is the deck's own and never stored. When a stored colour first needs alpha, it is a type of its own, `units.Rgba` (`0xAARRGGBB`, 255 opaque), never `Colour`'s reserved byte, which holds 0 in every colour written so far |
-| O9, O10 | Where a library's files live on a drive, and how many databases a library is | Colin, in this session (2026-11-29): **one database file a library**. Assets are simply a table that points to a file. What can be made again from the audio (analysis, the beat grid, waveforms and the like) goes in **a container format** of our own. All of it under a dot directory, **`.zlktr`**, in place of `XZII/` |
-| O32 | Whether a controller's uid may give away its serial number | Colin, in this session (2026-11-29): "MAC address for now". The uid is derived from the unit's Ethernet address alone; the serial number is not used |
-| O30 | What protects a connection | Colin, in xzii's 9P position's session (2026-11-22), choosing from the options it put to him, and recorded under "What is fixed" in xzii's `streaming-plan.md` on xzii's `main`: **every connection is sealed end to end** once its pairing or resume has checked: from `Tattach` on, each 9P message crosses inside a record sealed with ChaCha20-Poly1305 under keys from that exchange, on a local network and inside the server's relay alike. A deck never reaches a server on the internet; two desktops may be joined through the relay, which passes what they send unread. The sealed record is to be this library's, beside the codec and pairing (xzii's task `deck.ninep-seal`), first measured on the unit's Cortex-A9 |
-| O36 | How another device's library reaches a reading deck | Colin, in xzii's 9P position's session (2026-11-22): as its whole `library.db`, copied into a fixed reservation and opened read-only, so browsing costs no round trips and runs the deck's own statements and bounds. What sync moves (`changes`, `apply`) still crosses as records ([spec/wire.md](spec/wire.md#records)) |
-| O37 | One key a library, or one a copy | Colin, in the server's session (his words relayed by it, 2026-11-22): a key belongs to a library, can be invalidated at any time and made again, may expire, and is judged online through a desktop; without a valid key nothing syncs and the drive still plays. Each drive is a library of its own, so a drive carries its own key ([spec/server.md](spec/server.md#a-librarys-key)). The exchange that makes the traffic's key is the sealed record's (O30) |
-| O29 | Whether xzii's 9P position may commit in this repository | Colin, in that position's session (relayed by it, 2026-11-21): yes, in its own worktree on a branch from `main`, handed to this session to merge |
-| O11 | Pairing | Colin, in the 9P position's session (relayed by it): the serving device shows a code and the person types it on the device that wants access. It is checked through 9P2000's `Tauth`; the key is held in memory until the server stops and never stored. No TLS and no signing of each request. The refusal is `not_paired`. First as an HMAC-SHA256 challenge and response; then, once it was shown that a recorded exchange gave up the code offline and an attacker in the middle could pair in the client's place, **as a PAKE**: CPace over ristretto255, after the CFRG draft and its vectors, with confirmation both ways, so an attacker gets one guess online and nothing offline, and the client knows it reached the device that showed the code. Six digits, a minute, three tries, and a code issued only by a person at the device, are unchanged. Built by xzii's 9P position and merged: [spec/ninep.md](spec/ninep.md) |
-| O24 | xzii's `projects.md` said projects never import another's code | the Orchestrator has written this library in as the one exception, xzii importing nothing until the migration begins |
+| O3 and O3b | Which deck kinds are portable, and is the stem count a format limit? | Freezing stored kinds and the device-state union |
+| O7 | Musical key values and ordering | Persisting interoperable key numbers |
+| O8 | Tags, merge precedence, conflict handling and undated sessions | Final schema and sync behavior |
+| O26 | NFC paths versus bytes returned by exFAT | A round trip through the target filesystem |
+| O28 | Preemption during publication | ARM scheduling checks under load |
+| O35 | [Discovery](spec/discovery.md) on both consumers | Late peers, replacement and expiry tests |
+| O43 | Can a deck hold a peer's database in memory? | Bounded reads and fallback when it cannot fit |
+| O47 | Track catalogue, pack placement and SQLite boundaries | [Library decisions](library-plan.md) C9, C1 and C6 |
+| Audio | Exact MP3 audio region | Stable [audio keys](spec/audio-key.md) |
+| Deck | Reverse motion and loop-start handling | [Deck behavior](spec/deck.md) and physical checks |
 
-## Found wrong, and replaced here
-
-To be confirmed by the owner of each. The desktop confirmed O15 to O18, O20 and O21 on 2026-11-22; its specs that still show the old shapes are moving here (O14).
-
-| | Was | Is | Owner to confirm |
-|---|---|---|---|
-| O15 | The desktop's `Transport`: nine cases, among them `at_start`, `at_end`, `reversed`, `scratched` | not one enum: a load state, a transport of three cases, flags, and a position ([spec/device-state.md](spec/device-state.md)) | the desktop; UI/Interaction said it |
-| O16 | The desktop's `TimingState`: one clock source for the machine | several clocks at once, each follower choosing its own | the desktop; Timing said it |
-| O17 | `Play.heard_ms` with no word on what "heard" means | `heard_basis` stored beside it; today's basis is "the fader is not at the bottom" and knows nothing of the crossfader or the input selector | the desktop's schema gains a column; Mixer said it |
-| O18 | Colour as `u24` in the desktop's draft | `0x00RRGGBB` in a u32, top byte reserved | the desktop |
-| O19 | Three seqlock values in xzii with three contracts: `Latest` (four tries), `Published` (one), `grid.Table` and the waveform table by hand | one `Published` and one `PublishedList`, one attempt, no retrying read | Runtime/Supervisor asked for it; the swap is at the migration |
-| O20 | Refusals spread over `disk.Refusal`, the desktop's `StickRefusal` and words written in `api.md` | one `Refusal`, numbered in groups | confirmed by Library/Disk, UI/Interaction and the desktop |
-| O21 | A device's deck, lane and channel counts written into types | lists with lengths; a deck holds an optional channel | all |
-
-## Stale in another project's documents
-
-Not this library's to edit; told to their owners. An audit of every project's documents against this library's, on 2026-11-22, sent each owner its list: xzii's Orchestrator routed its own to its positions, and the desktop and the server corrected theirs.
-
-| | Document | Says | Is |
-|---|---|---|---|
-| O25 | the desktop's `model.md` | "Draft 1"; settings with no class | its shared parts moved here (O14) and it marks the rest stale; xzii's settings have a user or system class since today, and a choice's options are to be board data with an optional integer and unit |
-
-## Unknown, to be fixed by a test
-
-| | Unknown | Test |
-|---|---|---|
-| O26 | Whether `file.path` stored as NFC is byte for byte what the deck's kernel returns on exFAT | names with accents and Japanese written on macOS, opened on the unit. Until then a path here is bytes and nothing normalises it, and the desktop writes a name to a drive exactly as it read it. To run before any real drive is written |
-| O28 | The ring and the published value under a real-time reader pre-empting the writer on one core | on the unit. Run on four A9 cores, in the emulator and on the unit, and passed ([spec/realtime.md](spec/realtime.md#gaps)); the pre-empting case on one core is still to run |
+See [development](plan.md) for current capabilities and verification boundaries.

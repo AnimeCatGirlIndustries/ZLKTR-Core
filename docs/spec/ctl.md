@@ -43,10 +43,9 @@ What a holder does with a play, and the answers, are [tree.md](tree.md#ctl)'s an
 ## What counts as a play
 
 `model.library.Play.counts(played_ms, heard_ms)`: a load counts once it has been heard for
-`constants.play.counted_heard_ms` (30 s) in total, heard by its `heard_basis` (Colin,
-2026-12-04). The caller sums what was heard in parts. A device that reads no mixer has
+`constants.play.counted_heard_ms` (30 s) in total, heard by its `heard_basis`. The caller sums what was heard in parts. A device that reads no mixer has
 `heard_ms` null and goes by `played_ms`, how long the track moved, so a track playing muted
-counts there (Colin, 2026-12-04, asked in the 9P session: "30 s of playing counts").
+counts there.
 
 ## How it is checked
 

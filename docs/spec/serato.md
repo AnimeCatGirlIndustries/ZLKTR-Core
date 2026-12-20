@@ -1,6 +1,6 @@
 # Serato's beat grid and cues
 
-[`src/serato.zig`](../../src/serato.zig). Moved from xzii's `deck/library/beatgrid.zig`
+[`src/serato.zig`](../../src/serato.zig). Moved from the deck's `deck/library/beatgrid.zig`
 and `markers.zig`, where the deck reads a track's grid and points; what was Serato's moved
 here. What turns Serato's values into the model's (frames, a grid, points) is
 `model.marks` ([deck.md](deck.md#step-38-a-tracks-marks)), one function for every program;

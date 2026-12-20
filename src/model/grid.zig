@@ -9,9 +9,6 @@
 //! Its anchors are two arrays, frames and beats, so a search by frame or by beat reads only
 //! the array it searches.
 //!
-//! Moved from xzii's `deck/model/grid.zig` (its final commit, `bfd982e7`), with only what its
-//! running program used: no publishing table (`rt.Published` serves), no float conversion
-//! (`units` serves), no next-beat search, no stated-bar flag, none of which ran.
 //!
 //! LIFETIME. A `Grid` is a value with no pointer in it: it may be copied and published. It
 //! is about 3 KiB, so it is placed in memory reserved for it, never put on a small stack.

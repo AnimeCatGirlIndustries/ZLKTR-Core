@@ -1,21 +1,17 @@
 # zlktr-core: documentation
 
-The library shared by every zlktr program: what a library, a track, a device and a deck
-*are* as data, the units they are measured in, the codecs that store and send them, and the
-primitives real-time threads share them through. It holds types and pure functions and
-nothing else: no I/O, no clock, no thread, no allocation of its own.
+Start with the [development guide](plan.md). The pure module owns portable state and real-time primitives. SQLite and MP3 decoding live in separate modules that link C.
 
 | You want | Go to |
 |---|---|
 | How the pieces fit, and how the main mechanisms work | [architecture.md](architecture.md) |
 | What belongs here, the rules the code is held to, the layout, the builds | [design.md](design.md) |
-| What each consumer asked for, and who said it | [requirements.md](requirements.md) |
-| What disagrees, what is undecided, and what is Colin's to decide | [open.md](open.md) |
+| Consumer constraints | [requirements.md](requirements.md) |
+| Unresolved format decisions | [open.md](open.md) |
 | The deck's review of the shared specs, and where each finding stands | [review-shared-specs.md](review-shared-specs.md) |
 | The order of work, and what is built | [plan.md](plan.md) |
 | The library: the schema, the database module, the container and how a platform supplies their I/O, as a plan with its questions | [library-plan.md](library-plan.md) |
-| The library, 9P and the file path read across the projects: what is written twice, what is vestigial, the gaps, and the consolidation proposed (a reading, not merged into the plan) | [library-9p-files-audit.md](library-9p-files-audit.md) |
-| The review of the data model, its state machines and its effects, here and in xzii | [review.md](review.md) |
+| The review of the data model, its state machines and its effects, here and in the deck | [review.md](review.md) |
 | Where a number is declared, and which numbers may be | [spec/constants.md](spec/constants.md) |
 | Frames, time, musical time, tempo, colour, identities | [spec/units.md](spec/units.md) |
 | The rows of a library, the stored enums, refusals, waveforms | [spec/model.md](spec/model.md) |
@@ -43,13 +39,13 @@ nothing else: no I/O, no clock, no thread, no allocation of its own.
 | The container: packs of waveforms, grids, artwork and sample indexes under `.zlktr/` (proposed) | [spec/container.md](spec/container.md) |
 | The track store: a library's tracks as an Arrow file, a column a field (proposed) | [spec/store.md](spec/store.md) |
 | A controller locked by a venue, as the wire carries it | [spec/lock.md](spec/lock.md) |
-| The server, as far as this library is concerned | [spec/server.md](spec/server.md) |
+| Proposed library keys and visit records | [spec/device-keys.md](spec/device-keys.md) |
 
 ## Words
 
 | Word | Means |
 |---|---|
-| Consumer | a program that imports this library: the deck program (xzii), the desktop, a server |
+| Consumer | a program that imports this library: the deck program or desktop |
 | Device | a controller or a computer taking part |
 | Library | a set of audio files and the one database describing them: a drive, or a computer's own |
 | Item | what a deck loads: a stem set (a plain file is a set of one) or a deck program |
@@ -61,6 +57,9 @@ nothing else: no I/O, no clock, no thread, no allocation of its own.
 
 ## Rules for these documents
 
-Taken from xzii's (`../xzii/docs/README.md`): one place a fact, the current state only, and
-every spec ends with its gaps. Whether something is built is in [plan.md](plan.md) and
-nowhere else.
+Write each contract once and link to it. Keep open questions beside the contract.
+
+## Under review
+
+[Library, 9P and file access](library-9p-files-audit.md) proposes shared rules
+for both consumers. The proposal does not define the current storage format.

@@ -1,25 +1,21 @@
 # The schema module: what the deck holds it to
 
-**Proposed, not agreed** (2026-11-29). Colin has drawn up no specifics of the schema: what is
-his is O9 and O10's shape only ([open.md](../open.md)). The tables, columns and indexes here
-are sessions' proposals, held until he reads them or a library session he starts takes them
-up. Nothing further is built on them meanwhile. The SQLite build, `create`, `openDrive`,
-`openLocal` and the identity and version check need no table decision.
+Table layouts are provisional. SQLite creation, opening and version validation are implemented.
 
 Step 9 of [plan.md](../plan.md), which says what of it is built; [In code](#in-code) below says
 where. The tables are [tables.md](tables.md) and [schema.sql](schema.sql). These are the
-constraints xzii's database position gave on 2026-11-21, agreed with Library/Disk, whose
+constraints the database module gave on 2026-11-21, agreed with Library/Disk, whose
 disk thread makes every call on the deck; the API is written to them.
 
 ## Two modules
 
 | Module | Holds | Imported by |
 |---|---|---|
-| `library` | create a library's file at the schema version this build knows; open one, check its identity and version; the fixed set of prepared statements; a write batch | the deck, the desktop, the website |
+| `library` | create a library's file at the schema version this build knows; open one, check its identity and version; the fixed set of prepared statements; a write batch | the deck, the desktop |
 | `library_admin` | migration, `VACUUM`, index builds after creation, filter evaluation, rotation, text search | the desktop only |
 
 Creating is in `library` because a scan on the deck may create a library on a stick that
-has none (Colin, 2026-11-22, relayed by xzii's database position). It creates at the one
+has none. It creates at the one
 version the build knows and never migrates: a file at another version is refused as
 `unknown_schema`, as before.
 
@@ -49,7 +45,7 @@ layer, which links no C.
 | A local library has its own open, beside the drive's: `WAL`, `synchronous=NORMAL`, `foreign_keys=ON` | one way to open each kind of library; a caller sets none of these itself |
 | Open checks `application_id` and `user_version` and refuses an unknown version by name (`unknown_schema`) | the deck never migrates |
 | On the deck, open never writes, except the rollback of a hot journal, which SQLite forces. That is reported as its own outcome; on a read-only stick it is a refusal | |
-| One database file a library, `.zlktr/library.db` on a drive | Colin, 2026-11-29 ([open.md](../open.md), O9 and O10): what can be made again from the audio lies in a container of our own, which the `asset` table points into |
+| One database file a library, `.zlktr/library.db` on a drive | Drive layout ([open.md](../open.md), O9 and O10): what can be made again from the audio lies in a container of our own, which the `asset` table points into |
 
 ## Bounded work
 
@@ -61,7 +57,7 @@ layer, which links no C.
 | A screen from a cursor `(value, id)` is two ranges, each one descent: `column = ? AND id > ?`, then `column > ?` | one row-value range, `(column, id) > (?, ?)`, is sought by the column alone and passes over every row of the cursor's value; for a rating that is thousands of index entries. Rows whose column is NULL need a range of their own ([tables.md](tables.md#gaps)) |
 | A screen that comes back short returns the last key **examined**, not the last returned, and whether the range ended | the caller resumes where the examination stopped |
 | What a screen holds is `model.library.Listing`: the track and what is worked out as it is read | played this session, how many variations and notes, whether it has a row waveform |
-| The capped copy of a `Listing` is a type of its own, made here from a table of caps the caller gives at compile time: fixed arrays of bytes, a length and a cut flag a text, and no slice | a deck's screen is published to another thread, and a slice into SQLite's memory dies at the next step. The caps are the deck's, a machine fact: proposed by xzii at title 128, artist 96, album 96, remixer 64, label 64, genre 32, variation label 32 bytes; a comment is not read for a screen |
+| The capped copy of a `Listing` is a type of its own, made here from a table of caps the caller gives at compile time: fixed arrays of bytes, a length and a cut flag a text, and no slice | a deck's screen is published to another thread, and a slice into SQLite's memory dies at the next step. The caps are the deck's, a machine fact: proposed by the deck at title 128, artist 96, album 96, remixer 64, label 64, genre 32, variation label 32 bytes; a comment is not read for a screen |
 | A statement fills the capped copy straight from its columns | no view is made first, and nothing is copied twice |
 | `EXPLAIN QUERY PLAN` for every statement is a test, failing on a scan or a temporary B-tree | |
 | A fixed set of statements, prepared at open and finalized at close. No SQL text from a caller at run time | |
@@ -78,7 +74,7 @@ one buffer, no WAL, no mapping, as the deck builds it). The declarations are
 `sqlite3.c` with `sqlite_shared_flags` and options of its own.
 
 
-Agreed between the desktop and xzii's database position, 2026-11-21.
+Agreed between the desktop and the database module, 2026-11-21.
 
 | Topic | |
 |---|---|
@@ -86,7 +82,7 @@ Agreed between the desktop and xzii's database position, 2026-11-21.
 | Identical in every program: the options that change what SQL means or what a file holds | double-quoted strings off, `LIKE` not matching blobs, the foreign-key default, large files (the deck is 32-bit and a file may be several GiB), the greatest page size |
 | Each program's own: options that change neither | threading, the allocator, temporary storage, WAL in or out (a drive is never WAL; the deck refuses a WAL-mode file by name), memory mapping, extensions, shared cache, automatic start, memory statistics |
 | Incremental blob I/O compiled in | assets read at an offset |
-| One set of declarations for SQLite, here | xzii's hand-written ones and its copy of the source move into this module whole when it lands, and xzii keeps no second copy |
+| One set of declarations for SQLite, here | the deck's hand-written ones and its copy of the source move into this module whole when it lands, and the deck keeps no second copy |
 
 ## What a drive's file may hold
 
@@ -102,7 +98,7 @@ drive's file.
 
 ## Sorting text: a sort key
 
-Agreed between the desktop and xzii's database position, in place of a collation. A
+Agreed between the desktop and the database module, in place of a collation. A
 collation of our own would order titles rightly and leave the standard tools unable to use
 or safely write those indexes.
 
@@ -116,10 +112,10 @@ or safely write those indexes.
 | A change of the fold means the desktop rewrites the keys. The deck never does | |
 
 The fold is this library's to specify, with test vectors, small enough for the deck
-([plan.md](../plan.md), step 13). The desktop reviews it from the DJ's side, xzii's
+([plan.md](../plan.md), step 13). The desktop reviews it from the DJ's side, the deck's
 database position for the deck's cost.
 
-What the deck can carry, from xzii's database position:
+What the deck can carry, from the database module:
 
 | Limit | |
 |---|---|
@@ -134,7 +130,7 @@ What the deck can carry, from xzii's database position:
 
 ## What the deck's stick costs
 
-Measured on the unit by xzii's database position; they bound what a write batch may be.
+Measured on the unit by the database module; they bound what a write batch may be.
 
 | | |
 |---|---|
@@ -144,16 +140,16 @@ Measured on the unit by xzii's database position; they bound what a write batch 
 | Eight plays alone | 81 ms |
 | A stall behind any write | 1 to 6 s |
 
-Decided in xzii, and binding on how the deck calls this module, not on its API: a stick is
+Decided in the deck, and binding on how the deck calls this module, not on its API: a stick is
 written only while every loaded lane holds `write_ahead_ms` of audio resident ahead, so the
-worst write and a page fit inside what is guaranteed ahead (xzii's `spec/storage.md`); a scan pauses while the stick's lanes play unless asked again. Agreed
+worst write and a page fit inside what is guaranteed ahead (the deck's `spec/storage.md`); a scan pauses while the stick's lanes play unless asked again. Agreed
 by the desktop (2026-11-22), as the database position proposed: on a drive a counted play
 writes its `play` row alone, and a track's `play_count` and `last_played_rev` are worked
 out from `play` in a lull or by the desktop.
 
 ## Fixtures
 
-xzii's `tools/bench/make_library.py` builds a library of *N* tracks from
+the deck's `tools/bench/make_library.py` builds a library of *N* tracks from
 [schema.sql](schema.sql), at any page size, and follows the
 schema as it moves. This module's tests take a copy with its generator.
 

@@ -7,7 +7,7 @@ committed here by core's session. `src/draw.zig` and `src/draw/`, moved as it is
 What an application asks to have drawn, as a list of commands, and what a display is given
 to draw it from. An application fills a list; a target's display, with its own graphics,
 draws it. Neither knows the other. The deck's screen is drawn this way, and the desktop is to
-draw the same screen while it is developed there (Colin: "everything to be as portable as
+draw the same screen while it is developed there ("everything to be as portable as
 possible to allow more development there with final verification in the emulator").
 
 | File | Holds |

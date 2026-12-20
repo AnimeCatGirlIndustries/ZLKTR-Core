@@ -304,7 +304,7 @@ def vectors() -> list[tuple[str, int, bytes, str]]:
         given([], 512, numbers={"tempo": micro("120")}))
     for byte in (1, 31, 32, 95, 96, 159, 160, 223, 224):
         add(f"wav_23_rating_byte_{byte}", 512, wav(id3(3, frame(3, b"POPM", popm(b"", byte)))), given([], 512, numbers={"rating": stars_of_byte(byte)}))
-    # the ranges' ends as Colin set them (2026-12-04), and the two scales players write
+    # the ranges' ends, and the two scales players write
     for byte in (57, 58, 114, 115, 174, 175, 229, 230, 51, 102, 204):
         add(f"wav_23_rating_byte_{byte}", 512, wav(id3(3, frame(3, b"POPM", popm(b"", byte)))), given([], 512, numbers={"rating": stars_of_byte(byte)}))
     add("flac_numbers", 512, flac([b"BPM=127.98", b"RATING=4", b"PLAYCOUNT=7", b"TITLE=T"]), given([("title", "T")], 512, numbers={"tempo": micro("127.98"), "rating": 4, "plays": 7}))

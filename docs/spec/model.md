@@ -101,7 +101,7 @@ and what 9P's `error` reply carries, so the two ends say one thing.
 
 | Group | Numbers | From |
 |---|---|---|
-| A file and its place | 1.. | xzii `deck/stream/disk.zig` |
+| A file and its place | 1.. | the deck `deck/stream/disk.zig` |
 | A file's format | 32.. | the same |
 | A device's capacity | 64.. | the same; UI/Interaction |
 | An act asked of a deck | 96.. | UI/Interaction |
@@ -119,7 +119,7 @@ that is not exFAT. A configuration's refusals (`not_a_setting`, `wrong_value`, a
 long, and the rest) get a group of their own, with a word for the file's length that is
 not `too_long`, when the tree's settings file is written.
 
-Left out on purpose: xzii's lane-shaped refusals (`no_such_lane`, `lane_in_use`,
+Left out on purpose: the deck's lane-shaped refusals (`no_such_lane`, `lane_in_use`,
 `no_path`), which change when a load names a deck and an item. Sets that are reasons and
 not refusals of a request stay their own: a grid's `Why`, a settings file's.
 
@@ -174,7 +174,7 @@ grid that holds checks nothing: anchors rising in frame and in beat inside the t
 every tempo some tempo, a beat of 1 to 2^24 frames (`constants.grid`) between each two
 anchors, in the tail and for a tempo alone, which is what bounds the readers' arithmetic. A
 reader given a frame no track has holds its answer at its type's end and never overflows. `Anchors.beatAt`, `frameAt` and `beatFrames` are exact in
-128-bit integers. Moved from xzii with only what its running program used: no publishing
+128-bit integers. Moved from the deck with only what its running program used: no publishing
 table (`rt.Published`), no float, no next-beat search, no stated-bar flag. A grid is about
 3 KiB and is placed, never put on a small stack.
 
@@ -279,7 +279,7 @@ read after the deck has set some (a WAV's tag lies after its audio).
 
 | Thing | Where it stands |
 |---|---|
-| The settings table | xzii's; the table is still gaining rows. The file's codec is here ([config-file.md](config-file.md)), over a program's table. A setting's row is to carry: name, kind, default, scope (one, or one a deck), class (user or system), label, unit; a choice's options are data, each with an optional integer and unit |
+| The settings table | the deck's; the table is still gaining rows. The file's codec is here ([config-file.md](config-file.md)), over a program's table. A setting's row is to carry: name, kind, default, scope (one, or one a deck), class (user or system), label, unit; a choice's options are data, each with an optional integer and unit |
 | `Device`, `LibraryState`, `DeckState` | [device-state.md](device-state.md) |
 
 ## Gaps
@@ -287,7 +287,7 @@ read after the deck has set some (a WAV's tag lies after its audio).
 | Gap |
 |---|
 | The item's shape and the key: provisional ([open.md](../open.md), O3, O7) |
-| The tag tables and the sync merge rules are the desktop's proposals, not Colin's decisions (O8) |
+| The tag tables and the sync merge rules are the desktop's proposals, not approved policys (O8) |
 | The filter grammar's parser and its bounds: the longest expression, the deepest tree, and whether `~` (contains) can run along an index, which it cannot on a deck |
 | No row has an owned, fixed-capacity form in code yet. It is designed ([schema.md](schema.md#bounded-work)): a type made from a table of caps the caller gives at compile time, with no slice in it, and it comes with the schema module |
 | The waveform's band edges are the analysis's and are not fixed |
