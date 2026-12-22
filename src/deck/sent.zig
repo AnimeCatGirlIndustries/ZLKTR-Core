@@ -86,10 +86,6 @@ pub fn Of(comptime Loaded: type) type {
             /// doubled, or with SHIFT held halved. Held its time from a press on a deck that
             /// was not looping, the loop is doubled: eight beats.
             four_beat,
-            /// The loop's end moved to half its length from its start.
-            loop_halve,
-            /// The loop's end moved to twice its length from its start.
-            loop_double,
             /// MEMORY pressed: the deck's loop kept among the track's stored loops.
             loop_store,
             /// CALL pressed: the deck goes to the stored loop next after, or last before,
@@ -151,7 +147,7 @@ test "a load holds what the program names its track by and its length" {
 
 test "the cases and the fields a recorded trace names keep their names and their order" {
     const S = Of(Lane);
-    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "hot_cue", "hot_cue_up", "beat_loop", "four_beat", "loop_halve", "loop_double", "loop_store", "loop_call", "loop_delete", "beat_jump", "slip_loop", "slip_loop_up", "shift", "slider", "brake_ms", "start_ms", "lift_ms", "slip", "quantize", "quantize_kept", "released", "loop_in_up", "loop_out_up", "four_beat_up" }, std.meta.fieldNames(S.Command));
+    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "hot_cue", "hot_cue_up", "beat_loop", "four_beat", "loop_store", "loop_call", "loop_delete", "beat_jump", "slip_loop", "slip_loop_up", "shift", "slider", "brake_ms", "start_ms", "lift_ms", "slip", "quantize", "quantize_kept", "released", "loop_in_up", "loop_out_up", "four_beat_up" }, std.meta.fieldNames(S.Command));
     try testing.expectEqualSlices([]const u8, &.{ "none", "in", "out" }, std.meta.fieldNames(Adjust));
     try testing.expectEqualSlices([]const u8, &.{ "play", "cue", "cue_up" }, std.meta.fieldNames(Pressed));
 }

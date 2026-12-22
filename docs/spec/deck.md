@@ -222,19 +222,29 @@ held) at a pad's press and `hot_cue_up` (its number) when it is let go.
 
 ### Beat loops (step 40)
 
-Built: the cases `beat_loop`, `four_beat`, `loop_halve` and `loop_double`
+Built: the cases `beat_loop` and `four_beat`
 of what a deck is sent, the holds the deck times itself, and `beatLoop`, `loopInHeld` and
 `resize` in [`deck/model.zig`](../../src/deck/model.zig), with a test a row of the table
 below; the grid's part is [model.md](model.md#a-cleared-point-and-a-loop-of-beats). What
 length a loop is, is read from the loop and the grid (`Grid.expOf`).
 
 The deck holds its loop keys (`Deck.keys`): LOOP IN and LOOP OUT are down from `loop_in`
-and `loop_out` to `loop_in_up` and `loop_out_up`, and 4 BEAT from `four_beat` to
-`four_beat_up`. A hold is the deck's to time. A press keeps the wake it was learnt at, and
+and `loop_out` to `loop_in_up` and `loop_out_up`. 4 BEAT is not kept as down: the deck
+keeps only its hold, from a `four_beat` on a deck that was not looping until the hold is
+made, `four_beat_up` comes, or the deck no longer plays the loop that press made (left, or
+another begun). A hold is the deck's to time. A press keeps the wake it was learnt at, and
 a deck whose key waits (`Keys.waiting`) is told each turn's wake with nothing else in it
-(`Event.wake`); the first wake the description's `loop_hold_ms` after the press makes the
-hold, once. Which end of a looping deck's loop the jog moves is read from the keys
-(`Keys.adjust`): IN's while LOOP IN is down, else OUT's. `released` lets go of them all.
+(`Event.wake`); the first wake from the description's `loop_hold_ms` after the press makes
+the hold, once. Which end of a looping deck's loop the jog moves is read from the keys
+(`Keys.adjust`): IN's while LOOP IN is down, else OUT's. `released`, a load and an unload
+let go of them all.
+
+| A hold's time | |
+|---|---|
+| Kept as | the wake's ms, 14 bits: a difference that wraps at 16.384 s |
+| Made | at the first wake from `loop_hold_ms` to twice it after the press |
+| Lapses | at a first wake later than that: a thread that stood still for a hold's time more makes no hold |
+| Late | only when the thread stood still a whole wrap, to within a hold's time: the hold is made then |
 
 A loop a number of beats long, from where the deck is, looping at once.
 
@@ -247,8 +257,7 @@ A loop a number of beats long, from where the deck is, looping at once.
 | LOOP IN held its time | a start set, not looping | a loop of 4 beats from the start set; a deck that has played past its end meanwhile is where it would have been in the loop | `reloop` when the deck is sent back |
 | LOOP IN held its time | looping | nothing: IN held on a looping deck is the jog's, IN ADJUST | |
 | 4 BEAT held its time, from a press on a deck that was not looping | looping | the loop doubled: eight beats | `reloop` when the deck is sent back |
-| 4 BEAT held its time | no longer looping (the loop left meanwhile) | nothing | |
-| `loop_halve`, `loop_double` | a loop set or looping | the loop's end moved to half or twice its length from its start | `reloop` when the deck is sent back |
+| 4 BEAT held its time | no longer playing the loop its press made: left, or left and another begun | nothing: the hold ended when the loop was left | |
 
 - With a grid of a tempo alone (`Grid.tempo`), a beat's length is the tempo's and the loop
   starts where the deck is: `Grid.loopOf` gives it. With no grid the press is refused,
