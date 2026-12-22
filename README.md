@@ -62,6 +62,9 @@ zig build           # both
 zig fmt --check src build.zig
 ```
 
+Origin runs the format check and `zig build` on every pushed branch and tag, on
+Linux and macOS ([workflow](.github/workflows/ci.yml)).
+
 The targets are the deck (32-bit ARM Linux, Cortex-A9), freestanding ARM, WebAssembly,
 macOS, Linux and Windows. To run the tests as the deck's 32-bit build, without the unit:
 
