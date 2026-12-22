@@ -242,7 +242,11 @@ pub const Tempo = struct {
 
 /// The brake's and start's times and the lift ramp, as last sent: each a speed of one in
 /// that time.
-pub const Settings = command.Vinyl;
+pub const Settings = struct {
+    brake_ms: u16 = (@import("../control.zig").vinyl.Times{}).brake_ms,
+    start_ms: u16 = (@import("../control.zig").vinyl.Times{}).start_ms,
+    lift_ms: u16 = (@import("../control.zig").vinyl.Times{}).lift_ms,
+};
 
 /// A cut an event made in what is heard: for the deck's thread to count. Of the click a
 /// hard cut can leave: cuts stay exact, are counted, and a filter is added only where one

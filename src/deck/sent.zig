@@ -9,20 +9,10 @@
 //! this file's top; a load names the program's track, so `Load` and `Command` are
 //! `Of(Loaded)`'s.
 const std = @import("std");
-const vinyl = @import("../control.zig").vinyl;
 
 /// The loop's end the jog moves while its key is held (zlktr-xz's deck spec, "IN and OUT
 /// ADJUST"): IN's while LOOP IN is down, else OUT's while LOOP OUT is down.
 pub const Adjust = enum(u8) { none, in, out };
-
-/// The brake's and the start's times, and the lift ramp, the let-go's own ramp back to the
-/// tempo on a playing deck: each a speed of one in that time. Each defaults to its row's in
-/// the settings table, as a deck's vinyl does.
-pub const Vinyl = struct {
-    brake_ms: u16 = (vinyl.Times{}).brake_ms,
-    start_ms: u16 = (vinyl.Times{}).start_ms,
-    lift_ms: u16 = (vinyl.Times{}).lift_ms,
-};
 
 /// What the jog's keys did at a reply (zlktr-xz's deck spec, "What a deck is sent"): PLAY or
 /// CUE went down; CUE came up, or the link stopped answering while it was down.
@@ -132,7 +122,8 @@ pub fn Of(comptime Loaded: type) type {
             /// QUANTIZE pressed: the deck's quantize turned over (docs/spec/deck.md,
             /// "Quantize").
             quantize,
-            /// Quantize as it was kept: sent once, at a start, by what reads the kept settings.
+            /// Quantize set, not turned over: as a kept setting has it, or as the sender holds
+            /// it when it sends a deck its levels afresh.
             quantize_kept: bool,
         };
     };
@@ -143,19 +134,17 @@ const testing = std.testing;
 /// A load named as zlktr-xz names one: 32 bits, a lane and its load's number.
 const Lane = packed struct(u32) { lane: u8, load: u24 };
 
-test "a load holds what the program names its track by and its length; the vinyl times are the settings table's own" {
+test "a load holds what the program names its track by and its length" {
     const S = Of(Lane);
     const sent: S.Command = .{ .load = .{ .of = .{ .lane = 1, .load = 2 }, .frames = 3 } };
     try testing.expectEqual(S.Load{ .of = .{ .lane = 1, .load = 2 }, .frames = 3 }, sent.load);
     // the same track's name, the same types
     try testing.expectEqual(Of(Lane).Command, S.Command);
-    try testing.expectEqual(Vinyl{ .brake_ms = 0, .start_ms = 0, .lift_ms = 100 }, Vinyl{});
 }
 
 test "the cases and the fields a recorded trace names keep their names and their order" {
     const S = Of(Lane);
     try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "hot_cue", "hot_cue_up", "beat_loop", "four_beat", "loop_in_held", "loop_halve", "loop_double", "loop_store", "loop_call", "loop_delete", "beat_jump", "slip_loop", "slip_loop_up", "shift", "adjust", "slider", "brake_ms", "start_ms", "lift_ms", "slip", "quantize", "quantize_kept" }, std.meta.fieldNames(S.Command));
     try testing.expectEqualSlices([]const u8, &.{ "none", "in", "out" }, std.meta.fieldNames(Adjust));
-    try testing.expectEqualSlices([]const u8, &.{ "brake_ms", "start_ms", "lift_ms" }, std.meta.fieldNames(Vinyl));
     try testing.expectEqualSlices([]const u8, &.{ "play", "cue", "cue_up" }, std.meta.fieldNames(Pressed));
 }

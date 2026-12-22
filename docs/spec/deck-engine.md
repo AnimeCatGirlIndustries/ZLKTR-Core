@@ -1,14 +1,16 @@
-# Deck engine and tempo: proposed data model
+# Deck engine and tempo: data model
 
-Decided: the deck owns its state, each piece once, and its inputs are
-events applied in the order sent. The first step is built
-([deck.md](deck.md), "One stream of events"): the published surface is
-gone and SLIP and QUANTIZE are the deck's. The rest is proposed. "Today"
-below describes the code before that step. It
-states what a deck's data was, what is duplicated or missing, and the
-model that the [deck foundation plan](https://github.com/AnimeCatGirlIndustries/ZLKTR-XZ/blob/main/docs/components/deck/foundation-plan.md)
-moves to. [The deck's current contract](deck.md) stays authoritative until
-a stage lands.
+Decided by the owner: "The deck should own its state, and it should be
+only defined once", nothing else manages it, and "the messages should get
+applied as they come in". The first step is built ([deck.md](deck.md),
+"One stream of events"): nothing is published beside a deck's events, and
+SLIP and QUANTIZE are the deck's. What that rule decides is marked
+decided below. The tempo range, master tempo and the single view are
+proposed, and their questions are open. The order of the work is the
+[deck state audit](https://github.com/AnimeCatGirlIndustries/ZLKTR-XZ/blob/main/docs/components/deck/state-audit.md)
+and the [deck foundation plan](https://github.com/AnimeCatGirlIndustries/ZLKTR-XZ/blob/main/docs/components/deck/foundation-plan.md).
+[The deck's current contract](deck.md) stays authoritative until a stage
+lands. "Today" describes the code before the first step.
 
 ## Today
 
@@ -58,7 +60,7 @@ caught are deck state that no display reads.
 compile time. A deck without a platter must invent a jog. The 232-byte
 limit on a deck is XZ's cache budget, asserted in Core for every target.
 
-## Proposed
+## The model
 
 ### One input type
 
@@ -145,15 +147,22 @@ the view and the time.
 | `tempo_limit_ppm` | Removed; the widest range |
 | Size limit | A target asserts its own cache budget on its deck type |
 
-## Decisions for the walk-through
+## Decided
+
+| Question | Decision | Built |
+|---|---|---|
+| Who owns latched toggles | The deck | SLIP and QUANTIZE |
+| What a hand holds | Events down and up, in the order they happen; no level beside the events | SHIFT and the loop keys; pads were already |
+| Key holds, pad modes, marks edits, lights | The deck's, by the same rule | Not yet: the audit's steps 4 to 8 |
+
+## Open
 
 | Question | Options | Proposed |
 |---|---|---|
-| Who owns latched toggles | Decided: the deck | Built for SLIP and QUANTIZE |
 | Slider message | Normalised position scaled in Core; or parts a million from the target | Position |
 | A range change with the slider away from centre | Tempo jumps to the new range's value; or holds until the slider moves | Jumps, as stock does |
 | Master tempo under a hand | Resample while the platter is not free; or stretch always | Resample under a hand |
 | Master tempo at WIDE | Refuse; or allow to a stated limit | Refuse beyond ±16% until measured |
+| Master tempo's key | Bound only when a stretcher renders it; or its state and light first | When it renders |
 | Tempo lock and caught on a display | Show on the screen and jog display; or leave unseen | Show |
 | Range and master tempo persistence | A deck's settings rows; or volatile | Settings rows |
-| What a hand holds | Decided: events down and up, for SHIFT and the loop keys as for pads | Built for SHIFT and the loop keys |

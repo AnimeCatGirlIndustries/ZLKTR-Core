@@ -39,7 +39,7 @@ in place of its configuration.
 |---|---|
 | `src/deck.zig` | the map: `model`, `sent`; `Of`, `Description` |
 | `deck/model.zig` | `Description`; at its top `Transport`, `Preview`, `Adjusting`, `Loop`, `Tempo`, `Settings`, `Cut`, `Refused`, `Reply`, `Outcome`; in `Of(description)` `Platter`, `Tracker`, `Load`, `Command`, `Playing`, `Track`, `Deck`, `Event`, `Next`, `Stepped`, `After`, and `stepOf`, `next`, `step`, `after` |
-| `deck/sent.zig` | at its top `Adjust`, `Vinyl`, `Pressed`; in `Of(Loaded)` `Load`, `Command` |
+| `deck/sent.zig` | at its top `Adjust`, `Pressed`; in `Of(Loaded)` `Load`, `Command` |
 | `sinc/resample.zig` | added to `Resampler(shape)`: `begins`, `Block`, `block`, the position half of a deck's block ([sinc.md](sinc.md), "A deck's block") |
 
 ### What moved, and what stays
@@ -276,10 +276,13 @@ sent.
 | `brake_ms`, `start_ms`, `lift_ms`: `u16` | `Deck.settings` | One time changed, in ms |
 | `slip` | `Deck.slip` | The key pressed: turned over |
 | `quantize` | `Deck.quantize` | The key pressed: turned over |
-| `quantize_kept: bool` | `Deck.quantize` | Set from a kept setting, once at a start |
+| `quantize_kept: bool` | `Deck.quantize` | Set, not turned over: from a kept setting, or when the sender sends a deck its levels afresh |
 
-No level is published beside the events, so no change is lost between two
-turns and none overtakes an event sent before it. Tests: "events are
+No level is published beside the events, so two changes inside one turn
+are both applied and none overtakes an event sent before it. An event is
+lost only when its sender has no room for it; what a sender does then is
+the sender's contract (for the XDJ-XZ, zlktr-xz's deck spec: the levels
+are sent afresh). Tests: "events are
 applied in the order sent" and "SLIP and QUANTIZE are the deck's" in
 [`deck/model.zig`](../../src/deck/model.zig).
 
