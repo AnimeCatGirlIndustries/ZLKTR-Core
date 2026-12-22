@@ -1,6 +1,6 @@
 # The checks in README.md ("Building and testing") on every pushed branch and tag: the
 # format, the tests on the runner, and the library and its tests compiled for every target.
-# The deck's 32-bit tests are not run here.
+# On Linux the deck's 32-bit tests then run in an ARMv7 container.
 name: ci
 
 on:
@@ -33,3 +33,22 @@ jobs:
         run: zig fmt --check src build.zig
       - name: Test and compile for every target
         run: zig build --summary all
+      # The deck's 32-bit build of the tests (README.md), in an ARMv7 container. The
+      # runner's processor has no 32-bit mode, so QEMU's handler is registered first and
+      # shown to take.
+      - name: The deck's processor in a container
+        if: runner.os == 'Linux'
+        run: |
+          binfmt=tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          for attempt in 1 2 3 4 5; do
+            docker run --rm --platform linux/arm/v7 alpine:3.21 true > /dev/null 2>&1 && exit 0
+            docker run --privileged --rm "$binfmt" --install arm || true
+            sleep $((attempt * 5))
+          done
+          docker run --rm --platform linux/arm/v7 alpine:3.21 true
+      - name: The deck's tests
+        if: runner.os == 'Linux'
+        run: |
+          zig build deck-tests
+          docker run --rm --platform linux/arm/v7 -v "$PWD/zig-out/deck:/t:ro" alpine:3.21 \
+            sh -c '/t/core-test && /t/library-test && /t/mp3-test'
