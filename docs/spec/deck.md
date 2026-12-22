@@ -247,6 +247,7 @@ A loop a number of beats long, from where the deck is, looping at once.
 | LOOP IN held its time | a start set, not looping | a loop of 4 beats from the start set; a deck that has played past its end meanwhile is where it would have been in the loop | `reloop` when the deck is sent back |
 | LOOP IN held its time | looping | nothing: IN held on a looping deck is the jog's, IN ADJUST | |
 | 4 BEAT held its time, from a press on a deck that was not looping | looping | the loop doubled: eight beats | `reloop` when the deck is sent back |
+| 4 BEAT held its time | no longer looping (the loop left meanwhile) | nothing | |
 | `loop_halve`, `loop_double` | a loop set or looping | the loop's end moved to half or twice its length from its start | `reloop` when the deck is sent back |
 
 - With a grid of a tempo alone (`Grid.tempo`), a beat's length is the tempo's and the loop

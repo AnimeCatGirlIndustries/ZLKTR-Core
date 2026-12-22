@@ -688,11 +688,16 @@ pub fn Of(comptime d: Description) type {
                 },
                 .wake => {
                     var out: Next = .{ .deck = to };
-                    // 4 BEAT held its time: the loop it made doubled, once
+                    // 4 BEAT held its time: the loop it made doubled, once. A deck that has left
+                    // that loop meanwhile has none to double: nothing comes of the hold
                     const now_ms = msOf(wake_ns);
                     if (to.keys.four_beat_waits and now_ms -% to.keys.four_beat_ms >= d.loop_hold_ms) {
                         out.deck.keys.four_beat_waits = false;
-                        out = resize(out.deck, marks, jog_, .double);
+                        const loops = switch (to.track) {
+                            .empty => false,
+                            .loaded => |playing| playing.loop == .looping,
+                        };
+                        if (loops) out = resize(out.deck, marks, jog_, .double);
                     }
                     // LOOP IN held its time: four beats from the start it set, once
                     if (to.keys.loop_in_waits and now_ms -% to.keys.loop_in_ms >= d.loop_hold_ms) {
@@ -4806,7 +4811,7 @@ fn wakeAt(deck: D.Deck, marks: *const Marks, at_ms: u64) D.Next {
     return D.next(deck, marks, &idle, deck_limits, .wake, at_ms * ms);
 }
 
-test "the deck times its own holds: 4 BEAT held its time from a press on a deck that was not looping is eight beats, once; let go before, or pressed on a looping deck, nothing comes of the hold; IN held its time is four beats from its start" {
+test "the deck times its own holds: 4 BEAT held its time from a press on a deck that was not looping is eight beats, once; let go before, the loop left before, or pressed on a looping deck, nothing comes of the hold; IN held its time is four beats from its start" {
     const marks = marksAt(256);
     const hold = description.loop_hold_ms;
     // 4 BEAT down at the clock's start on a playing deck: four beats, and the hold waits
@@ -4825,6 +4830,13 @@ test "the deck times its own holds: 4 BEAT held its time from a press on a deck 
     const let_go = commandWith(four, &marks, .four_beat_up).deck;
     try testing.expect(!let_go.keys.waiting());
     try testing.expectEqual(let_go, wakeAt(let_go, &marks, hold).deck);
+    // RELOOP/EXIT with the key still down: the loop is left, and the hold doubles nothing
+    const left = commandWith(four, &marks, .reloop).deck;
+    try testing.expectEqual(Loop{ .set = .{ .in = 384, .out = 384 + 1024 } }, left.track.loaded.loop);
+    const after = wakeAt(left, &marks, hold);
+    try testing.expectEqual(left.track, after.deck.track);
+    try testing.expectEqual(@as(?Refused, null), after.refused);
+    try testing.expect(!after.deck.keys.waiting());
     // pressed on the looping deck: doubled at the press, and no hold
     const again = commandWith(let_go, &marks, .four_beat).deck;
     try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 384 + 2048 } }, again.track.loaded.loop);
