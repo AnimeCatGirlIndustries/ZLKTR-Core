@@ -222,11 +222,19 @@ held) at a pad's press and `hot_cue_up` (its number) when it is let go.
 
 ### Beat loops (step 40)
 
-Built: the cases `beat_loop`, `four_beat`, `loop_in_held`, `loop_halve` and `loop_double`
-of what a deck is sent, and `beatLoop`, `loopInHeld` and `resize` in
-[`deck/model.zig`](../../src/deck/model.zig), with a test a row of the table below; the
-grid's part is [model.md](model.md#a-cleared-point-and-a-loop-of-beats). The deck keeps
-nothing new: what length a loop is, is read from the loop and the grid (`Grid.expOf`).
+Built: the cases `beat_loop`, `four_beat`, `loop_halve` and `loop_double`
+of what a deck is sent, the holds the deck times itself, and `beatLoop`, `loopInHeld` and
+`resize` in [`deck/model.zig`](../../src/deck/model.zig), with a test a row of the table
+below; the grid's part is [model.md](model.md#a-cleared-point-and-a-loop-of-beats). What
+length a loop is, is read from the loop and the grid (`Grid.expOf`).
+
+The deck holds its loop keys (`Deck.keys`): LOOP IN and LOOP OUT are down from `loop_in`
+and `loop_out` to `loop_in_up` and `loop_out_up`, and 4 BEAT from `four_beat` to
+`four_beat_up`. A hold is the deck's to time. A press keeps the wake it was learnt at, and
+a deck whose key waits (`Keys.waiting`) is told each turn's wake with nothing else in it
+(`Event.wake`); the first wake the description's `loop_hold_ms` after the press makes the
+hold, once. Which end of a looping deck's loop the jog moves is read from the keys
+(`Keys.adjust`): IN's while LOOP IN is down, else OUT's. `released` lets go of them all.
 
 A loop a number of beats long, from where the deck is, looping at once.
 
@@ -236,8 +244,9 @@ A loop a number of beats long, from where the deck is, looping at once.
 | `beat_loop`, the length of the loop that plays | looping | leaves the loop and plays on; the loop stays set | |
 | `four_beat` (whether SHIFT is held) | not looping | as `beat_loop` of 4 | |
 | `four_beat` | looping | the loop doubled; with SHIFT, halved | `reloop` when the deck is sent back |
-| `loop_in_held` (IN held past the controls' hold time) | a start set, not looping | a loop of 4 beats from the start set; a deck that has played past its end meanwhile is where it would have been in the loop | `reloop` when the deck is sent back |
-| `loop_in_held` | looping | nothing: IN held on a looping deck is the jog's, IN ADJUST | |
+| LOOP IN held its time | a start set, not looping | a loop of 4 beats from the start set; a deck that has played past its end meanwhile is where it would have been in the loop | `reloop` when the deck is sent back |
+| LOOP IN held its time | looping | nothing: IN held on a looping deck is the jog's, IN ADJUST | |
+| 4 BEAT held its time, from a press on a deck that was not looping | looping | the loop doubled: eight beats | `reloop` when the deck is sent back |
 | `loop_halve`, `loop_double` | a loop set or looping | the loop's end moved to half or twice its length from its start | `reloop` when the deck is sent back |
 
 - With a grid of a tempo alone (`Grid.tempo`), a beat's length is the tempo's and the loop
@@ -271,7 +280,7 @@ sent.
 | Event | The deck's field | Rule |
 |---|---|---|
 | `shift: bool` | `Deck.shift` | SHIFT went down or came up. Let go, a scrub ends. TEMPO RESET, a hot cue's pad, 4 BEAT, LOOP IN and the jog read this field; no event carries SHIFT of its own |
-| `adjust: Adjust` | `Deck.adjust` | LOOP IN or LOOP OUT held or let go |
+| `loop_in`, `loop_in_up`, `loop_out`, `loop_out_up`, `four_beat`, `four_beat_up` | `Deck.keys` | A loop key went down or came up: its press's own rule, and the key held by the deck for its hold and for the end the jog moves ("Beat loops") |
 | `slider: i32` | `Tempo.slider`, `Tempo.ppm` | The slider's tempo in parts a million; every event is a new reading |
 | `brake_ms`, `start_ms`, `lift_ms`: `u16` | `Deck.settings` | One time changed, in ms |
 | `slip` | `Deck.slip` | The key pressed: turned over |

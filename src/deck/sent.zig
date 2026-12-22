@@ -11,7 +11,8 @@
 const std = @import("std");
 
 /// The loop's end the jog moves while its key is held (zlktr-xz's deck spec, "IN and OUT
-/// ADJUST"): IN's while LOOP IN is down, else OUT's while LOOP OUT is down.
+/// ADJUST"): IN's while LOOP IN is down, else OUT's while LOOP OUT is down. The deck's own
+/// reading of the keys it holds (`Keys.adjust`).
 pub const Adjust = enum(u8) { none, in, out };
 
 /// What the jog's keys did at a reply (zlktr-xz's deck spec, "What a deck is sent"): PLAY or
@@ -53,10 +54,13 @@ pub fn Of(comptime Loaded: type) type {
             /// TEMPO RESET pressed: what it does goes by the lock and by SHIFT as the deck
             /// holds it (docs/spec/deck.md, "The tempo").
             tempo_reset,
-            /// IN pressed: the loop's start where the deck is (zlktr-xz's deck spec, "Cues and
-            /// loops").
+            /// IN went down: the loop's start where the deck is (zlktr-xz's deck spec, "Cues and
+            /// loops"). The deck holds the key down until `loop_in_up`: held its time it is a
+            /// loop of four beats, and on a looping deck the jog moves the loop's start.
             loop_in,
-            /// OUT pressed: the loop's end where the deck is, and the deck loops.
+            /// OUT went down: the loop's end where the deck is, and the deck loops. The deck
+            /// holds the key down until `loop_out_up`: on a looping deck the jog moves the
+            /// loop's end.
             loop_out,
             /// RELOOP/EXIT pressed: out of the loop, or back into it at its start.
             reloop,
@@ -78,12 +82,10 @@ pub fn Of(comptime Loaded: type) type {
             /// beats (-2 is a quarter of a beat, 5 is 32). Asked of the deck that loops that
             /// loop, it leaves it.
             beat_loop: i8,
-            /// The 4 BEAT key: a loop of four beats; on a looping deck the loop doubled, or
-            /// with SHIFT held halved.
+            /// The 4 BEAT key went down: a loop of four beats; on a looping deck the loop
+            /// doubled, or with SHIFT held halved. Held its time from a press on a deck that
+            /// was not looping, the loop is doubled: eight beats.
             four_beat,
-            /// IN held past the controls' hold time: a loop of four beats from the start it
-            /// set.
-            loop_in_held,
             /// The loop's end moved to half its length from its start.
             loop_halve,
             /// The loop's end moved to twice its length from its start.
@@ -106,9 +108,6 @@ pub fn Of(comptime Loaded: type) type {
             /// SHIFT went down or came up. The jog scrubs only while it is down, with no
             /// cool-down.
             shift: bool,
-            /// LOOP IN or LOOP OUT went down or came up: the end of a looping deck's loop that
-            /// the jog moves now.
-            adjust: Adjust,
             /// The TEMPO slider moved: the tempo it asks where it stands, parts a million of
             /// the track's own speed.
             slider: i32,
@@ -129,6 +128,10 @@ pub fn Of(comptime Loaded: type) type {
             /// the deck took as held is let go. Its sender follows it with the levels as
             /// they stand.
             released,
+            /// LOOP IN came up, LOOP OUT came up, the 4 BEAT key came up.
+            loop_in_up,
+            loop_out_up,
+            four_beat_up,
         };
     };
 }
@@ -148,7 +151,7 @@ test "a load holds what the program names its track by and its length" {
 
 test "the cases and the fields a recorded trace names keep their names and their order" {
     const S = Of(Lane);
-    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "hot_cue", "hot_cue_up", "beat_loop", "four_beat", "loop_in_held", "loop_halve", "loop_double", "loop_store", "loop_call", "loop_delete", "beat_jump", "slip_loop", "slip_loop_up", "shift", "adjust", "slider", "brake_ms", "start_ms", "lift_ms", "slip", "quantize", "quantize_kept", "released" }, std.meta.fieldNames(S.Command));
+    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "hot_cue", "hot_cue_up", "beat_loop", "four_beat", "loop_halve", "loop_double", "loop_store", "loop_call", "loop_delete", "beat_jump", "slip_loop", "slip_loop_up", "shift", "slider", "brake_ms", "start_ms", "lift_ms", "slip", "quantize", "quantize_kept", "released", "loop_in_up", "loop_out_up", "four_beat_up" }, std.meta.fieldNames(S.Command));
     try testing.expectEqualSlices([]const u8, &.{ "none", "in", "out" }, std.meta.fieldNames(Adjust));
     try testing.expectEqualSlices([]const u8, &.{ "play", "cue", "cue_up" }, std.meta.fieldNames(Pressed));
 }
