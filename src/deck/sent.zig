@@ -34,6 +34,30 @@ pub const BeatJump = struct {
     back: bool,
 };
 
+/// What a deck's pads do (docs/spec/deck.md, "The pads"): chosen by the deck's pad mode
+/// keys, and the deck's own.
+pub const PadMode = enum(u8) {
+    hot_cue,
+    beat_loop,
+    slip_loop,
+    beat_jump,
+
+    /// The loop a BEAT LOOP or SLIP LOOP pad makes, two to this power beats: the pads 1/4,
+    /// 1/2, 1, 2, 4, 8, 16 and 32.
+    pub fn beats(pad: u8) i8 {
+        return @as(i8, @intCast(pad)) - 2;
+    }
+
+    /// The jump a BEAT JUMP pad makes: the pads 1 back, 1 on, 2 back, 2 on, 4 back, 4 on,
+    /// 8 back and 8 on.
+    pub fn jump(pad: u8) BeatJump {
+        return .{ .exp = @intCast(pad / 2), .back = pad % 2 == 0 };
+    }
+};
+
+/// A deck's pads.
+pub const pads = 8;
+
 /// What a deck is sent that names a track: `Loaded` is what a program's load names a track
 /// by, held, compared and handed back, never read here.
 pub fn Of(comptime Loaded: type) type {
@@ -73,15 +97,16 @@ pub fn Of(comptime Loaded: type) type {
             /// and by whatever runs a deck with no owner (a test, a measuring program). The
             /// program's thread's case, like `fade`: the model is unchanged by it.
             start,
-            /// A hot cue's pad pressed, its number from 0: the point set, played, or with SHIFT
-            /// held cleared.
-            hot_cue: u8,
-            /// A hot cue's pad let go: the number of its point.
-            hot_cue_up: u8,
-            /// A loop of beats asked, from where the deck is: its length, two to this power
-            /// beats (-2 is a quarter of a beat, 5 is 32). Asked of the deck that loops that
-            /// loop, it leaves it.
-            beat_loop: i8,
+            /// A pad went down, its number from 0: what it does is its deck's pad mode's, a
+            /// hot cue (set, played, or with SHIFT held cleared), a loop of beats, a slip
+            /// loop, or a jump of beats.
+            pad: u8,
+            /// That pad came up: a hot cue that sounded while it was held stops, a slip loop
+            /// is left. A pad the deck does not hold is passed over.
+            pad_up: u8,
+            /// A pad mode key pressed: what the pads do from here. Every pad the deck holds
+            /// is let go first.
+            pad_mode: PadMode,
             /// The 4 BEAT key went down: a loop of four beats; on a looping deck the loop
             /// doubled, or with SHIFT held halved. Held its time from a press on a deck that
             /// was not looping, the loop is doubled: eight beats.
@@ -93,14 +118,6 @@ pub fn Of(comptime Loaded: type) type {
             loop_call: LoopCall,
             /// DELETE pressed: the stored loop the deck's loop is, cleared.
             loop_delete,
-            /// The deck moved a number of beats on or back.
-            beat_jump: BeatJump,
-            /// A SLIP LOOP pad pressed: a loop of two to this power beats for as long as it is
-            /// held, the deck's motor going on underneath (docs/spec/deck.md, "Slip").
-            slip_loop: i8,
-            /// That pad let go, named by its length: the deck leaves the loop and is where it
-            /// would have been.
-            slip_loop_up: i8,
             /// SHIFT went down or came up. The jog scrubs only while it is down, with no
             /// cool-down.
             shift: bool,
@@ -147,7 +164,7 @@ test "a load holds what the program names its track by and its length" {
 
 test "the cases and the fields a recorded trace names keep their names and their order" {
     const S = Of(Lane);
-    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "hot_cue", "hot_cue_up", "beat_loop", "four_beat", "loop_store", "loop_call", "loop_delete", "beat_jump", "slip_loop", "slip_loop_up", "shift", "slider", "brake_ms", "start_ms", "lift_ms", "slip", "quantize", "quantize_kept", "released", "loop_in_up", "loop_out_up", "four_beat_up" }, std.meta.fieldNames(S.Command));
+    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "pad", "pad_up", "pad_mode", "four_beat", "loop_store", "loop_call", "loop_delete", "shift", "slider", "brake_ms", "start_ms", "lift_ms", "slip", "quantize", "quantize_kept", "released", "loop_in_up", "loop_out_up", "four_beat_up" }, std.meta.fieldNames(S.Command));
     try testing.expectEqualSlices([]const u8, &.{ "none", "in", "out" }, std.meta.fieldNames(Adjust));
     try testing.expectEqualSlices([]const u8, &.{ "play", "cue", "cue_up" }, std.meta.fieldNames(Pressed));
 }

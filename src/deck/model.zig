@@ -395,6 +395,9 @@ pub fn Of(comptime d: Description) type {
             shift: bool = false,
             /// The loop keys the deck holds down, and the holds that wait their time.
             keys: Keys = .{},
+            /// What the deck's pads do: the deck's own, chosen by its pad mode keys, kept
+            /// across a load.
+            pads: command.PadMode = .hot_cue,
             /// QUANTIZE on: the deck's own, turned over by its key.
             quantize: bool = false,
             /// SLIP on: the deck's own, turned over by its key, read when something begins to
@@ -646,12 +649,29 @@ pub fn Of(comptime d: Description) type {
                         return .{ .deck = to };
                     },
                     .reloop => return reloop(to, marks, jog_),
-                    .hot_cue => |n| return pressHot(to, marks, jog_, n),
-                    .hot_cue_up => |n| {
+                    .pad => |n| {
+                        if (n >= command.pads) return .{ .deck = to };
+                        return switch (deck.pads) {
+                            .hot_cue => pressHot(to, marks, jog_, n),
+                            .beat_loop => beatLoop(to, marks, jog_, command.PadMode.beats(n)),
+                            .slip_loop => slipLoop(to, marks, jog_, command.PadMode.beats(n)),
+                            .beat_jump => beatJump(to, marks, jog_, command.PadMode.jump(n)),
+                        };
+                    },
+                    // the pad that sounds the deck from its hot cue, or holds its slip loop:
+                    // any other is passed over, whatever the mode
+                    .pad_up => |n| {
+                        if (n >= command.pads) return .{ .deck = to };
                         const cut = letGoHot(&to, jog_, n);
+                        slipLoopUp(&to, command.PadMode.beats(n));
                         return .{ .deck = to, .cut = cut };
                     },
-                    .beat_loop => |exp| return beatLoop(to, marks, jog_, exp),
+                    .pad_mode => |mode| {
+                        if (mode == deck.pads) return .{ .deck = to };
+                        const cut = letGoPads(&to, jog_);
+                        to.pads = mode;
+                        return .{ .deck = to, .cut = cut };
+                    },
                     .four_beat => {
                         const loops = switch (deck.track) {
                             .empty => false,
@@ -668,12 +688,6 @@ pub fn Of(comptime d: Description) type {
                     .loop_store => return loopStore(to, marks),
                     .loop_call => |way| return loopCall(to, marks, jog_, way),
                     .loop_delete => return loopDelete(to, marks),
-                    .beat_jump => |jump| return beatJump(to, marks, jog_, jump),
-                    .slip_loop => |exp| return slipLoop(to, marks, jog_, exp),
-                    .slip_loop_up => |exp| {
-                        slipLoopUp(&to, exp);
-                        return .{ .deck = to };
-                    },
                     .fade, .start => return .{ .deck = to },
                     .shift => |down| {
                         to.shift = down;
@@ -1952,6 +1966,25 @@ fn halve(deck: D.Deck, marks: *const Marks) D.Next {
     var out = D.next(shifted, marks, &idle, deck_limits, .{ .command = .four_beat }, 0);
     out.deck.shift = deck.shift;
     return out;
+}
+
+/// A pad pressed in a mode, as the keys send it: the mode's key, then the pad.
+fn padIn(deck: D.Deck, marks: *const Marks, mode: command.PadMode, n: u8) D.Next {
+    const chosen = D.next(deck, marks, &idle, deck_limits, .{ .command = .{ .pad_mode = mode } }, 0).deck;
+    return D.next(chosen, marks, &idle, deck_limits, .{ .command = .{ .pad = n } }, 0);
+}
+
+/// The BEAT LOOP and SLIP LOOP pad of two to the power `exp` beats.
+fn slipPad(exp: i8) u8 {
+    return @intCast(exp + 2);
+}
+fn beatLoopPad(deck: D.Deck, marks: *const Marks, exp: i8) D.Next {
+    return padIn(deck, marks, .beat_loop, slipPad(exp));
+}
+
+/// The BEAT JUMP pad of two to the power `exp` beats, back or on.
+fn jumpPad(deck: D.Deck, marks: *const Marks, exp: i8, back: bool) D.Next {
+    return padIn(deck, marks, .beat_jump, @intCast(2 * exp + @intFromBool(!back)));
 }
 
 /// An event sent the deck with no jog, at time 0.
@@ -3551,10 +3584,10 @@ fn marksWith(hot: []const struct { u8, u32 }) Marks {
 
 /// A hot cue's pad pressed, and let go, as the program sends them.
 fn padDown(deck: D.Deck, marks: *const Marks, n: u8, shift: bool) D.Next {
-    return D.next(told(deck, .{ .shift = shift }), marks, &idle, deck_limits, .{ .command = .{ .hot_cue = n } }, 0);
+    return padIn(told(deck, .{ .shift = shift }), marks, .hot_cue, n);
 }
 fn padUp(deck: D.Deck, marks: *const Marks, n: u8) D.Next {
-    return D.next(deck, marks, &idle, deck_limits, .{ .command = .{ .hot_cue_up = n } }, 0);
+    return D.next(deck, marks, &idle, deck_limits, .{ .command = .{ .pad_up = n } }, 0);
 }
 
 test "a hot cue not set is set where the deck is, the deck going on as it was; with SHIFT one set is cleared; the program applies each to its marks" {
@@ -3579,12 +3612,11 @@ test "a hot cue not set is set where the deck is, the deck going on as it was; w
     try testing.expectEqual(@as(?u64, null), marks.points.hotCue(2));
 }
 
-test "a pad refused, and nothing changed: with SHIFT a point not set, a point there is none of, an empty deck, a scrub" {
+test "a pad refused, and nothing changed: with SHIFT a point not set, an empty deck, a scrub" {
     const marks = marksWith(&.{.{ 0, 1000 }});
     const deck = longTrack();
     for ([_]D.Next{
         padDown(deck, &marks, 1, true),
-        padDown(deck, &marks, 8, false),
         padDown(.{}, &marks, 0, false),
     }) |refused| {
         try testing.expectEqual(@as(?Refused, .hot_cue), refused.refused);
@@ -3704,7 +3736,7 @@ test "a hot cue under a hand: the deck is on its point and the hold goes on anch
     const turned: D.Tracker = .{ .count = 40 };
     var deck = longTrack();
     deck.platter = .{ .held = .{ .anchor_count = 0, .anchor_frame = 0, .follow = 0, .rest = 0, .by = .touch } };
-    const held = D.next(deck, &marks, &turned, deck_limits, .{ .command = .{ .hot_cue = 0 } }, 0);
+    const held = D.next(deck, &marks, &turned, deck_limits, .{ .command = .{ .pad = 0 } }, 0);
     try testing.expectEqual(@as(?Cut, null), held.cut);
     try testing.expectEqual(Position{ .frame = 3000 }, held.deck.track.loaded.at);
     try testing.expectEqual(Transport.stopped, held.deck.track.loaded.transport);
@@ -3748,7 +3780,7 @@ test "a loop of beats is from where the deck is, that many of the grid's beats l
     // a beat of 256 frames: two blocks
     const marks = marksAt(256);
     var deck = playingAt384();
-    const four = commandWith(deck, &marks, .{ .beat_loop = 2 });
+    const four = beatLoopPad(deck, &marks, 2);
     try testing.expectEqual(@as(?Refused, null), four.refused);
     try testing.expectEqual(@as(?Cut, null), four.cut);
     try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 384 + 1024 } }, four.deck.track.loaded.loop);
@@ -3759,44 +3791,46 @@ test "a loop of beats is from where the deck is, that many of the grid's beats l
     try testing.expectEqual(@as(u32, 384), firstFrame(&deck));
 
     // a quarter of a beat, from where the deck is now: a new loop
-    const quarter = commandWith(deck, &marks, .{ .beat_loop = -2 });
+    const quarter = beatLoopPad(deck, &marks, -2);
     try testing.expectEqual(Loop{ .looping = .{ .in = 512, .out = 512 + 64 } }, quarter.deck.track.loaded.loop);
     try testing.expectEqual(@as(?Cut, null), quarter.cut);
 
     // four beats asked of the deck that loops four: out of the loop, which stays set
-    const left = commandWith(deck, &marks, .{ .beat_loop = 2 });
+    const left = beatLoopPad(deck, &marks, 2);
     try testing.expectEqual(Loop{ .set = .{ .in = 384, .out = 384 + 1024 } }, left.deck.track.loaded.loop);
     try testing.expectEqual(@as(?Cut, null), left.cut);
     try testing.expectEqual(@as(?Refused, null), left.refused);
     // and asked again of the deck that left it: a loop of four beats from where the deck is
-    const again = commandWith(left.deck, &marks, .{ .beat_loop = 2 });
+    const again = beatLoopPad(left.deck, &marks, 2);
     try testing.expectEqual(Loop{ .looping = .{ .in = 512, .out = 512 + 1024 } }, again.deck.track.loaded.loop);
 }
 
-test "a loop of beats refused, and nothing changed: an empty deck, no grid, a length there is none of, an end past the track's; with a tempo alone it is the tempo's beats from where the deck is" {
+test "a loop of beats refused, and nothing changed: an empty deck, no grid, an end past the track's; with a tempo alone it is the tempo's beats from where the deck is" {
     const marks = marksAt(256);
     const deck = playingAt384();
+    var late = deck;
+    late.track.loaded.at = .{ .frame = long_frames - 1000 };
     for ([_]struct { D.Deck, *const Marks, i8 }{
         .{ .{}, &marks, 2 },
         .{ deck, &no_marks, 2 },
-        .{ deck, &marks, grid.loop_min_exp - 1 },
-        .{ deck, &marks, grid.loop_max_exp + 1 },
-        // 64 beats are 16,384 frames: the track's length, from frame 384 past its end
-        .{ deck, &marks, 6 },
+        // 32 beats are 8,192 frames: from 1,000 frames short of the track's end, past it
+        .{ late, &marks, 5 },
     }) |case| {
-        const refused = commandWith(case[0], case[1], .{ .beat_loop = case[2] });
+        const refused = beatLoopPad(case[0], case[1], case[2]);
         try testing.expectEqual(@as(?Refused, .beat_loop), refused.refused);
-        try testing.expectEqual(case[0], refused.deck);
+        var as_it_was = case[0];
+        as_it_was.pads = .beat_loop;
+        try testing.expectEqual(as_it_was, refused.deck);
     }
     // 32 beats end inside the track
-    try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 384 + 8192 } }, commandWith(deck, &marks, .{ .beat_loop = 5 }).deck.track.loaded.loop);
+    try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 384 + 8192 } }, beatLoopPad(deck, &marks, 5).deck.track.loaded.loop);
 
     const tempo_only: Marks = .{ .grid = .{ .tempo = 256 << 32 } };
-    const looped = commandWith(deck, &tempo_only, .{ .beat_loop = 2 });
+    const looped = beatLoopPad(deck, &tempo_only, 2);
     try testing.expectEqual(@as(?Refused, null), looped.refused);
     try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 384 + 1024 } }, looped.deck.track.loaded.loop);
     // and that loop is known for four beats: asked again, the deck leaves it
-    try testing.expectEqual(Loop{ .set = .{ .in = 384, .out = 384 + 1024 } }, commandWith(looped.deck, &tempo_only, .{ .beat_loop = 2 }).deck.track.loaded.loop);
+    try testing.expectEqual(Loop{ .set = .{ .in = 384, .out = 384 + 1024 } }, beatLoopPad(looped.deck, &tempo_only, 2).deck.track.loaded.loop);
 }
 
 test "4 BEAT is a loop of four beats, with SHIFT or without; on a looping deck it doubles the loop, and with SHIFT halves it; a deck left past the halved loop's end is where it would have been in it, a cut" {
@@ -3902,7 +3936,7 @@ test "a loop of beats halved and doubled is the grid's loop of half and twice th
     const frames = 4_000_000;
     var deck = play(command_(.{}, .{ .load = .{ .of = lane0, .frames = frames } }).deck).deck;
     _ = renderBlocks(&deck, 3);
-    deck = commandWith(deck, &marks, .{ .beat_loop = -2 }).deck;
+    deck = beatLoopPad(deck, &marks, -2).deck;
     var exp: i8 = -2;
     while (exp < 5) : (exp += 1) {
         try testing.expectEqual(try marks.grid.loopOf(384, grid.beatsOf(exp).?, frames), points.Loop{ .in = loopOf(deck).in, .out = loopOf(deck).out });
@@ -3929,13 +3963,13 @@ test "a loop of beats halved and doubled is the grid's loop of half and twice th
     manual = halve(manual, &marks).deck;
     try testing.expectEqual(@as(u32, @intCast(a.frameAt(4 * units.beat).?)), loopOf(manual).out);
     // asked for two beats, the deck that loops them leaves the loop
-    try testing.expect(commandWith(manual, &marks, .{ .beat_loop = 1 }).deck.track.loaded.loop == .set);
+    try testing.expect(beatLoopPad(manual, &marks, 1).deck.track.loaded.loop == .set);
 }
 
 test "a loop halved under a hand: the hold goes on anchored where the deck was put, where the platter is; a nudge ends" {
     const marks = marksAt(256);
     const turned: D.Tracker = .{ .count = 40 };
-    var deck = commandWith(playingAt384(), &marks, .{ .beat_loop = 2 }).deck;
+    var deck = beatLoopPad(playingAt384(), &marks, 2).deck;
     _ = renderBlocks(&deck, 6);
     deck.platter = .{ .held = .{ .anchor_count = 0, .anchor_frame = 0, .follow = 0, .rest = null, .by = .touch } };
     deck.shift = true;
@@ -4007,7 +4041,7 @@ test "with QUANTIZE on a point set is on the grid's nearest beat: a hot cue, a l
     var deck = quantized(playingAt384());
     try testing.expect(deck.quantize);
     try testing.expectEqual(Edit{ .set = .{ .id = .{ .hot_cue = 0 }, .frame = 300 } }, padDown(deck, &marks, 0, false).edit.?);
-    try testing.expectEqual(Loop{ .looping = .{ .in = 300, .out = 600 } }, commandWith(deck, &marks, .{ .beat_loop = 0 }).deck.track.loaded.loop);
+    try testing.expectEqual(Loop{ .looping = .{ .in = 300, .out = 600 } }, beatLoopPad(deck, &marks, 0).deck.track.loaded.loop);
     const in = commandWith(deck, &marks, .loop_in).deck;
     try testing.expectEqual(Loop{ .started = 300 }, in.track.loaded.loop);
     // OUT where the nearest beat is the start's own: no loop
@@ -4022,7 +4056,7 @@ test "with QUANTIZE on a point set is on the grid's nearest beat: a hot cue, a l
     try testing.expectEqual(@as(?Cut, null), ahead.cut);
     try testing.expectEqual(Position{ .frame = 512 }, ahead.deck.track.loaded.at);
     // a beat loop from the beat ahead: the deck plays into it
-    try testing.expectEqual(Loop{ .looping = .{ .in = 600, .out = 900 } }, commandWith(deck, &marks, .{ .beat_loop = 0 }).deck.track.loaded.loop);
+    try testing.expectEqual(Loop{ .looping = .{ .in = 600, .out = 900 } }, beatLoopPad(deck, &marks, 0).deck.track.loaded.loop);
 
     // another block on, at 640: the nearest beat, 600, is behind the deck, which is 340 frames
     // past the start of a loop of 300: 40 into it
@@ -4147,7 +4181,7 @@ test "RELOOP with QUANTIZE on, on a playing deck: the deck plays on to its beat,
     const marks = beatsAndCues();
     // a loop of a beat from 300, left: the deck at 640 and playing on
     var deck = quantized(playingAt384());
-    deck = commandWith(deck, &marks, .{ .beat_loop = 0 }).deck;
+    deck = beatLoopPad(deck, &marks, 0).deck;
     deck = commandWith(deck, &marks, .reloop).deck;
     _ = renderBlocks(&deck, 2);
     try testing.expectEqual(Loop{ .set = .{ .in = 300, .out = 600 } }, deck.track.loaded.loop);
@@ -4289,60 +4323,68 @@ test "a jump of beats: the deck goes that many of the grid's beats on or back at
     const marks = marksAt(256);
     var deck = playingAt384();
     deck.track.loaded.at.part = 0x4000_0000;
-    const on = commandWith(deck, &marks, .{ .beat_jump = .{ .exp = 2, .back = false } });
+    const on = jumpPad(deck, &marks, 2, false);
     try testing.expectEqual(@as(?Refused, null), on.refused);
     try testing.expectEqual(@as(?Cut, .jump), on.cut);
     try testing.expectEqual(Position{ .frame = 384 + 1024, .part = 0x4000_0000 }, on.deck.track.loaded.at);
     try testing.expectEqual(Transport.playing, on.deck.track.loaded.transport);
-    // half a beat back, and a beat back
-    try testing.expectEqual(Position{ .frame = 256, .part = 0x4000_0000 }, commandWith(deck, &marks, .{ .beat_jump = .{ .exp = -1, .back = true } }).deck.track.loaded.at);
-    try testing.expectEqual(Position{ .frame = 128, .part = 0x4000_0000 }, commandWith(deck, &marks, .{ .beat_jump = .{ .exp = 0, .back = true } }).deck.track.loaded.at);
-    // four beats back from a beat and a half in: the track's first frame; 64 on: its last
-    try testing.expectEqual(Position{ .frame = 0 }, commandWith(deck, &marks, .{ .beat_jump = .{ .exp = 2, .back = true } }).deck.track.loaded.at);
-    try testing.expectEqual(Position{ .frame = long_frames - 1 }, commandWith(deck, &marks, .{ .beat_jump = .{ .exp = 6, .back = false } }).deck.track.loaded.at);
+    // a beat back
+    try testing.expectEqual(Position{ .frame = 128, .part = 0x4000_0000 }, jumpPad(deck, &marks, 0, true).deck.track.loaded.at);
+    // four beats back from a beat and a half in: the track's first frame; eight on from 500
+    // frames short of its end: its last
+    try testing.expectEqual(Position{ .frame = 0 }, jumpPad(deck, &marks, 2, true).deck.track.loaded.at);
+    var late = deck;
+    late.track.loaded.at = .{ .frame = long_frames - 500 };
+    try testing.expectEqual(Position{ .frame = long_frames - 1 }, jumpPad(late, &marks, 3, false).deck.track.loaded.at);
 
     // a loop of four beats from 384, the deck two blocks into it: four beats on, the loop
     // is four beats on and the deck two blocks into it
-    var looped = commandWith(playingAt384(), &marks, .{ .beat_loop = 2 }).deck;
+    var looped = beatLoopPad(playingAt384(), &marks, 2).deck;
     _ = renderBlocks(&looped, 2);
-    const moved = commandWith(looped, &marks, .{ .beat_jump = .{ .exp = 2, .back = false } });
+    const moved = jumpPad(looped, &marks, 2, false);
     try testing.expectEqual(Loop{ .looping = .{ .in = 384 + 1024, .out = 384 + 2048 } }, moved.deck.track.loaded.loop);
     try testing.expectEqual(Position{ .frame = 640 + 1024 }, moved.deck.track.loaded.at);
     // back past the track's start, or on past its end, the loop cannot go: refused
-    for ([_]command.BeatJump{ .{ .exp = 2, .back = true }, .{ .exp = 6, .back = false } }) |jump| {
-        const refused = commandWith(looped, &marks, .{ .beat_jump = jump });
+    var at_end = looped;
+    at_end.track.loaded.loop = .{ .looping = .{ .in = long_frames - 1500, .out = long_frames - 476 } };
+    at_end.track.loaded.at = .{ .frame = long_frames - 1000 };
+    for ([_]struct { D.Deck, bool }{ .{ looped, true }, .{ at_end, false } }) |case| {
+        const refused = jumpPad(case[0], &marks, 2, case[1]);
         try testing.expectEqual(@as(?Refused, .beat_jump), refused.refused);
-        try testing.expectEqual(looped, refused.deck);
+        var as_it_was = case[0];
+        as_it_was.pads = .beat_jump;
+        try testing.expectEqual(as_it_was, refused.deck);
     }
     // a loop set and not played stays where it is
     const set = commandWith(looped, &marks, .reloop).deck;
-    try testing.expectEqual(set.track.loaded.loop, commandWith(set, &marks, .{ .beat_jump = .{ .exp = 2, .back = false } }).deck.track.loaded.loop);
+    try testing.expectEqual(set.track.loaded.loop, jumpPad(set, &marks, 2, false).deck.track.loaded.loop);
 
     // a tempo alone: its beats, in frames
     const tempo_only: Marks = .{ .grid = .{ .tempo = 300 << 32 } };
-    try testing.expectEqual(Position{ .frame = 384 + 600, .part = 0x4000_0000 }, commandWith(deck, &tempo_only, .{ .beat_jump = .{ .exp = 1, .back = false } }).deck.track.loaded.at);
-    try testing.expectEqual(Position{ .frame = 0 }, commandWith(deck, &tempo_only, .{ .beat_jump = .{ .exp = 1, .back = true } }).deck.track.loaded.at);
+    try testing.expectEqual(Position{ .frame = 384 + 600, .part = 0x4000_0000 }, jumpPad(deck, &tempo_only, 1, false).deck.track.loaded.at);
+    try testing.expectEqual(Position{ .frame = 0 }, jumpPad(deck, &tempo_only, 1, true).deck.track.loaded.at);
 
     var scrubbed = deck;
     scrubbed.platter = .{ .scrub = .{ .last = 0 } };
     for ([_]struct { D.Deck, *const Marks, i8 }{
         .{ .{}, &marks, 0 },
         .{ deck, &no_marks, 0 },
-        .{ deck, &marks, grid.loop_max_exp + 1 },
         .{ scrubbed, &marks, 0 },
     }) |case| {
-        const refused = commandWith(case[0], case[1], .{ .beat_jump = .{ .exp = case[2], .back = false } });
+        const refused = jumpPad(case[0], case[1], case[2], false);
         try testing.expectEqual(@as(?Refused, .beat_jump), refused.refused);
-        try testing.expectEqual(case[0], refused.deck);
+        var as_it_was = case[0];
+        as_it_was.pads = .beat_jump;
+        try testing.expectEqual(as_it_was, refused.deck);
     }
 
     // under a hand the hold goes on from where the deck landed; a jump that waited is replaced
     var held = deck;
     held.platter = .{ .held = .{ .anchor_count = 0, .anchor_frame = 384 << 32, .follow = 0, .rest = 0, .by = .touch } };
-    try testing.expectEqual(@as(i64, 384 + 1024) << 32, commandWith(held, &marks, .{ .beat_jump = .{ .exp = 2, .back = false } }).deck.platter.held.anchor_frame);
+    try testing.expectEqual(@as(i64, 384 + 1024) << 32, jumpPad(held, &marks, 2, false).deck.platter.held.anchor_frame);
     var waiting = deck;
     waiting.track.loaded.waiting = .{ .beat = 512, .to = 9000, .since = 384, .what = .hot_cue };
-    try testing.expectEqual(@as(?Waiting, null), commandWith(waiting, &marks, .{ .beat_jump = .{ .exp = 0, .back = false } }).deck.track.loaded.waiting);
+    try testing.expectEqual(@as(?Waiting, null), jumpPad(waiting, &marks, 0, false).deck.track.loaded.waiting);
 }
 
 test "a jump that waits is looked at again each block: a deck taken back behind where the last block found it is put on the point, and a hand finds its hold's place on the point from that block" {
@@ -4409,7 +4451,7 @@ test "a loop of beats made on a beat behind the deck, QUANTIZE on, short of wher
     var deck = quantized(playingAt384());
     deck.track.loaded.at = .{ .frame = 3900 };
     // a quarter of a beat from the beat at 3000: 750 frames, and the deck 900 past its start
-    const made = commandWith(deck, &marks, .{ .beat_loop = -2 });
+    const made = beatLoopPad(deck, &marks, -2);
     try testing.expectEqual(Loop{ .looping = .{ .in = 3000, .out = 3750 } }, made.deck.track.loaded.loop);
     try testing.expectEqual(@as(?Cut, .reloop), made.cut);
     try testing.expectEqual(Position{ .frame = 3150 }, made.deck.track.loaded.at);
@@ -4429,7 +4471,7 @@ test "what ends a jump that waits beside its beat: a scrub on a stopped deck, wi
 
     // a loop set, RELOOP waiting for its beat, then IN: a new start, and nothing to go back to
     var deck = quantized(playingAt384());
-    deck = commandWith(deck, &marks, .{ .beat_loop = 0 }).deck;
+    deck = beatLoopPad(deck, &marks, 0).deck;
     deck = commandWith(deck, &marks, .reloop).deck;
     _ = renderBlocks(&deck, 2);
     deck = commandWith(deck, &marks, .reloop).deck;
@@ -4463,7 +4505,7 @@ test "a pad on a track of no frames is refused: there is no frame for a point; S
 
     const marks = marksAt(256);
     const stopped = longTrack();
-    const jumped = commandWith(stopped, &marks, .{ .beat_jump = .{ .exp = 0, .back = false } });
+    const jumped = jumpPad(stopped, &marks, 0, false);
     try testing.expectEqual(@as(?Cut, null), jumped.cut);
     try testing.expectEqual(Position{ .frame = 256 }, jumped.deck.track.loaded.at);
 }
@@ -4582,7 +4624,7 @@ test "with SLIP on a loop holds a playing deck away: the place underneath plays 
     // a beat of 256 frames
     const marks = marksAt(256);
     var deck = slipOn(playingAt384());
-    const looped = commandWith(deck, &marks, .{ .beat_loop = 0 });
+    const looped = beatLoopPad(deck, &marks, 0);
     try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 640 } }, looped.deck.track.loaded.loop);
     try testing.expectEqual(@as(?Slip, .{ .under = .{ .frame = 384 }, .by = .{ .loop = true } }), looped.deck.track.loaded.slip);
     try testing.expectEqual(@as(?Cut, null), looped.cut);
@@ -4609,7 +4651,7 @@ test "with SLIP on a loop holds a playing deck away: the place underneath plays 
     // would have been two blocks on
     deck = again.deck;
     _ = renderBlocks(&deck, 2);
-    const asked = commandWith(deck, &marks, .{ .beat_loop = 0 });
+    const asked = beatLoopPad(deck, &marks, 0);
     try testing.expectEqual(@as(?Cut, .slip), asked.cut);
     try testing.expectEqual(Position{ .frame = 1280 + 2 * block_frames }, asked.deck.track.loaded.at);
 
@@ -4628,7 +4670,7 @@ test "with SLIP on a loop holds a playing deck away: the place underneath plays 
     try testing.expectEqual(@as(?Slip, .{ .under = .{ .frame = was.frame + block_frames }, .by = .{ .loop = true } }), waited.track.loaded.slip);
 
     // SLIP off: a loop left is left where the deck is
-    var plain = commandWith(playingAt384(), &marks, .{ .beat_loop = 0 }).deck;
+    var plain = beatLoopPad(playingAt384(), &marks, 0).deck;
     try testing.expectEqual(@as(?Slip, null), plain.track.loaded.slip);
     _ = renderBlocks(&plain, 5);
     const out = commandWith(plain, &marks, .reloop);
@@ -4639,7 +4681,7 @@ test "with SLIP on a loop holds a playing deck away: the place underneath plays 
     try testing.expectEqual(@as(?Cut, null), late.cut);
     try testing.expectEqual(@as(?Slip, null), slipOn(plain).track.loaded.slip);
     // a stopped deck: its loop of beats holds nothing away
-    const stopped = commandWith(slipOn(longTrack()), &marks, .{ .beat_loop = 0 });
+    const stopped = beatLoopPad(slipOn(longTrack()), &marks, 0);
     try testing.expect(stopped.deck.track.loaded.loop == .looping);
     try testing.expectEqual(@as(?Slip, null), stopped.deck.track.loaded.slip);
 }
@@ -4688,7 +4730,7 @@ test "with SLIP on a hot cue's pad holds a playing deck on its point's side for 
 test "a SLIP LOOP pad, whatever SLIP is: a loop of its beats for as long as it is held, the motor going on underneath, and let go the deck leaves the loop, still set, and is where it would have been; a pad pressed meanwhile has the hold; refused on a deck that is empty or not playing, with no grid, and for a length there is none of" {
     const marks = marksAt(256);
     var deck = playingAt384();
-    const down = commandWith(deck, &marks, .{ .slip_loop = 0 });
+    const down = padIn(deck, &marks, .slip_loop, slipPad(0));
     try testing.expectEqual(@as(?Refused, null), down.refused);
     try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 640 } }, down.deck.track.loaded.loop);
     try testing.expectEqual(@as(?Slip, .{ .under = .{ .frame = 384 }, .by = .{ .loop = true, .key = Slip.loopKey(0).? } }), down.deck.track.loaded.slip);
@@ -4697,14 +4739,14 @@ test "a SLIP LOOP pad, whatever SLIP is: a loop of its beats for as long as it i
     try testing.expectEqual(Position{ .frame = 512 }, deck.track.loaded.at);
     // the pad of half a beat, pressed while the first is held: a new loop from where the
     // deck is, and the hold is its
-    const half = commandWith(deck, &marks, .{ .slip_loop = -1 });
+    const half = padIn(deck, &marks, .slip_loop, slipPad(-1));
     try testing.expectEqual(Loop{ .looping = .{ .in = 512, .out = 640 } }, half.deck.track.loaded.loop);
     try testing.expectEqual(@as(?Slip, .{ .under = .{ .frame = 768 }, .by = .{ .loop = true, .key = Slip.loopKey(-1).? } }), half.deck.track.loaded.slip);
     deck = half.deck;
     // the first pad let go: nothing
-    try testing.expectEqual(deck, commandWith(deck, &marks, .{ .slip_loop_up = 0 }).deck);
+    try testing.expectEqual(deck, commandWith(deck, &marks, .{ .pad_up = slipPad(0) }).deck);
     _ = renderBlocks(&deck, 2);
-    const up = commandWith(deck, &marks, .{ .slip_loop_up = -1 });
+    const up = commandWith(deck, &marks, .{ .pad_up = slipPad(-1) });
     try testing.expectEqual(@as(?Cut, .slip), up.cut);
     try testing.expectEqual(Loop{ .set = .{ .in = 512, .out = 640 } }, up.deck.track.loaded.loop);
     try testing.expectEqual(Position{ .frame = 768 + 2 * block_frames }, up.deck.track.loaded.at);
@@ -4714,7 +4756,7 @@ test "a SLIP LOOP pad, whatever SLIP is: a loop of its beats for as long as it i
     // nothing more
     const exited = commandWith(down.deck, &marks, .reloop);
     try testing.expectEqual(@as(?Slip, null), exited.deck.track.loaded.slip);
-    try testing.expectEqual(exited.deck, commandWith(exited.deck, &marks, .{ .slip_loop_up = 0 }).deck);
+    try testing.expectEqual(exited.deck, commandWith(exited.deck, &marks, .{ .pad_up = slipPad(0) }).deck);
 
     // refused, and nothing changed
     const playing = playingAt384();
@@ -4722,12 +4764,12 @@ test "a SLIP LOOP pad, whatever SLIP is: a loop of its beats for as long as it i
         .{ D.Deck{}, &marks, @as(i8, 0) },
         .{ longTrack(), &marks, @as(i8, 0) },
         .{ playing, &no_marks, @as(i8, 0) },
-        .{ playing, &marks, grid.loop_min_exp - 1 },
-        .{ playing, &marks, grid.loop_max_exp + 1 },
     }) |case| {
-        const refused = commandWith(case[0], case[1], .{ .slip_loop = case[2] });
+        const refused = padIn(case[0], case[1], .slip_loop, slipPad(case[2]));
         try testing.expectEqual(@as(?Refused, .slip_loop), refused.refused);
-        try testing.expectEqual(case[0], refused.deck);
+        var as_it_was: D.Deck = case[0];
+        as_it_was.pads = .slip_loop;
+        try testing.expectEqual(as_it_was, refused.deck);
     }
 }
 
@@ -4735,7 +4777,7 @@ test "slip's place goes round a loop that is not slip's, and waits for the last 
     const marks = marksAt(256);
     // a loop made with SLIP off, 384 to 640, then SLIP on and a hand on the record: the
     // motor would have gone round the loop
-    var deck = slipOn(commandWith(playingAt384(), &marks, .{ .beat_loop = 0 }).deck);
+    var deck = slipOn(beatLoopPad(playingAt384(), &marks, 0).deck);
     var h = handAt(&deck, 0);
     _ = h.block_(&deck, 0);
     h.press(&deck, 1 * ms, true);
@@ -4752,7 +4794,7 @@ test "slip's place goes round a loop that is not slip's, and waits for the last 
     // still holds the deck away; SLIP turned off meanwhile; the pad let go, the deck is back
     var pads = marksWith(&.{.{ 0, 4000 }});
     pads.grid = marks.grid;
-    deck = commandWith(slipOn(playingAt384()), &pads, .{ .beat_loop = 0 }).deck;
+    deck = beatLoopPad(slipOn(playingAt384()), &pads, 0).deck;
     _ = renderBlocks(&deck, 1);
     const down = padDown(deck, &pads, 0, false);
     try testing.expectEqual(Loop{ .set = .{ .in = 384, .out = 640 } }, down.deck.track.loaded.loop);
@@ -4767,15 +4809,15 @@ test "slip's place goes round a loop that is not slip's, and waits for the last 
 
     // a hot cue played with SLIP off while a SLIP LOOP pad holds the deck away: the deck is
     // where the press put it, nothing underneath, and the pad's let-go finds nothing
-    deck = commandWith(playingAt384(), &pads, .{ .slip_loop = 0 }).deck;
+    deck = padIn(playingAt384(), &pads, .slip_loop, slipPad(0)).deck;
     const played = padDown(deck, &pads, 0, false);
     try testing.expectEqual(@as(?Cut, .hot_cue), played.cut);
     try testing.expectEqual(@as(?Slip, null), played.deck.track.loaded.slip);
     try testing.expectEqual(Position{ .frame = 4000 }, played.deck.track.loaded.at);
-    try testing.expectEqual(played.deck, commandWith(played.deck, &pads, .{ .slip_loop_up = 0 }).deck);
+    try testing.expectEqual(played.deck, commandWith(played.deck, &pads, .{ .pad_up = slipPad(0) }).deck);
 
     // CUE on a deck that is away: back to the cue point and stopped, nothing underneath
-    deck = commandWith(slipOn(playingAt384()), &marks, .{ .beat_loop = 0 }).deck;
+    deck = beatLoopPad(slipOn(playingAt384()), &marks, 0).deck;
     _ = renderBlocks(&deck, 2);
     const cued = cueDown(deck);
     try testing.expectEqual(@as(?Cut, .cue), cued.cut);
@@ -4783,7 +4825,7 @@ test "slip's place goes round a loop that is not slip's, and waits for the last 
     try testing.expectEqual(Position{ .frame = 0 }, cued.deck.track.loaded.at);
 
     // the place rests on the track's end: 16,384 frames, the deck looping 125 blocks more
-    deck = commandWith(slipOn(playingAt384()), &marks, .{ .beat_loop = 0 }).deck;
+    deck = beatLoopPad(slipOn(playingAt384()), &marks, 0).deck;
     _ = renderBlocks(&deck, 130);
     try testing.expectEqual(Position{ .frame = long_frames }, deck.track.loaded.slip.?.under);
     // and out of its loop the deck is put there, where the next block ends it
@@ -4827,9 +4869,9 @@ test "released lets go every pad the deck took as held, as the pad's own let-go 
     try testing.expectEqual(D.Deck{}, commandWith(.{}, &marks, .released).deck);
     // a SLIP LOOP pad held: the loop left, still set, the deck where it would have been
     marks = marksAt(256);
-    var looped = commandWith(playingAt384(), &marks, .{ .slip_loop = 0 }).deck;
+    var looped = padIn(playingAt384(), &marks, .slip_loop, slipPad(0)).deck;
     _ = renderBlocks(&looped, 3);
-    try testing.expectEqual(commandWith(looped, &marks, .{ .slip_loop_up = 0 }), commandWith(looped, &marks, .released));
+    try testing.expectEqual(commandWith(looped, &marks, .{ .pad_up = slipPad(0) }), commandWith(looped, &marks, .released));
     try testing.expectEqual(@as(?Cut, .slip), commandWith(looped, &marks, .released).cut);
     // a hot cue's pad held with SLIP on, waiting for its beat: the jump is not made
     marks.points = marksWith(&.{.{ 0, 4000 }}).points;
@@ -4913,6 +4955,44 @@ test "a hold is of its own press: 4 BEAT's waits no more once its loop is left, 
         try testing.expectEqual(after, woken.deck);
         try testing.expectEqual(@as(?Refused, null), woken.refused);
     }
+}
+
+test "the pads' mode is the deck's: hot cues at first, chosen by a mode's key, kept across a load; a mode's key lets go every pad the deck holds as that pad's own let-go does, the mode's own key none; a pad not held, or one there is none of, is passed over" {
+    var marks = marksWith(&.{.{ 0, 1000 }});
+    marks.grid = marksAt(256).grid;
+    var deck: D.Deck = .{};
+    try testing.expectEqual(command.PadMode.hot_cue, deck.pads);
+    deck = told(deck, .{ .pad_mode = .beat_jump });
+    deck = told(deck, .{ .load = .{ .of = lane0, .frames = long_frames } });
+    try testing.expectEqual(command.PadMode.beat_jump, deck.pads);
+    try testing.expectEqual(command.PadMode.beat_jump, told(deck, .unload).pads);
+
+    // a hot cue's pad held on a stopped deck sounds it; another mode's key lets it go
+    const held = padDown(longTrack(), &marks, 0, false).deck;
+    try testing.expect(held.track.loaded.preview.how == .held);
+    try testing.expectEqual(held, commandWith(held, &marks, .{ .pad_mode = .hot_cue }).deck);
+    const chosen = commandWith(held, &marks, .{ .pad_mode = .beat_loop });
+    var let_go = padUp(held, &marks, 0);
+    try testing.expectEqual(let_go.cut, chosen.cut);
+    let_go.deck.pads = .beat_loop;
+    try testing.expectEqual(let_go.deck, chosen.deck);
+    // the pad's own let-go after it is nothing; nor is a pad there is none of, down or up
+    try testing.expectEqual(chosen.deck, commandWith(chosen.deck, &marks, .{ .pad_up = 0 }).deck);
+    try testing.expectEqual(chosen.deck, commandWith(chosen.deck, &marks, .{ .pad = command.pads }).deck);
+    try testing.expectEqual(chosen.deck, commandWith(chosen.deck, &marks, .{ .pad_up = command.pads }).deck);
+
+    // a slip loop's pad held, and HOT CUE's key: the loop is left as at the pad's let-go
+    const looped = padIn(playingAt384(), &marks, .slip_loop, slipPad(0)).deck;
+    try testing.expect(looped.track.loaded.loop == .looping);
+    var up = commandWith(looped, &marks, .{ .pad_up = slipPad(0) }).deck;
+    up.pads = .hot_cue;
+    try testing.expectEqual(up, commandWith(looped, &marks, .{ .pad_mode = .hot_cue }).deck);
+
+    // each mode's pads: a loop of a quarter of a beat to 32, a jump of 1, 2, 4 and 8 beats
+    try testing.expectEqual(@as(i8, -2), command.PadMode.beats(0));
+    try testing.expectEqual(@as(i8, 5), command.PadMode.beats(command.pads - 1));
+    try testing.expectEqual(command.BeatJump{ .exp = 0, .back = true }, command.PadMode.jump(0));
+    try testing.expectEqual(command.BeatJump{ .exp = 3, .back = false }, command.PadMode.jump(command.pads - 1));
 }
 
 test "the loop keys are the deck's: each is down from its press to its let-go, IN's end before OUT's for the jog, and released lets go of all of them" {

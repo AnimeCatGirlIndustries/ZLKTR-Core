@@ -193,16 +193,38 @@ Common to all of it:
   the loop gives up what the hand ran ahead, never the loop's length with it. Built with step 40; before it a hold's
   place went on past the loop's end, and a resting hand put the deck there, outside its loop.
 
+### The pads
+
+A deck has eight pads (`sent.pads`) and a pad mode (`Deck.pads`, a `sent.PadMode`), which
+is the deck's own: hot cues at first, kept across a load and an unload. The deck is sent a
+pad going down (`pad`, its number from 0), coming up (`pad_up`) and a mode's key pressed
+(`pad_mode`), and nothing of what a pad means: that is the mode's.
+
+| Mode | A pad down | Its let-go |
+|---|---|---|
+| `hot_cue` | the hot cue of its number ("Hot cues") | the point's let-go, when the pad is the one that sounds the deck or holds it away with slip |
+| `beat_loop` | a loop of beats: the pads 1/4, 1/2, 1, 2, 4, 8, 16 and 32 (`PadMode.beats`; "Beat loops") | nothing |
+| `slip_loop` | a slip loop of the same beats ("Slip") | the slip loop left, when the pad is the one that holds it |
+| `beat_jump` | a jump of beats: the pads 1 back, 1 on, 2 back, 2 on, 4 back, 4 on, 8 back and 8 on (`PadMode.jump`; "Stored loops and the beat jump") | nothing |
+
+| | |
+|---|---|
+| A mode's key, another mode's | every pad the deck holds is let go first, as that pad's own let-go does it; the pad's own let-go then finds nothing |
+| The mode's own key | nothing |
+| A pad's let-go the deck does not hold, in any mode | passed over |
+| A pad past the eighth | passed over |
+| `released` | every pad held is let go; the mode stays |
+
 ### Hot cues (step 39)
 
-Built: `sent.HotCue` and the cases `hot_cue` and `hot_cue_up`, `pressHot` and `letGoHot` in
+Built: the pad's press and let-go in the mode `hot_cue`, `pressHot` and `letGoHot` in
 [`deck/model.zig`](../../src/deck/model.zig), with a test a row of the table below. The
 press that sounds a stopped deck is one value, `Preview`: whether one does, whether PLAY was
 pressed meanwhile, and whose key it is (CUE's, or a pad's), in the byte it had, so `Deck` is
 no larger.
 
-Eight points, `Points.hot`. Sent as `hot_cue` (the point's number, and whether SHIFT is
-held) at a pad's press and `hot_cue_up` (its number) when it is let go.
+Eight points, `Points.hot`: a pad's number is its point's, at the pad's press (`pad`, with
+SHIFT as the deck holds it) and its let-go (`pad_up`).
 
 | Pressed | The deck | Does | A cut |
 |---|---|---|---|
@@ -222,7 +244,7 @@ held) at a pad's press and `hot_cue_up` (its number) when it is let go.
 
 ### Beat loops (step 40)
 
-Built: the cases `beat_loop` and `four_beat`
+Built: a pad in the mode `beat_loop` and the case `four_beat`
 of what a deck is sent, the holds the deck times itself, and `beatLoop`, `loopInHeld` and
 `resize` in [`deck/model.zig`](../../src/deck/model.zig), with a test a row of the table
 below; the grid's part is [model.md](model.md#a-cleared-point-and-a-loop-of-beats). What
@@ -250,9 +272,9 @@ A loop a number of beats long, from where the deck is, looping at once.
 
 | Sent | The deck | Does | A cut |
 |---|---|---|---|
-| `beat_loop` (a length, two to a power beats: -2 is a quarter of a beat, 5 is 32; a program's pads send 1/4, 1/2, 1, 2, 4, 8, 16 and 32) | loaded, not looping a loop of that length | a loop from where the deck is, that many beats of the grid long (`Grid.loopOf`), and the deck loops | |
-| `beat_loop`, the length of the loop that plays | looping | leaves the loop and plays on; the loop stays set | |
-| `four_beat` (whether SHIFT is held) | not looping | as `beat_loop` of 4 | |
+| a BEAT LOOP pad (a length, two to a power beats: -2 is a quarter of a beat, 5 is 32) | loaded, not looping a loop of that length | a loop from where the deck is, that many beats of the grid long (`Grid.loopOf`), and the deck loops | |
+| a BEAT LOOP pad of the length of the loop that plays | looping | leaves the loop and plays on; the loop stays set | |
+| `four_beat` (whether SHIFT is held) | not looping | as the BEAT LOOP pad of 4 | |
 | `four_beat` | looping | the loop doubled; with SHIFT, halved | `reloop` when the deck is sent back |
 | LOOP IN held its time | a start set, not looping | a loop of 4 beats from the start set; a deck that has played past its end meanwhile is where it would have been in the loop | `reloop` when the deck is sent back |
 | LOOP IN held its time | looping | nothing: IN held on a looping deck is the jog's, IN ADJUST | |
@@ -261,13 +283,13 @@ A loop a number of beats long, from where the deck is, looping at once.
 
 - With a grid of a tempo alone (`Grid.tempo`), a beat's length is the tempo's and the loop
   starts where the deck is: `Grid.loopOf` gives it. With no grid the press is refused,
-  counted (`Refused.beat_loop`), as is a length there is none of, IN held with no start
+  counted (`Refused.beat_loop`), as is IN held with no start
   set, and any of them on an empty deck.
 - A loop that would end past the track is refused, never cut short.
 - **A loop of beats is one by its length, however it was made.** A loop is a power of two
   of beats long when the grid's loop of that many beats from its start ends within a frame
-  of its end (`Grid.expOf`: a 64th of a beat to 65,536 beats). So a loop made by `beat_loop`
-  is one, and so is a manual loop whose IN and OUT fell on two beats' frames; `beat_loop`
+  of its end (`Grid.expOf`: a 64th of a beat to 65,536 beats). So a loop made by a pad
+  is one, and so is a manual loop whose IN and OUT fell on two beats' frames; a pad
   of that length leaves it, and it is resized by its beats.
 - A loop of beats halved or doubled becomes the grid's loop of half or twice the beats from
   its start, so it stays on the beat however often it is resized: doubled by its frames, a
@@ -278,8 +300,8 @@ A loop a number of beats long, from where the deck is, looping at once.
   (`Refused.loop_size`). A deck left past the new end by a halving goes to where it would
   have been in the shorter loop: its place past the start, less whole lengths of the new
   loop. So a loop halved on the beat stays on the beat. The platter is told, as at any jump.
-- Doubled past the track's end, refused, and so is either with no loop set.
-- A loop set and not played is resized the same, and stays not played.
+- Doubled past the track's end, refused. A loop is resized only while it plays: 4 BEAT on
+  a deck that does not loop makes a loop.
 
 ### One stream of events
 
@@ -296,6 +318,7 @@ sent.
 | `slip` | `Deck.slip` | The key pressed: turned over |
 | `quantize` | `Deck.quantize` | The key pressed: turned over |
 | `quantize_kept: bool` | `Deck.quantize` | Set, not turned over: from a kept setting, or when the sender sends a deck its levels afresh |
+| `pad`, `pad_up`, `pad_mode` | `Deck.pads` | A pad went down or came up, or a mode's key was pressed: what a pad does is the deck's mode's ("The pads") |
 | `released` | the pad's hold: `Slip.by.key`, `Preview` | Events before it were lost, a pad's let-go perhaps among them: every pad the deck took as held is let go, as its own let-go does it. CUE's hold is the jog's and stays. The sender follows it with the levels |
 
 No level is published beside the events, so two changes inside one turn
@@ -358,7 +381,7 @@ One jump waits at a time: a second replaces the first.
 
 ### Stored loops and the beat jump (step 42)
 
-Built: the cases `loop_store`, `loop_call`, `loop_delete` and `beat_jump` of what a deck is
+Built: the cases `loop_store`, `loop_call`, `loop_delete` and a pad in the mode `beat_jump` of what a deck is
 sent, `Edit.loop`, and `loopStore`, `loopCall`, `loopDelete` and `beatJump` in
 [`deck/model.zig`](../../src/deck/model.zig), with a test a row of the table below; the
 grid's part is `Grid.frameOn` ([model.md](model.md#a-cleared-point-and-a-loop-of-beats)).
@@ -370,7 +393,7 @@ Eight loops, `Points.loops`.
 | `loop_store` | a loop set or looping | the loop is kept in the first place not in use (`Edit.loop`); refused when all eight are, with no loop, and for a loop kept already | |
 | `loop_call` (next or previous) | loaded | the stored loop whose start is next after, or last before, where the deck is: the deck goes to its start and stops there, the cue point with it, and the loop is the deck's, looping: PLAY plays into it, and it loops. Refused with none that way | `cue` when playing |
 | `loop_delete` | the loop set or looping is a stored one, by its ends | that place is cleared (`Edit.clear`); the deck's own loop stays. Refused when it is none of them | |
-| `beat_jump` (a length, two to a power beats as a beat loop's is said, on or back) | loaded, a grid or a tempo | the deck goes that many beats of the grid on or back from where its next block starts, a whole count of frames (`Grid.frameOn`, the nearest), its part of a frame kept, held to the track's first and last frame; a loop that plays moves with it by the same beats, so the deck is where it was in it | `jump` when playing |
+| a BEAT JUMP pad (a length, two to a power beats as a beat loop's is said, on or back) | loaded, a grid or a tempo | the deck goes that many beats of the grid on or back from where its next block starts, a whole count of frames (`Grid.frameOn`, the nearest), its part of a frame kept, held to the track's first and last frame; a loop that plays moves with it by the same beats, so the deck is where it was in it | `jump` when playing |
 
 - A stored loop that is not of the deck's track (its end past the track's) is none to CALL.
 - A beat jump is at once, with QUANTIZE or without: whole beats keep the beat as it is. Where
@@ -384,8 +407,7 @@ Eight loops, `Points.loops`.
 
 ### Slip (step 43)
 
-Built: `Slip` and `Playing.slip`, the deck's `slip` turned over by the event `slip`, the cases `slip_loop` and
-`slip_loop_up` of what a deck is sent, and `slipLoop`, `slipSettle` and the place's step in
+Built: `Slip` and `Playing.slip`, the deck's `slip` turned over by the event `slip`, a pad's press and let-go in the mode `slip_loop`, and `slipLoop`, `slipSettle` and the place's step in
 `step`, in [`deck/model.zig`](../../src/deck/model.zig), with a test a row below.
 
 With slip, what takes a playing deck away from where
@@ -397,7 +419,7 @@ had it played on, on the beat it would have been on.
 | A hand on the record | the platter held, on a playing deck with SLIP on | the platter no longer held: the hand off |
 | A loop | the deck begins to loop, playing, with SLIP on: OUT, a loop of beats, 4 BEAT, IN held, RELOOP into the loop set, at once or on its beat | the deck no longer loops, however it left: RELOOP/EXIT, the loop's own length asked again, a hot cue outside it |
 | A hot cue's pad | pressed for a point set, on a playing deck with SLIP on: the deck goes to the point as without slip, at once or on its beat, and plays on from it | that pad let go; a jump still waiting for its beat is not made |
-| A SLIP LOOP pad: `slip_loop`, a length as `beat_loop`'s | pressed on a playing deck, whatever SLIP is: a loop of that many beats from where the deck is, as `beat_loop` makes it, and never the loop left because its length is asked again | that pad let go, `slip_loop_up` with its length: the deck leaves the loop, which stays set. A pad pressed while another holds has the hold, and only its own let-go ends it |
+| A SLIP LOOP pad: a length as a BEAT LOOP pad's | pressed on a playing deck, whatever SLIP is: a loop of that many beats from where the deck is, as a BEAT LOOP pad makes it, and never the loop left because its length is asked again | that pad let go: the deck leaves the loop, which stays set. A pad pressed while another holds has the hold, and only its own let-go ends it |
 
 - **The place underneath** (`Slip.under`) is where the deck was when the first of them
   began. Each block it goes on by the motor's step, the mean of the block's first and
@@ -417,7 +439,7 @@ had it played on, on the beat it would have been on.
   holds the record, or a loop already plays, nothing begins: that hold and that loop are
   not slip's.
 - **Nothing begins on a stopped deck.** A hand there finds a place and a pad sounds from
-  its point, as without slip; `slip_loop` there is refused, counted (`Refused.slip_loop`),
+  its point, as without slip; a SLIP LOOP pad there is refused, counted (`Refused.slip_loop`),
   as it is on an empty deck, with no beat's length, for a length there is none of, and
   past the track's end.
 - **What puts a deck on a frame and stops it ends slip with no return**: CUE on a playing
