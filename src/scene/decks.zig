@@ -8,6 +8,8 @@
 const std = @import("std");
 const draw = @import("../root.zig").draw;
 const core = @import("../root.zig");
+/// What a deck's pads do: the deck's own pad mode.
+const PadMode = @import("../deck/sent.zig").PadMode;
 
 pub fn Of(comptime N: type) type {
     return struct {
@@ -52,7 +54,7 @@ pub fn Of(comptime N: type) type {
             grid: ?*const core.model.grid.Grid = null,
             /// What the deck's pads send, said at the right end of the band's first line; null
             /// says nothing.
-            pads: ?Pads = null,
+            pads: ?PadMode = null,
             /// QUANTIZE on: `Q` before what the pads send.
             quantize: bool = false,
             /// SLIP on: `S` before that.
@@ -63,9 +65,6 @@ pub fn Of(comptime N: type) type {
 
         /// A stretch of the track, in the arena's frames: a stored loop's ends.
         pub const Span = struct { in: u32, out: u32 };
-
-        /// What a deck's pads send: its pad mode.
-        pub const Pads = enum { hot_cue, beat_loop, slip_loop, beat_jump };
 
         /// A deck's loop: started (its in alone), set (in and out), or looping, its ends in the
         /// arena's frames.
@@ -199,7 +198,7 @@ pub fn Of(comptime N: type) type {
 
         /// What the pads send, in words; and the most characters the band's first line gives it,
         /// `Q` and a space before the longest.
-        fn padsText(pads: Pads) []const u8 {
+        fn padsText(pads: PadMode) []const u8 {
             return switch (pads) {
                 .hot_cue => "HOT CUE",
                 .beat_loop => "BEAT LOOP",

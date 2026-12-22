@@ -55,8 +55,8 @@ pub const PadMode = enum(u8) {
     }
 };
 
-/// A deck's pads.
-pub const pads = 8;
+/// A deck's pads: one a hot cue.
+pub const pads = @import("../model/points.zig").hot_cues;
 
 /// What a deck is sent that names a track: `Loaded` is what a program's load names a track
 /// by, held, compared and handed back, never read here.

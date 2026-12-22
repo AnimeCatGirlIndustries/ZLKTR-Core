@@ -183,11 +183,16 @@ pub const Slip = struct {
         return @intCast(n + 1);
     }
 
-    /// The key of the SLIP LOOP pad of two to the power `exp` beats; null for a length no
-    /// pad has.
-    pub fn loopKey(exp: i8) ?u6 {
-        if (exp < grid.loop_min_exp or exp > grid.loop_max_exp) return null;
+    /// The key of the SLIP LOOP pad of two to the power `exp` beats, a length a pad has.
+    pub fn loopKey(exp: i8) u6 {
         return @intCast(loop_keys + @as(i16, exp) - grid.loop_min_exp);
+    }
+
+    comptime {
+        // a pad's number is its hot cue's, and every pad's loop is a length the grid gives
+        std.debug.assert(command.pads == points.hot_cues);
+        std.debug.assert(command.PadMode.beats(0) >= grid.loop_min_exp);
+        std.debug.assert(command.PadMode.beats(command.pads - 1) <= grid.loop_max_exp);
     }
 
     /// The first of the SLIP LOOP pads' keys, past every hot cue's.
@@ -936,7 +941,7 @@ pub fn Of(comptime d: Description) type {
             };
             // a scrub takes no pad, to set and to clear as to play; a track of no frames has no
             // frame for a point
-            if (n >= points.hot_cues or deck.platter == .scrub or playing.frames == 0) return .{ .deck = deck, .refused = .hot_cue };
+            if (deck.platter == .scrub or playing.frames == 0) return .{ .deck = deck, .refused = .hot_cue };
             const set = marks.points.hotCue(n);
             if (deck.shift) {
                 if (set == null) return .{ .deck = deck, .refused = .hot_cue };
@@ -999,7 +1004,6 @@ pub fn Of(comptime d: Description) type {
                 .empty => return null,
                 .loaded => |*p| p,
             };
-            if (n >= points.hot_cues) return null;
             // the pad that holds the deck away with slip: its jump, if it still waits for its
             // beat, is not made, and the deck goes back where it would have been (`slipSettle`)
             if (playing.slip) |*slip| if (slip.by.key == Slip.hotKey(n)) {
@@ -1145,7 +1149,7 @@ pub fn Of(comptime d: Description) type {
                 .empty => return .{ .deck = deck, .refused = .slip_loop },
                 .loaded => |*p| p,
             };
-            const key = Slip.loopKey(exp) orelse return .{ .deck = deck, .refused = .slip_loop };
+            const key = Slip.loopKey(exp);
             if (playing.transport != .playing or playing.preview.how != .none) return .{ .deck = deck, .refused = .slip_loop };
             const l = loopOfBeats(marks, onBeat(deck, marks, playing.*), exp, playing.frames) orelse return .{ .deck = deck, .refused = .slip_loop };
             var by: Slip.By = if (playing.slip) |slip| slip.by else .none;
@@ -1383,7 +1387,8 @@ pub fn Of(comptime d: Description) type {
                 .loaded => |*p| p,
             };
             if (deck.platter == .scrub) return refused;
-            const length = grid.beatsOf(jump.exp) orelse return refused;
+            // a pad's jump is a length the grid gives
+            const length = grid.beatsOf(jump.exp).?;
             const beats = if (jump.back) -length else length;
             const from = @min(playing.at.frame, playing.frames -| 1);
             const landed = marks.grid.frameOn(from, beats) catch |e| switch (e) {
@@ -4717,6 +4722,11 @@ test "with SLIP on a hot cue's pad holds a playing deck on its point's side for 
     try testing.expectEqual(@as(?Slip, .{ .under = .{ .frame = 384 }, .by = .{ .key = Slip.hotKey(0) } }), waits.deck.track.loaded.slip);
     const early = padUp(waits.deck, &marks, 0);
     try testing.expectEqual(@as(?Cut, null), early.cut);
+    // another mode's key while the pad is held and its jump waits: as the pad's let-go
+    const chosen = commandWith(waits.deck, &marks, .{ .pad_mode = .beat_loop });
+    var as_let_go = early;
+    as_let_go.deck.pads = .beat_loop;
+    try testing.expectEqual(as_let_go, chosen);
     try testing.expectEqual(@as(?Waiting, null), early.deck.track.loaded.waiting);
     try testing.expectEqual(@as(?Slip, null), early.deck.track.loaded.slip);
     try testing.expectEqual(Position{ .frame = 384 }, early.deck.track.loaded.at);
@@ -4727,13 +4737,13 @@ test "with SLIP on a hot cue's pad holds a playing deck on its point's side for 
     try testing.expectEqual(Preview{ .how = .held, .by = Preview.pad(0) }, sounded.deck.track.loaded.preview);
 }
 
-test "a SLIP LOOP pad, whatever SLIP is: a loop of its beats for as long as it is held, the motor going on underneath, and let go the deck leaves the loop, still set, and is where it would have been; a pad pressed meanwhile has the hold; refused on a deck that is empty or not playing, with no grid, and for a length there is none of" {
+test "a SLIP LOOP pad, whatever SLIP is: a loop of its beats for as long as it is held, the motor going on underneath, and let go the deck leaves the loop, still set, and is where it would have been; a pad pressed meanwhile has the hold; refused on a deck that is empty or not playing, and with no grid of" {
     const marks = marksAt(256);
     var deck = playingAt384();
     const down = padIn(deck, &marks, .slip_loop, slipPad(0));
     try testing.expectEqual(@as(?Refused, null), down.refused);
     try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 640 } }, down.deck.track.loaded.loop);
-    try testing.expectEqual(@as(?Slip, .{ .under = .{ .frame = 384 }, .by = .{ .loop = true, .key = Slip.loopKey(0).? } }), down.deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Slip, .{ .under = .{ .frame = 384 }, .by = .{ .loop = true, .key = Slip.loopKey(0) } }), down.deck.track.loaded.slip);
     deck = down.deck;
     _ = renderBlocks(&deck, 3);
     try testing.expectEqual(Position{ .frame = 512 }, deck.track.loaded.at);
@@ -4741,7 +4751,7 @@ test "a SLIP LOOP pad, whatever SLIP is: a loop of its beats for as long as it i
     // deck is, and the hold is its
     const half = padIn(deck, &marks, .slip_loop, slipPad(-1));
     try testing.expectEqual(Loop{ .looping = .{ .in = 512, .out = 640 } }, half.deck.track.loaded.loop);
-    try testing.expectEqual(@as(?Slip, .{ .under = .{ .frame = 768 }, .by = .{ .loop = true, .key = Slip.loopKey(-1).? } }), half.deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Slip, .{ .under = .{ .frame = 768 }, .by = .{ .loop = true, .key = Slip.loopKey(-1) } }), half.deck.track.loaded.slip);
     deck = half.deck;
     // the first pad let go: nothing
     try testing.expectEqual(deck, commandWith(deck, &marks, .{ .pad_up = slipPad(0) }).deck);

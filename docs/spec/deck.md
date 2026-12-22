@@ -440,8 +440,7 @@ had it played on, on the beat it would have been on.
   not slip's.
 - **Nothing begins on a stopped deck.** A hand there finds a place and a pad sounds from
   its point, as without slip; a SLIP LOOP pad there is refused, counted (`Refused.slip_loop`),
-  as it is on an empty deck, with no beat's length, for a length there is none of, and
-  past the track's end.
+  as it is on an empty deck, with no beat's length, and past the track's end.
 - **What puts a deck on a frame and stops it ends slip with no return**: CUE on a playing
   deck, CALL, a load, the track's end.
 - **A jump of beats while a deck is away** moves the deck and not the place underneath.
