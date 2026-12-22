@@ -88,15 +88,6 @@ pub fn Of(comptime Loaded: type) type {
             loop_out,
             /// RELOOP/EXIT pressed: out of the loop, or back into it at its start.
             reloop,
-            /// The deck's sound faded to silence and its thread ended, as the owner of the
-            /// machine's state tells every deck at a stop: the program's thread's case, which
-            /// that thread takes, and the model is unchanged by it.
-            fade,
-            /// The deck's stream begun: the program's thread, opened until now, writes from
-            /// here. Sent by the owner of the machine's state once the mixer holds its frame,
-            /// and by whatever runs a deck with no owner (a test, a measuring program). The
-            /// program's thread's case, like `fade`: the model is unchanged by it.
-            start,
             /// A pad went down, its number from 0: what it does is its deck's pad mode's, a
             /// hot cue (set, played, or with SHIFT held cleared), a loop of beats, a slip
             /// loop, or a jump of beats.
@@ -164,7 +155,7 @@ test "a load holds what the program names its track by and its length" {
 
 test "the cases and the fields a recorded trace names keep their names and their order" {
     const S = Of(Lane);
-    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "pad", "pad_up", "pad_mode", "four_beat", "loop_store", "loop_call", "loop_delete", "shift", "slider", "brake_ms", "start_ms", "lift_ms", "slip", "quantize", "quantize_kept", "released", "loop_in_up", "loop_out_up", "four_beat_up" }, std.meta.fieldNames(S.Command));
+    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "pad", "pad_up", "pad_mode", "four_beat", "loop_store", "loop_call", "loop_delete", "shift", "slider", "brake_ms", "start_ms", "lift_ms", "slip", "quantize", "quantize_kept", "released", "loop_in_up", "loop_out_up", "four_beat_up" }, std.meta.fieldNames(S.Command));
     try testing.expectEqualSlices([]const u8, &.{ "none", "in", "out" }, std.meta.fieldNames(Adjust));
     try testing.expectEqualSlices([]const u8, &.{ "play", "cue", "cue_up" }, std.meta.fieldNames(Pressed));
 }

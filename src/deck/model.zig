@@ -847,7 +847,6 @@ pub fn Of(comptime d: Description) type {
                     .loop_store => return loopStore(to, marks),
                     .loop_call => |way| return loopCall(to, marks, jog_, way),
                     .loop_delete => return loopDelete(to, marks),
-                    .fade, .start => return .{ .deck = to },
                     .shift => |down| {
                         to.shift = down;
                         // SHIFT let go: a scrub ends (no cool-down for the jog)

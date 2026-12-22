@@ -50,7 +50,7 @@ in place of its configuration.
 | `engine/deck.zig`: `Playing`, `Track`, `Deck`, `Event`, `Next`, `Stepped`; `next`, `step`, `stepOf` and what they call | `src/deck/model.zig`, in `Of(description)` | as they are; in `step` the deck as the block begins is named `begun`, since `after` is now a function's name |
 | `engine/deck.zig`, `make`: what the deck is after its block (the place the block left, a start run off, a place past the greatest step given up, an end met) | `Of(description).after(before, stepped, outcome)` | split from the making: `make` there becomes the block made, then `after` |
 | `engine/command.zig`: `Adjust`, `Pressed` | `src/deck/sent.zig`, at the file's top | as they are. Its `Surface`, `Slider` and `TempoReset` are gone: see "One stream of events" |
-| `engine/command.zig`: `Load`, `Command` | `src/deck/sent.zig`, in `Of(Loaded)` | as they are, a load naming the program's track. `fade` and `start` stay cases: they are the program's thread's, and the model is unchanged by them |
+| `engine/command.zig`: `Load`, `Command` | `src/deck/sent.zig`, in `Of(Loaded)` | as they are, a load naming the program's track. What begins and ends a program's deck thread (its stream begun, its sound faded out) is no event of a deck: a program tells its thread itself |
 | `engine/block.zig`: `begins`, and the position half of `make` (the two steps held, the start moved, the walk) | `sinc.Resampler(shape).block` | so the program's block and the model's tests share one walk |
 | the tests of the model | beside the code | a block in a test is walked, not made: `Resampler.block` gives where it ends, which is all the model reads of a block |
 
