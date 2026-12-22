@@ -1,7 +1,11 @@
 # Deck engine and tempo: proposed data model
 
-Proposed, for a walk-through with the owner before any of it is built. It
-states what a deck's data is today, what is duplicated or missing, and the
+Decided: the deck owns its state, each piece once, and its inputs are
+events applied in the order sent. The first step is built
+([deck.md](deck.md), "One stream of events"): the published surface is
+gone and SLIP and QUANTIZE are the deck's. The rest is proposed. "Today"
+below describes the code before that step. It
+states what a deck's data was, what is duplicated or missing, and the
 model that the [deck foundation plan](https://github.com/AnimeCatGirlIndustries/ZLKTR-XZ/blob/main/docs/components/deck/foundation-plan.md)
 moves to. [The deck's current contract](deck.md) stays authoritative until
 a stage lands.
@@ -62,7 +66,6 @@ limit on a deck is XZ's cache budget, asserted in Core for every target.
 Input = union {
     transport: enum { play, cue_down, cue_up },
     command: Command,        // load, loop keys, pads, toggles, tempo keys
-    held: Held,              // what a hand holds now: shift, loop end, pads
     slider: Slider,          // a normalised position, see Tempo
     platter: platter.Reply,  // only for a deck described with a jog
 }
@@ -71,7 +74,8 @@ Input = union {
 - PLAY and CUE are transport inputs from any source: a jog's key, a
   keyboard, a network peer.
 - `fade` and `start` leave Core. A target's thread owns its stream.
-- `Held` is only what is physically held. Settings and toggles leave it.
+- What a hand holds (SHIFT, a loop key, a pad) is an event when it goes
+  down and one when it comes up. There is no level beside the events.
 
 ### The deck owns its latched state
 
@@ -145,11 +149,11 @@ the view and the time.
 
 | Question | Options | Proposed |
 |---|---|---|
-| Who owns latched toggles | The deck in Core; or the target's controls as now | The deck |
+| Who owns latched toggles | Decided: the deck | Built for SLIP and QUANTIZE |
 | Slider message | Normalised position scaled in Core; or parts a million from the target | Position |
 | A range change with the slider away from centre | Tempo jumps to the new range's value; or holds until the slider moves | Jumps, as stock does |
 | Master tempo under a hand | Resample while the platter is not free; or stretch always | Resample under a hand |
 | Master tempo at WIDE | Refuse; or allow to a stated limit | Refuse beyond ±16% until measured |
 | Tempo lock and caught on a display | Show on the screen and jog display; or leave unseen | Show |
 | Range and master tempo persistence | A deck's settings rows; or volatile | Settings rows |
-| `Held` versus events for pads | Pads stay events with a let-go, as now; or a held set | Events, as now |
+| What a hand holds | Decided: events down and up, for SHIFT and the loop keys as for pads | Built for SHIFT and the loop keys |

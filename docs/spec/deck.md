@@ -39,7 +39,7 @@ in place of its configuration.
 |---|---|
 | `src/deck.zig` | the map: `model`, `sent`; `Of`, `Description` |
 | `deck/model.zig` | `Description`; at its top `Transport`, `Preview`, `Adjusting`, `Loop`, `Tempo`, `Settings`, `Cut`, `Refused`, `Reply`, `Outcome`; in `Of(description)` `Platter`, `Tracker`, `Load`, `Command`, `Playing`, `Track`, `Deck`, `Event`, `Next`, `Stepped`, `After`, and `stepOf`, `next`, `step`, `after` |
-| `deck/sent.zig` | at its top `Surface`, `Adjust`, `Slider`, `Pressed`, `TempoReset`; in `Of(Loaded)` `Load`, `Command` |
+| `deck/sent.zig` | at its top `Adjust`, `Vinyl`, `Pressed`; in `Of(Loaded)` `Load`, `Command` |
 | `sinc/resample.zig` | added to `Resampler(shape)`: `begins`, `Block`, `block`, the position half of a deck's block ([sinc.md](sinc.md), "A deck's block") |
 
 ### What moved, and what stays
@@ -49,7 +49,7 @@ in place of its configuration.
 | `engine/deck.zig`: `Transport`, `Preview`, `Adjusting`, `Loop`, `Tempo`, `Settings`, `Cut`, `Refused`, `Reply` | `src/deck/model.zig`, at the file's top | as they are: they hold nothing of a program |
 | `engine/deck.zig`: `Playing`, `Track`, `Deck`, `Event`, `Next`, `Stepped`; `next`, `step`, `stepOf` and what they call | `src/deck/model.zig`, in `Of(description)` | as they are; in `step` the deck as the block begins is named `begun`, since `after` is now a function's name |
 | `engine/deck.zig`, `make`: what the deck is after its block (the place the block left, a start run off, a place past the greatest step given up, an end met) | `Of(description).after(before, stepped, outcome)` | split from the making: `make` there becomes the block made, then `after` |
-| `engine/command.zig`: `Surface`, `Adjust`, `Slider`, `Pressed`, `TempoReset` | `src/deck/sent.zig`, at the file's top | as they are |
+| `engine/command.zig`: `Adjust`, `Pressed` | `src/deck/sent.zig`, at the file's top | as they are. Its `Surface`, `Slider` and `TempoReset` are gone: see "One stream of events" |
 | `engine/command.zig`: `Load`, `Command` | `src/deck/sent.zig`, in `Of(Loaded)` | as they are, a load naming the program's track. `fade` and `start` stay cases: they are the program's thread's, and the model is unchanged by them |
 | `engine/block.zig`: `begins`, and the position half of `make` (the two steps held, the start moved, the walk) | `sinc.Resampler(shape).block` | so the program's block and the model's tests share one walk |
 | the tests of the model | beside the code | a block in a test is walked, not made: `Resampler.block` gives where it ends, which is all the model reads of a block |
@@ -82,7 +82,7 @@ to `next` and `step` as before.
 
 | Call | Does |
 |---|---|
-| `next(deck, marks, tracker, limits, event, wake_ns) Next` | one event applied: a command, the surface, or a reply's edges with its time. The deck after it, the cut it made, the press it refused, what the platter's machine noted, and what it asks changed of the track's marks (`Next.edit`, an `Edit` the program applies with `Edit.apply`). `marks` are the track's, in the deck's frames, read and never changed |
+| `next(deck, marks, tracker, limits, event, wake_ns) Next` | one event applied: a command, or a reply's edges with its time. The deck after it, the cut it made, the press it refused, what the platter's machine noted, and what it asks changed of the track's marks (`Next.edit`, an `Edit` the program applies with `Edit.apply`). `marks` are the track's, in the deck's frames, read and never changed |
 | `stepOf(tempo_ppm) Step` | the step of a tempo: the one place a speed is made from a tempo |
 | `step(deck, tracker, limits, wake_ns) Stepped` | the step of the deck's next block and the deck as it begins: the two steps the block is asked at (`from`, `asked`), a held platter's place, a scrub's jump, a jump that waited for its beat taken (`taken`, its cut), the correction, what the clock moved in the platter's machine, the tracker's answer. Nothing is read of a track |
 | `after(before, stepped, outcome) After` | the deck after the block `stepped` asked. `before` is the deck `step` was given; `outcome` is what the block's walk found: where it left the deck (`at`), whether a step was held at the greatest (`held`), whether it ran off an end (`ended`). A walk run back off the start leaves the deck on frame 0; a held platter's place past the greatest step is given up and its anchor moved; an end of the track stops the deck. `After` says the deck, the step the block ended at, the frames given up, and whether an end was met in this block. An empty deck is unchanged, at a step of 0, and `outcome` is not read |
@@ -262,13 +262,38 @@ A loop a number of beats long, from where the deck is, looping at once.
 - Doubled past the track's end, refused, and so is either with no loop set.
 - A loop set and not played is resized the same, and stays not played.
 
+### One stream of events
+
+A deck is sent events and nothing else. Every level a deck acts on is the
+deck's own field, changed only by an event, in the order the events were
+sent.
+
+| Event | The deck's field | Rule |
+|---|---|---|
+| `shift: bool` | `Deck.shift` | SHIFT went down or came up. Let go, a scrub ends. TEMPO RESET, a hot cue's pad, 4 BEAT, LOOP IN and the jog read this field; no event carries SHIFT of its own |
+| `adjust: Adjust` | `Deck.adjust` | LOOP IN or LOOP OUT held or let go |
+| `slider: i32` | `Tempo.slider`, `Tempo.ppm` | The slider's tempo in parts a million; every event is a new reading |
+| `vinyl: Vinyl` | `Deck.settings` | Brake, start and lift, in ms |
+| `slip` | `Deck.slip` | The key pressed: turned over |
+| `quantize` | `Deck.quantize` | The key pressed: turned over |
+| `quantize_kept: bool` | `Deck.quantize` | Set from a kept setting, once at a start |
+
+No level is published beside the events, so no change is lost between two
+turns and none overtakes an event sent before it. Tests: "events are
+applied in the order sent" and "SLIP and QUANTIZE are the deck's" in
+[`deck/model.zig`](../../src/deck/model.zig).
+
+Not yet in the stream: a jog reply is still applied before the events of
+its turn, and an event has no time of its own.
+
 ### Quantize (step 41)
 
-Built: `Surface.quantize`, `Deck.quantize`, `Waiting` and `Playing.waiting`, `onBeat`,
+Built: the cases `quantize` and `quantize_kept`, `Deck.quantize`, `Waiting` and `Playing.waiting`, `onBeat`,
 `waitFor`, `standing` and `made` in [`deck/model.zig`](../../src/deck/model.zig); the grid's part is
 `Grid.beatNear` and `Grid.beatFrom` ([model.md](model.md#a-cleared-point-and-a-loop-of-beats)).
 
-A level on the surface (`quantize`), read once a turn like SHIFT. It changes nothing on a
+The deck's own level, turned over by the event `quantize` and set at a start by
+`quantize_kept`. It changes nothing on a
 deck whose grid has no beat's place: with a tempo alone, or no grid, every press is as
 without it.
 
@@ -336,7 +361,7 @@ Eight loops, `Points.loops`.
 
 ### Slip (step 43)
 
-Built: `Slip` and `Playing.slip`, the surface's `slip`, the cases `slip_loop` and
+Built: `Slip` and `Playing.slip`, the deck's `slip` turned over by the event `slip`, the cases `slip_loop` and
 `slip_loop_up` of what a deck is sent, and `slipLoop`, `slipSettle` and the place's step in
 `step`, in [`deck/model.zig`](../../src/deck/model.zig), with a test a row below.
 

@@ -1,5 +1,5 @@
-//! What a deck is sent: events, one tagged union, and the levels published beside them, the
-//! surface. docs/spec/deck.md; what each means at the unit is zlktr-xz's deck spec, "What a
+//! What a deck is sent: events, one tagged union, each applied in the order it is sent. The
+//! deck holds every level they change; nothing is published beside them. docs/spec/deck.md; what each means at the unit is zlktr-xz's deck spec, "What a
 //! deck is sent, and what it reads". Defined here once: what runs a deck and what sends to
 //! it both switch on every case. The deck reads its jog itself. The ring the events come by
 //! is the program's.
@@ -11,46 +11,17 @@
 const std = @import("std");
 const vinyl = @import("../control.zig").vinyl;
 
-/// TEMPO RESET pressed (zlktr-xz's deck spec, "What a deck is sent"; the deck's rule is "The
-/// tempo"): whether SHIFT was down when it was pressed, not cooling.
-pub const TempoReset = struct {
-    shift: bool,
-};
-
-/// What the controls publish a deck, levels the deck reads once a turn, one attempt
-/// (zlktr-xz's deck spec, "The surface"): the latest is the truth, so none is owed again
-/// when one is missed. Written by what reads the controls alone.
-pub const Surface = struct {
-    /// SHIFT held: the jog scrubs only while it is, with no cool-down.
-    shift: bool = false,
-    /// The brake's and the start's times, and the lift ramp, the let-go's own ramp back to
-    /// the tempo on a playing deck: each a speed of one in that time. Each defaults to its
-    /// row's in the settings table, as a deck's vinyl does.
-    brake_ms: u16 = (vinyl.Times{}).brake_ms,
-    start_ms: u16 = (vinyl.Times{}).start_ms,
-    lift_ms: u16 = (vinyl.Times{}).lift_ms,
-    /// LOOP IN or LOOP OUT held: the end of a looping deck's loop that the jog moves.
-    adjust: Adjust = .none,
-    /// The tempo the TEMPO slider asks where it stands; null before it is read.
-    slider: ?Slider = null,
-    /// QUANTIZE on: a point set is put on the grid's nearest beat, and a jump on a playing
-    /// deck is taken on the beat (docs/spec/deck.md, "Quantize").
-    quantize: bool = false,
-    /// SLIP on: what takes a playing deck away from where its motor would have it, a hand, a
-    /// loop or a hot cue's pad held, is undone when it ends (docs/spec/deck.md, "Slip").
-    slip: bool = false,
-};
-
 /// The loop's end the jog moves while its key is held (zlktr-xz's deck spec, "IN and OUT
 /// ADJUST"): IN's while LOOP IN is down, else OUT's while LOOP OUT is down.
 pub const Adjust = enum(u8) { none, in, out };
 
-/// The TEMPO slider's reading as the tempo it asks.
-pub const Slider = struct {
-    /// Parts a million of the track's own speed.
-    ppm: i32,
-    /// Its readings counted, so that the deck sees a reading as new.
-    readings: u32,
+/// The brake's and the start's times, and the lift ramp, the let-go's own ramp back to the
+/// tempo on a playing deck: each a speed of one in that time. Each defaults to its row's in
+/// the settings table, as a deck's vinyl does.
+pub const Vinyl = struct {
+    brake_ms: u16 = (vinyl.Times{}).brake_ms,
+    start_ms: u16 = (vinyl.Times{}).start_ms,
+    lift_ms: u16 = (vinyl.Times{}).lift_ms,
 };
 
 /// What the jog's keys did at a reply (zlktr-xz's deck spec, "What a deck is sent"): PLAY or
@@ -59,19 +30,6 @@ pub const Pressed = struct {
     play: bool = false,
     cue: bool = false,
     cue_up: bool = false,
-};
-
-/// A hot cue's pad pressed (docs/spec/deck.md, "Hot cues"): which of the track's hot cues,
-/// from 0, and whether SHIFT was down when it was pressed.
-pub const HotCue = struct {
-    n: u8,
-    shift: bool,
-};
-
-/// The 4 BEAT key pressed (docs/spec/deck.md, "Beat loops"): whether SHIFT was down when it
-/// was pressed.
-pub const FourBeat = struct {
-    shift: bool,
 };
 
 /// CALL pressed (docs/spec/deck.md, "Stored loops and the beat jump"): which way from where
@@ -96,13 +54,15 @@ pub fn Of(comptime Loaded: type) type {
             frames: u32,
         };
 
-        /// The events: each happened once. PLAY is the deck's own, from its jog's reply; the
-        /// tempo, the brake and start and SHIFT are levels on the surface.
+        /// The events: each happened once, and the deck takes them in the order they were
+        /// sent. PLAY is the deck's own, from its jog's reply.
         pub const Command = union(enum) {
             load: Load,
             /// The deck holds nothing from here.
             unload,
-            tempo_reset: TempoReset,
+            /// TEMPO RESET pressed: what it does goes by the lock and by SHIFT as the deck
+            /// holds it (docs/spec/deck.md, "The tempo").
+            tempo_reset,
             /// IN pressed: the loop's start where the deck is (zlktr-xz's deck spec, "Cues and
             /// loops").
             loop_in,
@@ -119,8 +79,9 @@ pub fn Of(comptime Loaded: type) type {
             /// and by whatever runs a deck with no owner (a test, a measuring program). The
             /// program's thread's case, like `fade`: the model is unchanged by it.
             start,
-            /// A hot cue's pad pressed: the point set, played, or with SHIFT cleared.
-            hot_cue: HotCue,
+            /// A hot cue's pad pressed, its number from 0: the point set, played, or with SHIFT
+            /// held cleared.
+            hot_cue: u8,
             /// A hot cue's pad let go: the number of its point.
             hot_cue_up: u8,
             /// A loop of beats asked, from where the deck is: its length, two to this power
@@ -128,8 +89,8 @@ pub fn Of(comptime Loaded: type) type {
             /// loop, it leaves it.
             beat_loop: i8,
             /// The 4 BEAT key: a loop of four beats; on a looping deck the loop doubled, or
-            /// with SHIFT halved.
-            four_beat: FourBeat,
+            /// with SHIFT held halved.
+            four_beat,
             /// IN held past the controls' hold time: a loop of four beats from the start it
             /// set.
             loop_in_held,
@@ -152,6 +113,24 @@ pub fn Of(comptime Loaded: type) type {
             /// That pad let go, named by its length: the deck leaves the loop and is where it
             /// would have been.
             slip_loop_up: i8,
+            /// SHIFT went down or came up. The jog scrubs only while it is down, with no
+            /// cool-down.
+            shift: bool,
+            /// LOOP IN or LOOP OUT went down or came up: the end of a looping deck's loop that
+            /// the jog moves now.
+            adjust: Adjust,
+            /// The TEMPO slider moved: the tempo it asks where it stands, parts a million of
+            /// the track's own speed.
+            slider: i32,
+            /// The brake's, the start's and the lift's times as they now stand.
+            vinyl: Vinyl,
+            /// SLIP pressed: the deck's slip turned over (docs/spec/deck.md, "Slip").
+            slip,
+            /// QUANTIZE pressed: the deck's quantize turned over (docs/spec/deck.md,
+            /// "Quantize").
+            quantize,
+            /// Quantize as it was kept: sent once, at a start, by what reads the kept settings.
+            quantize_kept: bool,
         };
     };
 }
@@ -161,19 +140,19 @@ const testing = std.testing;
 /// A load named as zlktr-xz names one: 32 bits, a lane and its load's number.
 const Lane = packed struct(u32) { lane: u8, load: u24 };
 
-test "a load holds what the program names its track by and its length; the surface's times are the settings table's own" {
+test "a load holds what the program names its track by and its length; the vinyl times are the settings table's own" {
     const S = Of(Lane);
     const sent: S.Command = .{ .load = .{ .of = .{ .lane = 1, .load = 2 }, .frames = 3 } };
     try testing.expectEqual(S.Load{ .of = .{ .lane = 1, .load = 2 }, .frames = 3 }, sent.load);
     // the same track's name, the same types
     try testing.expectEqual(Of(Lane).Command, S.Command);
-    try testing.expectEqual(Surface{ .brake_ms = 0, .start_ms = 0, .lift_ms = 100 }, Surface{});
+    try testing.expectEqual(Vinyl{ .brake_ms = 0, .start_ms = 0, .lift_ms = 100 }, Vinyl{});
 }
 
 test "the cases and the fields a recorded trace names keep their names and their order" {
     const S = Of(Lane);
-    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "hot_cue", "hot_cue_up", "beat_loop", "four_beat", "loop_in_held", "loop_halve", "loop_double", "loop_store", "loop_call", "loop_delete", "beat_jump", "slip_loop", "slip_loop_up" }, std.meta.fieldNames(S.Command));
+    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "hot_cue", "hot_cue_up", "beat_loop", "four_beat", "loop_in_held", "loop_halve", "loop_double", "loop_store", "loop_call", "loop_delete", "beat_jump", "slip_loop", "slip_loop_up", "shift", "adjust", "slider", "vinyl", "slip", "quantize", "quantize_kept" }, std.meta.fieldNames(S.Command));
     try testing.expectEqualSlices([]const u8, &.{ "none", "in", "out" }, std.meta.fieldNames(Adjust));
-    try testing.expectEqualSlices([]const u8, &.{ "shift", "brake_ms", "start_ms", "lift_ms", "adjust", "slider", "quantize", "slip" }, std.meta.fieldNames(Surface));
+    try testing.expectEqualSlices([]const u8, &.{ "brake_ms", "start_ms", "lift_ms" }, std.meta.fieldNames(Vinyl));
     try testing.expectEqualSlices([]const u8, &.{ "play", "cue", "cue_up" }, std.meta.fieldNames(Pressed));
 }

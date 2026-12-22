@@ -5,7 +5,7 @@
 //! This file is the map: one line a file.
 //!
 //!   model   a deck's state, `next`, `stepOf`, `step` and `after`, in `Of(description)`
-//!   sent    what a deck is sent: the surface's levels, and the events that name a program's track
+//!   sent    what a deck is sent: its events, among them those that name a program's track
 pub const model = @import("deck/model.zig");
 pub const sent = @import("deck/sent.zig");
 
