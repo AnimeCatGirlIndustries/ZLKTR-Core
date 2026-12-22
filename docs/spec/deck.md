@@ -180,7 +180,10 @@ after `next`.
 
 `Deck.view(deck) View` is the deck as it is shown and reported, one definition for every
 program and every reader: the screen, a jog's display, a report, a trace. A reader takes
-the view and works out nothing of the deck from other fields.
+the view and works out nothing of the deck from other fields. The view holds what
+something shows or says today, and a field is added with its first reader: what sounds a
+stopped deck, a jump that waits, the loop's end the jog moves and the platter's state are
+the deck's and are not in it, having none yet.
 
 | `View` | Is |
 |---|---|
@@ -188,17 +191,13 @@ the view and works out nothing of the deck from other fields.
 | `at` | where the next block starts |
 | `transport` | `stopped` or `playing` |
 | `on_cue` | stopped exactly on the cue point: the frame, and no part of one. The rule CUE's press uses |
-| `previewing` | `none`, `cue` or `pad`: the key whose hold sounds a stopped deck |
-| `waiting` | a jump waits for its beat |
-| `adjusting` | `none`, `in` or `out`: the loop's end the jog moves |
 | `cue` | the cue point |
 | `loop` | `LoopView`: the loop's state by name and its ends, 0 for an end it has none of |
 | `slip` | where the motor has gone on to while slip holds the deck away, null otherwise |
-| `tempo`, `locked`, `caught` | the tempo in parts a million, its lock, whether the slider has caught it |
-| `slip_on`, `quantize`, `shift`, `pads` | the deck's levels and what its pads do |
-| `platter` | the platter's state by name |
+| `tempo`, `locked`, `caught` | the tempo in parts a million, its lock, whether the slider has caught it. The lock and the catch are read by a program's trace of the deck's state |
+| `slip_on`, `quantize`, `shift`, `pads` | the deck's levels and what its pads do. SHIFT is read by a program's trace of the deck's state |
 
-An empty deck's view is its levels and its tempo, and nothing of a track. The view is 60
+An empty deck's view is its levels and its tempo, and nothing of a track. The view is 56
 bytes at zlktr-xz's numbers.
 
 ## Steps 39 to 42: what a deck does

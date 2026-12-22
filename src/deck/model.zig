@@ -93,9 +93,6 @@ pub const LoopView = struct {
     }
 };
 
-/// The key whose press sounds a stopped deck from a point while it is held, as it is shown.
-pub const Previewing = enum(u8) { none, cue, pad };
-
 /// A press that sounds a stopped deck from a point for as long as it is held: CUE from the
 /// cue point, or a hot cue's pad from its point. One at a time: whose it is, since only that
 /// key's let-go ends it, and whether PLAY was pressed meanwhile, so that the deck plays on
@@ -462,10 +459,10 @@ pub fn Of(comptime d: Description) type {
             loaded: Playing,
         };
 
-        /// What is shown of a deck (docs/spec/deck.md, "A deck's view"): every level and
-        /// state of the deck that a screen, a display, a light or a log may say, read from
-        /// the deck in one place, so that no reader derives its own. A value with no
-        /// pointer: a program publishes it as it is.
+        /// What is shown of a deck (docs/spec/deck.md, "What a deck shows"): each level and
+        /// state of the deck that something shows or says today, read from the deck in one
+        /// place, so that no reader derives its own. A field is added with its first
+        /// reader. A value with no pointer: a program publishes it as it is.
         pub const View = struct {
             /// The track the deck holds, null for an empty deck; its length.
             of: ?d.Loaded = null,
@@ -476,12 +473,6 @@ pub fn Of(comptime d: Description) type {
             /// The deck is stopped exactly on its cue point: CUE sounds it from there, and
             /// moves the cue point from anywhere else.
             on_cue: bool = false,
-            /// CUE or a hot cue's pad sounds the deck while it is held.
-            previewing: Previewing = .none,
-            /// A jump waits for its beat.
-            waiting: bool = false,
-            /// The loop's end the jog moves.
-            adjusting: command.Adjust = .none,
             cue: u32 = 0,
             loop: LoopView = .{},
             /// Where the deck's motor has gone on to while slip holds the deck away, a frame.
@@ -494,8 +485,6 @@ pub fn Of(comptime d: Description) type {
             quantize: bool = false,
             shift: bool = false,
             pads: command.PadMode = .hot_cue,
-            /// The platter's state: free, nudged, held, spun or scrubbed.
-            platter: platter.Tag = .free,
         };
 
         /// The deck as it is shown.
@@ -508,7 +497,6 @@ pub fn Of(comptime d: Description) type {
                 .quantize = deck.quantize,
                 .shift = deck.shift,
                 .pads = deck.pads,
-                .platter = deck.platter,
             };
             const playing = switch (deck.track) {
                 .empty => return v,
@@ -519,12 +507,6 @@ pub fn Of(comptime d: Description) type {
             v.at = playing.at;
             v.transport = playing.transport;
             v.on_cue = playing.transport == .stopped and onCue(playing);
-            v.previewing = if (playing.preview.how == .none) .none else if (playing.preview.by == Preview.cue) .cue else .pad;
-            v.waiting = playing.waiting != null;
-            v.adjusting = if (playing.adjusting) |a| switch (a.end) {
-                .in => .in,
-                .out => .out,
-            } else .none;
             v.cue = playing.cue;
             v.loop = .of(playing.loop);
             v.slip = if (playing.slip) |slip| slip.under.frame else null;
@@ -5227,19 +5209,20 @@ test "the file's marks, read late: a point the deck set then cleared stays clear
     try testing.expectEqual(file.points, marks.marks.points);
 }
 
-test "a deck's view says every level and state it has: empty; loaded and on its cue point; CUE sounding it; playing; a loop by its state and ends; a stop off the cue point, by a part of a frame too" {
+test "a deck's view: empty; loaded and on its cue point; CUE sounding it; playing with its levels; the tempo's lock and the slider's catch; a loop started, looping and set, by its ends; where slip's motor has gone; a stop off the cue point, by a part of a frame too" {
     try testing.expectEqual(D.View{}, D.view(&D.Deck{}));
 
     var deck = longTrack();
     var v = D.view(&deck);
     try testing.expectEqual(@as(?Lane, lane0), v.of);
     try testing.expectEqual(@as(u32, long_frames), v.frames);
-    try testing.expect(v.on_cue and v.transport == .stopped and v.previewing == .none);
+    try testing.expect(v.on_cue and v.transport == .stopped);
+    try testing.expect(!v.locked and v.caught);
+    try testing.expectEqual(@as(?u32, null), v.slip);
     // CUE held on the cue point: the deck sounds, by CUE's key
     const cued = cueDown(deck).deck;
     v = D.view(&cued);
-    try testing.expectEqual(Previewing.cue, v.previewing);
-    try testing.expect(!v.on_cue);
+    try testing.expect(!v.on_cue and v.transport == .playing);
     // playing, with its levels
     deck = told(told(told(play(deck).deck, .slip), .quantize), .{ .pad_mode = .beat_jump });
     deck = told(told(deck, .{ .shift = true }), .{ .slider = 30_000 });
@@ -5255,8 +5238,21 @@ test "a deck's view says every level and state it has: empty; loaded and on its 
     var looped: D.Deck = undefined;
     _ = looping(&looped);
     try testing.expectEqual(LoopView{ .state = .looping, .in = 256, .out = 640 }, D.view(&looped).loop);
-    // IN down on the looping deck: the jog moves the loop's start
-    try testing.expectEqual(command.Adjust.in, D.view(&told(looped, .loop_in)).adjusting);
+    // left by RELOOP/EXIT, the loop is set and not played
+    try testing.expectEqual(LoopView{ .state = .set, .in = 256, .out = 640 }, D.view(&command_(looped, .reloop).deck).loop);
+    // TEMPO RESET with SHIFT locks the tempo; without, it unlocks and the slider is not caught
+    const locked = command_(told(longTrack(), .{ .shift = true }), .tempo_reset).deck;
+    try testing.expect(D.view(&locked).locked);
+    const unlocked = D.view(&command_(told(locked, .{ .shift = false }), .tempo_reset).deck);
+    try testing.expect(!unlocked.locked and !unlocked.caught);
+    // a hand on a playing deck with SLIP on: where the motor has gone on to
+    var slipping = told(play(longTrack()).deck, .slip);
+    _ = renderBlocks(&slipping, 4);
+    var h = handAt(&slipping, 0);
+    _ = h.block_(&slipping, 0);
+    h.press(&slipping, 1 * ms, true);
+    try testing.expectEqual(@as(?u32, @intCast(slipping.track.loaded.slip.?.under.frame)), D.view(&slipping).slip);
+    try testing.expect(D.view(&slipping).slip != null);
     // stopped on the cue's frame but a part of a frame past it: not on the cue point
     var off = longTrack();
     off.track.loaded.at = .{ .frame = off.track.loaded.cue, .part = 1 };
