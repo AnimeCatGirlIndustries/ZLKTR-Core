@@ -82,7 +82,7 @@ to `next` and `step` as before.
 
 | Call | Does |
 |---|---|
-| `next(deck, marks, tracker, limits, event, wake_ns) Next` | one event applied: a command, or a reply's edges with its time. The deck after it, the cut it made, the press it refused, what the platter's machine noted, and what it asks changed of the track's marks (`Next.edit`, an `Edit` the program applies with `Edit.apply`). `marks` are the track's, in the deck's frames, read and never changed |
+| `next(deck, marks, tracker, limits, event, wake_ns) Next` | one event applied: a command, a reply's edges with its time, a turn's wake, or the track's file's marks. The deck after it, the cut it made, the press it refused and what the platter's machine noted. `marks` are the track's, in the deck's frames: the deck's own, kept beside the deck for their size, and changed by `next` and nothing else |
 | `stepOf(tempo_ppm) Step` | the step of a tempo: the one place a speed is made from a tempo |
 | `step(deck, tracker, limits, wake_ns) Stepped` | the step of the deck's next block and the deck as it begins: the two steps the block is asked at (`from`, `asked`), a held platter's place, a scrub's jump, a jump that waited for its beat taken (`taken`, its cut), the correction, what the clock moved in the platter's machine, the tracker's answer. Nothing is read of a track |
 | `after(before, stepped, outcome) After` | the deck after the block `stepped` asked. `before` is the deck `step` was given; `outcome` is what the block's walk found: where it left the deck (`at`), whether a step was held at the greatest (`held`), whether it ran off an end (`ended`). A walk run back off the start leaves the deck on frame 0; a held platter's place past the greatest step is given up and its anchor moved; an end of the track stops the deck. `After` says the deck, the step the block ended at, the frames given up, and whether an end was met in this block. An empty deck is unchanged, at a step of 0, and `outcome` is not read |
@@ -160,10 +160,18 @@ marks with the load or after it: a WAV's and an AIFF's tag lies after the audio,
 marks may come after the track plays. Marks that come late fill only what the deck has not
 set itself since the load.
 
-`next` changes no mark: where an event sets or clears one it says so (`Next.edit`: which
-point, and its frame or loop, or cleared), and the program applies it to its `Marks` with
-`Points.set`, `setLoop` or `clear`, and tells whoever else shows or keeps them. So a deck's
-state stays small and the model stays a function of values.
+The marks are the deck's state with the deck, and `next` alone changes them, so that every
+program that runs a deck has the same marks after the same events.
+
+| Event | The marks |
+|---|---|
+| a pad that sets or clears a hot cue, `loop_store`, `loop_delete` | the point set or cleared, the loop kept or its place cleared, before `next` returns: the deck's next event reads it |
+| `load`, `unload` | emptied: another track's marks are none of this one's |
+| `Event.marks`, the track's file's marks once the program has read them | fill what the deck has not set (`Marks.fill`): each point not defined, and the grid when there is none. The program sends them for the load the deck holds |
+
+The deck is a value of 232 bytes at the most and the marks about 3 KiB, so `next` takes
+the deck by value and the marks by a pointer; what shows or keeps the marks reads them
+after `next`.
 
 ## Steps 39 to 42: what a deck does
 
@@ -382,7 +390,7 @@ One jump waits at a time: a second replaces the first.
 ### Stored loops and the beat jump (step 42)
 
 Built: the cases `loop_store`, `loop_call`, `loop_delete` and a pad in the mode `beat_jump` of what a deck is
-sent, `Edit.loop`, and `loopStore`, `loopCall`, `loopDelete` and `beatJump` in
+sent, and `loopStore`, `loopCall`, `loopDelete` and `beatJump` in
 [`deck/model.zig`](../../src/deck/model.zig), with a test a row of the table below; the
 grid's part is `Grid.frameOn` ([model.md](model.md#a-cleared-point-and-a-loop-of-beats)).
 
@@ -390,9 +398,9 @@ Eight loops, `Points.loops`.
 
 | Sent | The deck | Does | A cut |
 |---|---|---|---|
-| `loop_store` | a loop set or looping | the loop is kept in the first place not in use (`Edit.loop`); refused when all eight are, with no loop, and for a loop kept already | |
+| `loop_store` | a loop set or looping | the loop is kept in the first place not in use; refused when all eight are, with no loop, and for a loop kept already | |
 | `loop_call` (next or previous) | loaded | the stored loop whose start is next after, or last before, where the deck is: the deck goes to its start and stops there, the cue point with it, and the loop is the deck's, looping: PLAY plays into it, and it loops. Refused with none that way | `cue` when playing |
-| `loop_delete` | the loop set or looping is a stored one, by its ends | that place is cleared (`Edit.clear`); the deck's own loop stays. Refused when it is none of them | |
+| `loop_delete` | the loop set or looping is a stored one, by its ends | that place is cleared; the deck's own loop stays. Refused when it is none of them | |
 | a BEAT JUMP pad (a length, two to a power beats as a beat loop's is said, on or back) | loaded, a grid or a tempo | the deck goes that many beats of the grid on or back from where its next block starts, a whole count of frames (`Grid.frameOn`, the nearest), its part of a frame kept, held to the track's first and last frame; a loop that plays moves with it by the same beats, so the deck is where it was in it | `jump` when playing |
 
 - A stored loop that is not of the deck's track (its end past the track's) is none to CALL.
