@@ -200,6 +200,42 @@ the deck's and are not in it, having none yet.
 An empty deck's view is its levels and its tempo, and nothing of a track. The view is 56
 bytes at zlktr-xz's numbers.
 
+### A deck's lights
+
+`deck.lights.Of(View)` is what a deck's PLAY, CUE, LOOP IN and LOOP OUT keys show. The
+lights blink, and a blink begins when what it shows began, so they are a `State` that takes
+each view as it is seen and a function of that state and a time. A program keeps one
+`State` a deck and holds no rule of its own; the blinks' half periods are the program's
+(`lights.Times`), since they are a machine's.
+
+| Call | Does |
+|---|---|
+| `State.seen(view, loading, now_ms) State` | what the lights show after this view: no track, a track loading (whatever the deck holds), on the cue point, playing, stopped elsewhere, and since when; the loop's state and since when; a cue marked when the deck comes to stand on its cue point from playing or from elsewhere, or when the same track's cue point moves, and not by a load |
+| `State.at(times, now_ms) Lights` | the four lights then, each blink lit first |
+
+| The deck | PLAY | CUE | LOOP IN | LOOP OUT | Source |
+|---|---|---|---|---|---|
+| no track | off | off | on | on | captured, candidate |
+| a track loading | on | off | blinks, `loop_in_ms` | on | captured, candidate |
+| stopped on its cue point | blinks, `play_at_cue_ms` | on | on | on | captured, candidate |
+| playing | on | on | on | on | captured, candidate |
+| stopped elsewhere | blinks, `play_stopped_ms` | blinks, `cue_stopped_ms` | on | on | captured, candidate |
+| a cue just marked, a track held | as its state | as its state | blinks, `loop_in_ms`, for `marked_for_ms` | as its state | captured, candidate |
+| a loop started, a track held | as its state | as its state | blinks, `loop_in_ms` | on | our own choice |
+| a loop played round, a track held | as its state | as its state | blinks, `looping_ms` | with LOOP IN | our own choice |
+
+The sources, so that this table is not read as authority:
+
+- **Captured, candidate.** Read from the frames the stock program of zlktr-xz's machine
+  wrote to a jog, against the transport it showed, each state seen once or twice
+  (zlktr-xz's link spec, "The patterns"). LOOP OUT was lit in every state seen.
+- **Our own choice.** No source: no capture has a loop begun or played.
+- **Never looked at on a unit.** No row here has been checked against the lights
+  themselves. Until one is, every row is a candidate.
+
+Core states no blink time: `Times` has no default, and a program's configuration is the
+one place they are written.
+
 ## Steps 39 to 42: what a deck does
 
 What is felt, written here to be read by the owner at the unit; built as written, and

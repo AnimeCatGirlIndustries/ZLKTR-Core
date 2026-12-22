@@ -6,8 +6,10 @@
 //!
 //!   model   a deck's state, `next`, `stepOf`, `step` and `after`, in `Of(description)`
 //!   sent    what a deck is sent: its events, among them those that name a program's track
+//!   lights  what a deck's PLAY, CUE and loop keys show, from its view and a clock
 pub const model = @import("deck/model.zig");
 pub const sent = @import("deck/sent.zig");
+pub const lights = @import("deck/lights.zig");
 
 pub const Of = model.Of;
 pub const Description = model.Description;
