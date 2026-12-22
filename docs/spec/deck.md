@@ -281,7 +281,7 @@ sent.
 | Event | The deck's field | Rule |
 |---|---|---|
 | `shift: bool` | `Deck.shift` | SHIFT went down or came up. Let go, a scrub ends. TEMPO RESET, a hot cue's pad, 4 BEAT, LOOP IN and the jog read this field; no event carries SHIFT of its own |
-| `loop_in`, `loop_in_up`, `loop_out`, `loop_out_up`, `four_beat`, `four_beat_up` | `Deck.keys` | A loop key went down or came up: its press's own rule, and the key held by the deck for its hold and for the end the jog moves ("Beat loops") |
+| `loop_in`, `loop_in_up`, `loop_out`, `loop_out_up`, `four_beat`, `four_beat_up` | `Deck.keys` | A loop key went down or came up: its press's own rule, and the key held by the deck for its hold and for the end the jog moves ("Beat loops"). A let-go of a key the deck does not hold is passed over: the deck is as it was, so a sender may say a key found up without knowing whether its press was sent |
 | `slider: i32` | `Tempo.slider`, `Tempo.ppm` | The slider's tempo in parts a million; every event is a new reading |
 | `brake_ms`, `start_ms`, `lift_ms`: `u16` | `Deck.settings` | One time changed, in ms |
 | `slip` | `Deck.slip` | The key pressed: turned over |

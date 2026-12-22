@@ -4866,6 +4866,12 @@ test "the loop keys are the deck's: each is down from its press to its let-go, I
     try testing.expect(deck.keys.waiting());
     deck = told(deck, .released);
     try testing.expectEqual(D.Keys{}, deck.keys);
+    // a let-go of a key the deck does not hold is passed over, on an empty deck and a loaded one
+    for ([_]D.Deck{ deck, loadedDeck() }) |as_it_was| {
+        var after = as_it_was;
+        for ([_]D.Command{ .loop_in_up, .loop_out_up, .four_beat_up }) |up| after = told(after, up);
+        try testing.expectEqual(as_it_was, after);
+    }
 }
 
 test "SLIP and QUANTIZE are the deck's: each key turns its own over, and quantize as it was kept is set" {
