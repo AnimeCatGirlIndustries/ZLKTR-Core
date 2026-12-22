@@ -102,9 +102,9 @@ comptime {
     std.debug.assert(points.hot_cues < std.math.maxInt(u4));
 }
 
-/// A change an event asks of the track's marks. The model changes no mark, so a deck's state
-/// stays small and the model a function of values: the program applies the change to the
-/// marks it holds beside its deck (`apply`) and tells whoever shows or keeps them.
+/// A change an event makes to the track's marks. The marks are too large for a deck's state,
+/// so what handles an event says the change as a value and `next` makes it (`apply`) in the
+/// marks it was given.
 const Edit = union(enum) {
     /// A point set on a frame.
     set: struct { id: points.Id, frame: u32 },
@@ -113,13 +113,13 @@ const Edit = union(enum) {
     /// A loop kept: which of the track's stored loops, and its ends.
     loop: struct { index: u8, in: u32, out: u32 },
 
-    /// The change made to `marks`, a track's `frames` long. What the model asks is always a
-    /// point of the track.
-    pub fn apply(self: Edit, marks: *Marks, frames: u32) void {
+    /// The change made to `marks`, a track's `frames` long, the point the deck's own from
+    /// here on (`Marks.touched`). What the model asks is always a point of the track.
+    fn apply(self: Edit, marks: *Marks, frames: u32) void {
         switch (self) {
-            .set => |s| marks.points.set(s.id, s.frame, frames) catch unreachable,
-            .clear => |which| marks.points.clear(which) catch unreachable,
-            .loop => |l| marks.points.setLoop(l.index, l.in, l.out, frames) catch unreachable,
+            .set => |s| marks.set(s.id, s.frame, frames) catch unreachable,
+            .clear => |which| marks.clear(which) catch unreachable,
+            .loop => |l| marks.setLoop(l.index, l.in, l.out, frames) catch unreachable,
         }
     }
 };
@@ -563,7 +563,8 @@ pub fn Of(comptime d: Description) type {
                     .load, .unload => marks.* = .{},
                     else => {},
                 },
-                .marks => |file| marks.fill(file),
+                // a deck with no track has no marks to fill
+                .marks => |file| if (out.deck.track == .loaded) marks.fill(file),
                 .wake, .reply => {},
             }
             if (out.edit) |edit| switch (out.deck.track) {
@@ -1341,7 +1342,7 @@ pub fn Of(comptime d: Description) type {
 
         /// MEMORY pressed (docs/spec/deck.md, "Stored loops and the beat jump"): the deck's
         /// loop, set or played, is kept in the first of the track's places not in use. The deck
-        /// is unchanged; the program applies the edit. Refused with no loop, with every place
+        /// is unchanged and the loop goes into the marks. Refused with no loop, with every place
         /// in use, and for a loop kept already.
         fn loopStore(deck: Deck, marks: *const Marks) Taken {
             const refused: Taken = .{ .deck = deck, .refused = .loop_store };
@@ -3640,7 +3641,7 @@ fn padUp(deck: D.Deck, marks: *const Marks, n: u8) D.Next {
     return nextOf(deck, marks, &idle, deck_limits, .{ .command = .{ .pad_up = n } }, 0);
 }
 
-test "a hot cue not set is set where the deck is, the deck going on as it was; with SHIFT one set is cleared; the program applies each to its marks" {
+test "a hot cue not set is set where the deck is, the deck going on as it was; with SHIFT one set is cleared; each is made in the deck's marks" {
     var marks: Marks = .{};
     var deck = play(longTrack()).deck;
     _ = renderBlocks(&deck, 3);
@@ -5028,6 +5029,59 @@ test "the track's marks are the deck's: a point it sets is there for its next ev
         _ = D.next(filled.deck, &own, &idle, deck_limits, .{ .command = event }, 0);
         try testing.expectEqual(Marks{}, own);
     }
+}
+
+test "the file's marks, read late: a point the deck set then cleared stays cleared, a loop it stored keeps its place and one it stored then deleted stays out, the grid and the rest are taken; an untouched deck takes them whole; they are taken once, and an empty deck takes none" {
+    var file = marksWithLoops(&.{ .{ 0, 1000, 1200 }, .{ 1, 1400, 1600 } });
+    file.points.set(.{ .hot_cue = 0 }, 700, track_frames) catch unreachable;
+    file.points.set(.{ .hot_cue = 1 }, 800, track_frames) catch unreachable;
+
+    // a deck that did nothing to its marks holds its file's
+    var whole: Marks = .{};
+    const untouched = D.next(loadedDeck(), &whole, &idle, deck_limits, .{ .marks = &file }, 0);
+    try testing.expectEqual(loadedDeck(), untouched.deck);
+    try testing.expectEqual(file.points, whole.points);
+    try testing.expectEqual(file.grid, whole.grid);
+
+    var marks: Marks = .{};
+    var deck: D.Deck = undefined;
+    _ = looping(&deck);
+    // hot cue 0 set and cleared; the loop stored: it takes place 0
+    _ = D.next(deck, &marks, &idle, deck_limits, .{ .command = .{ .pad = 0 } }, 0);
+    try testing.expect(marks.points.hotCue(0) != null);
+    _ = D.next(told(deck, .{ .shift = true }), &marks, &idle, deck_limits, .{ .command = .{ .pad = 0 } }, 0);
+    _ = D.next(deck, &marks, &idle, deck_limits, .{ .command = .loop_store }, 0);
+    var deleted = marks;
+    _ = D.next(deck, &deleted, &idle, deck_limits, .{ .command = .loop_delete }, 0);
+
+    _ = D.next(deck, &marks, &idle, deck_limits, .{ .marks = &file }, 0);
+    try testing.expectEqual(@as(?u64, null), marks.points.hotCue(0));
+    try testing.expectEqual(@as(?u64, 800), marks.points.hotCue(1));
+    try testing.expectEqual(@as(?points.Loop, .{ .in = 256, .out = 640 }), marks.points.loopAt(0));
+    try testing.expectEqual(@as(?points.Loop, .{ .in = 1400, .out = 1600 }), marks.points.loopAt(1));
+    try testing.expectEqual(file.grid, marks.grid);
+
+    _ = D.next(deck, &deleted, &idle, deck_limits, .{ .marks = &file }, 0);
+    try testing.expectEqual(@as(?points.Loop, null), deleted.points.loopAt(0));
+    try testing.expectEqual(@as(?points.Loop, .{ .in = 1400, .out = 1600 }), deleted.points.loopAt(1));
+
+    // once: a point cleared after the fill does not come back with marks sent again
+    _ = D.next(told(deck, .{ .shift = true }), &marks, &idle, deck_limits, .{ .command = .{ .pad = 1 } }, 0);
+    const before = marks;
+    _ = D.next(deck, &marks, &idle, deck_limits, .{ .marks = &file }, 0);
+    try testing.expectEqual(before.points, marks.points);
+
+    // a deck with no track holds no marks, and the track loaded after takes its own
+    var none: Marks = .{};
+    const empty = D.next(.{}, &none, &idle, deck_limits, .{ .marks = &file }, 0);
+    try testing.expectEqual(D.Deck{}, empty.deck);
+    try testing.expectEqual(Marks{}, none);
+
+    // a load empties what the deck set and what it took, and the next track's marks fill
+    _ = D.next(deck, &marks, &idle, deck_limits, .{ .command = .{ .load = .{ .of = lane0, .frames = long_frames } } }, 0);
+    try testing.expectEqual(Marks{}, marks);
+    _ = D.next(longTrack(), &marks, &idle, deck_limits, .{ .marks = &file }, 0);
+    try testing.expectEqual(file.points, marks.points);
 }
 
 test "the pads' mode is the deck's: hot cues at first, chosen by a mode's key, kept across a load; a mode's key lets go every pad the deck holds as that pad's own let-go does, the mode's own key none; a pad not held, or one there is none of, is passed over" {

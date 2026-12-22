@@ -148,7 +148,7 @@ own frames. Nothing makes them from a file, and nothing gives them to a deck.
 Built: [`model/marks.zig`](../../src/model/marks.zig) and `tags.zig`'s `Where`, with their
 tests: each rule above on bytes the tests make, the conversion between rates, an MP3's tag
 followed by audio and an MP3 with none, a WAV's tag found with its start let go. A deck's
-own use of them (the marks beside it, the edits `next` says) is steps 39 to 42.
+own use of them (the marks `next` changes) is steps 39 to 42.
 
 `serato.zig` still holds only Serato's values as stored ([serato.md](serato.md)). What turns
 them into the model's was left to each program; it is `model.marks` from this step, since
@@ -157,17 +157,17 @@ the deck's loader and the desktop's scanner need the same one.
 A program finds the tags with its own file reads (`tags.Where`), reads the marks at the
 file's rate (`marks.read`), converts them to its deck's (`Marks.at`) and gives its deck the
 marks with the load or after it: a WAV's and an AIFF's tag lies after the audio, so
-marks may come after the track plays. Marks that come late fill only what the deck has not
-set itself since the load.
+marks may come after the track plays. Marks that come late leave every point the deck has
+set or cleared since the load as the deck left it.
 
 The marks are the deck's state with the deck, and `next` alone changes them, so that every
 program that runs a deck has the same marks after the same events.
 
 | Event | The marks |
 |---|---|
-| a pad that sets or clears a hot cue, `loop_store`, `loop_delete` | the point set or cleared, the loop kept or its place cleared, before `next` returns: the deck's next event reads it |
-| `load`, `unload` | emptied: another track's marks are none of this one's |
-| `Event.marks`, the track's file's marks once the program has read them | fill what the deck has not set (`Marks.fill`): each point not defined, and the grid when there is none. The program sends them for the load the deck holds |
+| a pad that sets or clears a hot cue, `loop_store`, `loop_delete` | the point set or cleared, the loop kept or its place cleared, before `next` returns: the deck's next event reads it. The point is the deck's own from then to the next load (`Marks.touched`) |
+| `load`, `unload` | emptied, with what the deck had made its own: another track's marks are none of this one's |
+| `Event.marks`, the track's file's marks once the program has read them | taken once a load (`Marks.fill`): each point of the file's the deck has neither set nor cleared, and the grid when there is none. A point the deck set stays, and one it cleared stays cleared. A loop the deck stored keeps the place it took, and the file's loop of that place is not taken. Marks sent again for the same load, and marks sent a deck with no track, change nothing |
 
 The deck is a value of 232 bytes at the most and the marks about 3 KiB, so `next` takes
 the deck by value and the marks by a pointer; what shows or keeps the marks reads them

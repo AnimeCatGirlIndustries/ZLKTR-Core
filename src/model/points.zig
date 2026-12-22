@@ -52,7 +52,18 @@ pub const Points = struct {
     defined: Defined = 0,
 
     const Defined = @Int(.unsigned, 1 + hot_cues + loops);
+    /// Some of a set's points, a bit a point as `defined` holds them.
+    pub const Mask = Defined;
     const cue_bit: Defined = 1;
+
+    /// The bit of one point. The point is one the set has.
+    pub fn bit(which: Which) Mask {
+        return switch (which) {
+            .cue => cue_bit,
+            .hot_cue => |i| hotBit(i),
+            .loop => |i| loopBit(i),
+        };
+    }
 
     fn hotBit(i: usize) Defined {
         return @as(Defined, 1) << @intCast(1 + i);
@@ -119,9 +130,10 @@ pub const Points = struct {
     }
 
     /// What this set does not define, taken from `from`: each point not defined here that is
-    /// defined there. What is defined here stays.
-    pub fn fill(self: *Points, from: *const Points) void {
-        const take = from.defined & ~self.defined;
+    /// defined there and is not one of `keep`. What is defined here stays, and a point of
+    /// `keep` stays as it is, defined or not.
+    pub fn fill(self: *Points, from: *const Points, keep: Mask) void {
+        const take = from.defined & ~self.defined & ~keep;
         if (take & cue_bit != 0) self.cue = from.cue;
         for (0..hot_cues) |i| if (take & hotBit(i) != 0) {
             self.hot[i] = from.hot[i];
@@ -291,7 +303,7 @@ test "clearing a point that is not defined does nothing; one past the set's coun
     try testing.expect(std.meta.eql(before, p));
 }
 
-test "a set filled from another takes what it does not define and keeps what it does" {
+test "a set filled from another takes what it does not define and is not told to keep, and keeps what it does" {
     const length: Frames = 1_000_000;
     var mine: Points = .{};
     try mine.set(.{ .hot_cue = 1 }, 111, length);
@@ -302,7 +314,9 @@ test "a set filled from another takes what it does not define and keeps what it 
     try theirs.set(.{ .hot_cue = 1 }, 20, length);
     try theirs.setLoop(2, 400, 500, length);
     try theirs.setLoop(7, 600, 700, length);
-    mine.fill(&theirs);
+    try theirs.set(.{ .hot_cue = 4 }, 40, length);
+    mine.fill(&theirs, Points.bit(.{ .hot_cue = 4 }));
+    try testing.expectEqual(@as(?Frames, null), mine.hotCue(4));
     try testing.expectEqual(@as(?Frames, 5), mine.cuePoint());
     try testing.expectEqual(@as(?Frames, 10), mine.hotCue(0));
     try testing.expectEqual(@as(?Frames, 111), mine.hotCue(1));
@@ -311,9 +325,9 @@ test "a set filled from another takes what it does not define and keeps what it 
     try testing.expectEqual(@as(?Frames, null), mine.hotCue(2));
     // filled from an empty set, and an empty set filled: nothing lost, everything taken
     const before = mine;
-    mine.fill(&.{});
+    mine.fill(&.{}, 0);
     try testing.expectEqual(before, mine);
     var empty: Points = .{};
-    empty.fill(&theirs);
+    empty.fill(&theirs, 0);
     try testing.expectEqual(theirs, empty);
 }
