@@ -614,6 +614,10 @@ pub fn Of(comptime d: Description) type {
                         to.quantize = on;
                         return .{ .deck = to };
                     },
+                    .released => {
+                        const cut = letGoPads(&to, jog_);
+                        return .{ .deck = to, .cut = cut };
+                    },
                 },
                 .reply => |reply| {
                     var out: Next = .{ .deck = to };
@@ -869,6 +873,30 @@ pub fn Of(comptime d: Description) type {
                 return null;
             };
             if (playing.preview.by != Preview.pad(n)) return null;
+            return if (letGo(deck, jog_)) .hot_cue else null;
+        }
+
+        /// Every pad the deck took as held is let go, as that pad's own let-go does it: the
+        /// pad that holds the deck away with slip, a hot cue's or a SLIP LOOP's, and the hot
+        /// cue's pad that sounds a stopped deck. CUE is not a pad: its hold is the jog's.
+        fn letGoPads(deck: *Deck, jog_: *const Tracker) ?Cut {
+            const playing = switch (deck.track) {
+                .empty => return null,
+                .loaded => |*p| p,
+            };
+            if (playing.slip) |*slip| if (slip.by.key != Slip.no_key) {
+                if (Slip.isLoopKey(slip.by.key)) {
+                    switch (playing.loop) {
+                        .looping => |l| playing.loop = .{ .set = l },
+                        .none, .started, .set => {},
+                    }
+                } else if (playing.waiting) |wait| if (wait.what == .hot_cue) {
+                    playing.waiting = null;
+                };
+                slip.by.key = Slip.no_key;
+                return null;
+            };
+            if (playing.preview.by == Preview.cue) return null;
             return if (letGo(deck, jog_)) .hot_cue else null;
         }
 
@@ -4648,6 +4676,31 @@ test "events are applied in the order sent: SHIFT down, IN, SHIFT up cuts to the
     const reset = command_(told(told(tempo, .{ .shift = true }), .{ .shift = false }), .tempo_reset).deck;
     try testing.expect(!reset.tempo.locked);
     try testing.expectEqual(@as(i32, 0), reset.tempo.ppm);
+}
+
+test "released lets go every pad the deck took as held, as the pad's own let-go does: a hot cue's that sounds a stopped deck, a SLIP LOOP's, a hot cue's with SLIP on; CUE's hold and a deck that holds none are as they were" {
+    var marks = marksWith(&.{.{ 0, 3000 }});
+    // a stopped deck sounding from its hot cue: back at the point and stopped
+    const sounding = padDown(longTrack(), &marks, 0, false).deck;
+    try testing.expectEqual(padUp(sounding, &marks, 0), commandWith(sounding, &marks, .released));
+    try testing.expectEqual(@as(?Cut, .hot_cue), commandWith(sounding, &marks, .released).cut);
+    // CUE held is the jog's: not let go
+    const cued = cueDown(longTrack()).deck;
+    try testing.expectEqual(cued, commandWith(cued, &marks, .released).deck);
+    // a deck that holds no pad
+    try testing.expectEqual(playingAt384(), commandWith(playingAt384(), &marks, .released).deck);
+    try testing.expectEqual(D.Deck{}, commandWith(.{}, &marks, .released).deck);
+    // a SLIP LOOP pad held: the loop left, still set, the deck where it would have been
+    marks = marksAt(256);
+    var looped = commandWith(playingAt384(), &marks, .{ .slip_loop = 0 }).deck;
+    _ = renderBlocks(&looped, 3);
+    try testing.expectEqual(commandWith(looped, &marks, .{ .slip_loop_up = 0 }), commandWith(looped, &marks, .released));
+    try testing.expectEqual(@as(?Cut, .slip), commandWith(looped, &marks, .released).cut);
+    // a hot cue's pad held with SLIP on, waiting for its beat: the jump is not made
+    marks.points = marksWith(&.{.{ 0, 4000 }}).points;
+    const waits = padDown(slipOn(quantized(playingAt384())), &marks, 0, false).deck;
+    try testing.expect(waits.track.loaded.waiting != null);
+    try testing.expectEqual(padUp(waits, &marks, 0), commandWith(waits, &marks, .released));
 }
 
 test "SLIP and QUANTIZE are the deck's: each key turns its own over, and quantize as it was kept is set" {

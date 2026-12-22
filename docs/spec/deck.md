@@ -277,6 +277,7 @@ sent.
 | `slip` | `Deck.slip` | The key pressed: turned over |
 | `quantize` | `Deck.quantize` | The key pressed: turned over |
 | `quantize_kept: bool` | `Deck.quantize` | Set, not turned over: from a kept setting, or when the sender sends a deck its levels afresh |
+| `released` | the pad's hold: `Slip.by.key`, `Preview` | Events before it were lost, a pad's let-go perhaps among them: every pad the deck took as held is let go, as its own let-go does it. CUE's hold is the jog's and stays. The sender follows it with the levels |
 
 No level is published beside the events, so two changes inside one turn
 are both applied and none overtakes an event sent before it. An event is
