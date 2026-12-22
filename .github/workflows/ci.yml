@@ -1,0 +1,35 @@
+# The checks in README.md ("Building and testing") on every pushed branch and tag: the
+# format, the tests on the runner, and the library and its tests compiled for every target.
+# The deck's 32-bit tests are not run here.
+name: ci
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A branch's newer push ends the run of its older one. On main and on tags every commit
+# keeps its own run.
+concurrency:
+  group: ci-${{ github.ref_type == 'branch' && github.ref != 'refs/heads/main' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' && github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.1
+      - name: Format
+        run: zig fmt --check src build.zig
+      - name: Test and compile for every target
+        run: zig build --summary all
