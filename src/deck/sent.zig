@@ -122,8 +122,11 @@ pub fn Of(comptime Loaded: type) type {
             /// The TEMPO slider moved: the tempo it asks where it stands, parts a million of
             /// the track's own speed.
             slider: i32,
-            /// The brake's, the start's and the lift's times as they now stand.
-            vinyl: Vinyl,
+            /// The brake's time as it now stands, the start's, and the lift's: each a speed of
+            /// one in that many ms.
+            brake_ms: u16,
+            start_ms: u16,
+            lift_ms: u16,
             /// SLIP pressed: the deck's slip turned over (docs/spec/deck.md, "Slip").
             slip,
             /// QUANTIZE pressed: the deck's quantize turned over (docs/spec/deck.md,
@@ -151,7 +154,7 @@ test "a load holds what the program names its track by and its length; the vinyl
 
 test "the cases and the fields a recorded trace names keep their names and their order" {
     const S = Of(Lane);
-    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "hot_cue", "hot_cue_up", "beat_loop", "four_beat", "loop_in_held", "loop_halve", "loop_double", "loop_store", "loop_call", "loop_delete", "beat_jump", "slip_loop", "slip_loop_up", "shift", "adjust", "slider", "vinyl", "slip", "quantize", "quantize_kept" }, std.meta.fieldNames(S.Command));
+    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "fade", "start", "hot_cue", "hot_cue_up", "beat_loop", "four_beat", "loop_in_held", "loop_halve", "loop_double", "loop_store", "loop_call", "loop_delete", "beat_jump", "slip_loop", "slip_loop_up", "shift", "adjust", "slider", "brake_ms", "start_ms", "lift_ms", "slip", "quantize", "quantize_kept" }, std.meta.fieldNames(S.Command));
     try testing.expectEqualSlices([]const u8, &.{ "none", "in", "out" }, std.meta.fieldNames(Adjust));
     try testing.expectEqualSlices([]const u8, &.{ "brake_ms", "start_ms", "lift_ms" }, std.meta.fieldNames(Vinyl));
     try testing.expectEqualSlices([]const u8, &.{ "play", "cue", "cue_up" }, std.meta.fieldNames(Pressed));

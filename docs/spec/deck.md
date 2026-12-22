@@ -273,7 +273,7 @@ sent.
 | `shift: bool` | `Deck.shift` | SHIFT went down or came up. Let go, a scrub ends. TEMPO RESET, a hot cue's pad, 4 BEAT, LOOP IN and the jog read this field; no event carries SHIFT of its own |
 | `adjust: Adjust` | `Deck.adjust` | LOOP IN or LOOP OUT held or let go |
 | `slider: i32` | `Tempo.slider`, `Tempo.ppm` | The slider's tempo in parts a million; every event is a new reading |
-| `vinyl: Vinyl` | `Deck.settings` | Brake, start and lift, in ms |
+| `brake_ms`, `start_ms`, `lift_ms`: `u16` | `Deck.settings` | One time changed, in ms |
 | `slip` | `Deck.slip` | The key pressed: turned over |
 | `quantize` | `Deck.quantize` | The key pressed: turned over |
 | `quantize_kept: bool` | `Deck.quantize` | Set from a kept setting, once at a start |

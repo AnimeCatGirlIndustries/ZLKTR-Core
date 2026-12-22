@@ -586,8 +586,16 @@ pub fn Of(comptime d: Description) type {
                         slid(&to, ppm);
                         return .{ .deck = to };
                     },
-                    .vinyl => |times| {
-                        to.settings = times;
+                    .brake_ms => |time| {
+                        to.settings.brake_ms = time;
+                        return .{ .deck = to };
+                    },
+                    .start_ms => |time| {
+                        to.settings.start_ms = time;
+                        return .{ .deck = to };
+                    },
+                    .lift_ms => |time| {
+                        to.settings.lift_ms = time;
                         return .{ .deck = to };
                     },
                     .slip => {
@@ -1873,7 +1881,7 @@ test "the slider writes the tempo while unlocked and caught; TEMPO RESET: it unl
 }
 
 test "with a start time, a change of the tempo while playing is at once, an exact step; during a start it is where the start goes" {
-    var deck = play(told(loadedDeck(), .{ .vinyl = .{ .start_ms = 50 } })).deck;
+    var deck = play(told(loadedDeck(), .{ .start_ms = 50 })).deck;
     _ = renderBlocks(&deck, 20);
     try testing.expectEqual(unit, deck.track.loaded.motor);
     deck = sliderAt(deck, 80_000);
@@ -1881,7 +1889,7 @@ test "with a start time, a change of the tempo while playing is at once, an exac
     try testing.expectEqual(D.stepOf(80_000), moved_.step);
     try testing.expect(!moved_.deck.track.loaded.slid);
     // paused at once, played again: during the start a tempo is where the start goes
-    deck = told(deck, .{ .vinyl = .{ .start_ms = 50 } });
+    deck = told(deck, .{ .start_ms = 50 });
     deck = play(deck).deck;
     _ = renderBlocks(&deck, 1);
     deck = play(deck).deck;
@@ -1924,7 +1932,7 @@ test "a deck that plays off its track's end is stopped there and says so once; P
 }
 
 test "with a brake time PLAY again is no cut: the step falls in a line, a brake's share a block, to nothing, then the deck is still" {
-    var deck = play(told(loadedDeck(), .{ .vinyl = .{ .brake_ms = 50 } })).deck;
+    var deck = play(told(loadedDeck(), .{ .brake_ms = 50 })).deck;
     _ = renderBlocks(&deck, 2);
     const paused = play(deck);
     try testing.expectEqual(@as(?Cut, null), paused.cut);
@@ -1945,7 +1953,7 @@ test "with a brake time PLAY again is no cut: the step falls in a line, a brake'
 }
 
 test "with a start time PLAY is no cut: the step rises in a line from nothing to the tempo's, then holds" {
-    var deck = sliderAt(told(loadedDeck(), .{ .vinyl = .{ .start_ms = 50 } }), 100_000);
+    var deck = sliderAt(told(loadedDeck(), .{ .start_ms = 50 }), 100_000);
     const started = play(deck);
     try testing.expectEqual(@as(?Cut, null), started.cut);
     deck = started.deck;
@@ -2161,7 +2169,7 @@ test "a resting hand rocking the count within the band: the deck still and silen
 }
 
 test "a let-go on a playing deck returns to the tempo at the lift ramp: from -3 in four times the lift" {
-    var deck = play(told(longTrack(), .{ .vinyl = .{ .lift_ms = 100 } })).deck;
+    var deck = play(told(longTrack(), .{ .lift_ms = 100 })).deck;
     deck.track.loaded.at = .{ .frame = 10_000 };
     var h = handAt(&deck, 0);
     var wake: u64 = 3 * ms;
@@ -2195,7 +2203,7 @@ test "a let-go on a playing deck returns to the tempo at the lift ramp: from -3 
 
 test "a let-go on a stopped deck goes on following the platter exactly as it coasts, the hand's spin carried on, until it is still: then Free, stopped, where the counts put it" {
     // a long brake, which a let-go on a stopped deck does not run: the platter is followed
-    var deck = told(longTrack(), .{ .vinyl = .{ .brake_ms = 2000 } });
+    var deck = told(longTrack(), .{ .brake_ms = 2000 });
     deck.track.loaded.at = .{ .frame = 1000 };
     var h = handAt(&deck, 0);
     h.press(&deck, 1 * ms, true);
@@ -2286,7 +2294,7 @@ const coasts = [_]Coast{
 test "a let-go on a stopped deck ends where every count put the track, within one count, whatever the coast's speed and however its replies came" {
     var failed = false;
     each: for (coasts) |coast| {
-        var deck = told(longTrack(), .{ .vinyl = .{ .brake_ms = 2000 } });
+        var deck = told(longTrack(), .{ .brake_ms = 2000 });
         deck.track.loaded.at = .{ .frame = 8000 };
         var h = handAt(&deck, 0);
         h.press(&deck, 1 * ms, true);
@@ -2381,7 +2389,7 @@ fn runOn(thousandths: u32, cadence_ms: u32) f64 {
 test "a platter stopped dead runs the deck on no further than its cadence and stock's formula allow, and the deck ends within one count of it" {
     var failed = false;
     for (stops) |stop| {
-        var deck = told(longTrack(), .{ .vinyl = .{ .brake_ms = 2000 } });
+        var deck = told(longTrack(), .{ .brake_ms = 2000 });
         deck.track.loaded.at = .{ .frame = 3000 };
         var h = handAt(&deck, 0);
         h.press(&deck, 1 * ms, true);
@@ -2686,7 +2694,7 @@ test "a touch never locks the tempo" {
 }
 
 test "after a let-go the coasting jog is neither a nudge nor a hold by motion; once still, an untouched turn counts again" {
-    var deck = play(told(longTrack(), .{ .vinyl = .{ .lift_ms = 0 } })).deck;
+    var deck = play(told(longTrack(), .{ .lift_ms = 0 })).deck;
     var h = handAt(&deck, 0);
     var wake: u64 = 1 * ms;
     _ = h.block_(&deck, wake);
@@ -2721,7 +2729,7 @@ test "after a let-go the coasting jog is neither a nudge nor a hold by motion; o
 /// A hold on a playing deck spun backwards at -3 and let go: the deck spinning back to the
 /// tempo at a lift of `lift_ms`, the jog coasting with no replies. The clock after it.
 fn spinning(deck: *D.Deck, h: *Hand, lift_ms: u16) u64 {
-    deck.* = play(told(longTrack(), .{ .vinyl = .{ .lift_ms = lift_ms } })).deck;
+    deck.* = play(told(longTrack(), .{ .lift_ms = lift_ms })).deck;
     deck.track.loaded.at = .{ .frame = 12_000 };
     h.* = handAt(deck, 0);
     var wake: u64 = 3 * ms;
@@ -2772,7 +2780,7 @@ test "a press during a spin takes the platter's speed at once: across one block,
 }
 
 test "a hand lifted off a playing deck leaves the platter drifting under a hand's speed and slowing: no catch, the deck returns to the tempo and never stops again" {
-    var deck = play(told(longTrack(), .{ .vinyl = .{ .lift_ms = 100 } })).deck;
+    var deck = play(told(longTrack(), .{ .lift_ms = 100 })).deck;
     var h = handAt(&deck, 0);
     var wake: u64 = 3 * ms;
     for (0..4) |_| {
@@ -2817,7 +2825,7 @@ test "a hand lifted off a playing deck leaves the platter drifting under a hand'
 }
 
 test "a hand braking a coasting spin at 3 is a hold by motion from where the braking began; the correction stays within 15% of the platter's speed, and 3% of the record's once still" {
-    var deck = play(told(longTrack(), .{ .vinyl = .{ .lift_ms = 1000 } })).deck;
+    var deck = play(told(longTrack(), .{ .lift_ms = 1000 })).deck;
     var h = handAt(&deck, 0);
     var wake: u64 = 3 * ms;
     for (0..4) |_| {
@@ -2934,7 +2942,7 @@ test "a creep slow one way and quick back, a hundred times, leaves the place whe
 }
 
 test "a deck braking after PLAY is a running motor: a slow untouched turn on it is a nudge, not a hold" {
-    var deck = play(told(longTrack(), .{ .vinyl = .{ .brake_ms = 2000 } })).deck;
+    var deck = play(told(longTrack(), .{ .brake_ms = 2000 })).deck;
     var h = handAt(&deck, 0);
     var wake: u64 = 3 * ms;
     for (0..10) |_| {
@@ -3105,7 +3113,7 @@ fn cueAt(h: *Hand, deck: *D.Deck, ns: u64, down: bool) ?Cut {
 }
 
 test "CUE during a spin on a playing deck: the deck stays on its cue point while the platter coasts on" {
-    var deck = play(told(longTrack(), .{ .vinyl = .{ .lift_ms = 400 } })).deck;
+    var deck = play(told(longTrack(), .{ .lift_ms = 400 })).deck;
     deck.track.loaded.at = .{ .frame = 12_000 };
     const cue = deck.track.loaded.cue;
     var h = handAt(&deck, 0);
