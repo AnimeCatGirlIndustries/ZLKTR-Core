@@ -25,46 +25,6 @@ const Points = points.Points;
 pub const Marks = struct {
     points: Points = .{},
     grid: Grid = .{ .none = .no_source },
-    /// The points whoever holds these marks has set or cleared in them (`set`, `setLoop`,
-    /// `clear`): the ones its file's marks do not replace.
-    touched: Points.Mask = 0,
-    /// The file's marks were taken (`fill`). They are taken once.
-    filled: bool = false,
-
-    /// The cue or a hot cue put at `frame`, in a track `length` frames long, and the point
-    /// the holder's own from here on.
-    pub fn set(self: *Marks, id: points.Id, frame: Frames, length: Frames) points.Error!void {
-        try self.points.set(id, frame, length);
-        self.touched |= Points.bit(switch (id) {
-            .cue => .cue,
-            .hot_cue => |i| .{ .hot_cue = i },
-        });
-    }
-
-    /// Loop `index` defined, and the holder's own from here on.
-    pub fn setLoop(self: *Marks, index: u8, in: Frames, out: Frames, length: Frames) points.Error!void {
-        try self.points.setLoop(index, in, out, length);
-        self.touched |= Points.bit(.{ .loop = index });
-    }
-
-    /// The point no longer defined, and the holder's own from here on: its file's point
-    /// there does not come back.
-    pub fn clear(self: *Marks, which: points.Which) points.Error!void {
-        try self.points.clear(which);
-        self.touched |= Points.bit(which);
-    }
-
-    /// The file's marks taken, once: `from` is marks of the same track in the same frames.
-    /// Each point of the file's the holder has neither set nor cleared (`touched`) is taken,
-    /// and the grid when there is none here. A point the holder set stays, one it cleared
-    /// stays cleared, and a loop it stored keeps its place, the file's loop of that place not
-    /// taken. A second call changes nothing.
-    pub fn fill(self: *Marks, from: *const Marks) void {
-        if (self.filled) return;
-        self.filled = true;
-        self.points.fill(&from.points, self.touched);
-        if (self.grid == .none) self.grid = from.grid;
-    }
 
     /// These marks, in frames at `from_hz`, as marks of the same audio at `to_hz`, where it
     /// is `to_length` frames long, into `out`. The length is given, not reckoned: whoever
@@ -596,59 +556,4 @@ test "a read of marks: markers that do not hold together are said and give no po
 
 test "marks hold no pointer and fit in a page" {
     try testing.expect(@sizeOf(Marks) <= 4096);
-}
-
-test "marks filled from a file's: the points not set and the grid when there is none; a point set and a grid held stay" {
-    var mine: Marks = .{};
-    try mine.set(.{ .hot_cue = 0 }, 7, 1_000);
-    var file: Marks = .{ .grid = .{ .tempo = 22_050 << 32 } };
-    try file.points.set(.{ .hot_cue = 0 }, 9, 1_000);
-    try file.points.set(.{ .hot_cue = 3 }, 30, 1_000);
-    mine.fill(&file);
-    try testing.expectEqual(@as(?Frames, 7), mine.points.hotCue(0));
-    try testing.expectEqual(@as(?Frames, 30), mine.points.hotCue(3));
-    try testing.expectEqual(Grid{ .tempo = 22_050 << 32 }, mine.grid);
-    // a grid held is not replaced
-    var with_grid: Marks = .{ .grid = .{ .tempo = 11_025 << 32 } };
-    with_grid.fill(&file);
-    try testing.expectEqual(Grid{ .tempo = 11_025 << 32 }, with_grid.grid);
-}
-
-test "the file's marks do not replace what the holder set or cleared, a loop stored keeps its place, and they are taken once" {
-    var file: Marks = .{};
-    try file.points.set(.cue, 5, 1_000);
-    try file.points.set(.{ .hot_cue = 0 }, 9, 1_000);
-    try file.points.set(.{ .hot_cue = 1 }, 19, 1_000);
-    try file.points.set(.{ .hot_cue = 2 }, 29, 1_000);
-    try file.points.setLoop(0, 100, 200, 1_000);
-    try file.points.setLoop(1, 300, 400, 1_000);
-
-    var mine: Marks = .{};
-    try mine.set(.{ .hot_cue = 0 }, 7, 1_000);
-    // cleared with nothing there, and set then cleared: neither comes from the file
-    try mine.clear(.{ .hot_cue = 1 });
-    try mine.set(.cue, 6, 1_000);
-    try mine.clear(.cue);
-    try mine.setLoop(0, 500, 600, 1_000);
-    mine.fill(&file);
-    try testing.expectEqual(@as(?Frames, 7), mine.points.hotCue(0));
-    try testing.expectEqual(@as(?Frames, null), mine.points.hotCue(1));
-    try testing.expectEqual(@as(?Frames, 29), mine.points.hotCue(2));
-    try testing.expectEqual(@as(?Frames, null), mine.points.cuePoint());
-    try testing.expectEqual(@as(?points.Loop, .{ .in = 500, .out = 600 }), mine.points.loopAt(0));
-    try testing.expectEqual(@as(?points.Loop, .{ .in = 300, .out = 400 }), mine.points.loopAt(1));
-
-    // once: a point cleared after the fill is not taken again, nor is anything else
-    try mine.clear(.{ .hot_cue = 2 });
-    const before = mine;
-    var other: Marks = .{ .grid = .{ .tempo = 11_025 << 32 } };
-    try other.points.set(.{ .hot_cue = 5 }, 50, 1_000);
-    mine.fill(&other);
-    try testing.expectEqual(before.points, mine.points);
-    try testing.expectEqual(before.touched, mine.touched);
-
-    // marks nobody set anything in are the file's
-    var untouched: Marks = .{};
-    untouched.fill(&file);
-    try testing.expectEqual(file.points, untouched.points);
 }

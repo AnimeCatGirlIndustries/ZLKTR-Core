@@ -161,17 +161,45 @@ marks may come after the track plays. Marks that come late leave every point the
 set or cleared since the load as the deck left it.
 
 The marks are the deck's state with the deck, and `next` alone changes them, so that every
-program that runs a deck has the same marks after the same events.
+program that runs a deck has the same marks after the same events. A deck's are a
+`TrackMarks`: the track's `Marks`, which is the file's model and says nothing of a deck,
+and beside it what the deck has done since the load (`touched`, a bit a point it set or
+cleared; `filled`, its file's marks taken).
 
 | Event | The marks |
 |---|---|
-| a pad that sets or clears a hot cue, `loop_store`, `loop_delete` | the point set or cleared, the loop kept or its place cleared, before `next` returns: the deck's next event reads it. The point is the deck's own from then to the next load (`Marks.touched`) |
+| a pad that sets or clears a hot cue, `loop_store`, `loop_delete` | the point set or cleared, the loop kept or its place cleared, before `next` returns: the deck's next event reads it. The point is the deck's own from then to the next load (`TrackMarks.touched`) |
 | `load`, `unload` | emptied, with what the deck had made its own: another track's marks are none of this one's |
-| `Event.marks`, the track's file's marks once the program has read them | taken once a load (`Marks.fill`): each point of the file's the deck has neither set nor cleared, and the grid when there is none. A point the deck set stays, and one it cleared stays cleared. A loop the deck stored keeps the place it took, and the file's loop of that place is not taken. Marks sent again for the same load, and marks sent a deck with no track, change nothing |
+| `Event.marks`, the track's file's marks once the program has read them | taken once a load (`TrackMarks.fill`): each point of the file's the deck has neither set nor cleared, and the grid when there is none. A point the deck set stays, and one it cleared stays cleared. A loop the deck stored keeps the place it took, and the file's loop of that place is not taken. Marks sent again for the same load, and marks sent a deck with no track, change nothing |
 
 The deck is a value of 232 bytes at the most and the marks about 3 KiB, so `next` takes
 the deck by value and the marks by a pointer; what shows or keeps the marks reads them
 after `next`.
+
+### What a deck shows
+
+`Deck.view(deck) View` is the deck as it is shown and reported, one definition for every
+program and every reader: the screen, a jog's display, a report, a trace. A reader takes
+the view and works out nothing of the deck from other fields.
+
+| `View` | Is |
+|---|---|
+| `of`, `frames` | the track held, null for an empty deck; its length |
+| `at` | where the next block starts |
+| `transport` | `stopped` or `playing` |
+| `on_cue` | stopped exactly on the cue point: the frame, and no part of one. The rule CUE's press uses |
+| `previewing` | `none`, `cue` or `pad`: the key whose hold sounds a stopped deck |
+| `waiting` | a jump waits for its beat |
+| `adjusting` | `none`, `in` or `out`: the loop's end the jog moves |
+| `cue` | the cue point |
+| `loop` | `LoopView`: the loop's state by name and its ends, 0 for an end it has none of |
+| `slip` | where the motor has gone on to while slip holds the deck away, null otherwise |
+| `tempo`, `locked`, `caught` | the tempo in parts a million, its lock, whether the slider has caught it |
+| `slip_on`, `quantize`, `shift`, `pads` | the deck's levels and what its pads do |
+| `platter` | the platter's state by name |
+
+An empty deck's view is its levels and its tempo, and nothing of a track. The view is 60
+bytes at zlktr-xz's numbers.
 
 ## Steps 39 to 42: what a deck does
 

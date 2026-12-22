@@ -74,6 +74,28 @@ pub const Transport = union(enum) {
     playing,
 };
 
+/// A deck's loop as it is shown and reported (`View`): its state by name and its ends, 0
+/// for an end it has none of. One definition for whatever shows a loop.
+pub const LoopView = struct {
+    state: State = .none,
+    in: u32 = 0,
+    out: u32 = 0,
+
+    pub const State = std.meta.Tag(Loop);
+
+    pub fn of(loop: Loop) LoopView {
+        return switch (loop) {
+            .none => .{},
+            .started => |in| .{ .state = .started, .in = in },
+            .set => |l| .{ .state = .set, .in = l.in, .out = l.out },
+            .looping => |l| .{ .state = .looping, .in = l.in, .out = l.out },
+        };
+    }
+};
+
+/// The key whose press sounds a stopped deck from a point while it is held, as it is shown.
+pub const Previewing = enum(u8) { none, cue, pad };
+
 /// A press that sounds a stopped deck from a point for as long as it is held: CUE from the
 /// cue point, or a hot cue's pad from its point. One at a time: whose it is, since only that
 /// key's let-go ends it, and whether PLAY was pressed meanwhile, so that the deck plays on
@@ -102,6 +124,53 @@ comptime {
     std.debug.assert(points.hot_cues < std.math.maxInt(u4));
 }
 
+/// A deck's track's marks: the track's marks, the file's model (`Marks`), and beside them
+/// what the deck has done to them since the load. The file's marks are a file's and say
+/// nothing of a deck; what a deck made its own is here.
+pub const TrackMarks = struct {
+    marks: Marks = .{},
+    /// The points the deck has set or cleared since the load (`set`, `setLoop`, `clear`):
+    /// the ones its file's marks do not replace.
+    touched: points.Points.Mask = 0,
+    /// The file's marks were taken (`fill`). They are taken once a load.
+    filled: bool = false,
+
+    /// The cue or a hot cue put at `frame`, in a track `length` frames long, and the point
+    /// the deck's own from here on.
+    pub fn set(self: *TrackMarks, id: points.Id, frame: u64, length: u64) points.Error!void {
+        try self.marks.points.set(id, frame, length);
+        self.touched |= points.Points.bit(switch (id) {
+            .cue => .cue,
+            .hot_cue => |i| .{ .hot_cue = i },
+        });
+    }
+
+    /// Loop `index` defined, and the deck's own from here on.
+    pub fn setLoop(self: *TrackMarks, index: u8, in: u64, out: u64, length: u64) points.Error!void {
+        try self.marks.points.setLoop(index, in, out, length);
+        self.touched |= points.Points.bit(.{ .loop = index });
+    }
+
+    /// The point no longer defined, and the deck's own from here on: its file's point there
+    /// does not come back.
+    pub fn clear(self: *TrackMarks, which: points.Which) points.Error!void {
+        try self.marks.points.clear(which);
+        self.touched |= points.Points.bit(which);
+    }
+
+    /// The file's marks taken, once: `from` is marks of the same track in the same frames.
+    /// Each point of the file's the deck has neither set nor cleared is taken, and the grid
+    /// when there is none here. A point the deck set stays, one it cleared stays cleared,
+    /// and a loop it stored keeps its place, the file's loop of that place not taken. A
+    /// second call changes nothing.
+    pub fn fill(self: *TrackMarks, from: *const Marks) void {
+        if (self.filled) return;
+        self.filled = true;
+        self.marks.points.fill(&from.points, self.touched);
+        if (self.marks.grid == .none) self.marks.grid = from.grid;
+    }
+};
+
 /// A change an event makes to the track's marks. The marks are too large for a deck's state,
 /// so what handles an event says the change as a value and `next` makes it (`apply`) in the
 /// marks it was given.
@@ -114,8 +183,8 @@ const Edit = union(enum) {
     loop: struct { index: u8, in: u32, out: u32 },
 
     /// The change made to `marks`, a track's `frames` long, the point the deck's own from
-    /// here on (`Marks.touched`). What the model asks is always a point of the track.
-    fn apply(self: Edit, marks: *Marks, frames: u32) void {
+    /// here on (`TrackMarks.touched`). What the model asks is always a point of the track.
+    fn apply(self: Edit, marks: *TrackMarks, frames: u32) void {
         switch (self) {
             .set => |s| marks.set(s.id, s.frame, frames) catch unreachable,
             .clear => |which| marks.clear(which) catch unreachable,
@@ -393,6 +462,80 @@ pub fn Of(comptime d: Description) type {
             loaded: Playing,
         };
 
+        /// What is shown of a deck (docs/spec/deck.md, "A deck's view"): every level and
+        /// state of the deck that a screen, a display, a light or a log may say, read from
+        /// the deck in one place, so that no reader derives its own. A value with no
+        /// pointer: a program publishes it as it is.
+        pub const View = struct {
+            /// The track the deck holds, null for an empty deck; its length.
+            of: ?d.Loaded = null,
+            frames: u32 = 0,
+            /// Where the next block starts.
+            at: Position = .{ .frame = 0 },
+            transport: Transport = .stopped,
+            /// The deck is stopped exactly on its cue point: CUE sounds it from there, and
+            /// moves the cue point from anywhere else.
+            on_cue: bool = false,
+            /// CUE or a hot cue's pad sounds the deck while it is held.
+            previewing: Previewing = .none,
+            /// A jump waits for its beat.
+            waiting: bool = false,
+            /// The loop's end the jog moves.
+            adjusting: command.Adjust = .none,
+            cue: u32 = 0,
+            loop: LoopView = .{},
+            /// Where the deck's motor has gone on to while slip holds the deck away, a frame.
+            slip: ?u32 = null,
+            /// The tempo, parts a million; locked; and whether the slider has caught it.
+            tempo: i32 = 0,
+            locked: bool = false,
+            caught: bool = true,
+            slip_on: bool = false,
+            quantize: bool = false,
+            shift: bool = false,
+            pads: command.PadMode = .hot_cue,
+            /// The platter's state: free, nudged, held, spun or scrubbed.
+            platter: platter.Tag = .free,
+        };
+
+        /// The deck as it is shown.
+        pub fn view(deck: *const Deck) View {
+            var v: View = .{
+                .tempo = deck.tempo.ppm,
+                .locked = deck.tempo.locked,
+                .caught = deck.tempo.caught,
+                .slip_on = deck.slip,
+                .quantize = deck.quantize,
+                .shift = deck.shift,
+                .pads = deck.pads,
+                .platter = deck.platter,
+            };
+            const playing = switch (deck.track) {
+                .empty => return v,
+                .loaded => |p| p,
+            };
+            v.of = playing.of;
+            v.frames = playing.frames;
+            v.at = playing.at;
+            v.transport = playing.transport;
+            v.on_cue = playing.transport == .stopped and onCue(playing);
+            v.previewing = if (playing.preview.how == .none) .none else if (playing.preview.by == Preview.cue) .cue else .pad;
+            v.waiting = playing.waiting != null;
+            v.adjusting = if (playing.adjusting) |a| switch (a.end) {
+                .in => .in,
+                .out => .out,
+            } else .none;
+            v.cue = playing.cue;
+            v.loop = .of(playing.loop);
+            v.slip = if (playing.slip) |slip| slip.under.frame else null;
+            return v;
+        }
+
+        /// Whether the deck stands exactly on its cue point: the frame, and no part of one.
+        fn onCue(playing: Playing) bool {
+            return playing.at.part == 0 and playing.at.frame == playing.cue;
+        }
+
         pub const Deck = struct {
             tempo: Tempo = .{},
             settings: Settings = .{},
@@ -538,11 +681,11 @@ pub fn Of(comptime d: Description) type {
         /// their size, and changed here and nowhere else. A point set or cleared and a loop
         /// kept are made in them; a load and an unload empty them, another track's being none
         /// of this one's; and the track's file's marks, when the program has them
-        /// (`Event.marks`), fill what the deck has not set. `wake_ns` is the turn's wake, on the clock the jog's replies are
+        /// (`Event.marks`), are taken around what the deck has set or cleared. `wake_ns` is the turn's wake, on the clock the jog's replies are
         /// stamped by. The gating table of zlktr-xz's controls spec is this function and the
         /// platter's state machine.
-        pub fn next(deck: Deck, marks: *Marks, jog_: *const Tracker, limits: *const platter.Limits, event: Event, wake_ns: u64) Next {
-            var out = taken(deck, marks, jog_, limits, event, wake_ns);
+        pub fn next(deck: Deck, marks: *TrackMarks, jog_: *const Tracker, limits: *const platter.Limits, event: Event, wake_ns: u64) Next {
+            var out = taken(deck, &marks.marks, jog_, limits, event, wake_ns);
             // 4 BEAT's hold is of the loop its press made: once the deck plays that loop no
             // more, left or another begun, nothing comes of the hold
             if (deck.keys.four_beat_waits and !std.meta.eql(loopStart(deck), loopStart(out.deck))) out.deck.keys.four_beat_waits = false;
@@ -903,7 +1046,7 @@ pub fn Of(comptime d: Description) type {
                 deck.platter = Platter.cued(deck.platter, jog_, playing.cue);
                 return .cue;
             }
-            const on_cue = playing.at.part == 0 and playing.at.frame == playing.cue;
+            const on_cue = onCue(playing.*);
             const motor_heard = switch (deck.platter) {
                 .free => |free| !free.coasting,
                 .nudge => true,
@@ -1914,16 +2057,16 @@ const no_marks: Marks = .{};
 /// asks several things of one deck and one track. A case that reads what the deck made of
 /// the marks sends its event with `D.next`.
 fn nextOf(deck: D.Deck, marks: *const Marks, jog_: *const D.Tracker, limits: *const platter.Limits, event: D.Event, wake_ns: u64) D.Next {
-    var own = marks.*;
+    var own: TrackMarks = .{ .marks = marks.* };
     return D.next(deck, &own, jog_, limits, event, wake_ns);
 }
 
 /// A hot cue's pad pressed, and the point it left in the marks.
 fn hotAfter(deck: D.Deck, marks: *const Marks, n: u8) ?u64 {
-    var own = marks.*;
+    var own: TrackMarks = .{ .marks = marks.* };
     const chosen = D.next(deck, &own, &idle, deck_limits, .{ .command = .{ .pad_mode = .hot_cue } }, 0).deck;
     _ = D.next(chosen, &own, &idle, deck_limits, .{ .command = .{ .pad = n } }, 0);
-    return own.points.hotCue(n);
+    return own.marks.points.hotCue(n);
 }
 
 /// What a block was and what it left, as the cases read it.
@@ -3642,7 +3785,7 @@ fn padUp(deck: D.Deck, marks: *const Marks, n: u8) D.Next {
 }
 
 test "a hot cue not set is set where the deck is, the deck going on as it was; with SHIFT one set is cleared; each is made in the deck's marks" {
-    var marks: Marks = .{};
+    var marks: TrackMarks = .{};
     var deck = play(longTrack()).deck;
     _ = renderBlocks(&deck, 3);
     const at = deck.track.loaded.at.frame;
@@ -3652,12 +3795,12 @@ test "a hot cue not set is set where the deck is, the deck going on as it was; w
     try testing.expectEqual(deck, set.deck);
     try testing.expectEqual(@as(?Cut, null), set.cut);
     try testing.expectEqual(@as(?Refused, null), set.refused);
-    try testing.expectEqual(@as(?u64, at), marks.points.hotCue(2));
+    try testing.expectEqual(@as(?u64, at), marks.marks.points.hotCue(2));
 
     const shifted = told(deck, .{ .shift = true });
     const cleared = D.next(shifted, &marks, &idle, deck_limits, .{ .command = .{ .pad = 2 } }, 0);
     try testing.expectEqual(shifted, cleared.deck);
-    try testing.expectEqual(@as(?u64, null), marks.points.hotCue(2));
+    try testing.expectEqual(@as(?u64, null), marks.marks.points.hotCue(2));
 }
 
 test "a pad refused, and nothing changed: with SHIFT a point not set, an empty deck, a scrub" {
@@ -4285,35 +4428,35 @@ fn marksWithLoops(loops: []const struct { u8, u32, u32 }) Marks {
 }
 
 test "MEMORY keeps the deck's loop in the first of the track's places not in use, and DELETE clears the place the deck's loop is kept in, the deck unchanged; refused: no loop, every place in use, a loop kept already, a loop that is none of them" {
-    var marks = marksWithLoops(&.{.{ 0, 5000, 6000 }});
+    var marks: TrackMarks = .{ .marks = marksWithLoops(&.{.{ 0, 5000, 6000 }}) };
     var deck: D.Deck = undefined;
     _ = looping(&deck);
     const stored = D.next(deck, &marks, &idle, deck_limits, .{ .command = .loop_store }, 0);
     try testing.expectEqual(@as(?Refused, null), stored.refused);
     try testing.expectEqual(deck, stored.deck);
-    try testing.expectEqual(@as(?points.Loop, .{ .in = 256, .out = 640 }), marks.points.loopAt(1));
+    try testing.expectEqual(@as(?points.Loop, .{ .in = 256, .out = 640 }), marks.marks.points.loopAt(1));
     // kept already
-    try testing.expectEqual(@as(?Refused, .loop_store), commandWith(deck, &marks, .loop_store).refused);
+    try testing.expectEqual(@as(?Refused, .loop_store), commandWith(deck, &marks.marks, .loop_store).refused);
     // a loop set and not played is kept the same; with every place in use, refused
     const set = command_(halve(deck, &no_marks).deck, .reloop).deck;
     var kept = marks;
     try testing.expectEqual(@as(?Refused, null), D.next(set, &kept, &idle, deck_limits, .{ .command = .loop_store }, 0).refused);
-    try testing.expectEqual(@as(?points.Loop, .{ .in = 256, .out = 448 }), kept.points.loopAt(2));
+    try testing.expectEqual(@as(?points.Loop, .{ .in = 256, .out = 448 }), kept.marks.points.loopAt(2));
     var full = marks;
-    for (2..points.loops) |i| full.points.setLoop(@intCast(i), 100 * @as(u32, @intCast(i)), 4000, track_frames) catch unreachable;
-    try testing.expectEqual(@as(?Refused, .loop_store), commandWith(set, &full, .loop_store).refused);
+    for (2..points.loops) |i| full.marks.points.setLoop(@intCast(i), 100 * @as(u32, @intCast(i)), 4000, track_frames) catch unreachable;
+    try testing.expectEqual(@as(?Refused, .loop_store), commandWith(set, &full.marks, .loop_store).refused);
     for ([_]D.Deck{ .{}, loadedDeck(), command_(loadedDeck(), .loop_in).deck }) |no_loop| {
-        try testing.expectEqual(@as(?Refused, .loop_store), commandWith(no_loop, &marks, .loop_store).refused);
-        try testing.expectEqual(@as(?Refused, .loop_delete), commandWith(no_loop, &marks, .loop_delete).refused);
+        try testing.expectEqual(@as(?Refused, .loop_store), commandWith(no_loop, &marks.marks, .loop_store).refused);
+        try testing.expectEqual(@as(?Refused, .loop_delete), commandWith(no_loop, &marks.marks, .loop_delete).refused);
     }
 
     // DELETE: the deck loops the loop in place 1
     const deleted = D.next(deck, &marks, &idle, deck_limits, .{ .command = .loop_delete }, 0);
     try testing.expectEqual(deck, deleted.deck);
-    try testing.expectEqual(@as(?points.Loop, null), marks.points.loopAt(1));
-    try testing.expectEqual(@as(?points.Loop, .{ .in = 5000, .out = 6000 }), marks.points.loopAt(0));
+    try testing.expectEqual(@as(?points.Loop, null), marks.marks.points.loopAt(1));
+    try testing.expectEqual(@as(?points.Loop, .{ .in = 5000, .out = 6000 }), marks.marks.points.loopAt(0));
     // its loop is none of the track's now
-    try testing.expectEqual(@as(?Refused, .loop_delete), commandWith(deck, &marks, .loop_delete).refused);
+    try testing.expectEqual(@as(?Refused, .loop_delete), commandWith(deck, &marks.marks, .loop_delete).refused);
 }
 
 test "CALL goes to the stored loop next after, or last before, where the deck is: the deck stops on its start, the cue point with it, a cut when it played; PLAY plays into the loop and it loops; refused with none that way, for a loop not of this track, on an empty deck and under a scrub" {
@@ -5006,13 +5149,13 @@ test "a hold is of its own press: 4 BEAT's waits no more once its loop is left, 
 }
 
 test "the track's marks are the deck's: a point it sets is there for its next event; its file's marks fill what it has not set and leave what it has; a load and an unload empty them" {
-    var marks: Marks = .{};
+    var marks: TrackMarks = .{};
     var deck = play(longTrack()).deck;
     _ = renderBlocks(&deck, 3);
     const at = deck.track.loaded.at.frame;
     // the pad sets its point; pressed again a block on, the deck goes to it
     deck = D.next(deck, &marks, &idle, deck_limits, .{ .command = .{ .pad = 0 } }, 0).deck;
-    try testing.expectEqual(@as(?u64, at), marks.points.hotCue(0));
+    try testing.expectEqual(@as(?u64, at), marks.marks.points.hotCue(0));
     _ = renderBlocks(&deck, 1);
     const again = D.next(deck, &marks, &idle, deck_limits, .{ .command = .{ .pad = 0 } }, 0);
     try testing.expectEqual(@as(?Cut, .hot_cue), again.cut);
@@ -5021,13 +5164,13 @@ test "the track's marks are the deck's: a point it sets is there for its next ev
     const file = marksWith(&.{ .{ 0, 7000 }, .{ 1, 8000 } });
     const filled = D.next(again.deck, &marks, &idle, deck_limits, .{ .marks = &file }, 0);
     try testing.expectEqual(again.deck, filled.deck);
-    try testing.expectEqual(@as(?u64, at), marks.points.hotCue(0));
-    try testing.expectEqual(@as(?u64, 8000), marks.points.hotCue(1));
+    try testing.expectEqual(@as(?u64, at), marks.marks.points.hotCue(0));
+    try testing.expectEqual(@as(?u64, 8000), marks.marks.points.hotCue(1));
     // another track, and none: no mark of this one's is left
     for ([_]D.Command{ .{ .load = .{ .of = lane0, .frames = long_frames } }, .unload }) |event| {
         var own = marks;
         _ = D.next(filled.deck, &own, &idle, deck_limits, .{ .command = event }, 0);
-        try testing.expectEqual(Marks{}, own);
+        try testing.expectEqual(TrackMarks{}, own);
     }
 }
 
@@ -5037,51 +5180,87 @@ test "the file's marks, read late: a point the deck set then cleared stays clear
     file.points.set(.{ .hot_cue = 1 }, 800, track_frames) catch unreachable;
 
     // a deck that did nothing to its marks holds its file's
-    var whole: Marks = .{};
+    var whole: TrackMarks = .{};
     const untouched = D.next(loadedDeck(), &whole, &idle, deck_limits, .{ .marks = &file }, 0);
     try testing.expectEqual(loadedDeck(), untouched.deck);
-    try testing.expectEqual(file.points, whole.points);
-    try testing.expectEqual(file.grid, whole.grid);
+    try testing.expectEqual(file.points, whole.marks.points);
+    try testing.expectEqual(file.grid, whole.marks.grid);
 
-    var marks: Marks = .{};
+    var marks: TrackMarks = .{};
     var deck: D.Deck = undefined;
     _ = looping(&deck);
     // hot cue 0 set and cleared; the loop stored: it takes place 0
     _ = D.next(deck, &marks, &idle, deck_limits, .{ .command = .{ .pad = 0 } }, 0);
-    try testing.expect(marks.points.hotCue(0) != null);
+    try testing.expect(marks.marks.points.hotCue(0) != null);
     _ = D.next(told(deck, .{ .shift = true }), &marks, &idle, deck_limits, .{ .command = .{ .pad = 0 } }, 0);
     _ = D.next(deck, &marks, &idle, deck_limits, .{ .command = .loop_store }, 0);
     var deleted = marks;
     _ = D.next(deck, &deleted, &idle, deck_limits, .{ .command = .loop_delete }, 0);
 
     _ = D.next(deck, &marks, &idle, deck_limits, .{ .marks = &file }, 0);
-    try testing.expectEqual(@as(?u64, null), marks.points.hotCue(0));
-    try testing.expectEqual(@as(?u64, 800), marks.points.hotCue(1));
-    try testing.expectEqual(@as(?points.Loop, .{ .in = 256, .out = 640 }), marks.points.loopAt(0));
-    try testing.expectEqual(@as(?points.Loop, .{ .in = 1400, .out = 1600 }), marks.points.loopAt(1));
-    try testing.expectEqual(file.grid, marks.grid);
+    try testing.expectEqual(@as(?u64, null), marks.marks.points.hotCue(0));
+    try testing.expectEqual(@as(?u64, 800), marks.marks.points.hotCue(1));
+    try testing.expectEqual(@as(?points.Loop, .{ .in = 256, .out = 640 }), marks.marks.points.loopAt(0));
+    try testing.expectEqual(@as(?points.Loop, .{ .in = 1400, .out = 1600 }), marks.marks.points.loopAt(1));
+    try testing.expectEqual(file.grid, marks.marks.grid);
 
     _ = D.next(deck, &deleted, &idle, deck_limits, .{ .marks = &file }, 0);
-    try testing.expectEqual(@as(?points.Loop, null), deleted.points.loopAt(0));
-    try testing.expectEqual(@as(?points.Loop, .{ .in = 1400, .out = 1600 }), deleted.points.loopAt(1));
+    try testing.expectEqual(@as(?points.Loop, null), deleted.marks.points.loopAt(0));
+    try testing.expectEqual(@as(?points.Loop, .{ .in = 1400, .out = 1600 }), deleted.marks.points.loopAt(1));
 
     // once: a point cleared after the fill does not come back with marks sent again
     _ = D.next(told(deck, .{ .shift = true }), &marks, &idle, deck_limits, .{ .command = .{ .pad = 1 } }, 0);
     const before = marks;
     _ = D.next(deck, &marks, &idle, deck_limits, .{ .marks = &file }, 0);
-    try testing.expectEqual(before.points, marks.points);
+    try testing.expectEqual(before.marks.points, marks.marks.points);
 
     // a deck with no track holds no marks, and the track loaded after takes its own
-    var none: Marks = .{};
+    var none: TrackMarks = .{};
     const empty = D.next(.{}, &none, &idle, deck_limits, .{ .marks = &file }, 0);
     try testing.expectEqual(D.Deck{}, empty.deck);
-    try testing.expectEqual(Marks{}, none);
+    try testing.expectEqual(TrackMarks{}, none);
 
     // a load empties what the deck set and what it took, and the next track's marks fill
     _ = D.next(deck, &marks, &idle, deck_limits, .{ .command = .{ .load = .{ .of = lane0, .frames = long_frames } } }, 0);
-    try testing.expectEqual(Marks{}, marks);
+    try testing.expectEqual(TrackMarks{}, marks);
     _ = D.next(longTrack(), &marks, &idle, deck_limits, .{ .marks = &file }, 0);
-    try testing.expectEqual(file.points, marks.points);
+    try testing.expectEqual(file.points, marks.marks.points);
+}
+
+test "a deck's view says every level and state it has: empty; loaded and on its cue point; CUE sounding it; playing; a loop by its state and ends; a stop off the cue point, by a part of a frame too" {
+    try testing.expectEqual(D.View{}, D.view(&D.Deck{}));
+
+    var deck = longTrack();
+    var v = D.view(&deck);
+    try testing.expectEqual(@as(?Lane, lane0), v.of);
+    try testing.expectEqual(@as(u32, long_frames), v.frames);
+    try testing.expect(v.on_cue and v.transport == .stopped and v.previewing == .none);
+    // CUE held on the cue point: the deck sounds, by CUE's key
+    const cued = cueDown(deck).deck;
+    v = D.view(&cued);
+    try testing.expectEqual(Previewing.cue, v.previewing);
+    try testing.expect(!v.on_cue);
+    // playing, with its levels
+    deck = told(told(told(play(deck).deck, .slip), .quantize), .{ .pad_mode = .beat_jump });
+    deck = told(told(deck, .{ .shift = true }), .{ .slider = 30_000 });
+    _ = renderBlocks(&deck, 3);
+    v = D.view(&deck);
+    try testing.expect(v.transport == .playing and !v.on_cue and v.slip_on and v.quantize and v.shift);
+    try testing.expectEqual(command.PadMode.beat_jump, v.pads);
+    try testing.expectEqual(deck.tempo.ppm, v.tempo);
+    try testing.expectEqual(deck.track.loaded.at, v.at);
+    // a loop started, then looping: its state and ends
+    deck = told(told(deck, .{ .shift = false }), .loop_in);
+    try testing.expectEqual(LoopView{ .state = .started, .in = deck.track.loaded.loop.started }, D.view(&deck).loop);
+    var looped: D.Deck = undefined;
+    _ = looping(&looped);
+    try testing.expectEqual(LoopView{ .state = .looping, .in = 256, .out = 640 }, D.view(&looped).loop);
+    // IN down on the looping deck: the jog moves the loop's start
+    try testing.expectEqual(command.Adjust.in, D.view(&told(looped, .loop_in)).adjusting);
+    // stopped on the cue's frame but a part of a frame past it: not on the cue point
+    var off = longTrack();
+    off.track.loaded.at = .{ .frame = off.track.loaded.cue, .part = 1 };
+    try testing.expect(!D.view(&off).on_cue);
 }
 
 test "the pads' mode is the deck's: hot cues at first, chosen by a mode's key, kept across a load; a mode's key lets go every pad the deck holds as that pad's own let-go does, the mode's own key none; a pad not held, or one there is none of, is passed over" {
@@ -5155,4 +5334,59 @@ test "SLIP and QUANTIZE are the deck's: each key turns its own over, and quantiz
     deck = told(told(deck, .{ .quantize_kept = true }), .{ .quantize_kept = true });
     try testing.expect(deck.quantize);
     try testing.expect(!told(deck, .{ .quantize_kept = false }).quantize);
+}
+
+test "marks filled from a file's: the points not set and the grid when there is none; a point set and a grid held stay" {
+    var mine: TrackMarks = .{};
+    try mine.set(.{ .hot_cue = 0 }, 7, 1_000);
+    var file: Marks = .{ .grid = .{ .tempo = 22_050 << 32 } };
+    try file.points.set(.{ .hot_cue = 0 }, 9, 1_000);
+    try file.points.set(.{ .hot_cue = 3 }, 30, 1_000);
+    mine.fill(&file);
+    try testing.expectEqual(@as(?u64, 7), mine.marks.points.hotCue(0));
+    try testing.expectEqual(@as(?u64, 30), mine.marks.points.hotCue(3));
+    try testing.expectEqual(grid.Grid{ .tempo = 22_050 << 32 }, mine.marks.grid);
+    // a grid held is not replaced
+    var with_grid: TrackMarks = .{ .marks = .{ .grid = .{ .tempo = 11_025 << 32 } } };
+    with_grid.fill(&file);
+    try testing.expectEqual(grid.Grid{ .tempo = 11_025 << 32 }, with_grid.marks.grid);
+}
+
+test "the file's marks do not replace what the holder set or cleared, a loop stored keeps its place, and they are taken once" {
+    var file: Marks = .{};
+    try file.points.set(.cue, 5, 1_000);
+    try file.points.set(.{ .hot_cue = 0 }, 9, 1_000);
+    try file.points.set(.{ .hot_cue = 1 }, 19, 1_000);
+    try file.points.set(.{ .hot_cue = 2 }, 29, 1_000);
+    try file.points.setLoop(0, 100, 200, 1_000);
+    try file.points.setLoop(1, 300, 400, 1_000);
+
+    var mine: TrackMarks = .{};
+    try mine.set(.{ .hot_cue = 0 }, 7, 1_000);
+    // cleared with nothing there, and set then cleared: neither comes from the file
+    try mine.clear(.{ .hot_cue = 1 });
+    try mine.set(.cue, 6, 1_000);
+    try mine.clear(.cue);
+    try mine.setLoop(0, 500, 600, 1_000);
+    mine.fill(&file);
+    try testing.expectEqual(@as(?u64, 7), mine.marks.points.hotCue(0));
+    try testing.expectEqual(@as(?u64, null), mine.marks.points.hotCue(1));
+    try testing.expectEqual(@as(?u64, 29), mine.marks.points.hotCue(2));
+    try testing.expectEqual(@as(?u64, null), mine.marks.points.cuePoint());
+    try testing.expectEqual(@as(?points.Loop, .{ .in = 500, .out = 600 }), mine.marks.points.loopAt(0));
+    try testing.expectEqual(@as(?points.Loop, .{ .in = 300, .out = 400 }), mine.marks.points.loopAt(1));
+
+    // once: a point cleared after the fill is not taken again, nor is anything else
+    try mine.clear(.{ .hot_cue = 2 });
+    const before = mine;
+    var other: Marks = .{ .grid = .{ .tempo = 11_025 << 32 } };
+    try other.points.set(.{ .hot_cue = 5 }, 50, 1_000);
+    mine.fill(&other);
+    try testing.expectEqual(before.marks.points, mine.marks.points);
+    try testing.expectEqual(before.touched, mine.touched);
+
+    // marks nobody set anything in are the file's
+    var untouched: TrackMarks = .{};
+    untouched.fill(&file);
+    try testing.expectEqual(file.points, untouched.marks.points);
 }

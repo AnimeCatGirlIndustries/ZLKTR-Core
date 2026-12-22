@@ -270,13 +270,10 @@ beat grid (`pointsOf`, `gridOf`), read from a file's tags in one call (`read`) a
 converted to another rate's frames (`Marks.at`). Its rules are
 [deck.md](deck.md#step-38-a-tracks-marks)'s.
 
-**Marks filled.** `Marks.set`, `setLoop` and `clear` change a point and record it as the
-holder's own (`touched`, a bit a point). `Marks.fill(from)` takes from other marks of the
-same track, once, each point the holder has not made its own (`Points.fill`) and the grid
-when there is none here. A deck's own points stand over its file's so, and a point it
-cleared stays cleared, when the file's tags are read after (a WAV's tag lies after its
-audio). A loop stored before the fill keeps its place and the file's loop of that place is
-not taken.
+**A point kept out of a fill.** `Points.fill(from, keep)` takes each point not defined here
+that `from` defines and that is not one of `keep` (a bit a point, `Points.bit`). A deck
+uses it to take its file's marks around the points it has set or cleared
+([deck.md](deck.md), "The track's marks"); the marks of a file say nothing of a deck.
 
 ## Not here yet
 
