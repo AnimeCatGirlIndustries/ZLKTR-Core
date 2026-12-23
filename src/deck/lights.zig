@@ -22,7 +22,7 @@ pub const Times = struct {
     /// CUE on a deck stopped elsewhere.
     cue_stopped_ms: u32,
     /// LOOP IN while a track loads, after a cue is set or returned to, and with a loop
-    /// started.
+    /// started. Its use for a started loop is our own choice, with no source.
     loop_in_ms: u32,
     /// How long LOOP IN blinks after a cue is set or returned to.
     marked_for_ms: u32,
@@ -117,7 +117,7 @@ pub fn Of(comptime View: type) type {
                         }
                         const loop_ms = now_ms -| state.loop_since_ms;
                         // OUR OWN CHOICE, no source: no capture of the stock program has a
-                        // loop begun or played. Both loop patterns are candidates
+                        // loop begun or played. Both loop patterns are candidates.
                         switch (state.loop) {
                             .none, .set => {},
                             .started => lights.loop_in = blink(loop_ms, times.loop_in_ms),
@@ -144,7 +144,9 @@ const TestView = struct {
     loop: model.LoopView = .{},
 };
 const L = Of(TestView);
-const t: Times = .{ .play_at_cue_ms = 500, .play_stopped_ms = 500, .cue_stopped_ms = 250, .loop_in_ms = 300, .marked_for_ms = 1500, .looping_ms = 500 };
+/// Times no two of which are equal, nor one a multiple of another: a rule that read the
+/// wrong one fails. They are no machine's.
+const t: Times = .{ .play_at_cue_ms = 510, .play_stopped_ms = 430, .cue_stopped_ms = 190, .loop_in_ms = 310, .marked_for_ms = 1500, .looping_ms = 570 };
 
 fn four(lights: Lights) [4]bool {
     return .{ lights.play, lights.cue, lights.loop_in, lights.loop_out };
