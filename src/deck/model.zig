@@ -1663,12 +1663,22 @@ pub fn Of(comptime d: Description) type {
             return control.tempo.over(control.tempo.ranges_ppm[range], place);
         }
 
-        /// The deck's range is `range`. The slider stands where it stood, so a tempo it writes
-        /// is what it asks over the range at once; a tempo it does not write (locked, not
-        /// caught, the slider never read) stays.
+        /// The deck's range is `range`. The slider stands where it stood, and what it asks
+        /// changes with the range as it does with a reading: a tempo it writes is what it asks
+        /// over the range at once, and a tempo it has not caught is caught when what it asks
+        /// reaches it or passes it. A locked tempo, and one the slider was never read for, stay.
         fn ranged(deck: *Deck, range: u8) void {
+            const was = deck.tempo.range;
             deck.tempo.range = range;
-            if (!deck.tempo.locked and deck.tempo.caught) if (deck.tempo.slider) |place| setTempo(deck, tempoAsked(range, place));
+            if (deck.tempo.locked) return;
+            const place = deck.tempo.slider orelse return;
+            const ppm = tempoAsked(range, place);
+            if (!deck.tempo.caught) {
+                const tempo = deck.tempo.ppm;
+                if (ppm != tempo and (tempoAsked(was, place) < tempo) == (ppm < tempo)) return;
+                deck.tempo.caught = true;
+            }
+            setTempo(deck, ppm);
         }
 
         /// The slider read at `place`: it writes the tempo it asks over the deck's range once it
@@ -2326,6 +2336,24 @@ test "a kept range sets the deck's, whatever it was, as TEMPO RANGE's change doe
     try testing.expectEqual(@as(i32, 250_000), deck.tempo.ppm);
 }
 
+test "a change of range that takes what the slider asks past a tempo it has not caught catches it, as a reading does" {
+    // locked at 45,000 with the slider at half its travel, then unlocked: not caught, the
+    // slider asking 50,000 over a tenth, above the tempo
+    var deck = sliderAt(.{}, 45_000);
+    deck = command_(told(deck, .{ .shift = true }), .tempo_reset).deck;
+    deck = told(deck, .{ .slide = 500_000 });
+    deck = command_(told(deck, .{ .shift = false }), .tempo_reset).deck;
+    try testing.expect(!deck.tempo.caught);
+    // over the widest it asks 250,000, still above: nothing
+    deck = command_(deck, .tempo_range).deck;
+    try testing.expect(!deck.tempo.caught);
+    try testing.expectEqual(@as(i32, 45_000), deck.tempo.ppm);
+    // over eight parts a hundred it asks 40,000, below: it has passed the tempo, and writes
+    deck = command_(deck, .tempo_range).deck;
+    try testing.expect(deck.tempo.caught);
+    try testing.expectEqual(@as(i32, 40_000), deck.tempo.ppm);
+}
+
 test "a playing deck whose range changes is at the new tempo's exact step from its next block" {
     var deck = play(told(loadedDeck(), .{ .slide = 500_000 })).deck;
     try testing.expectEqual(D.stepOf(50_000), renderBlocks(&deck, 1).step);
@@ -2345,8 +2373,9 @@ test "a change of range moves no tempo the slider does not write: locked, not ye
     deck = command_(deck, .tempo_range).deck;
     try testing.expect(deck.tempo.locked);
     try testing.expectEqual(@as(i32, 30_000), deck.tempo.ppm);
-    // reset to 0 with the slider at three tenths of its travel: not caught, and the range
-    // changes nothing; the slider catches the tempo by what it asks over the new range
+    // reset to 0 with the slider at three tenths of its travel: not caught, and a range
+    // over which it asks the same side of the tempo changes nothing; the slider catches the
+    // tempo by what it asks over the new range
     deck = command_(sliderAt(.{}, 30_000), .tempo_reset).deck;
     deck = command_(deck, .tempo_range).deck;
     try testing.expect(!deck.tempo.caught);

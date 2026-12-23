@@ -423,7 +423,8 @@ and sends a kept one back as `tempo_range_kept`.
 | `slide` | not caught | the place is kept; the slider catches the tempo when what it asks over the range reaches or passes it, and writes from there |
 | `tempo_range` | any | the range is the next in the list, the first after the last |
 | `tempo_range` | the slider writes the tempo and has been read | the tempo is at once the same share of the new range: a playing motor at the tempo's step is at the new one's, an exact step, from its next block |
-| `tempo_range` | locked, not caught, or the slider never read | the tempo stays |
+| `tempo_range` | not caught | the slider catches the tempo if what it asks over the new range is on the tempo, or the other side of it from what it asked over the old: then the tempo is what it asks. Else the tempo stays |
+| `tempo_range` | locked, or the slider never read | the tempo stays |
 | `tempo_range_kept` | any | the range is the one named, and the tempo as after `tempo_range`; a place past the last range is passed over |
 
 A program's slider is a place and nothing else: no program holds a range, and

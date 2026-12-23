@@ -1,6 +1,6 @@
 //! What a deck's controls mean, with no controller's bytes in it: an absolute control that
 //! catches up with the value it sets, a key held with a cool-down, a tempo slider's reading
-//! as the tempo it asks, and a deck's vinyl times, their lock and the presets. Every
+//! as where it stands and the tempo's ranges, and a deck's vinyl times, their lock and the presets. Every
 //! machine number is the caller's. docs/spec/control.md.
 //!
 //! This file is the map and nothing else.

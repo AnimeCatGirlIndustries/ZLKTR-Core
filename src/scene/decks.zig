@@ -747,7 +747,8 @@ pub fn Of(comptime N: type) type {
             // to the nearest hundredth, and nothing is not negative
             try testing.expectEqualStrings("+0.01%", tempoText(50, &buf));
             try testing.expectEqualStrings("+0.00%", tempoText(-49, &buf));
-            // the slider's range is a tenth either way; whatever is sent, two digits are said
+            // a tenth either way, a slider's stop over one of its ranges; whatever is sent, two
+            // digits are said
             try testing.expectEqualStrings("-10.00%", tempoText(-100_000, &buf));
             try testing.expectEqualStrings("+99.99%", tempoText(std.math.maxInt(i32), &buf));
             try testing.expectEqualStrings("-99.99%", tempoText(std.math.minInt(i32), &buf));

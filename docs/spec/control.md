@@ -2,7 +2,8 @@
 
 What a controller's knobs, keys and slider mean to a deck, with no controller's bytes in it:
 an absolute control that catches up with the value it sets; a key held, with a cool-down
-after it is let go; a tempo slider's reading as the tempo it asks; a deck's vinyl times
+after it is let go; a tempo slider's reading as where it stands, and the tempo a slider
+there asks over a deck's range; a deck's vinyl times
 (brake, start, lift), their lock and the presets. The deck program reads the XDJ-XZ's
 controls through these; the desktop sets the same times and shows the same presets; another
 controller is these with its own numbers. They are `zlktr-xz`'s
