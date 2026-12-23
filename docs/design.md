@@ -149,7 +149,7 @@ with their generator in the spec. Pairing's are the CFRG draft's own.
 
 ## How a piece arrives
 
-Keep a portable operation with its tests. Specify borrowing and resource limits, exercise it on the host and ARM, then check the consumer against its new lock.
+Keep a portable operation with its tests. Specify borrowing and resource limits, exercise it on the host and ARM, then check the consumer built with it (`zig build --fork` there, or the commit taken in its `build.zig.zon`).
 
 Where a piece sits: a module a concern under `src/`, its directory and a map file of the same
 name (`src/dsp.zig` and `src/dsp/`), reached from `src/root.zig`. A piece that links C (the

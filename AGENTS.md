@@ -17,6 +17,6 @@ with independent clones. Keep edits in the active worktree.
 - Run `zig fmt --check src build.zig` and `zig build`. For deck paths run the
   [ARM tests](README.md#building-and-testing). Update affected specs and open
   checks with the change.
-- Land and push verified work without a separate approval round. Make the Core
-  commit available before moving consumer locks. Follow the umbrella rules for
-  recording tested pins. Never force a shared branch.
+- Land and push verified work without a separate approval round. Push the Core
+  commit before a consumer names it in `build.zig.zon`. Follow the umbrella
+  rules for recording tested pins. Never force a shared branch.
