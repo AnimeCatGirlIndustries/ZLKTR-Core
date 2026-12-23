@@ -53,6 +53,10 @@ const curves = [_]Option{ .{ .name = "curve1" }, .{ .name = "curve2" }, .{ .name
 /// An output's attenuation, each option standing for its decibels.
 const attenuations = [_]Option{ .{ .name = "0db", .value = 0 }, .{ .name = "-6db", .value = -6 }, .{ .name = "-12db", .value = -12 } };
 
+/// A deck's tempo ranges, each option standing for its parts a hundred of the track's own
+/// speed at the slider's stop. The owner's choice.
+const tempo_ranges = [_]Option{ .{ .name = "8", .value = 8 }, .{ .name = "10", .value = 10 }, .{ .name = "50", .value = 50 } };
+
 /// Every setting. A new one is a line here, its name never reused for another meaning.
 pub const rows = [_]Row{
     // a deck's platter: how long a stop and a start take, and whether the deck's other
@@ -81,6 +85,10 @@ pub const rows = [_]Row{
     // QUANTIZE, one key for every deck: a point set on the nearest beat, a jump taken on the
     // beat (docs/spec/deck.md, "Quantize"). On until the key says otherwise: a first value
     .{ .name = "quantize", .kind = .boolean, .default = 1, .label = "Quantize" },
+    // a deck's tempo range, which TEMPO RANGE goes through in the options' order
+    // (docs/spec/deck.md, "The tempo's range"). The owner's choice: 10 until the key says
+    // otherwise
+    .{ .name = "tempo.range", .kind = .{ .choice = &tempo_ranges }, .default = 1, .scope = .deck, .label = "Tempo range", .unit = "%" },
 };
 
 comptime {
@@ -242,6 +250,7 @@ test "every choice's options keep their index" {
         .{ "mixer.booth_attenuator", &.{ "0db", "-6db", "-12db" } },
         .{ "mixer.eq_curve", &.{ "equalizer", "isolator" } },
         .{ "mixer.master_eq", &.{ "master_out", "master_out_and_booth" } },
+        .{ "tempo.range", &.{ "8", "10", "50" } },
     };
     for (pinned) |p| {
         const options = rows[Settings(1).find(p[0]).?].kind.choice;
@@ -283,6 +292,20 @@ test "the longest value fits, and a boolean is on or off" {
     try testing.expectEqualStrings("5000", Table.formatValue(rows[0].kind, 5000, &out));
     try testing.expectEqualStrings("off", Table.formatValue(.boolean, 0, &out));
     try testing.expectEqual(@as(u32, 1), try Table.parseValue(.boolean, "on"));
+}
+
+test "tempo.range: a deck's own, 10 until it is written, each option its parts a hundred" {
+    const Table = Settings(2);
+    const C = Codec(Table);
+    const row = Table.find("tempo.range").?;
+    try testing.expectEqual(Scope.deck, rows[row].scope);
+    const base = Table.Values.defaults();
+    try testing.expectEqual([2]u32{ 1, 1 }, base.v[row]);
+    for ([_]i32{ 8, 10, 50 }, rows[row].kind.choice) |percent, option| try testing.expectEqual(@as(?i32, percent), option.value);
+    var values: Table.Values = undefined;
+    try testing.expectEqual(config_file.Result{ .loaded = 2 }, C.parse("deck1.tempo.range = 50\ndeck2.tempo.range = 8\n", .drive, &base, &values));
+    try testing.expectEqual([2]u32{ 2, 0 }, values.v[row]);
+    try testing.expect(C.parse("tempo.range = 16\n", .drive, &base, &values) == .refused);
 }
 
 test "quantize: one for the machine, on until it is written off" {

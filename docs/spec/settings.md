@@ -29,6 +29,7 @@ so the deck and the desktop read and write one file the same way. The file's for
 | `mixer.eq_curve` | choice: `equalizer`, `isolator` | equalizer | one | EQ curve | the same |
 | `mixer.master_eq` | choice: `master_out`, `master_out_and_booth`: which outputs the master equalizer acts on | master_out | one | Master EQ | the same |
 | `mixer.peak_limiter` | boolean | on | one | Peak limiter | the same |
+| `tempo.range` | choice: `8`, `10`, `50`, standing for the parts a hundred of the track's own speed the TEMPO slider asks at a stop | 10 | deck | Tempo range (%) | the TEMPO RANGE key, each deck's own ([deck.md](deck.md), "The tempo's range"); the owner's choice of ranges and of 10 |
 | `quantize` | boolean | on | one | Quantize | the QUANTIZE key, one for every deck ([deck.md](deck.md), "Quantize"); on is a first value, nobody's reading |
 
 A deck writes `deck.conf` a few seconds after a change, whole, by

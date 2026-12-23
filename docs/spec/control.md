@@ -15,7 +15,7 @@ lift settings, and the knob", "SHIFT and JOG MODE", "The TEMPO slider and TEMPO 
 | `src/control.zig` | the map: `catchup`, `hold`, `tempo`, `vinyl` |
 | `control/catchup.zig` | `Line`, `Curve`, `value`, `reaches`, `Catch`, `Turned`: an absolute control's reading as a value, its dead band and stop zones, its catch-up |
 | `control/hold.zig` | `Hold`: up, down, or cooling until a time |
-| `control/tempo.zig` | `Calibration`, `Line`, `ppm`: a slider's reading as parts a million of the track's own speed |
+| `control/tempo.zig` | `Calibration`, `travel`, `place`, `over`, `ranges_ppm`, `range_default`, `next`: a slider's reading as where it stands in its travel, the tempo a slider there asks over a range, and the ranges a deck goes through |
 | `control/vinyl.zig` | `Knob`, `Times`, `Preset`, `PresetTimes`, `presets`, `most`, `names`, `Kept`, `Vinyl`: the brake, start and lift, the lock, the presets, the knob that sets them, and what the settings table keeps of them |
 
 The first file is `catchup`, not `catch`: `catch` is a word of Zig's own and cannot name a
@@ -23,7 +23,7 @@ declaration.
 
 | Caller | For |
 |---|---|
-| `zlktr-xz`, `src/deck/control/step.zig` | each deck's `Vinyl` and its two `Hold`s (SHIFT, JOG MODE) in the controls' state; each knob reading to `Vinyl.turned`; each slider reading to `tempo.ppm` with that slider's calibration |
+| `zlktr-xz`, `src/deck/control/step.zig` | each deck's `Vinyl` and its two `Hold`s (SHIFT, JOG MODE) in the controls' state; each knob reading to `Vinyl.turned`; each slider reading to `tempo.place` with that slider's calibration |
 | `zlktr-xz`, `src/deck/scene/overlay.zig` | what the overlay draws of a deck: its `Vinyl` (the times, the lock, the knob's place and whether it is caught) |
 | `zlktr-xz`, `src/deck/config.zig` | stays there: the XDJ-XZ's numbers, given as parameters (the knob's top and band, the cool-down, each slider's calibration, the hold and the range) |
 | the desktop | the same times and presets shown and set, kept through the settings table's `vinyl.*` rows |
@@ -48,8 +48,10 @@ Every type is a value; nothing allocates, does I/O or reads a clock. A time is a
 | `Hold.next(self: Hold, is_down: bool, now: units.MonoNs, cool_down_ns: u64) Hold` | down is `.down`; let go after down cools for `cool_down_ns` (saturating at the clock's end); up told again does not start it over | method |
 | `Hold.holding(self: Hold, now: units.MonoNs) bool` | down, or cooling and not yet past | method |
 | `tempo.Calibration` | one slider's readings: `bottom`, `centre`, `top` (`u16`) | value |
-| `tempo.Line` | `hold: u16` (readings either side of the centre that are the track's own speed), `range_ppm: u32` (the tempo at each stop; above `maxInt(i32)` taken as it) | value |
-| `tempo.ppm(cal: Calibration, line: Line, reading: u16) i32` | 0 within `hold` of the centre; past it a line to `-range_ppm` at the top and `+range_ppm` at the bottom; held at each beyond its stop, and on a side with no room past the hold | function |
+| `tempo.travel` | 1,000,000: a slider at a stop, in the parts a place is counted in | value |
+| `tempo.place(cal: Calibration, hold: u16, reading: u16) i32` | where the slider stands: 0 within `hold` readings of the centre; past it a line to `-travel` at the top and `+travel` at the bottom; held at each beyond its stop, and on a side with no room past the hold | function |
+| `tempo.over(range_ppm: u32, at: i32) i32` | the tempo a slider at `at` asks over a range, in parts a million of the track's own speed: `range_ppm * at / travel` towards 0. A place past the travel asks the range; a range above `maxInt(i32)` is taken as it. The deck calls it with its own range (deck.md, "The tempo's range") | function |
+| `tempo.ranges_ppm`, `tempo.range_default`, `tempo.next(range: u8) u8` | the ranges a deck goes through, each the tempo at the slider's stop in parts a million, made from the options of the settings row `tempo.range` (80,000, 100,000 and 500,000); the row's default, a range's place; the range TEMPO RANGE takes after one, the first after the last | values, function |
 | `vinyl.Knob` | `.brake`, `.start`, `.lift`: what the knob sets | enum |
 | `vinyl.Times` | `brake_ms`, `start_ms`, `lift_ms` (`u32`): the time to lose, gain, and regain after a let-go, a speed of one; each defaults to its row's default | value |
 | `vinyl.Preset`, `vinyl.PresetTimes`, `vinyl.presets` | `.immediate` (0, 0), `.turntable` (700, 700), `.power` (4,000, 2,000): `PresetTimes{ brake_ms, start_ms }`, never the lift; `presets` a const `std.enums.EnumArray(Preset, PresetTimes)`; `Preset.times()`, `Preset.holds(vinyl) bool` | enum, data |
@@ -72,10 +74,10 @@ the caller's, kept in its state and handed back each call.
 | The knob is absolute and catches up | after the start, a preset, an unlock, a drive's file, or what it sets changing, it sets nothing until its reading reaches or passes the held value; never read before, only on it |
 | A dead band, for a change and a level alike | a reading within `band` of the last change's is nothing. A level (a link's first reply, or the first after lost replies) past the band is taken and shows nothing; the very first reading is taken whatever it is |
 | A held value at either end is reached | each stop zone is `band` wide, so a pot resting short of its stop still reaches 0 or `most` |
-| No float | the square in `u64`; the tempo line `range_ppm * along / whole` in `i64` |
-| A reading out of range is clamped | above `top` is `top`; a slider past a stop is held at that stop's tempo; a time past its row's `max`, from a drive or a knob whose `most` is larger, is the `max`. Never a panic or an assert on a caller's number |
+| No float | the square in `u64`; the slider's line `travel * along / whole` and the range's share `range_ppm * at / travel` in `i64` |
+| A reading out of range is clamped | above `top` is `top`; a slider past a stop is held at that stop; a time past its row's `max`, from a drive or a knob whose `most` is larger, is the `max`. Never a panic or an assert on a caller's number |
 | The presets are data | a const table both programs show. A preset is never stored: what is kept is the times and the lock, so no preset has a stored number |
-| Machine numbers are parameters | the knob's `Line`, the cool-down, each `Calibration` and the tempo `Line` come from the caller |
+| Machine numbers are parameters | the knob's `Line`, the cool-down, each `Calibration` and the slider's hold come from the caller; the ranges are the settings table's |
 | Times | every time is `units.MonoNs`; `Hold`'s cool-down a parameter in ns |
 
 ## What stays in zlktr-xz

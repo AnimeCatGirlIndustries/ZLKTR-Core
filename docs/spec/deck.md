@@ -70,7 +70,7 @@ every test that reads a block's audio.
 | `jog: jog.tracker.Jog` | the jog's numbers, for the tracker and the platter | `config.deck.jog`'s |
 | `rate: u32` | the deck's frames a second | `config.arena.rate` (44,100) |
 | `block_frames: u32` | the frames of a block: a motor's start or brake is a share of a speed a block | `config.audio.block_frames` (128) |
-| `tempo_limit_ppm: i32` | the tempo held to this either way before it is a step; not negative | `config.deck.tempo_limit_ppm` |
+| `tempo_limit_ppm: i32` | the tempo held to this either way before it is a step; not negative, and no less than the widest of the tempo's ranges | `config.deck.tempo_limit_ppm` |
 | `scrub_turn_frames: u32` | the frames a turn of the jog moves the playhead in a scrub | `config.deck.jog.scrub_turn_frames` |
 | `shape: sinc.Shape` | the resampler's shape, for the greatest step a block holds | `sinc.shape.shared` |
 
@@ -196,9 +196,10 @@ the deck's and are not in it, having none yet.
 | `loop` | `LoopView`: the loop's state by name and its ends, 0 for an end it has none of |
 | `slip` | where the motor has gone on to while slip holds the deck away, null otherwise |
 | `tempo`, `locked`, `caught` | the tempo in parts a million, its lock, whether the slider has caught it. The lock and the catch are read by a program's trace of the deck's state |
+| `range` | the tempo's range: its place in `control.tempo.ranges_ppm`, the settings row's value |
 | `slip_on`, `quantize`, `shift`, `pads` | the deck's levels and what its pads do. SHIFT is read by a program's trace of the deck's state |
 
-An empty deck's view is its levels and its tempo, and nothing of a track. The view is 56
+An empty deck's view is its levels and its tempo, and nothing of a track. The view is 60
 bytes at zlktr-xz's numbers.
 
 ### A deck's lights
@@ -385,7 +386,9 @@ sent.
 |---|---|---|
 | `shift: bool` | `Deck.shift` | SHIFT went down or came up. Let go, a scrub ends. TEMPO RESET, a hot cue's pad, 4 BEAT, LOOP IN and the jog read this field; no event carries SHIFT of its own |
 | `loop_in`, `loop_in_up`, `loop_out`, `loop_out_up`, `four_beat`, `four_beat_up` | `Deck.keys` | A loop key went down or came up: its press's own rule, and the key held by the deck for its hold and for the end the jog moves ("Beat loops"). A let-go of a key the deck does not hold is passed over: the deck is as it was, so a sender may say a key found up without knowing whether its press was sent |
-| `slider: i32` | `Tempo.slider`, `Tempo.ppm` | The slider's tempo in parts a million; every event is a new reading |
+| `slide: i32` | `Tempo.slider`, `Tempo.ppm` | Where the slider stands, in parts a million of its travel (`control.tempo.place`); every event is a new reading. The deck makes it a tempo over its range ("The tempo's range") |
+| `tempo_range` | `Tempo.range`, `Tempo.ppm` | TEMPO RANGE pressed: the next range |
+| `tempo_range_kept: u8` | `Tempo.range`, `Tempo.ppm` | Set, not gone on from: from a kept setting, or when the sender sends a deck its levels afresh. A range's place in `control.tempo.ranges_ppm` |
 | `brake_ms`, `start_ms`, `lift_ms`: `u16` | `Deck.settings` | One time changed, in ms |
 | `slip` | `Deck.slip` | The key pressed: turned over |
 | `quantize` | `Deck.quantize` | The key pressed: turned over |
@@ -403,6 +406,31 @@ applied in the order sent" and "SLIP and QUANTIZE are the deck's" in
 
 Not yet in the stream: a jog reply is still applied before the events of
 its turn, and an event has no time of its own.
+
+### The tempo's range
+
+A deck holds its tempo's range: one of `control.tempo.ranges_ppm`, the tempo the
+slider asks at a stop. The ranges are the options of the settings row
+`tempo.range` ([settings.md](settings.md)), 8, 10 and 50 parts a hundred, and a
+deck begins at the row's default, 10. The range is the deck's own state, each
+deck's its own. A program keeps it in the settings from the view's `range`
+and sends a kept one back as `tempo_range_kept`.
+
+| Event | Deck | What the deck does |
+|---|---|---|
+| `slide` | the slider writes the tempo (not locked, caught) | the tempo is the slider's share of the range: `control.tempo.over(range, place)` |
+| `slide` | locked | the place is kept and the tempo stays |
+| `slide` | not caught | the place is kept; the slider catches the tempo when what it asks over the range reaches or passes it, and writes from there |
+| `tempo_range` | any | the range is the next in the list, the first after the last |
+| `tempo_range` | the slider writes the tempo and has been read | the tempo is at once the same share of the new range: a playing motor at the tempo's step is at the new one's, an exact step, from its next block |
+| `tempo_range` | locked, not caught, or the slider never read | the tempo stays |
+| `tempo_range_kept` | any | the range is the one named, and the tempo as after `tempo_range`; a place past the last range is passed over |
+
+A program's slider is a place and nothing else: no program holds a range, and
+what a program shows of the range it reads from the view's `range`.
+
+Key lock (MASTER TEMPO: the tempo changed and the pitch kept) is not built: a
+deck's speed and pitch move together over every range.
 
 ### Quantize (step 41)
 

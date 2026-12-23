@@ -112,9 +112,10 @@ pub fn Of(comptime Loaded: type) type {
             /// SHIFT went down or came up. The jog scrubs only while it is down, with no
             /// cool-down.
             shift: bool,
-            /// The TEMPO slider moved: the tempo it asks where it stands, parts a million of
-            /// the track's own speed.
-            slider: i32,
+            /// The TEMPO slider moved: where it stands, parts a million of its travel from its
+            /// centre to a stop, faster above 0 (`control.tempo.place`). The deck makes it a
+            /// tempo over its range.
+            slide: i32,
             /// The brake's time as it now stands, the start's, and the lift's: each a speed of
             /// one in that many ms.
             brake_ms: u16,
@@ -136,6 +137,12 @@ pub fn Of(comptime Loaded: type) type {
             loop_in_up,
             loop_out_up,
             four_beat_up,
+            /// TEMPO RANGE pressed: the deck's tempo range is the next of its ranges.
+            tempo_range,
+            /// The deck's tempo range as the settings have it, its place in
+            /// `control.tempo.ranges_ppm`: set, when a drive's settings are applied or a
+            /// deck is sent its levels afresh.
+            tempo_range_kept: u8,
         };
     };
 }
@@ -155,7 +162,7 @@ test "a load holds what the program names its track by and its length" {
 
 test "the cases and the fields a recorded trace names keep their names and their order" {
     const S = Of(Lane);
-    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "pad", "pad_up", "pad_mode", "four_beat", "loop_store", "loop_call", "loop_delete", "shift", "slider", "brake_ms", "start_ms", "lift_ms", "slip", "quantize", "quantize_kept", "released", "loop_in_up", "loop_out_up", "four_beat_up" }, std.meta.fieldNames(S.Command));
+    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "pad", "pad_up", "pad_mode", "four_beat", "loop_store", "loop_call", "loop_delete", "shift", "slide", "brake_ms", "start_ms", "lift_ms", "slip", "quantize", "quantize_kept", "released", "loop_in_up", "loop_out_up", "four_beat_up", "tempo_range", "tempo_range_kept" }, std.meta.fieldNames(S.Command));
     try testing.expectEqualSlices([]const u8, &.{ "none", "in", "out" }, std.meta.fieldNames(Adjust));
     try testing.expectEqualSlices([]const u8, &.{ "play", "cue", "cue_up" }, std.meta.fieldNames(Pressed));
 }

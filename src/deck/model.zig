@@ -29,6 +29,7 @@
 const std = @import("std");
 const sinc = @import("../sinc.zig");
 const command = @import("sent.zig");
+const control = @import("../control.zig");
 const platter = @import("../jog/platter.zig");
 const tracker = @import("../jog/tracker.zig");
 const points = @import("../model/points.zig");
@@ -300,16 +301,19 @@ pub const Loop = union(enum) {
     }
 };
 
-/// The deck's one tempo: its value, whether it is locked, and whether the slider has
-/// caught it since a reset or an unlock left it elsewhere.
+/// The deck's one tempo: its value, its range, whether it is locked, and whether the slider
+/// has caught it since a reset, an unlock or a change of range left it elsewhere.
 pub const Tempo = struct {
     /// Parts a million of the track's own speed: 0 is as recorded.
     ppm: i32 = 0,
+    /// The range the slider asks over: its place in `control.tempo.ranges_ppm`.
+    range: u8 = control.tempo.range_default,
     /// Locked: the slider moves nothing. A touch never locks it.
     locked: bool = false,
     /// The slider writes the tempo: it has caught it.
     caught: bool = true,
-    /// Where the slider last stood, parts a million, to know when it crosses the tempo.
+    /// Where the slider last stood, parts a million of its travel (`control.tempo.place`),
+    /// to know when it crosses the tempo and what it asks when the range changes.
     slider: ?i32 = null,
 };
 
@@ -399,6 +403,8 @@ pub fn Of(comptime d: Description) type {
     return struct {
         comptime {
             std.debug.assert(d.tempo_limit_ppm >= 0);
+            // every range a slider asks over is inside what a tempo is held to
+            for (control.tempo.ranges_ppm) |range| std.debug.assert(range <= d.tempo_limit_ppm);
             // a hold is timed in 14 bits of ms (`Keys.Ms`)
             std.debug.assert(d.loop_hold_ms < (1 << 13));
         }
@@ -479,6 +485,8 @@ pub fn Of(comptime d: Description) type {
             slip: ?u32 = null,
             /// The tempo, parts a million; locked; and whether the slider has caught it.
             tempo: i32 = 0,
+            /// The tempo's range: its place in `control.tempo.ranges_ppm`.
+            range: u8 = control.tempo.range_default,
             locked: bool = false,
             caught: bool = true,
             slip_on: bool = false,
@@ -491,6 +499,7 @@ pub fn Of(comptime d: Description) type {
         pub fn view(deck: *const Deck) View {
             var v: View = .{
                 .tempo = deck.tempo.ppm,
+                .range = deck.tempo.range,
                 .locked = deck.tempo.locked,
                 .caught = deck.tempo.caught,
                 .slip_on = deck.slip,
@@ -762,6 +771,16 @@ pub fn Of(comptime d: Description) type {
                         }
                         return .{ .deck = to };
                     },
+                    // the next range, the first after the last
+                    .tempo_range => {
+                        ranged(&to, control.tempo.next(deck.tempo.range));
+                        return .{ .deck = to };
+                    },
+                    // set, not gone on from: a range no deck has is passed over
+                    .tempo_range_kept => |range| {
+                        if (range < control.tempo.ranges_ppm.len) ranged(&to, range);
+                        return .{ .deck = to };
+                    },
                     .loop_in => {
                         to.keys.loop_in = true;
                         to.keys.loop_in_waits = true;
@@ -853,8 +872,8 @@ pub fn Of(comptime d: Description) type {
                         if (deck.shift and !down) to.platter = Platter.unshifted(deck.platter, jog_, seenOf(to, limits, wake_ns));
                         return .{ .deck = to };
                     },
-                    .slider => |ppm| {
-                        slid(&to, ppm);
+                    .slide => |place| {
+                        slid(&to, place);
                         return .{ .deck = to };
                     },
                     .brake_ms => |time| {
@@ -1639,15 +1658,30 @@ pub fn Of(comptime d: Description) type {
             return null;
         }
 
-        /// The slider read: it writes the tempo once it has caught it, unless the tempo is locked.
-        /// It catches the tempo when a reading reaches it or passes it.
-        fn slid(deck: *Deck, ppm: i32) void {
+        /// The tempo a slider at `place` asks over the range at `range`.
+        fn tempoAsked(range: u8, place: i32) i32 {
+            return control.tempo.over(control.tempo.ranges_ppm[range], place);
+        }
+
+        /// The deck's range is `range`. The slider stands where it stood, so a tempo it writes
+        /// is what it asks over the range at once; a tempo it does not write (locked, not
+        /// caught, the slider never read) stays.
+        fn ranged(deck: *Deck, range: u8) void {
+            deck.tempo.range = range;
+            if (!deck.tempo.locked and deck.tempo.caught) if (deck.tempo.slider) |place| setTempo(deck, tempoAsked(range, place));
+        }
+
+        /// The slider read at `place`: it writes the tempo it asks over the deck's range once it
+        /// has caught the tempo, unless the tempo is locked. It catches the tempo when what a
+        /// reading asks reaches it or passes it.
+        fn slid(deck: *Deck, place: i32) void {
             const was = deck.tempo.slider;
-            deck.tempo.slider = ppm;
+            deck.tempo.slider = place;
             if (deck.tempo.locked) return;
+            const ppm = tempoAsked(deck.tempo.range, place);
             if (!deck.tempo.caught) {
                 const tempo = deck.tempo.ppm;
-                const reached = ppm == tempo or if (was) |w| (w < tempo) != (ppm < tempo) else false;
+                const reached = ppm == tempo or if (was) |w| (tempoAsked(deck.tempo.range, w) < tempo) != (ppm < tempo) else false;
                 if (!reached) return;
                 deck.tempo.caught = true;
             }
@@ -2167,9 +2201,9 @@ fn told(deck: D.Deck, event: D.Command) D.Deck {
     return nextOf(deck, &no_marks, &idle, deck_limits, .{ .command = event }, 0).deck;
 }
 
-/// The slider moved to `ppm`.
+/// The slider moved to where it asks `ppm` over the range a deck begins at, a tenth.
 fn sliderAt(deck: D.Deck, ppm: i32) D.Deck {
-    return told(deck, .{ .slider = ppm });
+    return told(deck, .{ .slide = ppm * 10 });
 }
 
 /// The deck rendered `n` blocks with no jog, and what the last one said.
@@ -2249,6 +2283,78 @@ test "the slider writes the tempo while unlocked and caught; TEMPO RESET: it unl
     deck = sliderAt(deck, 35_000);
     try testing.expectEqual(@as(i32, -5_000), deck.tempo.ppm);
     deck = sliderAt(deck, -10_000);
+    try testing.expectEqual(@as(i32, -10_000), deck.tempo.ppm);
+}
+
+test "a deck begins at the settings' range; TEMPO RANGE takes the next, the first after the last, and the view says which" {
+    var deck: D.Deck = .{};
+    try testing.expectEqual(@as(u32, 100_000), control.tempo.ranges_ppm[D.view(&deck).range]);
+    for ([_]u32{ 500_000, 80_000, 100_000, 500_000 }) |range| {
+        deck = command_(deck, .tempo_range).deck;
+        try testing.expectEqual(range, control.tempo.ranges_ppm[D.view(&deck).range]);
+    }
+}
+
+test "the slider is a place: the tempo it writes is its share of the deck's range, and a change of range makes it the same share of the new one at once" {
+    // half the travel towards faster, over a tenth
+    var deck = told(.{}, .{ .slide = 500_000 });
+    try testing.expectEqual(@as(i32, 50_000), deck.tempo.ppm);
+    // over a half; over eight parts a hundred; and a tenth again
+    for ([_]i32{ 250_000, 40_000, 50_000 }) |tempo| {
+        deck = command_(deck, .tempo_range).deck;
+        try testing.expectEqual(tempo, deck.tempo.ppm);
+        try testing.expect(deck.tempo.caught);
+    }
+    // the slider moved under the widest range writes over it: at its top stop, half speed
+    deck = told(command_(deck, .tempo_range).deck, .{ .slide = -1_000_000 });
+    try testing.expectEqual(@as(i32, -500_000), deck.tempo.ppm);
+    try testing.expectEqual(unit / 2, D.stepOf(deck.tempo.ppm));
+}
+
+test "a kept range sets the deck's, whatever it was, as TEMPO RANGE's change does to the tempo; one no deck has is passed over" {
+    var deck = told(.{}, .{ .slide = 500_000 });
+    deck = told(deck, .{ .tempo_range_kept = 0 });
+    try testing.expectEqual(@as(u32, 80_000), control.tempo.ranges_ppm[D.view(&deck).range]);
+    try testing.expectEqual(@as(i32, 40_000), deck.tempo.ppm);
+    // the same again changes nothing; the widest; one past the last is no range
+    deck = told(deck, .{ .tempo_range_kept = 0 });
+    try testing.expectEqual(@as(i32, 40_000), deck.tempo.ppm);
+    deck = told(deck, .{ .tempo_range_kept = 2 });
+    try testing.expectEqual(@as(i32, 250_000), deck.tempo.ppm);
+    deck = told(deck, .{ .tempo_range_kept = 3 });
+    try testing.expectEqual(@as(u32, 500_000), control.tempo.ranges_ppm[D.view(&deck).range]);
+    try testing.expectEqual(@as(i32, 250_000), deck.tempo.ppm);
+}
+
+test "a playing deck whose range changes is at the new tempo's exact step from its next block" {
+    var deck = play(told(loadedDeck(), .{ .slide = 500_000 })).deck;
+    try testing.expectEqual(D.stepOf(50_000), renderBlocks(&deck, 1).step);
+    deck = command_(deck, .tempo_range).deck;
+    const moved_ = renderBlocks(&deck, 1);
+    try testing.expectEqual(D.stepOf(250_000), moved_.step);
+    try testing.expect(!moved_.deck.track.loaded.slid);
+}
+
+test "a change of range moves no tempo the slider does not write: locked, not yet caught, or a slider never read" {
+    // a slider never read: the tempo stays 0 and the range is the next
+    var deck = command_(.{}, .tempo_range).deck;
+    try testing.expectEqual(@as(i32, 0), deck.tempo.ppm);
+    try testing.expectEqual(@as(u32, 500_000), control.tempo.ranges_ppm[D.view(&deck).range]);
+    // locked at 30,000: the range goes round and the tempo is kept
+    deck = command_(told(sliderAt(.{}, 30_000), .{ .shift = true }), .tempo_reset).deck;
+    deck = command_(deck, .tempo_range).deck;
+    try testing.expect(deck.tempo.locked);
+    try testing.expectEqual(@as(i32, 30_000), deck.tempo.ppm);
+    // reset to 0 with the slider at three tenths of its travel: not caught, and the range
+    // changes nothing; the slider catches the tempo by what it asks over the new range
+    deck = command_(sliderAt(.{}, 30_000), .tempo_reset).deck;
+    deck = command_(deck, .tempo_range).deck;
+    try testing.expect(!deck.tempo.caught);
+    try testing.expectEqual(@as(i32, 0), deck.tempo.ppm);
+    deck = told(deck, .{ .slide = 100_000 });
+    try testing.expectEqual(@as(i32, 0), deck.tempo.ppm);
+    deck = told(deck, .{ .slide = -20_000 });
+    try testing.expect(deck.tempo.caught);
     try testing.expectEqual(@as(i32, -10_000), deck.tempo.ppm);
 }
 
@@ -5224,7 +5330,7 @@ test "a deck's view: empty; loaded and on its cue point; CUE sounding it; playin
     try testing.expect(!v.on_cue and v.transport == .playing);
     // playing, with its levels
     deck = told(told(told(play(deck).deck, .slip), .quantize), .{ .pad_mode = .beat_jump });
-    deck = told(told(deck, .{ .shift = true }), .{ .slider = 30_000 });
+    deck = told(told(deck, .{ .shift = true }), .{ .slide = 300_000 });
     _ = renderBlocks(&deck, 3);
     v = D.view(&deck);
     try testing.expect(v.transport == .playing and !v.on_cue and v.slip_on and v.quantize and v.shift);
