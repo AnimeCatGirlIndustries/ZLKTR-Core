@@ -1,8 +1,9 @@
 # Core development
 
 Use the [spec index](README.md) for contracts and [design](design.md) for
-module boundaries. XZ and Desktop consume the commit in each program's
-`core.lock`. Test a change in both affected consumers before rolling the pins.
+module boundaries. XZ and Desktop each name the commit they build
+with in `build.zig.zon` and take a newer one when they need it. Try a change in
+an affected consumer with `zig build --fork` there before landing it here.
 
 | Area | Available | Next check or dependency |
 | --- | --- | --- |

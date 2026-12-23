@@ -169,7 +169,7 @@ number that is one machine's (it reaches this library as a compile-time paramete
 
 See [build commands](../README.md#building-and-testing) for the host, cross-target and ARM checks.
 
-Consumers extract the commit in their own `core.lock` from Core history using `git archive`. Keep the repository complete.
+Consumers fetch this repository as a Zig package at the commit in their own `build.zig.zon`. `build.zig.zon` here lists the paths a consumer receives; keep it complete.
 
 ## Gaps
 

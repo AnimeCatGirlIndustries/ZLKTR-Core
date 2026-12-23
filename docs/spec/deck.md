@@ -14,7 +14,8 @@ in the track, a cue point and a loop. The same model serves both consumers.
 ## The plan, across the projects
 
 One plan, each project's part landed by that project's rules. A step's code follows its
-plan; a step is adopted by `zlktr-xz` in the change that moves its `core.lock`, and its copy
+plan; a step is adopted by `zlktr-xz` in the change that takes this library's commit in its
+`build.zig.zon`, and its copy
 goes in that change.
 
 | Step | Here | In `zlktr-xz` | Elsewhere | Shows it works |

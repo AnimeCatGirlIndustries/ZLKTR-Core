@@ -63,7 +63,7 @@ whole, its README with it.
 `zlktr-xz` keeps the loader's decoding (`disk/decode.zig`): the window, the frames held
 between pages, the resume points, the turn's budget. Its `src/deck/codec/` and
 `vendor/minimp3/` are deleted in the change that adopts this, its build taking `zlktr_mp3`
-from this library at the commit its `core.lock` names, compiled as this build compiles it.
+from this library at the commit its `build.zig.zon` names, compiled as this build compiles it.
 
 | Tests that move | From |
 |---|---|
