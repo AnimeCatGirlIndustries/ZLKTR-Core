@@ -6,9 +6,11 @@ folders. This document states what exists, what to delete, what to consolidate
 and the order of the remaining work. It replaces the earlier audit of the
 library, 9P and file access.
 
-Read at Core `548fe48`, XZ `0444bc7` and Desktop `df693eb`, with both
-`core.lock` files naming that Core. Findings come from reading source. No
-test was run and nothing was measured for this document. Paths use `core:`
+Read at Core `548fe48`, XZ `0444bc7` and Desktop `df693eb`. Since then each
+consumer names its Core commit in `build.zig.zon`. Findings come from reading
+source, and [the stock program's library](#the-stock-programs-library) from
+reading the stock firmware and a trace of it on the unit. No test was run and
+nothing was measured for this document. Paths use `core:`
 for Core `src/`, `xz:` for XZ `src/deck/` and `dt:` for Desktop.
 
 Storage design is in [library decisions](library-plan.md). This document
@@ -17,17 +19,23 @@ orders the work and does not restate that design.
 ## Decisions that gate the work
 
 Phases 0 to 3 need only decisions 1 to 4. Phase 4 onward needs 5 to 8.
+Decisions 9 to 13 come from [the stock program's library](#the-stock-programs-library).
 
 | | Decision | Recommended | Gates |
 |---|---|---|---|
 | 1 | Restore the decision record. The current documents cite questions, steps and answers they no longer define ([below](#documentation-defects)) | Yes. One table of answered decisions in [library-plan.md](library-plan.md), restored from the text at Core `632f4e2`, and every cited label either defined or removed | Phase 0 |
 | 2 | Start consolidation before the catalogue layout is chosen | Yes. None of it depends on storage | Phase 1 |
 | 3 | The deck's play report has no caller outside one machine test | **Answered: play counts stay.** The report is kept, and phase 6 gives it a caller and a holder | Phase 6 |
-| 4 | How a consumer builds Core's C-backed modules. Each consumer extracts Core's sources at `core.lock` and declares the modules itself, so SQLite's flags would be written three times | Core's `build.zig` is the one definition. Consumers call it through the Zig package mechanism, still pinned by `core.lock` | Phase 3 |
+| 4 | How a consumer builds Core's C-backed modules. Each consumer takes Core as a Zig package at the commit its `build.zig.zon` names, and declares Core's modules itself, so SQLite's flags would be written three times | Core's `build.zig` is the one definition, and consumers take its modules from the package | Phase 3 |
 | 5 | C9: the Arrow track store is the catalogue of tracks, and where it lies | The catalogue. A file of its own under `.zlktr`, so any Arrow reader opens it by path | Phase 4 |
 | 6 | C1 and C6: the tables of version 1 and the two-part version | A sitting per table group. Two-part version before any drive is written | Phase 4 |
 | 7 | C5: an MP3's audio region | As [audio](spec/audio.md) proposes, with vectors | An MP3 row on any drive |
 | 8 | Whether a deck ever creates a library. One recorded answer says a deck scan may. The plan's C7 and C11 say a deck never writes the store | Not in the first build | Phase 5 |
+| 9 | Whether a stock export is read. A stick prepared for the stock program holds a complete library: catalogue, playlists, grids, waveforms, cues and artwork | Import on Desktop only, as one more source for phase 3's pure import. The deck reads `.zlktr` alone. Needs the catalogue's page and row layout, which is not yet recorded | Phase 3 |
+| 10 | What a deck writes to a drive. Stock writes cues to a track's own analysis file, history to its own tables and a DJ's settings to one file, and never rewrites the catalogue. Decision 8 and C7, C11 forbid every deck write | Keep the store read-only on a deck. Give plays, and later cues, a deck-written journal beside the store that Desktop folds in. This is the holder phase 6 needs when no Desktop is connected | Phase 5 |
+| 11 | Filesystems. Stock takes FAT, HFS+ and exFAT. [Drive](spec/drive.md) refuses all but exFAT | exFAT alone in the first build. FAT added when a drive made for stock is to be read in place | Phase 5 |
+| 12 | AAC in QuickTime. Stock plays it, and it is 8% of the measured collection (3,478 of 43,669). Core's header knows PCM, FLAC and MP3 | A phase of its own after phase 5, and until then such a file is listed and refused by name | Its own phase |
+| 13 | A DJ's settings on the drive. Stock keeps them in a file on the stick and the machine's on its own flash | The same split. The drive's file uses Core's settings codec | Phase 5 |
 
 ## What exists
 
@@ -47,6 +55,33 @@ moves these rows there and removes the table.
 | Deck | Folder browser over two drives and one desktop. A row is a name and whether it is a folder. No library code or schema constant exists in the deck |
 | Served trees | The deck serves the root and `device`. Desktop adds the folder. Neither serves `ctl`, a database or a writable node |
 | Play report | Parsed in Core, written in the deck, taken by no holder |
+
+## The stock program's library
+
+Based on analysis of the stock firmware (version 1.26) and a system call
+trace of it running on the unit, 2026-11-17. No manual covers the library.
+
+| | What stock does | Bearing |
+|---|---|---|
+| Catalogue | One DeviceSQL file, `PIONEER/rekordbox/export.pdb`, also looked for under a hidden root on HFS+. Tables for tracks, artists, albums, genres, keys, labels, colours, playlists, history, hot cue banks, artwork, sort and category menus and tags. The program holds no SQLite and reads none of the newer export databases | Decision 9 |
+| A track's analysis | One folder and two files a track, `PIONEER/USBANLZ/Pxxx/<8 hex>/ANLZ0000.DAT` and `.EXT`, fanned out over hashed directories. Sections for the path, the bit-rate index, two beat grids, five waveform forms, two cue lists, the key and two phrase lists. No song structure and no three-band waveform | [library-plan.md](library-plan.md) refuses a file a track for exFAT's directory cost. Stock does exactly that on this unit. Its cost was never timed |
+| Artwork | JPEG files in numbered folders, 80 by 80 and 240 by 240, named from the catalogue | Phase 4's tables |
+| Writes to the drive | Every drive is mounted read-write. Both analysis files are opened for writing on each load, with routines to write, delete and rewrite cues and hot cues. History rows are added on a timer. Settings files, connection records and recordings are written. No routine writes a play count: it is a sort column the preparing program fills | Decisions 3 and 10. A play heard for 30 s has no stock precedent either way |
+| Engine | The database runs in a process of its own, reached through pipes, with a task for each medium | Agrees with C4, SQLite on its own thread |
+| On the unit itself | Machine settings on a flash volume. No library, cache or history | Decision 13 |
+| Network | An announcement on UDP 50000, three every two seconds. Two TCP listeners, 12523 and 43931. Its own NFS, mount and portmapper servers and clients, by which players read each other's files and databases. Settings exchanged over UDP. None of these exchanges was captured | Phase 6 uses 9P and does not interoperate with stock players. Nothing recorded would let it |
+| Audio | MP3, AAC in `.aac`, `.m4a` and `.mp4`, WAV, AIFF and FLAC. 44.1 kHz inside | Decision 12 |
+| Filesystems | FAT, HFS+ after a check and forced read-write, exFAT through FUSE | Decision 11 |
+
+Not recorded anywhere, and wanted before the phase named:
+
+| Missing | Phase |
+|---|---|
+| The catalogue's page and row layout, and the settings file's fields | 3, if decision 9 is yes |
+| A drive listed before and after the stock unit used it | 5, for decision 10 |
+| Stock's time to open a drive, browse and turn a page, against the limits of phase 5 | 5 |
+| Stock's limits on track count, file size and sample rate. A stick with 48 and 96 kHz files was made and its result not kept | 5 |
+| The outcome of removing an empty second beat grid to see whether it overrides the first | 3, if decision 9 is yes |
 
 ## Prune
 
@@ -158,7 +193,7 @@ the piece of phase 1, or the later phase, that closes the row.
 ## Order of work
 
 Each Core piece lands on a Core branch. Each consumer adopts it and deletes
-its copy in the change that moves `core.lock`. Test both consumers before
+its copy in the change that advances Core in its `build.zig.zon`. Test both consumers before
 moving the umbrella pins. Phases 1 and 2 can run together in separate
 worktrees. Phase 3 needs phase 1's identity, version and path pieces.
 
