@@ -250,6 +250,22 @@ block was counted during the reads.
 Not measured: a load with the deck program running and both decks playing;
 reads through a filesystem; a drive on each jack with no external hub.
 
+Proposed: the shuttle owns every write on those links as well, since a
+write waits behind the same reads and "when no load reads the drive" does
+not come while a current track fills and neighbours preload. A write is one
+request: a settings file's save, later the play journal. Its place in the
+order is after the frames a playing deck is about to reach and a place just
+jumped to, and before the cue points' ranges, a neighbour's ranges and a
+current track's fill; once its own longest wait is up (5,000 ms for a
+settings save) it goes next after an urgent read. What bounds a write: its
+largest size is a named constant, it is made in parts no longer than a
+read's, so an urgent read waits one part at the most, and its syncs are
+counted apart from its parts. Measured earlier on one drive: a stall of 1 to
+6 s at every 25 to 30 small writes; so a sync is the costly step, a save is
+one sync, and what an urgent read waits behind a sync on the unit is not
+measured. A playing deck's frames are in memory before they are needed, and
+a jump to frames never read is the case a sync can hold.
+
 ## The queue
 
 Decided, in outline. Its rows, storage and screen are the library's to
@@ -257,15 +273,15 @@ specify.
 
 | | |
 |---|---|
-| The focus | by default a deck's next and previous track come from the view its track was loaded from, in the order that view showed: a playlist open, forward goes to the next track there |
-| The current queue | tracks added to it play before the focus is returned to. A track, an album, a playlist or a selection is added by "add to current queue"; its order can be rearranged. What is added is copied then, each entry with its whole source (volume, path, version): a queue refers to no album or playlist afterwards, and may hold tracks of several volumes. Its capacity is fixed and named with its unit in the constants, the deck's memory for it set aside at the start; an addition past it is refused |
+| The list a deck follows | by default a deck's next and previous track come from the view its track was loaded from, in the order that view showed: a playlist open, forward goes to the next track there. A place in a list is the list value and an entry's identity, never a row's number, the same pair the interface's focus on a row holds (the interface's spec, proposed on its own branch) |
+| The current queue | tracks added to it play before the followed list is returned to. A track, an album, a playlist or a selection is added by "add to current queue"; its order can be rearranged. What is added is copied then, each entry with its whole source (volume, path, version): a queue refers to no album or playlist afterwards, and may hold tracks of several volumes. Its capacity is fixed and named with its unit in the constants, the deck's memory for it set aside at the start; an addition past it is refused |
 | Two queues | SHIFT + USB 1 shows queue 1 and SHIFT + USB 2 queue 2. LINK shows the network drive |
 | A list, to the deck | a value with a kind (a folder, a library's view, a playlist, a queue), a volume where the kind has one, and for a library's view what made it (the sort and what narrowed it: an artist, an album, a search's text), so that its order is made again, never remembered. A position is the entry's own identity in that list, never an index and never the track's: a folder's is the name; a playlist and a queue, which may hold a track twice, give each entry a number that a rearrangement keeps. It answers the entry after and before, "end" at either end, "changed" when the entry is no longer in it |
 | A playlist's wrap | the setting a playlist has for itself is written by the desktop and read by the deck |
 
 Open: whether queue 1 is the left deck's and queue 2 the right's, or each
 deck may follow either; whether a queue belongs to one drive (queue 1 USB
-1's) or to none; what a queue's end does (the focus resumed, or
+1's) or to none; what a queue's end does (the followed list resumed, or
 `track_search.wrap`); whether a queue is kept, and if so where: the library's
 store is read-only on a deck, so beside it or on the unit's own settings
 volume.
