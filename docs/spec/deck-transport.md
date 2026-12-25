@@ -149,10 +149,14 @@ the overview's: 1,024 columns.
 | The transport | kept: a playing deck plays the track it arrives on, a paused one stays paused (stock, by analysis) |
 | A list's end | decided: wraps to the other end, by a setting `track_search.wrap`, on by default, that a playlist may set for itself |
 | The entry gone from its list | the list's answer is "changed": the deck stays on its track and the key is refused, counted |
+| The neighbour not yet known | the key waits, counted, and blocks nothing: the switch is made when the neighbour is resident. A held key's repeats past the one that waits are dropped |
 
 The deck does not know a list. It says "the track before" or "the track
-after" as an effect; what answers is [the residents](#the-residents), which
-already hold both neighbours.
+after" as an effect; what answers is [the residents](#the-residents), from
+the two neighbours they hold and nothing else. A list is never asked on the
+key's path: after each switch the residents ask the list for the new
+neighbours, which for a library's view is a query on the library's thread
+(proposed there at 58 ms cold).
 
 ## Holds
 
@@ -184,7 +188,7 @@ One table, with one writer, of every track in memory:
 | ranges | which frames are in memory |
 | marks | the file's points and grid, and the deck's edits to them |
 | cue, loop | as the deck left them |
-| heard | that it sounded, and for how long: what a play report is made from |
+| heard | that it sounded, and for how long: what a play report is made from. How long counts as a play is the library's constant, not this table's |
 
 Decided: a neighbour holds about 5 s from the track's start and from each
 cue point and loop start, under a minute in all; the arena is otherwise the
@@ -199,11 +203,12 @@ told:
 | resident | a handle, its role, frames and marks |
 | ranges | frames now in memory for a handle |
 | switched | a deck's current track is this handle |
-| gone | a handle is no longer resident, and why |
+| gone | a handle is no longer resident, and why; with its source and what was `heard` of it, so a track switched away from and let go still has its play reported |
 | refused | a request, and why |
 
-and it asks: load this source for this deck; make the track before or after
-current; this range is wanted. The deck's model takes `switched` as its
+and it asks: load this source for this deck, with its marks when the asker
+has them (a library's row) and from the file's tags when not; make the
+track before or after current; this range is wanted. The deck's model takes `switched` as its
 load, with the track's cue, loop and marks in it.
 
 Replaced by this: the lane as a deck, the request number, the lane's epoch
@@ -237,13 +242,17 @@ specify.
 | | |
 |---|---|
 | The focus | by default a deck's next and previous track come from the view its track was loaded from, in the order that view showed: a playlist open, forward goes to the next track there |
-| The current queue | tracks added to it play before the focus is returned to. A track, an album, a playlist or a selection is added by "add to current queue"; its order can be rearranged |
+| The current queue | tracks added to it play before the focus is returned to. A track, an album, a playlist or a selection is added by "add to current queue"; its order can be rearranged. What is added is copied then, each entry with its whole source (volume, path, version): a queue refers to no album or playlist afterwards, and may hold tracks of several volumes. Its capacity is fixed and named with its unit in the constants, the deck's memory for it set aside at the start; an addition past it is refused |
 | Two queues | SHIFT + USB 1 shows queue 1 and SHIFT + USB 2 queue 2. LINK shows the network drive |
-| A list, to the deck | a value with a kind (a folder, a library's sort, a playlist, a queue) on a volume, and a position named by the entry's own identity, never an index. It answers the entry after and before, "end" at either end, "changed" when the entry is no longer in it |
+| A list, to the deck | a value with a kind (a folder, a library's view, a playlist, a queue), a volume where the kind has one, and for a library's view what made it (the sort and what narrowed it: an artist, an album, a search's text), so that its order is made again, never remembered. A position is the entry's own identity in that list, never an index and never the track's: a folder's is the name; a playlist and a queue, which may hold a track twice, give each entry a number that a rearrangement keeps. It answers the entry after and before, "end" at either end, "changed" when the entry is no longer in it |
+| A playlist's wrap | the setting a playlist has for itself is written by the desktop and read by the deck |
 
 Open: whether queue 1 is the left deck's and queue 2 the right's, or each
-deck may follow either; what a queue's end does (the focus resumed, or
-`track_search.wrap`); whether a queue is kept on a drive.
+deck may follow either; whether a queue belongs to one drive (queue 1 USB
+1's) or to none; what a queue's end does (the focus resumed, or
+`track_search.wrap`); whether a queue is kept, and if so where: the library's
+store is read-only on a deck, so beside it or on the unit's own settings
+volume.
 
 ## The order of work
 
