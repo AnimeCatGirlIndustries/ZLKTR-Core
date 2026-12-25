@@ -29,7 +29,7 @@ day, M days, L a week or more or several projects.
 | Wanted | Today |
 |---|---|
 | One definition of the interface for every target | Core holds drawing and hit-testing only. The menu, navigation, touch dispatch, overlays and every word shown are ZLKTR-XZ's; the desktop has its own state, text commands and file grammar and uses none of Core's scene, draw or settings |
-| One writer of each state, fed by messages | Sound at the centre: one pure `step` is the only writer of the controls' state. Around it the same facts are held again: a setting in up to six places, QUANTIZE and tempo range mirrored by a two-tick guess, SHIFT twice, "dark" in four places, the lights' state fed by 10 ms samples of a deck's report |
+| One writer of each state, fed by messages | Sound at the centre: one pure `step` is the only writer of the controls' state. Around it the same facts are held again: a setting in up to six places, QUANTIZE and tempo range mirrored by a two-tick guess, SHIFT twice, "dark" in six places, the lights' state fed by 10 ms samples of a deck's report |
 | No heap, no lock, bounded work | Met. No allocator, mutex or condition variable in the deck program; rings and published values throughout. Three effects lists are unchecked, each a safety panic if passed; stacks and io_uring rings are present but not locked |
 | A frame on the display's event | Met while lit: each frame is drawn on the page-flip event. Beside it run a 32.5 ms watch timer, a 16.24 ms timer while dark and a polled stop flag, and every refresh repaints an unchanged screen |
 | Controllers read, almost never written | Met for the two controllers read by event. Not for the jogs: each is written up to 400 frames a second whatever its deck does. A 10 ms tick runs for ever and polls two link states by system call each time |
@@ -152,7 +152,7 @@ comes; no period of the program's is a requirement of any controller.
 | G3 | the driver's frame for the decks' controller | Both decks' panel and pad lights are the fixed block the driver sends; the program sets none though the call exists | The program's own lights by that call | with G1 | 6 |
 | G4 | the driver, frame byte 105 bits 7 and 6 | The decks' lights' level is fixed in the driver and in no call | A field of the state call, 0 to 3 | S, the kernel's | 6 |
 | G5 | the board tree's LEDs | Twelve key lights (QUANTIZE, USB 1 and 2, LOAD 1 and 2, BROWSE, TAG LIST, INFO, MENU and others) are LED-class devices on plain output pins, on or off, with no user | Driven by the lights module; they cannot dim as wired | S | 6 |
-| G6 | `xz/src/deck/display/xdj_xz/Backlight.zig` | The panel's backlight is written 0 at the stop, and 89 of 248 at a start that finds 0; no other level is set | `display.brightness`, six levels | S | 6 |
+| G6 | `xz/src/deck/display/xdj_xz/Backlight.zig` | The panel's backlight is written 0 at the stop, and 89 of 248 at a start that finds 0; no other level is set. The device tree gives the driver the two ends, 248 and 0, so every value between is a level | `display.brightness`, six levels | S | 6 |
 | G7 | `xz/src/deck/links/jog_display.zig:311-317`, `mixer_frame.zig:83-85` | A jog's key lights' level, its display's and ring's, and the mixer section's buttons' are constants as once recorded | Fields of the lights module, from settings | S | 6 |
 | G8 | `xz/src/deck/links/Link.zig:176-177`, the deck's foundation plan | A deck's light block is "48 levels, one a light" in one place and twelve groups of colour and flag in another | One sitting, a byte lit at a time; then one statement in the kernel's specification | S | 0 |
 | G9 | `core/src/deck/lights.zig` | The lights' rule is four booleans with no level | A table of named lights, each off, on or blinking, with the level a setting's | M | 6 |
@@ -180,6 +180,10 @@ emulator's device name and about 130 places in ZLKTR-XZ. It is one landing acros
 projects with a new kernel key and no alias, since one program reads the node; taken with
 the change that adds the light level (G4), in step 6. The kernel's task is
 `mculink.node-names`.
+
+The kernel's tasks `mculink.open-queue`, `mculink.write-replace`, `mculink.light-level` and
+`mculink.node-names` are recorded in the kernel project at `ed23ff3e`, later than the kernel
+this tree pins (`f76beadd`), where only `mculink.gated-pace` is.
 
 ## One concept, several types
 
@@ -234,7 +238,7 @@ unit and the firmware's analysis. These are argued from the program the unit shi
 | D8 | `xz/docs/components/deck/spec/links.md:164, 388-390, 545, 557` | the kernel cannot set lights; QUANTIZE's LED is written; `Link.Use.read` | the call exists; no such code; no such name | 1 |
 | D9 | `xz/docs/architecture.md:76, 96, 261-265, 336` | the controls own the power, panel and mixer links, the panel's reply exchanged every 2 ms; every thread waited 5 s; the watchdog's order | the program opens no panel link, which transfers only for a written frame; the draw thread is waited for without limit; the supervisor kills first | 1 |
 | D10 | `xz/docs/components/deck/state-audit.md:105-114` | a surface proposal never built | an unlanded branch, replaced by this audit's plan | 1 |
-| D11 | the kernel's specification | nothing in the program writes the backlight; the purpose table omits the decks' controls | the deck writes 0 and 89; N1 | done by the kernel project |
+| D11 | the kernel's specification | nothing in the program writes the backlight; the purpose table omits the decks' controls | the deck writes 0 and 89; N1 | the kernel project's, with `mculink.node-names` |
 | D12 | `core/docs/spec/scene.md`, `xz/docs/components/deck/spec/screen.md` | "standby" and "woken" | the stop's dark step, never undone | 1 |
 | D13 | `preferences.zig:8-10`, `xz/docs/components/deck/spec/files.md:402-405` | USB 1 first | so only for drives present at one look, S2 | 2 |
 
@@ -265,7 +269,7 @@ Each is one thing done or held twice across the projects, for a decision.
 | B5 | A view of a deck for a display | the screen's model and the jog's view (R10) | R10, the deck's plan |
 | B6 | Who sets a setting | the menu through the step; a deck through its own key, mirrored back (U11) | U11, step 2 |
 | B7 | Finding a device that came back | uevents for drives; timed retries for links and touch (L9) | L9, step 4 |
-| B8 | Telling a thread to stop | an eventfd for three threads; a polled flag for the draw thread (R3) | R3, step 1 |
+| B8 | Telling a thread to stop | an eventfd for three threads; a polled flag for the draw thread (R3) | R3 in step 1; the idle wake in step 7 |
 | B9 | Proposals for this surface | ZLKTR-XZ's earlier surface proposal, the deck's state audit and foundation plan, the deck's transport proposal, the library's plan, and this audit: five documents order work on the same files | the plan's decision 12 |
 
 ## What is sound and kept
