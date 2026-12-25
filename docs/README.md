@@ -19,6 +19,7 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | An audio file's tags: where they are, Serato's objects in them | [spec/tags.md](spec/tags.md) |
 | Serato's beat grid and cues and loops, decoded | [spec/serato.md](spec/serato.md) |
 | A deck's model: its state, what it is sent, an event applied, a block's step and what a block leaves; its cues and its loops, the plan across the projects (proposed) | [spec/deck.md](spec/deck.md) |
+| Reverse, censor, instant start, search, track search, the tracks in memory and the queue (proposed) | [spec/deck-transport.md](spec/deck-transport.md) |
 | A drive's `deck.conf`: the form of a configuration file | [spec/config-file.md](spec/config-file.md) |
 | The ring and the published value; lifetimes; what a hot path may call | [spec/realtime.md](spec/realtime.md) |
 | What a device says of itself to another: decks, clocks, channels | [spec/device-state.md](spec/device-state.md) |

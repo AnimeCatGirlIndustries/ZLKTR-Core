@@ -1,0 +1,264 @@
+# Direction, search, resident tracks and the queue (proposed)
+
+Nothing here is built. [The deck's contract](deck.md) stays authoritative
+until a step lands and moves its section there. Decided points are marked
+decided; the rest is proposed. Stock's behaviour is stated from analysis of
+the stock host program, version 1.26, and none of it has been observed on
+the unit: each such figure is marked "stock, by analysis".
+
+Read at Core `a3c7ecc` and XZ `a4a7fd6`.
+
+## The invariants
+
+| | |
+|---|---|
+| A deck's position has one writer | every move of the play position that is not the block's own walk goes through one operation, [the move](#the-move). The cue, the loop, slip and the platter follow by that operation's rules, never by the caller's |
+| A displacement has one form | a hand on the jog with SHIFT, a search key, a beat jump and a touch on the waveform each become [travel](#travel): a signed distance in frames applied at a block's start, or a place |
+| A held key has one registry | a preview, a slip hold, a loop key and censor are each [a hold](#holds): what holds, since when, and what its release does |
+| A resident track has one owner | the tracks in memory are one table, [the residents](#the-residents). Nothing else keeps which track a deck has, how much of it is in memory or which file it came from. Consumers are told by messages |
+| A deck's edits outlive a switch | a cue, a loop and the points set on a deck stay with the resident track while it is resident |
+
+## The keys
+
+Decided. `SHIFT` is the deck's own, as it holds it.
+
+| Key | Does |
+|---|---|
+| REV | [Reverse](#reverse), latched: a press turns it on, the next off |
+| SHIFT + REV | [Censor](#censor): reverse while the keys are held |
+| SLIP | Slip, latched, as built ([deck.md](deck.md), "Slip (step 43)") |
+| SHIFT + SLIP | [Instant start](#instant-start), latched |
+| SEARCH back, forward | [Search](#search): a tap jumps, a hold scans |
+| SHIFT + SEARCH | The large jump |
+| SEARCH held, the jog turned | The jog sets the scan's speed and direction |
+| TRACK SEARCH back, forward | [The track before or after](#track-search) |
+| A touch on the waveform | [Needle search](#needle-search) |
+| SHIFT + USB 1, SHIFT + USB 2 | Queue 1, queue 2 shown ([The queue](#the-queue)) |
+| LINK | The network drive shown |
+
+On the XZ, REV, SEARCH and TRACK SEARCH are charted in the power
+controller's reply and bound to nothing; USB 1, USB 2 and LINK are not
+charted. SEARCH and TRACK SEARCH have no light. The lights of REV and SLIP
+are in the power controller's frame, which the program does not write and
+whose places are not charted: the pulse of instant start waits on that.
+
+## Reverse
+
+A deck has a direction, forward or reverse, its own as SLIP and QUANTIZE
+are. In reverse the motor's wanted step is the tempo's step negated. The
+change of direction passes through rest by the vinyl times: the brake time
+down, the start time up.
+
+| Case | Rule | |
+|---|---|---|
+| The track's start reached in reverse | the deck stops on frame 0, as it stops at the end going forward, and says it ended | proposed |
+| A loop | walked from its end to its start, then from its end again | built in the walk; the model's entry and resize rules are forward only today |
+| CUE and a pad's preview | sound forward whatever the direction | proposed |
+| Quantize | a jump waits for the next beat in the direction of travel | proposed |
+| The rim nudged | bends the speed towards the hand's direction, so forward on the rim slows a reversed deck | proposed |
+| A load | the direction is forward | proposed |
+| Exactly the record's speed in reverse from between two frames | every frame is filtered: the whole-frame snap is forward only ([sinc.md](sinc.md)) | built; cost measured on the unit at 169.4 us a block against 38.1 us forward on whole frames |
+
+Stock, by analysis: REV latches; with SLIP on it is held, and ends by
+itself 8 beats back from where it began, never more than 8 s.
+
+## Censor
+
+Decided. While SHIFT and REV are held the deck plays in reverse from where
+it was, and the place underneath runs on forward as slip's does. At the
+release the deck is at the place underneath. It needs no SLIP: it is a
+slip hold of its own, whatever the SLIP level. It is not bounded in beats
+or time (proposed; stock's slip reverse is, above).
+
+## Instant start
+
+Decided. A level of the deck, turned by SHIFT + SLIP: while on, the start
+time is 0, so PLAY and a preview sound at the tempo's step from their first
+frame. The brake time is unchanged. It is off at a start and kept across a
+load (proposed).
+
+The SLIP light shows it by a pulse that reads the same with SLIP on or off:
+a short dark in a lit light, a short lit in a dark one (proposed: once a
+second, 100 ms). The pattern is the deck's; the target writes the light.
+
+## Travel
+
+One value says a displacement, whatever made it:
+
+| Field | Is |
+|---|---|
+| by | a signed distance in 2^-32 frames, applied to the position at a block's start; or |
+| to | a place: a frame, or a marker |
+| heard | whether the motor's audio goes on between displacements (a scan, a scrub on a playing deck) or the deck is silent |
+
+The jog with SHIFT makes `by` from its counts (a turn is
+`scrub_turn_frames`), as today. A scan makes `by` from its level. A beat
+jump and a tap make one `by`. Needle search makes a `to`. A displacement is
+clamped to the track, goes round a loop the deck is in, and tells the
+platter, by [the move](#the-move).
+
+## The move
+
+Every write of the position names why, and one table says what follows:
+
+| Why | The cue | A loop the place is outside | Slip | The platter told | Cut counted |
+|---|---|---|---|---|---|
+| CUE, a preview let go | stays | stays | ended | yes | `cue` |
+| Hot cue | moves to it | left | ended unless SLIP is on | yes | `hot_cue` |
+| Reloop, a loop's seam by a resize | stays | entered | stays | yes | `reloop` |
+| Beat jump, a tap, the large jump | stays | the loop moves with it | stays: the deck moves, the place underneath does not | yes | `jump` |
+| A scan, a scrub | stays | left | ended where the deck is | yes | `jump` |
+| Needle search | stays | left | ended | yes | `jump` |
+| Slip's return | stays | stays | ended | yes | `slip` |
+| A switch of track | the track's own | the track's own | ended | yes | `replaced` |
+
+The first six rows are today's rules gathered; "a scan" and "needle search"
+are new. A jump to frames that are not in memory is silence, counted, until
+[the shuttle](#the-shuttle) brings them.
+
+## Search
+
+Decided: stock's behaviour, with the tap and the large jump added.
+
+| | |
+|---|---|
+| A hold | the key down 330 ms begins a scan, on a playing deck and a paused one. Stock, by analysis, has the 330 ms for a paused deck and begins at once on a playing one; here a playing deck waits it too, so that a tap is a jump |
+| A scan | audible: a chunk at the tempo's step, then a jump, again. The level is 4 of stock's table (0.133 s heard, 6.57 s forward or 7.03 s back skipped: about 50 times), stock by analysis |
+| The jog turned while a search key is held | its speed picks the level and its direction the scan's: stock's bands at 0.15, 0.5, 1.0, 1.8 and 2.3 of the record's speed give levels 0, 1, 2, 3, 5 and 6 (once to about 135 times), a band taken when seen twice running; a jog that moved and now rests is once. Stock, by analysis |
+| A scan's start | leaves a loop, ends slip where the deck is, ends a bend and a brake or start in progress (stock, by analysis) |
+| The track's ends | the scan stops there; at the end the deck is paused (stock, by analysis). It does not go on into another track |
+| A tap, deck paused | one step of 294 frames at 44,100 Hz, 1/150 s, on that grid (stock, by analysis) |
+| A tap, deck playing | a jump of `search.tap_beats` beats, 4 by default (decided: a setting; 16 is the other value to try), on the grid when QUANTIZE is on; with no grid, 2 s |
+| SHIFT + a tap | the large jump: `search.large_s` seconds, 20 by default (decided: a setting) |
+| While a loop's end is adjusted | the keys move that end instead, repeating every 100 ms (stock, by analysis); proposed: left to the jog, as built |
+
+## Needle search
+
+A touch on a deck's overview is a `to` at the touched column's frame.
+Allowed while the deck is paused or its jog is touched (proposed; stock has
+a NEEDLE LOCK setting and a rule that was not traced). Its resolution is
+the overview's: 1,024 columns.
+
+## Track search
+
+| | |
+|---|---|
+| Forward | the entry after the deck's in [its list](#the-queue) |
+| Back | the track's start when the deck is more than `track_search.restart_s` into it, 2 s (proposed; stock has the rule, its threshold was not found); else the entry before |
+| Held | repeats every 500 ms four times, then every 100 ms (stock, by analysis) |
+| The transport | kept: a playing deck plays the track it arrives on, a paused one stays paused (stock, by analysis) |
+| A list's end | decided: wraps to the other end, by a setting `track_search.wrap`, on by default, that a playlist may set for itself |
+| The entry gone from its list | the list's answer is "changed": the deck stays on its track and the key is refused, counted |
+
+The deck does not know a list. It says "the track before" or "the track
+after" as an effect; what answers is [the residents](#the-residents), which
+already hold both neighbours.
+
+## Holds
+
+One registry of what a held key holds, replacing the preview's owner,
+slip's owner and the loop keys' timers:
+
+| Hold | Begun by | While held | At release |
+|---|---|---|---|
+| Preview | CUE or a hot cue pad on a stopped deck | the deck sounds from the point | back to the point, stopped |
+| Slip, the hand | the platter held on a playing deck with SLIP on | the place underneath runs on | the deck is there |
+| Slip, a loop or a hot cue | a SLIP LOOP pad; a hot cue pad with SLIP on | the same | the same |
+| Censor | SHIFT + REV | the same, the deck in reverse | the same |
+| A loop key | IN, OUT, 4 BEAT | its hold time runs | as built |
+| A scan | a search key | the scan | the deck plays or rests where it is |
+
+A release with other holds standing leaves the place underneath running
+until the last goes, as built for slip.
+
+## The residents
+
+One table, with one writer, of every track in memory:
+
+| Field | Is |
+|---|---|
+| handle | the one identity of a resident track: what a deck is given, what a block reads by, what every message names |
+| source | the volume, the path and the version (times and size, whole) the file was opened with; every later read compares the version and refuses by name on a change |
+| role | for a deck: current, before, after; or none |
+| frames, rate | the track's length, in the arena's rate |
+| ranges | which frames are in memory |
+| marks | the file's points and grid, and the deck's edits to them |
+| cue, loop | as the deck left them |
+| heard | that it sounded, and for how long: what a play report is made from |
+
+Decided: a neighbour holds about 5 s from the track's start and from each
+cue point and loop start, under a minute in all; the arena is otherwise the
+current tracks', so that a track of an hour and more is whole in memory.
+After a switch the rest arrives about the play position.
+
+A consumer keeps no copy of the mapping and compares no identities. It is
+told:
+
+| Message | Says |
+|---|---|
+| resident | a handle, its role, frames and marks |
+| ranges | frames now in memory for a handle |
+| switched | a deck's current track is this handle |
+| gone | a handle is no longer resident, and why |
+| refused | a request, and why |
+
+and it asks: load this source for this deck; make the track before or after
+current; this range is wanted. The deck's model takes `switched` as its
+load, with the track's cue, loop and marks in it.
+
+Replaced by this: the lane as a deck, the request number, the lane's epoch
+and the handle as three identities of one load; the controls thread turning
+a ready track into a deck's event; the copies of marks and points compared
+by their load in the deck, draw and controls threads.
+
+## The shuttle
+
+Decided. One shuttle owns every read, of a stick and of the network drive,
+and keeps one in flight for each device. Its order is by need: the frames a
+playing deck is about to reach; a place just jumped to; the cue points and
+loop starts of the current tracks; a neighbour's 5 s ranges; the rest of a
+current track from the play position outward. The decoders and the workers
+of the disk and the network run on a core apart from the audio, the
+controls and the drawing. They are given ranges to make and say what they
+made; none holds which track a deck has.
+
+Measured on the unit, a 240 s track alone on a stick with the deck program
+stopped: 2,991 ms for WAV at 44,100 Hz, 20,625 ms at 48,000 Hz, 35,675 ms at
+96,000 Hz, 6,374 ms for FLAC, 7,632 ms for MP3; reading is under 0.4 s of
+each and the rest is decoding, rate conversion (18.3 and 31.8 s) and
+waveforms. Not measured: a load with the deck program running and both
+decks busy.
+
+## The queue
+
+Decided, in outline. Its rows, storage and screen are the library's to
+specify.
+
+| | |
+|---|---|
+| The focus | by default a deck's next and previous track come from the view its track was loaded from, in the order that view showed: a playlist open, forward goes to the next track there |
+| The current queue | tracks added to it play before the focus is returned to. A track, an album, a playlist or a selection is added by "add to current queue"; its order can be rearranged |
+| Two queues | SHIFT + USB 1 shows queue 1 and SHIFT + USB 2 queue 2. LINK shows the network drive |
+| A list, to the deck | a value with a kind (a folder, a library's sort, a playlist, a queue) on a volume, and a position named by the entry's own identity, never an index. It answers the entry after and before, "end" at either end, "changed" when the entry is no longer in it |
+
+Open: whether queue 1 is the left deck's and queue 2 the right's, or each
+deck may follow either; what a queue's end does (the focus resumed, or
+`track_search.wrap`); whether a queue is kept on a drive.
+
+## The order of work
+
+| Step | Is | Changes behaviour |
+|---|---|---|
+| 1 | The move: one operation, the table above; the loop's wrap written once | no |
+| 2 | Holds: one registry | no |
+| 3 | Reverse and censor; REV bound | yes |
+| 4 | Travel; search, the tap and the large jump; SEARCH bound | yes |
+| 5 | Instant start; SHIFT + SLIP | yes |
+| 6 | A resident track apart from a block's motion in the model; the `switched` event; the effects "track before", "track after", "marks changed", "heard" | a deck's edits outlive a switch |
+| 7 | The residents and the shuttle in the target: lanes as a pool, one identity, loads together, ranges by need | yes |
+| 8 | Track search and the list's interface; then the queue, with the library | yes |
+| 9 | Load cost: a fixed-ratio converter, a path for the record's own speed on whole frames, waveforms from the samples in hand and kept | no |
+| 10 | The lights of SLIP and REV, and the pulse | yes |
+
+Each step is measured on the unit where it touches a block's or a load's
+cost, before and after.
