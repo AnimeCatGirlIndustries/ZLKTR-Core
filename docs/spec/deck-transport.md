@@ -317,7 +317,7 @@ Each reviews the other's change to a file both use before it lands.
 | 6 | A resident track apart from a block's motion in the model; the `switched` event; the effects "track before", "track after", "marks changed", "heard" | a deck's edits outlive a switch |
 | 7 | The residents and the shuttle in the target: lanes as a pool, one identity, loads together, ranges by need | yes |
 | 8 | Track search and the list's interface; then the queue, with the library | yes |
-| 9 | Load cost: a fixed-ratio converter, a path for the record's own speed on whole frames, waveforms from the samples in hand and kept | no |
+| 9 | Load cost: a fixed-ratio converter; a path for the record's own speed on whole frames, whose limit is a file already in the page's form (44,100 Hz, stereo, 24-bit packed), stored as its bytes; a waveform that comes with a file taken when it names the audio it was made from, else made once from the samples in hand and kept | no |
 | 10 | The lights of SLIP and REV, and the pulse | yes |
 
 Each step is measured on the unit where it touches a block's or a load's
