@@ -100,7 +100,8 @@ the row once, in order.
 
 The keeper, on the thread that does a drive's I/O, is the one that times and makes a save.
 It reads the published model's settings; no message carries a change to it, so none can be
-lost or arrive out of order.
+lost or arrive out of order. It is woken when the model's count of settings' changes moves
+([ui.md](ui.md)) and at its own deadlines; a cursor's motion does not wake it.
 
 | A save is begun | |
 |---|---|
@@ -135,7 +136,7 @@ is on the screen and not only in a log.
 | `Row.tab`: the menu tab a row is under, and the table's order its order | the menu is made from the table ([ui.md](ui.md#the-menu)) |
 | `Class` and `Source` removed | one store; no row is a system's and no program reads a system file |
 | an unknown name is passed over and counted, the file still applied | a drive visits programs of other builds; one newer row must not cost a DJ every setting |
-| a line the reader did not take as a row (an unknown name, a comment, a blank) is kept as its bytes and written back, in the order read, after the table's rows | an older program's save loses nothing a newer one wrote, and a DJ's comments stay. Bounded by `constants.drive.settings_max_bytes`, which the read already holds; a file whose kept lines and rows together would pass it is written without its oldest kept lines, and that is counted |
+| a line the reader did not take as a row (an unknown name, a comment, a blank) is kept as its bytes and written back, in the order read, after the table's rows | an older program's save loses nothing a newer one wrote, and a DJ's comments are kept, though after the first save they follow the rows and no longer sit beside the line they were written for. Bounded by `constants.drive.settings_max_bytes`, which the read already holds; a file whose kept lines and rows together would pass it is written without its oldest kept lines, and that is counted |
 | the line reader apart from the table's binder | `drive.conf` and a desktop's own file take the same lines with typed fields of their own (a uid, a name), which a table of 32-bit values cannot hold |
 | `Values.changed(a, b)`: the rows that differ | a holder is sent the rows that moved and no others |
 | the names `settings.conf` and `drive.conf` in `constants.drive`; the waits in `constants.settings` | each number once |
@@ -149,7 +150,7 @@ The defaults are first values.
 
 | Name | Kind | Default | Applies | Is |
 |---|---|---|---|---|
-| `display.brightness` | integer, 1 to 6 | 4 | a device with a panel | the main panel's backlight. On the XDJ-XZ the six levels are the backlight's 10, 20, 42, 89, 159, 248 of 248, the six the board's backlight table marks; 4 is the level the loader and kernel start with |
+| `display.brightness` | integer, 1 to 6 | 4 | a device with a panel | the main panel's backlight. On the XDJ-XZ the six levels are the backlight's 10, 20, 42, 89, 159, 248 of 248, the six the board's service documents mark (the device tree gives the driver only the ends); 4 is the level the loader and kernel start with |
 | `jog.brightness` | integer, 1 to 5 | 3 | a device with jog displays | each jog display's backlight, by its controller's five levels; 3 is what is sent today |
 | `lights.brightness` | choice: `dim`, `bright` | `bright` | a device with lights | the keys' and pads' lights, by each controller's own level field. Two levels are what every controller's field has in common: based on the firmware's analysis a jog's key lights are full or half |
 | `pointer.speed` | integer, 1 to 9 | 5 | a controller | fifths of a pixel a count of a pointing device's motion |
@@ -178,7 +179,8 @@ output pins: each is on or off, and stays full at `dim`.
 | The cost of a save beside two playing decks is not measured. One run on the unit (2026-12-24, kernel key 5673a1b1, the deck program idle, raw sequential reads of 64 MiB): two drives on the board's hub read at once each ran at 73% of one alone, since both share one high-speed link. No write was made. What a read waits behind a sync is not measured | a sitting: saves at the proposed waits while both decks play from the two drives |
 | What orders a drive's transfers is the deck's transport proposal, unlanded. Until it is built a save waits while a load reads that drive, as today, and `save_most_ms` is when it stops waiting | that proposal |
 | Three syncs a save may be more than a filling track should wait behind | the measurement above; a lighter write rule would be [drive.md](drive.md)'s to change for every file |
-| The six levels of `display.brightness` are the board's table's; 89 and 248 were looked at on the unit (2026-12-05, by eye), the other four not | a sitting: each level looked at |
+| An integer row (`display.brightness`, `jog.brightness`, `pointer.speed`) is changed by `increase` and `decrease`; the menu's row for it by touch alone is not designed | the menu's design in the interface's step 3: a row touched steps to its next value and wraps, or shows two targets |
+| The six levels of `display.brightness` are those the board's service documents mark; the device tree names only the ends, 248 and 0; 89 and 248 were looked at on the unit (2026-12-05, by eye), the other four not | a sitting: each level looked at |
 | The levels of `lights.brightness` and `jog.brightness` are fields the controllers' firmware reads; what each value looks like is not charted, and the decks' controller's level field is not yet in the kernel driver's call | a sitting: each field set alone and looked at; the kernel project's field. An option is added to `lights.brightness` if the sitting shows a third level every controller has |
 | A playing deck's taking of an arriving row | [deck.md](deck.md) |
 | An existing `deck.conf` at a drive's root is not read | no drive but the development drives holds one; they are moved by hand |

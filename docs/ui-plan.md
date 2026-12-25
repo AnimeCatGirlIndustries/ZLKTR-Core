@@ -22,7 +22,7 @@ answer changes the rows named.
 | 5 | The primary pulled | with no other drive in, the settings in force stay. With the other socket's drive in, that drive becomes primary and its file applies: a changeover | the defaults in the first case; nothing applied in the second | the primary's table |
 | 6 | A drive that becomes primary with a file | its values replace those in force, whatever was changed before. Today, after any settings change, such a drive is ignored and then overwritten | the settings in force win and are written to it | the primary's table |
 | 7 | Brightness and pointer rows | travel on the DJ's drive like every row, as levels each device maps | kept for one controller, which needs a store on it (decision 3) | "The rows added" |
-| 8 | A name in a file that the program does not know | passed over, kept and written back with every comment; the rest applies | the whole file refused, as today | the codec |
+| 8 | A name in a file that the program does not know | passed over, kept and written back with every comment, after the table's rows; the rest applies | the whole file refused, as today | the codec |
 | 9 | `deck.conf` at a drive's root | not read; the development drives are moved by hand | read once when the new file is absent, code kept for a file no released program wrote | none |
 | 10 | The controller called power | renamed `/dev/mcu-erp`, the schematic's and the emulator's name for it, and described everywhere as the decks' and power controller; the outputs call named mute release; in the kernel change that adds the light level | `mcu-decks`, which describes more and hides the supply's role; or no rename | audit, Names |
 | 11 | The hotkeys | the table in [spec/ui.md](spec/ui.md#actions), as first values | the owner's own table | `ui.keys` |
@@ -38,7 +38,7 @@ answer changes the rows named.
 | | What | Blocks | Cleared by |
 |---|---|---|---|
 | 1 | Nothing in the audit was built or run | every finding marked as read and not seen; every measurement below | the checks each step names |
-| 2 | The decks' lights' level is fixed in the driver, and what each of its four values lights is not known | `lights.brightness` on the decks' panel | the kernel's task `mculink.light-level`; a new kernel key; a sitting |
+| 2 | The decks' lights' level is fixed in the driver, and what each of its four values lights is not known | `lights.brightness` on the decks' panel | the kernel's task `mculink.light-level` (recorded at the kernel project's `ed23ff3e`, as are the others named here, later than the kernel this tree pins); a new kernel key; a sitting |
 | 3 | A deck's light block is described two ways, and no value of a level field has been looked at | the lights' table | one sitting: each byte lit alone, each level set alone |
 | 4 | The emulator plugs no keyboard or pointer | every machine test of step 4 | the emulator's launcher |
 | 5 | A save's place among a drive's reads is the deck's transport proposal's, unlanded | the save's ordering beside a track that fills as it plays | that proposal; until then a save waits for a load, as today |
@@ -52,14 +52,15 @@ answer changes the rows named.
 
 ## Steps
 
-Each lands by itself with every test passing. A step names the projects it touches and the
+Each lands by itself with every test passing; a defect shown by a failing test lands with
+its repair, or, where the repair is another project's, with the test marked as waiting on it. A step names the projects it touches and the
 audit's findings it closes. "Checks" are the narrowest that show it.
 
 ### 0. Decide and measure
 
 | Work | Closes |
 |---|---|
-| The decisions above; the dot folder's question given its text | D1, K3 |
+| The decisions above; the dot folder's question given its text | D1, K3, F5 |
 | One sitting at the unit, light writes only: a deck's light block a byte at a time; a jog's, the mixer's and the panel's levels; the candidate key rows pressed | G8, X5, blocker 3 |
 | The emulator: a keyboard and a pointer on the hub | I9 |
 
@@ -163,7 +164,7 @@ ZLKTR-Desktop, after step 3.
 | R10, B5: one view of a deck for a display | the deck's plan |
 | T6: one row for a list | the library's plan |
 | L13, X7: the links' pacing | the kernel's task `mculink.gated-pace` |
-| D11: the kernel's specification | corrected by the kernel project |
+| D11: the kernel's specification | the kernel project's, with its task `mculink.node-names` |
 | R12: a wake from dark | the standby design |
 | B9: five proposals over the same files | decision 12, and this plan replacing the earlier surface proposal |
 | The library's database and meta information in the dot folder (audit, "The library in the dot folder") | the library's plan |

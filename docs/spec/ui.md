@@ -225,8 +225,12 @@ past.
 | `standby` | the target |
 | `tick_at` | the caller: when the model next needs the time (the cursor's hiding, an overlay's end). None, and the caller sets no timer |
 
-The settings store's keeper is sent no effect: it reads the published model's `settings`
-and their generation, and writes them by its own rule.
+The settings store's keeper is sent no value: it reads the published model's `settings`
+and writes them by its own rule. The model counts its settings' changes apart from its own
+generation (`settings_generation`: a cursor's motion moves the one and not the other), and
+when a step moves that count the caller wakes the keeper's thread. The wake carries nothing
+and may be lost or doubled without harm: the keeper compares the count with the one it last
+saved, and looks again at its own next deadline.
 
 The caller is the thread that runs the step: a controller's controls thread, a desktop's
 owner task. On a desktop every effect but `set` and `standby` is carried out inside the
@@ -245,7 +249,7 @@ done.
 
 | Across a boundary | |
 |---|---|
-| A frame | one call builds the draw list from the published model and the decks' views into the caller's buffer, at most `constants.ui.frame_most_bytes`, and returns without waiting; the list has a stated byte form. A slice is borrowed only inside that call |
+| A frame | one call builds the draw list from the published model and the decks' views into the caller's buffer, at most `constants.ui.frame_most_bytes` (proposed: the draw list's bound today, [draw.md](draw.md)), and returns without waiting; the list has a stated byte form. A slice is borrowed only inside that call |
 | A list's rows | copied out as a window: the first row, a count, rows of a fixed size, the page's generation. On a controller the display reads them in place |
 | A native control | holds no interface state: what it shows is the model's, and what a hand does to it is an input |
 
@@ -259,7 +263,7 @@ another `Values`, not the settings in force.
 |---|---|
 | Storage | a `Model`, an `Effects` and the caller's rings, placed before the threads start. No allocation |
 | A step | constant work but for a focus's move, which looks at one panel's targets, at most `constants.ui.targets_most` (proposed 64) |
-| A pointing device | read no more often than once in `constants.ui.motion_ms` (proposed 16, a panel refresh): after a read its node is left unread until that time has passed, and what waited is summed to one `motion`. So a device's 1,000 reports a second are at most 63 steps and 63 publications |
+| A pointing device | its node is read whenever it has events, so the kernel's queue does not fill. Motion is summed by the caller and sent as one `motion` no more often than once in `constants.ui.motion_ms` (proposed 16, a panel refresh); a button or the wheel is sent at once, after the motion summed before it. So a device's 1,000 reports a second are at most 63 motion steps and publications a second |
 | Other sources | read to a stated most of events a wake |
 | Publication | once a wake, only when the model changed |
 | A frame | built when the display's frame event comes and what would be drawn differs from the last frame: the model's generation moved, a deck's view differs or the deck is moving, a waveform changed, or a blink's edge is due. Otherwise nothing is built or painted |
