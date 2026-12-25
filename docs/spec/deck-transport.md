@@ -1,4 +1,4 @@
-# Direction, search, resident tracks and the queue (proposed)
+# Direction, search, resident tracks and the prepare playlists (proposed)
 
 Nothing here is built. [The deck's contract](deck.md) stays authoritative
 until a step lands and moves its section there. Decided points are marked
@@ -36,7 +36,7 @@ Decided. `SHIFT` is the deck's own, as it holds it.
 | SEARCH held, the jog turned | The jog sets the scan's speed and direction |
 | TRACK SEARCH back, forward | [The track before or after](#track-search) |
 | A touch on the waveform | [Needle search](#needle-search) |
-| SHIFT + USB 1, SHIFT + USB 2 | Queue 1, queue 2 shown ([The queue](#the-queue)) |
+| SHIFT + USB 1, SHIFT + USB 2 | Prepare playlist 1, prepare playlist 2 shown ([The prepare playlists](#the-prepare-playlists)) |
 | LINK | The network drive shown |
 
 On the XZ, REV, SEARCH and TRACK SEARCH are charted in the power
@@ -146,7 +146,7 @@ the overview's: 1,024 columns.
 
 | | |
 |---|---|
-| Forward | the entry after the deck's in [its list](#the-queue) |
+| Forward | the entry after the deck's in [its list](#the-prepare-playlists) |
 | Back | the track's start when the deck is more than `track_search.restart_s` into it, 2 s (proposed); else the entry before |
 | Held | repeats every 500 ms four times, then every 100 ms: first values, slow enough to count the first tracks and fast enough to cross a long list |
 | The transport | kept: a playing deck plays the track it arrives on, a paused one stays paused: the key changes the track, not what the deck is doing |
@@ -266,7 +266,7 @@ one sync, and what an urgent read waits behind a sync on the unit is not
 measured. A playing deck's frames are in memory before they are needed, and
 a jump to frames never read is the case a sync can hold.
 
-## The queue
+## The prepare playlists
 
 Decided, in outline. Its rows, storage and screen are the library's to
 specify.
@@ -274,15 +274,17 @@ specify.
 | | |
 |---|---|
 | The list a deck follows | by default a deck's next and previous track come from the view its track was loaded from, in the order that view showed: a playlist open, forward goes to the next track there. A place in a list is the list value and an entry's identity, never a row's number, the same pair the interface's focus on a row holds (the interface's spec, proposed on its own branch) |
-| The current queue | tracks added to it play before the followed list is returned to. A track, an album, a playlist or a selection is added by "add to current queue"; its order can be rearranged. What is added is copied then, each entry with its whole source (volume, path, version): a queue refers to no album or playlist afterwards, and may hold tracks of several volumes. Its capacity is fixed and named with its unit in the constants, the deck's memory for it set aside at the start; an addition past it is refused |
-| Two queues | SHIFT + USB 1 shows queue 1 and SHIFT + USB 2 queue 2. LINK shows the network drive |
-| A list, to the deck | a value with a kind (a folder, a library's view, a playlist, a queue), a volume where the kind has one, and for a library's view what made it (the sort and what narrowed it: an artist, an album, a search's text), so that its order is made again, never remembered. A position is the entry's own identity in that list, never an index and never the track's: a folder's is the name; a playlist and a queue, which may hold a track twice, give each entry a number that a rearrangement keeps. It answers the entry after and before, "end" at either end, "changed" when the entry is no longer in it |
+| A prepare playlist | tracks added to it play before the followed list is returned to. A track, an album, a playlist or a selection is added by "add to prepare playlist"; its order can be rearranged. What is added is copied then, each entry with its whole source (volume, path, version): a prepare playlist refers to no album or playlist afterwards, and may hold tracks of several volumes. Its capacity is fixed and named with its unit in the constants, the deck's memory for it set aside at the start; an addition past it is refused |
+| Two prepare playlists | SHIFT + USB 1 shows prepare playlist 1 and SHIFT + USB 2 prepare playlist 2. LINK shows the network drive |
+| A list, to the deck | a value with a kind (a folder, a library's view, a playlist, a prepare playlist), a volume where the kind has one, and for a library's view what made it (the sort and what narrowed it: an artist, an album, a search's text), so that its order is made again, never remembered. A position is the entry's own identity in that list, never an index and never the track's: a folder's is the name; a playlist and a prepare playlist, which may hold a track twice, give each entry a number that a rearrangement keeps. It answers the entry after and before, "end" at either end, "changed" when the entry is no longer in it |
 | A playlist's wrap | the setting a playlist has for itself is written by the desktop and read by the deck |
 
-Open: whether queue 1 is the left deck's and queue 2 the right's, or each
-deck may follow either; whether a queue belongs to one drive (queue 1 USB
-1's) or to none; what a queue's end does (the followed list resumed, or
-`track_search.wrap`); whether a queue is kept, and if so where: the library's
+Open: whether prepare playlist 1 is the left deck's and 2 the right's, or
+each deck may follow either; whether a prepare playlist belongs to one drive
+(1 to USB 1) or to none; what its end does (the followed list resumed, or
+`track_search.wrap`); whether a deck plays from it as soon as it holds a
+track, as written above, or only when it is the list chosen; whether it is
+kept, and if so where: the library's
 store is read-only on a deck, so beside it or on the unit's own settings
 volume.
 
@@ -316,7 +318,7 @@ Each reviews the other's change to a file both use before it lands.
 | 5 | Instant start; SHIFT + SLIP | yes |
 | 6 | A resident track apart from a block's motion in the model; the `switched` event; the effects "track before", "track after", "marks changed", "heard" | a deck's edits outlive a switch |
 | 7 | The residents and the shuttle in the target: lanes as a pool, one identity, loads together, ranges by need | yes |
-| 8 | Track search and the list's interface; then the queue, with the library | yes |
+| 8 | Track search and the list's interface; then the prepare playlists, with the library | yes |
 | 9 | Load cost: a fixed-ratio converter; a path for the record's own speed on whole frames, whose limit is a file already in the page's form (44,100 Hz, stereo, 24-bit packed), stored as its bytes; a waveform that comes with a file taken when it names the audio it was made from, else made once from the samples in hand and kept | no |
 | 10 | The lights of SLIP and REV, and the pulse | yes |
 
