@@ -72,9 +72,10 @@ desktop's conversion is proposed and not built.
 | Cost | no allocation, no loop, no call into a library on a processor with a floating-point unit: two compares for the range, one for the sign, an add and a conversion to a whole number. In a build with safety checks the conversion carries its own range check, never taken: the value is within range by the compares before it |
 
 Tests beside the code: every one of the 2^24 words there and back; halves of both signs
-near 0 and where a float's step is a half; 4,096 floats either side of the half above each
-of eleven words from 0 to 2^23 - 2, of both signs; the least floats and each power of two
-up to a quarter; the last float that is a word at each end and the first that is held;
+near 0 and where a float's step is a half; up to 4,096 floats either side of the half above
+each of eleven words from 0 to 2^23 - 2 (every float between the two words where there are
+fewer), of both signs; the least floats, the powers of two from 2^-126 to a quarter and a
+value just under a half; the last float that is a word at each end and the first that is held;
 infinities, the greatest floats and not-a-number. The tests do not walk every `f32`. The
 rule this replaced in the deck added a half and cut, which makes the last float under a
 half (0.5 - 2^-25, and its negative) a 1 and not a 0; the case table holds that value.

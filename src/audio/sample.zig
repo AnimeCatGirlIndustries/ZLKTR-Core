@@ -73,7 +73,8 @@ test "between two words the nearest, and a half goes away from 0, either sign" {
 }
 
 test "the floats either side of a half, at a run of words, round as the whole-number rule says and none is held" {
-    // 4,096 floats each way from the half between a word and the next, of both signs,
+    // up to 4,096 floats each way from the half between a word and the next (every float
+    // between the two words where there are fewer), of both signs,
     // against the rule stated on whole numbers: under a half down, a half and over up.
     // Near 0 that reaches down to 0.4998; the floats nearer 0 are in the test after.
     for ([_]f32{ 0, 1, 2, 3, 255, 256, 65_535, 1_048_575, 4_194_303, 4_194_304, 8_388_606 }) |base| {
@@ -88,7 +89,7 @@ test "the floats either side of a half, at a run of words, round as the whole-nu
     }
 }
 
-test "what is far under a half is silence, not held: the least floats and each power of two up to a quarter" {
+test "what is far under a half is silence, not held: the least floats, and the powers of two from 2^-126 to a quarter" {
     for ([_]f32{ std.math.floatTrueMin(f32), std.math.floatMin(f32), 0x1p-100, 0x1p-20, 0x1p-2, 0.4998 }) |v| {
         try testing.expectEqual(.{ 0, false }, wordOf(v));
         try testing.expectEqual(.{ 0, false }, wordOf(-v));
