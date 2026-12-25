@@ -272,6 +272,8 @@ Each is one thing done or held twice across the projects, for a decision.
 | B7 | Finding a device that came back | uevents for drives; timed retries for links and touch (L9) | L9, step 4 |
 | B8 | Telling a thread to stop | an eventfd for three threads; a polled flag for the draw thread (R3) | R3 in step 1; the idle wake in step 7 |
 | B9 | Proposals for this surface | ZLKTR-XZ's earlier surface proposal, the deck's state audit and foundation plan, the deck's transport proposal, the library's plan, and this audit: five documents order work on the same files | the plan's decision 12 |
+| B10 | A jog's controller emulated | xz-emu's model of the jog (`machine/jog.c`), which the deck's tests run against; ZLKTR-Periphery's, which runs the controller's own input and reply routines on a synthetic Cortex-M7 and compares a demo with them. They agree on a reply's direction, touch, count and period; neither is checked against the other, and the second has not run the display task, so it says nothing yet of the jog's face or its levels | a case that feeds both one sequence of inputs and compares the replies; the owner of each to say which the deck's tests take |
+| B11 | Naming the lease's store | the machine's setting, read by the umbrella's tools with the environment's `XS_STORE` over it and refused if it names no directory; ZLKTR-Periphery's runs, which take `XS_STORE` from the environment only and refuse without it | one lookup, the umbrella's, for every run |
 
 ## What is sound and kept
 
