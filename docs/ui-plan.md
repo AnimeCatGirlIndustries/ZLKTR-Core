@@ -56,6 +56,7 @@ answer changes the rows named.
 |---|---|
 | A keyboard and a pointer on the emulator | QEMU's own devices behind the modelled hub, driven over the monitor (xz-emu's `docs/interface.md`); the kernel's cases `usb.keyboard` and `usb.pointer` show them. One device with several interfaces is not modelled |
 | Kernel work from a worktree | the umbrella's DEVELOPMENT.md, "Kernel work in a worktree" (umbrella `d3cb956`): this plan's steps and cases need nothing its seven rows change, and rely on its row 6 (a pinned download taken from the build store by its hash first, refused on a wrong hash) and row 5 (a worktree's own Services) |
+| Runs that assert a time | the same section's rows 8 to 10 (proposed): a timed run starts only under the load limit and holds the emulator alone. Of this plan's machine cases, timed: step 4's pointer rate (at most 63 motion steps a second) and step 7's display cases (the frame rate with a deck playing, no frame with nothing changed). Not timed: the kernel's `usb.keyboard` and `usb.pointer`, which assert order and content with windows far longer than their sends; the keeper's waits, which are host tests on a made clock |
 
 ## Steps
 
