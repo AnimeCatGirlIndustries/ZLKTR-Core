@@ -163,6 +163,7 @@ ZLKTR-Desktop, after step 3.
 |---|---|
 | R10, B5: one view of a deck for a display | the deck's plan |
 | T6: one row for a list | the library's plan |
+| U5, I3, Z1, Z2: in a step above and in the library's plan as well | whichever lands first; the other drops its row |
 | L13, X7: the links' pacing | the kernel's task `mculink.gated-pace` |
 | D11: the kernel's specification | the kernel project's, with its task `mculink.node-names` |
 | R12: a wake from dark | the standby design |
