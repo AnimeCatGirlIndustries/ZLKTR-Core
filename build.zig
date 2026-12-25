@@ -7,6 +7,8 @@ const std = @import("std");
 
 /// The image the deck's tests run in, by its digest: Alpine 3.21 for ARMv7 itself, not the
 /// index that holds every processor, which Docker's own image store keeps for one processor only.
+/// The checks on GitHub read this line (.github/workflows/ci.yml): one line, in this form.
+/// zlktr-xz names the same image for its deck tests (its zbuild/container.zig).
 const deck_image = "alpine@sha256:b85f3f905a8354927a036d3d08a3dfd2f88719431290c88d5ab15f14b299451a";
 
 /// Every target the library must compile for, beyond the host. The deck's is first: 32-bit,
