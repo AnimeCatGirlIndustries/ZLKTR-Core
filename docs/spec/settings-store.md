@@ -150,7 +150,7 @@ The defaults are first values.
 
 | Name | Kind | Default | Applies | Is |
 |---|---|---|---|---|
-| `display.brightness` | integer, 1 to 10 | 7 | a device with a panel | the main panel's backlight, in steps the device maps onto its own range. On the XDJ-XZ the backlight is the processor's own pulse-width output with every value from 0 to 248; the ten steps are equal ratios from 10 to 248 (10, 14, 20, 29, 42, 60, 85, 121, 173, 248), an even walk to the eye, and 7 is nearest the 89 the program starts with today. The count of steps is a choice, not a limit of the panel |
+| `display.brightness` | integer, 1 to 10 | 7 | a device with a panel | the main panel's backlight, in steps the device maps onto its own range. On the XDJ-XZ the backlight is the processor's own pulse-width output with every value from 0 to 248; the ten steps are equal ratios from 10 to 248 (10, 14, 20, 29, 42, 60, 85, 121, 173, 248), an even walk to the eye, and 7 is nearest the 89 the program starts with today. The count of steps is a choice, not a limit of the panel, whose output could give about 1,318 values at its present frequency |
 | `jog.brightness` | integer, 1 to 5 | 3 | a device with jog displays | each jog display's backlight, by its controller's five levels; 3 is what is sent today |
 | `lights.brightness` | choice: `dim`, `bright` | `bright` | a device with lights | the keys' and pads' lights, by each controller's own level field. Two levels are what every controller's field has in common: based on the firmware's analysis a jog's key lights are full or half |
 | `pointer.speed` | integer, 1 to 9 | 5 | a controller | fifths of a pixel a count of a pointing device's motion |
