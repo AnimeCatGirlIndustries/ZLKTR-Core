@@ -69,9 +69,8 @@ The targets are the deck (32-bit ARM Linux, Cortex-A9), freestanding ARM, WebAss
 macOS, Linux and Windows. To run the tests as the deck's 32-bit build, without the unit:
 
 ```sh
-zig build deck-tests    # writes zig-out/deck/core-test, library-test and mp3-test
-docker run --rm --platform linux/arm/v7 -v "$PWD/zig-out/deck:/t:ro" alpine:3 \
-    sh -c '/t/core-test && /t/library-test && /t/mp3-test'
+zig build test-deck-container   # runs them in an ARMv7 container (Docker), the image named by its digest
+zig build deck-tests    # or writes zig-out/deck/core-test, library-test and mp3-test, to run on a unit
 ```
 
 Or `zig build test-deck -fqemu` where `qemu-arm` is installed.

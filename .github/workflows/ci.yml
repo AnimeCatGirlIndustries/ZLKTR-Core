@@ -39,16 +39,15 @@ jobs:
       - name: The deck's processor in a container
         if: runner.os == 'Linux'
         run: |
+          image=alpine@sha256:b85f3f905a8354927a036d3d08a3dfd2f88719431290c88d5ab15f14b299451a  # build.zig's deck_image
           binfmt=tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
           for attempt in 1 2 3 4 5; do
-            docker run --rm --platform linux/arm/v7 alpine:3.21 true > /dev/null 2>&1 && exit 0
+            docker run --rm --platform linux/arm/v7 "$image" true > /dev/null 2>&1 && exit 0
             docker run --privileged --rm "$binfmt" --install arm || true
             sleep $((attempt * 5))
           done
-          docker run --rm --platform linux/arm/v7 alpine:3.21 true
+          docker run --rm --platform linux/arm/v7 "$image" true
       - name: The deck's tests
         if: runner.os == 'Linux'
         run: |
-          zig build deck-tests
-          docker run --rm --platform linux/arm/v7 -v "$PWD/zig-out/deck:/t:ro" alpine:3.21 \
-            sh -c '/t/core-test && /t/library-test && /t/mp3-test'
+          zig build test-deck-container

@@ -5,6 +5,10 @@
 //!   zig build         both: a change that breaks the deck's build fails here
 const std = @import("std");
 
+/// The image the deck's tests run in, by its digest: Alpine 3.21 for ARMv7 itself, not the
+/// index that holds every processor, which Docker's own image store keeps for one processor only.
+const deck_image = "alpine@sha256:b85f3f905a8354927a036d3d08a3dfd2f88719431290c88d5ab15f14b299451a";
+
 /// Every target the library must compile for, beyond the host. The deck's is first: 32-bit,
 /// no 64-bit atomics, with its safety checks on.
 const targets = [_]struct { name: []const u8, query: std.Target.Query, optimize: std.builtin.OptimizeMode }{
@@ -143,6 +147,19 @@ pub fn build(b: *std.Build) void {
     // The deck's test binaries, installed to run where an ARMv7 machine is: on the unit, or
     // in a container (docs/design.md, Builds).
     const deck_bins = b.step("deck-tests", "Install the deck's 32-bit test binaries to zig-out/deck");
+    // The same binaries run in an ARMv7 container, each in turn, the first failure ending it.
+    // The image is named by its digest (Alpine 3.21), so a run meets the same bytes on every
+    // machine and day; .github/workflows/ci.yml names the same one.
+    const deck_run = b.addSystemCommand(&.{
+        "sh",       "-euc",
+        \\for t in "$@"; do
+        \\    docker run --rm --platform linux/arm/v7 --volume "$(cd "$(dirname "$t")" && pwd):/t:ro" "$0" "/t/$(basename "$t")"
+        \\done
+        ,
+        deck_image,
+    });
+    deck_run.has_side_effects = true;
+    b.step("test-deck-container", "Run the deck's 32-bit tests in an ARMv7 container (Docker)").dependOn(&deck_run.step);
     const deck_target = b.resolveTargetQuery(targets[0].query);
     const deck_core = b.createModule(.{ .root_source_file = b.path("src/root.zig"), .target = deck_target, .optimize = targets[0].optimize });
     const deck_library = libraryModule(b, deck_core, deck_target, targets[0].optimize);
@@ -150,6 +167,7 @@ pub fn build(b: *std.Build) void {
     for ([_]struct { name: []const u8, module: *std.Build.Module }{ .{ .name = "core-test", .module = deck_core }, .{ .name = "library-test", .module = deck_library }, .{ .name = "mp3-test", .module = deck_mp3 } }) |t| {
         const bin = b.addTest(.{ .name = t.name, .root_module = t.module });
         deck_bins.dependOn(&b.addInstallArtifact(bin, .{ .dest_dir = .{ .override = .{ .custom = "deck" } } }).step);
+        deck_run.addArtifactArg(bin);
     }
 
     b.default_step.dependOn(test_step);
