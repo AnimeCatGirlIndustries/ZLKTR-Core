@@ -2,9 +2,12 @@
 
 Nothing here is built. [The deck's contract](deck.md) stays authoritative
 until a step lands and moves its section there. Decided points are marked
-decided; the rest is proposed. Stock's behaviour is stated from analysis of
-the stock host program, version 1.26, and none of it has been observed on
-the unit: each such figure is marked "stock, by analysis".
+decided; the rest is proposed. The behaviour is this project's own. Where a figure is
+marked "first value", it starts from what analysis of the stock host
+program, version 1.26, shows that program does; that is a place to start,
+never a requirement, and each is set by trying it on the unit. What the
+microcontrollers' firmware itself does (their frames, keys, lights and
+timings) is taken from the firmware analysis and tested on the unit.
 
 Read at Core `a3c7ecc` and XZ `a4a7fd6`.
 
@@ -59,8 +62,9 @@ down, the start time up.
 | A load | the direction is forward | proposed |
 | Exactly the record's speed in reverse from between two frames | every frame is filtered: the whole-frame snap is forward only ([sinc.md](sinc.md)) | built; cost measured on the unit at 169.4 us a block against 38.1 us forward on whole frames |
 
-Stock, by analysis: REV latches; with SLIP on it is held, and ends by
-itself 8 beats back from where it began, never more than 8 s.
+For comparison only, the stock host by analysis: REV latches; with SLIP on
+it is held, and ends by itself 8 beats back from where it began, never more
+than 8 s.
 
 ## Censor
 
@@ -68,7 +72,7 @@ Decided. While SHIFT and REV are held the deck plays in reverse from where
 it was, and the place underneath runs on forward as slip's does. At the
 release the deck is at the place underneath. It needs no SLIP: it is a
 slip hold of its own, whatever the SLIP level. It is not bounded in beats
-or time (proposed; stock's slip reverse is, above).
+or time (proposed).
 
 ## Instant start
 
@@ -118,25 +122,24 @@ are new. A jump to frames that are not in memory is silence, counted, until
 
 ## Search
 
-Decided: stock's behaviour, with the tap and the large jump added.
+Decided: a hold scans, a tap jumps, SHIFT makes the jump large; a scan ends slip where the deck is.
 
 | | |
 |---|---|
-| A hold | the key down 330 ms begins a scan, on a playing deck and a paused one. Stock, by analysis, has the 330 ms for a paused deck and begins at once on a playing one; here a playing deck waits it too, so that a tap is a jump |
-| A scan | audible: a chunk at the tempo's step, then a jump, again. The level is 4 of stock's table (0.133 s heard, 6.57 s forward or 7.03 s back skipped: about 50 times), stock by analysis |
-| The jog turned while a search key is held | its speed picks the level and its direction the scan's: stock's bands at 0.15, 0.5, 1.0, 1.8 and 2.3 of the record's speed give levels 0, 1, 2, 3, 5 and 6 (once to about 135 times), a band taken when seen twice running; a jog that moved and now rests is once. Stock, by analysis |
-| A scan's start | leaves a loop, ends slip where the deck is, ends a bend and a brake or start in progress (stock, by analysis) |
-| The track's ends | the scan stops there; at the end the deck is paused (stock, by analysis). It does not go on into another track |
-| A tap, deck paused | one step of 294 frames at 44,100 Hz, 1/150 s, on that grid (stock, by analysis) |
+| A hold | the key down 330 ms begins a scan, on a playing deck and a paused one. The wait is what tells a tap from a hold; 330 ms is a first value |
+| A scan | audible: a chunk at the tempo's step, then a jump, again. First values: 0.133 s heard, then 6.57 s forward or 7.03 s back skipped, about 50 times the record's speed. Audible so that the place can be found by ear |
+| The jog turned while a search key is held | its speed picks the level and its direction the scan's: bands at 0.15, 0.5, 1.0, 1.8 and 2.3 of the record's speed give six levels (once to about 135 times), a band taken when seen twice running; a jog that moved and now rests is once. First values |
+| A scan's start | leaves a loop, ends slip where the deck is, ends a bend and a brake or start in progress: a scan is a new place, and nothing that held the old one stands |
+| The track's ends | the scan stops there; at the end the deck is paused. It does not go on into another track: that is track search's |
+| A tap, deck paused | one step of 294 frames at 44,100 Hz, 1/150 s, on that grid: a first value, fine enough to set a cue by ear |
 | A tap, deck playing | a jump of `search.tap_beats` beats, 4 by default (decided: a setting; 16 is the other value to try), on the grid when QUANTIZE is on; with no grid, 2 s |
 | SHIFT + a tap | the large jump: `search.large_s` seconds, 20 by default (decided: a setting) |
-| While a loop's end is adjusted | the keys move that end instead, repeating every 100 ms (stock, by analysis); proposed: left to the jog, as built |
+| While a loop's end is adjusted | the keys move that end instead, left to the jog, as built (proposed) |
 
 ## Needle search
 
 A touch on a deck's overview is a `to` at the touched column's frame.
-Allowed while the deck is paused or its jog is touched (proposed; stock has
-a NEEDLE LOCK setting and a rule that was not traced). Its resolution is
+Allowed while the deck is paused or its jog is touched (proposed). Its resolution is
 the overview's: 1,024 columns.
 
 ## Track search
@@ -144,9 +147,9 @@ the overview's: 1,024 columns.
 | | |
 |---|---|
 | Forward | the entry after the deck's in [its list](#the-queue) |
-| Back | the track's start when the deck is more than `track_search.restart_s` into it, 2 s (proposed; stock has the rule, its threshold was not found); else the entry before |
-| Held | repeats every 500 ms four times, then every 100 ms (stock, by analysis) |
-| The transport | kept: a playing deck plays the track it arrives on, a paused one stays paused (stock, by analysis) |
+| Back | the track's start when the deck is more than `track_search.restart_s` into it, 2 s (proposed); else the entry before |
+| Held | repeats every 500 ms four times, then every 100 ms: first values, slow enough to count the first tracks and fast enough to cross a long list |
+| The transport | kept: a playing deck plays the track it arrives on, a paused one stays paused: the key changes the track, not what the deck is doing |
 | A list's end | decided: wraps to the other end, by a setting `track_search.wrap`, on by default, that a playlist may set for itself |
 | The entry gone from its list | the list's answer is "changed": the deck stays on its track and the key is refused, counted |
 | The neighbour not yet known | the key waits, counted, and blocks nothing: the switch is made when the neighbour is resident. A held key's repeats past the one that waits are dropped |
