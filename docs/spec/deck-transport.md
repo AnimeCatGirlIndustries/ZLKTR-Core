@@ -286,6 +286,25 @@ deck may follow either; whether a queue belongs to one drive (queue 1 USB
 store is read-only on a deck, so beside it or on the unit's own settings
 volume.
 
+## What a deck says, and whose files
+
+Proposed, with the interface's plan (its surface contract in the XZ, on its
+own branch).
+
+| | |
+|---|---|
+| The ring | one a deck, written by the deck's thread, read by the controls thread: the mirror of the ring a deck is sent on. 32 elements |
+| An element | Core's, beside what a deck is sent (`Notice`): the turn's time and one of QUANTIZE as the deck took it, its tempo range, its four lights with the time they change, its phase, an event it refused and why |
+| Full | the deck drops, counts and marks the loss; the controls thread then reads the deck's report, where every level stands whole |
+| The report | read once a wake. The ring is transitions with their times, the report the levels; neither needs the other to be right |
+
+| Whose | In the XZ's controls thread and step |
+|---|---|
+| The deck's | the deck's controls' half of the step and its holds, the map's rows that name a deck's keys, the jog's view until it is Core's, the lights' rule, a deck's messages |
+| The interface's | the links' readers and the decoder's mechanism, the touch and input nodes, the thread's wait and timer, the machine, the jogs' output's sender, the interface's model and its step, the lights' value in the thread |
+
+Each reviews the other's change to a file both use before it lands.
+
 ## The order of work
 
 | Step | Is | Changes behaviour |
