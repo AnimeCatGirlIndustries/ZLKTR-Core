@@ -173,7 +173,7 @@ read, on the unit's Cortex-A9.
 ## How it is checked
 
 Tests beside the code, in the library's tests: on the host (`zig build test`) and in the deck's
-32-bit build (`zig build deck-tests`, run in an ARMv7 container), all at `shape.shared`. Every
+32-bit build (`zig build test-deck-container`, in an ARMv7 container), all at `shape.shared`. Every
 signal is made in its test.
 
 | File | Checks |

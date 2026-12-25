@@ -153,7 +153,8 @@ pub fn build(b: *std.Build) void {
     const deck_run = b.addSystemCommand(&.{
         "sh",       "-euc",
         \\for t in "$@"; do
-        \\    docker run --rm --platform linux/arm/v7 --volume "$(cd "$(dirname "$t")" && pwd):/t:ro" "$0" "/t/$(basename "$t")"
+        \\    dir=$(cd "$(dirname "$t")" && pwd)
+        \\    docker run --rm --platform linux/arm/v7 --volume "$dir:/t:ro" "$0" "/t/$(basename "$t")"
         \\done
         ,
         deck_image,
