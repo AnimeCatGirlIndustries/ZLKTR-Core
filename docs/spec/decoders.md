@@ -26,7 +26,7 @@ Every call is pure: the bytes are borrowed for the call, the frames written into
 caller hands over, nothing kept but what a decoder's own value holds. A frame of the output
 is `[2]i32` at 24-bit scale (a 16-bit sample times 256), the form a 24-bit page stores; an
 MP3's samples are `f32`, as minimp3 gives them, between -1 and 1 or a little beyond, and the
-caller rounds them.
+caller makes them words with `audio.sample.wordOf` ([convert.md](convert.md#a-sample-as-a-word)).
 
 | Type | Is | Kind |
 |---|---|---|

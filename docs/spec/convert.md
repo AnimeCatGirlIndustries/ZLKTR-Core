@@ -13,10 +13,11 @@ session, for its playback step: one track auditioned, converted once at load, he
 |---|---|
 | `src/audio.zig` | the map: a line more, `convert` |
 | `audio/convert.zig` | `Convert(target_rate, chunk_frames)`: `fits`, `Frames`, `needs`, `blocksOf`, `make` |
+| [`audio/sample.zig`](../../src/audio/sample.zig) | a sample as a 24-bit word: `full_scale`, `scale`, `highest`, `lowest`, `wordOf` |
 
 | Caller | For |
 |---|---|
-| `zlktr-xz`, `src/deck/disk/Loader.zig` | `needs` for each page of a track, its frames had by `disk/decode.zig`; `make` a block at a time within the disk thread's turn, into a page's frames, which the deck rounds to its arena's 24 bits and counts what it held to full scale |
+| `zlktr-xz`, `src/deck/disk/Loader.zig` | `needs` for each page of a track, its frames had by `disk/decode.zig`; `make` a block at a time within the disk thread's turn, into a page's frames, which the deck makes its arena's 24-bit words with `sample.wordOf` and counts what was held to full scale |
 | the desktop's playback | `needs` and `make` over a track decoded whole, every chunk in turn, or the chunk at a seek first |
 
 ## Interfaces
@@ -56,10 +57,33 @@ length and a frame's place are `units.Frames`; a chunk's number and a count are 
 | A machine's numbers as compile-time parameters | the target rate and the chunk are compile-time; a file's rate and length are each file's, given at each call |
 | `f32` only for samples | the chunk's samples; a place is a whole number of 2^-32 of a file's frame, worked in 128 bits |
 
+## A sample as a word
+
+A chunk's samples are `f32`; a page, a device's stream and a file written for a deck hold
+24-bit words. One function makes the word, so the deck's pages and a file the desktop
+converts for a deck are the same words from the same samples.
+
+| | |
+|---|---|
+| A word | a signed whole number from `lowest` (-2^23) to `highest` (2^23 - 1). As a sample it is the word times `scale` (2^-23), exact in `f32`, in [-1, 1) |
+| `wordOf(v) struct { i32, bool }` | `v` is a sample times `full_scale`. The word nearest it, a half going away from 0; a whole number is itself. The flag says it was held: a value that rounds past full scale is the word at that end, and what is not a number is 0, both flagged. The caller counts the flags; the count means what the deck's `clipped` means |
+| Exact both ways | every word made a float and made a word again is the word it was, not flagged: a file already at 24 bits and the target rate passes through whole |
+| Cost | no allocation, no loop, no call into a library: a compare, an add and a conversion |
+
+Tests beside the code: every one of the 2^24 words there and back; halves of both signs
+near 0 and where a float's step is a half; every float between a run of words; the last
+float that is a word at each end and the first that is held; infinities, the greatest
+floats and not-a-number. Checked once more against every `f32` there is (2026-12-25, a
+program outside the tests, 21 s on the development machine): it agrees with rounding half
+away from 0 for all of them. The deck's rule before this added a half and cut, which made
+the last float under a half (0.5 - 2^-25, and its negative) a 1 and not a 0: one value of
+each sign, now right.
+
 ## What stays in the program
 
-`zlktr-xz` keeps the arena's page: rounding a chunk's frames to 24 bits, holding a sample
-beyond full scale and counting it, and storing the page (`arena/sample.zig`). It keeps its
+`zlktr-xz` keeps the arena's page: where a chunk's words are stored, the count of what was
+held, and storing the page (`arena/sample.zig`, which names this module's scale and
+`wordOf` and adds none of its own). It keeps its
 list of the rates it takes (`config.arena.file_rates`, each one `fits`), the refusal of any
 other, and when the loader makes which page. Its `disk/convert.zig` is deleted in the change
 that adopts this.
@@ -67,7 +91,7 @@ that adopts this.
 | Tests that move | From |
 |---|---|
 | a chunk's frames found from its first and last blocks are every block's; the rates `fits`, and a length one past 32 bits does not; a chunk at the target rate is its own frames, cut to the file; a chunk at another rate reaches the kernel's span either side; a file at the target rate is its frames as they are, and the same through the resampler at a step of 1; a tone at 48,000 Hz is the same tone at 44,100, whole across the chunks' edges, made in any order; a chunk is the same whenever it is made, each block at its exact place; a chunk asks only for frames the file has | `disk/convert.zig`, its output read as `[2]f32` where it read a stored page |
-| what is held to full scale and counted | stays in `zlktr-xz`, with the rounding |
+| what is held to full scale | the rule is here (`audio/sample.zig`); the count, and a page's bytes, stay in `zlktr-xz` |
 
 ## Open
 
