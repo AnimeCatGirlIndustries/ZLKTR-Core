@@ -50,6 +50,13 @@ answer changes the rows named.
 | 11 | A written frame that replaces one still waiting conflicts with the node's rule that each written frame goes out once in order, which a paced send of artwork relies on | the lights' and the jog's face's "last written stands" | a write that says which it is: the kernel's task `mculink.write-replace`, with the deck's work |
 | 12 | Twelve key lights cannot dim as wired | nothing; a limit | none |
 
+## What this plan takes from the build and the emulator
+
+| | |
+|---|---|
+| A keyboard and a pointer on the emulator | QEMU's own devices behind the modelled hub, driven over the monitor (xz-emu's `docs/interface.md`); the kernel's cases `usb.keyboard` and `usb.pointer` show them. One device with several interfaces is not modelled |
+| Kernel work from a worktree | the umbrella's DEVELOPMENT.md, "Kernel work in a worktree (proposed)": this plan's steps and cases need nothing its seven rows change, and rely on its row 6 (a pinned download taken from the build store by its hash first, refused on a wrong hash) and row 5 (a worktree's own Services) |
+
 ## Steps
 
 Each lands by itself with every test passing; a defect shown by a failing test lands with
