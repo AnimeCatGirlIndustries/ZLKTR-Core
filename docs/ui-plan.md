@@ -50,6 +50,8 @@ answer changes the rows named.
 | 11 | A written frame that replaces one still waiting conflicts with the node's rule that each written frame goes out once in order, which a paced send of artwork relies on | the lights' and the jog's face's "last written stands" | a write that says which it is: the kernel's task `mculink.write-replace`, with the deck's work |
 | 12 | Twelve key lights cannot dim as wired | nothing; a limit | none |
 
+The kernel's four changes this plan waits on (the queue emptied at an open, the lights' level, a write that replaces, the name `erp`) are specified, not built, as rows 1, 4, 5 and 6 of the kernel's link specification's "Changes proposed to the driver, and who agrees".
+
 ## What this plan takes from the build and the emulator
 
 | | |
