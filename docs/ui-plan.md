@@ -40,7 +40,7 @@ answer changes the rows named.
 | 1 | Nothing in the audit was built or run | every finding marked as read and not seen; every measurement below | the checks each step names |
 | 2 | The decks' lights' level is fixed in the driver, and what each of its four values lights is not known | `lights.brightness` on the decks' panel | the kernel's task `mculink.light-level` (recorded at the kernel project's `ed23ff3e`, as are the others named here, later than the kernel this tree pins); a new kernel key; a sitting |
 | 3 | A deck's light block is described two ways, and no value of a level field has been looked at | the lights' table | one sitting: each byte lit alone, each level set alone |
-| 4 | The emulator plugs no keyboard or pointer | every machine test of step 4 | the emulator: a USB keyboard and a relative pointer plugged into and pulled from the hub's ports while the machine runs, as a stick is, with keys, motion, buttons and the wheel sent over the monitor |
+| 4 | The emulator has a keyboard and a pointer as two devices, shown by the kernel's cases `usb.keyboard` and `usb.pointer`; one device with several interfaces, as the keyboard with a pointer built in is on the unit, is not modelled | a machine test of a node that has keys and none the key table maps | a host test of the opening rule with made capability bits; the unit |
 | 5 | A save's place among a drive's reads is the deck's transport proposal's, unlanded | the save's ordering beside a track that fills as it plays | that proposal; until then a save waits for a load, as today |
 | 6 | A vertical-blank event without a flip is available by the display driver's source (its CRTC raises the core's vertical blank from the end-of-frame interrupt); not run, and the emulator's display model is not shown to raise that interrupt | step 7's machine test | the emulator, then the unit |
 | 7 | The deck's controls' vocabulary is the XDJ-XZ's byte map | a hotkey for a deck's control | the deck's plan |
@@ -55,7 +55,7 @@ answer changes the rows named.
 | | |
 |---|---|
 | A keyboard and a pointer on the emulator | QEMU's own devices behind the modelled hub, driven over the monitor (xz-emu's `docs/interface.md`); the kernel's cases `usb.keyboard` and `usb.pointer` show them. One device with several interfaces is not modelled |
-| Kernel work from a worktree | the umbrella's DEVELOPMENT.md, "Kernel work in a worktree (proposed)": this plan's steps and cases need nothing its seven rows change, and rely on its row 6 (a pinned download taken from the build store by its hash first, refused on a wrong hash) and row 5 (a worktree's own Services) |
+| Kernel work from a worktree | the umbrella's DEVELOPMENT.md, "Kernel work in a worktree" (umbrella `d3cb956`): this plan's steps and cases need nothing its seven rows change, and rely on its row 6 (a pinned download taken from the build store by its hash first, refused on a wrong hash) and row 5 (a worktree's own Services) |
 
 ## Steps
 
