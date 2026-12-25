@@ -60,24 +60,24 @@ length and a frame's place are `units.Frames`; a chunk's number and a count are 
 ## A sample as a word
 
 A chunk's samples are `f32`; a page, a device's stream and a file written for a deck hold
-24-bit words. One function makes the word, so the deck's pages and a file the desktop
-converts for a deck are the same words from the same samples.
+24-bit words. One function makes the word, so that the deck's pages and a file a desktop
+converts for a deck are the same words from the same samples. The deck calls it today; the
+desktop's conversion is proposed and not built.
 
 | | |
 |---|---|
 | A word | a signed whole number from `lowest` (-2^23) to `highest` (2^23 - 1). As a sample it is the word times `scale` (2^-23), exact in `f32`, in [-1, 1) |
 | `wordOf(v) struct { i32, bool }` | `v` is a sample times `full_scale`. The word nearest it, a half going away from 0; a whole number is itself. The flag says it was held: a value that rounds past full scale is the word at that end, and what is not a number is 0, both flagged. The caller counts the flags; the count means what the deck's `clipped` means |
 | Exact both ways | every word made a float and made a word again is the word it was, not flagged: a file already at 24 bits and the target rate passes through whole |
-| Cost | no allocation, no loop, no call into a library: a compare, an add and a conversion |
+| Cost | no allocation, no loop, no call into a library on a processor with a floating-point unit: two compares for the range, one for the sign, an add and a conversion to a whole number. In a build with safety checks the conversion carries its own range check, never taken: the value is within range by the compares before it |
 
 Tests beside the code: every one of the 2^24 words there and back; halves of both signs
-near 0 and where a float's step is a half; every float between a run of words; the last
-float that is a word at each end and the first that is held; infinities, the greatest
-floats and not-a-number. Checked once more against every `f32` there is (2026-12-25, a
-program outside the tests, 21 s on the development machine): it agrees with rounding half
-away from 0 for all of them. The deck's rule before this added a half and cut, which made
-the last float under a half (0.5 - 2^-25, and its negative) a 1 and not a 0: one value of
-each sign, now right.
+near 0 and where a float's step is a half; 4,096 floats either side of the half above each
+of eleven words from 0 to 2^23 - 2, of both signs; the least floats and each power of two
+up to a quarter; the last float that is a word at each end and the first that is held;
+infinities, the greatest floats and not-a-number. The tests do not walk every `f32`. The
+rule this replaced in the deck added a half and cut, which makes the last float under a
+half (0.5 - 2^-25, and its negative) a 1 and not a 0; the case table holds that value.
 
 ## What stays in the program
 

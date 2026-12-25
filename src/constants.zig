@@ -27,6 +27,10 @@ pub const audio = struct {
     /// delay, which every decoder of the format has (the LAME project's figure, which
     /// minimp3's gapless reader uses).
     pub const mp3_decoder_delay = 529;
+    /// Bits in a sample as a word: what a deck's page holds, what a deck's card takes, and
+    /// what a file converted for a deck is written at. Full scale is 2^(bits - 1)
+    /// (audio/sample.zig).
+    pub const word_bits = 24;
 };
 
 /// How far the tag readers look (tags.zig): every walk over a tag's frames or a FLAC's

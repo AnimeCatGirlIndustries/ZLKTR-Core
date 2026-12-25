@@ -7,11 +7,12 @@
 //!
 //! Pure: no I/O, no allocation, constant work a sample.
 const std = @import("std");
+const constants = @import("../constants.zig");
 
 /// Full scale, 2^23: a sample of 1.0 is this many, one more than the greatest word.
-pub const full_scale: f32 = 8_388_608.0;
-pub const highest: i32 = 8_388_607;
-pub const lowest: i32 = -8_388_608;
+pub const full_scale: f32 = @floatFromInt(1 << (constants.audio.word_bits - 1));
+pub const highest: i32 = (1 << (constants.audio.word_bits - 1)) - 1;
+pub const lowest: i32 = -(1 << (constants.audio.word_bits - 1));
 
 /// One over full scale: a word times this is in [-1, 1).
 pub const scale: f32 = 1.0 / full_scale;
@@ -71,18 +72,29 @@ test "between two words the nearest, and a half goes away from 0, either sign" {
     }
 }
 
-test "every float around each of a run of words rounds as the whole-number rule says" {
-    // each float from a word's own value to the next word's, in order, against the rule
-    // stated on whole numbers: under a half down, a half and over up
+test "the floats either side of a half, at a run of words, round as the whole-number rule says and none is held" {
+    // 4,096 floats each way from the half between a word and the next, of both signs,
+    // against the rule stated on whole numbers: under a half down, a half and over up.
+    // Near 0 that reaches down to 0.4998; the floats nearer 0 are in the test after.
     for ([_]f32{ 0, 1, 2, 3, 255, 256, 65_535, 1_048_575, 4_194_303, 4_194_304, 8_388_606 }) |base| {
-        var v: f32 = base;
-        while (v < base + 1) : (v = std.math.nextAfter(f32, v, std.math.inf(f32))) {
+        var v: f32 = base + 0.5;
+        for (0..4096) |_| v = @max(base, std.math.nextAfter(f32, v, -std.math.inf(f32)));
+        for (0..8192) |_| {
             const want: i32 = @as(i32, @intFromFloat(base)) + @intFromBool(v - base >= 0.5);
-            try testing.expectEqual(want, wordOf(v)[0]);
-            try testing.expectEqual(-want, wordOf(-v)[0]);
-            if (base < 3 and v > 0 and v < 0x1p-20) v = 0x1p-20; // the floats under 2^-20 are not walked
+            try testing.expectEqual(.{ want, false }, wordOf(v));
+            try testing.expectEqual(.{ -want, false }, wordOf(-v));
+            v = @min(base + 1, std.math.nextAfter(f32, v, std.math.inf(f32)));
         }
     }
+}
+
+test "what is far under a half is silence, not held: the least floats and each power of two up to a quarter" {
+    for ([_]f32{ std.math.floatTrueMin(f32), std.math.floatMin(f32), 0x1p-100, 0x1p-20, 0x1p-2, 0.4998 }) |v| {
+        try testing.expectEqual(.{ 0, false }, wordOf(v));
+        try testing.expectEqual(.{ 0, false }, wordOf(-v));
+    }
+    var v: f32 = 0x1p-126;
+    while (v <= 0x1p-2) : (v *= 2) try testing.expectEqual(.{ 0, false }, wordOf(v));
 }
 
 test "the edge of full scale: the last float that is a word, and the first that is held" {
