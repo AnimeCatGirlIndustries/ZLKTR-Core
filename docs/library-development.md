@@ -20,6 +20,7 @@ orders the work and does not restate that design.
 
 Phases 0 to 3 need only decisions 1 to 4. Phase 4 onward needs 5 to 8.
 Decisions 9 to 13 come from [the stock program's library](#the-stock-programs-library).
+Decision 14 comes from the deck's proposed transport spec (Core `topic/deck-transport-spec`, `docs/spec/deck-transport.md`).
 
 | | Decision | Recommended | Gates |
 |---|---|---|---|
@@ -36,6 +37,7 @@ Decisions 9 to 13 come from [the stock program's library](#the-stock-programs-li
 | 11 | Filesystems. Stock takes FAT, HFS+ and exFAT. [Drive](spec/drive.md) refuses all but exFAT | exFAT alone in the first build. FAT added when a drive made for stock is to be read in place | Phase 5 |
 | 12 | AAC in QuickTime. Stock plays it, and it is 8% of the measured collection (3,478 of 43,669). Core's header knows PCM, FLAC and MP3 | A phase of its own after phase 5, and until then such a file is listed and refused by name | Its own phase |
 | 13 | A DJ's settings on the drive. Stock keeps them in a file on the stick and the machine's on its own flash | The same split. The drive's file uses Core's settings codec | Phase 5 |
+| 14 | The list a deck's next and previous track come from, and the queue. Decided in outline: the view the track was loaded from, in its order; two current queues that a track, an album, a playlist or a selection is added to and that are rearranged; a wrap at a list's end that a playlist may set for itself. The library owns the list's value, a queue's rows, storage and screen | One Core interface: a list (a folder, a library view with its sort and what narrowed it, a playlist, a queue) and an entry's own number give the entry after and before, "end" or "changed". A queue holds copied sources up to a fixed capacity, in memory. If kept, in the journal of decision 10, never in the store. The wrap is a playlist column Desktop writes | The folder's order in phase 2. The rest in phases 4 and 5 |
 
 ## What exists
 
@@ -212,6 +214,7 @@ worktrees. Phase 3 needs phase 1's identity, version and path pieces.
 | Work | Shared ground | Ownership |
 |---|---|---|
 | The deck's control surface plan (XZ `wip/surface-api-plan`) | The browser's page and row, and what the screen says for a fault and a drive's state | This work owns the row type, the page's state and the listing. The surface owns navigation events, selection and scroll. Agree the page's interface before A6 or phase 2 changes a row |
+| The deck's transport and resident tracks (Core `topic/deck-transport-spec`) | The loader, lanes and arena, the load request, the listing a deck's track came from | The deck work owns `xz:disk/Loader.zig`, `lane.zig`, the arena and Core's deck model, and lands first. This work owns the listing, its order and the row, `xz:files/Files.zig`'s peer half and Core's files, 9P, link and listing. In the loader it takes only the version comparison, the tree's names and the play meter, after the rework. A resident track keeps the whole version it was opened with and says that it was heard. Track search has one implementation, to the deck work's contract |
 | Deck thread work in `xz:threads/Disk.zig` and `Net.zig` | The reach in A5, and the random source, queue assert and stalled peer defects | Whichever change lands second rebases. Hand the [defects](#defects-found) to that work before phase 2 starts |
 
 The step that handles navigation reads the page by value today for LOAD,
