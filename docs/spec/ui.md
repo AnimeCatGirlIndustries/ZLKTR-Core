@@ -58,7 +58,7 @@ An input that crosses a ring or a language boundary is a tag and integers, at mo
 | `touch` | a place on the panel and a phase (`press`, `move`, `release`) | a touch panel, after its own settling |
 | `device` | a kind (`keyboard`, `pointer`), present or gone | the target's device watch |
 | `row` | a row a deck changed itself, with its deck and value (QUANTIZE, TEMPO RANGE) | that deck's messages to its controls |
-| `refused` | an effect that could not be carried out (a full ring), and which | the caller |
+| `refused` | an effect that could not be carried out (a full ring), and which; or a press a deck's state refused, with the deck and the deck's reason ([deck.md](deck.md)), which the model shows on that deck's panel for `constants.ui.refusal_ms` (proposed 1,000) | the caller |
 | `tick` | the time | the caller, only while the model says something is due |
 
 Three inputs are too large for a ring and never cross one. The caller reads each from the

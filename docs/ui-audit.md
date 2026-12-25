@@ -73,6 +73,7 @@ day, M days, L a week or more or several projects.
 | U14 | `desktop/src/app/App.zig`, `Command.zig`, `platforms/macos` | The desktop has one owner and published sections, the right shape, but no model in common: selection and menus are the window's, input is text lines, sentences are composed in two languages | The same model and inputs over the bridge | L | 8 |
 | U15 | `core/src/scene.zig:43`, `scene/layout.zig` | The scene is the XDJ-XZ's screen: two decks, left and right, forty layout numbers, one face. Its models hold slices, so none crosses the desktop's bridge | Stated as the controller's screen; fixed models in `ui` | M | 3 |
 | U16 | `xz/src/deck/threads/Draw.zig:384`, `screen_model.zig:305-331` | The menu's rows are formatted again every frame while it is open | On the model's generation | S | 3 |
+| U17 | the deck's count of refused presses, the status line | A press the deck's state refuses is counted and nothing says why, on the screen or in the status: one deck of the unit stood at 495 after about 2 h 40 min of use. The status line's "starts" and "stops" count only those made at once, and read as nothing played | The deck says the refusal and its reason in its message; the controls thread counts by reason and the model marks the deck's panel. The line's names are the deck's to change | S | 2 |
 
 ## Settings
 
