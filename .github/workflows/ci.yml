@@ -39,7 +39,8 @@ jobs:
       - name: The deck's processor in a container
         if: runner.os == 'Linux'
         run: |
-          image=alpine@sha256:b85f3f905a8354927a036d3d08a3dfd2f88719431290c88d5ab15f14b299451a  # build.zig's deck_image
+          image=$(sed -n 's/^const deck_image = "\(.*\)";/\1/p' build.zig)
+          test -n "$image"
           binfmt=tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
           for attempt in 1 2 3 4 5; do
             docker run --rm --platform linux/arm/v7 "$image" true > /dev/null 2>&1 && exit 0
