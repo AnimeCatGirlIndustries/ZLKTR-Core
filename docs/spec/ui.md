@@ -12,10 +12,10 @@ devices and its display. What exists today and what moves is in
 |---|---|
 | One state | `ui.Model` holds the interface's state and nothing holds a copy that it changes. A deck's state stays the deck's ([deck.md](deck.md)): the model may say which deck a screen shows, never what that deck is |
 | One writer | `ui.step` is the only code that changes a `Model`, called by one thread a program: a controller's controls thread, a desktop's owner task |
-| Fed by messages | every change begins as a `ui.Input`, taken in the order it happened. Nothing is sampled beside the stream |
+| Fed by messages | something that happened reaches the step as a `ui.Input` from a ring or a device, in the order it happened. Something that stands (a page, the pairing, a drive's settings) is read from the value its one holder publishes when that value's generation moved, and handed to the step as an input. Nothing else is looked at |
 | Says, never does | `step` is pure: it reads no clock, device or file. What must be done leaves as `ui.Effect`s, which the caller carries out |
-| Shown from the model | a screen, a light and a cursor are functions of the model and of what the decks publish. No display keeps interface state |
-| Fixed | a `Model`, an `Input` and an `Effect` are plain values of fixed size with no pointer or slice, so one crosses a thread through `rt.Published` or a ring and a language boundary as bytes |
+| Shown from the model | a screen, a light and a cursor are functions of the model and of what the decks publish. No display and no native control keeps interface state |
+| Fixed | a `Model`, an `Input` and an `Effect` have a defined layout: `extern` structs of fixed size, each tag and enum an integer of stated width, each optional a value and a present flag, no pointer, slice or `usize`. One crosses a thread through `rt.Published` or a ring and a language boundary as it is. Core owns the C declaration of each, made or checked from the Zig type, so no header is kept by hand |
 
 ## The parts
 
@@ -23,58 +23,72 @@ devices and its display. What exists today and what moves is in
 |---|---|---|
 | A source | a device read by the target and turned into inputs: a controller's link controls, a touch panel, a keyboard, a pointing device, a desktop's window | the target |
 | `ui.Input` | one thing that happened, with its time | Core |
-| `ui.keys` | which key, with which modifiers, is which action: one table | Core |
+| `ui.keys` | which key, with which modifiers, is which action: one table, applied by the step | Core |
 | `ui.Model` | the state | Core |
 | `ui.step(model, input, effects)` | the model after the input, and what is to be done | Core |
-| `ui.Effect` | a row to set, a load, a browse, an eject, a pairing, a deck's control | Core; carried out by the target |
+| `ui.Effect` | a row set, a load, a browse, an eject, a pairing, a deck's control | Core; carried out by the caller |
 | `ui.menu` | the settings menu's tabs and rows, made from [the settings table](settings.md) | Core |
 | `scene` | the frame's draw list from the model and the decks' views ([scene.md](scene.md)) | Core |
 | A display | paints a draw list ([draw.md](draw.md)) | the target |
 
 ```
 sources ──► Input ──► step ──► Model ──► published ──► scene ──► display
- (target)   (ring)   (one writer)  │                  (draw thread, on a frame's event)
+ (target)            (one writer)  │                  (on the display's frame event)
                                    └──► Effects ──► decks' rings, the disk, the network
 ```
 
 ## Inputs
 
-An input is a tag and integers, at most 16 bytes, with the time its device gave on the
-monotonic clock a link's reply is stamped by.
+An input has its time on the monotonic clock a link's reply is stamped by: the device's
+own where it gives one on that clock, else the time the target's reader or bridge took it.
+A window system's event time is never used.
+
+An input that crosses a ring or a language boundary is a tag and integers, at most
+`constants.ui.input_most_bytes` (proposed 24: the time, the tag and twelve bytes).
 
 | Input | Carries | From |
 |---|---|---|
-| `action` | an `Action` and a value | a controller's control through its board's map; a key through `ui.keys` |
+| `action` | an `Action` and a value | a controller's own control, through its board's map |
 | `key` | a `Key` (below), down or up, whether it is a repeat, the modifiers held | a keyboard |
-| `text` | one Unicode scalar | a keyboard's key that makes a character |
-| `motion` | `dx`, `dy` in the device's counts, summed over one wake | a pointing device |
+| `text` | one Unicode scalar | a keyboard's key that makes a character, after its `key`. A platform that composes (dead keys, an input method) sends each committed scalar in order; composition is the platform's and never the model's |
+| `motion` | `dx`, `dy` in the device's counts, summed since the last | a pointing device |
 | `button` | which (`primary`, `secondary`, `middle`), down or up | a pointing device |
 | `wheel` | notches, signed | a pointing device |
+| `place` | a pointer at a place in the view | a target whose window system owns the cursor; it sends this and never `motion` |
 | `touch` | a place on the panel and a phase (`press`, `move`, `release`) | a touch panel, after its own settling |
 | `device` | a kind (`keyboard`, `pointer`), present or gone | the target's device watch |
-| `listing` | a page's generation, count, state and what it offers | the listing's holder |
-| `pairing` | the pairing's standing | the network's holder |
-| `store` | the settings store's state ([settings-store.md](settings-store.md#saving)) | the store's keeper |
-| `settings` | the values a primary drive brought | the store's keeper |
-| `row` | a row a deck changed itself, with its deck and value (QUANTIZE, TEMPO RANGE) | that deck's report |
+| `row` | a row a deck changed itself, with its deck and value (QUANTIZE, TEMPO RANGE) | that deck's messages to its controls |
+| `refused` | an effect that could not be carried out (a full ring), and which | the caller |
 | `tick` | the time | the caller, only while the model says something is due |
+
+Three inputs are too large for a ring and never cross one. The caller reads each from the
+value its holder publishes, when that value's generation moved, and hands it to the step
+borrowed for the call:
+
+| Input | Carries | Published by |
+|---|---|---|
+| `listing` | a page's generation, count, state and what it offers; never its rows | the listing's holder |
+| `pairing` | the pairing's standing | the network's holder |
+| `store` | the settings store's state and, when a primary drive brought a file, its values and the primary's generation ([settings-store.md](settings-store.md)) | the store's keeper |
 
 | Rule | |
 |---|---|
-| A controller's control and a hotkey are one input | a key bound to an action enters as the same `action` the controller's own control sends, so nothing downstream knows the source |
-| A deck's control is not interface state | an `action` that is a deck's (PLAY, a pad, the slider) leaves `step` as a `deck` effect for that deck's ring, in order with the rest. A key held makes one press: a keyboard's repeats of a deck's action are dropped where the key is decoded, because the deck owns its holds |
+| The step binds keys | a target sends what was pressed, `key` and `text`, and knows no binding. The step alone applies `ui.keys`, because what a key means depends on the model (with a text field focused the arrows edit; without one they move) |
+| A controller's control and a hotkey are one action | the step turns a bound `key` into the `Action` a controller's own control sends as `action`, and handles both in one place |
+| A deck's control is not interface state | an action that is a deck's (PLAY, a pad, the slider) leaves the step as a `deck` effect for that deck's ring, in order with the rest. A `key` that is a repeat is dropped by the step when its binding is a deck's action, because the deck owns its holds |
 | Motion never reaches a deck | a pointing device's motion moves the cursor and nothing else. What a press means for a deck travels as that deck's event |
+| A key that makes a character | sends `key` then `text`. With a text field focused and no `control`, `alt` or `super` held, the step takes the `text` and passes over that `key`; otherwise it takes the `key` and passes over the `text` |
 | A device's own filtering stays with the device | a resistive panel's settling, a link's debounce and a keyboard's scan codes are the target's. An input is what happened, in the model's terms |
 | Loss is stated | a source that lost events (a full queue, a dropped report) sends every level it holds afresh, as a link does after a gap |
 
 ### Keys
 
-`Key` is Core's own enum of the keys an interface acts on, not a platform's code: the
-arrows, `enter`, `escape`, `tab`, `backspace`, `delete`, `home`, `end`, `page_up`,
-`page_down`, `space`, `f1` to `f12`. Modifiers are a set: `shift`, `control`, `alt`,
-`super`. A target maps its platform's codes to these once (Linux key codes on a
-controller, the window system's on a desktop). A character is a `text` input, made by the
-target from its layout.
+`Key` is Core's own enum of keys, not a platform's code: the letters `a` to `z`, the
+figures `0` to `9`, the arrows, `enter`, `escape`, `tab`, `backspace`, `delete`, `home`,
+`end`, `page_up`, `page_down`, `space`, `f1` to `f12`. Modifiers are a set: `shift`,
+`control`, `alt`, `super`. A target maps its platform's codes to these once (Linux key
+codes on a controller, the window system's on a desktop) and makes a character from its
+layout.
 
 ### Actions
 
@@ -82,24 +96,36 @@ One vocabulary for what a control asks, in two groups.
 
 | Group | Actions | Goes to |
 |---|---|---|
-| Interface | `menu`, `browser`, `back`, `open`, `next`, `previous` (a value: how many), `tab_next`, `tab_previous`, `activate`, `load` (a deck), `eject` (a socket), `pair`, `search`, `standby` | the model |
+| Interface | `menu`, `browser`, `back`, `open`, `next`, `previous` (a value: how many), `increase`, `decrease`, `tab_next`, `tab_previous`, `activate`, `load` (a deck), `eject` (a socket), `pair`, `search`, `keyboard`, `standby` | the model |
 | A deck's | Core's deck controls ([control.md](control.md)): a deck, a control, its level or value | that deck, as an effect |
+
+| Action | Does |
+|---|---|
+| `next`, `previous` | move the focus along a list or a panel's targets, by the value; never change a value |
+| `increase`, `decrease` | change the focused row's value a step; nothing on a target with no value |
+| `activate` | what a press on the focused target does |
+| `back` | the first of these that applies: the on-screen keyboard down; the text field left; the panel on top closed |
+| `keyboard` | puts the on-screen keyboard up or down for the focused text field, whatever its setting |
 
 The hotkeys, `ui.keys`, one table in Core, the same on every target:
 
 | Key | Action |
 |---|---|
-| arrows | focus moves that way |
-| `enter`, `space` | `activate` the focused target |
-| `escape` | `back`: close the keyboard, then the panel on top |
+| up, down | `previous`, `next` |
+| left, right | `decrease`, `increase` on a row with a value; else the focus moves that way |
+| `enter`; `space` with no text field focused | `activate` |
+| `escape` | `back` |
 | `tab`, `shift`+`tab` | `tab_next`, `tab_previous` |
 | `page_up`, `page_down`, `home`, `end` | the focused list by a page, to its ends |
 | `f1` | `menu` |
 | `f2` | `browser` |
-| `f3` | `search` |
+| `f3`; `control`+`f` | `search` |
+| `f4` | `keyboard` |
 | `f5`, `f6` | `load` into the first, the second deck |
-| a character, with a text field focused | into the field |
-| `control`+`f` | `search` |
+
+A controller's browse encoder sends `next` and `previous` and its push `activate`. On a row
+with a number, `activate` begins and ends changing it, and while it is being changed
+`next` and `previous` are `increase` and `decrease`: so one encoder reaches every row.
 
 The table is first values for the owner's hands. A deck's actions on keys (PLAY, CUE) are
 rows of the same table, added when the deck's vocabulary is in Core.
@@ -110,20 +136,21 @@ rows of the same table, added when the deck's vocabulary is in Core.
 |---|---|
 | `panel` | what is over the decks: none, the menu, the browser, the pairing box |
 | `menu` | its tab, scroll and the last tab shown |
-| `browser` | the page's generation, the selection, the scroll and what is pending. Never the rows: they stay the listing's, read by the display |
-| `focus` | the target a key acts on: a `Target` of the panel on top ([scene.md](scene.md), `targets`) |
+| `browser` | the page's generation, the selection, the scroll and what is pending. Never the rows: they stay the listing's |
+| `focus` | the target a key acts on: a `Target` of the panel on top ([scene.md](scene.md), `targets`), and whether a row's number is being changed |
+| `hot` | the target under the cursor, or none |
 | `cursor` | its place on the panel in pixels, whether it is shown, and when it last moved |
-| `text` | the text field in use: which, its bytes (at most `constants.ui.text_most`), its length and the caret |
+| `text` | the text field in use: which, its bytes (at most `constants.ui.text_most`, proposed 64), its length and the caret |
 | `keyboard` | whether the on-screen keyboard is up, and its page (letters, figures) |
 | `devices` | whether a keyboard is present and whether a pointer is |
 | `overlay` | each deck's brake, start and lift panel: shown, and when it last changed |
-| `settings` | the settings in force, `Settings.Values`: the one copy |
+| `settings` | the settings in force, `Settings.Values`: the one copy, and the generation of the primary drive they were last read from |
 | `store` | the store's state, for the menu's header |
 | `now` | the time of the last input, so nothing reads a clock |
 
 A model is published whole after a wake in which it changed, and not otherwise. Its size
-is bounded by `constants.ui.model_most_bytes`, checked at compile time, so its copy is a
-stated cost to each reader.
+is at most `constants.ui.model_most_bytes` (proposed 1,024), checked at compile time, so
+its copy is a stated cost to each reader.
 
 ### Targets, focus and the cursor
 
@@ -134,17 +161,18 @@ both draws the place and finds it.
 |---|---|
 | a touch's press at a place | `targets.at(place)`, then that target activated |
 | a pointing device's primary button, at the cursor | the same |
-| `activate` (`enter`), on the focus | that target activated |
+| `activate`, on the focus | that target activated |
 
 So one function says what a target does, however it was reached.
 
 | Rule | |
 |---|---|
-| The cursor | moves by `motion` scaled by `pointer.speed`, clamped to the panel. Shown from its first motion; hidden `constants.ui.cursor_hide_ms` after its last and at any touch |
-| Hover | moves the focus to the target under the cursor and does nothing else. No panel opens by hover |
-| A wheel | scrolls the list under the cursor, as `next` and `previous` |
-| Focus's order | within a panel, by the targets' places: an arrow goes to the nearest target that way, and stops at an edge. A list's rows scroll to keep the focus in sight |
-| Focus shown | a mark on the focused target, drawn only after a key or a pointer was used, never for touch alone |
+| The cursor | moves by `motion`: `speed` fifths of a pixel a count, where `speed` is `pointer.speed`, so 5 is a pixel a count; clamped to the panel. Shown from its first motion; hidden `constants.ui.cursor_hide_ms` (proposed 3,000) after its last and at any touch. Drawn only on a target with no cursor of its own: where `place` is the input the model holds the place and the scene draws none |
+| Hover | sets `hot` and nothing else: the focus stays where it is, no panel opens, no value changes |
+| A press or a click | activates the target and gives it the focus, but for an on-screen key, which never takes the focus from its text field |
+| A wheel | scrolls the list under the cursor; the focus does not move |
+| Focus's order | within a panel, by the targets' places: `next` and `previous` go along a list, an arrow to the nearest target that way, each stopping at an edge. A list scrolls to keep the focus in sight |
+| Focus shown | a mark on the focused target, drawn only after a key or a controller's control moved it, never for touch alone. `hot` is a fainter mark, drawn while the cursor is shown |
 | A panel opened | takes the focus at its first target, or the one it last held |
 
 ### The menu
@@ -154,65 +182,87 @@ The settings menu is made from [the settings table](settings.md): a tab for each
 label, unit and its value as the table writes it. A target adds rows that only say
 something (its build, its addresses), as data.
 
-| Kind | Activated | `next`, `previous` |
+| Kind | `activate` | `increase`, `decrease` |
 |---|---|---|
-| `boolean` | the other value | the same |
-| `choice` | the next option, around | forward, back |
-| `integer` | nothing | a step up, down, held at its ends |
+| `boolean` | the other value | on, off |
+| `choice` | the next option, around | forward, back, held at its ends |
+| `integer` | begins or ends changing it | a step up, down, held at its ends |
 
-A change leaves as a `set` effect for the row's owner and is in the model's `settings` in
-the same step ([settings-store.md](settings-store.md)).
+A change is in the model's `settings` in the same step and leaves as a `set` effect when
+the row is a deck's or a device's to act on ([settings-store.md](settings-store.md)).
 
 ### Text and the on-screen keyboard
 
 A text field is a target. With it focused, a `text` input goes in at the caret, and
-`backspace`, `delete`, the arrows, `home` and `end` edit it. `enter` gives the text to the
-field's owner as an effect; `escape` leaves it. The library's search is the first field.
+`backspace`, `delete`, left, right, `home` and `end` edit it. `enter` gives the text to the
+field's owner as an effect; `back` leaves it. The library's search is the first field.
 
-The on-screen keyboard is a panel of targets, each a character or an edit key, that makes
-the same `text` and `key` inputs a keyboard does, so a field knows one source.
+The on-screen keyboard is a layer of targets over the panel on top, each a character or an
+edit key, that makes the same `text` and `key` inputs a keyboard does, so a field knows one
+source. It is not a panel and never holds the focus.
 
-| `keyboard.onscreen` | The keyboard is up |
+| `keyboard.onscreen` | When a text field takes the focus |
 |---|---|
-| `auto` | while a text field is focused and no keyboard is present. A keyboard arriving takes it down; one leaving puts it up |
-| `always` | while a text field is focused |
-| `never` | never |
+| `auto` | the keyboard comes up if no keyboard device is present. While the field is focused, a keyboard device arriving takes it down and the last one leaving puts it up |
+| `always` | the keyboard comes up |
+| `never` | it does not |
+
+In every mode `back` takes it down with the field still focused, the `keyboard` action and
+a mark at the field's end put it up or down, and the field losing the focus takes it down.
 
 ## Effects
 
-A fixed list, `constants.ui.effects_most` an input, checked at compile time against the
-most any input makes. An effect that does not fit is counted and never written past.
+A fixed list, `constants.ui.effects_most` an input (proposed 16), checked at compile time
+against the most any input makes. An effect that does not fit is counted and never written
+past.
 
 | Effect | To |
 |---|---|
 | `deck` | a deck's ring: a control, a load, a row |
-| `set` | the settings store's keeper: a row changed |
-| `browse`, `load`, `eject`, `search` | the listing's holder |
+| `set` | the target: a device row to act on (a brightness, the pointer's speed) |
+| `browse`, `load`, `eject`, `search` | the listing's holder. `search` carries the field's text at `enter`; a query as it is typed is not sent |
 | `pair` | the network's holder |
-| `device` | the target: a brightness to write, a standby asked |
+| `standby` | the target |
 | `tick_at` | the caller: when the model next needs the time (the cursor's hiding, an overlay's end). None, and the caller sets no timer |
+
+The settings store's keeper is sent no effect: it reads the published model's `settings`
+and their generation, and writes them by its own rule.
+
+The caller is the thread that runs the step: a controller's controls thread, a desktop's
+owner task. On a desktop every effect but `set` and `standby` is carried out inside the
+library; no effect crosses the bridge to be routed back. An effect that cannot be carried
+out (a ring full) comes back as a `refused` input, so the model never shows what was not
+done.
 
 ## Shown
 
 | Projection | From | Is |
 |---|---|---|
-| The screen | the model; each deck's view from its report; the listing's rows | `scene`'s draw list: the decks, the panel on top, the keyboard, the focus's mark, the cursor last |
+| The screen | the model; each deck's view from its report; the listing's rows | `scene`'s draw list: the decks, the panel on top, the keyboard, the marks, the cursor last |
 | A jog's face | the deck's view; the model's `settings` | one value a target's frame is made from |
 | The lights | each deck's lights ([deck.md](deck.md)); the model, for a light that is the interface's (a socket's, standby's) | a named light off, on or blinking, the time handed in |
-| A desktop's window | the model, copied out whole with its generation | native controls or the scene's list, as the shell chooses |
+| A desktop's window | the model, copied out whole with its generation | the scene's list for everything a controller also shows (the decks, the menu, the browser, the keyboard); native controls only for what is the desktop's alone and not in the model (this computer's name, its shared folder, where it announces, its devices) |
 
-The scene's inputs become fixed values where they cross a boundary; a slice is borrowed
-only inside the call that builds a frame.
+| Across a boundary | |
+|---|---|
+| A frame | one call builds the draw list from the published model and the decks' views into the caller's buffer, at most `constants.ui.frame_most_bytes`, and returns without waiting; the list has a stated byte form. A slice is borrowed only inside that call |
+| A list's rows | copied out as a window: the first row, a count, rows of a fixed size, the page's generation. On a controller the display reads them in place |
+| A native control | holds no interface state: what it shows is the model's, and what a hand does to it is an input |
+
+A desktop's own settings (the rows that apply to a desktop, and its identity) are kept in
+its own file through the same line reader, never on a drive; a drive's file it edits is
+another `Values`, not the settings in force.
 
 ## Work and storage
 
 | Bound | |
 |---|---|
 | Storage | a `Model`, an `Effects` and the caller's rings, placed before the threads start. No allocation |
-| A step | constant work but for a focus's move, which looks at one panel's targets, at most `constants.ui.targets_most` |
-| A wake | a source's events are read to a stated most; motion is summed to one input a wake, so a pointing device's 1,000 reports a second are one step and one publication a wake |
+| A step | constant work but for a focus's move, which looks at one panel's targets, at most `constants.ui.targets_most` (proposed 64) |
+| A pointing device | read no more often than once in `constants.ui.motion_ms` (proposed 16, a panel refresh): after a read its node is left unread until that time has passed, and what waited is summed to one `motion`. So a device's 1,000 reports a second are at most 63 steps and 63 publications |
+| Other sources | read to a stated most of events a wake |
 | Publication | once a wake, only when the model changed |
-| A frame | built when the display's frame event comes and the model's or a deck's generation moved since the last frame; otherwise nothing is built or painted |
+| A frame | built when the display's frame event comes and what would be drawn differs from the last frame: the model's generation moved, a deck's view differs or the deck is moving, a waveform changed, or a blink's edge is due. Otherwise nothing is built or painted |
 | Overload | an input ring full: the source's levels are sent afresh when there is room, and the loss counted. Never a block |
 | Atomics | none of its own: the model crosses in `rt.Published`, whose generation is 32 bits ([realtime.md](realtime.md)) |
 
@@ -221,11 +271,12 @@ only inside the call that builds a frame.
 | Check | Where |
 |---|---|
 | each input's row above as a case of `step`, with the model and effects it leaves | Core's tests, a host and the 32-bit target |
-| a touch, a click and `enter` on one target leave the same model and effects | Core's tests |
-| the most effects an input makes fits the list; the model fits its bound | compile time |
+| a touch, a click and `activate` on one target leave the same model and effects | Core's tests |
+| the most effects an input makes fits the list; the model and an input fit their bounds; each C declaration matches its type | compile time |
 | the same inputs give the same model on a controller and a desktop | one recorded sequence replayed by both programs' tests |
 | the frame for a model is the same list every time | the scene's tests |
 | a key, a pointer's motion and a click through the controls thread to a picture | the controller's display area on the emulator, with an emulated keyboard and pointer |
+| publications a second with the pointer moving are at most 63 | the controller's counters, the emulator and the unit |
 | a keyboard and a pointing device attached, removed and attached again while both decks play | the unit, with the decks' counters |
 
 ## Gaps
@@ -233,7 +284,8 @@ only inside the call that builds a frame.
 | Gap | What closes it |
 |---|---|
 | The deck's controls' vocabulary is the XDJ-XZ's byte map today; a hotkey for a deck's control waits on it in Core | the deck's plan |
-| The list's focus and the queue's ([deck-transport.md](deck-transport.md), proposed) and this focus are to be one definition: a position there is an entry's identity, here a target | agreed with the deck's and the library's contracts before the browser moves |
+| A position in a list is the list value and an entry's identity, in the focus on a list's row and in the list a deck follows alike, so a list sorted or read again keeps both. The list value is the library's contract's, and the deck's transport proposal, unlanded, uses the same pair | built with the browser's move to Core |
+| No text field exists yet; the first is the library's search | the library's plan. Until then the field and the keyboard are checked by Core's tests and a picture of a field made for the test |
 | One keyboard layout: which characters a key makes is the target's, and a controller has only a US layout until a setting names another | a row, when a second layout is wanted |
-| The pointer's buttons and whether it has a wheel were not read on the unit: its node gave keys and relative axes | the unit: the device's capability bits |
+| The bounds above are proposed and unmeasured: the model's size, the pointer's interval, the cursor's speed and hiding | the model as built; the owner's hand on the unit |
 | The hotkeys are first values | the owner's use |

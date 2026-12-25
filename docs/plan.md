@@ -12,6 +12,7 @@ an affected consumer with `zig build --fork` there before landing it here.
 | Library | SQLite creation and opening, schema and version checks, text extraction and Serato markers | Resolve [C9](library-plan.md) before implementing the Arrow reader. Reject truncated footers and invalid offsets before indexing. Resolve schema and version choices before writing drives. |
 | Library identity | Audio keys for supported formats | Define the MP3 audio region before generating MP3 keys. Decoding support alone cannot identify the stable byte range. |
 | 9P | [Pairing, sealed links, client and serving state machines](spec/ninep.md) | Verify cancellation, loss and reconnect across the two consumers. Check timing separately on the target. |
+| Interface and settings | [The scene](spec/scene.md) and [draw list](spec/draw.md), the [settings table](spec/settings.md) and its [file](spec/config-file.md) | The [audit](ui-audit.md) and its [order of work](ui-plan.md) are proposed: decide its questions, then one settings value in a drive's dot folder ([settings-store.md](spec/settings-store.md)) and the interface's model ([ui.md](spec/ui.md)). |
 | Play reporting | [Count and write contract](spec/ctl.md) | A request accepted by the transport still needs a durable write by the library holder. Test retries and avoid counting a load twice. |
 
 ## Discovery and multicast
