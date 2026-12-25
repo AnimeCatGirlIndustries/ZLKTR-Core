@@ -222,7 +222,10 @@ by their load in the deck, draw and controls threads.
 ## The shuttle
 
 Decided. One shuttle owns every read, of a stick and of the network drive,
-and keeps one in flight for each device. Its order is by need: the frames a
+and orders them across each link they share, not for each drive: on the XZ
+both jacks are one hub on the one high-speed port, so a read for a drive
+slows a read for the other, and an urgent range holds back a neighbour's or
+a fill's read on either drive. Its order is by need: the frames a
 playing deck is about to reach; a place just jumped to; the cue points and
 loop starts of the current tracks; a neighbour's 5 s ranges; the rest of a
 current track from the play position outward. The decoders and the workers
@@ -234,8 +237,18 @@ Measured on the unit, a 240 s track alone on a stick with the deck program
 stopped: 2,991 ms for WAV at 44,100 Hz, 20,625 ms at 48,000 Hz, 35,675 ms at
 96,000 Hz, 6,374 ms for FLAC, 7,632 ms for MP3; reading is under 0.4 s of
 each and the rest is decoding, rate conversion (18.3 and 31.8 s) and
-waveforms. Not measured: a load with the deck program running and both
-decks busy.
+waveforms.
+
+Measured on the unit, raw sequential reads of flash drives at places not
+read before, the deck program running with no track playing, one run: one
+drive reads 19.5 MiB a second on a jack and 19.3 behind an external hub;
+two at once read 14.2 each, 28.3 in all. One 4 KiB read at a new place
+takes 20 to 30 ms, which is the least a jump to frames never read can wait.
+The kernel caps a request at 120 KiB. No underrun, late turn or starved
+block was counted during the reads.
+
+Not measured: a load with the deck program running and both decks playing;
+reads through a filesystem; a drive on each jack with no external hub.
 
 ## The queue
 
