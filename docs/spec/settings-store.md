@@ -150,7 +150,7 @@ The defaults are first values.
 
 | Name | Kind | Default | Applies | Is |
 |---|---|---|---|---|
-| `display.brightness` | integer, 1 to 6 | 4 | a device with a panel | the main panel's backlight. On the XDJ-XZ the six levels are the backlight's 10, 20, 42, 89, 159, 248 of 248, the six the board's service documents mark (the device tree gives the driver only the ends); 4 is the level the loader and kernel start with |
+| `display.brightness` | integer, 1 to 10 | 7 | a device with a panel | the main panel's backlight, in steps the device maps onto its own range. On the XDJ-XZ the backlight is the processor's own pulse-width output with every value from 0 to 248; the ten steps are equal ratios from 10 to 248 (10, 14, 20, 29, 42, 60, 85, 121, 173, 248), an even walk to the eye, and 7 is nearest the 89 the program starts with today. The count of steps is a choice, not a limit of the panel |
 | `jog.brightness` | integer, 1 to 5 | 3 | a device with jog displays | each jog display's backlight, by its controller's five levels; 3 is what is sent today |
 | `lights.brightness` | choice: `dim`, `bright` | `bright` | a device with lights | the keys' and pads' lights, by each controller's own level field. Two levels are what every controller's field has in common: based on the firmware's analysis a jog's key lights are full or half |
 | `pointer.speed` | integer, 1 to 9 | 5 | a controller | fifths of a pixel a count of a pointing device's motion |
@@ -180,7 +180,7 @@ output pins: each is on or off, and stays full at `dim`.
 | What orders a drive's transfers is the deck's transport proposal, unlanded. Until it is built a save waits while a load reads that drive, as today, and `save_most_ms` is when it stops waiting | that proposal |
 | Three syncs a save may be more than a filling track should wait behind | the measurement above; a lighter write rule would be [drive.md](drive.md)'s to change for every file |
 | An integer row (`display.brightness`, `jog.brightness`, `pointer.speed`) is changed by `increase` and `decrease`; the menu's row for it by touch alone is not designed | the menu's design in the interface's step 3: a row touched steps to its next value and wraps, or shows two targets |
-| The six levels of `display.brightness` are those the board's service documents mark; the device tree names only the ends, 248 and 0; 89 and 248 were looked at on the unit (2026-12-05, by eye), the other four not | a sitting: each level looked at |
+| The ten steps of `display.brightness` are computed, not looked at: 89 and 248 of 248 were seen on the unit (2026-12-05, by eye); whether 10 is the lowest useful value is not known | a sitting: the lowest value that still reads, then each step looked at |
 | The levels of `lights.brightness` and `jog.brightness` are fields the controllers' firmware reads; what each value looks like is not charted, and the decks' controller's level field is not yet in the kernel driver's call | a sitting: each field set alone and looked at; the kernel project's field. An option is added to `lights.brightness` if the sitting shows a third level every controller has |
 | A playing deck's taking of an arriving row | [deck.md](deck.md) |
 | An existing `deck.conf` at a drive's root is not read | no drive but the development drives holds one; they are moved by hand |

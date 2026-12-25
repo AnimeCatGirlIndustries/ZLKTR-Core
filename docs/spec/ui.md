@@ -127,7 +127,9 @@ A controller's browse encoder sends `next` and `previous` and its push `activate
 with a number, `activate` begins and ends changing it, and while it is being changed
 `next` and `previous` are `increase` and `decrease`: so one encoder reaches every row.
 
-The table is first values for the owner's hands. A deck's actions on keys (PLAY, CUE) are
+The table is first values for the owner's hands, and a subset: a key a keyboard has and
+the table does not name does nothing, and no function is assumed of a keyboard beyond the
+keys named here. A deck's actions on keys (PLAY, CUE) are
 rows of the same table, added when the deck's vocabulary is in Core.
 
 ## The model
