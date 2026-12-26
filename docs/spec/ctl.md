@@ -2,8 +2,8 @@
 
 [`src/ctl.zig`](../../src/ctl.zig): the commands another device writes to a device's `ctl`
 ([tree.md](tree.md#ctl)), parsed and written here so every device that serves the tree reads
-one grammar and a device that reports to one writes it. Pure: a line in and a view of it
-out, or a value in and its line out; one pass over the line, nothing allocated.
+one grammar and a device that reports to one can write it. Pure: a line in and a view of it
+out, or a value in and its line out; work bounded by the line's length, nothing allocated.
 
 ## Interfaces
 

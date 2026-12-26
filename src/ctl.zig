@@ -1,9 +1,9 @@
 //! A device's `ctl`: the commands another device writes to it, one a write. Here, so every
-//! device that serves the tree reads one grammar and every device that writes to one writes
+//! device that serves the tree reads one grammar and a device that reports to one can write
 //! it. docs/spec/ctl.md; the commands are docs/spec/tree.md's.
 //!
-//! Pure: a line in and a view of it out, or a value in and its line out. No allocation; one
-//! pass over the line.
+//! Pure: a line in and a view of it out, or a value in and its line out. No allocation; work
+//! bounded by the line's length.
 const std = @import("std");
 const Uid = @import("ids.zig").Uid;
 const listing = @import("listing.zig");
