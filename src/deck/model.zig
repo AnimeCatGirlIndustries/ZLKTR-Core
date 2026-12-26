@@ -1818,11 +1818,15 @@ pub fn Of(comptime d: Description) type {
                 (if (frame <= last) .{ .frame = @intCast(frame), .part = playing.at.part } else .{ .frame = last })
             else
                 .{ .frame = 0 };
-            // a step taken to or past the end of the loop the deck plays leaves the loop,
-            // still set: the place found by ear is where the deck plays from
+            // a step taken out of the loop the deck plays by the end the deck's direction
+            // wraps at (its end forward, its start in reverse) leaves the loop, still set,
+            // and ends slip where the deck is: the place found by ear is where the deck
+            // plays from, and nothing takes it back to the place underneath
             if (fine) switch (playing.loop) {
-                .looping => |l| if (place.frame >= l.out) {
+                .looping => |l| if (if (deck.reverse) place.frame < l.in else place.frame >= l.out) {
                     playing.loop = .{ .set = l };
+                    playing.slip = null;
+                    to.holds.endAway();
                 },
                 .none, .started, .set => {},
             };
@@ -6543,4 +6547,41 @@ test "a tap whose beats land past every track is held to the track's last frame,
     const landed = tap(playingAt384(), &far_marks, .forward);
     try testing.expectEqual(@as(?Refused, null), landed.refused);
     try testing.expectEqual(Position{ .frame = long_frames - 1 }, landed.deck.track.loaded.at);
+}
+
+test "a paused step leaves the loop by the end the deck's direction wraps at, exactly on it too, and not by the other; leaving it ends slip where the deck is, with no cut" {
+    const marks = marksAt(300);
+    var deck = longTrack();
+    deck.track.loaded.loop = .{ .looping = .{ .in = 600, .out = 1800 } };
+    // exactly onto the loop's end
+    deck.track.loaded.at = .{ .frame = 1506 };
+    const onto = tap(deck, &marks, .forward).deck;
+    try testing.expectEqual(Position{ .frame = 1800 }, onto.track.loaded.at);
+    try testing.expectEqual(Loop{ .set = .{ .in = 600, .out = 1800 } }, onto.track.loaded.loop);
+    // before its start, forward: the deck plays into the loop, which stays
+    deck.track.loaded.at = .{ .frame = 700 };
+    const before = tap(deck, &marks, .back).deck;
+    try testing.expectEqual(Position{ .frame = 406 }, before.track.loaded.at);
+    try testing.expectEqual(deck.track.loaded.loop, before.track.loaded.loop);
+    // in reverse the ends change places
+    const reversed = told(deck, .reverse);
+    const below = tap(reversed, &marks, .back).deck;
+    try testing.expectEqual(Position{ .frame = 406 }, below.track.loaded.at);
+    try testing.expectEqual(Loop{ .set = .{ .in = 600, .out = 1800 } }, below.track.loaded.loop);
+    var high = reversed;
+    high.track.loaded.at = .{ .frame = 1700 };
+    try testing.expectEqual(deck.track.loaded.loop, tap(high, &marks, .forward).deck.track.loaded.loop);
+    // away with slip in the loop: the step out ends slip where the deck is
+    var away = deck;
+    away.track.loaded.at = .{ .frame = 1700 };
+    away.track.loaded.slip = .{ .frame = 3008 };
+    away.holds.begin(.loop, .down);
+    const inside = tap(away, &marks, .back);
+    try testing.expectEqual(@as(?Position, .{ .frame = 3008 }), inside.deck.track.loaded.slip);
+    try testing.expect(inside.deck.holds.on(.loop));
+    const left = tap(away, &marks, .forward);
+    try testing.expectEqual(@as(?Cut, null), left.cut);
+    try testing.expectEqual(Position{ .frame = 1994 }, left.deck.track.loaded.at);
+    try testing.expectEqual(@as(?Position, null), left.deck.track.loaded.slip);
+    try testing.expect(!left.deck.holds.away());
 }
