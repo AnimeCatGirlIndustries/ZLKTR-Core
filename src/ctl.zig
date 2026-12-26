@@ -1,8 +1,9 @@
 //! A device's `ctl`: the commands another device writes to it, one a write. Here, so every
-//! device that serves the tree reads one grammar. docs/spec/ctl.md; the commands are
-//! docs/spec/tree.md's.
+//! device that serves the tree reads one grammar and every device that writes to one writes
+//! it. docs/spec/ctl.md; the commands are docs/spec/tree.md's.
 //!
-//! Pure: a line in, a view of it out. No allocation; one pass over the line.
+//! Pure: a line in and a view of it out, or a value in and its line out. No allocation; one
+//! pass over the line.
 const std = @import("std");
 const Uid = @import("ids.zig").Uid;
 const listing = @import("listing.zig");
@@ -197,10 +198,13 @@ test "a play is written as the one line the grammar reads back: lower-case uids,
 
     const library: Uid = .from(1);
     const play: Uid = .from(2);
-    for ([_][]const u8{ "", "a//b.wav", ".hidden/a.wav", "a/../b.wav", "a\nb.wav", "a\x00.wav", "\xff.wav" }) |path| {
+    for ([_][]const u8{ "", "a//b.wav", ".hidden/a.wav", "a/../b.wav", "a\nb.wav", "a.wav\n", "a\x00.wav", "\xff.wav" }) |path| {
         try testing.expectError(error.Malformed, writePlayed(&out, .{ .library = library, .play = play, .what = .{ .file = .{ .version = 7, .path = path } } }));
     }
     const fits: Played = .{ .library = library, .play = play, .what = .{ .file = .{ .version = 4294967295, .path = "a.wav" } } };
     try testing.expectError(error.NoSpaceLeft, writePlayed(out[0 .. playedBytes(fits) - 1], fits));
     try testing.expectEqual(playedBytes(fits), (try writePlayed(out[0..playedBytes(fits)], fits)).len);
+    const track: Played = .{ .library = library, .play = play, .what = .{ .track = .from(3) } };
+    try testing.expectError(error.NoSpaceLeft, writePlayed(out[0 .. playedBytes(track) - 1], track));
+    try testing.expectEqual(playedBytes(track), (try writePlayed(out[0..playedBytes(track)], track)).len);
 }

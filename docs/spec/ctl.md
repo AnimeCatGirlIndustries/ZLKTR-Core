@@ -1,8 +1,9 @@
-# A device's `ctl`, parsed
+# A device's `ctl`, parsed and written
 
 [`src/ctl.zig`](../../src/ctl.zig): the commands another device writes to a device's `ctl`
-([tree.md](tree.md#ctl)), parsed here so every device that serves the tree reads one
-grammar. Pure: a line in, a view of it out; one pass over the line, nothing allocated.
+([tree.md](tree.md#ctl)), parsed and written here so every device that serves the tree reads
+one grammar and a device that reports to one writes it. Pure: a line in and a view of it
+out, or a value in and its line out; one pass over the line, nothing allocated.
 
 ## Interfaces
 
@@ -10,6 +11,8 @@ grammar. Pure: a line in, a view of it out; one pass over the line, nothing allo
 |---|---|---|
 | `parsePlayed(text)` | what one `Twrite` to `ctl` carried | a `Played`, a view into `text`, or `Malformed` |
 | `Played.names()` | a `file` play | its path's names, in order |
+| `writePlayed(out, played)` | a buffer and a play | the play's line, a slice of `out`: the one `parsePlayed` reads back to the same play, uids in lower case, one newline at its end. `Malformed`, with nothing written, for a path the grammar refuses, so no writer sends what a reader would not take. `NoSpaceLeft`, with nothing written, when `out` is shorter than the line |
+| `playedBytes(played)` | a play | its line's length, the newline counted: what `out` must hold |
 
 ```zig
 pub const Played = struct {
@@ -42,12 +45,6 @@ What a holder does with a play, and the answers, are [tree.md](tree.md#ctl)'s an
 
 ## What counts as a play
 
-`writePlayed(out, played)` writes a play as the one line `parsePlayed` reads back to the
-same play: uids in lower case and one newline at its end. A path the grammar refuses is
-`Malformed` and nothing is written, so no writer sends what a reader would not take.
-`playedBytes(played)` is the line's length, for a writer's buffer. Every device that reports
-a play writes its line by this.
-
 `model.library.Play.counts(played_ms, heard_ms)`: a load counts once it has been heard for
 `constants.play.counted_heard_ms` (30 s) in total, heard by its `heard_basis`. The caller sums what was heard in parts. A device that reads no mixer has
 `heard_ms` null and goes by `played_ms`, how long the track moved, so a track playing muted
@@ -60,7 +57,8 @@ six lines that parse (a newline at the end, a path of three names with spaces, t
 ASCII, the largest version, a track, uids in upper and mixed case) and over twenty that are `Malformed`. Beside them in
 the tests: a path's names in order; a zero byte and bytes that are no UTF-8; each line that
 parses written back as its own fields in lower case, a path the grammar refuses not
-written, a buffer one byte short refused. The rule of what
+written (a newline at a path's end among them), a buffer one byte short refused for a file
+and for a track. The rule of what
 counts: 29.999 s and 30 s, heard in parts, heard none, no mixer read.
 
 ## Gaps

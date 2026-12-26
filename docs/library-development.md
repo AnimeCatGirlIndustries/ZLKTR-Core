@@ -107,9 +107,9 @@ Hold these. Each waits for a named phase and is removed there if it gains no cal
 
 ## One definition for each shared rule
 
-Every row was duplicated at the revisions above; a row says where part of it is closed since. The third column is the one
-definition. The last column names the piece of
-phase 1, or the later phase, that closes the row.
+Every row was duplicated at the revisions above; a row says where part of it
+is closed since. The third column is the one definition. The last column names
+the piece of phase 1, or the later phase, that closes the row.
 
 | Concept | Definitions today | One definition | Closed by |
 |---|---|---|---|

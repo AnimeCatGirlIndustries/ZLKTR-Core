@@ -539,9 +539,11 @@ pub fn put(into: []u8, entry: Entry) Error!?usize;           // null when it doe
 pub fn hidden(name: []const u8) bool;                        // a name that begins with a dot
 ```
 
-A hidden name is one that begins with a dot. Whatever lists a directory passes it over,
-whatever serves a tree refuses to walk to it, and a `ctl` line's path may not hold it.
-`hidden` is the rule's one statement in code.
+A hidden name is one that begins with a dot. It is the rule for what shows a directory to a
+person, which leaves such a name out, and for a `ctl` line's path, which may not hold one;
+the file layer still opens it, as it must for a drive's own folder. `hidden` is the rule's
+one statement in code. In Core the `ctl` path uses it; leaving such names out of a page is
+its caller's ([files.md](files.md)).
 
 | Rule | |
 |---|---|

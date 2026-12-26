@@ -10,9 +10,10 @@ const std = @import("std");
 const p = @import("ninep/protocol.zig");
 const codec = @import("ninep/codec.zig");
 
-/// A hidden name: one that begins with a dot. A listing passes it over and no path may
-/// hold it, so a drive's own folder (`.zlktr`), a Mac's `._` files and `.Trashes` are
-/// neither shown nor served nor named in a line. An empty name is not hidden; it is no name.
+/// A hidden name: one that begins with a dot, as a drive's own folder (`.zlktr`), a Mac's
+/// `._` files and `.Trashes` do. What shows a directory to a person leaves it out, and a
+/// `ctl` line's path may not hold it. It is still a name: the file layer opens it
+/// (`files.op.wellFormed`). An empty name is not hidden; it is no name.
 pub fn hidden(name: []const u8) bool {
     return name.len > 0 and name[0] == '.';
 }
