@@ -624,3 +624,36 @@ test "a file's decoding of a FLAC: a frame that fails its check, one out of its 
     try testing.expectEqual(decoding_file.Supply.lost, d.frames(four_header, .{ .bytes = file[0..24], .file_bytes = file.len, .read_end = true }, run, std.math.maxInt(u32)));
     try testing.expectEqual(@as(?decoding_file.Failed, null), d.failed);
 }
+
+test "a file's decoding of a FLAC: runs with everything held let go between them are the frames a front-to-back decode gives, and a first frame not numbered 0 is refused" {
+    const file = fourFrames();
+    const window: decoding_file.Window = .{ .bytes = &file, .file_bytes = file.len, .read_end = true };
+    const d = &file_decoding;
+    d.begin(four_header);
+    // each run begins past every frame held, in a later frame or the one after: all that
+    // is held is let go, and the next frame decoded is still the one expected
+    for ([_]u64{ 0, 4196, 9000, 12_288, 16_000 }) |first| {
+        try expectFour(@intCast(first), d.frames(four_header, window, .{ .first = first, .count = 100 }, std.math.maxInt(u32)).ready);
+        try testing.expectEqual(@as(?decoding_file.Failed, null), d.failed);
+    }
+    try testing.expectEqual(@as(u32, 4), d.frames_decoded);
+    // and a pass's own order, a run after a run with nothing between, a frame a call
+    d.begin(four_header);
+    var first: u64 = 0;
+    while (first < 4 * 4096) : (first += 1000) {
+        const frames = while (true) {
+            switch (d.frames(four_header, window, .{ .first = first, .count = 1000 }, 1)) {
+                .later => {},
+                .ready => |frames| break frames,
+                .wait, .lost => return error.TestUnexpectedResult,
+            }
+        };
+        try expectFour(@intCast(first), frames[0..@intCast(@min(1000, 4 * 4096 - first))]);
+    }
+
+    // a file cut out of a longer one and not numbered again: its first frame is the
+    // second's number, and it is refused by name at its first byte
+    d.begin(four_header);
+    try testing.expectEqual(decoding_file.Supply.lost, d.frames(four_header, .{ .bytes = file[16..], .file_bytes = file.len - 16, .read_end = true }, .{ .first = 0, .count = 100 }, std.math.maxInt(u32)));
+    try testing.expectEqual(@as(?decoding_file.Failed, .{ .at = 0, .why = .out_of_place }), d.failed);
+}

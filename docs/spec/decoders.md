@@ -81,10 +81,15 @@ FLAC frame that is not where the last ended is refused `out_of_place` whatever i
 before, one met with no frame held was taken as in place, and a file whose frames skip
 then read before the frames held.
 
+So a FLAC whose first frame is not numbered from 0 (one cut out of a longer stream and not
+numbered again) is refused: `lost`, with `failed.why` `out_of_place` at its first frame's
+byte. A deck says it by that word.
+
 Tested: samples that lie as they are, from windows that begin anywhere, waiting, lost and
 ended short (`audio/decoding.zig`); a FLAC of frames written by field, a run across
 frames, a frame a call against all at once, a resume point noted and resumed from, a
-frame failing its check, out of its place, not a frame, and bytes ending early
+frame failing its check, out of its place, not a frame, and bytes ending early, runs with
+everything held let go between them, and a first frame not numbered 0
 (`audio/flac.zig`); an MP3 through the decoder a frame a call, three and as many as
 there are, a frame not wholly arrived, the track's last run and the call its last frame
 is decoded in (`src/mp3.zig`). Not tested here: more frames held than there is room for
