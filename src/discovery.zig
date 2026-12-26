@@ -734,6 +734,8 @@ test "a TXT that is not the profile's leaves its instance unusable: a uid not of
         .{ .uid = "uid=fedcba987654321" },
         .{ .uid = "uid=0fedcba9876543210" },
         .{ .uid = "uid=fedcba98765432zz" },
+        .{ .uid = "uid=+edcba9876543210" },
+        .{ .uid = "uid=fedc_ba987654321" },
         .{ .uid = "id=fedcba9876543210" },
         .{ .name = "nom=Studio" },
         .{ .name = "name=" },

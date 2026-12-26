@@ -131,7 +131,7 @@ test "played, as the vectors written from the grammar" {
         }
         good += 1;
     }
-    try testing.expectEqual(@as(usize, 5), good);
+    try testing.expectEqual(@as(usize, 6), good);
     try testing.expect(bad >= 20);
 }
 

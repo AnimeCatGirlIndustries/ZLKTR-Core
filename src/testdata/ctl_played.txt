@@ -10,6 +10,7 @@ ok	played 579f0bfa60dbc068 0123456789abcdef file 7 a.wav\n	579f0bfa60dbc068	0123
 ok	played 579f0bfa60dbc068 0123456789abcdef file 4294967295 Artist/Album One/01 Song (Mix).wav	579f0bfa60dbc068	0123456789abcdef	file	4294967295	Artist/Album One/01 Song (Mix).wav
 ok	played 579f0bfa60dbc068 0123456789abcdef file 0 Ünïcödé/トラック.flac	579f0bfa60dbc068	0123456789abcdef	file	0	Ünïcödé/トラック.flac
 ok	played 579f0bfa60dbc068 0123456789abcdef track 1111222233334444	579f0bfa60dbc068	0123456789abcdef	track	1111222233334444
+ok	played 579F0BFA60DBC068 0123456789ABCDef track AAAABBBBCCCCDDDD	579f0bfa60dbc068	0123456789abcdef	track	aaaabbbbccccdddd
 bad	played 579f0bfa60dbc068 0123456789abcdef file 7 a.wav\nplayed 579f0bfa60dbc068 1111111111111111 file 7 b.wav
 bad	played 579f0bfa60dbc068 0123456789abcdef file 7 a.wav\n\n
 bad	played 579f0bfa60dbc068 0123456789abcdef file 7 
@@ -27,6 +28,10 @@ bad	played 579f0bfa60dbc068 0123456789abcdef file 7 .hidden/a.wav
 bad	played 579f0bfa60dbc068 0123456789abcdef file 7 a/.b.wav
 bad	played 579f0bfa60dbc068 0123456789abcdef track 1111222233334444 extra
 bad	played 579f0bfa60dbc068 0123456789abcdef track 11112222333344
+bad	played 579f0bfa60dbc068 0123456789abcdef track 11112222333344445
+bad	played 579f0bfa60dbc068 0123456789abcdef track +111222233334444
+bad	played 579f0bfa60dbc068 0123456789abcdef track 1111_22223333444
+bad	played 0579f0bfa60dbc068 0123456789abcdef file 7 a.wav
 bad	played 579f0bfa60dbc068 0123456789abcdef song a.wav
 bad	played 579f0bfa60dbc068 0123456789abcdeg file 7 a.wav
 bad	played 579f0bfa60dbc06 0123456789abcdef file 7 a.wav

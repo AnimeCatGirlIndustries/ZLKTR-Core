@@ -289,7 +289,7 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
         }
 
         fn tauth(self: *Self, host: *Host, area: []u8, tag: u16, m: p.Tauth) Outcome {
-            const client = parseUid(m.uname) orelse return self.refuse(area, tag, .malformed);
+            const client = Uid.parse(m.uname) orelse return self.refuse(area, tag, .malformed);
             if (self.find(m.afid) != null) return self.refuse(area, tag, .fid_in_use);
             if (self.auth.stage != .none) return self.refuse(area, tag, .busy);
             const free = self.freeFid() orelse return self.refuse(area, tag, .out_of_memory);
@@ -660,13 +660,6 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
     };
 }
 
-/// A uid as 16 hexadecimal digits, as uname carries it; null for anything else.
-fn parseUid(text: []const u8) ?Uid {
-    if (text.len != 16) return null;
-    const value = std.fmt.parseInt(u64, text, 16) catch return null;
-    return .from(value);
-}
-
 // ---- tests: a tree in memory, a client made of the codec and pairing
 
 const testing = std.testing;
@@ -937,6 +930,9 @@ test "an attach without a pairing, and a uname that is no uid, are refused" {
     _ = try rig.ask(p.no_tag, .{ .tversion = .{ .msize = big, .version = "9P2000" } });
     try rig.refusedWith(1, .{ .tattach = .{ .fid = 0, .afid = p.no_fid, .uname = client_uname, .aname = "" } }, "not_paired");
     try rig.refusedWith(2, .{ .tauth = .{ .afid = 9, .uname = "invalid-user", .aname = "" } }, "malformed");
+    // sixteen places that are not all digits: a sign, a separator
+    try rig.refusedWith(2, .{ .tauth = .{ .afid = 9, .uname = "+555666677778888", .aname = "" } }, "malformed");
+    try rig.refusedWith(2, .{ .tauth = .{ .afid = 9, .uname = "5555_66667777888", .aname = "" } }, "malformed");
     rig.host.shown = cpace.Shown.issue(1, rig.host.now);
     _ = try rig.ask(3, .{ .tauth = .{ .afid = 9, .uname = client_uname, .aname = "" } });
     try rig.refusedWith(4, .{ .tattach = .{ .fid = 0, .afid = 9, .uname = client_uname, .aname = "" } }, "not_paired");

@@ -103,9 +103,7 @@ pub const Opening = struct {
     /// fresh random bytes: a pairing's scalar, or a resume's. `aname` and the proof
     /// are borrowed until the opening has ended.
     pub fn init(ours: Uid, msize: u32, aname: []const u8, proof: Proof, random: cpace.Random) Opening {
-        var uname: [16]u8 = undefined;
-        _ = std.fmt.bufPrint(&uname, "{x:0>16}", .{ours.value()}) catch unreachable; // sixteen digits
-        return .{ .uname = uname, .ours = ours, .ask = msize, .aname = aname, .proof = proof, .random = random };
+        return .{ .uname = ours.text(), .ours = ours, .ask = msize, .aname = aname, .proof = proof, .random = random };
     }
 
     /// The next message, written at the start of `out`, when one is due; `.idle` while a

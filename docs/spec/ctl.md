@@ -31,7 +31,7 @@ pub const Played = struct {
 |---|---|
 | A write | one command, with at most one newline, at its end. Two commands in a write, or a part of one, is `Malformed`, never put together, so each answer is exactly one play |
 | Fields | separated by one space; an empty field is `Malformed` |
-| `<library>`, `<play>`, `<uid>` | sixteen hexadecimal digits: a `Uid` |
+| `<library>`, `<play>`, `<uid>` | a `Uid` as text ([units](units.md#identities)): sixteen hexadecimal digits |
 | `<version>` | the file's qid version as the player saw it at its open: a decimal `u32`, no leading zero |
 | `<path>` | the rest of the line: names separated by `/`, none empty, none `.` or `..`, none beginning with a dot, UTF-8 with no zero byte. So nothing outside the library's `audio/` can be named. Spaces are a name's own: no quoting is needed |
 | `track <uid>` | nothing after the uid |
