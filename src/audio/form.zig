@@ -78,14 +78,20 @@ pub const Mark = struct {
     pub const Error = error{
         /// A layout this reader does not know: refused by the first byte alone.
         UnknownLayout,
-        /// A mark that cannot be of a file in the form: no frames or more than `data`
-        /// counts, or audio before the head's end or past the most tags allow.
+        /// A mark that can be of no file in the form: no frames; audio that begins where no
+        /// file's does (before the head's end, past the most tags allow, at an odd byte, or
+        /// after a chunk too small to be one); or a whole past what RIFF's size counts.
         BadMark,
     };
 
     /// Whether the mark's numbers are within the form's bounds.
     fn within(m: Mark) bool {
-        return m.frames >= 1 and m.frames <= frames_most and m.audio_offset >= audio_offset_least and m.audio_offset <= audio_offset_most;
+        if (m.frames < 1 or m.frames > frames_most) return false;
+        if (m.audio_offset < audio_offset_least or m.audio_offset > audio_offset_most or m.audio_offset & 1 != 0) return false;
+        // with tags before the audio, their chunk is its head and a body of a byte, padded
+        if (m.audio_offset != audio_offset_least and m.audio_offset < audio_offset_least + chunkBytes(1)) return false;
+        // each part is under 2^33: the sum is far within 64 bits
+        return m.audio_offset + m.frames * frame_bytes + m.after_data - chunk_head <= std.math.maxInt(u32);
     }
 
     pub fn encode(m: Mark) [bytes]u8 {
@@ -120,6 +126,7 @@ pub const Mark = struct {
 
     /// The bytes of `data`'s body. Even: nothing pads it.
     pub fn audioBytes(m: Mark) u64 {
+        std.debug.assert(m.within());
         return m.frames * frame_bytes;
     }
 
@@ -131,6 +138,7 @@ pub const Mark = struct {
 
     /// Where `data`'s head is: the 8 bytes before the first sample.
     pub fn dataHeadAt(m: Mark) u64 {
+        std.debug.assert(m.within());
         return m.audio_offset - chunk_head;
     }
 
@@ -140,15 +148,26 @@ pub const Mark = struct {
         return std.mem.eql(u8, b, &chunkHead("data", @intCast(m.audioBytes())));
     }
 
-    /// Whether the file has the waveform's chunk: what follows `data` is at least one.
-    pub fn hasWaveform(m: Mark) bool {
-        return m.after_data >= chunkBytes(Wave.bodyBytes(m.frames));
-    }
-
-    /// Where the waveform's chunk is, when the file has one: directly after the audio. A
-    /// reader takes `Wave.lead_bytes` from here and checks them (`Wave.check`).
+    /// Where what follows `data` begins: the waveform's chunk when the file has one, else
+    /// the pictures'. A reader with `after_data` of `Wave.lead_bytes` or more takes that
+    /// many from here: `Wave.check` says whether they begin the waveform.
     pub fn waveformAt(m: Mark) u64 {
         return m.audio_offset + m.audioBytes();
+    }
+
+    /// The waveform's chunk whole, when the file has one.
+    fn waveformBytes(m: Mark) u64 {
+        return chunkBytes(Wave.bodyBytes(m.frames));
+    }
+
+    /// Where the pictures' chunk is, and its bytes whole with its head and pad (0 for a
+    /// file with none), given whether `Wave.check` found the waveform at `waveformAt`.
+    pub fn picturesAt(m: Mark, waveform: bool) u64 {
+        return m.waveformAt() + (if (waveform) m.waveformBytes() else 0);
+    }
+
+    pub fn picturesBytes(m: Mark, waveform: bool) u64 {
+        return m.after_data -| (if (waveform) m.waveformBytes() else 0);
     }
 
     /// Where the overview's columns are: `Wave.overview_bytes` of them.
@@ -460,16 +479,25 @@ test "a mark that lies is refused: no frames, more than data counts, audio befor
     const cases = [_]Case{
         .{ .at = 24, .value = 0, .bytes = 8, .ok = false },
         .{ .at = 24, .value = 1, .bytes = 8, .ok = true },
-        // 4,294,967,295 over 6, and one more
-        .{ .at = 24, .value = 715_827_882, .bytes = 8, .ok = true },
-        .{ .at = 24, .value = 715_827_883, .bytes = 8, .ok = false },
+        // with the first sample at 92, the last length RIFF's size counts:
+        // (4,294,967,295 + 8 - 92) over 6, and one more
+        .{ .at = 24, .value = 715_827_868, .bytes = 8, .ok = true },
+        .{ .at = 24, .value = 715_827_869, .bytes = 8, .ok = false },
         .{ .at = 24, .value = std.math.maxInt(u64), .bytes = 8, .ok = false },
         .{ .at = 24, .value = 1 << 61, .bytes = 8, .ok = false },
         .{ .at = 36, .value = 0, .bytes = 4, .ok = false },
         .{ .at = 36, .value = 91, .bytes = 4, .ok = false },
         .{ .at = 36, .value = 92, .bytes = 4, .ok = true },
+        // an odd byte; a tags' chunk of no body; the least there is, 8 and a byte padded
+        .{ .at = 36, .value = 93, .bytes = 4, .ok = false },
+        .{ .at = 36, .value = 100, .bytes = 4, .ok = false },
+        .{ .at = 36, .value = 102, .bytes = 4, .ok = true },
         .{ .at = 36, .value = 65_636, .bytes = 4, .ok = true },
         .{ .at = 36, .value = 65_637, .bytes = 4, .ok = false },
+        .{ .at = 36, .value = 65_638, .bytes = 4, .ok = false },
+        // 92 and 18 of audio, less RIFF's 8, leave 4,294,967,193 after the audio
+        .{ .at = 32, .value = 4_294_967_193, .bytes = 4, .ok = true },
+        .{ .at = 32, .value = 4_294_967_194, .bytes = 4, .ok = false },
     };
     for (cases) |case| {
         var b = good.encode();
@@ -478,9 +506,9 @@ test "a mark that lies is refused: no frames, more than data counts, audio befor
             _ = try Mark.decode(&b);
         } else try testing.expectError(error.BadMark, Mark.decode(&b));
     }
-    // the greatest mark there is: its file's size is a sum that does not overflow
-    const most: Mark = .{ .converter = 0, .source_version = 0, .source_rate = 1, .source_frames = 1, .frames = 715_827_882, .after_data = std.math.maxInt(u32), .audio_offset = 65_636 };
-    try testing.expectEqual(@as(u64, 65_636 + 4_294_967_292 + 4_294_967_295), (try Mark.decode(&most.encode())).fileBytes());
+    // a mark built by hand is held to the same bounds where it is used
+    const largest: Mark = .{ .converter = 0, .source_version = 0, .source_rate = 1, .source_frames = 1, .frames = 3, .after_data = 4_294_967_193, .audio_offset = 92 };
+    try testing.expectEqual(@as(u64, 4_294_967_303), (try Mark.decode(&largest.encode())).fileBytes());
 }
 
 test "the head is 84 bytes, these: a plain fmt of the form, and the mark at byte 36" {
@@ -541,7 +569,9 @@ test "a file of every part: today's reader finds the audio where the layout says
     try testing.expect(m.isDataHead(file.items[@intCast(m.dataHeadAt())..][0..8]));
     try testing.expectEqual(@as(u8, 'd'), file.items[m.audio_offset]);
     try testing.expectEqual(@as(u8, 'd'), file.items[@intCast(m.audio_offset + m.audioBytes() - 1)]);
-    try testing.expect(m.hasWaveform());
+    try testing.expectEqual(@as(u64, 6402 + 4132), m.picturesAt(true));
+    try testing.expectEqual(l.picturesAt(), m.picturesAt(true));
+    try testing.expectEqual(@as(u64, 86), m.picturesBytes(true));
     try testing.expectEqual(l.waveformAt(), m.waveformAt());
     try Wave.check(file.items[@intCast(m.waveformAt())..][0..Wave.lead_bytes], m);
     try testing.expectEqual(@as(u8, 'o'), file.items[@intCast(m.overviewAt())]);
@@ -569,8 +599,9 @@ test "a file with no tags, no waveform and no picture is its head, data's head a
     try testing.expectEqual(@as(u64, 0), l.afterData());
     try testing.expectEqual(@as(u64, 92), (try header.parse(tags.Bytes{ .bytes = file.items })).pcm.audio_offset);
     const m = (try markOf(file.items[0..head_bytes])).?;
-    try testing.expect(!m.hasWaveform());
     try testing.expectEqual(@as(u64, 122), m.fileBytes());
+    try testing.expectEqual(@as(u64, 122), m.picturesAt(false));
+    try testing.expectEqual(@as(u64, 0), m.picturesBytes(false));
 }
 
 test "the most before the first sample is 65,636 bytes, and an hour's waveform chunk 1,444,120" {
@@ -599,17 +630,28 @@ test "a layout fits with audio, tags within their bound and a size RIFF can say"
     try testing.expect(!(Layout{ .frames = std.math.maxInt(u64) }).fits());
 }
 
-test "with a waveform the longest file that fits is the one whose size is RIFF's most, found by its own size" {
-    // 441 frames are 2,646 bytes of audio and 4 of a row: the last whole count of rows
-    // under (4,294,967,295 + 8 - 92 - 8 - 4,112) / 2,650, then the frames left over
-    const rows: u64 = (4_294_967_295 + 8 - 92 - 8 - 4_112) / 2_650;
-    const left: u64 = (4_294_967_295 + 8 - 92 - 8 - 4_112) - rows * 2_650;
-    // a part row costs its 4 bytes too
-    const frames = rows * 441 + (left - 4) / 6;
-    const l: Layout = .{ .frames = frames };
+test "with a waveform the longest file that fits is 714,746,687 frames, its size RIFF's most but one" {
+    // 441 frames are 2,646 bytes of audio and 4 of a row. Of 4,294,967,295 + 8 less 92 and
+    // the waveform's 4,120 before its rows, 1,620,740 whole rows' worth and 2,091 bytes
+    // over: a part row's 4 and 347 frames more
+    const l: Layout = .{ .frames = 714_746_687 };
     try testing.expect(l.fits());
-    try testing.expect(l.size() - 8 <= 4_294_967_295);
-    try testing.expect(!(Layout{ .frames = frames + 1 }).fits());
+    try testing.expectEqual(@as(u64, 4_294_967_298), l.size());
+    try testing.expect(!(Layout{ .frames = 714_746_688 }).fits());
+}
+
+test "a file with pictures and no waveform: what follows the audio is not taken for a waveform, and the pictures are found" {
+    // pictures as large as the waveform's chunk of the same track would be
+    const l: Layout = .{ .frames = 1000, .waveform = false, .pictures = 4124 };
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(testing.allocator);
+    try fileOf(&file, l, some_source);
+    const m = (try markOf(file.items[0..head_bytes])).?;
+    try testing.expectEqual(@as(u32, 4132), m.after_data);
+    try testing.expectError(error.Mismatch, Wave.check(file.items[@intCast(m.waveformAt())..][0..Wave.lead_bytes], m));
+    try testing.expectEqual(@as(u64, 92 + 6000), m.picturesAt(false));
+    try testing.expectEqual(@as(u64, 4132), m.picturesBytes(false));
+    try testing.expectEqualStrings("id3 ", file.items[@intCast(m.picturesAt(false))..][0..4]);
 }
 
 test "a file that is not in the form has no mark, by each part of its head" {
