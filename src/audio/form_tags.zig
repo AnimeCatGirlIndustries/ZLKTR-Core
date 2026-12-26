@@ -873,7 +873,7 @@ test "a FLAC's pictures passed over: a type with a zero byte in it, a type too l
     try testing.expectEqual(picture.Result.none, find.step(from, source.items.len, &out));
 }
 
-test "a text the reader calls bad is not carried; a WAV's front cover cut off by the file's end is not, and the find takes another" {
+test "a text the reader calls bad is not carried; a front cover cut off by the file's end is not, and the find takes another" {
     var flac_source: std.ArrayList(u8) = .empty;
     defer flac_source.deinit(a);
     try build.flac(&flac_source, &.{ "ALBUM=\xff\xfe", "TITLE=A song" });
@@ -909,6 +909,32 @@ test "a text the reader calls bad is not carried; a WAV's front cover cut off by
     defer file.deinit(a);
     try served(source, &file);
     var find_served: picture.Find = .{ .where = .{ .chunks = null } };
+    try testing.expectEqual(picture.Result{ .jpeg = 6 }, find_served.step(Bytes{ .bytes = file.items }, file.items.len, &picture_bytes));
+    try testing.expectEqualStrings("a back", picture_bytes[0..6]);
+
+    // the same frames as an MP3's tag cut the same way: the tag is bounded by the file, the
+    // frame does not hold together, and both finds take the picture before it
+    const mp3 = tag.items[0 .. tag.items.len - 16 - 4];
+    var find_mp3: picture.Find = .{ .where = .mp3 };
+    try testing.expectEqual(picture.Result{ .jpeg = 6 }, find_mp3.step(Bytes{ .bytes = mp3 }, mp3.len, &picture_bytes));
+    file.clearRetainingCapacity();
+    try served(mp3, &file);
+    find_served = .{ .where = .{ .chunks = null } };
+    try testing.expectEqual(picture.Result{ .jpeg = 6 }, find_served.step(Bytes{ .bytes = file.items }, file.items.len, &picture_bytes));
+
+    // a FLAC's blocks: the cover's block is found, its bytes are not all there
+    var flac_cut: std.ArrayList(u8) = .empty;
+    defer flac_cut.deinit(a);
+    try build.flac(&flac_cut, &.{"TITLE=A song"});
+    flac_cut.items[42] = 0x04;
+    try flacPicture(&flac_cut, false, 4, "image/jpeg", "", "a back");
+    try flacPicture(&flac_cut, true, 3, "image/jpeg", "", jpeg);
+    const cut = flac_cut.items[0 .. flac_cut.items.len - 4];
+    var find_flac: picture.Find = .{ .where = .{ .flac = .{} } };
+    try testing.expectEqual(picture.Result.none, find_flac.step(Bytes{ .bytes = cut }, cut.len, &picture_bytes));
+    file.clearRetainingCapacity();
+    try served(cut, &file);
+    find_served = .{ .where = .{ .chunks = null } };
     try testing.expectEqual(picture.Result{ .jpeg = 6 }, find_served.step(Bytes{ .bytes = file.items }, file.items.len, &picture_bytes));
     try testing.expectEqualStrings("a back", picture_bytes[0..6]);
 }
