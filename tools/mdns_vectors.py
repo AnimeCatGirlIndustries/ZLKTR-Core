@@ -14,6 +14,7 @@ import struct
 from zeroconf import DNSAddress, DNSOutgoing, DNSPointer, DNSQuestion, DNSService, DNSText, const
 
 SERVICE = "_zlktr._tcp.local."
+PORT = 5640  # constants.ninep.port
 UNIQUE = const._CLASS_IN | const._CLASS_UNIQUE
 
 
@@ -48,10 +49,10 @@ CASES = [
     # a query for every zlktr service on the link
     ("query-ptr", query(SERVICE, const._TYPE_PTR)),
     # a desktop answering: its instance, its port, its uid, kind and name, its address
-    ("desktop-answer", response("Studio._zlktr._tcp.local.", "studio-mac.local.", 5640,
+    ("desktop-answer", response("Studio._zlktr._tcp.local.", "studio-mac.local.", PORT,
                                 ("uid=fedcba9876543210", "kind=desktop", "name=Studio"), bytes([192, 0, 2, 20]))),
     # the deck's own announcement, as the deck writes it
-    ("deck-announce", response("DECK-0123456789abcdef._zlktr._tcp.local.", "deck-0123456789abcdef.local.", 5640,
+    ("deck-announce", response("DECK-0123456789abcdef._zlktr._tcp.local.", "deck-0123456789abcdef.local.", PORT,
                                ("uid=0123456789abcdef", "kind=deck", "name=DECK"), bytes([192, 0, 2, 30]))),
 ]
 
@@ -74,7 +75,7 @@ sections.add_question(DNSQuestion(instance, const._TYPE_ANY, UNIQUE))
 sections.add_answer_at_time(DNSPointer(SERVICE, const._TYPE_PTR, const._CLASS_IN, 4500, instance), 0)
 # This pinned release's add_authorative_answer helper is typed only for PTR;
 # the outgoing section itself accepts the SRV probe record through DNSRecord.
-sections.authorities.append(DNSService(instance, const._TYPE_SRV, const._CLASS_IN, 120, 0, 0, 5640, host))
+sections.authorities.append(DNSService(instance, const._TYPE_SRV, const._CLASS_IN, 120, 0, 0, PORT, host))
 sections.add_additional_answer(DNSText(instance, const._TYPE_TXT, const._CLASS_IN, 4500,
                                       txt("uid=fedcba9876543210", "kind=desktop", "name=Studio")))
 sections.add_additional_answer(DNSAddress(host, const._TYPE_A, const._CLASS_IN, 120, bytes([192, 0, 2, 20])))
@@ -83,7 +84,7 @@ sections.add_additional_answer(DNSAddress(host, const._TYPE_A, const._CLASS_IN, 
 def with_large_txt(payload):
     out = DNSOutgoing(const._FLAGS_QR_RESPONSE | const._FLAGS_AA)
     out.add_answer_at_time(DNSText("unrelated.local.", const._TYPE_TXT, UNIQUE, 120, payload), 0)
-    add_service(out, instance, host, 5640,
+    add_service(out, instance, host, PORT,
                 ("uid=fedcba9876543210", "kind=desktop", "name=Studio"), bytes([192, 0, 2, 20]))
     return out.packets()[0]
 

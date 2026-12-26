@@ -236,9 +236,9 @@ pub const ninep = struct {
     pub const msize_min = 32 * 1024;
     /// DNS-SD service a device announces.
     pub const service = "_zlktr._tcp";
-    /// TCP port a device serves its tree on unless it is configured otherwise: a deck
-    /// and a desktop alike, and unprivileged. A client takes the port from the
-    /// announcement, never from this.
+    /// The unprivileged TCP port a device's program serves its tree on unless it is
+    /// configured otherwise, a deck and a desktop alike. The program binds it; a client
+    /// takes the port from the announcement, never from this.
     pub const port: u16 = 5640;
     /// The code a serving device shows and a person types on the device that wants
     /// access (src/ninep/pairing.zig). Six digits: what a person reads off a screen and

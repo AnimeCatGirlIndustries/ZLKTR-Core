@@ -11,6 +11,7 @@ import struct
 import sys
 
 SERVICE = ["_zlktr", "_tcp", "local"]
+PORT = 5640  # constants.ninep.port
 UID = "0000000000000042"
 INSTANCE = ["Studio-" + UID] + SERVICE
 HOST = ["desktop-" + UID, "local"]
@@ -51,7 +52,7 @@ def announcement(addresses, goodbye=False, uid=UID):
     short_ttl = 0 if goodbye else 120
     records = [
         record(SERVICE, PTR, IN, long_ttl, name(INSTANCE)),
-        record(INSTANCE, SRV, IN | FLUSH, short_ttl, struct.pack(">HHH", 0, 0, 5640) + name(HOST)),
+        record(INSTANCE, SRV, IN | FLUSH, short_ttl, struct.pack(">HHH", 0, 0, PORT) + name(HOST)),
         record(INSTANCE, TXT, IN | FLUSH, long_ttl, txt(["uid=" + uid, "kind=desktop", "name=Studio"])),
     ]
     for kind, data in addresses:

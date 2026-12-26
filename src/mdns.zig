@@ -613,7 +613,7 @@ test "the deck's announcement, written by our writer, is the bytes another imple
     var out: [512]u8 = undefined;
     var w: Writer(16) = try .init(&out, 0, response_flags);
     try w.record(&.{ .name = try .of(&service), .type = .ptr, .ttl = 4500, .data = .{ .ptr = instance } });
-    try w.record(&.{ .name = instance, .type = .srv, .flush = true, .ttl = 120, .data = .{ .srv = .{ .port = 5640, .target = host } } });
+    try w.record(&.{ .name = instance, .type = .srv, .flush = true, .ttl = 120, .data = .{ .srv = .{ .port = @import("constants.zig").ninep.port, .target = host } } });
     try w.record(&.{ .name = instance, .type = .txt, .flush = true, .ttl = 4500, .data = .{ .txt = try .of(&.{ "uid=0123456789abcdef", "kind=deck", "name=DECK" }) } });
     try w.record(&.{ .name = host, .type = .a, .flush = true, .ttl = 120, .data = .{ .a = .{ 192, 0, 2, 30 } } });
     try testing.expectEqualSlices(u8, want, w.finish());
@@ -689,7 +689,7 @@ test "a response carrying an A and two AAAA for one host is read whole: the serv
     var out: [512]u8 = undefined;
     var w: Writer(16) = try .init(&out, 0, response_flags);
     try w.record(&.{ .name = try .of(&service), .type = .ptr, .ttl = 4500, .data = .{ .ptr = instance } });
-    try w.record(&.{ .name = instance, .type = .srv, .flush = true, .ttl = 120, .data = .{ .srv = .{ .port = 5640, .target = host } } });
+    try w.record(&.{ .name = instance, .type = .srv, .flush = true, .ttl = 120, .data = .{ .srv = .{ .port = @import("constants.zig").ninep.port, .target = host } } });
     try w.record(&.{ .name = instance, .type = .txt, .flush = true, .ttl = 4500, .data = .{ .txt = try .of(&.{ "uid=0123456789abcdef", "kind=deck", "name=DECK" }) } });
     try w.record(&.{ .name = host, .type = .a, .flush = true, .ttl = 120, .data = .{ .a = .{ 192, 0, 2, 30 } } });
     try w.record(&.{ .name = host, .type = .aaaa, .flush = true, .ttl = 120, .data = .{ .aaaa = doc6 } });

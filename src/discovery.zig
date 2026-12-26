@@ -753,7 +753,7 @@ test "a TXT that is not the profile's leaves its instance unusable: a uid not of
 }
 
 test "what a device may announce: a name, a prefix and a port; each kind says its word" {
-    const good: Announced = .{ .uid = deck_uid, .kind = .desktop, .name = "Studio", .host_prefix = "desktop", .port = 5640 };
+    const good: Announced = .{ .uid = deck_uid, .kind = .desktop, .name = "Studio", .host_prefix = "desktop", .port = constants.ninep.port };
     var d = try D.init(good);
     var out: [512]u8 = undefined;
     d.addressesAre(.{ .v4 = deck_address }, 0);
