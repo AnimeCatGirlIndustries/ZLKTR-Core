@@ -1,13 +1,16 @@
 # audio form: audio served already in a deck's page form (proposed)
 
 Proposed and unbuilt. Nothing is built from it until the owner has answered the two
-points left open to him ([below](#open-the-owners)): the deck's order, with the byte path
-first in the present loader; and the load target.
+points left open to him ([below](#open-the-owners)): whether the deck's byte path is built
+first in the present loader; and the load target. Neither is decided.
 
-Agreed as revised by its two consumers on the branch it was written on (Core
-`topic/audio-form`): the library's session at 09475ab, with the rule on served bytes added
-in bd702f1; the deck's session at e473f08, which holds its three conditions on the
-conversion's mark. It needs no change to a record on the wire; the change first proposed
+Written by the desktop's session, for the desktop program, which does the converting.
+Agreed as revised, on the branch it was written on (Core `topic/audio-form`), by the
+session for the deck program at e473f08, which holds its three conditions on the
+conversion's mark, and by the session for the library and the drive at 09475ab, with the
+rule on served bytes added in bd702f1. What a fresh review found after that is in this
+text and was not before those sessions: the artwork, the mark's rate and frames, and the
+specs listed at the end. It needs no change to a record on the wire; the change first proposed
 is kept below as the alternative, with why it is not taken.
 
 The owner's direction it answers: the desktop sends files converted to the rate and width
@@ -20,12 +23,13 @@ remote server supports it, takes the converted stream straight into memory.
 |---|---|
 | The page form | a RIFF/WAVE file with one fixed header, so that it is checked with no decoder: a `fmt ` chunk of the plain form (format tag 1, 16 bytes; never the extensible one), 2 channels, 44,100 Hz, 24 bits a sample, block align 6, byte rate 264,600 |
 | Its samples | signed, little endian, left then right, 6 bytes a frame: the bytes a deck's page holds (to cite, once the byte path exists, its first test: a page filled by the present loader from a 44,100 Hz 24-bit WAV, byte for byte the same file's `data`). The `data` chunk's size is the true count of frames times 6, so it is even |
-| Before `data` | the conversion's mark (below, under identity), then an `id3 ` chunk carrying the source's tags as ID3v2, whatever container the source had, then the waveform's chunk (below). The `id3 ` chunk holds only what a deck reads (the text, the tempo, the Serato objects): no picture (`APIC`) and no other frame, since a deck reads it for the marks before the samples and a cover of a megabyte there is most of a second on the link. A chunk of odd size carries RIFF's pad byte, and a reader walks chunks by size plus pad. Nothing after `data` |
+| Before `data` | the conversion's mark ([One conversion's pages](#what-a-deck-does-with-it)), then an `id3 ` chunk carrying the source's tags as ID3v2, whatever container the source had, then the waveform's chunk (below). The `id3 ` chunk holds the marks a deck reads today (the tempo, the Serato objects) and the source's text, which a deck does not read today; no picture (`APIC`) and no other frame, so that what lies before the samples is small and bounded: a megabyte of cover there is 0.08 s at 100 Mbit and more on a slower link. A chunk of odd size carries RIFF's pad byte, and a reader walks chunks by size plus pad |
+| The picture | a deck reads a file's embedded JPEG for its jog today (`audio.picture.Find`, [audio.md](audio.md); [drive.md](drive.md), "A track's artwork for a deck's jog"). A page-form file with no picture would lose it. Proposed: the source's picture is carried after `data`, in a chunk of its own, so that it costs the samples nothing and a deck that reads by offset takes it when it wants it; nothing else follows `data`. To settle with the deck's session, which asked for no picture before the samples and has not seen this row |
 | Where | at the source's own path under `lib/<library>/audio/`, under the source's own name: a FLAC keeps its name and holds WAV bytes. A reader picks a container by a file's first four bytes (`audio.parse`), never by its name |
 | The samples | the source's frames converted by `audio.convert` to 44,100 Hz and made words by `audio.sample.wordOf` ([convert.md](convert.md#a-sample-as-a-word)): the words a deck's page would hold had the deck converted the source itself. A source already 44,100 Hz and 16 or 24 bits is its own samples, exact |
 | The track's length | `units.framesAt(file_frames, file_rate, 44_100)`, the one length every program gives a converted track ([convert.md](convert.md)) |
 | Who says so | the file, by its header: a deck takes the byte path for any file whose header is exactly the page form, from a network device or a drive alike. The device says nothing ([below](#the-record-and-why-it-does-not-change)) |
-| What is not converted | a file under `audio/` that is not audio, or that the desktop cannot convert (a container or a layout the readers refuse, an MP3 with no Xing or Info tag), is served as it is, its own bytes: the deck reads it as today and refuses it by the name it has today. So not every file is in the page form, and none need be |
+| What is not converted | a file under `audio/` that is not audio, or that the desktop cannot convert (a container or a layout the readers refuse; an MP3 whose encoder's tag is missing or gives no frame count, `incomplete`; a rate or a length the converter refuses, `Convert.fits`), is served as it is, its own bytes: the deck reads it as today and refuses it by the name it has today. So not every file is in the page form, and none need be. Open: whether the desktop converts a file of a rate the deck's own list refuses today (`config.arena.file_rates` in `zlktr-xz`), which would make playable on a deck what is not now |
 
 ## The record, and why it does not change
 
@@ -52,19 +56,19 @@ correct, bit for bit, without the speed. A new deck against an old desktop decod
 
 | | |
 |---|---|
-| A file whose header is the page form's, from anywhere | the bytes of `data` are stored as pages with no decode, no conversion and no rounding. The track's length is taken from `data`; a `data` whose size is not a whole number of frames, or not the size the stat gave less the chunks before it (a file cut short, or still being written), is refused by name |
+| A file whose header is the page form's, from anywhere | the bytes of `data` are stored as pages with no decode, no conversion and no rounding. The track's length is taken from `data`; a `data` whose size is not a whole number of frames, or not the size the stat gave less what lies outside its samples (the 12 bytes of the RIFF header, every other chunk with its 8-byte head and pad, `data`'s own 8-byte head), which is a file cut short or still being written, is refused by name |
 | Any other file | as today: decoded and converted on the deck, or refused by the name it has today. A WAV with the extensible `fmt `, another rate or another width is such a file |
-| Where its cases are | the deck's `files` area for a page-form file from a network device, `stream` for one past the load window |
-| Identity | the source's alone. A play is recorded against the source: its path and the source's own version (its `audio_key` when that exists, a key of the source's bytes, never the served ones). A new release of the converter changes no source's identity, so no play count moves with an upgrade. The qid's version stays the source's, as today |
-| One conversion's pages | kept apart from another's by the conversion's own mark, which is in the file and not in its identity: a chunk of its own directly after `fmt ` and before `id3 `, at a fixed place a reader finds with one small read and without the tags, holding the converter's version, the source's version and the frame count. The bytes read through one open of a file are one conversion for the life of that open: a desktop never changes what an open file serves, and a converter's release takes effect at the next open. A deck compares the mark at every open of a track it already holds pages of (a reconnect, a resident kept across a session), not at every range; a mark that differs drops the pages held and the track is loaded again. No reader keeps served bytes, or a served size, across a change of the mark. The qid's path does not differ |
-| Which path a load took | counted in the loader's report (bytes, decoded), so a sitting sees a load that was slow because a file was not in the page form. The device's record says nothing and needs no change |
+| Where its cases are | the deck's machine areas as of `zlktr-xz` f6aebcb: `files` for a page-form file from a network device, `stream` for one past the load window |
+| Identity | the source's alone. A play is recorded against the source: its path and the qid's version, which stays the source's own (its time in seconds, a `u32`, as today: [ctl.md](ctl.md), `played`). A new release of the converter changes no source's identity, so no play count moves with an upgrade. A key of the audio (`audio_key`), where the library uses one, is of the source's bytes, never the served ones |
+| One conversion's pages | kept apart from another's by the conversion's own mark, which is in the file and not in its identity: a chunk of its own directly after `fmt ` and before `id3 `, at a fixed place a reader finds with one small read and without the tags, holding the converter's version, the source's version (the qid's), the source's rate and its count of frames, and the converted track's count of frames. The source's rate and frames are there because what is stored and sent is in the file's own frames ([units.md](units.md)): a deck given marks from a library's row, or writing a position back, maps them with `framesAt` between the source's rate and 44,100 Hz, which the WAV header alone no longer tells it. Its size is fixed and small. The bytes read through one open of a file are one conversion for the life of that open: a desktop never changes what an open file serves, and a converter's release takes effect at the next open. A deck compares the mark at every open of a track it already holds pages of (a reconnect, a resident kept across a session), not at every range; a mark that differs drops the pages held and the track is loaded again. No reader keeps served bytes, or a served size, across a change of the mark. The qid's path does not differ |
+| Which path a load took | to be counted by the loader, which keeps no such count today (stored as bytes, or decoded), so a sitting sees a load that was slow because a file was not in the page form. The device's record says nothing and needs no change |
 | Size | a listing and a stat give the served file's size |
 | Writes | none: the served tree is read-only, and a write back to a file's tags is to the source |
 
 ## The waveform with the file
 
 A chunk before `data`, after `id3 `: the overview and the detail rows as `audio.waveform`
-makes them ([waveform.md](waveform.md)), made from the audio the conversion's mark names. The chunk may be absent. A deck takes it with the file it is loading and makes its own when there is none. No hash of the samples travels: the deck would have to hash what
+makes them ([waveform.md](waveform.md)), at the deck's rate, made from the audio the conversion's mark names. A converter writes it for every file or for none: which is part of the converter's version, so a stat's size never waits to learn it. A deck takes it with the file it is loading and makes its own when there is none. No hash of the samples travels: the deck would have to hash what
 it is trying not to touch. The chunk's name and layout are settled with the deck's session
 when its load path takes it (its transport plan, "Load cost").
 
@@ -75,15 +79,15 @@ when its load path takes it (its transport plan, "Load cost").
 | When it converts | the whole track when a deck asks about the file (a stat, an open, a read). Ahead of that, for the tracks of the prepare playlists it is given: about 5 s from the track's start and from each cue point and loop start, the residents' rule ([deck-transport.md](deck-transport.md)), its numbers taken from Core's constants when they land there |
 | What it is given | a list of paths relative to the shared folder, in order: empty until the library supplies the prepare playlists; the on-demand path works alone meanwhile |
 | What it holds | converted tracks in memory up to a setting, the largest it may hold; past it the least recently asked for goes first, never one a deck has open |
-| A size before conversion | a stat gives the served file's exact size and does not wait for the conversion. The size is the chunks before `data` and the track's length times 6. The length is from the source's header: `file_frames` is the count the deck's own decode gives, for an MP3 the frames after the encoder's delay and padding are taken off, from its Xing or Info tag (one with neither is not converted). The `id3 ` chunk's size needs the source's tags read and translated, and the waveform chunk's size follows from the length: the desktop reads a source's tags once, at the first stat or listing that needs its size, and keeps the size with the source's version |
-| The most before `data` | the `id3 ` chunk carries no picture and is bounded by the tag readers' own bounds (`constants.tags`); the two chunks together have a stated largest size, to be fixed with the waveform chunk's layout, and a source whose translated tags would pass it is served with the text it has room for and the marks first |
-| Tags | a source whose tags are not ID3 (a FLAC's comments, base64 Serato objects) is written as ID3 frames in the `id3 ` chunk. Tested for each source container: the marks, the grid and the tempo read from the served file are those read from the source, and the served file's path maps back to one source |
+| A size before conversion | a stat gives the served file's exact size and does not wait for the conversion. The size is the RIFF header, every chunk with its head and pad, and the track's length times 6. The length is from the source's header: `file_frames` is the count the deck's own decode gives, for an MP3 the frames its Xing or Info tag counts, less the delay and padding its LAME extension gives (none where there is no extension), as `audio.mp3` reads them. The `id3 ` chunk's size needs the source's tags read and translated, and the waveform chunk's size follows from the length: the desktop reads a source's tags once, at the first stat or listing that needs its size, and keeps the size with the source's version and the converter's |
+| The most before `data` | the `id3 ` chunk carries no picture and is bounded by the tag readers' own bounds (`constants.tags`); the chunks before `data` together (the mark, `id3 `, the waveform) have a stated largest size, to be fixed with the waveform chunk's layout, and a source whose translated tags would pass it is served with the text it has room for and the marks first |
+| Tags | a source whose tags are not ID3 (a FLAC's comments, base64 Serato objects) is written as ID3 frames in the `id3 ` chunk. To be tested for each source container: the marks, the grid and the tempo read from the served file are those read from the source, and the served file's path maps back to one source |
 
 ## What it costs and what is not known
 
 | | |
 |---|---|
-| Bytes | 15.9 MB a minute: 63.5 MB for 240 s, 111 MiB for seven minutes, whatever the source's size was |
+| Bytes | 15.9 MB a minute: 63.5 MB for 240 s, 111 MB for seven minutes, whatever the source's size was |
 | Over a 100 Mbit link | about 11.9 MiB/s at best: about 5.1 s for 240 s of audio read whole, before the seal and with reads one after another. Playable is sooner: the first 5 s and each cue point's 5 s are 1.3 MB each |
 | An old deck against a converting desktop | reads the whole converted file through its present loader where it read a smaller compressed one: its load over the network gets longer for compressed sources. By how much is not measured |
 | Not measured | the link's rate under the seal on the wire; the unit's port's speed (the deck reads it); a load with a deck playing, with underruns and late turns counted. The first sitting measures these |
@@ -97,6 +101,17 @@ when its load path takes it (its transport plan, "Load cost").
 - `zlktr-xz`, files.md: "The desktop needs neither conversion nor the resampler for its
   library"; and the loader gains the byte path and its refusals.
 - `zlktr-desktop`: net.md, library.md, audio.md.
+- [ninep.md](ninep.md), a listing's `version` ("another when the file's contents are"):
+  the served bytes also change with the converter, which the version does not show; the
+  conversion's mark does.
+- [deck-transport.md](deck-transport.md), the residents' `source`: its version compared on
+  every later read stays; the conversion's mark is compared at an open beside it, and a
+  mark that differs drops the pages and loads again where a version that differs refuses.
+- [units.md](units.md): a page-form file's header gives 44,100 Hz where the stored
+  positions are in the source's frames; the mark carries the source's rate and frames.
+- [waveform.md](waveform.md), [container.md](container.md): the desktop becomes a caller
+  that makes rows at the deck's rate, for the chunk.
+- [audio.md](audio.md), `zlktr-xz` files.md "Artwork": where a page-form file's picture is.
 - [drive.md](drive.md), for later and the library's to settle: a file a deck stores on a
   drive in the page form is a derived file, whose row carries the source's key.
 
@@ -104,6 +119,7 @@ when its load path takes it (its transport plan, "Load cost").
 
 1. Whether the deck's byte path is built first in the present loader (whole track, front
    to back), then made ranges by need with the residents (its steps 7 and 8).
-2. The load target: a whole track in 2 to 5 s holds at 100 Mbit only for tracks of about
+2. The load target. The owner's figure (2026-12-25): a whole track loaded in 2 to 5 s at
+   most, even on a 100 Mbit link. A whole track in 2 to 5 s holds at 100 Mbit only for tracks of about
    four minutes or less at 24 bits; playable in well under a second is what ranges by need
    give.

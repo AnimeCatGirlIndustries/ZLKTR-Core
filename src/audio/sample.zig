@@ -24,7 +24,8 @@ const under_half: f32 = 0.5 - 0x1p-25;
 
 comptime {
     // `under_half` and the range test in `wordOf` are exact because a 24-bit word and its
-    // halves are whole in an `f32`; a wider word needs another rule, not another constant
+    // halves are whole in an `f32`: a wider word needs another rule, not another constant.
+    // A narrower one would round right, but the tests and the spec are written to 24.
     if (constants.audio.word_bits != 24) @compileError("audio.sample.wordOf is written for a 24-bit word");
 }
 
