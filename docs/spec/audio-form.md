@@ -5,7 +5,7 @@ Proposed; its building has begun with the converter's side. Of the points left o
 owner's behalf and his to reverse (2026-12-26): the deck's byte path first in the present
 loader, then ranges by need. The load target and whether rates a deck refuses today are
 converted are the owner's and undecided. What waits on them: converting any rate a deck
-does not take today, and nothing else; the converter is built for the rates a deck takes.
+does not take today, and nothing else; the converter is being built for the rates a deck takes ([what is built](#what-is-built)).
 
 Written by the desktop's session, for the desktop program, which does the converting.
 Agreed as revised, on the branch it was first written on (Core `topic/audio-form`), by the
@@ -28,7 +28,7 @@ remote server supports it, takes the converted stream straight into memory.
 | The page form | a RIFF/WAVE file with one fixed header, so that it is checked with no decoder: a `fmt ` chunk of the plain form (format tag 1, 16 bytes; never the extensible one), 2 channels, 44,100 Hz, 24 bits a sample, block align 6, byte rate 264,600 |
 | Its samples | signed, little endian, left then right, 6 bytes a frame: the bytes a deck's page holds (to cite, once the byte path exists, its first test: a page filled by the present loader from a 44,100 Hz 24-bit WAV, byte for byte the same file's `data`). The `data` chunk's size is the true count of frames times 6, so it is even |
 | Before `data` | the conversion's mark ([One conversion's pages](#what-a-deck-does-with-it)), then an `id3 ` chunk carrying the source's tags as ID3v2, whatever container the source had; the waveform's chunk is after `data` (below). The `id3 ` chunk holds the marks a deck reads today (the tempo, the Serato objects) and the source's text, which a deck does not read today; no picture (`APIC`) and no other frame, so that what lies before the samples is small and bounded: a megabyte of cover there is 0.08 s at 100 Mbit and more on a slower link. A chunk of odd size carries RIFF's pad byte, and a reader walks chunks by size plus pad |
-| The picture | a deck reads a file's embedded JPEG for its jog today (`audio.picture.Find`, [audio.md](audio.md); [drive.md](drive.md), "A track's artwork for a deck's jog"), so a page-form file must carry it. Proposed, and agreed in outline by the deck's session (2026-12-26: after `data`, the source's bytes as they are, nothing else after `data`): the source's pictures are carried after `data` in a second `id3 ` chunk holding an ID3v2 tag with every picture the source has, each an `APIC` frame, in the source's order, their bytes and kinds as the source has them. Which one a jog shows is then the find's own choice as it is over the source (a JPEG that fits its buffer, a front cover first), and a picture that is not a JPEG is passed over there as it is today. The form is chosen because the picture find already looks there: it walks every chunk and tries each `id3 ` chunk in turn, moving on from one with no picture (`src/audio/picture.zig`), and the tag readers take the first `id3 ` chunk, so the marks are not affected. So a deck as it is today, and a deck built before the byte path, finds the picture with no change. The chunk has no largest size of its own: it is as large as the source's pictures, megabytes for some files, and a stat's size and the bytes of a whole read grow by as much. A reader that takes the file front to back reads it after the samples, which delays nothing it plays. A deck that reads by offset takes it in one read when it wants it: the mark gives the size of what follows `data`, and the waveform's chunk before it is of a size the frames give. A source with no picture has no such chunk. Shown by a test beside the find (`src/audio/picture.zig`, "a WAV with a tag of marks before its audio and a tag of pictures after it"): from such a file today's find gives the picture, and `tags.id3Chunk`, `tags.tempo` and `tags.Where` (a deck's way, as the file arrives) give the first chunk and its tempo, and `tags.texts`, `tags.readObject` and `tags.objectAt` its title and a Serato object, never the pictures' chunk. An AIFF is not covered: the page form is a WAV. Agreed by the deck's session and the library's (2026-12-26) |
+| The picture | a deck reads a file's embedded JPEG for its jog today (`audio.picture.Find`, [audio.md](audio.md); [drive.md](drive.md), "A track's artwork for a deck's jog"), so a page-form file must carry it. Proposed, and agreed in outline by the deck's session (2026-12-26: after `data`, the source's bytes as they are; the waveform's chunk has since been put between the two, at the same session's asking): the source's pictures are carried after `data` in a second `id3 ` chunk holding an ID3v2 tag with every picture the source has, each an `APIC` frame, in the source's order, their bytes and kinds as the source has them. Which one a jog shows is then the find's own choice as it is over the source (a JPEG that fits its buffer, a front cover first), and a picture that is not a JPEG is passed over there as it is today. The form is chosen because the picture find already looks there: it walks every chunk and tries each `id3 ` chunk in turn, moving on from one with no picture (`src/audio/picture.zig`), and the tag readers take the first `id3 ` chunk, so the marks are not affected. So a deck as it is today, and a deck built before the byte path, finds the picture with no change. The chunk has no largest size of its own: it is as large as the source's pictures, megabytes for some files, and a stat's size and the bytes of a whole read grow by as much. A reader that takes the file front to back reads it after the samples, which delays nothing it plays. A deck that reads by offset takes it in one read when it wants it: the mark gives the size of what follows `data`, and the waveform's chunk before it is of a size the frames give. A source with no picture has no such chunk. Shown by a test beside the find (`src/audio/picture.zig`, "a WAV with a tag of marks before its audio and a tag of pictures after it"): from such a file today's find gives the picture, and `tags.id3Chunk`, `tags.tempo` and `tags.Where` (a deck's way, as the file arrives) give the first chunk and its tempo, and `tags.texts`, `tags.readObject` and `tags.objectAt` its title and a Serato object, never the pictures' chunk. An AIFF is not covered: the page form is a WAV. Agreed by the deck's session and the library's (2026-12-26) |
 | Where | at the source's own path under `lib/<library>/audio/`, under the source's own name: a FLAC keeps its name and holds WAV bytes. A reader picks a container by a file's first four bytes (`audio.parse`), never by its name |
 | The samples | the source's frames converted by `audio.convert` to 44,100 Hz and made words by `audio.sample.wordOf` ([convert.md](convert.md#a-sample-as-a-word)): the words a deck's page would hold had the deck converted the source itself. A source already 44,100 Hz and 16 or 24 bits is its own samples, exact |
 | The track's length | `units.framesAt(file_frames, file_rate, 44_100)`, the one length every program gives a converted track ([convert.md](convert.md)) |
@@ -125,8 +125,9 @@ and the rows of the window it shows.
 
 A column is what `audio.waveform`'s `Overview` and `Detail` make from the converted
 frames, so a deck that takes the chunk has the columns its own loader would have made
-from the same pages, and a test holds the two equal, for a track shorter than 1,024 x
-441 frames and one whose frames are not a multiple of 441 among them. A reader refuses a
+from the same pages. A test is to hold the two equal when the conversion is built, for
+a track shorter than 1,024 x 441 frames and one whose frames are not a multiple of 441
+among them. A reader refuses a
 chunk whose row frames, columns or rows are not exactly those its own constants and the
 mark's frames give (the overview is `model.waveform.Overview`, an array of that count),
 and makes its own waveform as with none.
@@ -145,17 +146,24 @@ converter, a drive's preparing and a deck's reader alike.
 
 | Name | Is |
 |---|---|
-| `Layout` | a value: the converted frames, the bytes of tags before the audio, whether there is a waveform, the bytes of pictures. `fits()`: audio, tags within `tags_bytes_max`, a size RIFF's 32 bits count. `audioOffset()`, `audioBytes()`, `waveformAt()`, `picturesAt()`, `afterData()`, `size()`: every place and the file's size before a sample is converted. `mark(...)`, `head(mark)` (the first 84 bytes), `tagsHead()`, `dataHead()`, `waveformHead()`, `picturesHead()`: the bytes a writer puts between the bodies it is given |
-| `Mark` | the mark as a value, `encode()` and `decode()`; a layout byte not 1 is `UnknownLayout` |
-| `markOf(first 84 bytes)` | the mark of a file in the form; null for a file that is not (another rate or depth, no mark's chunk, not a WAVE), so a reader picks its byte path with one read |
-| `Wave` | the waveform chunk's head: `rows(frames)`, `bodyBytes(frames)`, `encode(frames)`, `check(head, frames)` with `UnknownLayout` and `Mismatch` |
-| `pack(frames, out)` | `[2]f32` frames to the words of `data` by `audio.sample.wordOf`; the count held to full scale |
+| `Layout` | a writer's value: the converted frames, the bytes of tags before the audio, whether there is a waveform, the bytes of pictures. `fits()`: audio, tags within `tags_bytes_max`, a size RIFF's 32 bits count; every other function takes a layout that fits. `audioOffset()`, `audioBytes()`, `waveformAt()`, `picturesAt()`, `afterData()`, `size()`: every place and the file's size before a sample is converted. `mark(source)`, `head(source)` (the first 84 bytes, the mark the layout's own), `tagsHead()`, `dataHead()`, `waveformHead()`, `picturesHead()`: the bytes a writer puts between the bodies it is given |
+| `Mark` | the mark as a value, `encode()` and `decode()`. A layout byte not 1 is `UnknownLayout`; a mark that can be true of no file (no frames, more than `data`'s 32 bits count, the first sample before byte 92 or past 65,636) is `BadMark`, so every place worked from a mark read is a sum that cannot overflow. A reader's places from the mark alone: `audioBytes()`, `fileBytes()` (held to the stat's size), `dataHeadAt()` and `isDataHead(8 bytes)` (the `data` head that bears the mark out), `hasWaveform()`, `waveformAt()`, `overviewAt()`, `rowAt(row)` |
+| `markOf(first 84 bytes)` | the mark of a file in the form, checked as `decode` checks it; null for a file that is not (any part of the fixed head another: not RIFF/WAVE, an extensible or float `fmt `, another rate, depth or channel count, no mark's chunk of 40 bytes at byte 36), so a reader picks its byte path with one read |
+| `Wave` | the waveform chunk's lead, its chunk head and its body's own, 24 bytes: `rows(frames)`, `bodyBytes(frames)`, `encode(frames)`, `check(24 bytes, mark)`: `Mismatch` for another chunk's name, size, row's frames, columns or rows, `UnknownLayout` for another layout byte |
+| `pack(frames, out)` | `[2]f32` frames to the words of `data` by `audio.sample.wordOf`, left then right; the count held to full scale, what is not a number among them |
 
-Tested there: the mark's and the waveform head's bytes against vectors written by hand;
-a file of every part, with tag chunks of odd size, read by today's `audio.parse` (the
-audio where the layout says) and walked chunk by chunk in the order above; the mark's
-offset and sizes against that file; the sizes this document states (65,636; 1,444,120;
-100,120); the limits of `fits`; packed frames unpacked by `pcm.unpack` to the words.
+The mark's and the waveform head's sizes are `constants.audio_form`'s, with the chunks'
+names, their layouts, the rate and the tags' bound.
+
+Tested there: the mark's body, the whole 84-byte head and the waveform's lead against
+bytes written by hand; each lie a mark can tell, at its edge; a file of every part, with
+tag chunks of odd size, read by today's `audio.parse` (the audio where the layout says)
+and walked chunk by chunk in the order above, its sizes written by hand; a reader's
+places from the mark alone against that file; each part of the fixed head changed alone
+is not the form; each number of the waveform's lead changed alone is refused; the sizes
+this document states (65,636; 1,444,120; 100,120); the limits of `fits`, with a waveform
+and without; packed frames unpacked by `pcm.unpack` to the words `wordOf` gives, with
+samples past full scale, without end and not a number.
 
 Not built: the conversion itself over a source (decoding, `audio.convert`, the waveform's
 columns), the tags' translation, and both programs' use of it.
