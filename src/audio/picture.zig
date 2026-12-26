@@ -284,25 +284,34 @@ fn appendChunk(list: *std.ArrayList(u8), name: *const [4]u8, body: []const u8) !
     if (body.len & 1 == 1) try list.append(testing.allocator, 0);
 }
 
-/// An ID3v2.3 tag of one frame, into `out`: its bytes.
-fn tagOfOne(out: []u8, id: *const [4]u8, body: []const u8) []u8 {
-    const frame = 10 + body.len;
+/// An ID3v2.3 tag of `frames` (a name and a body each), into `out`: its bytes.
+fn tagOf(out: []u8, frames: []const struct { *const [4]u8, []const u8 }) []u8 {
+    var at: usize = 10;
+    for (frames) |frame| {
+        @memcpy(out[at..][0..4], frame[0]);
+        std.mem.writeInt(u32, out[at + 4 ..][0..4], @intCast(frame[1].len), .big);
+        out[at + 8 ..][0..2].* = .{ 0, 0 };
+        @memcpy(out[at + 10 ..][0..frame[1].len], frame[1]);
+        at += 10 + frame[1].len;
+    }
+    const size = at - 10;
     @memcpy(out[0..6], "ID3\x03\x00\x00");
-    out[6..10].* = .{ @intCast(frame >> 21 & 0x7f), @intCast(frame >> 14 & 0x7f), @intCast(frame >> 7 & 0x7f), @intCast(frame & 0x7f) };
-    @memcpy(out[10..14], id);
-    std.mem.writeInt(u32, out[14..18], @intCast(body.len), .big);
-    out[18..20].* = .{ 0, 0 };
-    @memcpy(out[20..][0..body.len], body);
-    return out[0 .. 10 + frame];
+    out[6..10].* = .{ @intCast(size >> 21 & 0x7f), @intCast(size >> 14 & 0x7f), @intCast(size >> 7 & 0x7f), @intCast(size & 0x7f) };
+    return out[0..at];
 }
 
 test "a WAV with a tag of marks before its audio and a tag of pictures after it: the picture is found, and the tags read are the first chunk's" {
     // docs/spec/audio-form.md, "The picture": the form a converted file takes
     const cover = [_]u8{ 0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 0xff, 0xd9 };
-    var marks_buffer: [64]u8 = undefined;
-    const marks = tagOfOne(&marks_buffer, "TBPM", "\x00120");
+    const grid = [_]u8{ 1, 0, 0, 0, 0, 0, 9 };
+    var marks_buffer: [160]u8 = undefined;
+    const marks = tagOf(&marks_buffer, &.{
+        .{ "TBPM", "\x00120" },
+        .{ "TIT2", "\x00A title" },
+        .{ "GEOB", "\x00application/octet-stream\x00\x00Serato BeatGrid\x00" ++ grid },
+    });
     var pictures_buffer: [64]u8 = undefined;
-    const pictures = tagOfOne(&pictures_buffer, "APIC", "\x00image/jpeg\x00\x03\x00" ++ cover);
+    const pictures = tagOf(&pictures_buffer, &.{.{ "APIC", "\x00image/jpeg\x00\x03\x00" ++ cover }});
 
     var file: std.ArrayList(u8) = .empty;
     defer file.deinit(testing.allocator);
@@ -324,7 +333,7 @@ test "a WAV with a tag of marks before its audio and a tag of pictures after it:
     try testing.expectEqual(Result{ .jpeg = cover.len }, found);
     try testing.expectEqualSlices(u8, &cover, out[0..cover.len]);
 
-    // the tags: the chunk before the audio, whose tempo is read; the pictures' chunk is not
+    // the tags: the chunk before the audio, whose tempo, text and Serato object are read; the pictures' chunk is not
     // taken for it
     const chunk = (try tags.id3Chunk(source)).?;
     try testing.expectEqualSlices(u8, marks, file.items[@intCast(chunk.offset)..][0..@intCast(chunk.len)]);
@@ -334,4 +343,11 @@ test "a WAV with a tag of marks before its audio and a tag of pictures after it:
     const place = where.step(source, file.items.len).at;
     try testing.expectEqual(chunk, place.id3);
     try testing.expectEqual(@as(?u32, 120_000_000), try tags.tempoAt(source, place));
+    // its text and its Serato object too, with the pictures' chunk in the file
+    var text: [64]u8 = undefined;
+    const found_text = try tags.texts(source, file.items.len, &text);
+    try testing.expectEqualStrings("A title", found_text.get(&text, .title).?);
+    var object: [16]u8 = undefined;
+    try testing.expectEqualSlices(u8, &grid, (try tags.readObject(source, .beat_grid, &object)).?);
+    try testing.expectEqualSlices(u8, &grid, (try tags.objectAt(source, place, .beat_grid, &object)).?);
 }
