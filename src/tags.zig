@@ -202,20 +202,26 @@ pub fn object(source: anytype, frame: Frame, buffer: []u8) Error!?Object {
 pub const Serato = enum {
     beat_grid,
     markers,
+    /// The markers as Serato wrote them before `markers`. No zlktr program reads its
+    /// bytes; a page-form file carries it from a source that has no `markers`
+    /// (`audio/form_tags.zig`).
+    markers_old,
 
     /// What an ID3 tag's general object is called.
-    fn id3Name(self: Serato) []const u8 {
+    pub fn id3Name(self: Serato) []const u8 {
         return switch (self) {
             .beat_grid => "Serato BeatGrid",
             .markers => "Serato Markers2",
+            .markers_old => "Serato Markers_",
         };
     }
 
-    /// The comment a FLAC keeps it in.
-    fn flacKey(self: Serato) []const u8 {
+    /// The comment a FLAC keeps it in; none for one a FLAC is not read for.
+    fn flacKey(self: Serato) ?[]const u8 {
         return switch (self) {
             .beat_grid => "SERATO_BEATGRID",
             .markers => "SERATO_MARKERS_V2",
+            .markers_old => null,
         };
     }
 };
@@ -234,7 +240,7 @@ pub fn objectAt(source: anytype, place: Place, which: Serato, out: []u8) Error!?
     switch (place) {
         .flac => {
             var value_bytes: [bounds.comment_bytes]u8 = undefined;
-            const value = try comment(source, which.flacKey(), &value_bytes) orelse return null;
+            const value = try comment(source, which.flacKey() orelse return null, &value_bytes) orelse return null;
             // decoded in place: what comes out is never longer than what went in
             const raw = base64(value, &value_bytes);
             var at: usize = 0;

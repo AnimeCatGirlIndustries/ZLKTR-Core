@@ -190,8 +190,31 @@ a FLAC written by field, its values out as words (`audio/flac.zig`); the files n
 converted; the most of a file's frames a chunk needs, at eleven rates to the highest
 taken, round and not, at a file's start, middle and end.
 
-Not built: the tags' translation and the pictures' chunk from a source, the desktop's
-serving of converted files and its cache, and a deck's byte path.
+The tags and the pictures, [`src/audio/form_tags.zig`](../../src/audio/form_tags.zig):
+the two `id3 ` chunks' bodies from a source of any container the tag readers read, each
+an ID3v2.4 tag of plain frames with no padding. Pure: it asks for the source's bytes at
+an offset, as the readers do.
+
+| Name | Is |
+|---|---|
+| `write(source, file_bytes, texts_room, out)` | the body of the chunk before the audio, or nothing for a source with nothing carried. In this order: Serato's markers (`Markers2`; `Markers_` from a source that has only that, which among the containers read is an ID3 tag's: no reader here reads an old one from a FLAC) and its beat grid, each a `GEOB` as far as the readers read one (`constants.tags.object_bytes`); the tempo `tags.tempo` gives, as `TBPM` in a decimal that reads back the same number; every text `tags.texts` gives, as UTF-8: `TIT2`, `TPE1`, `TALB`, `TCON`, `TPUB`, `TPE4`, `COMM` (no language, no description), `TDRC` (the year's text as the source has it), `TKEY`, and the producer as `TXXX` `PRODUCER`. A FLAC comment's text is carried up to a zero byte, which ends an ID3 text. Not carried: a rating, a count of plays, any other frame or object |
+| `bytes_most` | the most it writes, 50,520 bytes: both objects and every text at the longest the readers read. Under the chunk's bound of 65,536, so nothing is ever cut to fit; a text longer than `constants.tags.text_bytes` is cut there, as `tags.texts` cuts it |
+| `Pictures`, `Picture` | the source's pictures in its order, each once: a FLAC's PICTURE blocks, the picture frames of an MP3's tag, those of every ID3 chunk of a WAV or an AIFF. Each is written as an `APIC` frame of the source's MIME type and kind (2.2's three letters as the type they stand for), no description, the picture's bytes as they lie. A writer walks them twice: for `chunkBytes()`, which the file's size needs, then to write `tagHead()` and each picture's `head()` and bytes. Passed over: a picture with no bytes, one whose bytes run past the file's end, a frame whose body is not its own bytes (compressed, encrypted, unsynchronised), one that would take the tag past the 28 bits an ID3v2.4 length says, and a tag that does not hold together from the frame that does not |
+
+Tags that do not hold together carry nothing of the part that does not, and are no
+error: the file is still converted and served. Tested there, for a WAV, an AIFF, an MP3
+and a FLAC holding the same tags: from the served file `tags.readObject` gives the
+source's markers and grid, `tags.tempo` its tempo, `tags.texts` each of its ten texts
+(one written as UTF-16 in the ID3 sources), and `picture.Find` the same front cover, the
+second of two pictures, both carried with their kinds; Serato's overview is nowhere in
+the served file; the tag written against bytes written by hand, and a picture's frame
+the same; a source with only the old markers; sources with no tags, with a tag the
+readers refuse, of no container; every text and both objects at their longest, the size
+accounted for to the byte and the first sample within 65,636 bytes; the pictures passed
+over. The picture find and this share one reading of a picture's lead
+(`picture.apicLead`, `picture.flacLead`).
+
+Not built: the desktop's serving of converted files and its cache, and a deck's byte path.
 
 ## The desktop's side
 
@@ -201,8 +224,8 @@ serving of converted files and its cache, and a deck's byte path.
 | What it is given | a list of paths relative to the shared folder, in order: empty until the library supplies the prepare playlists; the on-demand path works alone meanwhile |
 | What it holds | converted tracks in memory up to a setting, the largest it may hold; past it the least recently asked for goes first, never one a deck has open |
 | A size before conversion | a stat gives the served file's exact size and does not wait for the conversion. The size is the RIFF header, every chunk with its head and pad, and the track's length times 6. The length is from the source's header: `file_frames` is the count the deck's own decode gives, for an MP3 the frames its Xing or Info tag counts, less the delay and padding its LAME extension gives (none where there is no extension), as `audio.mp3` reads them. The `id3 ` chunk's size needs the source's tags read and translated, the picture chunk's the source's picture found, read once with them, and the waveform chunk's size follows from the length: the desktop reads a source's tags once, at the first stat or listing that needs its size, and keeps the size with the source's version and the converter's |
-| The most before `data` | the `id3 ` chunk carries no picture and is bounded by the tag readers' own bounds (`constants.tags`); its body is held to 65,536 bytes, so the chunks before `data` together (the mark and `id3 `) have the largest size given with [the chunks' bytes](#the-two-chunks-bytes-proposed-to-the-decks-session), and what it carries is a list: Serato's Markers2 and BeatGrid objects (Markers_ where a source has only the old one), the tempo, the key, and the text frames a browser and a deck's screen show. Not carried: Serato's Overview (the file has its own waveform chunk), Offsets_ and any other object that describes the source's bytes, which is false of the served ones, and pictures. An object is carried as far as the tag readers read it (`constants.tags.object_bytes` each; a longer one is not read from the source either), so the marks are three objects of that size at most and always fit; where the whole list does not fit, text is cut and a mark never is. Preparing a drive writes the same chunks by the same writer (the library's plan, its phase 5) |
-| Tags | a source whose tags are not ID3 (a FLAC's comments, base64 Serato objects) is written as ID3 frames in the `id3 ` chunk. To be tested for each source container: the marks, the grid and the tempo read from the served file are those read from the source, and the served file's path maps back to one source |
+| The most before `data` | the `id3 ` chunk carries no picture and is bounded by the tag readers' own bounds (`constants.tags`); its body is held to 65,536 bytes, so the chunks before `data` together (the mark and `id3 `) have the largest size given with [the chunks' bytes](#the-two-chunks-bytes-proposed-to-the-decks-session), and what it carries is a list: Serato's Markers2 and BeatGrid objects (Markers_ where a source has only the old one), the tempo, the key, and the text frames a browser and a deck's screen show. Not carried: Serato's Overview (the file has its own waveform chunk), Offsets_ and any other object that describes the source's bytes, which is false of the served ones, and pictures. An object is carried as far as the tag readers read it (`constants.tags.object_bytes` each; a longer one is not read from the source either), so the marks are two objects of that size at most, and with every text at the longest the readers read the whole list is 50,520 bytes: it always fits, and nothing is cut to fit. Preparing a drive writes the same chunks by the same writer (the library's plan, its phase 5) |
+| Tags | a source whose tags are not ID3 (a FLAC's comments, base64 Serato objects) is written as ID3 frames in the `id3 ` chunk ([what is built](#what-is-built), `form_tags`). Tested for each source container: the marks, the grid, the tempo and the text read from the served file are those read from the source. To be tested with the serving: the served file's path maps back to one source |
 
 ## What it costs and what is not known
 
