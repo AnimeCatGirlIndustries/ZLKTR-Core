@@ -86,11 +86,6 @@ Delete in the change that proves no caller, with the owning tests.
 | | `readPath`, `close` | Tests alone call them. Move to the test helper |
 | `dt:platforms/macos` | `Share.library` copied to the window | The window never reads it |
 | `dt:tools/check-discovery.py` | Run it or remove it | Nothing runs it |
-| `core:ninep/header.zig` | `decodeHeader`, `decodeReadReply`, `decodeTwriteHeader`, `encodeTwriteHeader` | Only `encodeRreadHeader` is called |
-| `core:ninep/client.zig` | `restart` | Test only |
-| `core:ids.zig` | `AudioKey.shard` | Names the layout before the container |
-| `core:units.zig` | `BeatNs`, `FrameNs` and their five conversions | Own tests only |
-| Core `tools/mdns_cost.zig` | Wire it into the build or remove it | Not built by anything |
 | `xz:disk/browser.zig` | `Row.bytes` | Written, read by tests alone |
 | XZ `tests/machine/drive/peer_test.zig` | The header describing the removed first-loadable-file rule | Stale |
 
