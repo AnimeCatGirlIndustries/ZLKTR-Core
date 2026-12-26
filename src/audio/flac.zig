@@ -484,3 +484,143 @@ test "a frame's header checks itself: one byte changed fails its check, and one 
     try testing.expectError(error.BadChecksum, frameHeader(&info, &frame));
     try testing.expectError(error.Truncated, frameHeader(&info, frame[0..5]));
 }
+
+/// A frame of `samples` samples, 16 bits, each channel one value throughout (a constant
+/// subframe), numbered `number` in a file of fixed blocks: 16 bytes.
+fn constantFrame(number: u7, samples: u16, left: i16, right: i16) [16]u8 {
+    var out: [16]u8 = undefined;
+    // sync, fixed blocks; a size given at the header's end in 16 bits, the stream's rate;
+    // two channels as they are, 16 bits; the frame's number; its samples less one; its check
+    out[0..4].* = .{ 0xFF, 0xF8, 0x70, 0x18 };
+    out[4] = number;
+    std.mem.writeInt(u16, out[5..7], samples - 1, .big);
+    out[7] = crc8(out[0..7]);
+    // a subframe each: constant, no wasted bits, then its one value
+    out[8] = 0;
+    std.mem.writeInt(i16, out[9..11], left, .big);
+    out[11] = 0;
+    std.mem.writeInt(i16, out[12..14], right, .big);
+    std.mem.writeInt(u16, out[14..16], crc16(out[0..14]), .big);
+    return out;
+}
+
+const decoding_file = @import("decoding.zig");
+
+/// An MP3 decoder that is never run.
+const NoMp3 = struct {
+    pcm: [2]f32 = undefined,
+    const Decoded = struct { samples: u32, channels: u32, bytes: usize };
+    pub fn init(_: *NoMp3) void {}
+    pub fn frame(_: *NoMp3, _: []const u8, _: bool) ?Decoded {
+        unreachable;
+    }
+};
+
+/// Too large for a stack.
+var file_decoding: decoding_file.Decoding(4096, NoMp3) = .{};
+
+/// Four frames of 4,096 samples: frame `i` holds `i + 1` on the left and twice its
+/// negative on the right.
+fn fourFrames() [64]u8 {
+    var out: [64]u8 = undefined;
+    for (0..4) |i| {
+        const v: i16 = @intCast(i + 1);
+        out[i * 16 ..][0..16].* = constantFrame(@intCast(i), 4096, v, -2 * v);
+    }
+    return out;
+}
+
+const four_header: @import("header.zig").Header = .{ .flac = .{ .audio_offset = 0, .frames = 4 * 4096, .rate = 44_100, .depth = .s16, .min_block = 4096, .max_block = 4096 } };
+
+/// Whether `frames`, a run from the track's frame `first`, are the four frames' samples at
+/// 24-bit scale.
+fn expectFour(first: u64, frames: []const [2]i32) !void {
+    for (frames, first..) |f, at| {
+        const v: i32 = @intCast(at / 4096 + 1);
+        try testing.expectEqual([2]i32{ v * 256, -2 * v * 256 }, f);
+    }
+}
+
+test "a file's decoding of a FLAC: a run across frames at 24-bit scale, a frame a call the same frames as all at once, and again from its resume point" {
+    const file = fourFrames();
+    const window: decoding_file.Window = .{ .bytes = &file, .file_bytes = file.len, .read_end = true };
+    const d = &file_decoding;
+    // a run that begins in the second frame and ends in the third
+    const run: @import("convert.zig").Frames = .{ .first = 6000, .count = 4096 };
+
+    d.begin(four_header);
+    try expectFour(6000, d.frames(four_header, window, run, std.math.maxInt(u32)).ready);
+    try testing.expectEqual(@as(u32, 3), d.frames_decoded);
+    try testing.expectEqual(@as(u64, 48), d.cursor);
+    // asked before any frame was decoded, its resume point is the file's start
+    try testing.expectEqual(@as(?decoding_file.Point, null), d.noted);
+    // asked as a pass asks, after the runs before it: the frame at or before its first,
+    // the second, at byte 16
+    d.begin(four_header);
+    try expectFour(0, d.frames(four_header, window, .{ .first = 0, .count = 4096 }, std.math.maxInt(u32)).ready);
+    try expectFour(4096, d.frames(four_header, window, .{ .first = 4096, .count = 1904 }, std.math.maxInt(u32)).ready);
+    try testing.expectEqual(@as(?decoding_file.Point, .{ .byte = 0, .frame = 0 }), d.noted);
+    try expectFour(6000, d.frames(four_header, window, run, std.math.maxInt(u32)).ready);
+    try testing.expectEqual(@as(?decoding_file.Point, .{ .byte = 16, .frame = 4096 }), d.noted);
+
+    // a frame a call: later twice, each with one more decoded, then the same frames
+    d.begin(four_header);
+    try testing.expectEqual(decoding_file.Supply.later, d.frames(four_header, window, run, 1));
+    try testing.expectEqual(@as(u32, 1), d.frames_decoded);
+    try testing.expectEqual(decoding_file.Supply.later, d.frames(four_header, window, run, 1));
+    try testing.expectEqual(@as(u32, 2), d.frames_decoded);
+    try expectFour(6000, d.frames(four_header, window, run, 1).ready);
+    try testing.expectEqual(@as(u32, 3), d.frames_decoded);
+    try testing.expectEqual(@as(u64, 48), d.cursor);
+    // the run after it, asked a frame a call: the fourth frame is the track's last, and
+    // the call that decodes it is ready
+    try expectFour(10_096, d.frames(four_header, window, .{ .first = 10_096, .count = 4096 }, 1).ready);
+    try testing.expect(d.decoded_end);
+
+    // again from the first run's point, with only the bytes from there: two frames decoded
+    d.resumeAt(four_header, .{ .byte = 16, .frame = 4096 });
+    try testing.expectEqual(@as(u64, 16), d.keepFrom(four_header, run));
+    const resumed: decoding_file.Window = .{ .bytes = file[16..], .base = 16, .file_bytes = file.len, .read_end = true };
+    try expectFour(6000, d.frames(four_header, resumed, run, std.math.maxInt(u32)).ready);
+    try testing.expectEqual(@as(u32, 2), d.frames_decoded);
+
+    // the track's last run reaches past it: its frames and then silence
+    const got = d.frames(four_header, resumed, .{ .first = 14_000, .count = 4096 }, std.math.maxInt(u32)).ready;
+    try expectFour(14_000, got[0 .. 16_384 - 14_000]);
+    for (got[16_384 - 14_000 ..]) |f| try testing.expectEqual([2]i32{ 0, 0 }, f);
+}
+
+test "a file's decoding of a FLAC: a frame that fails its check, one out of its place, and bytes that end early are lost and said; bytes still coming wait" {
+    const d = &file_decoding;
+    const run: @import("convert.zig").Frames = .{ .first = 4096, .count = 4096 };
+    // the second frame's value changed under its check
+    var file = fourFrames();
+    file[16 + 10] ^= 1;
+    d.begin(four_header);
+    try testing.expectEqual(decoding_file.Supply.lost, d.frames(four_header, .{ .bytes = &file, .file_bytes = file.len, .read_end = true }, run, std.math.maxInt(u32)));
+    try testing.expectEqual(@as(?decoding_file.Failed, .{ .at = 16, .why = .bad_checksum }), d.failed);
+    try testing.expectEqual(@as(u32, 1), d.frames_decoded);
+
+    // the third frame where the second should be
+    file = fourFrames();
+    file[16..32].* = file[32..48].*;
+    d.begin(four_header);
+    try testing.expectEqual(decoding_file.Supply.lost, d.frames(four_header, .{ .bytes = &file, .file_bytes = file.len, .read_end = true }, run, std.math.maxInt(u32)));
+    try testing.expectEqual(@as(?decoding_file.Failed, .{ .at = 16, .why = .out_of_place }), d.failed);
+
+    // bytes that are no frame
+    file = fourFrames();
+    file[16] = 0;
+    d.begin(four_header);
+    try testing.expectEqual(decoding_file.Supply.lost, d.frames(four_header, .{ .bytes = &file, .file_bytes = file.len, .read_end = true }, run, std.math.maxInt(u32)));
+    try testing.expectEqual(@as(?decoding_file.Failed, .{ .at = 16, .why = .bad_frame }), d.failed);
+
+    // a frame and a half arrived: more is wanted while more comes; the drive gone, lost,
+    // with no frame to blame
+    file = fourFrames();
+    d.begin(four_header);
+    try testing.expectEqual(decoding_file.Supply.wait, d.frames(four_header, .{ .bytes = file[0..24], .file_bytes = file.len, .read_end = false }, run, std.math.maxInt(u32)));
+    try testing.expectEqual(@as(u32, 1), d.frames_decoded);
+    try testing.expectEqual(decoding_file.Supply.lost, d.frames(four_header, .{ .bytes = file[0..24], .file_bytes = file.len, .read_end = true }, run, std.math.maxInt(u32)));
+    try testing.expectEqual(@as(?decoding_file.Failed, null), d.failed);
+}
