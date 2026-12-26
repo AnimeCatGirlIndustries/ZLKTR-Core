@@ -104,8 +104,9 @@ pub fn Decoding(comptime source_most: u32, comptime Mp3: type) type {
         /// Samples decoded beyond full scale and held to it.
         clipped: u32 = 0,
         /// Frames of a compressed file decoded since `begin`, bytes passed over that held
-        /// none among them; it wraps. A caller that times a call knows by it whether the
-        /// call decoded.
+        /// none among them; it wraps. A try that came to no frame (more of the file wanted,
+        /// its end, a frame that does not decode) is not counted. A caller that times a
+        /// call knows by it whether the call decoded.
         frames_decoded: u32 = 0,
         /// Why decoding stopped short, when it did.
         failed: ?Failed = null,
@@ -176,8 +177,10 @@ pub fn Decoding(comptime source_most: u32, comptime Mp3: type) type {
         /// that lie as they are, decoded in order into `decoded` for a compressed file, a frame
         /// at a time, `most` of them at most in this call: with frames still wanted after
         /// that many, `later`, and the next call goes on. A caller with a deadline hands in 1
-        /// and looks at its clock between calls; one with none, as many as there are.
+        /// and looks at its clock between calls; one with none, as many as there are. Never
+        /// 0, which would decode nothing for ever. `needs` is of `source_most` frames at most.
         pub fn frames(self: *Self, header: Header, window: Window, needs: Frames, most: u32) Supply {
+            std.debug.assert(most != 0 and needs.count <= source_most);
             switch (header) {
                 .pcm => |info| {
                     const bytes = info.bytesOf(needs.first, needs.count);
@@ -257,12 +260,11 @@ pub fn Decoding(comptime source_most: u32, comptime Mp3: type) type {
                 if (left == 0) return .later;
                 left -= 1;
                 const one = self.decodeOne(header, window);
-                self.frames_decoded +%= 1;
                 // what a frame gave before this page's first is let go as it comes: the frames a
                 // resume point is before the page are never all held at once
                 self.dropBefore(needs.first);
                 switch (one) {
-                    .more => {},
+                    .more => self.frames_decoded +%= 1,
                     .wait => return .wait,
                     .lost => return .lost,
                     // the file ends before its header's length: what it does not hold is silence
@@ -296,8 +298,8 @@ pub fn Decoding(comptime source_most: u32, comptime Mp3: type) type {
                         error.BadChecksum => return self.fail(.bad_checksum),
                         error.Mismatch => return self.fail(.mismatch),
                     };
-                    if (self.decoded_count == 0) self.decoded_from = frame.first;
-                    // frames come in order, each where the last ended
+                    // frames come in order, each where the last ended: the first where the
+                    // file's frames begin, or at the point decoding was resumed from
                     if (frame.first != self.decoded_from + self.decoded_count) return self.fail(.out_of_place);
                     if (self.decoded_count + frame.samples > self.decoded.len) return self.fail(.too_many);
                     self.keep(frame.first);
