@@ -116,7 +116,7 @@ function, `wrapped`. The rows built, as the model has them:
 | `hot_cue`: a pad, at once | the point | left when the point is outside it | ended unless SLIP is on | ended | yes | `hot_cue` |
 | `hot_cue_waited`: a pad's jump made on its beat | the point | left when the point is outside it | ended unless a hot cue's pad holds it | ended | yes | `hot_cue` |
 | `reloop`: at once or on its beat | stays | the loop set, played | stays | ended | yes | `reloop` |
-| `seam`: a deck past the end of a loop made or resized; SHIFT and IN | stays | stays | stays | stays | yes | `reloop` |
+| `seam`: a deck at or past the end of a loop made or resized; SHIFT and IN | stays | stays | stays | stays | yes | `reloop` |
 | `end_moved`: a loop's end moved by the jog before the deck | stays | stays | stays | stays | no: the jog is the loop's | `reloop` |
 | `loop_call`: CALL | the loop's start | the loop called, played | ended | ended | yes | `cue` |
 | `jump`: a jump of beats | stays | moves with it | stays: the deck moves, the place underneath does not | ended | yes | `jump` |
@@ -124,8 +124,8 @@ function, `wrapped`. The rows built, as the model has them:
 | `platter`: a held record at rest, a scrub's counts | stays | stays | stays | stays | no: the place is the platter's | none |
 
 A cut is counted when the deck sounds; the caller knows whether it does.
-Tested by the model's table test, one row a reason (Core's tests, 686
-passed, and the ARM container's).
+Tested by the model's table test, "the move is the one writer of a deck's
+place", a row or more a reason.
 
 Two rules stand side by side that are to be one: a pad's jump at once ends
 slip unless SLIP is on, and the same jump made on its beat ends slip unless

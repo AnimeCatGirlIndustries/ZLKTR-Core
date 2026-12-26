@@ -1057,22 +1057,7 @@ pub fn Of(comptime d: Description) type {
         /// The deck's place written, `to`, at a block's start. Every write of `Playing.at`
         /// that is not a block's own walk (`after`) or a load is this one, and what follows
         /// of the cue point, the loop, slip, a jump that waits and the platter is by `why`
-        /// alone, never by the caller:
-        ///
-        ///     why             cue point  loop                    slip                         waits  platter
-        ///     cue             stays      stays                   ended                        ended  told
-        ///     cue_set         the place  stays                   stays                        ended  told
-        ///     hot_cue         the point  left, the point outside ended unless SLIP is on      ended  told
-        ///     hot_cue_waited  the point  left, the point outside ended unless a hot cue's     ended  told
-        ///                                                        pad holds it
-        ///     reloop          stays      the loop set, played    stays                        ended  told
-        ///     seam            stays      stays                   stays                        stays  told
-        ///     end_moved       stays      stays                   stays                        stays  not told
-        ///     loop_call       its start  the loop, played        ended                        ended  told
-        ///     jump            stays      as the jump moved it    stays                        ended  told
-        ///     slip            stays      stays                   ended                        ended  told
-        ///     platter         stays      stays                   stays                        stays  not told
-        ///
+        /// alone, never by the caller: the table of docs/spec/deck-transport.md, "The move".
         /// The platter told is `Platter.cued` at the place's frame. What is returned is the
         /// cut the write is when the deck sounds: the caller knows whether it does. Slip's
         /// return to where the deck is already is none.
@@ -1482,7 +1467,9 @@ pub fn Of(comptime d: Description) type {
             if (!away) return null;
             now.step = now.motor;
             now.slid = false;
-            return move(now, state, jog_, .slip, now.slip.?.under);
+            // its own copy: the move ends slip, whose place this is
+            const under = now.slip.?.under;
+            return move(now, state, jog_, .slip, under);
         }
 
         /// A deck that loops `l` and is at or past its end is put where it would have been in
@@ -1680,7 +1667,9 @@ pub fn Of(comptime d: Description) type {
         fn adjustingOf(deck: Deck) ?Adjusting {
             return switch (deck.track) {
                 .empty => null,
-                .loaded => |playing| playing.adjusting,
+                // a loop left between two events, as by a jump made on its beat, has no end
+                // to move: the adjustment ends at the event (`settle`)
+                .loaded => |playing| if (playing.loop == .looping) playing.adjusting else null,
             };
         }
 
@@ -5602,6 +5591,8 @@ test "the move is the one writer of a deck's place: each reason's rule for the c
         // after it
         cue: u32 = 10,
         loop_after: Loop = .{ .looping = l },
+        /// The pad that holds the deck away with slip, beside the hand.
+        key: u6 = Slip.no_key,
         slip: bool,
         waits: bool = false,
         told: bool = true,
@@ -5619,6 +5610,16 @@ test "the move is the one writer of a deck's place: each reason's rule for the c
         // a hot cue that waited: the place is the point less what was still to go; the
         // press holds nothing with slip, so slip ends
         .{ .why = .{ .hot_cue_waited = 700 }, .to = .{ .frame = 699, .part = 9 }, .cue = 700, .loop_after = .{ .set = l }, .slip = false, .cut = .hot_cue },
+        // held away by a hot cue's pad: slip stays; the loop is judged by the point, here
+        // its first frame, though the place is before it
+        .{ .why = .{ .hot_cue_waited = 100 }, .to = .{ .frame = 99, .part = 9 }, .key = Slip.hotKey(2), .cue = 100, .slip = true, .cut = .hot_cue },
+        // held away by a SLIP LOOP pad: no hot cue's, slip ends
+        .{ .why = .{ .hot_cue_waited = 150 }, .to = .{ .frame = 150 }, .key = Slip.loopKey(2), .cue = 150, .slip = false, .cut = .hot_cue },
+        // SLIP off, the point in the loop: the loop is played on
+        .{ .why = .{ .hot_cue = .{ .point = 150, .slip_on = false } }, .to = .{ .frame = 150 }, .cue = 150, .slip = false, .cut = .hot_cue },
+        // RELOOP on a deck that loops already, or has none: the loop as it is
+        .{ .why = .reloop, .to = .{ .frame = 100 }, .slip = true, .cut = .reloop },
+        .{ .why = .reloop, .to = .{ .frame = 100 }, .loop = .none, .loop_after = .none, .slip = true, .cut = .reloop },
         // RELOOP: the loop set is played
         .{ .why = .reloop, .to = .{ .frame = 100 }, .loop = .{ .set = l }, .slip = true, .cut = .reloop },
         // a loop's seam: nothing but the place, and a jump that waits waits on
@@ -5639,6 +5640,7 @@ test "the move is the one writer of a deck's place: each reason's rule for the c
     for (rows) |row| {
         errdefer std.debug.print("the row of {s} to frame {d}\n", .{ @tagName(row.why), row.to.frame });
         var now = movable(row.loop);
+        now.slip.?.by.key = row.key;
         var state: platter.State = .{ .spin = .{ .ref = .{ .speed = 0, .time = .from(0), .count = 0, .frame = 0 } } };
         try testing.expectEqual(row.cut, D.move(&now, &state, &idle, row.why, row.to));
         try testing.expectEqual(row.to, now.at);
@@ -5662,4 +5664,26 @@ test "a place at or past a loop's end is as far past its start, less whole lengt
     try testing.expectEqual(at(130, 7), D.wrapped(at(430, 7), l));
     // before the loop: a deck playing into it
     try testing.expectEqual(at(40, 0), D.wrapped(at(40, 0), l));
+}
+
+test "the move tells a held platter the place's frame, slip's return too, whose place ends with slip" {
+    var now = movable(.none);
+    var state: platter.State = .{ .held = .{ .anchor_count = 0, .anchor_frame = 0, .follow = 0, .by = .touch } };
+    const under = now.slip.?.under;
+    try testing.expectEqual(@as(?Cut, .slip), D.move(&now, &state, &idle, .slip, now.slip.?.under));
+    try testing.expectEqual(under, now.at);
+    try testing.expectEqual(@as(i64, under.frame) << 32, state.held.anchor_frame);
+}
+
+test "a jog reply on a deck whose loop was left while an end was held moves no end: the adjustment ends, and the jog is the platter's again" {
+    // as a pad's jump made on its beat leaves it: out of the loop, the end still held
+    var deck = play(loadedDeck()).deck;
+    deck.keys.loop_in = true;
+    deck.track.loaded.loop = .{ .set = .{ .in = 100, .out = 200 } };
+    deck.track.loaded.adjusting = .{ .end = .in };
+    deck.platter = .{ .free = .{ .coasting = true } };
+    const turned = nextOf(deck, &no_marks, &idle, deck_limits, .{ .reply = .{ .edges = .{ .moved = 3 }, .ns = 0 } }, 0);
+    try testing.expectEqual(@as(?Cut, null), turned.cut);
+    try testing.expectEqual(Loop{ .set = .{ .in = 100, .out = 200 } }, turned.deck.track.loaded.loop);
+    try testing.expectEqual(@as(?Adjusting, null), turned.deck.track.loaded.adjusting);
 }
