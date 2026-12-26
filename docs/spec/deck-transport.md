@@ -1,7 +1,7 @@
 # Direction, search, resident tracks and the prepare playlists (proposed)
 
-Step 1 of [the order of work](#the-order-of-work) is built; nothing else
-here is. [The deck's contract](deck.md) stays authoritative
+Steps 1 and 2 of [the order of work](#the-order-of-work) are built; nothing
+else here is. [The deck's contract](deck.md) stays authoritative
 until a step lands and moves its section there. Decided points are marked
 decided; the rest is proposed. The behaviour is this project's own. Where a figure is
 marked "first value", it starts from what analysis of the stock host
@@ -131,8 +131,7 @@ Two rules stand side by side that are to be one: a pad's jump at once ends
 slip unless SLIP is on, and the same jump made on its beat ends slip unless
 a hot cue's pad holds it. They differ when SLIP was switched between the
 press and the beat, and for a pad pressed on a stopped deck that a hand
-holds away. Proposed: the second rule for both, decided with step 2, where
-a hold has one registry.
+holds away. Proposed: the second rule for both.
 
 Proposed rows, with their steps:
 
@@ -189,20 +188,22 @@ neighbours, which for a library's view is a query on the library's thread
 
 ## Holds
 
-One registry of what a held key holds, replacing the preview's owner,
-slip's owner and the loop keys' timers:
+One registry of what a held key holds. Built for the holds a deck has today:
+`Holds` in `src/deck/model.zig`, with its table in [deck.md](deck.md),
+"Holds". It replaced the preview's owner, slip's owner and the loop keys'
+timers, with no change of behaviour.
+
+Proposed, each a place in the registry with its step:
 
 | Hold | Begun by | While held | At release |
 |---|---|---|---|
-| Preview | CUE or a hot cue pad on a stopped deck | the deck sounds from the point | back to the point, stopped |
-| Slip, the hand | the platter held on a playing deck with SLIP on | the place underneath runs on | the deck is there |
-| Slip, a loop or a hot cue | a SLIP LOOP pad; a hot cue pad with SLIP on | the same | the same |
-| Censor | SHIFT + REV | the same, the deck in reverse | the same |
-| A loop key | IN, OUT, 4 BEAT | its hold time runs | as built |
-| A scan | a search key | the scan | the deck plays or rests where it is |
+| Censor (step 3) | SHIFT + REV | away with slip, the deck in reverse | the deck is on the place underneath |
+| A scan (step 4) | a search key, down its time | the scan | the deck plays or rests where it is |
 
 A release with other holds standing leaves the place underneath running
-until the last goes, as built for slip.
+until the last goes, as built for slip. One pad holds a deck away at a
+time today, the last pressed; with censor a second key can, and each then
+has its own place.
 
 ## The residents
 
@@ -338,7 +339,7 @@ Each reviews the other's change to a file both use before it lands.
 | Step | Is | Changes behaviour |
 |---|---|---|
 | 1 | The move: one operation, the table above; the loop's wrap written once. Built | no |
-| 2 | Holds: one registry | no |
+| 2 | Holds: one registry. Built | no |
 | 3 | Reverse and censor; REV bound | yes |
 | 4 | Travel; search, the tap and the large jump; SEARCH bound | yes |
 | 5 | Instant start; SHIFT + SLIP | yes |

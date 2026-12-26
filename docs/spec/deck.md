@@ -39,7 +39,7 @@ in place of its configuration.
 | File | Holds |
 |---|---|
 | `src/deck.zig` | the map: `model`, `sent`; `Of`, `Description` |
-| `deck/model.zig` | `Description`; at its top `Transport`, `Preview`, `Adjusting`, `Loop`, `Tempo`, `Settings`, `Cut`, `Refused`, `Reply`, `Outcome`; in `Of(description)` `Platter`, `Tracker`, `Load`, `Command`, `Playing`, `Track`, `Deck`, `Event`, `Next`, `Stepped`, `After`, and `stepOf`, `next`, `step`, `after` |
+| `deck/model.zig` | `Description`; at its top `Transport`, `Key`, `Holds`, `Adjusting`, `Loop`, `Tempo`, `Settings`, `Cut`, `Refused`, `Reply`, `Outcome`; in `Of(description)` `Platter`, `Tracker`, `Load`, `Command`, `Playing`, `Track`, `Deck`, `Event`, `Next`, `Stepped`, `After`, and `stepOf`, `next`, `step`, `after` |
 | `deck/sent.zig` | at its top `Adjust`, `Pressed`; in `Of(Loaded)` `Load`, `Command` |
 | `sinc/resample.zig` | added to `Resampler(shape)`: `begins`, `Block`, `block`, the position half of a deck's block ([sinc.md](sinc.md), "A deck's block") |
 
@@ -47,7 +47,7 @@ in place of its configuration.
 
 | From `zlktr-xz` | To | |
 |---|---|---|
-| `engine/deck.zig`: `Transport`, `Preview`, `Adjusting`, `Loop`, `Tempo`, `Settings`, `Cut`, `Refused`, `Reply` | `src/deck/model.zig`, at the file's top | as they are: they hold nothing of a program |
+| `engine/deck.zig`: `Transport`, `Adjusting`, `Loop`, `Tempo`, `Settings`, `Cut`, `Refused`, `Reply` | `src/deck/model.zig`, at the file's top | as they are: they hold nothing of a program |
 | `engine/deck.zig`: `Playing`, `Track`, `Deck`, `Event`, `Next`, `Stepped`; `next`, `step`, `stepOf` and what they call | `src/deck/model.zig`, in `Of(description)` | as they are; in `step` the deck as the block begins is named `begun`, since `after` is now a function's name |
 | `engine/deck.zig`, `make`: what the deck is after its block (the place the block left, a start run off, a place past the greatest step given up, an end met) | `Of(description).after(before, stepped, outcome)` | split from the making: `make` there becomes the block made, then `after` |
 | `engine/command.zig`: `Adjust`, `Pressed` | `src/deck/sent.zig`, at the file's top | as they are. Its `Surface`, `Slider` and `TempoReset` are gone: see "One stream of events" |
@@ -292,9 +292,9 @@ pad going down (`pad`, its number from 0), coming up (`pad_up`) and a mode's key
 
 Built: the pad's press and let-go in the mode `hot_cue`, `pressHot` and `letGoHot` in
 [`deck/model.zig`](../../src/deck/model.zig), with a test a row of the table below. The
-press that sounds a stopped deck is one value, `Preview`: whether one does, whether PLAY was
-pressed meanwhile, and whose key it is (CUE's, or a pad's), in the byte it had, so `Deck` is
-no larger.
+press that sounds a stopped deck is one hold, `Holds`' `preview`: whether one does, whether PLAY was
+pressed meanwhile, and whose key it is (CUE's, or a pad's). Every hold a deck has is in
+`Holds` ("Holds", below), and `Deck` is no larger.
 
 Eight points, `Points.hot`: a pad's number is its point's, at the pad's press (`pad`, with
 SHIFT as the deck holds it) and its let-go (`pad_up`).
@@ -323,15 +323,15 @@ of what a deck is sent, the holds the deck times itself, and `beatLoop`, `loopIn
 below; the grid's part is [model.md](model.md#a-cleared-point-and-a-loop-of-beats). What
 length a loop is, is read from the loop and the grid (`Grid.expOf`).
 
-The deck holds its loop keys (`Deck.keys`): LOOP IN and LOOP OUT are down from `loop_in`
+The deck holds its loop keys (`Deck.holds`): LOOP IN and LOOP OUT are down from `loop_in`
 and `loop_out` to `loop_in_up` and `loop_out_up`. 4 BEAT is not kept as down: the deck
 keeps only its hold, from a `four_beat` on a deck that was not looping until the hold is
 made, `four_beat_up` comes, or the deck no longer plays the loop that press made (left, or
 another begun). A hold is the deck's to time. A press keeps the wake it was learnt at, and
-a deck whose key waits (`Keys.waiting`) is told each turn's wake with nothing else in it
+a deck whose key waits (`Holds.waiting`) is told each turn's wake with nothing else in it
 (`Event.wake`); the first wake from the description's `loop_hold_ms` after the press makes
 the hold, once. Which end of a looping deck's loop the jog moves is read from the keys
-(`Keys.adjust`): IN's while LOOP IN is down, else OUT's. `released`, a load and an unload
+(`Holds.adjust`): IN's while LOOP IN is down, else OUT's. `released`, a load and an unload
 let go of them all.
 
 | A hold's time | |
@@ -394,7 +394,7 @@ sent.
 | `quantize` | `Deck.quantize` | The key pressed: turned over |
 | `quantize_kept: bool` | `Deck.quantize` | Set, not turned over: from a kept setting, or when the sender sends a deck its levels afresh |
 | `pad`, `pad_up`, `pad_mode` | `Deck.pads` | A pad went down or came up, or a mode's key was pressed: what a pad does is the deck's mode's ("The pads") |
-| `released` | the pad's hold: `Slip.by.key`, `Preview` | Events before it were lost, a pad's let-go perhaps among them: every pad the deck took as held is let go, as its own let-go does it. CUE's hold is the jog's and stays. The sender follows it with the levels |
+| `released` | the pad's holds: `Holds`' `pad` and `preview` | Events before it were lost, a pad's let-go perhaps among them: every pad the deck took as held is let go, as its own let-go does it. CUE's hold is the jog's and stays. The sender follows it with the levels |
 
 No level is published beside the events, so two changes inside one turn
 are both applied and none overtakes an event sent before it. An event is
@@ -506,9 +506,30 @@ Eight loops, `Points.loops`.
 - CALL and a beat jump are jumps: a scrub takes neither, and an empty deck none; under a
   hand the hold goes on from where the deck was put.
 
+### Holds
+
+Built: `Holds` in `src/deck/model.zig`, the one registry of what holds a deck, a place
+for each hold a deck can have. Nothing else says which key sounds a stopped deck, what
+keeps a deck away with slip, which loop key is down or since when.
+
+| Place | Begun by | Says | Ended by |
+|---|---|---|---|
+| `preview` | CUE, or a hot cue's pad, on a stopped deck | its key; that PLAY was pressed meanwhile | that key's let-go; CUE on a playing deck; CALL |
+| `hand` | the platter held on a playing deck with SLIP on | | the hand off |
+| `loop` | a loop begun on a playing deck with SLIP on; a SLIP LOOP pad | | the loop left |
+| `pad` | a hot cue's pad on a playing deck with SLIP on; a SLIP LOOP pad. One at a time: the last pressed | its key | that pad's let-go; a change of the pads' mode; `released` |
+| `loop_in` | LOOP IN | the wake it began at; that its time is not yet made | its let-go; `released` |
+| `loop_out` | LOOP OUT | | its let-go; `released` |
+| `four_beat` | 4 BEAT on a deck that was not looping, while its time is not yet made | the wake it began at | its time made or lapsed; its let-go; the loop its press made left; `released` |
+
+`hand`, `loop` and `pad` are what keeps a deck away with slip (`Holds.away`): the place
+underneath (`Playing.slip`) is kept while any stands, and whatever ends slip ends all
+three. A load and an unload end every hold. A hold is 16 bits, a deck's holds 14 bytes,
+and a deck is the 232 bytes it was.
+
 ### Slip (step 43)
 
-Built: `Slip` and `Playing.slip`, the deck's `slip` turned over by the event `slip`, a pad's press and let-go in the mode `slip_loop`, and `slipLoop`, `slipSettle` and the place's step in
+Built: `Playing.slip` and `Holds`' `hand`, `loop` and `pad`, the deck's `slip` turned over by the event `slip`, a pad's press and let-go in the mode `slip_loop`, and `slipLoop`, `slipSettle` and the place's step in
 `step`, in [`deck/model.zig`](../../src/deck/model.zig), with a test a row below.
 
 With slip, what takes a playing deck away from where
@@ -522,7 +543,7 @@ had it played on, on the beat it would have been on.
 | A hot cue's pad | pressed for a point set, on a playing deck with SLIP on: the deck goes to the point as without slip, at once or on its beat, and plays on from it | that pad let go; a jump still waiting for its beat is not made |
 | A SLIP LOOP pad: a length as a BEAT LOOP pad's | pressed on a playing deck, whatever SLIP is: a loop of that many beats from where the deck is, as a BEAT LOOP pad makes it, and never the loop left because its length is asked again | that pad let go: the deck leaves the loop, which stays set. A pad pressed while another holds has the hold, and only its own let-go ends it |
 
-- **The place underneath** (`Slip.under`) is where the deck was when the first of them
+- **The place underneath** (`Playing.slip`) is where the deck was when the first of them
   began. Each block it goes on by the motor's step, the mean of the block's first and
   last: the tempo's while the deck plays, braking and starting with PLAY as the motor
   does, whatever the platter or the loop does to what is heard. It is held to the track:

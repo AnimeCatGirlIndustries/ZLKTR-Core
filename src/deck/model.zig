@@ -94,33 +94,156 @@ pub const LoopView = struct {
     }
 };
 
-/// A press that sounds a stopped deck from a point for as long as it is held: CUE from the
-/// cue point, or a hot cue's pad from its point. One at a time: whose it is, since only that
-/// key's let-go ends it, and whether PLAY was pressed meanwhile, so that the deck plays on
-/// when the key is let go.
-pub const Preview = packed struct(u8) {
-    how: How = .none,
-    /// The key: CUE, or a hot cue's pad (`pad`).
-    by: u4 = cue,
-    _: u2 = 0,
+/// A key that holds a deck, where a hold can be one of several keys, in one namespace
+/// (docs/spec/deck-transport.md, "Holds").
+pub const Key = packed struct(u8) {
+    kind: Kind = .none,
+    n: u5 = 0,
 
-    pub const How = enum(u2) { none, held, play_on };
+    pub const Kind = enum(u3) { none, cue, hot_cue, slip_loop };
 
-    pub const none: Preview = .{};
+    pub const none: Key = .{};
 
-    /// CUE's key.
-    pub const cue = 0;
+    /// CUE.
+    pub const cue: Key = .{ .kind = .cue };
 
-    /// The key of hot cue `n`'s pad.
-    pub fn pad(n: u8) u4 {
-        return @intCast(n + 1);
+    /// Hot cue `n`'s pad.
+    pub fn hotCue(n: u8) Key {
+        return .{ .kind = .hot_cue, .n = @intCast(n) };
+    }
+
+    /// The SLIP LOOP pad of two to the power `exp` beats.
+    pub fn slipLoop(exp: i8) Key {
+        return .{ .kind = .slip_loop, .n = @intCast(@as(i16, exp) - grid.loop_min_exp) };
+    }
+
+    comptime {
+        // a pad's number is its hot cue's, and every pad's loop is a length the grid gives
+        std.debug.assert(command.pads == points.hot_cues);
+        std.debug.assert(command.PadMode.beats(0) >= grid.loop_min_exp);
+        std.debug.assert(command.PadMode.beats(command.pads - 1) <= grid.loop_max_exp);
+        // every hot cue's pad and every length of a loop of beats is a key
+        std.debug.assert(points.hot_cues - 1 <= std.math.maxInt(u5));
+        std.debug.assert(grid.loop_max_exp - grid.loop_min_exp <= std.math.maxInt(u5));
     }
 };
 
-comptime {
-    // every hot cue's pad is a key
-    std.debug.assert(points.hot_cues < std.math.maxInt(u4));
-}
+/// What holds a deck (docs/spec/deck-transport.md, "Holds"): the one registry of every
+/// hold a deck can have, a place for each. Nothing else says which key sounds a stopped
+/// deck, what keeps a deck away with slip, which loop key is down or since when. A load
+/// and an unload end them all.
+pub const Holds = struct {
+    slots: [std.enums.values(Slot).len]Hold = @splat(.{}),
+
+    pub const Slot = enum(u8) {
+        /// A press that sounds a stopped deck from a point for as long as it is held: CUE
+        /// from the cue point, or a hot cue's pad from its point (`Hold.key`). One at a
+        /// time, since only that key's let-go ends it; `Hold.play_on` when PLAY was
+        /// pressed meanwhile, so that the deck plays on when the key is let go.
+        preview,
+        /// Away with slip, by the hand on the record.
+        hand,
+        /// Away with slip, by a loop the deck plays.
+        loop,
+        /// Away with slip, by a pad for as long as it is held: a hot cue's or a SLIP
+        /// LOOP's (`Hold.key`). One at a time: the last pressed.
+        pad,
+        /// LOOP IN down, from its press's event to its let-go's; `Hold.waits` while its
+        /// hold is not yet made, down since `Hold.since`.
+        loop_in,
+        /// LOOP OUT down.
+        loop_out,
+        /// 4 BEAT's hold, from a press on a deck that was not looping, while it waits its
+        /// time: 4 BEAT is not kept as down.
+        four_beat,
+    };
+
+    /// A wake in ms on the turn's clock, the low 14 bits: a hold's time is a difference
+    /// of two of them, which wraps at 16.384 s. A hold is made at a wake from its time to
+    /// twice its time after the press, and lapses at a later one, so a thread that stood
+    /// still lets it lapse; only a stand of a whole wrap, within a hold's time, makes one
+    /// late.
+    pub const Ms = u14;
+
+    /// A hold, in 16 bits: a deck's thread reads every one each block.
+    pub const Hold = packed struct(u16) {
+        on: bool = false,
+        /// The one more fact a hold has. LOOP IN's and 4 BEAT's: its time is not yet made.
+        /// The preview's: PLAY was pressed meanwhile.
+        flag: bool = false,
+        /// The wake a hold that waits its time began at (`since`), or the key of a hold
+        /// that can be one of several keys' (`key`).
+        value: u14 = 0,
+
+        /// A hold with nothing more to say: the hand, a loop, LOOP OUT.
+        pub const down: Hold = .{ .on = true };
+
+        /// A hold by `k`.
+        pub fn keyed(k: Key) Hold {
+            return .{ .on = true, .value = @as(u8, @bitCast(k)) };
+        }
+
+        /// A hold that waits its time, begun at `at_ms`.
+        pub fn timed(at_ms: Ms) Hold {
+            return .{ .on = true, .flag = true, .value = at_ms };
+        }
+
+        pub fn key(self: Hold) Key {
+            return @bitCast(@as(u8, @truncate(self.value)));
+        }
+
+        pub fn since(self: Hold) Ms {
+            return self.value;
+        }
+    };
+
+    pub fn of(self: Holds, slot: Slot) Hold {
+        return self.slots[@backingInt(slot)];
+    }
+
+    pub fn on(self: Holds, slot: Slot) bool {
+        return self.of(slot).on;
+    }
+
+    fn at(self: *Holds, slot: Slot) *Hold {
+        return &self.slots[@backingInt(slot)];
+    }
+
+    /// The hold begins, as `hold` says it, replacing what its place held.
+    pub fn begin(self: *Holds, slot: Slot, hold: Hold) void {
+        self.at(slot).* = hold;
+    }
+
+    pub fn end(self: *Holds, slot: Slot) void {
+        self.at(slot).* = .{};
+    }
+
+    /// Whether anything holds the deck away with slip.
+    pub fn away(self: Holds) bool {
+        return self.on(.hand) or self.on(.loop) or self.on(.pad);
+    }
+
+    /// Nothing holds the deck away any longer.
+    fn endAway(self: *Holds) void {
+        self.end(.hand);
+        self.end(.loop);
+        self.end(.pad);
+    }
+
+    /// The loop's end the jog moves on a looping deck: IN's while LOOP IN is down, else
+    /// OUT's while LOOP OUT is down.
+    pub fn adjust(self: Holds) command.Adjust {
+        if (self.on(.loop_in)) return .in;
+        if (self.on(.loop_out)) return .out;
+        return .none;
+    }
+
+    /// Whether a hold waits its time: a deck that holds one is told each turn's wake
+    /// (`Event.wake`).
+    pub fn waiting(self: Holds) bool {
+        return self.of(.loop_in).flag or self.of(.four_beat).flag;
+    }
+};
 
 /// A deck's track's marks: the track's marks, the file's model (`Marks`), and beside them
 /// what the deck has done to them since the load. The file's marks are a file's and say
@@ -223,60 +346,6 @@ pub const Adjusting = struct {
     pub const End = enum(u8) { in, out };
 };
 
-/// Slip (docs/spec/deck.md, "Slip"): a playing deck taken away from where its motor would
-/// have it, the place the motor has gone on to underneath, and what holds the deck away. When
-/// nothing does any longer the deck is put on that place.
-pub const Slip = struct {
-    /// Where the deck's motor would have it: where the deck was when the first of what holds
-    /// it away began, gone on each block by the motor's step.
-    under: Position,
-    by: By,
-
-    pub const By = packed struct(u8) {
-        /// A hand holds the record.
-        hand: bool = false,
-        /// The deck plays a loop that slip began with.
-        loop: bool = false,
-        /// The pad held, `no_key` for none: a hot cue's, or a SLIP LOOP pad's.
-        key: u6 = no_key,
-
-        pub const none: By = .{};
-    };
-
-    pub const no_key = 0;
-
-    /// The key of hot cue `n`'s pad.
-    pub fn hotKey(n: u8) u6 {
-        return @intCast(n + 1);
-    }
-
-    /// The key of the SLIP LOOP pad of two to the power `exp` beats, a length a pad has.
-    pub fn loopKey(exp: i8) u6 {
-        return @intCast(loop_keys + @as(i16, exp) - grid.loop_min_exp);
-    }
-
-    comptime {
-        // a pad's number is its hot cue's, and every pad's loop is a length the grid gives
-        std.debug.assert(command.pads == points.hot_cues);
-        std.debug.assert(command.PadMode.beats(0) >= grid.loop_min_exp);
-        std.debug.assert(command.PadMode.beats(command.pads - 1) <= grid.loop_max_exp);
-    }
-
-    /// The first of the SLIP LOOP pads' keys, past every hot cue's.
-    const loop_keys = points.hot_cues + 1;
-
-    fn isLoopKey(key: u6) bool {
-        return key >= loop_keys;
-    }
-};
-
-comptime {
-    // every hot cue's pad and every length of a loop of beats is a key
-    std.debug.assert(Slip.loop_keys + (grid.loop_max_exp - grid.loop_min_exp) <= std.math.maxInt(u6));
-}
-
-/// A deck's loop (zlktr-xz's deck spec, "Cues and loops"): its start set; a loop set and not
-/// played round; a loop played round. Its ends are whole frames, `in < out <= frames`.
 pub const Loop = union(enum) {
     none,
     started: u32,
@@ -405,7 +474,7 @@ pub fn Of(comptime d: Description) type {
             std.debug.assert(d.tempo_limit_ppm >= 0);
             // every range a slider asks over is inside what a tempo is held to
             for (control.tempo.ranges_ppm) |range| std.debug.assert(range <= d.tempo_limit_ppm);
-            // a hold is timed in 14 bits of ms (`Keys.Ms`)
+            // a hold is timed in 14 bits of ms (`Holds.Ms`)
             std.debug.assert(d.loop_hold_ms < (1 << 13));
         }
 
@@ -448,16 +517,17 @@ pub fn Of(comptime d: Description) type {
             /// The cue point, a whole frame: the track's first frame at a load (stored cues are not
             /// read yet), moved by CUE on a stopped deck.
             cue: u32 = 0,
-            /// CUE is down and the deck sounds from its cue point: `held`; and PLAY was pressed
-            /// meanwhile, so it plays on when CUE is let go: `play_on`.
-            preview: Preview = .none,
             loop: Loop = .none,
             /// The loop's end the jog is moving, while LOOP IN or LOOP OUT is held on a looping deck.
             adjusting: ?Adjusting = null,
             /// A jump waiting for its beat.
             waiting: ?Waiting = null,
-            /// The deck is away from where its motor would have it, with slip.
-            slip: ?Slip = null,
+            /// With slip (docs/spec/deck.md, "Slip"), the deck is away from where its motor
+            /// would have it: the place the motor has gone on to underneath, from where the
+            /// deck was when the first of what holds it away began (`Holds.away`), gone on
+            /// each block by the motor's step. When nothing holds it any longer the deck is
+            /// put on that place.
+            slip: ?Position = null,
         };
 
         pub const Track = union(enum) {
@@ -518,7 +588,7 @@ pub fn Of(comptime d: Description) type {
             v.on_cue = playing.transport == .stopped and onCue(playing);
             v.cue = playing.cue;
             v.loop = .of(playing.loop);
-            v.slip = if (playing.slip) |slip| slip.under.frame else null;
+            v.slip = if (playing.slip) |under| under.frame else null;
             return v;
         }
 
@@ -533,7 +603,7 @@ pub fn Of(comptime d: Description) type {
             /// SHIFT held: the jog scrubs while it is.
             shift: bool = false,
             /// The loop keys the deck holds down, and the holds that wait their time.
-            keys: Keys = .{},
+            holds: Holds = .{},
             /// What the deck's pads do: the deck's own, chosen by its pad mode keys, kept
             /// across a load.
             pads: command.PadMode = .hot_cue,
@@ -564,45 +634,8 @@ pub fn Of(comptime d: Description) type {
             return sinc.position.unit + tracker.partsOf(sinc.position.unit, ppm);
         }
 
-        /// The loop keys as the deck holds them: LOOP IN and LOOP OUT each down from its
-        /// press's event to its let-go's, and the two holds that wait their time. 4 BEAT is
-        /// not kept as down: only its hold is, while it waits. The deck's own: nothing else
-        /// times a hold or says which end the jog moves. A load and an unload let go of all.
-        pub const Keys = packed struct(u32) {
-            loop_in: bool = false,
-            loop_out: bool = false,
-            /// LOOP IN is down and its hold not yet made: down since `loop_in_ms`.
-            loop_in_waits: bool = false,
-            /// 4 BEAT is down since a press on a deck that was not looping, and its hold not
-            /// yet made: down since `four_beat_ms`.
-            four_beat_waits: bool = false,
-            /// The wakes those presses were learnt at, in ms on the turn's clock, the low 14
-            /// bits: a hold is a difference of two of them, which wraps at 16.384 s. A hold
-            /// is made at a wake from its time to twice its time after the press, and lapses
-            /// at a later one, so a thread that stood still lets it lapse; only a stand of a
-            /// whole wrap, within a hold's time, makes one late.
-            loop_in_ms: Ms = 0,
-            four_beat_ms: Ms = 0,
-
-            pub const Ms = u14;
-
-            /// The loop's end the jog moves on a looping deck: IN's while LOOP IN is down,
-            /// else OUT's while LOOP OUT is down.
-            pub fn adjust(self: Keys) command.Adjust {
-                if (self.loop_in) return .in;
-                if (self.loop_out) return .out;
-                return .none;
-            }
-
-            /// Whether a hold waits its time: a deck that holds one is told each turn's
-            /// wake (`Event.wake`).
-            pub fn waiting(self: Keys) bool {
-                return self.loop_in_waits or self.four_beat_waits;
-            }
-        };
-
         /// A wake in ms, as a key's press keeps it.
-        fn msOf(wake_ns: u64) Keys.Ms {
+        fn msOf(wake_ns: u64) Holds.Ms {
             return @truncate(wake_ns / std.time.ns_per_ms);
         }
 
@@ -679,7 +712,7 @@ pub fn Of(comptime d: Description) type {
             var out = taken(deck, &marks.marks, jog_, limits, event, wake_ns);
             // 4 BEAT's hold is of the loop its press made: once the deck plays that loop no
             // more, left or another begun, nothing comes of the hold
-            if (deck.keys.four_beat_waits and !std.meta.eql(loopStart(deck), loopStart(out.deck))) out.deck.keys.four_beat_waits = false;
+            if (deck.holds.of(.four_beat).flag and !std.meta.eql(loopStart(deck), loopStart(out.deck))) out.deck.holds.end(.four_beat);
             settle(&out.deck, jog_, limits, wake_ns);
             switch (out.deck.track) {
                 .empty => {},
@@ -689,7 +722,7 @@ pub fn Of(comptime d: Description) type {
                         .loaded => |playing| if (std.meta.eql(playing.of, now.of)) playing else now.*,
                         .empty => now.*,
                     };
-                    out.cut = slipSettle(was, deck.platter, out.deck.slip, now, &out.deck.platter, jog_) orelse out.cut;
+                    out.cut = slipSettle(was, deck.platter, out.deck.slip, now, &out.deck.holds, &out.deck.platter, jog_) orelse out.cut;
                 },
             }
             switch (event) {
@@ -721,9 +754,9 @@ pub fn Of(comptime d: Description) type {
 
         /// How a hold stands at a wake: its time not come, come, or so long past (a thread
         /// that stood still for a hold's time more) that the hold is let lapse.
-        const Hold = enum { waits, due, lapsed };
+        const Standing_ = enum { waits, due, lapsed };
 
-        fn holdAt(now_ms: Keys.Ms, since_ms: Keys.Ms) Hold {
+        fn holdAt(now_ms: Holds.Ms, since_ms: Holds.Ms) Standing_ {
             const held: u32 = now_ms -% since_ms;
             if (held < d.loop_hold_ms) return .waits;
             return if (held < 2 * d.loop_hold_ms) .due else .lapsed;
@@ -747,14 +780,14 @@ pub fn Of(comptime d: Description) type {
                         } };
                         to.platter = Platter.loaded(deck.platter, jog_, .from(wake_ns));
                         // a key down across it is nothing to the track that comes
-                        to.keys = .{};
+                        to.holds = .{};
                         return .{ .deck = to, .cut = if (sounding) .replaced else null };
                     },
                     .unload => {
                         to.track = .empty;
                         to.platter = Platter.loaded(deck.platter, jog_, .from(wake_ns));
                         // a key down across it is nothing to the track that comes
-                        to.keys = .{};
+                        to.holds = .{};
                         return .{ .deck = to, .cut = if (sounding) .replaced else null };
                     },
                     // locked, it unlocks and the slider catches up to the tempo; else with SHIFT
@@ -782,15 +815,13 @@ pub fn Of(comptime d: Description) type {
                         return .{ .deck = to };
                     },
                     .loop_in => {
-                        to.keys.loop_in = true;
-                        to.keys.loop_in_waits = true;
-                        to.keys.loop_in_ms = msOf(wake_ns);
+                        to.holds.begin(.loop_in, .timed(msOf(wake_ns)));
                         switch (to.track) {
                             .empty => {},
                             .loaded => |*playing| switch (playing.loop) {
                                 // SHIFT and IN while looping: back to the loop's start (a cut)
                                 .looping => |l| if (deck.shift) {
-                                    const cut = move(playing, &to.platter, jog_, .seam, .{ .frame = l.in });
+                                    const cut = move(playing, &to.holds, &to.platter, jog_, .seam, .{ .frame = l.in });
                                     return .{ .deck = to, .cut = cut };
                                 } else {
                                     // IN on a looping deck keeps the start, for the jog to move while
@@ -808,20 +839,19 @@ pub fn Of(comptime d: Description) type {
                         return .{ .deck = to };
                     },
                     .loop_out => {
-                        to.keys.loop_out = true;
+                        to.holds.begin(.loop_out, .down);
                         return loopOut(to, marks, jog_);
                     },
                     .loop_in_up => {
-                        to.keys.loop_in = false;
-                        to.keys.loop_in_waits = false;
+                        to.holds.end(.loop_in);
                         return .{ .deck = to };
                     },
                     .loop_out_up => {
-                        to.keys.loop_out = false;
+                        to.holds.end(.loop_out);
                         return .{ .deck = to };
                     },
                     .four_beat_up => {
-                        to.keys.four_beat_waits = false;
+                        to.holds.end(.four_beat);
                         return .{ .deck = to };
                     },
                     .reloop => return reloop(to, marks, jog_),
@@ -854,8 +884,7 @@ pub fn Of(comptime d: Description) type {
                             .loaded => |playing| playing.loop == .looping,
                         };
                         // held on from a press on a deck that was not looping: eight beats
-                        to.keys.four_beat_waits = !loops;
-                        to.keys.four_beat_ms = msOf(wake_ns);
+                        if (loops) to.holds.end(.four_beat) else to.holds.begin(.four_beat, .timed(msOf(wake_ns)));
                         return if (loops)
                             resize(to, marks, jog_, if (deck.shift) .halve else .double)
                         else
@@ -899,7 +928,9 @@ pub fn Of(comptime d: Description) type {
                         return .{ .deck = to };
                     },
                     .released => {
-                        to.keys = .{};
+                        to.holds.end(.loop_in);
+                        to.holds.end(.loop_out);
+                        to.holds.end(.four_beat);
                         const cut = letGoPads(&to, jog_);
                         return .{ .deck = to, .cut = cut };
                     },
@@ -910,20 +941,20 @@ pub fn Of(comptime d: Description) type {
                     // 4 BEAT held its time: the loop its press made doubled, once (a hold whose
                     // loop the deck left waits no more: `next`)
                     const now_ms = msOf(wake_ns);
-                    if (to.keys.four_beat_waits) switch (holdAt(now_ms, to.keys.four_beat_ms)) {
+                    if (to.holds.of(.four_beat).flag) switch (holdAt(now_ms, to.holds.of(.four_beat).since())) {
                         .waits => {},
-                        .lapsed => out.deck.keys.four_beat_waits = false,
+                        .lapsed => out.deck.holds.end(.four_beat),
                         .due => {
-                            out.deck.keys.four_beat_waits = false;
+                            out.deck.holds.end(.four_beat);
                             out = resize(out.deck, marks, jog_, .double);
                         },
                     };
                     // LOOP IN held its time: four beats from the start it set, once
-                    if (to.keys.loop_in_waits) switch (holdAt(now_ms, to.keys.loop_in_ms)) {
+                    if (to.holds.of(.loop_in).flag) switch (holdAt(now_ms, to.holds.of(.loop_in).since())) {
                         .waits => {},
-                        .lapsed => out.deck.keys.loop_in_waits = false,
+                        .lapsed => out.deck.holds.at(.loop_in).flag = false,
                         .due => {
-                            out.deck.keys.loop_in_waits = false;
+                            out.deck.holds.at(.loop_in).flag = false;
                             const doubled = out;
                             out = loopInHeld(out.deck, marks, jog_);
                             out.cut = out.cut orelse doubled.cut;
@@ -969,8 +1000,9 @@ pub fn Of(comptime d: Description) type {
                 .empty => return null,
                 .loaded => |*playing| {
                     // sounding from a point with its key held: it plays on when the key is let go
-                    if (playing.preview.how == .held) {
-                        playing.preview.how = .play_on;
+                    const preview = deck.holds.at(.preview);
+                    if (preview.on and !preview.flag) {
+                        preview.flag = true;
                         return null;
                     }
                     const sounding = playing.transport == .playing;
@@ -1003,7 +1035,7 @@ pub fn Of(comptime d: Description) type {
         /// sounding it from a point, and a beat still to come in the track, before the end of
         /// a loop the deck plays. Null for a jump taken at once.
         fn waitFor(deck: Deck, marks: *const Marks, playing: Playing, to: u32, what: Waiting.What) ?Waiting {
-            if (!deck.quantize or playing.transport != .playing or playing.preview.how != .none) return null;
+            if (!deck.quantize or playing.transport != .playing or deck.holds.on(.preview)) return null;
             switch (deck.platter) {
                 .free, .nudge => {},
                 .held, .spin, .scrub => return null,
@@ -1015,12 +1047,12 @@ pub fn Of(comptime d: Description) type {
 
         /// The deck still, at once: no motor, no step, nothing to slide from, so its next
         /// block is a cut where a move puts it.
-        fn stilled(playing: *Playing) void {
+        fn stilled(playing: *Playing, holds: *Holds) void {
             playing.transport = .stopped;
             playing.motor = 0;
             playing.step = 0;
             playing.slid = false;
-            playing.preview = .none;
+            holds.end(.preview);
         }
 
         /// Why a deck's place is written (docs/spec/deck-transport.md, "The move").
@@ -1061,7 +1093,7 @@ pub fn Of(comptime d: Description) type {
         /// The platter told is `Platter.cued` at the place's frame. What is returned is the
         /// cut the write is when the deck sounds: the caller knows whether it does. Slip's
         /// return to where the deck is already is none.
-        fn move(now: *Playing, state: *platter.State, jog_: *const Tracker, why: Why, to: Position) ?Cut {
+        fn move(now: *Playing, holds: *Holds, state: *platter.State, jog_: *const Tracker, why: Why, to: Position) ?Cut {
             const moved = !std.meta.eql(to, now.at);
             now.at = to;
             switch (why) {
@@ -1092,18 +1124,18 @@ pub fn Of(comptime d: Description) type {
                 },
                 .cue, .cue_set, .seam, .end_moved, .slip, .platter => {},
             }
-            switch (why) {
-                .cue, .loop_call, .slip => now.slip = null,
+            const slip_ends = switch (why) {
+                .cue, .loop_call, .slip => true,
                 // played with SLIP off on a deck that is away: the deck is where the press
                 // put it, and nothing takes it back
-                .hot_cue => |hot| if (!hot.slip_on) {
-                    now.slip = null;
-                },
+                .hot_cue => |hot| !hot.slip_on,
                 // made for a press that holds nothing with slip, on a deck that is away
-                .hot_cue_waited => if (now.slip) |slip| if (slip.by.key == Slip.no_key or Slip.isLoopKey(slip.by.key)) {
-                    now.slip = null;
-                },
-                .cue_set, .reloop, .seam, .end_moved, .jump, .platter => {},
+                .hot_cue_waited => holds.of(.pad).key().kind != .hot_cue,
+                .cue_set, .reloop, .seam, .end_moved, .jump, .platter => false,
+            };
+            if (slip_ends) {
+                now.slip = null;
+                holds.endAway();
             }
             switch (why) {
                 .seam, .end_moved, .platter => {},
@@ -1146,8 +1178,8 @@ pub fn Of(comptime d: Description) type {
             // CUE ends a jump that waits, on a deck it finds stopped as on one it stops
             playing.waiting = null;
             if (playing.transport == .playing) {
-                stilled(playing);
-                return move(playing, &deck.platter, jog_, .cue, .{ .frame = playing.cue });
+                stilled(playing, &deck.holds);
+                return move(playing, &deck.holds, &deck.platter, jog_, .cue, .{ .frame = playing.cue });
             }
             const on_cue = onCue(playing.*);
             const motor_heard = switch (deck.platter) {
@@ -1161,22 +1193,20 @@ pub fn Of(comptime d: Description) type {
                 playing.motor = tempo_step;
                 playing.step = tempo_step;
                 playing.slid = false;
-                playing.preview = .{ .how = .held };
+                deck.holds.begin(.preview, .keyed(.cue));
                 return .cue;
             }
             // a hold keeps the record on the mark, so the next press finds the deck on its cue
-            return move(playing, &deck.platter, jog_, .cue_set, .{ .frame = here(playing.*) });
+            return move(playing, &deck.holds, &deck.platter, jog_, .cue_set, .{ .frame = here(playing.*) });
         }
 
         /// CUE let go: a deck sounding from its cue point goes back to it and stops, at once; one
         /// whose PLAY was pressed meanwhile plays on.
         fn letGoCue(deck: *Deck, jog_: *const Tracker) ?Cut {
-            const playing = switch (deck.track) {
-                .empty => return null,
-                .loaded => |*p| p,
-            };
+            if (deck.track == .empty) return null;
             // a pad has the hold: CUE's let-go is not its
-            if (playing.preview.by != Preview.cue) return null;
+            const preview = deck.holds.of(.preview);
+            if (preview.on and preview.key() != Key.cue) return null;
             return if (letGo(deck, jog_)) .cue else null;
         }
 
@@ -1185,18 +1215,15 @@ pub fn Of(comptime d: Description) type {
         /// on. The point is the deck's cue point: a hot cue played moved it there.
         fn letGo(deck: *Deck, jog_: *const Tracker) bool {
             const playing = &deck.track.loaded;
-            switch (playing.preview.how) {
-                .none => return false,
-                .play_on => {
-                    playing.preview = .none;
-                    return false;
-                },
-                .held => {
-                    stilled(playing);
-                    _ = move(playing, &deck.platter, jog_, .cue, .{ .frame = playing.cue });
-                    return true;
-                },
+            const preview = deck.holds.of(.preview);
+            if (!preview.on) return false;
+            if (preview.flag) {
+                deck.holds.end(.preview);
+                return false;
             }
+            stilled(playing, &deck.holds);
+            _ = move(playing, &deck.holds, &deck.platter, jog_, .cue, .{ .frame = playing.cue });
+            return true;
         }
 
         /// A hot cue's pad pressed (docs/spec/deck.md, "Hot cues"). A point not set is set where
@@ -1223,15 +1250,12 @@ pub fn Of(comptime d: Description) type {
             // a point of the track: its last frame at the most, as a press finds the deck
             const frame: u32 = @intCast(@min(point, playing.frames -| 1));
             // with slip a pad pressed on a playing deck holds it away for as long as it is held
-            if (deck.slip and playing.transport == .playing and playing.preview.how == .none) {
-                var by: Slip.By = if (playing.slip) |slip| slip.by else .none;
-                by.key = Slip.hotKey(n);
-                // read before the place is written: the two are one value
-                const under = if (playing.slip) |slip| slip.under else playing.at;
-                playing.slip = .{ .under = under, .by = by };
+            if (deck.slip and playing.transport == .playing and !to.holds.on(.preview)) {
+                to.holds.begin(.pad, .keyed(.hotCue(n)));
+                playing.slip = playing.slip orelse playing.at;
             }
             // on the beat: the deck plays on, and the block that would reach its beat goes
-            if (waitFor(deck, marks, playing.*, frame, .hot_cue)) |wait| {
+            if (waitFor(to, marks, playing.*, frame, .hot_cue)) |wait| {
                 playing.waiting = wait;
                 return .{ .deck = to };
             }
@@ -1240,10 +1264,10 @@ pub fn Of(comptime d: Description) type {
                 .nudge => true,
                 .held, .spin, .scrub => false,
             };
-            _ = move(playing, &to.platter, jog_, .{ .hot_cue = .{ .point = frame, .slip_on = deck.slip } }, .{ .frame = frame });
+            _ = move(playing, &to.holds, &to.platter, jog_, .{ .hot_cue = .{ .point = frame, .slip_on = deck.slip } }, .{ .frame = frame });
             if (playing.transport == .playing) {
                 // sounding from a point already, CUE's or another pad's: this pad has the hold now
-                if (playing.preview.how != .none) playing.preview.by = Preview.pad(n);
+                if (to.holds.on(.preview)) to.holds.at(.preview).value = Holds.Hold.keyed(.hotCue(n)).value;
                 return .{ .deck = to, .cut = .hot_cue };
             }
             if (!motor_heard) return .{ .deck = to };
@@ -1252,7 +1276,7 @@ pub fn Of(comptime d: Description) type {
             playing.motor = tempo_step;
             playing.step = tempo_step;
             playing.slid = false;
-            playing.preview = .{ .how = .held, .by = Preview.pad(n) };
+            to.holds.begin(.preview, .keyed(.hotCue(n)));
             return .{ .deck = to, .cut = .hot_cue };
         }
 
@@ -1265,14 +1289,14 @@ pub fn Of(comptime d: Description) type {
             };
             // the pad that holds the deck away with slip: its jump, if it still waits for its
             // beat, is not made, and the deck goes back where it would have been (`slipSettle`)
-            if (playing.slip) |*slip| if (slip.by.key == Slip.hotKey(n)) {
-                slip.by.key = Slip.no_key;
+            if (deck.holds.of(.pad) == Holds.Hold.keyed(.hotCue(n))) {
+                deck.holds.end(.pad);
                 if (playing.waiting) |wait| if (wait.what == .hot_cue) {
                     playing.waiting = null;
                 };
                 return null;
-            };
-            if (playing.preview.by != Preview.pad(n)) return null;
+            }
+            if (deck.holds.of(.preview).key() != Key.hotCue(n)) return null;
             return if (letGo(deck, jog_)) .hot_cue else null;
         }
 
@@ -1284,8 +1308,8 @@ pub fn Of(comptime d: Description) type {
                 .empty => return null,
                 .loaded => |*p| p,
             };
-            if (playing.slip) |*slip| if (slip.by.key != Slip.no_key) {
-                if (Slip.isLoopKey(slip.by.key)) {
+            if (deck.holds.on(.pad)) {
+                if (deck.holds.of(.pad).key().kind == .slip_loop) {
                     switch (playing.loop) {
                         .looping => |l| playing.loop = .{ .set = l },
                         .none, .started, .set => {},
@@ -1293,10 +1317,10 @@ pub fn Of(comptime d: Description) type {
                 } else if (playing.waiting) |wait| if (wait.what == .hot_cue) {
                     playing.waiting = null;
                 };
-                slip.by.key = Slip.no_key;
+                deck.holds.end(.pad);
                 return null;
-            };
-            if (playing.preview.by == Preview.cue) return null;
+            }
+            if (deck.holds.of(.preview).key().kind != .hot_cue) return null;
             return if (letGo(deck, jog_)) .hot_cue else null;
         }
 
@@ -1339,12 +1363,12 @@ pub fn Of(comptime d: Description) type {
                     return .{ .deck = to };
                 },
                 .set => |l| {
-                    if (waitFor(deck, marks, playing.*, l.in, .reloop)) |wait| {
+                    if (waitFor(to, marks, playing.*, l.in, .reloop)) |wait| {
                         playing.waiting = wait;
                         return .{ .deck = to };
                     }
                     // before `to` is read: the move writes it
-                    const cut = move(playing, &to.platter, jog_, .reloop, .{ .frame = l.in });
+                    const cut = move(playing, &to.holds, &to.platter, jog_, .reloop, .{ .frame = l.in });
                     return .{ .deck = to, .cut = cut };
                 },
             }
@@ -1406,14 +1430,11 @@ pub fn Of(comptime d: Description) type {
                 .empty => return .{ .deck = deck, .refused = .slip_loop },
                 .loaded => |*p| p,
             };
-            const key = Slip.loopKey(exp);
-            if (playing.transport != .playing or playing.preview.how != .none) return .{ .deck = deck, .refused = .slip_loop };
+            if (playing.transport != .playing or deck.holds.on(.preview)) return .{ .deck = deck, .refused = .slip_loop };
             const l = loopOfBeats(marks, onBeat(deck, marks, playing.*), exp, playing.frames) orelse return .{ .deck = deck, .refused = .slip_loop };
-            var by: Slip.By = if (playing.slip) |slip| slip.by else .none;
-            by.loop = true;
-            by.key = key;
-            const under = if (playing.slip) |slip| slip.under else playing.at;
-            playing.slip = .{ .under = under, .by = by };
+            to.holds.begin(.loop, .down);
+            to.holds.begin(.pad, .keyed(.slipLoop(exp)));
+            playing.slip = playing.slip orelse playing.at;
             playing.loop = .{ .looping = l };
             playing.waiting = null;
             const cut = intoLoop(&to, jog_, l);
@@ -1427,9 +1448,8 @@ pub fn Of(comptime d: Description) type {
                 .empty => return,
                 .loaded => |*p| p,
             };
-            const slip = if (playing.slip) |*s| s else return;
-            if (slip.by.key != Slip.loopKey(exp)) return;
-            slip.by.key = Slip.no_key;
+            if (deck.holds.of(.pad) != Holds.Hold.keyed(.slipLoop(exp))) return;
+            deck.holds.end(.pad);
             switch (playing.loop) {
                 .looping => |l| playing.loop = .{ .set = l },
                 .none, .started, .set => {},
@@ -1443,33 +1463,31 @@ pub fn Of(comptime d: Description) type {
         /// off, and a loop left, hold it no longer. When nothing holds it the deck is put on
         /// the place underneath, at the motor's step, a spin ended: a cut, said when the place
         /// is not where the deck is.
-        fn slipSettle(was: Playing, was_platter: platter.Tag, on: bool, now: *Playing, state: *platter.State, jog_: *const Tracker) ?Cut {
-            var by: Slip.By = if (now.slip) |slip| slip.by else .none;
+        fn slipSettle(was: Playing, was_platter: platter.Tag, on: bool, now: *Playing, holds: *Holds, state: *platter.State, jog_: *const Tracker) ?Cut {
             // away, though its pad may just have been let go and nothing hold it any longer
             const away = now.slip != null;
             // what ends
-            if (by.hand and state.* != .held) by.hand = false;
-            if (by.loop and now.loop != .looping) {
-                by.loop = false;
+            if (holds.on(.hand) and state.* != .held) holds.end(.hand);
+            if (holds.on(.loop) and now.loop != .looping) {
+                holds.end(.loop);
                 // its pad holds nothing more
-                if (Slip.isLoopKey(by.key)) by.key = Slip.no_key;
+                if (holds.of(.pad).key().kind == .slip_loop) holds.end(.pad);
             }
             // what begins
             if (on and now.transport == .playing) {
-                if (state.* == .held and was_platter != .held) by.hand = true;
-                if (now.loop == .looping and was.loop != .looping) by.loop = true;
+                if (state.* == .held and was_platter != .held) holds.begin(.hand, .down);
+                if (now.loop == .looping and was.loop != .looping) holds.begin(.loop, .down);
             }
-            if (by != Slip.By.none) {
-                const under = if (now.slip) |slip| slip.under else was.at;
-                now.slip = .{ .under = under, .by = by };
+            if (holds.away()) {
+                now.slip = now.slip orelse was.at;
                 return null;
             }
             if (!away) return null;
             now.step = now.motor;
             now.slid = false;
             // its own copy: the move ends slip, whose place this is
-            const under = now.slip.?.under;
-            return move(now, state, jog_, .slip, under);
+            const under = now.slip.?;
+            return move(now, holds, state, jog_, .slip, under);
         }
 
         /// A deck that loops `l` and is at or past its end is put where it would have been in
@@ -1480,7 +1498,7 @@ pub fn Of(comptime d: Description) type {
             const at = playing.at.fixed();
             const to = wrapped(at, l);
             if (to == at) return null;
-            return move(playing, &deck.platter, jog_, .seam, .of(to));
+            return move(playing, &deck.holds, &deck.platter, jog_, .seam, .of(to));
         }
 
         /// IN held its time (docs/spec/deck.md, "Beat loops"): a loop of
@@ -1615,8 +1633,8 @@ pub fn Of(comptime d: Description) type {
             }
             const l = found orelse return .{ .deck = deck, .refused = .loop_call };
             const sounding = playing.transport == .playing;
-            stilled(playing);
-            const cut = move(playing, &to.platter, jog_, .{ .loop_call = l }, .{ .frame = l.in });
+            stilled(playing, &to.holds);
+            const cut = move(playing, &to.holds, &to.platter, jog_, .{ .loop_call = l }, .{ .frame = l.in });
             return .{ .deck = to, .cut = if (sounding) cut else null };
         }
 
@@ -1658,7 +1676,7 @@ pub fn Of(comptime d: Description) type {
                 (if (frame <= last) .{ .frame = @intCast(frame), .part = playing.at.part } else .{ .frame = last })
             else
                 .{ .frame = 0 };
-            const cut = move(playing, &to.platter, jog_, .{ .jump = with }, place);
+            const cut = move(playing, &to.holds, &to.platter, jog_, .{ .jump = with }, place);
             return .{ .deck = to, .cut = if (playing.transport == .playing) cut else null };
         }
 
@@ -1680,7 +1698,7 @@ pub fn Of(comptime d: Description) type {
                 .loaded => |*p| p,
             };
             const wanted: ?Adjusting = switch (playing.loop) {
-                .looping => switch (deck.keys.adjust()) {
+                .looping => switch (deck.holds.adjust()) {
                     .none => null,
                     .in => .{ .end = .in },
                     .out => .{ .end = .out },
@@ -1730,7 +1748,7 @@ pub fn Of(comptime d: Description) type {
             playing.loop = .{ .looping = to };
             playing.adjusting = .{ .end = adjusting.end, .rest = @intCast(rest) };
             if (playing.at.frame < to.out) return null;
-            return move(playing, &deck.platter, jog_, .end_moved, .{ .frame = to.in });
+            return move(playing, &deck.holds, &deck.platter, jog_, .end_moved, .{ .frame = to.in });
         }
 
         /// The tempo a slider at `place` asks over the range at `range`.
@@ -1872,12 +1890,12 @@ pub fn Of(comptime d: Description) type {
                     var went: ?Cut = null;
                     if (now.waiting) |wait| switch (standing(now, begun.platter, wait)) {
                         .ended => now.waiting = null,
-                        .at_once => went = made(&now, &begun.platter, jog_, wait, @as(i64, wait.to) << 32),
+                        .at_once => went = made(&now, &begun.holds, &begun.platter, jog_, wait, @as(i64, wait.to) << 32),
                         .waiting => {},
                     };
                     // slip: what the clock or a jump made began or ended of it, before the
                     // platter is read, so a deck put back is made from there at its motor's step
-                    went = slipSettle(playing, deck.platter, deck.slip, &now, &begun.platter, jog_) orelse went;
+                    went = slipSettle(playing, deck.platter, deck.slip, &now, &begun.holds, &begun.platter, jog_) orelse went;
                     const asked: Step = switch (begun.platter) {
                         .free => motor,
                         .nudge => bend(motor, Platter.nudgePpm(limits.*, a.speed)),
@@ -1900,7 +1918,7 @@ pub fn Of(comptime d: Description) type {
                             // drifts)
                             if (resting) {
                                 at_rest = true;
-                                _ = move(&now, &begun.platter, jog_, .platter, .of(@intCast(p)));
+                                _ = move(&now, &begun.holds, &begun.platter, jog_, .platter, .of(@intCast(p)));
                                 break :held 0;
                             }
                             const c = Platter.correction(limits.*, p - @as(i64, @intCast(now.at.fixed())), a.speed);
@@ -1917,7 +1935,7 @@ pub fn Of(comptime d: Description) type {
                             scrub.last = jog_.count;
                             if (counts != 0) {
                                 const by: i64 = @intCast(@divTrunc(@as(i128, counts) * (@as(i128, d.scrub_turn_frames) << 32), d.jog.counts_a_turn));
-                                _ = move(&now, &begun.platter, jog_, .platter, .of(within(@as(i64, @intCast(now.at.fixed())) + by, playing.frames)));
+                                _ = move(&now, &begun.holds, &begun.platter, jog_, .platter, .of(within(@as(i64, @intCast(now.at.fixed())) + by, playing.frames)));
                                 jumped = true;
                             }
                             break :scrub motor;
@@ -1951,7 +1969,7 @@ pub fn Of(comptime d: Description) type {
                         const beat = @as(i64, wait.beat) << 32;
                         const place = (@as(i64, wait.to) << 32) + (at - beat);
                         if (at + @max(from, to) * d.block_frames >= beat and place >= 0) {
-                            went = made(&now, &begun.platter, jog_, wait.*, place);
+                            went = made(&now, &begun.holds, &begun.platter, jog_, wait.*, place);
                         } else {
                             // a deck found before here at a later block has been taken back
                             wait.since = now.at.frame;
@@ -1959,13 +1977,13 @@ pub fn Of(comptime d: Description) type {
                     }
                     // slip: a loop the block's own jump began; then the place underneath gone on
                     // by this block's motor, round a loop that is not slip's, held to the track
-                    went = slipSettle(playing, deck.platter, deck.slip, &now, &begun.platter, jog_) orelse went;
+                    went = slipSettle(playing, deck.platter, deck.slip, &now, &begun.holds, &begun.platter, jog_) orelse went;
                     if (now.slip) |*slip| {
-                        var under: i64 = @as(i64, @intCast(slip.under.fixed())) + @divTrunc(playing.motor + motor, 2) * d.block_frames;
-                        if (!slip.by.loop and under >= 0) if (now.loop.played()) |l| {
+                        var under: i64 = @as(i64, @intCast(slip.fixed())) + @divTrunc(playing.motor + motor, 2) * d.block_frames;
+                        if (!begun.holds.on(.loop) and under >= 0) if (now.loop.played()) |l| {
                             under = @intCast(wrapped(@intCast(under), l));
                         };
-                        slip.under = .of(within(under, playing.frames));
+                        slip.* = .of(within(under, playing.frames));
                     }
                     begun.track = .{ .loaded = now };
                     return .{ .deck = begun, .from = from, .asked = asked, .held_place = held_place, .jumped = jumped, .taken = went, .correction = correction, .past_newest = past_newest, .noted = ticked.noted, .platter_at = a };
@@ -2001,12 +2019,12 @@ pub fn Of(comptime d: Description) type {
         /// A jump that waited is made: the deck at `place`, in 2^-32 of a frame, held to its
         /// track; a hot cue's point the cue point, and a loop it is outside left; RELOOP's loop
         /// played. A cut at the block's start, said, and the platter is told.
-        fn made(now: *Playing, state: *platter.State, jog_: *const Tracker, wait: Waiting, place: i64) Cut {
+        fn made(now: *Playing, holds: *Holds, state: *platter.State, jog_: *const Tracker, wait: Waiting, place: i64) Cut {
             const why: Why = switch (wait.what) {
                 .hot_cue => .{ .hot_cue_waited = wait.to },
                 .reloop => .reloop,
             };
-            return move(now, state, jog_, why, .of(within(place, now.frames))).?;
+            return move(now, holds, state, jog_, why, .of(within(place, now.frames))).?;
         }
 
         /// The deck after a block, and what is counted of the block.
@@ -2062,6 +2080,7 @@ pub fn Of(comptime d: Description) type {
                         now.step = 0;
                         now.slid = false;
                         now.slip = null;
+                        left.holds.endAway();
                     }
                     // an end is the block the end stopped playing, or that ran onto it: a hand pushing
                     // the record on against it after is held there, block by block, and is not another
@@ -2074,6 +2093,37 @@ pub fn Of(comptime d: Description) type {
 }
 
 const testing = std.testing;
+
+/// What sounds a stopped deck from a point, as a test says it.
+const Preview = struct {
+    how: enum { none, held, play_on } = .none,
+    by: Key = .cue,
+
+    const none: Preview = .{};
+};
+
+fn previewOf(deck: D.Deck) Preview {
+    const hold = deck.holds.of(.preview);
+    if (!hold.on) return .none;
+    return .{ .how = if (hold.flag) .play_on else .held, .by = hold.key() };
+}
+
+/// A deck away with slip, as a test says it: the place underneath, and what holds it.
+const Away = struct {
+    under: ?Position,
+    hand: bool = false,
+    loop: bool = false,
+    key: Key = .none,
+};
+
+/// Null for a deck that is not away and that nothing holds away: a hold with no place
+/// underneath, which is no state of a deck, is said with no place.
+fn awayOf(deck: D.Deck) ?Away {
+    const under = deck.track.loaded.slip;
+    if (under == null and !deck.holds.away()) return null;
+    return .{ .under = under, .hand = deck.holds.on(.hand), .loop = deck.holds.on(.loop), .key = deck.holds.of(.pad).key() };
+}
+
 const Sample = tracker.Sample;
 
 /// A load named as zlktr-xz names one: 32 bits, a lane and its load's number.
@@ -3647,9 +3697,9 @@ test "CUE on a stopped deck away from its cue point moves the point there; on it
 
 test "PLAY pressed while the deck sounds from its cue point: it plays on when CUE is let go; an empty deck takes no CUE" {
     var deck = cueDown(loadedDeck()).deck;
-    try testing.expectEqual(Preview{ .how = .held }, deck.track.loaded.preview);
+    try testing.expectEqual(Preview{ .how = .held }, previewOf(deck));
     deck = play(deck).deck;
-    try testing.expectEqual(Preview{ .how = .play_on }, deck.track.loaded.preview);
+    try testing.expectEqual(Preview{ .how = .play_on }, previewOf(deck));
     _ = renderBlocks(&deck, 2);
     const on = cueUp(deck);
     try testing.expectEqual(@as(?Cut, null), on.cut);
@@ -3803,9 +3853,7 @@ fn looping(deck: *D.Deck) Hand {
 /// LOOP IN down on `deck` since the clock's start, and the wake that finds it held its time.
 fn inHeld(deck: D.Deck, marks: *const Marks) D.Next {
     var down = deck;
-    down.keys.loop_in = true;
-    down.keys.loop_in_waits = true;
-    down.keys.loop_in_ms = 0;
+    down.holds.begin(.loop_in, .timed(0));
     return nextOf(down, marks, &idle, deck_limits, .wake, description.loop_hold_ms * ms);
 }
 
@@ -3998,7 +4046,7 @@ test "a hot cue played on a playing deck: the next block begins on its point, a 
     try testing.expectEqual(@as(?Cut, .hot_cue), jumped.cut);
     deck = jumped.deck;
     try testing.expectEqual(Transport.playing, deck.track.loaded.transport);
-    try testing.expectEqual(Preview.none, deck.track.loaded.preview);
+    try testing.expectEqual(Preview.none, previewOf(deck));
     try testing.expectEqual(@as(u32, 5000), firstFrame(&deck));
     try testing.expectEqual(@as(u32, 5000 + block_frames), firstFrame(&deck));
     // the pad let go changes nothing of a deck that plays
@@ -4015,7 +4063,7 @@ test "a hot cue on a stopped deck sounds from its point while its pad is held, a
     const down = padDown(deck, &marks, 0, false);
     try testing.expectEqual(@as(?Cut, .hot_cue), down.cut);
     deck = down.deck;
-    try testing.expectEqual(Preview{ .how = .held, .by = Preview.pad(0) }, deck.track.loaded.preview);
+    try testing.expectEqual(Preview{ .how = .held, .by = .hotCue(0) }, previewOf(deck));
     try testing.expectEqual(@as(u32, 3000), firstFrame(&deck));
     // at the tempo's step from its first block: no start time
     try testing.expectEqual(D.stepOf(0), deck.track.loaded.step);
@@ -4025,7 +4073,7 @@ test "a hot cue on a stopped deck sounds from its point while its pad is held, a
     deck = up.deck;
     try testing.expectEqual(Position{ .frame = 3000 }, deck.track.loaded.at);
     try testing.expectEqual(Transport.stopped, deck.track.loaded.transport);
-    try testing.expectEqual(Preview.none, deck.track.loaded.preview);
+    try testing.expectEqual(Preview.none, previewOf(deck));
     try testing.expectEqual(@as(Step, 0), renderBlocks(&deck, 1).step);
 
     // PLAY while the pad holds it: no cut, and at the let-go it plays on
@@ -4034,12 +4082,12 @@ test "a hot cue on a stopped deck sounds from its point while its pad is held, a
     const played = play(deck);
     try testing.expectEqual(@as(?Cut, null), played.cut);
     deck = played.deck;
-    try testing.expectEqual(Preview{ .how = .play_on, .by = Preview.pad(0) }, deck.track.loaded.preview);
+    try testing.expectEqual(Preview{ .how = .play_on, .by = .hotCue(0) }, previewOf(deck));
     const on = padUp(deck, &marks, 0);
     try testing.expectEqual(@as(?Cut, null), on.cut);
     deck = on.deck;
     try testing.expectEqual(Transport.playing, deck.track.loaded.transport);
-    try testing.expectEqual(Preview.none, deck.track.loaded.preview);
+    try testing.expectEqual(Preview.none, previewOf(deck));
     try testing.expectEqual(@as(u32, 3000 + 2 * block_frames), firstFrame(&deck));
 }
 
@@ -4048,12 +4096,12 @@ test "one press sounds a stopped deck at a time: a pad pressed while CUE or anot
     var deck = longTrack();
     // CUE on the cue point sounds the deck
     deck = cueDown(deck).deck;
-    try testing.expectEqual(Preview{ .how = .held }, deck.track.loaded.preview);
+    try testing.expectEqual(Preview{ .how = .held }, previewOf(deck));
     // a pad takes it
     const taken = padDown(deck, &marks, 0, false);
     try testing.expectEqual(@as(?Cut, .hot_cue), taken.cut);
     deck = taken.deck;
-    try testing.expectEqual(Preview{ .how = .held, .by = Preview.pad(0) }, deck.track.loaded.preview);
+    try testing.expectEqual(Preview{ .how = .held, .by = .hotCue(0) }, previewOf(deck));
     try testing.expectEqual(@as(u32, 3000), firstFrame(&deck));
     // CUE let go is not the hold's
     const cue_up = cueUp(deck);
@@ -4061,7 +4109,7 @@ test "one press sounds a stopped deck at a time: a pad pressed while CUE or anot
     try testing.expectEqual(deck, cue_up.deck);
     // the second pad takes it from the first
     deck = padDown(deck, &marks, 1, false).deck;
-    try testing.expectEqual(Preview{ .how = .held, .by = Preview.pad(1) }, deck.track.loaded.preview);
+    try testing.expectEqual(Preview{ .how = .held, .by = .hotCue(1) }, previewOf(deck));
     try testing.expectEqual(@as(u32, 7000), firstFrame(&deck));
     try testing.expectEqual(deck, padUp(deck, &marks, 0).deck);
     const up = padUp(deck, &marks, 1);
@@ -4096,7 +4144,7 @@ test "a hot cue under a hand: the deck is on its point and the hold goes on anch
     try testing.expectEqual(@as(?Cut, null), held.cut);
     try testing.expectEqual(Position{ .frame = 3000 }, held.deck.track.loaded.at);
     try testing.expectEqual(Transport.stopped, held.deck.track.loaded.transport);
-    try testing.expectEqual(Preview.none, held.deck.track.loaded.preview);
+    try testing.expectEqual(Preview.none, previewOf(held.deck));
     try testing.expectEqual(@as(u32, 3000), held.deck.track.loaded.cue);
     try testing.expectEqual(@as(i64, 3000) << 32, held.deck.platter.held.anchor_frame);
     try testing.expectEqual(40 * tracker.one, held.deck.platter.held.anchor_count);
@@ -4239,7 +4287,7 @@ test "IN held: a loop of four beats from the start IN set, the deck looping on; 
     // and let go before its time, nothing is made of it
     const let_go = commandWith(commandWith(deck, &marks, .loop_in).deck, &marks, .loop_in_up).deck;
     try testing.expectEqual(let_go, nextOf(let_go, &marks, &idle, deck_limits, .wake, 700 * ms).deck);
-    try testing.expect(!let_go.keys.waiting());
+    try testing.expect(!let_go.holds.waiting());
 
     // a looping deck's IN held is the adjustment's alone
     const looping_ = inHeld(held.deck, &marks);
@@ -4936,10 +4984,10 @@ test "with SLIP on a hand holds a playing deck away: its motor goes on underneat
     var deck = slipOn(playingAt384());
     var h = handAt(&deck, 0);
     _ = h.block_(&deck, 0);
-    try testing.expectEqual(@as(?Slip, null), deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, null), awayOf(deck));
     h.press(&deck, 1 * ms, true);
     try testing.expect(deck.platter == .held);
-    try testing.expectEqual(@as(?Slip, .{ .under = .{ .frame = 512 }, .by = .{ .hand = true } }), deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, .{ .under = .{ .frame = 512 }, .hand = true }), awayOf(deck));
     // a hundred blocks under a still hand: the record where it was held, the motor 12,800
     // frames on
     var wake: u64 = 4 * ms;
@@ -4948,13 +4996,13 @@ test "with SLIP on a hand holds a playing deck away: its motor goes on underneat
         wake += block_ns;
     }
     try testing.expectEqual(@as(u32, 512), deck.track.loaded.at.frame);
-    try testing.expectEqual(Position{ .frame = 512 + 100 * block_frames }, deck.track.loaded.slip.?.under);
+    try testing.expectEqual(Position{ .frame = 512 + 100 * block_frames }, deck.track.loaded.slip.?);
     // the hand off
     h.touch = false;
     const off: Sample = .{ .down = false, .touch = false, .count = h.raw, .period = h.period };
     const let_go = nextOf(deck, &no_marks, &h.jog, deck_limits, .{ .reply = .{ .edges = h.jog.feed(off, .from(wake), h.seq), .ns = wake } }, wake);
     try testing.expectEqual(@as(?Cut, .slip), let_go.cut);
-    try testing.expectEqual(@as(?Slip, null), let_go.deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, null), awayOf(let_go.deck));
     try testing.expectEqual(Position{ .frame = 512 + 100 * block_frames }, let_go.deck.track.loaded.at);
     try testing.expectEqual(platter.State{ .free = .{ .coasting = true } }, let_go.deck.platter);
     deck = let_go.deck;
@@ -4967,7 +5015,7 @@ test "with SLIP on a hand holds a playing deck away: its motor goes on underneat
     var g = handAt(&plain, 0);
     _ = g.block_(&plain, 0);
     g.press(&plain, 1 * ms, true);
-    try testing.expectEqual(@as(?Slip, null), plain.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, null), awayOf(plain));
     g.press(&plain, 2 * ms, false);
     try testing.expect(plain.platter == .spin);
     try testing.expectEqual(@as(u32, 512), plain.track.loaded.at.frame);
@@ -4979,27 +5027,27 @@ test "with SLIP on a loop holds a playing deck away: the place underneath plays 
     var deck = slipOn(playingAt384());
     const looped = beatLoopPad(deck, &marks, 0);
     try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 640 } }, looped.deck.track.loaded.loop);
-    try testing.expectEqual(@as(?Slip, .{ .under = .{ .frame = 384 }, .by = .{ .loop = true } }), looped.deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, .{ .under = .{ .frame = 384 }, .loop = true }), awayOf(looped.deck));
     try testing.expectEqual(@as(?Cut, null), looped.cut);
     deck = looped.deck;
     // five blocks: the deck twice round its loop and half a beat into it, the motor 640
     // frames on
     _ = renderBlocks(&deck, 5);
     try testing.expectEqual(Position{ .frame = 512 }, deck.track.loaded.at);
-    try testing.expectEqual(Position{ .frame = 1024 }, deck.track.loaded.slip.?.under);
+    try testing.expectEqual(Position{ .frame = 1024 }, deck.track.loaded.slip.?);
     // RELOOP/EXIT
     const left = commandWith(deck, &marks, .reloop);
     try testing.expectEqual(@as(?Cut, .slip), left.cut);
     try testing.expectEqual(Loop{ .set = .{ .in = 384, .out = 640 } }, left.deck.track.loaded.loop);
     try testing.expectEqual(Position{ .frame = 1024 }, left.deck.track.loaded.at);
-    try testing.expectEqual(@as(?Slip, null), left.deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, null), awayOf(left.deck));
     deck = left.deck;
     try testing.expectEqual(@as(u32, 1024), firstFrame(&deck));
     try testing.expectEqual(@as(u32, 1152), firstFrame(&deck));
     // RELOOP into the loop set is a loop begun: from where the deck is then, 1280
     const again = commandWith(deck, &marks, .reloop);
     try testing.expectEqual(@as(?Cut, .reloop), again.cut);
-    try testing.expectEqual(@as(?Slip, .{ .under = .{ .frame = 1280 }, .by = .{ .loop = true } }), again.deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, .{ .under = .{ .frame = 1280 }, .loop = true }), awayOf(again.deck));
     // and the loop's own length asked again leaves it: back underneath, where the deck
     // would have been two blocks on
     deck = again.deck;
@@ -5012,7 +5060,7 @@ test "with SLIP on a loop holds a playing deck away: the place underneath plays 
     // slip's, from where the deck was, gone on through that block
     var waited = commandWith(quantized(left.deck), &marks, .reloop).deck;
     try testing.expect(waited.track.loaded.waiting != null);
-    try testing.expectEqual(@as(?Slip, null), waited.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, null), awayOf(waited));
     var was = waited.track.loaded.at;
     for (0..8) |_| {
         if (waited.track.loaded.loop == .looping) break;
@@ -5020,11 +5068,11 @@ test "with SLIP on a loop holds a playing deck away: the place underneath plays 
         _ = renderBlocks(&waited, 1);
     }
     try testing.expect(waited.track.loaded.loop == .looping);
-    try testing.expectEqual(@as(?Slip, .{ .under = .{ .frame = was.frame + block_frames }, .by = .{ .loop = true } }), waited.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, .{ .under = .{ .frame = was.frame + block_frames }, .loop = true }), awayOf(waited));
 
     // SLIP off: a loop left is left where the deck is
     var plain = beatLoopPad(playingAt384(), &marks, 0).deck;
-    try testing.expectEqual(@as(?Slip, null), plain.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, null), awayOf(plain));
     _ = renderBlocks(&plain, 5);
     const out = commandWith(plain, &marks, .reloop);
     try testing.expectEqual(@as(?Cut, null), out.cut);
@@ -5032,11 +5080,11 @@ test "with SLIP on a loop holds a playing deck away: the place underneath plays 
     // SLIP turned on while that loop plays: the loop is not slip's
     const late = commandWith(slipOn(plain), &marks, .reloop);
     try testing.expectEqual(@as(?Cut, null), late.cut);
-    try testing.expectEqual(@as(?Slip, null), slipOn(plain).track.loaded.slip);
+    try testing.expectEqual(@as(?Away, null), awayOf(slipOn(plain)));
     // a stopped deck: its loop of beats holds nothing away
     const stopped = beatLoopPad(slipOn(longTrack()), &marks, 0);
     try testing.expect(stopped.deck.track.loaded.loop == .looping);
-    try testing.expectEqual(@as(?Slip, null), stopped.deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, null), awayOf(stopped.deck));
 }
 
 test "with SLIP on a hot cue's pad holds a playing deck on its point's side for as long as it is held, and let go the deck is where it would have been; a jump that still waits for its beat at the let-go is not made" {
@@ -5045,9 +5093,9 @@ test "with SLIP on a hot cue's pad holds a playing deck on its point's side for 
     const down = padDown(deck, &marks, 0, false);
     try testing.expectEqual(@as(?Cut, .hot_cue), down.cut);
     try testing.expectEqual(Position{ .frame = 4000 }, down.deck.track.loaded.at);
-    try testing.expectEqual(@as(?Slip, .{ .under = .{ .frame = 384 }, .by = .{ .key = Slip.hotKey(0) } }), down.deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, .{ .under = .{ .frame = 384 }, .key = .hotCue(0) }), awayOf(down.deck));
     // the deck plays on from the point, its transport playing: no key sounds it
-    try testing.expectEqual(Preview.none, down.deck.track.loaded.preview);
+    try testing.expectEqual(Preview.none, previewOf(down.deck));
     deck = down.deck;
     _ = renderBlocks(&deck, 4);
     try testing.expectEqual(Position{ .frame = 4000 + 4 * block_frames }, deck.track.loaded.at);
@@ -5056,7 +5104,7 @@ test "with SLIP on a hot cue's pad holds a playing deck on its point's side for 
     const up = padUp(deck, &marks, 0);
     try testing.expectEqual(@as(?Cut, .slip), up.cut);
     try testing.expectEqual(Position{ .frame = 384 + 4 * block_frames }, up.deck.track.loaded.at);
-    try testing.expectEqual(@as(?Slip, null), up.deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, null), awayOf(up.deck));
     try testing.expectEqual(Transport.playing, up.deck.track.loaded.transport);
     // the cue point went with the deck to the point, as without slip
     try testing.expectEqual(@as(u32, 4000), up.deck.track.loaded.cue);
@@ -5067,7 +5115,7 @@ test "with SLIP on a hot cue's pad holds a playing deck on its point's side for 
     const waits = padDown(slipOn(quantized(playingAt384())), &marks, 0, false);
     try testing.expect(waits.deck.track.loaded.waiting != null);
     try testing.expectEqual(@as(?Cut, null), waits.cut);
-    try testing.expectEqual(@as(?Slip, .{ .under = .{ .frame = 384 }, .by = .{ .key = Slip.hotKey(0) } }), waits.deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, .{ .under = .{ .frame = 384 }, .key = .hotCue(0) }), awayOf(waits.deck));
     const early = padUp(waits.deck, &marks, 0);
     try testing.expectEqual(@as(?Cut, null), early.cut);
     // another mode's key while the pad is held and its jump waits: as the pad's let-go
@@ -5076,13 +5124,13 @@ test "with SLIP on a hot cue's pad holds a playing deck on its point's side for 
     as_let_go.deck.pads = .beat_loop;
     try testing.expectEqual(as_let_go, chosen);
     try testing.expectEqual(@as(?Waiting, null), early.deck.track.loaded.waiting);
-    try testing.expectEqual(@as(?Slip, null), early.deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, null), awayOf(early.deck));
     try testing.expectEqual(Position{ .frame = 384 }, early.deck.track.loaded.at);
 
     // a stopped deck: the pad sounds it from the point as without slip
     const sounded = padDown(slipOn(longTrack()), &marks, 0, false);
-    try testing.expectEqual(@as(?Slip, null), sounded.deck.track.loaded.slip);
-    try testing.expectEqual(Preview{ .how = .held, .by = Preview.pad(0) }, sounded.deck.track.loaded.preview);
+    try testing.expectEqual(@as(?Away, null), awayOf(sounded.deck));
+    try testing.expectEqual(Preview{ .how = .held, .by = .hotCue(0) }, previewOf(sounded.deck));
 }
 
 test "a SLIP LOOP pad, whatever SLIP is: a loop of its beats for as long as it is held, the motor going on underneath, and let go the deck leaves the loop, still set, and is where it would have been; a pad pressed meanwhile has the hold; refused on a deck that is empty or not playing, and with no grid of" {
@@ -5091,7 +5139,7 @@ test "a SLIP LOOP pad, whatever SLIP is: a loop of its beats for as long as it i
     const down = padIn(deck, &marks, .slip_loop, slipPad(0));
     try testing.expectEqual(@as(?Refused, null), down.refused);
     try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 640 } }, down.deck.track.loaded.loop);
-    try testing.expectEqual(@as(?Slip, .{ .under = .{ .frame = 384 }, .by = .{ .loop = true, .key = Slip.loopKey(0) } }), down.deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, .{ .under = .{ .frame = 384 }, .loop = true, .key = .slipLoop(0) }), awayOf(down.deck));
     deck = down.deck;
     _ = renderBlocks(&deck, 3);
     try testing.expectEqual(Position{ .frame = 512 }, deck.track.loaded.at);
@@ -5099,7 +5147,7 @@ test "a SLIP LOOP pad, whatever SLIP is: a loop of its beats for as long as it i
     // deck is, and the hold is its
     const half = padIn(deck, &marks, .slip_loop, slipPad(-1));
     try testing.expectEqual(Loop{ .looping = .{ .in = 512, .out = 640 } }, half.deck.track.loaded.loop);
-    try testing.expectEqual(@as(?Slip, .{ .under = .{ .frame = 768 }, .by = .{ .loop = true, .key = Slip.loopKey(-1) } }), half.deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, .{ .under = .{ .frame = 768 }, .loop = true, .key = .slipLoop(-1) }), awayOf(half.deck));
     deck = half.deck;
     // the first pad let go: nothing
     try testing.expectEqual(deck, commandWith(deck, &marks, .{ .pad_up = slipPad(0) }).deck);
@@ -5108,12 +5156,12 @@ test "a SLIP LOOP pad, whatever SLIP is: a loop of its beats for as long as it i
     try testing.expectEqual(@as(?Cut, .slip), up.cut);
     try testing.expectEqual(Loop{ .set = .{ .in = 512, .out = 640 } }, up.deck.track.loaded.loop);
     try testing.expectEqual(Position{ .frame = 768 + 2 * block_frames }, up.deck.track.loaded.at);
-    try testing.expectEqual(@as(?Slip, null), up.deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, null), awayOf(up.deck));
 
     // RELOOP/EXIT while the pad is held: the loop is left, the deck back, and the pad holds
     // nothing more
     const exited = commandWith(down.deck, &marks, .reloop);
-    try testing.expectEqual(@as(?Slip, null), exited.deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, null), awayOf(exited.deck));
     try testing.expectEqual(exited.deck, commandWith(exited.deck, &marks, .{ .pad_up = slipPad(0) }).deck);
 
     // refused, and nothing changed
@@ -5139,14 +5187,14 @@ test "slip's place goes round a loop that is not slip's, and waits for the last 
     var h = handAt(&deck, 0);
     _ = h.block_(&deck, 0);
     h.press(&deck, 1 * ms, true);
-    try testing.expectEqual(@as(?Slip, .{ .under = .{ .frame = 512 }, .by = .{ .hand = true } }), deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, .{ .under = .{ .frame = 512 }, .hand = true }), awayOf(deck));
     var wake: u64 = 4 * ms;
     for (0..5) |_| {
         _ = h.block_(&deck, wake);
         wake += block_ns;
     }
     // 512 and five blocks, round 384 to 640: 384 + (768 mod 256) = 384
-    try testing.expectEqual(Position{ .frame = 384 }, deck.track.loaded.slip.?.under);
+    try testing.expectEqual(Position{ .frame = 384 }, deck.track.loaded.slip.?);
 
     // a loop with SLIP on, then a hot cue outside it held: the loop is left, and the pad
     // still holds the deck away; SLIP turned off meanwhile; the pad let go, the deck is back
@@ -5156,7 +5204,7 @@ test "slip's place goes round a loop that is not slip's, and waits for the last 
     _ = renderBlocks(&deck, 1);
     const down = padDown(deck, &pads, 0, false);
     try testing.expectEqual(Loop{ .set = .{ .in = 384, .out = 640 } }, down.deck.track.loaded.loop);
-    try testing.expectEqual(@as(?Slip, .{ .under = .{ .frame = 512 }, .by = .{ .key = Slip.hotKey(0) } }), down.deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, .{ .under = .{ .frame = 512 }, .key = .hotCue(0) }), awayOf(down.deck));
     try testing.expectEqual(Position{ .frame = 4000 }, down.deck.track.loaded.at);
     deck = told(down.deck, .slip);
     try testing.expect(!deck.slip);
@@ -5170,7 +5218,7 @@ test "slip's place goes round a loop that is not slip's, and waits for the last 
     deck = padIn(playingAt384(), &pads, .slip_loop, slipPad(0)).deck;
     const played = padDown(deck, &pads, 0, false);
     try testing.expectEqual(@as(?Cut, .hot_cue), played.cut);
-    try testing.expectEqual(@as(?Slip, null), played.deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, null), awayOf(played.deck));
     try testing.expectEqual(Position{ .frame = 4000 }, played.deck.track.loaded.at);
     try testing.expectEqual(played.deck, commandWith(played.deck, &pads, .{ .pad_up = slipPad(0) }).deck);
 
@@ -5179,13 +5227,13 @@ test "slip's place goes round a loop that is not slip's, and waits for the last 
     _ = renderBlocks(&deck, 2);
     const cued = cueDown(deck);
     try testing.expectEqual(@as(?Cut, .cue), cued.cut);
-    try testing.expectEqual(@as(?Slip, null), cued.deck.track.loaded.slip);
+    try testing.expectEqual(@as(?Away, null), awayOf(cued.deck));
     try testing.expectEqual(Position{ .frame = 0 }, cued.deck.track.loaded.at);
 
     // the place rests on the track's end: 16,384 frames, the deck looping 125 blocks more
     deck = beatLoopPad(slipOn(playingAt384()), &marks, 0).deck;
     _ = renderBlocks(&deck, 130);
-    try testing.expectEqual(Position{ .frame = long_frames }, deck.track.loaded.slip.?.under);
+    try testing.expectEqual(Position{ .frame = long_frames }, deck.track.loaded.slip.?);
     // and out of its loop the deck is put there, where the next block ends it
     deck = commandWith(deck, &marks, .reloop).deck;
     try testing.expectEqual(Position{ .frame = long_frames }, deck.track.loaded.at);
@@ -5249,18 +5297,18 @@ test "the deck times its own holds: 4 BEAT held its time from a press on a deck 
     // 4 BEAT down at the clock's start on a playing deck: four beats, and the hold waits
     const four = commandWith(playingAt384(), &marks, .four_beat).deck;
     try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 384 + 1024 } }, four.track.loaded.loop);
-    try testing.expect(four.keys.waiting());
+    try testing.expect(four.holds.waiting());
     // a wake short of the time: nothing
     try testing.expectEqual(four, wakeAt(four, &marks, hold - 1).deck);
     // at the time: eight beats, and nothing more waits; a later wake changes nothing
     const eight = wakeAt(four, &marks, hold);
     try testing.expectEqual(@as(?Refused, null), eight.refused);
     try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 384 + 2048 } }, eight.deck.track.loaded.loop);
-    try testing.expect(!eight.deck.keys.waiting());
+    try testing.expect(!eight.deck.holds.waiting());
     try testing.expectEqual(eight.deck, wakeAt(eight.deck, &marks, 2 * hold).deck);
     // let go before the time: four beats still
     const let_go = commandWith(four, &marks, .four_beat_up).deck;
-    try testing.expect(!let_go.keys.waiting());
+    try testing.expect(!let_go.holds.waiting());
     try testing.expectEqual(let_go, wakeAt(let_go, &marks, hold).deck);
     // RELOOP/EXIT with the key still down: the loop is left, and the hold doubles nothing
     const left = commandWith(four, &marks, .reloop).deck;
@@ -5268,11 +5316,11 @@ test "the deck times its own holds: 4 BEAT held its time from a press on a deck 
     const after = wakeAt(left, &marks, hold);
     try testing.expectEqual(left.track, after.deck.track);
     try testing.expectEqual(@as(?Refused, null), after.refused);
-    try testing.expect(!after.deck.keys.waiting());
+    try testing.expect(!after.deck.holds.waiting());
     // pressed on the looping deck: doubled at the press, and no hold
     const again = commandWith(let_go, &marks, .four_beat).deck;
     try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 384 + 2048 } }, again.track.loaded.loop);
-    try testing.expect(!again.keys.waiting());
+    try testing.expect(!again.holds.waiting());
 
     // IN down at the clock's start: the loop's start, and held its time four beats from it
     const in = commandWith(playingAt384(), &marks, .loop_in).deck;
@@ -5291,24 +5339,24 @@ test "a hold is of its own press: 4 BEAT's waits no more once its loop is left, 
     const four = commandWith(playingAt384(), &marks, .four_beat).deck;
     // out of the loop and into it again inside the time: the hold was the first loop's
     const left = commandWith(four, &marks, .reloop).deck;
-    try testing.expect(!left.keys.waiting());
+    try testing.expect(!left.holds.waiting());
     const back = commandWith(left, &marks, .reloop).deck;
     try testing.expect(back.track.loaded.loop == .looping);
     try testing.expectEqual(back, wakeAt(back, &marks, hold).deck);
     // the first wake after the press twice the time on: the hold lapses, the loop as it was
     const lapsed = wakeAt(four, &marks, 2 * hold).deck;
-    try testing.expect(!lapsed.keys.waiting());
+    try testing.expect(!lapsed.holds.waiting());
     try testing.expectEqual(four.track, lapsed.track);
     const in = commandWith(playingAt384(), &marks, .loop_in).deck;
     const in_lapsed = wakeAt(in, &marks, 2 * hold).deck;
-    try testing.expect(!in_lapsed.keys.waiting() and in_lapsed.keys.loop_in);
+    try testing.expect(!in_lapsed.holds.waiting() and in_lapsed.holds.on(.loop_in));
     try testing.expectEqual(in.track, in_lapsed.track);
     // a load, an unload and released: no key held, and the hold's time brings nothing
     const down = commandWith(commandWith(in, &marks, .loop_out).deck, &marks, .four_beat).deck;
-    try testing.expect(down.keys.waiting());
+    try testing.expect(down.holds.waiting());
     for ([_]D.Command{ .{ .load = .{ .of = lane0, .frames = long_frames } }, .unload, .released }) |event| {
         const after = commandWith(down, &marks, event).deck;
-        try testing.expectEqual(D.Keys{}, after.keys);
+        try testing.expectEqual(Holds{}, after.holds);
         const woken = wakeAt(after, &marks, hold);
         try testing.expectEqual(after, woken.deck);
         try testing.expectEqual(@as(?Refused, null), woken.refused);
@@ -5436,7 +5484,7 @@ test "a deck's view: empty; loaded and on its cue point; CUE sounding it; playin
     var h = handAt(&slipping, 0);
     _ = h.block_(&slipping, 0);
     h.press(&slipping, 1 * ms, true);
-    try testing.expectEqual(@as(?u32, @intCast(slipping.track.loaded.slip.?.under.frame)), D.view(&slipping).slip);
+    try testing.expectEqual(@as(?u32, @intCast(slipping.track.loaded.slip.?.frame)), D.view(&slipping).slip);
     try testing.expect(D.view(&slipping).slip != null);
     // stopped on the cue's frame but a part of a frame past it: not on the cue point
     var off = longTrack();
@@ -5456,7 +5504,7 @@ test "the pads' mode is the deck's: hot cues at first, chosen by a mode's key, k
 
     // a hot cue's pad held on a stopped deck sounds it; another mode's key lets it go
     const held = padDown(longTrack(), &marks, 0, false).deck;
-    try testing.expect(held.track.loaded.preview.how == .held);
+    try testing.expect(previewOf(held).how == .held);
     try testing.expectEqual(held, commandWith(held, &marks, .{ .pad_mode = .hot_cue }).deck);
     const chosen = commandWith(held, &marks, .{ .pad_mode = .beat_loop });
     var let_go = padUp(held, &marks, 0);
@@ -5484,17 +5532,17 @@ test "the pads' mode is the deck's: hot cues at first, chosen by a mode's key, k
 
 test "the loop keys are the deck's: each is down from its press to its let-go, IN's end before OUT's for the jog, and released lets go of all of them" {
     var deck: D.Deck = .{};
-    try testing.expectEqual(command.Adjust.none, deck.keys.adjust());
+    try testing.expectEqual(command.Adjust.none, deck.holds.adjust());
     deck = told(deck, .loop_out);
-    try testing.expectEqual(command.Adjust.out, deck.keys.adjust());
+    try testing.expectEqual(command.Adjust.out, deck.holds.adjust());
     deck = told(deck, .loop_in);
-    try testing.expectEqual(command.Adjust.in, deck.keys.adjust());
+    try testing.expectEqual(command.Adjust.in, deck.holds.adjust());
     deck = told(deck, .loop_in_up);
-    try testing.expectEqual(command.Adjust.out, deck.keys.adjust());
+    try testing.expectEqual(command.Adjust.out, deck.holds.adjust());
     deck = told(told(deck, .loop_in), .four_beat);
-    try testing.expect(deck.keys.waiting());
+    try testing.expect(deck.holds.waiting());
     deck = told(deck, .released);
-    try testing.expectEqual(D.Keys{}, deck.keys);
+    try testing.expectEqual(Holds{}, deck.holds);
     // a let-go of a key the deck does not hold is passed over, on an empty deck and a loaded one
     for ([_]D.Deck{ deck, loadedDeck() }) |as_it_was| {
         var after = as_it_was;
@@ -5579,7 +5627,7 @@ fn movable(loop: Loop) D.Playing {
     playing.at = .{ .frame = 300, .part = 5 };
     playing.cue = 10;
     playing.loop = loop;
-    playing.slip = .{ .under = .{ .frame = 900 }, .by = .{ .hand = true } };
+    playing.slip = .{ .frame = 900 };
     playing.waiting = .{ .beat = 50, .to = 60, .since = 0, .what = .hot_cue };
     return playing;
 }
@@ -5595,7 +5643,7 @@ test "the move is the one writer of a deck's place: each reason's rule for the c
         cue: u32 = 10,
         loop_after: Loop = .{ .looping = l },
         /// The pad that holds the deck away with slip, beside the hand.
-        key: u6 = Slip.no_key,
+        key: Key = .none,
         slip: bool,
         waits: bool = false,
         told: bool = true,
@@ -5615,9 +5663,9 @@ test "the move is the one writer of a deck's place: each reason's rule for the c
         .{ .why = .{ .hot_cue_waited = 700 }, .to = .{ .frame = 699, .part = 9 }, .cue = 700, .loop_after = .{ .set = l }, .slip = false, .cut = .hot_cue },
         // held away by a hot cue's pad: slip stays; the loop is judged by the point, here
         // its first frame, though the place is before it
-        .{ .why = .{ .hot_cue_waited = 100 }, .to = .{ .frame = 99, .part = 9 }, .key = Slip.hotKey(2), .cue = 100, .slip = true, .cut = .hot_cue },
+        .{ .why = .{ .hot_cue_waited = 100 }, .to = .{ .frame = 99, .part = 9 }, .key = .hotCue(2), .cue = 100, .slip = true, .cut = .hot_cue },
         // held away by a SLIP LOOP pad: no hot cue's, slip ends
-        .{ .why = .{ .hot_cue_waited = 150 }, .to = .{ .frame = 150 }, .key = Slip.loopKey(2), .cue = 150, .slip = false, .cut = .hot_cue },
+        .{ .why = .{ .hot_cue_waited = 150 }, .to = .{ .frame = 150 }, .key = .slipLoop(2), .cue = 150, .slip = false, .cut = .hot_cue },
         // SLIP off, the point in the loop: the loop is played on
         .{ .why = .{ .hot_cue = .{ .point = 150, .slip_on = false } }, .to = .{ .frame = 150 }, .cue = 150, .slip = false, .cut = .hot_cue },
         // RELOOP on a deck that loops already, or has none: the loop as it is
@@ -5643,13 +5691,17 @@ test "the move is the one writer of a deck's place: each reason's rule for the c
     for (rows) |row| {
         errdefer std.debug.print("the row of {s} to frame {d}\n", .{ @tagName(row.why), row.to.frame });
         var now = movable(row.loop);
-        now.slip.?.by.key = row.key;
+        var holds: Holds = .{};
+        holds.begin(.hand, .down);
+        if (row.key != Key.none) holds.begin(.pad, .keyed(row.key));
         var state: platter.State = .{ .spin = .{ .ref = .{ .speed = 0, .time = .from(0), .count = 0, .frame = 0 } } };
-        try testing.expectEqual(row.cut, D.move(&now, &state, &idle, row.why, row.to));
+        try testing.expectEqual(row.cut, D.move(&now, &holds, &state, &idle, row.why, row.to));
         try testing.expectEqual(row.to, now.at);
         try testing.expectEqual(row.cue, now.cue);
         try testing.expectEqual(row.loop_after, now.loop);
         try testing.expectEqual(row.slip, now.slip != null);
+        // what holds a deck away ends with slip, and with nothing else
+        try testing.expectEqual(row.slip, holds.away());
         try testing.expectEqual(row.waits, now.waiting != null);
         try testing.expectEqual(row.told, state == .free);
     }
@@ -5672,8 +5724,9 @@ test "a place at or past a loop's end is as far past its start, less whole lengt
 test "the move tells a held platter the place's frame, slip's return too, whose place ends with slip" {
     var now = movable(.none);
     var state: platter.State = .{ .held = .{ .anchor_count = 0, .anchor_frame = 0, .follow = 0, .by = .touch } };
-    const under = now.slip.?.under;
-    try testing.expectEqual(@as(?Cut, .slip), D.move(&now, &state, &idle, .slip, now.slip.?.under));
+    const under = now.slip.?;
+    var holds: Holds = .{};
+    try testing.expectEqual(@as(?Cut, .slip), D.move(&now, &holds, &state, &idle, .slip, now.slip.?));
     try testing.expectEqual(under, now.at);
     try testing.expectEqual(@as(i64, under.frame) << 32, state.held.anchor_frame);
 }
@@ -5681,7 +5734,7 @@ test "the move tells a held platter the place's frame, slip's return too, whose 
 test "a jog reply on a deck whose loop was left while an end was held moves no end and is no hold: the adjustment ends, and the jog is the platter's again" {
     // as a pad's jump made on its beat leaves it: out of the loop, the end still held
     var deck = play(loadedDeck()).deck;
-    deck.keys.loop_in = true;
+    deck.holds.begin(.loop_in, .down);
     deck.track.loaded.loop = .{ .set = .{ .in = 100, .out = 200 } };
     deck.track.loaded.adjusting = .{ .end = .in };
     deck.platter = .{ .free = .{ .coasting = true } };
@@ -5700,7 +5753,7 @@ test "a jog reply on a deck whose loop was left while an end was held moves no e
     }
     h.reply(&held, wake, 1, null);
     h.reply(&held, wake + 4 * ms, 1, periodFor(140));
-    held.keys.loop_in = true;
+    held.holds.begin(.loop_in, .down);
     held.track.loaded.loop = .{ .set = .{ .in = 100, .out = 200 } };
     held.track.loaded.adjusting = .{ .end = .in };
     held.platter = .{ .free = .{} };
@@ -5709,4 +5762,34 @@ test "a jog reply on a deck whose loop was left while an end was held moves no e
     try testing.expectEqual(@as(?platter.Noted, null), h.noted);
     try testing.expect(held.platter == .free);
     try testing.expectEqual(@as(?Adjusting, null), held.track.loaded.adjusting);
+}
+
+test "the holds: a place for each, begun and ended alone; a hold keeps its key or the wake it began at; away is the hand, a loop or a pad; a deck's holds are 14 bytes" {
+    var holds: Holds = .{};
+    try testing.expect(!holds.away() and !holds.waiting());
+    try testing.expectEqual(command.Adjust.none, holds.adjust());
+    // a key of each kind comes back as it went in, with the hold's one more fact beside it
+    holds.begin(.preview, .keyed(.hotCue(7)));
+    try testing.expectEqual(Key.hotCue(7), holds.of(.preview).key());
+    holds.begin(.pad, .keyed(.slipLoop(grid.loop_max_exp)));
+    try testing.expectEqual(Key.slipLoop(grid.loop_max_exp), holds.of(.pad).key());
+    try testing.expect(Key.slipLoop(grid.loop_min_exp) != Key.hotCue(0) and Key.cue != Key.hotCue(0));
+    try testing.expect(holds.away() and !holds.waiting());
+    // a hold that waits keeps its wake, to the last of its 14 bits
+    holds.begin(.loop_in, .timed(std.math.maxInt(Holds.Ms)));
+    try testing.expectEqual(@as(Holds.Ms, std.math.maxInt(Holds.Ms)), holds.of(.loop_in).since());
+    try testing.expect(holds.waiting());
+    try testing.expectEqual(command.Adjust.in, holds.adjust());
+    // one ended leaves the others
+    holds.end(.pad);
+    try testing.expect(!holds.away() and holds.on(.preview) and holds.on(.loop_in));
+    holds.begin(.loop_out, .down);
+    holds.end(.loop_in);
+    try testing.expectEqual(command.Adjust.out, holds.adjust());
+    try testing.expect(!holds.waiting());
+    holds.begin(.hand, .down);
+    holds.begin(.loop, .down);
+    holds.endAway();
+    try testing.expect(!holds.away() and holds.on(.preview) and holds.on(.loop_out));
+    try testing.expectEqual(14, @sizeOf(Holds));
 }
