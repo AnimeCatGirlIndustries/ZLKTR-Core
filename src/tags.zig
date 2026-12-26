@@ -454,7 +454,8 @@ pub const Texts = struct {
     found: Set = .empty,
     /// Only part of the field's text is in the buffer: the buffer had no more room, or the
     /// text is longer than `bounds.text_bytes`. A text marked cut is never the source of a
-    /// write.
+    /// write to a file's own tags. (A page-form file carries it as far as it was read, to
+    /// show: `audio/form_tags.zig`.)
     cut: Set = .empty,
     /// A frame or a comment of the field held bytes that are not the text its encoding
     /// says; it was passed over, and a later one may still have filled the field.

@@ -434,7 +434,7 @@ fn served(source: []const u8, out: *std.ArrayList(u8)) !void {
     const layout: form.Layout = .{ .frames = 4, .tags = @intCast(tag.len), .waveform = false, .pictures = count.chunkBytes() };
     try testing.expect(layout.fits());
 
-    try out.appendSlice(a, &layout.head(.{ .converter = 1, .version = 2, .rate = 44_100, .frames = 4 }));
+    try out.appendSlice(a, &layout.head(.{ .converter = constants.audio_form.converter_version, .version = 2, .rate = 44_100, .frames = 4 }));
     if (tag.len != 0) {
         try out.appendSlice(a, &layout.tagsHead());
         try out.appendSlice(a, tag);
@@ -871,4 +871,44 @@ test "a FLAC's pictures passed over: a type with a zero byte in it, a type too l
     var out: [64]u8 = undefined;
     var find: picture.Find = .{ .where = .{ .flac = .{} } };
     try testing.expectEqual(picture.Result.none, find.step(from, source.items.len, &out));
+}
+
+test "a text the reader calls bad is not carried; a WAV's front cover cut off by the file's end is not, and the find takes another" {
+    var flac_source: std.ArrayList(u8) = .empty;
+    defer flac_source.deinit(a);
+    try build.flac(&flac_source, &.{ "ALBUM=\xff\xfe", "TITLE=A song" });
+    var out: [64]u8 = undefined;
+    const from_source = try tags.texts(Bytes{ .bytes = flac_source.items }, flac_source.items.len, &out);
+    try testing.expect(from_source.bad.contains(.album));
+    const written = try write(Bytes{ .bytes = flac_source.items }, flac_source.items.len, &room_texts, &room_tag);
+    const from_served = try tags.texts(Bytes{ .bytes = written }, written.len, &out);
+    try testing.expect(from_served.bad.eql(.empty));
+    try testing.expectEqual(@as(?[]const u8, null), from_served.get(&out, .album));
+    try testing.expectEqualStrings("A song", from_served.get(&out, .title).?);
+
+    // a WAV's tag after its audio: a whole JPEG, then a front cover the file ends inside.
+    // (An MP3's tag is bounded by the file, so there the frame does not hold together and
+    // the find takes the picture before it from both.)
+    var frames: std.ArrayList(u8) = .empty;
+    defer frames.deinit(a);
+    try build.frame(&frames, "APIC", "\x00image/jpeg\x00\x04\x00" ++ "a back");
+    try build.frame(&frames, "APIC", "\x00image/jpeg\x00\x03\x00" ++ jpeg);
+    var tag: std.ArrayList(u8) = .empty;
+    defer tag.deinit(a);
+    try build.tag(&tag, frames.items);
+    var wav: std.ArrayList(u8) = .empty;
+    defer wav.deinit(a);
+    try build.wav(&wav, tag.items);
+    // the chunk's pad, the tag's padding and the cover's last four bytes are not in the file
+    const source = wav.items[0 .. wav.items.len - (tag.items.len & 1) - 16 - 4];
+    try testing.expectEqualSlices(u8, jpeg[0 .. jpeg.len - 4], source[source.len - (jpeg.len - 4) ..]);
+    var picture_bytes: [64]u8 = undefined;
+    var find: picture.Find = .{ .where = .{ .chunks = null } };
+    try testing.expectEqual(picture.Result.none, find.step(Bytes{ .bytes = source }, source.len, &picture_bytes));
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(a);
+    try served(source, &file);
+    var find_served: picture.Find = .{ .where = .{ .chunks = null } };
+    try testing.expectEqual(picture.Result{ .jpeg = 6 }, find_served.step(Bytes{ .bytes = file.items }, file.items.len, &picture_bytes));
+    try testing.expectEqualStrings("a back", picture_bytes[0..6]);
 }
