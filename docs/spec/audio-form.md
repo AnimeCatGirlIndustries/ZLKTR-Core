@@ -243,18 +243,20 @@ one after it that fits; a text the reader calls bad; a WAV's and a FLAC's front 
 off by the file's end, and an MP3's, where both finds agree. The picture find and this share one reading of a picture's lead
 (`picture.apicLead`, `picture.flacLead`).
 
-Not built: the desktop's serving of converted files and its cache, and a deck's byte path.
+The desktop serves converted files and holds them (`zlktr-desktop`, `src/app/net/Converted.zig`,
+its net.md, "Converted files", from its `e159254`). Not built: the desktop's converting ahead
+for the prepare playlists, and a deck's byte path.
 
 ## The desktop's side
 
 | | |
 |---|---|
-| When it converts | the whole track when a deck asks about the file (a stat, an open, a read). Ahead of that, for the tracks of the prepare playlists it is given: about 5 s from the track's start and from each cue point and loop start, the residents' rule ([deck-transport.md](deck-transport.md)), its numbers taken from Core's constants when they land there |
+| When it converts | the whole track at its open, front to back, a read waiting for the bytes it asks. Not at a stat or a listing, which a deck makes of every file it browses: they give the size and convert nothing. Built. Ahead of an open, not built, for the tracks of the prepare playlists it is given: about 5 s from the track's start and from each cue point and loop start, the residents' rule ([deck-transport.md](deck-transport.md)), its numbers taken from Core's constants when they land there |
 | What it is given | a list of paths relative to the shared folder, in order: empty until the library supplies the prepare playlists; the on-demand path works alone meanwhile |
-| What it holds | converted tracks in memory up to a setting, the largest it may hold; past it the least recently asked for goes first, never one a deck has open |
-| A size before conversion | a stat gives the served file's exact size and does not wait for the conversion. The size is the RIFF header, every chunk with its head and pad, and the track's length times 6. The length is from the source's header: `file_frames` is the count the deck's own decode gives, for an MP3 the frames its Xing or Info tag counts, less the delay and padding its LAME extension gives (none where there is no extension), as `audio.mp3` reads them. The `id3 ` chunk's size needs the source's tags read and translated, the picture chunk's the source's picture found, read once with them, and the waveform chunk's size follows from the length: the desktop reads a source's tags once, at the first stat or listing that needs its size, and keeps the size with the source's version and the converter's |
+| What it holds | converted tracks in memory up to a setting, the largest it may hold (2 GiB until set); past it the least recently opened goes first, never one a deck has open, so with enough open at once more than the setting is held. Built |
+| A size before conversion | a stat gives the served file's exact size and does not wait for the conversion. The size is the RIFF header, every chunk with its head and pad, and the track's length times 6. The length is from the source's header: `file_frames` is the count the deck's own decode gives, for an MP3 the frames its Xing or Info tag counts, less the delay and padding its LAME extension gives (none where there is no extension), as `audio.mp3` reads them. The `id3 ` chunk's size needs the source's tags read and translated, the picture chunk's the source's picture found, read once with them, and the waveform chunk's size follows from the length: the desktop reads a source's tags once, at the first stat or listing that needs its size, and keeps the size by the source's path, inode, size and modification time, for as long as it runs: a new converter is a new program. Built. A source whose header counts more audio than the file can hold is served as it is |
 | The most before `data` | the `id3 ` chunk carries no picture and is bounded by the tag readers' own bounds (`constants.tags`); its body is held to 65,536 bytes, so the chunks before `data` together (the mark and `id3 `) have the largest size given with [the chunks' bytes](#the-two-chunks-bytes-proposed-to-the-decks-session), and what it carries is a list: Serato's Markers2 and BeatGrid objects (Markers_ where a source has only the old one), the tempo, the key, and the text frames a browser and a deck's screen show. Not carried: Serato's Overview (the file has its own waveform chunk), Offsets_ and any other object that describes the source's bytes, which is false of the served ones, and pictures. An object is carried as far as the tag readers read it (`constants.tags.object_bytes` each; a longer one is not read from the source either), so the marks are two objects of that size at most, and with every text at the longest the readers read the whole list is 50,520 bytes: it always fits, and nothing is cut to fit. Preparing a drive writes the same chunks by the same writer (the library's plan, its phase 5) |
-| Tags | a source whose tags are not ID3 (a FLAC's comments, base64 Serato objects) is written as ID3 frames in the `id3 ` chunk ([what is built](#what-is-built), `form_tags`). Tested for each source container: the marks, the grid, the tempo and the text read from the served file are those read from the source. To be tested with the serving: the served file's path maps back to one source |
+| Tags | a source whose tags are not ID3 (a FLAC's comments, base64 Serato objects) is written as ID3 frames in the `id3 ` chunk ([what is built](#what-is-built), `form_tags`). Tested for each source container: the marks, the grid, the tempo and the text read from the served file are those read from the source. The served file is at its source's own path, so one path is one source |
 
 ## What it costs and what is not known
 
@@ -265,15 +267,15 @@ Not built: the desktop's serving of converted files and its cache, and a deck's 
 | An old deck against a converting desktop | reads the whole converted file through its present loader where it read a smaller compressed one: its load over the network gets longer for compressed sources. By how much is not measured |
 | Not measured | the link's rate under the seal on the wire; the unit's port's speed (the deck reads it); a load with a deck playing, with underruns and late turns counted. The first sitting measures these |
 
-## What this changes elsewhere, when built
+## What this changes elsewhere
 
-- [decoders.md](decoders.md): "the desktop's library needs neither conversion nor the
-  resampler" stops being true.
-- [tree.md](tree.md): `audio/<path>` is the library's files as they are, or converted to
-  the page form under the same name.
+Changed with the desktop's serving: [decoders.md](decoders.md) no longer says the desktop
+needs neither conversion nor the resampler; [tree.md](tree.md) says `audio/<path>` is the
+library's files as they are, or converted to the page form under the same name; and
+`zlktr-desktop`'s net.md, library.md and plan. Still to change, with a deck's byte path:
+
 - `zlktr-xz`, files.md: "The desktop needs neither conversion nor the resampler for its
   library"; and the loader gains the byte path and its refusals.
-- `zlktr-desktop`: net.md, library.md, audio.md.
 - [ninep.md](ninep.md), a listing's `version` ("another when the file's contents are"):
   the served bytes also change with the converter, which the version does not show; the
   conversion's mark does.

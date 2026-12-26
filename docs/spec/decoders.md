@@ -112,8 +112,5 @@ as this build compiles it.
 
 ## Open
 
-- Conversion between rates (`zlktr-xz`'s `disk/convert.zig`) moves only if a second program
-  needs it: the desktop's library needs neither conversion nor the resampler
-  (`zlktr-xz`'s files.md). Its plan waits for the desktop to say it does.
 - An MP3 with no Xing or Info tag is refused before any frame is decoded (audio.md): nothing
   here changes that.

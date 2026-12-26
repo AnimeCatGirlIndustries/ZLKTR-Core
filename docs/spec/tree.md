@@ -64,7 +64,9 @@ Checked with the disk subsystem, which owns the disk thread.
       query              request  rows, a track, lists, sessions, plays, matches (below)
       changes            request  write "since <rev>"; read the rows written after it
       apply              request  write a batch of rows; read what conflicted and the rev taken up to
-      audio/<path>       bytes    the library's audio files, by their path in it; read only
+      audio/<path>       bytes    the library's audio files, by their path in it; read only.
+                                  As they are, or converted to a deck's page form under
+                                  the same name (audio-form.md)
       analysis/<hh>/<key>.anl  bytes   analysis files, until the container decision (O10)
       incoming/<name>    bytes    files being sent to this library (below)
 ```
