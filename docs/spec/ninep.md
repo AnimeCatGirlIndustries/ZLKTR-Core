@@ -11,10 +11,8 @@ promises. The rules it keeps are [wire.md](wire.md)'s; the tree a device serves 
 | `codec.decode(bytes, msize)` | one whole message: its size field equals `bytes.len`, which is at most `msize` | `{tag, message}`, a view: every string and every `Rread`'s or `Twrite`'s data is a slice of `bytes`, valid while `bytes` is unchanged. Or `Malformed` |
 | `codec.encode(buffer, msize, tag, message)` | a message, which may borrow its strings and data from anywhere | the bytes written at the start of `buffer`, size field included; strings and data are copied, nothing is kept. `NoSpace` when it would exceed `buffer` or `msize`; `Malformed` for a string over 65,535 bytes, text with a zero byte, or a walk of more than sixteen |
 | `codec.encodeStat(buffer, stat)`, `codec.decodeStat(bytes)` | one stat entry as a directory's read carries them, its own size[2] first: written at the start of `buffer`, or decoded from the start of `bytes` with how many bytes it took, so a client walks a directory's data entry by entry. The decoded text is a view into `bytes`. `Rstat` and `Twstat` carry the same entry after their count | the entry's bytes; `NoSpace` or `Malformed` as for a message |
-| `header.decodeHeader(bytes[0..7], msize)` | a message's first seven bytes | its size, type and tag; how many bytes follow is `size - 7` |
-| `header.decodeReadReply(bytes[0..11], msize)` | the first eleven bytes of a reply to a `Tread` | `rread {tag, count}`, with `count` bytes of data to follow; or `rerror` with the header, the whole message then decoded by `decode` |
-| `header.decodeTwriteHeader(bytes[0..23], msize)` | a `Twrite`'s first twenty-three bytes | its tag, fid, offset and count |
-| `header.encodeRreadHeader(out, msize, tag, count)`, `header.encodeTwriteHeader(out, msize, tag, fid, offset, count)` | a payload's length; the payload stays where it lies | the header alone, identical to the whole message's first bytes. `NoSpace` beyond `msize` |
+| `header.frameSize(first, msize)` | a message's first four bytes | its whole length, for a reader that then takes `size - 4` more bytes. `Malformed` under a header's length or over `msize` |
+| `header.encodeRreadHeader(out, msize, tag, count)` | a payload's length; the payload stays where it lies | the `Rread`'s eleven-byte header alone, identical to the whole message's first bytes. `NoSpace` beyond `msize` |
 | `header.negotiate(theirs, ours)` | the size the other end said and the most this end allows | the lesser, or null below `constants.ninep.msize_min` (the connection is refused) |
 | `header.maxRead(msize)`, `header.maxWrite(msize)` | | the most data one `Rread` or `Twrite` carries |
 
@@ -39,24 +37,21 @@ is the caller's own sizing, and is never sent.
 | A walk | it has more than sixteen names, or an `Rwalk` more than sixteen qids |
 | A stat | its own size field disagrees with its fields' length, or with the count before it |
 | Text | it is not UTF-8, or it holds a zero byte |
-| A reply to a `Tread` | it is neither `Rread` nor `Rerror`, an `Rread`'s count disagrees with its size, or an `Rerror` is shorter than eleven bytes |
 
 Nothing else is judged: a walk's names, a mode, a version string, a fid's existence and a
 tag's use are the caller's.
 
-## Reading a payload into its place
+## A header apart from its payload
 
-A reader of a stream takes eleven bytes, decodes them with `decodeReadReply`, and for
-`rread` reads the next `count` bytes straight into the buffer that asked for them (the
-deck: an arena page, by a vectored read on its ring). For `rerror` it reads the rest into
-its own buffer and decodes the whole. Eleven bytes are safe to wait for because every
-`Rerror` a zlktr device sends is longer (`header.min_rerror_bytes`, from the shortest
-refusal word). A reader that may face another server's shorter `Rerror` takes seven with
-`decodeHeader` first.
+A reader of a stream takes four bytes, learns the message's length from them with
+`frameSize`, and receives the rest into its own buffer: every message is read whole and
+decoded by `decode`, whose `Rread` and `Twrite` data are views into that buffer. The
+client copies a read's data from there into the buffer that asked for them.
 
-A `Twrite` arrives the same way: twenty-three bytes, then its data into the chunk the
-serving side hands on. A sender writes a header made by `encodeRreadHeader` or
-`encodeTwriteHeader` and then the payload from where it lies.
+A sender of an `Rread` writes the header made by `encodeRreadHeader` and then the data
+from where they lie: the server's file fills the reply's area after the header's eleven
+bytes, and nothing is copied to frame them. Every `Rerror` a zlktr device sends is at
+least as long as that header (`header.min_rerror_bytes`, from the shortest refusal word).
 
 ## Pairing
 
@@ -579,7 +574,7 @@ the unmerged branch `ninep-binding`, for the same rethink.
 |---|---|
 | Work a call | one pass over the message, so at most `msize` bytes; the header functions a fixed amount |
 | Memory | none taken; a decoded walk is the largest value, sixteen slices or sixteen qids |
-| A reply to a `Tread` | read as eleven bytes and then the rest. Safe against every zlktr device, whose shortest `Rerror` is longer (`header.min_rerror_bytes`); a foreign server's `Rerror` may be nine bytes (an empty text), and a reader waiting for eleven then waits out its deadline. The deck reads eleven: it plays only from zlktr devices, and a deadline missed drops the connection, which is a refusal and never a misread. A reader that must face any server takes seven with `decodeHeader` first |
+| A reply to a `Tread` | read whole, as every message is: four bytes for its length, then the rest, into the reader's one buffer. An `Rread`'s data are then copied once, into the buffer that asked for them |
 | `msize` | an argument everywhere. A connection's is never below `constants.ninep.msize_min` (32 KiB), so a page of a deck's arena and its `Rread` header are one message |
 
 ## How it is checked
@@ -598,7 +593,7 @@ name with as many letters u, so no length changes.
 Host tests, beside the code: `Tversion`, `Tread` and `Rread` byte for byte as intro(5)
 lays them out; every one of the twenty-seven messages encoded, decoded and encoded again to
 the same bytes; each malformed case above; `NoSpace` for a short buffer and for `msize`; the
-header functions against the whole messages' first bytes; `Rerror` told apart from `Rread`;
+an `Rread`'s header alone against the whole message's first bytes; a message's length held to a header's and to `msize`;
 a page and its header within the least `msize`; `negotiate`'s floor; 4,096 seeded rounds of bytes mutated from valid messages (bytes flipped, cut short, lengthened, the size set to match), each decoded from a slice of exactly its length, to a message that encodes back to the same bytes or to `Malformed`. The deck's 32-bit
 build runs the same tests ([design.md](../design.md#builds)). The server machine, with a tree of four nodes in memory and a client made of the codec and pairing: a pairing by the code shown and an attach, a walk, an open, reads and a clunk; an attach unpaired, a uname that is no uid and a uname in the server's own name refused; a wrong code costing a try; a resume by the session key; a walk in full, stopped part way, refused at its first name, a clone, and `..` held at the root; a read answered later and completed in the kept buffer, and one flushed never sent; a tag reused while in flight dropping the connection; a completion of the wrong kind answered `malformed`; both tables full; `Tversion` forgetting and clunking; a read on a fid not opened, a stat, a refused remove that still clunks; a reply from the client dropping the connection. The client machine, against the server's machine over a tree in memory, its opening made by hand from the codec and pairing: a file opened as one request, read to its end, stated and closed, its entry taken again under a new generation; a read asked on across four messages to the file's end, one that fills its buffer exactly, and one taken once; a directory read two entries a message to its end, each entry decoded, an offset out of step and a second read refused, and the beginning asked again after one given up; a path of nineteen names in two walks; an open refused at its first walk, within it, in its second walk and at its open, the fid clunked first wherever the server held one, and no entry lost; nine paths that are no path, a name past 765 bytes and a path past 4,096 refused, each taken at its limit refused before anything is sent, with a stale file, an empty buffer and a read of a file open for writing; four requests outstanding answered out of order, and a fifth refused `full`; a request given up before it is sent, flushed, answered before its flush is sent, and answered across it with the slot held until the flush's answer, no buffer written in any; an open given up clunked by the machine; a file closed with a read of `events` waiting, the read flushed and every slot and entry free after; a late read flushed with the session kept, its slot free at the `Rflush` and a new read answered after it; a read late again with its flush unanswered ending the session, every call saying so; an open found late running on to its clunk with the session kept; a new session making the old one's file and token stale; each of the session's ends; a refusal in an unknown word; the seal's room. The opening, against the server's machine: a code typed pairing in seven messages, with the server's uid, the key the server kept and the root's qid, and a client then opening and reading a file through the session; a kept key resuming with no code shown, and a key the server does not hold refused; a wrong code refused at the cost of a try; what is no code, a random source of zeros and no code shown each failing after three messages with no response sent; a version refused, a message size offered above what was asked or below the least, a name the server does not attach; a forged confirmation taken for an impostor's with no attach sent; a challenge in this device's own name, as a reflector would hand it on, refused with no response sent; each of its ends; every message within `outBytes`. A directory's read: the entries plan9port's ramfs gave for `ls -l /`, each decoded and encoded back to its bytes. Pairing: the draft's B.3 vectors for ristretto255 and SHA-512 (lv_cat and prepend_len; the generator string, its hash and the generator; Ya, Yb, K and ISK in initiator-responder mode; the scalar multiplication of B.3.10; the points of B.3.11, Y_i1 and Y_i2, refused as the identity); a code accepted once with both confirmations checking and the same session key at both ends; a resume confirmed both ways, and refused under another key; a wrong code costing a try and the third spending it, and the minute spending it; a forged confirmation refused by the client; another client's response, a moved point and the identity refused; no code shown, a bad code and a bad server point refused before anything is sent; random bytes that mask to zero an error at both ends; the three records to bytes and back.
 

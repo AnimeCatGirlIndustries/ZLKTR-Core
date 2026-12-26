@@ -42,8 +42,8 @@ All thirteen requests of the original dialect and nothing added.
 |---|---|
 | Shape | functions over whole messages: bytes in, a message out; a message in, bytes out |
 | State | none between calls, and no tag or fid table in the codec: those are the caller's, of a capacity it fixes. `NOTAG` and `NOFID` are named constants |
-| A header alone | a message's size, type and tag decode from its first 7 bytes, and an `Rread`'s or a `Twrite`'s count from its header, with no need for the payload to lie after them: a deck reads the header into its own buffer and the payload straight into its place |
-| A header without its payload | a `Tread`'s, an `Rread`'s and a `Twrite`'s header encode alone: the payload is sent from where it already lies |
+| A header alone | a message's length is read from its first 4 bytes, with no need for the rest to lie after them: a reader takes the length, then the message whole |
+| A header without its payload | an `Rread`'s header encodes alone: the payload is sent from where it already lies |
 | The message size | the negotiated `msize` is an argument. A message that claims more is `Malformed` before anything more is read |
 | Deadlines | the caller's. The codec states only that decoding a whole message is one bounded pass |
 | I/O | none: the deck drives it from its ring, the desktop from `std.Io` |
