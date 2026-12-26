@@ -132,6 +132,21 @@ pub const palette = struct {
     pub const swatches = 16;
 };
 
+/// A track in a deck's page form, as a file (audio/form.zig). docs/spec/audio-form.md.
+pub const audio_form = struct {
+    /// The form's rate, Hz: a deck's page's.
+    pub const rate_hz = 44_100;
+    /// The chunk of the conversion's mark, and the layout of its body written here.
+    pub const mark_chunk = "zlkm".*;
+    pub const mark_layout = 1;
+    /// The chunk of the waveform, and the layout of its body written here.
+    pub const waveform_chunk = "zlkw".*;
+    pub const waveform_layout = 1;
+    /// The most bytes of the `id3 ` chunk's body before the audio: the source's tags as
+    /// carried. With it the first sample is at most 65,636 bytes into a file.
+    pub const tags_bytes_max = 65_536;
+};
+
 /// The audio key: what identifies a file's audio. docs/spec/audio-key.md.
 pub const audio_key = struct {
     /// Bytes in one window of the audio region.
