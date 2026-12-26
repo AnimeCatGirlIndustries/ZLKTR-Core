@@ -1,6 +1,7 @@
 # Direction, search, resident tracks and the prepare playlists (proposed)
 
-Nothing here is built. [The deck's contract](deck.md) stays authoritative
+Step 1 of [the order of work](#the-order-of-work) is built; nothing else
+here is. [The deck's contract](deck.md) stays authoritative
 until a step lands and moves its section there. Decided points are marked
 decided; the rest is proposed. The behaviour is this project's own. Where a figure is
 marked "first value", it starts from what analysis of the stock host
@@ -103,21 +104,46 @@ platter, by [the move](#the-move).
 
 ## The move
 
-Every write of the position names why, and one table says what follows:
+Every write of the position names why, and one table says what follows.
+Built: `move` in `src/deck/model.zig` is the only writer of a deck's place
+beside a block's own walk and a load, and the loop's wrap of a place is one
+function, `wrapped`. The rows built, as the model has them:
 
-| Why | The cue | A loop the place is outside | Slip | The platter told | Cut counted |
+| Why | The cue | The loop | Slip | A jump that waits | The platter told | Cut |
+|---|---|---|---|---|---|---|
+| `cue`: CUE on a playing deck, a preview let go | stays | stays | ended | ended | yes | `cue` |
+| `cue_set`: CUE on a stopped deck away from its cue point | the place | stays | stays | ended | yes | none |
+| `hot_cue`: a pad, at once | the point | left when the point is outside it | ended unless SLIP is on | ended | yes | `hot_cue` |
+| `hot_cue_waited`: a pad's jump made on its beat | the point | left when the point is outside it | ended unless a hot cue's pad holds it | ended | yes | `hot_cue` |
+| `reloop`: at once or on its beat | stays | the loop set, played | stays | ended | yes | `reloop` |
+| `seam`: a deck past the end of a loop made or resized; SHIFT and IN | stays | stays | stays | stays | yes | `reloop` |
+| `end_moved`: a loop's end moved by the jog before the deck | stays | stays | stays | stays | no: the jog is the loop's | `reloop` |
+| `loop_call`: CALL | the loop's start | the loop called, played | ended | ended | yes | `cue` |
+| `jump`: a jump of beats | stays | moves with it | stays: the deck moves, the place underneath does not | ended | yes | `jump` |
+| `slip`: slip's return | stays | stays | ended | ended | yes | `slip`, when the place is not where the deck is |
+| `platter`: a held record at rest, a scrub's counts | stays | stays | stays | stays | no: the place is the platter's | none |
+
+A cut is counted when the deck sounds; the caller knows whether it does.
+Tested by the model's table test, one row a reason (Core's tests, 686
+passed, and the ARM container's).
+
+Two rules stand side by side that are to be one: a pad's jump at once ends
+slip unless SLIP is on, and the same jump made on its beat ends slip unless
+a hot cue's pad holds it. They differ when SLIP was switched between the
+press and the beat, and for a pad pressed on a stopped deck that a hand
+holds away. Proposed: the second rule for both, decided with step 2, where
+a hold has one registry.
+
+Proposed rows, with their steps:
+
+| Why | The cue | The loop | Slip | The platter told | Cut |
 |---|---|---|---|---|---|
-| CUE, a preview let go | stays | stays | ended | yes | `cue` |
-| Hot cue | moves to it | left | ended unless SLIP is on | yes | `hot_cue` |
-| Reloop, a loop's seam by a resize | stays | entered | stays | yes | `reloop` |
-| Beat jump, a tap, the large jump | stays | the loop moves with it | stays: the deck moves, the place underneath does not | yes | `jump` |
-| A scan, a scrub | stays | left | ended where the deck is | yes | `jump` |
-| Needle search | stays | left | ended | yes | `jump` |
-| Slip's return | stays | stays | ended | yes | `slip` |
-| A switch of track | the track's own | the track's own | ended | yes | `replaced` |
+| A tap, the large jump (step 4) | stays | moves with it | stays | yes | `jump` |
+| A scan, a scrub (step 4; a scrub is `platter` today, and leaves nothing) | stays | left | ended where the deck is | yes | `jump` |
+| Needle search (step 4) | stays | left | ended | yes | `jump` |
+| A switch of track (step 6; a load makes the deck's track anew today) | the track's own | the track's own | ended | yes | `replaced` |
 
-The first six rows are today's rules gathered; "a scan" and "needle search"
-are new. A jump to frames that are not in memory is silence, counted, until
+A jump to frames that are not in memory is silence, counted, until
 [the shuttle](#the-shuttle) brings them.
 
 ## Search
@@ -311,7 +337,7 @@ Each reviews the other's change to a file both use before it lands.
 
 | Step | Is | Changes behaviour |
 |---|---|---|
-| 1 | The move: one operation, the table above; the loop's wrap written once | no |
+| 1 | The move: one operation, the table above; the loop's wrap written once. Built | no |
 | 2 | Holds: one registry | no |
 | 3 | Reverse and censor; REV bound | yes |
 | 4 | Travel; search, the tap and the large jump; SEARCH bound | yes |

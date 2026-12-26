@@ -788,12 +788,10 @@ pub fn Of(comptime d: Description) type {
                         switch (to.track) {
                             .empty => {},
                             .loaded => |*playing| switch (playing.loop) {
-                                // SHIFT and IN while looping: back to the loop's start, as the stock
-                                // software does (a cut)
+                                // SHIFT and IN while looping: back to the loop's start (a cut)
                                 .looping => |l| if (deck.shift) {
-                                    playing.at = .{ .frame = l.in };
-                                    to.platter = Platter.cued(deck.platter, jog_, l.in);
-                                    return .{ .deck = to, .cut = .reloop };
+                                    const cut = move(playing, &to.platter, jog_, .seam, .{ .frame = l.in });
+                                    return .{ .deck = to, .cut = cut };
                                 } else {
                                     // IN on a looping deck keeps the start, for the jog to move while
                                     // it is held (IN ADJUST)
@@ -942,7 +940,7 @@ pub fn Of(comptime d: Description) type {
                         if (reply.pressed.play) out.cut = pressPlay(&out.deck);
                         if (reply.pressed.cue) out.cut = pressCue(&out.deck, jog_) orelse out.cut;
                         if (reply.pressed.cue_up) out.cut = letGoCue(&out.deck, jog_) orelse out.cut;
-                        if (reply.edges.moved != 0) out.cut = moveEnd(&out.deck, adjusting, reply.edges.moved) orelse out.cut;
+                        if (reply.edges.moved != 0) out.cut = moveEnd(&out.deck, jog_, adjusting, reply.edges.moved) orelse out.cut;
                         return out;
                     }
                     const seen = seenOf(to, limits, wake_ns);
@@ -1015,17 +1013,138 @@ pub fn Of(comptime d: Description) type {
             return if (standing(playing, deck.platter, wait) == .waiting) wait else null;
         }
 
-        /// The deck put at a frame and still there, at once: no motor, no step, nothing to slide
-        /// from, so its next block is a cut on that frame.
-        fn stopAt(playing: *Playing, frame: u32) void {
-            playing.at = .{ .frame = frame };
+        /// The deck still, at once: no motor, no step, nothing to slide from, so its next
+        /// block is a cut where a move puts it.
+        fn stilled(playing: *Playing) void {
             playing.transport = .stopped;
             playing.motor = 0;
             playing.step = 0;
             playing.slid = false;
             playing.preview = .none;
-            playing.waiting = null;
-            playing.slip = null;
+        }
+
+        /// Why a deck's place is written (docs/spec/deck-transport.md, "The move").
+        const Why = union(enum) {
+            /// CUE on a playing deck, and the key that sounds a stopped deck let go: back to
+            /// the cue point.
+            cue,
+            /// CUE on a stopped deck away from its cue point: the cue point is the whole
+            /// frame where the deck stands, and the deck is on it.
+            cue_set,
+            /// A hot cue's pad, taken at once: its point, and SLIP's switch.
+            hot_cue: struct { point: u32, slip_on: bool },
+            /// A hot cue's jump that waited for its beat, made: its point. The place is the
+            /// point less what the block still has to go to the beat.
+            hot_cue_waited: u32,
+            /// RELOOP, at once or made on its beat: the loop set is played from its start.
+            reloop,
+            /// A place in the loop the deck plays, taken by the loop's own rule: a deck at or
+            /// past the end of a loop made or resized, where it would have been in the loop
+            /// (`wrapped`); SHIFT and IN, the loop's start.
+            seam,
+            /// A loop's end moved by the jog before the deck: the loop's start.
+            end_moved,
+            /// CALL: a stored loop, the deck at its start.
+            loop_call: sinc.Loop,
+            /// A jump of beats: the loop the deck plays as the jump moved it, when it plays one.
+            jump: ?sinc.Loop,
+            /// Slip's return: the place underneath.
+            slip,
+            /// The platter's own place: a held record at rest, and a scrub's counts.
+            platter,
+        };
+
+        /// The deck's place written, `to`, at a block's start. Every write of `Playing.at`
+        /// that is not a block's own walk (`after`) or a load is this one, and what follows
+        /// of the cue point, the loop, slip, a jump that waits and the platter is by `why`
+        /// alone, never by the caller:
+        ///
+        ///     why             cue point  loop                    slip                         waits  platter
+        ///     cue             stays      stays                   ended                        ended  told
+        ///     cue_set         the place  stays                   stays                        ended  told
+        ///     hot_cue         the point  left, the point outside ended unless SLIP is on      ended  told
+        ///     hot_cue_waited  the point  left, the point outside ended unless a hot cue's     ended  told
+        ///                                                        pad holds it
+        ///     reloop          stays      the loop set, played    stays                        ended  told
+        ///     seam            stays      stays                   stays                        stays  told
+        ///     end_moved       stays      stays                   stays                        stays  not told
+        ///     loop_call       its start  the loop, played        ended                        ended  told
+        ///     jump            stays      as the jump moved it    stays                        ended  told
+        ///     slip            stays      stays                   ended                        ended  told
+        ///     platter         stays      stays                   stays                        stays  not told
+        ///
+        /// The platter told is `Platter.cued` at the place's frame. What is returned is the
+        /// cut the write is when the deck sounds: the caller knows whether it does. Slip's
+        /// return to where the deck is already is none.
+        fn move(now: *Playing, state: *platter.State, jog_: *const Tracker, why: Why, to: Position) ?Cut {
+            const moved = !std.meta.eql(to, now.at);
+            now.at = to;
+            switch (why) {
+                .cue_set => now.cue = to.frame,
+                .hot_cue => |hot| now.cue = hot.point,
+                .hot_cue_waited => |point| now.cue = point,
+                .loop_call => |l| now.cue = l.in,
+                .cue, .reloop, .seam, .end_moved, .jump, .slip, .platter => {},
+            }
+            switch (why) {
+                // out of the loop that plays, the deck leaves it; the loop stays set
+                .hot_cue, .hot_cue_waited => {
+                    const point = now.cue;
+                    switch (now.loop) {
+                        .looping => |l| if (point < l.in or point >= l.out) {
+                            now.loop = .{ .set = l };
+                        },
+                        .none, .started, .set => {},
+                    }
+                },
+                .reloop => switch (now.loop) {
+                    .set => |l| now.loop = .{ .looping = l },
+                    .none, .started, .looping => {},
+                },
+                .loop_call => |l| now.loop = .{ .looping = l },
+                .jump => |with| if (with) |l| {
+                    now.loop = .{ .looping = l };
+                },
+                .cue, .cue_set, .seam, .end_moved, .slip, .platter => {},
+            }
+            switch (why) {
+                .cue, .loop_call, .slip => now.slip = null,
+                // played with SLIP off on a deck that is away: the deck is where the press
+                // put it, and nothing takes it back
+                .hot_cue => |hot| if (!hot.slip_on) {
+                    now.slip = null;
+                },
+                // made for a press that holds nothing with slip, on a deck that is away
+                .hot_cue_waited => if (now.slip) |slip| if (slip.by.key == Slip.no_key or Slip.isLoopKey(slip.by.key)) {
+                    now.slip = null;
+                },
+                .cue_set, .reloop, .seam, .end_moved, .jump, .platter => {},
+            }
+            switch (why) {
+                .seam, .end_moved, .platter => {},
+                .cue, .cue_set, .hot_cue, .hot_cue_waited, .reloop, .loop_call, .jump, .slip => now.waiting = null,
+            }
+            switch (why) {
+                .end_moved, .platter => {},
+                .cue, .cue_set, .hot_cue, .hot_cue_waited, .reloop, .seam, .loop_call, .jump, .slip => state.* = Platter.cued(state.*, jog_, to.frame),
+            }
+            return switch (why) {
+                .cue, .loop_call => .cue,
+                .hot_cue, .hot_cue_waited => .hot_cue,
+                .reloop, .seam, .end_moved => .reloop,
+                .jump => .jump,
+                .slip => if (moved) .slip else null,
+                .cue_set, .platter => null,
+            };
+        }
+
+        /// Where a place is in the loop a deck plays: at or past its end, as far past its
+        /// start, less whole lengths of the loop; before its end, where it is. The model's
+        /// one wrap of a place: a deck put into a loop, and the place underneath with slip.
+        fn wrapped(at: u64, l: sinc.Loop) u64 {
+            const in = @as(u64, l.in) << 32;
+            const out = @as(u64, l.out) << 32;
+            return if (at < out) at else in + (at - in) % (out - in);
         }
 
         /// CUE pressed (zlktr-xz's deck spec, "Cues and loops"). On a playing deck: back to the
@@ -1042,9 +1161,8 @@ pub fn Of(comptime d: Description) type {
             // CUE ends a jump that waits, on a deck it finds stopped as on one it stops
             playing.waiting = null;
             if (playing.transport == .playing) {
-                stopAt(playing, playing.cue);
-                deck.platter = Platter.cued(deck.platter, jog_, playing.cue);
-                return .cue;
+                stilled(playing);
+                return move(playing, &deck.platter, jog_, .cue, .{ .frame = playing.cue });
             }
             const on_cue = onCue(playing.*);
             const motor_heard = switch (deck.platter) {
@@ -1061,12 +1179,8 @@ pub fn Of(comptime d: Description) type {
                 playing.preview = .{ .how = .held };
                 return .cue;
             }
-            const frame = here(playing.*);
-            playing.cue = frame;
-            playing.at = .{ .frame = frame };
             // a hold keeps the record on the mark, so the next press finds the deck on its cue
-            deck.platter = Platter.cued(deck.platter, jog_, frame);
-            return null;
+            return move(playing, &deck.platter, jog_, .cue_set, .{ .frame = here(playing.*) });
         }
 
         /// CUE let go: a deck sounding from its cue point goes back to it and stops, at once; one
@@ -1093,8 +1207,8 @@ pub fn Of(comptime d: Description) type {
                     return false;
                 },
                 .held => {
-                    stopAt(playing, playing.cue);
-                    deck.platter = Platter.cued(deck.platter, jog_, playing.cue);
+                    stilled(playing);
+                    _ = move(playing, &deck.platter, jog_, .cue, .{ .frame = playing.cue });
                     return true;
                 },
             }
@@ -1136,25 +1250,12 @@ pub fn Of(comptime d: Description) type {
                 playing.waiting = wait;
                 return .{ .deck = to };
             }
-            playing.waiting = null;
-            playing.cue = frame;
-            playing.at = .{ .frame = frame };
-            // played with SLIP off on a deck that is away: the deck is where the press put it,
-            // and nothing takes it back
-            if (!deck.slip) playing.slip = null;
-            // out of the loop that plays, the deck leaves it; the loop stays set
-            switch (playing.loop) {
-                .looping => |l| if (frame < l.in or frame >= l.out) {
-                    playing.loop = .{ .set = l };
-                },
-                .none, .started, .set => {},
-            }
             const motor_heard = switch (deck.platter) {
                 .free => |free| !free.coasting,
                 .nudge => true,
                 .held, .spin, .scrub => false,
             };
-            to.platter = Platter.cued(deck.platter, jog_, frame);
+            _ = move(playing, &to.platter, jog_, .{ .hot_cue = .{ .point = frame, .slip_on = deck.slip } }, .{ .frame = frame });
             if (playing.transport == .playing) {
                 // sounding from a point already, CUE's or another pad's: this pad has the hold now
                 if (playing.preview.how != .none) playing.preview.by = Preview.pad(n);
@@ -1257,11 +1358,9 @@ pub fn Of(comptime d: Description) type {
                         playing.waiting = wait;
                         return .{ .deck = to };
                     }
-                    playing.waiting = null;
-                    playing.loop = .{ .looping = l };
-                    playing.at = .{ .frame = l.in };
-                    to.platter = Platter.cued(deck.platter, jog_, l.in);
-                    return .{ .deck = to, .cut = .reloop };
+                    // before `to` is read: the move writes it
+                    const cut = move(playing, &to.platter, jog_, .reloop, .{ .frame = l.in });
+                    return .{ .deck = to, .cut = cut };
                 },
             }
         }
@@ -1381,15 +1480,9 @@ pub fn Of(comptime d: Description) type {
                 return null;
             }
             if (!away) return null;
-            const under = now.slip.?.under;
-            now.slip = null;
-            const moved = !std.meta.eql(under, now.at);
-            now.at = under;
-            now.waiting = null;
             now.step = now.motor;
             now.slid = false;
-            state.* = Platter.cued(state.*, jog_, under.frame);
-            return if (moved) .slip else null;
+            return move(now, state, jog_, .slip, now.slip.?.under);
         }
 
         /// A deck that loops `l` and is at or past its end is put where it would have been in
@@ -1398,12 +1491,9 @@ pub fn Of(comptime d: Description) type {
         fn intoLoop(deck: *Deck, jog_: *const Tracker, l: sinc.Loop) ?Cut {
             const playing = &deck.track.loaded;
             const at = playing.at.fixed();
-            const in = @as(u64, l.in) << 32;
-            const out = @as(u64, l.out) << 32;
-            if (at < out) return null;
-            playing.at = .of(in + (at - in) % (out - in));
-            deck.platter = Platter.cued(deck.platter, jog_, playing.at.frame);
-            return .reloop;
+            const to = wrapped(at, l);
+            if (to == at) return null;
+            return move(playing, &deck.platter, jog_, .seam, .of(to));
         }
 
         /// IN held its time (docs/spec/deck.md, "Beat loops"): a loop of
@@ -1538,11 +1628,9 @@ pub fn Of(comptime d: Description) type {
             }
             const l = found orelse return .{ .deck = deck, .refused = .loop_call };
             const sounding = playing.transport == .playing;
-            stopAt(playing, l.in);
-            playing.cue = l.in;
-            playing.loop = .{ .looping = l };
-            to.platter = Platter.cued(deck.platter, jog_, l.in);
-            return .{ .deck = to, .cut = if (sounding) .cue else null };
+            stilled(playing);
+            const cut = move(playing, &to.platter, jog_, .{ .loop_call = l }, .{ .frame = l.in });
+            return .{ .deck = to, .cut = if (sounding) cut else null };
         }
 
         /// A jump of beats: the deck goes two to the power `exp` beats of the grid on, or back,
@@ -1568,25 +1656,23 @@ pub fn Of(comptime d: Description) type {
                 error.NoBeats => return refused,
                 error.BeforeStart => null,
             };
-            switch (playing.loop) {
-                .looping => |l| {
+            const with: ?sinc.Loop = switch (playing.loop) {
+                .looping => |l| with: {
                     const in = marks.grid.frameOn(l.in, beats) catch return refused;
                     const out = marks.grid.frameOn(l.out, beats) catch return refused;
                     if (out <= in or out > playing.frames) return refused;
-                    playing.loop = .{ .looping = .{ .in = @intCast(in), .out = @intCast(out) } };
+                    break :with .{ .in = @intCast(in), .out = @intCast(out) };
                 },
-                .none, .started, .set => {},
-            }
+                .none, .started, .set => null,
+            };
             // its part of a frame kept, but where an end of the track holds it
             const last = playing.frames -| 1;
-            playing.at = if (landed) |frame|
+            const place: Position = if (landed) |frame|
                 (if (frame <= last) .{ .frame = @intCast(frame), .part = playing.at.part } else .{ .frame = last })
             else
                 .{ .frame = 0 };
-            const frame = playing.at.frame;
-            playing.waiting = null;
-            to.platter = Platter.cued(deck.platter, jog_, frame);
-            return .{ .deck = to, .cut = if (playing.transport == .playing) .jump else null };
+            const cut = move(playing, &to.platter, jog_, .{ .jump = with }, place);
+            return .{ .deck = to, .cut = if (playing.transport == .playing) cut else null };
         }
 
         /// The end of the loop the jog is moving, if it is: LOOP IN or LOOP OUT held on a looping
@@ -1628,7 +1714,7 @@ pub fn Of(comptime d: Description) type {
         /// platter's own rate, a count 12.25 frames, to the nearest whole frame, within the track
         /// and at least a frame from the other end. The deck loops on; past an end moved before
         /// it, it goes to the loop's start (a cut).
-        fn moveEnd(deck: *Deck, adjusting: Adjusting, moved: i32) ?Cut {
+        fn moveEnd(deck: *Deck, jog_: *const Tracker, adjusting: Adjusting, moved: i32) ?Cut {
             const playing = &deck.track.loaded;
             const l = playing.loop.looping;
             const end: i64 = switch (adjusting.end) {
@@ -1651,11 +1737,8 @@ pub fn Of(comptime d: Description) type {
             }
             playing.loop = .{ .looping = to };
             playing.adjusting = .{ .end = adjusting.end, .rest = @intCast(rest) };
-            if (playing.at.frame >= to.out) {
-                playing.at = .{ .frame = to.in };
-                return .reloop;
-            }
-            return null;
+            if (playing.at.frame < to.out) return null;
+            return move(playing, &deck.platter, jog_, .end_moved, .{ .frame = to.in });
         }
 
         /// The tempo a slider at `place` asks over the range at `range`.
@@ -1825,7 +1908,7 @@ pub fn Of(comptime d: Description) type {
                             // drifts)
                             if (resting) {
                                 at_rest = true;
-                                now.at = .of(@intCast(p));
+                                _ = move(&now, &begun.platter, jog_, .platter, .of(@intCast(p)));
                                 break :held 0;
                             }
                             const c = Platter.correction(limits.*, p - @as(i64, @intCast(now.at.fixed())), a.speed);
@@ -1842,7 +1925,7 @@ pub fn Of(comptime d: Description) type {
                             scrub.last = jog_.count;
                             if (counts != 0) {
                                 const by: i64 = @intCast(@divTrunc(@as(i128, counts) * (@as(i128, d.scrub_turn_frames) << 32), d.jog.counts_a_turn));
-                                now.at = .of(within(@as(i64, @intCast(now.at.fixed())) + by, playing.frames));
+                                _ = move(&now, &begun.platter, jog_, .platter, .of(within(@as(i64, @intCast(now.at.fixed())) + by, playing.frames)));
                                 jumped = true;
                             }
                             break :scrub motor;
@@ -1887,10 +1970,8 @@ pub fn Of(comptime d: Description) type {
                     went = slipSettle(playing, deck.platter, deck.slip, &now, &begun.platter, jog_) orelse went;
                     if (now.slip) |*slip| {
                         var under: i64 = @as(i64, @intCast(slip.under.fixed())) + @divTrunc(playing.motor + motor, 2) * d.block_frames;
-                        if (!slip.by.loop) if (now.loop.played()) |l| {
-                            const in = @as(i64, l.in) << 32;
-                            const out = @as(i64, l.out) << 32;
-                            if (under >= out) under = in + @mod(under - in, out - in);
+                        if (!slip.by.loop and under >= 0) if (now.loop.played()) |l| {
+                            under = @intCast(wrapped(@intCast(under), l));
                         };
                         slip.under = .of(within(under, playing.frames));
                     }
@@ -1929,33 +2010,11 @@ pub fn Of(comptime d: Description) type {
         /// track; a hot cue's point the cue point, and a loop it is outside left; RELOOP's loop
         /// played. A cut at the block's start, said, and the platter is told.
         fn made(now: *Playing, state: *platter.State, jog_: *const Tracker, wait: Waiting, place: i64) Cut {
-            now.at = .of(within(place, now.frames));
-            now.waiting = null;
-            switch (wait.what) {
-                .hot_cue => {
-                    now.cue = wait.to;
-                    // made for a press that holds nothing with slip, on a deck that is away: the
-                    // deck is where the press put it, and nothing takes it back
-                    if (now.slip) |slip| if (slip.by.key == Slip.no_key or Slip.isLoopKey(slip.by.key)) {
-                        now.slip = null;
-                    };
-                    switch (now.loop) {
-                        .looping => |l| if (wait.to < l.in or wait.to >= l.out) {
-                            now.loop = .{ .set = l };
-                        },
-                        .none, .started, .set => {},
-                    }
-                },
-                .reloop => switch (now.loop) {
-                    .set => |l| now.loop = .{ .looping = l },
-                    .none, .started, .looping => {},
-                },
-            }
-            state.* = Platter.cued(state.*, jog_, now.at.frame);
-            return switch (wait.what) {
-                .hot_cue => .hot_cue,
+            const why: Why = switch (wait.what) {
+                .hot_cue => .{ .hot_cue_waited = wait.to },
                 .reloop => .reloop,
             };
+            return move(now, state, jog_, why, .of(within(place, now.frames))).?;
         }
 
         /// The deck after a block, and what is counted of the block.
@@ -5519,4 +5578,88 @@ test "the file's marks do not replace what the holder set or cleared, a loop sto
     var untouched: TrackMarks = .{};
     untouched.fill(&file);
     try testing.expectEqual(file.points, untouched.marks.points);
+}
+
+/// A loaded deck's track at frame 300 and 5 parts, its cue point frame 10, away with slip
+/// under a hand, a jump waiting for its beat.
+fn movable(loop: Loop) D.Playing {
+    var playing = loadedDeck().track.loaded;
+    playing.at = .{ .frame = 300, .part = 5 };
+    playing.cue = 10;
+    playing.loop = loop;
+    playing.slip = .{ .under = .{ .frame = 900 }, .by = .{ .hand = true } };
+    playing.waiting = .{ .beat = 50, .to = 60, .since = 0, .what = .hot_cue };
+    return playing;
+}
+
+test "the move is the one writer of a deck's place: each reason's rule for the cue, a loop, slip, a jump that waits, the platter and the cut" {
+    const l: sinc.Loop = .{ .in = 100, .out = 200 };
+    const elsewhere: sinc.Loop = .{ .in = 400, .out = 500 };
+    const Row = struct {
+        why: D.Why,
+        to: Position,
+        loop: Loop = .{ .looping = l },
+        // after it
+        cue: u32 = 10,
+        loop_after: Loop = .{ .looping = l },
+        slip: bool,
+        waits: bool = false,
+        told: bool = true,
+        cut: ?Cut,
+    };
+    const rows = [_]Row{
+        // CUE, a preview let go: the cue and the loop stay, slip ends
+        .{ .why = .cue, .to = .{ .frame = 10 }, .slip = false, .cut = .cue },
+        // CUE on a stopped deck: the cue point is where the deck stands
+        .{ .why = .cue_set, .to = .{ .frame = 300 }, .cue = 300, .slip = true, .cut = null },
+        // a hot cue, SLIP off: the cue moves to it, a loop it is outside is left, slip ends
+        .{ .why = .{ .hot_cue = .{ .point = 700, .slip_on = false } }, .to = .{ .frame = 700 }, .cue = 700, .loop_after = .{ .set = l }, .slip = false, .cut = .hot_cue },
+        // SLIP on: slip stays; a point inside the loop leaves it played
+        .{ .why = .{ .hot_cue = .{ .point = 150, .slip_on = true } }, .to = .{ .frame = 150 }, .cue = 150, .slip = true, .cut = .hot_cue },
+        // a hot cue that waited: the place is the point less what was still to go; the
+        // press holds nothing with slip, so slip ends
+        .{ .why = .{ .hot_cue_waited = 700 }, .to = .{ .frame = 699, .part = 9 }, .cue = 700, .loop_after = .{ .set = l }, .slip = false, .cut = .hot_cue },
+        // RELOOP: the loop set is played
+        .{ .why = .reloop, .to = .{ .frame = 100 }, .loop = .{ .set = l }, .slip = true, .cut = .reloop },
+        // a loop's seam: nothing but the place, and a jump that waits waits on
+        .{ .why = .seam, .to = .{ .frame = 120, .part = 5 }, .slip = true, .waits = true, .cut = .reloop },
+        // a loop's end moved by the jog before the deck: the jog is the loop's, the platter is not told
+        .{ .why = .end_moved, .to = .{ .frame = 100 }, .slip = true, .waits = true, .told = false, .cut = .reloop },
+        // CALL: the cue point the loop's start, the loop the deck's, slip ends
+        .{ .why = .{ .loop_call = elsewhere }, .to = .{ .frame = 400 }, .cue = 400, .loop_after = .{ .looping = elsewhere }, .slip = false, .cut = .cue },
+        // a jump of beats: the loop moves with it, slip stays
+        .{ .why = .{ .jump = elsewhere }, .to = .{ .frame = 600, .part = 5 }, .loop_after = .{ .looping = elsewhere }, .slip = true, .cut = .jump },
+        .{ .why = .{ .jump = null }, .to = .{ .frame = 600, .part = 5 }, .loop = .{ .set = l }, .loop_after = .{ .set = l }, .slip = true, .cut = .jump },
+        // slip's return: slip ends; a cut when the place is not where the deck is
+        .{ .why = .slip, .to = .{ .frame = 900 }, .slip = false, .cut = .slip },
+        .{ .why = .slip, .to = .{ .frame = 300, .part = 5 }, .slip = false, .cut = null },
+        // the platter's own place, a hold at rest and a scrub's counts: the place alone
+        .{ .why = .platter, .to = .{ .frame = 310 }, .slip = true, .waits = true, .told = false, .cut = null },
+    };
+    for (rows) |row| {
+        errdefer std.debug.print("the row of {s} to frame {d}\n", .{ @tagName(row.why), row.to.frame });
+        var now = movable(row.loop);
+        var state: platter.State = .{ .spin = .{ .ref = .{ .speed = 0, .time = .from(0), .count = 0, .frame = 0 } } };
+        try testing.expectEqual(row.cut, D.move(&now, &state, &idle, row.why, row.to));
+        try testing.expectEqual(row.to, now.at);
+        try testing.expectEqual(row.cue, now.cue);
+        try testing.expectEqual(row.loop_after, now.loop);
+        try testing.expectEqual(row.slip, now.slip != null);
+        try testing.expectEqual(row.waits, now.waiting != null);
+        try testing.expectEqual(row.told, state == .free);
+    }
+}
+
+test "a place at or past a loop's end is as far past its start, less whole lengths of the loop; one before the end is where it is" {
+    const l: sinc.Loop = .{ .in = 100, .out = 200 };
+    const at = struct {
+        fn at(frame: u64, part: u64) u64 {
+            return frame << 32 | part;
+        }
+    }.at;
+    try testing.expectEqual(at(199, 7), D.wrapped(at(199, 7), l));
+    try testing.expectEqual(at(100, 0), D.wrapped(at(200, 0), l));
+    try testing.expectEqual(at(130, 7), D.wrapped(at(430, 7), l));
+    // before the loop: a deck playing into it
+    try testing.expectEqual(at(40, 0), D.wrapped(at(40, 0), l));
 }
