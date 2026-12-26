@@ -11,7 +11,9 @@ straight into memory.
 
 | | |
 |---|---|
-| The page form, form 1 | a RIFF/WAVE file: PCM, 2 channels, 44,100 Hz, 24 bits a sample, little endian, so 6 bytes a frame, the bytes a deck's page holds. The `data` chunk's size is the true count of frames times 6. Before `data`: an `id3 ` chunk carrying the source's tags as ID3v2 (its text, its tempo, the Serato objects), whatever container the source had, and after it the waveform's chunk (below). Nothing after `data` |
+| The page form, form 1 | a RIFF/WAVE file with one fixed header, so that it is checked with no decoder: a `fmt ` chunk of the plain form (format tag 1, 16 bytes; never the extensible one), 2 channels, 44,100 Hz, 24 bits a sample, block align 6, byte rate 264,600 |
+| Its samples | signed, little endian, left then right, 6 bytes a frame: the bytes a deck's page holds (to cite, once the byte path exists, its first test: a page filled by the present loader from a 44,100 Hz 24-bit WAV, byte for byte the same file's `data`). The `data` chunk's size is the true count of frames times 6, so it is even |
+| Before `data` | an `id3 ` chunk carrying the source's tags as ID3v2, whatever container the source had, then the waveform's chunk (below). The `id3 ` chunk holds only what a deck reads (the text, the tempo, the Serato objects): no picture (`APIC`) and no other frame, since a deck reads it for the marks before the samples and a cover of a megabyte there is most of a second on the link. A chunk of odd size carries RIFF's pad byte, and a reader walks chunks by size plus pad. Nothing after `data` |
 | Where | at the source's own path under `lib/<library>/audio/`, under the source's own name: a FLAC keeps its name and holds WAV bytes. A reader picks a container by a file's first four bytes (`audio.parse`), never by its name |
 | The samples | the source's frames converted by `audio.convert` to 44,100 Hz and made words by `audio.sample.wordOf` ([convert.md](convert.md#a-sample-as-a-word)): the words a deck's page would hold had the deck converted the source itself. A source already 44,100 Hz and 16 or 24 bits is its own samples, exact |
 | The track's length | `units.framesAt(file_frames, file_rate, 44_100)`, the one length every program gives a converted track ([convert.md](convert.md)) |
@@ -26,7 +28,7 @@ straight into memory.
 |---|---|
 | absent (the record ends before it), or 0 | files as they are: the reader picks a decoder from each file's bytes, as today |
 | 1 | every file under `lib/<library>/audio/` is in the page form |
-| any other | a form this reader does not know: treated as 0. The files describe themselves and are read as today; nothing is taken on trust |
+| any other | a form this reader does not know: treated as 0, never refused. The files describe themselves and are read as today; nothing is taken on trust, and the header check is what protects the pages |
 
 A record is framed by its length and a reader passes over fields after those it knows
 (`Device.decode`: "Fields after these, a newer writer's, are passed over"). So a deck built
@@ -51,7 +53,8 @@ the byte the present writer does not know.
 
 | | |
 |---|---|
-| From a device of form 1 | a file's header is checked against the form: PCM, 2 channels, 44,100 Hz, 24 bits, `data` a whole number of frames. If it is, the bytes of `data` are stored as pages with no decode, no conversion and no rounding. If it is not, the load is refused by name; the deck never falls back to decoding what a device said was converted |
+| From a device of form 1 | a file's header is checked against the form: PCM, 2 channels, 44,100 Hz, 24 bits, `data` a whole number of frames. If it is, the bytes of `data` are stored as pages with no decode, no conversion and no rounding. If it is not (the extensible `fmt `, another rate or width, a `data` not a whole number of frames), the load is refused by name; the deck never falls back to decoding what a device said was converted. The track's length is taken from `data`, not from the device; a `data` whose size is not the size the stat gave less the chunks before it (a file cut short, or still being written) is refused the same way |
+| Where its cases are | the deck's `files` area for a page-form file from a network device, `stream` for one past the load window |
 | From a drive, or a device of form 0 | as today: decoded and converted on the deck |
 | Identity | the source's. The qid's path is the source's path; its version is one value for one source, and changes when the source changes, when the converter changes and when the form changes, so a deck never joins pages of two conversions. A play is reported against the source's path and version. A key of the audio (`audio_key`) is of the source's bytes, never the served ones |
 | Size | a listing and a stat give the served file's size |
