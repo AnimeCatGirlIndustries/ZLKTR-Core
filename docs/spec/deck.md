@@ -521,8 +521,8 @@ said in the view.
 | The track's start | a deck the motor plays in reverse onto its first frame is stopped there and says it ended, once, as one that plays onto its end. It stays in reverse: PLAY there ends again |
 | CUE and a pad that sound a stopped deck | sound it forward, whatever the direction |
 | A nudge | bends the speed the hand's way: forward on the rim is a deck in reverse slower |
-| A loop | walked from its end to its start and from its end again, by the walk. The place underneath with slip goes round a loop that is not slip's the same way, by the walk's own rule (`sinc.position.round`) |
-| Quantize | a jump on a deck heard travelling backward is at once: its motor's way, or its direction's while the motor rests, and the other way in a censor. A deck turned forward whose motor still goes back is one; a deck turned to reverse whose motor still goes forward waits for its beat until the motor turns. A jump that waits when the deck begins to travel backward is made at that block |
+| A loop | walked from its end to its start and from its end again, by the walk. The place underneath with slip goes round a loop that is not slip's the same way, by the walk's own rule (`sinc.position.round`), and a place at rest past a loop's end is in the loop |
+| Quantize | a jump on a deck heard travelling backward is at once: its motor's way, or its direction's while the motor rests, and the other way in a censor. A deck turned forward whose motor still goes back is one; a deck turned to reverse whose motor still goes forward waits for its beat until the motor turns. In a censor a jump is at once whichever way the deck is heard. A jump that waits when the deck begins to travel backward, or a censor begins, is made at that block |
 | The tempo | a change is at once on a motor at the tempo's step either way, an exact step |
 | A loop made ahead of a deck in reverse | until the loop keys' own rules in reverse are built ([deck-transport.md](deck-transport.md), "Reverse"): the deck is not put in the loop at the press and no cut is said; the next block's walk takes it in from the loop's end |
 | A load | the direction is forward |
@@ -540,8 +540,8 @@ and `reverse_up`.
 | SHIFT let go first | nothing: the hold is REV's |
 | An end of the track | a censored deck is stopped by neither: it rests there, and the let-go puts it back on its place |
 | PLAY | ends the censor: the deck is put on the place underneath, a cut (`slip`), and stops there. A censor is never on a stopped deck, so a key that sounds one from a point sounds it forward |
-| A hand | the hand has the deck, as it has a playing one; let go, the spin goes to the censor's speed, the motor's the other way. A nudge bends that speed and a scrub goes on at it (read in the code; no test holds the last two) |
-| A jump that waits for its beat | is made at the block after the press where the censor has the deck travel backward, and with SLIP off it ends the censor, as a hot cue played does |
+| A hand | the hand has the deck, as it has a playing one, and a censor may begin under it; let go, the spin goes to the censor's speed, the motor's the other way. A nudge bends that speed and a scrub goes on at it (read in the code; no test holds the last two) |
+| A jump | is at once in a censor, with QUANTIZE or without, and one that waited is made at the block after the censor's press. With SLIP off it ends the censor, as a hot cue played does, and the next block is at the motor's step |
 | Whatever ends slip | ends the censor with it: CUE, CALL, a hot cue played with SLIP off |
 | `released` | ends it, as a let-go |
 | Refused, counted (`censor`) | on a deck that is empty, does not play, or that a key sounds from a point |

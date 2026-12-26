@@ -104,8 +104,8 @@ platter, by [the move](#the-move).
 
 Every write of the position names why, and one table says what follows.
 Built: `move` in `src/deck/model.zig` is the only writer of a deck's place
-beside a block's own walk and a load, and the loop's wrap of a place is one
-function, `wrapped`. The rows built, as the model has them:
+beside a block's own walk and a load, and the loop's wrap of a place kept
+beside the deck is one function, `sinc.position.round`. The rows built, as the model has them:
 
 | Why | The cue | The loop | Slip | A jump that waits | The platter told | Cut |
 |---|---|---|---|---|---|---|

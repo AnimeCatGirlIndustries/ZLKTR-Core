@@ -1079,8 +1079,9 @@ pub fn Of(comptime d: Description) type {
         fn waitFor(deck: Deck, marks: *const Marks, playing: Playing, to: u32, what: Waiting.What) ?Waiting {
             if (!deck.quantize or playing.transport != .playing or deck.holds.on(.preview)) return null;
             // a deck that travels backward takes a jump at once: the beat a deck comes to is
-            // found forwards
-            if (goesBack(deck.reverse, deck.holds.on(.censor), playing.motor)) return null;
+            // found forwards. So does a censored one, whichever way it is heard: the jump
+            // may end the censor, and the block that made it would be the wrong way
+            if (deck.holds.on(.censor) or goesBack(deck.reverse, playing.motor)) return null;
             switch (deck.platter) {
                 .free, .nudge => {},
                 .held, .spin, .scrub => return null,
@@ -1933,7 +1934,7 @@ pub fn Of(comptime d: Description) type {
                     // a jump that waits for its beat and can wait no longer is made before the
                     // platter is read, so a hold goes on from the point
                     var went: ?Cut = null;
-                    if (now.waiting) |wait| switch (standing(now, begun.platter, wait, goesBack(deck.reverse, begun.holds.on(.censor), motor))) {
+                    if (now.waiting) |wait| switch (standing(now, begun.platter, wait, begun.holds.on(.censor) or goesBack(deck.reverse, motor))) {
                         .ended => now.waiting = null,
                         .at_once => went = made(&now, &begun.holds, &begun.platter, jog_, wait, @as(i64, wait.to) << 32),
                         .waiting => {},
@@ -2041,18 +2042,17 @@ pub fn Of(comptime d: Description) type {
         }
 
         /// How a jump that waits for its beat stands (docs/spec/deck.md, "Quantize").
-        /// Whether a deck is heard travelling backward: its motor's way, or its direction's
-        /// while the motor rests, and the other way in a censor.
-        fn goesBack(reverse: bool, censored: bool, motor: Step) bool {
-            const back = if (motor != 0) motor < 0 else reverse;
-            return back != censored;
+        /// Whether a deck's motor takes it backward: the motor's way, or the deck's direction
+        /// while the motor rests.
+        fn goesBack(reverse: bool, motor: Step) bool {
+            return if (motor != 0) motor < 0 else reverse;
         }
 
         const Standing = enum {
             /// A scrub takes no jump: the wait ends, and the deck stays.
             ended,
             /// The deck is put on the point now: it no longer plays under its motor, or it
-            /// travels backward, or it has been taken back before where the wait last found
+            /// travels backward or is censored, or it has been taken back before where the wait last found
             /// it, or the loop it plays ends before the beat, which it would never reach.
             at_once,
             /// The deck plays on to the beat.
@@ -2134,7 +2134,7 @@ pub fn Of(comptime d: Description) type {
                     // A censored deck is stopped by neither end: it rests there until the let-go
                     // puts it back on its place.
                     const censored = stepped.deck.holds.on(.censor);
-                    const at_start = outcome.ended and off_start and was.transport == .playing and now.motor < 0;
+                    const at_start = outcome.ended and off_start and was.transport == .playing and now.motor < 0 and !censored;
                     const at_end = at_start or (outcome.ended and !off_start and (was.transport == .playing or to != 0) and !censored);
                     if (at_end) {
                         now.transport = .stopped;
@@ -6132,6 +6132,19 @@ test "a jump on a deck that travels backward is at once, whatever its direction 
     try testing.expectEqual(@as(?Waiting, null), in_censor.deck.track.loaded.waiting);
     try testing.expectEqual(Position{ .frame = 3000 }, in_censor.deck.track.loaded.at);
     try testing.expect(!in_censor.deck.holds.on(.censor));
+    // and on a deck in reverse, heard forward: at once too, and the next block is the motor's
+    var forward = told(quantized(playingAt384()), .reverse);
+    forward.track.loaded.at = .{ .frame = 4510 };
+    _ = renderBlocks(&forward, 1);
+    forward = padDown(censorDown(forward).deck, &marks, 0, false).deck;
+    try testing.expectEqual(@as(?Waiting, null), forward.track.loaded.waiting);
+    try testing.expectEqual(Position{ .frame = 3000 }, forward.track.loaded.at);
+    try testing.expectEqual(-unit, renderBlocks(&forward, 1).step);
+    // a deck started in reverse whose motor still rests goes by its direction
+    var starting = told(told(quantized(longTrack()), .{ .start_ms = 300 }), .reverse);
+    starting.track.loaded.at = .{ .frame = 4510 };
+    starting = play(starting).deck;
+    try testing.expectEqual(@as(?Waiting, null), padDown(starting, &marks, 0, false).deck.track.loaded.waiting);
     // a deck in reverse turned forward: its motor still goes back for the brake's time
     var turning = told(told(quantized(playingAt384()), .{ .brake_ms = 50 }), .reverse);
     turning.track.loaded.at = .{ .frame = 8000 };
@@ -6188,6 +6201,12 @@ test "a hand let go of a censored deck spins it to the censor's speed, the motor
     }
     try testing.expectEqual(-unit, last.step);
     try testing.expect(deck.platter == .free);
+    // a censor begun under a hand is one too: the hand has the deck
+    h.press(&deck, wake, true);
+    deck = censorUp(deck).deck;
+    const under = censorDown(deck);
+    try testing.expectEqual(@as(?Refused, null), under.refused);
+    try testing.expect(under.deck.holds.on(.censor) and under.deck.platter == .held);
 }
 
 test "the refusals keep their numbers: censor is the last" {
