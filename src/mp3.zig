@@ -170,3 +170,64 @@ test "a frame whose bit reservoir is not whole, as at a decoding begun mid-file,
     const second = d.frame(buf[417..], true).?;
     try testing.expectEqual(@as(u32, 1152), second.samples);
 }
+
+/// Too large for a stack.
+var decoding: core.audio.decoding.Decoding(4096, Decoder) = .{};
+
+test "a file's decoding: a call decodes no more frames than it is handed, says later, and the next goes on to the same frames" {
+    const Window = core.audio.decoding.Window;
+    var buf: [21 * 417]u8 = undefined;
+    const file = silentMp3(&buf, 20, 576, 1000, 0);
+    const window: Window = .{ .bytes = file, .file_bytes = file.len, .read_end = true };
+    const header = try core.audio.parse(window);
+    // 20 frames of 1,152, less the delay and the padding
+    try testing.expectEqual(@as(u64, 20 * 1152 - 576 - 1000), header.frames());
+    const run: core.audio.convert.Frames = .{ .first = 0, .count = 4096 };
+
+    // a frame a call: the first 4,096 frames lie past the delay passed over (576 and the
+    // decoder's 529), so in the first five frames of 1,152
+    decoding.begin(header);
+    var calls: u32 = 0;
+    const got = while (true) {
+        calls += 1;
+        switch (decoding.frames(header, window, run, 1)) {
+            .later => try testing.expectEqual(calls, decoding.frames_decoded),
+            .ready => |frames| break frames,
+            .wait, .lost => return error.TestUnexpectedResult,
+        }
+    };
+    try testing.expectEqual(@as(u32, 5), calls);
+    try testing.expectEqual(@as(u32, 5), decoding.frames_decoded);
+    try testing.expectEqual(@as(usize, 4096), got.len);
+
+    // as many as there are: the same run in one call, the same frames decoded
+    decoding.begin(header);
+    try testing.expectEqual(@as(usize, 4096), decoding.frames(header, window, run, std.math.maxInt(u32)).ready.len);
+    try testing.expectEqual(@as(u32, 5), decoding.frames_decoded);
+    // none: nothing is decoded, and the run is still wanted
+    decoding.begin(header);
+    try testing.expectEqual(core.audio.decoding.Supply.later, decoding.frames(header, window, run, 0));
+    try testing.expectEqual(@as(u32, 0), decoding.frames_decoded);
+}
+
+test "a file's decoding: a frame not wholly arrived waits, and the file's last run is its frames and then silence" {
+    const Window = core.audio.decoding.Window;
+    var buf: [21 * 417]u8 = undefined;
+    const file = silentMp3(&buf, 20, 576, 1000, 0);
+    const window: Window = .{ .bytes = file, .file_bytes = file.len, .read_end = true };
+    const header = try core.audio.parse(window);
+    decoding.begin(header);
+    // the tag frame and one and a half frames of audio have arrived
+    const part: Window = .{ .bytes = file[0 .. 417 + 600], .file_bytes = file.len, .read_end = false };
+    try testing.expectEqual(core.audio.decoding.Supply.wait, decoding.frames(header, part, .{ .first = 0, .count = 4096 }, std.math.maxInt(u32)));
+    try testing.expectEqual(@as(u64, 417 + 417), decoding.keepFrom(header, .{ .first = 0, .count = 4096 }));
+    // the rest arrives: every run to the track's end, the last longer than the track
+    var first: u64 = 0;
+    while (first < header.frames()) : (first += 4096) {
+        const frames = decoding.frames(header, window, .{ .first = first, .count = 4096 }, std.math.maxInt(u32)).ready;
+        try testing.expectEqual(@as(usize, 4096), frames.len);
+        for (frames) |f| try testing.expectEqual([2]i32{ 0, 0 }, f);
+    }
+    try testing.expectEqual(@as(u32, 0), decoding.clipped);
+    try testing.expectEqual(@as(?core.audio.decoding.Failed, null), decoding.failed);
+}
