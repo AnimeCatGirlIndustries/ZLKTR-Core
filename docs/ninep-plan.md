@@ -52,7 +52,7 @@ The unit's port carries about 11.9 MiB a second.
 | M4 | A cable pulled, and a far end that stops answering: how long until every lane is `gone`, and how long a new session takes | the emulator's wire, then the unit | within the read's deadline; it says whether keeping a session past a late read is worth its cost |
 | M5 | ChaCha20-Poly1305 over a page | the unit | measured before the seal was built: [Readings](#readings) |
 
-The measuring is `zlktr-xz`'s program (its T3) with a peer as its volume; the far end is
+The measuring is `zlktr-xz`'s program with a peer as its volume; the far end is
 its runner on the emulator (the server's machine over nodes a test names, reached over the
 emulator's user network) and the desktop's `serve` on the unit; the program takes its
 server on its command line, so one program gives the numbers in both places.
@@ -203,7 +203,6 @@ Use the [9P specification](spec/ninep.md) for the implemented handshake. Check b
 seconds in total**, heard being the model's `heard_basis` (today the channel's fader not at
 the bottom). Cueing and previewing on headphones do not count. One rule, in core beside
 `model.Play` ([spec/model.md](spec/model.md)): its number in `constants.zig` and the test in
-a function both a deck and a desktop call, so they count alike (the network line). Built with
-P2. Where a device reads no mixer and so knows nothing of heard, 30 s of playing counts,
+a function both a deck and a desktop call, so they count alike. Where a device reads no mixer and so knows nothing of heard, 30 s of playing counts,
 muted or not. The deck reads its channel faders' bottom stops
 (`zlktr-xz`'s control map), so it can give "fader up" as its basis.

@@ -629,4 +629,4 @@ cancelled, replaced or timed out between its offer and its response.
 | The client is tested against this library's server only; no server that is not ours is run against it |
 | The seal's cost on the deck's A9: about 1.1 ms a page, 22.5 MB/s (ninep-plan.md, Readings): a fifth of a core at sixteen lanes, on the disk thread. Zig's ChaCha20-Poly1305 does not use NEON there |
 | The keys `Pairs` keeps are in memory only: a restart of either end means pairing again. Where a key is kept across a restart, and under what protection, is not designed |
-| A sealed session between a deck and a desktop has not crossed a real network: sealed sessions have run desktop to desktop over loopback, and the deck's threads against core's link on the emulator ([ninep-plan.md](../ninep-plan.md#readings)); a deck against the desktop's `serve` on the new core is step H5 |
+| A sealed session between a deck and a desktop has not crossed a real network: sealed sessions have run desktop to desktop over loopback, and the deck's threads against core's link on the emulator ([ninep-plan.md](../ninep-plan.md#readings)); a deck against the desktop's `serve` on the new core has not run |

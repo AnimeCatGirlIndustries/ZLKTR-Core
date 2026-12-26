@@ -125,7 +125,7 @@ or a removed stem crosses as a delete. A list has changed since a peer's rev whe
 |---|---|
 | A transaction writes at most `constants.schema.transaction_rows` rows | in every library a deck may read and by every writer, the local library's included (D21). PROVISIONAL, to measure on the unit: it is the least `changes_rows` a device may state, so an answer that never splits a rev fits every device |
 | Each transaction is whole on its own | what a row names (file before track, track before point and track_file, list before list_track) is committed in the same transaction or an earlier one, so a reader stopping between any two sees nothing dangling |
-| Its writer is one `rev_writer` row | not a column on every row (D22) |
+| Its writer is one `rev_writer` row | not a column on every row |
 
 ## Tracks, variations, ratings, rotation
 
@@ -224,7 +224,7 @@ A test of `src/library/schema.zig` holds the plans: a screen along each of the t
 either way, from a cursor, with tombstones, explicit tracks and all but the first variation
 hidden, searches its index and neither scans nor builds a temporary B-tree; and "what changed
 since" searches the `rev` index of each table that has one. The sort indexes hold `deleted`,
-`content` and `variation_rank` after `(column, id)` (D3), so a hidden row is passed over in
+`content` and `variation_rank` after `(column, id)`, so a hidden row is passed over in
 the index without its table page. A screen from a cursor is two ranges, each one descent: the
 rest of the cursor's value (`column = ? AND id > ?`), then the values after it (`column > ?`).
 A single row-value range `(column, id) > (?, ?)` also plans as a search, but SQLite seeks it

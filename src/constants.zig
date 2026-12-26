@@ -191,15 +191,15 @@ pub const schema = struct {
     /// SQLite's `user_version`. A device refuses, by name, a version it does not know.
     pub const version = 1;
     /// SQLite's page size, fixed when a library is made: a deck may make one,
-    /// so it is a format fact. 4 KiB measured best on the unit by the database benchmark (docs/review-shared-specs.md, D8).
+    /// so it is a format fact. 4 KiB measured best on the unit by the database benchmark.
     pub const page_bytes = 4096;
-    /// SQLite's `auto_vacuum`, fixed when a library is made: 0, none. PROVISIONAL (D8 asks
-    /// it): a drive's free pages stay inside its file, grown ahead in steps, so a write
+    /// SQLite's `auto_vacuum`, fixed when a library is made: 0, none. PROVISIONAL:
+    /// a drive's free pages stay inside its file, grown ahead in steps, so a write
     /// while a set plays allocates nothing and moves no page; the desktop compacts with
     /// `VACUUM`. To measure on the unit.
     pub const auto_vacuum = 0;
     /// The rollback journal a drive's connection keeps, in bytes (`journal_size_limit`).
-    /// PROVISIONAL: the deck's open as built, a guess (D8).
+    /// PROVISIONAL: the deck's open as built, a guess.
     pub const drive_journal_limit_bytes = 4 * 1024 * 1024;
     /// The most rows one transaction writes, in any library a deck may read, by any writer
     /// (D21): the least `changes_rows` a device may state, so an answer that never splits a

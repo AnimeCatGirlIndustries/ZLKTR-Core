@@ -76,7 +76,7 @@ A clock's tempo is never made from a `MicroBpm` that came from a `BeatNs`: it wo
 up to 17 millionths at the fastest tempo each time round. Nothing that plays or syncs goes
 through `MicroBpm`.
 
-**To change** (the data-model review's R9, as Timing decided it, 2026-11-22): `BeatNs` and
+**To change** (decided 2026-11-22): `BeatNs` and
 `BeatFrames` become types of their own, since each is a `u64` tempo on a different clock and
 passing one for the other is wrong by a factor of thousands; nothing adds two tempos, so the
 conversions take and give the types and the 128-bit arithmetic moves inside this file's

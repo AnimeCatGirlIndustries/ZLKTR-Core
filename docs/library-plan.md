@@ -49,7 +49,7 @@ What it changes here, if taken:
 | The layers | the store's codec joins layer 1 and its reads layer 2, with no SQLite: `page`, `find` and most of `track` become reads of columns, which a deck's disk thread makes itself. The service and its owner (option A) are then for lists and history alone, and browsing waits on no library thread |
 | Sync | "what changed since" for tracks is the edits' rows and the store's own rev; sync's merge is still the desktop's |
 | Import | its output is a row of columns, not a row of a table; a scan's reconciliation and the tags' reading are as they were |
-| What is lost | a join in SQL between a list and its tracks' fields, so a playlist sorted by anything but its own order is the reader's work (already unbounded on a deck: [review-shared-specs.md](review-shared-specs.md), D17); one transaction over both, so the store is written first and SQLite names the store it goes with, as a pack's entry and its row |
+| What is lost | a join in SQL between a list and its tracks' fields, so a playlist sorted by anything but its own order is the reader's work (already unbounded on a deck); one transaction over both, so the store is written first and SQLite names the store it goes with, as a pack's entry and its row |
 
 ### The store as an Arrow file
 
@@ -163,12 +163,12 @@ Each is a proposal for review (C1), not a decision.
 | S4 | Any change of `user_version` makes a prepared drive a drive with no library on every deck not yet updated, and the reverse | a version of two parts: a deck opens its own major at any minor; a minor only adds (a table, an index, a nullable column). With the desktop's three rules ([reviewed](#decisions)) |
 | S5 | `file.path` is TEXT, and a path is bytes never normalised (O26) | settle with O26's test; a BLOB if a name can hold bytes that are not UTF-8 |
 | S6 | `file.content_hash` BLOB, `asset.content_hash` INTEGER | INTEGER in both |
-| S7 | `play_count`, `last_played_*` and `rotation` are worked out, but writing them stamps `rev`, so every track played looks changed to a sync (D6) | written without a new `rev`; never carried by sync |
+| S7 | `play_count`, `last_played_*` and `rotation` are worked out, but writing them stamps `rev`, so every track played looks changed to a sync | written without a new `rev`; never carried by sync |
 | S8 | `library` holds this library and its peers in one table, `rev` meaning two things | a `peer` table of its own |
 | S9 | `file` and `tag` have a `rev` and no index on it ([spec/tables.md](spec/tables.md#gaps)) | index them, or say why not |
 | S10 | `track.key` and `track.kind` rest on O7 and O3, undecided; a stored case is never renumbered | NULL and one case until decided; no number stored that a decision could move |
 | S11 | Twelve indexes on `track`, ten of them five-column sorts: 9 MiB of the file with keys of 8 to 40 bytes, more at the 64-byte cap. A write's cost with them on the unit is unmeasured | keep or cut each at the sitting; the cost of a track's write is the deck's to measure |
-| S12 | no writer holds `file.path` to a cap and a deck's slot is 1,024 bytes (D7); a path cannot be cut | the format's cap, `constants.files.path_bytes`, refused by the writer |
+| S12 | no writer holds `file.path` to a cap and a deck's slot is 1,024 bytes; a path cannot be cut | the format's cap, `constants.files.path_bytes`, refused by the writer |
 | S13 | Eighteen tables at once, tags, notes, variations and filter views among them (O8 is unanswered) | with S4 in place, a smaller version 1 and the rest as minors, or all of it now: the owner's (C1). A smaller one, as a suggestion: `meta`, `library` (the self row), `root`, `file`, `track`, `track_file`, `point`, `grid`, `list`, `list_track`, `device`, `session`, `play`, `rev_writer`, `asset`; `tag`, `track_tag`, `note` and the peers' rows as minors. `track`'s variation columns stay, since the sort indexes cover `variation_rank` and an index reshaped is not an addition |
 
 ## The container: what a first reading finds

@@ -175,7 +175,7 @@ refused in this repository's build, which has no WAL, as the deck's has none.
 |---|
 | Not built: the fixed set of statements, the capped copy of a `Listing`, the write batch (with the cap of `constants.schema.transaction_rows` and a `rev_writer` row a commit), and `library_admin` |
 | The rollback of a hot journal at open is not reported as its own outcome: on a connection opened for reading it is `ReadOnly`; on one opened for writing it happens silently |
-| A drive in WAL mode opened on a build without WAL (the deck's) is refused `not_a_library`, not by a word of its own; a build with WAL turns it to `PERSIST` at open, which is a write. The deck's review asks for a word (D22) |
+| A drive in WAL mode opened on a build without WAL (the deck's) is refused `not_a_library`, not by a word of its own; a build with WAL turns it to `PERSIST` at open, which is a write. The deck's review asks for a word |
 | `openLocal` has run only to its refusal: this repository's tests build SQLite without WAL. A test in a build with WAL is the desktop's or a second test binary's |
 | Open does not yet read `meta`'s fold version and articles (`unknown_fold`, [sort-key.md](sort-key.md)) or the library's signing key; both come with the statements that read rows |
 | The fold is built ([sort-key.md](sort-key.md)), and nothing here calls it yet: the schema's writes take keys as bytes already made |

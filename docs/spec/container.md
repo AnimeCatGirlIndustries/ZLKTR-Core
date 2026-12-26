@@ -8,10 +8,11 @@ assets table itself is [tables.md](tables.md)'s (kind, audio key, path relative 
 `.zlktr/`, offset and length inside the file, version, content hash); this spec relies on
 those columns and adds none.
 
-The deck's costs it is weighed against ([review-shared-specs.md](../review-shared-specs.md)):
-about 4 ms a page written on the unit's stick (D7, D23); a directory read about 65 ms
-(D29, measured); the deck never walks a drive unasked; a file is written whole and survives
-a pull (D28); nothing allocates on a stick while its lanes play (D9).
+The deck's costs it is weighed against:
+about 4 ms a page written on the unit's stick; a directory read about 65 ms
+(measured); the deck never walks a drive unasked; a file is written whole and survives
+a pull; nothing allocates on a stick while its lanes play
+([review-shared-specs.md](../review-shared-specs.md), D9).
 
 ## The layout under `.zlktr/`
 
@@ -203,4 +204,4 @@ the desktop replaces them (flagged peaks only).
 | Q4 | The first figures: 1 GiB a pack, grown 16 MiB at a time, entries aligned to 4 KiB | take them as first figures, in `constants.drive`, to measure on the unit |
 | Q5 | Who reclaims dead space, and when | the desktop alone, compacting a pack when its live bytes fall under half; a deck never compacts or deletes |
 | Q6 | The largest sample index a deck reads (`sample_index_max`) and its spacing | a pair for every MP3 frame (1,152 samples) is about 220 KB for six minutes at 44,100 Hz; one every 32 frames (about 0.84 s) is about 7 KB. Recommend at most 2,048 pairs (32 KiB, the largest body read), every 32 compressed frames or wider so a long file fits (32 frames covers about 28 minutes at 44,100 Hz), the deck decoding forward from the pair before the frame asked for. An index would also let a deck load an MP3 with no Xing or Info tag (its frame count then known), which it refuses today |
-| Q7 | Whether a deck writes what it fills (peaks-only waveforms, a scanned index) at all, or only holds it in memory for the load | write it, under its write rule into grown space, flagged peaks only, as the deck's container plan proposed (K5); the desktop replaces it with a full one |
+| Q7 | Whether a deck writes what it fills (peaks-only waveforms, a scanned index) at all, or only holds it in memory for the load | write it, under its write rule into grown space, flagged peaks only, as the deck's container plan proposed; the desktop replaces it with a full one |
