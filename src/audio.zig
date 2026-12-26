@@ -15,6 +15,7 @@
 //!   convert  a file's frames at a player's rate, a chunk at a time through the resampler
 //!   sample   a sample as a 24-bit word: the scale, and the one way a float becomes a word
 //!   form     a track in a deck's page form as a file: where its parts lie, its mark, its words
+//!   decoding a file's frames for a run of them, from a window of its bytes: unpacked or decoded in order
 pub const header = @import("audio/header.zig");
 pub const pcm = @import("audio/pcm.zig");
 pub const chunks = @import("audio/chunks.zig");
@@ -27,6 +28,7 @@ pub const waveform = @import("audio/waveform.zig");
 pub const convert = @import("audio/convert.zig");
 pub const sample = @import("audio/sample.zig");
 pub const form = @import("audio/form.zig");
+pub const decoding = @import("audio/decoding.zig");
 
 pub const Header = header.Header;
 pub const Error = header.Error;
@@ -46,4 +48,5 @@ test {
     _ = convert;
     _ = sample;
     _ = form;
+    _ = decoding;
 }
