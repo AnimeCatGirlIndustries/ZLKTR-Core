@@ -57,7 +57,7 @@ six lines that parse (a newline at the end, a path of three names with spaces, t
 ASCII, the largest version, a track, uids in upper and mixed case) and over twenty that are `Malformed`. Beside them in
 the tests: a path's names in order; a zero byte and bytes that are no UTF-8; each line that
 parses written back as its own fields in lower case, a path the grammar refuses not
-written (a newline at a path's end among them), a buffer one byte short refused for a file
+written (a newline at a path's end, a name past 765 bytes and a path past 4,096 among them, the last two refused by the reader too and a path at the cap taken), a buffer one byte short refused for a file
 and for a track. The rule of what
 counts: 29.999 s and 30 s, heard in parts, heard none, no mixer read.
 

@@ -168,7 +168,7 @@ Each is a proposal for review (C1), not a decision.
 | S9 | `file` and `tag` have a `rev` and no index on it ([spec/tables.md](spec/tables.md#gaps)) | index them, or say why not |
 | S10 | `track.key` and `track.kind` rest on O7 and O3, undecided; a stored case is never renumbered | NULL and one case until decided; no number stored that a decision could move |
 | S11 | Twelve indexes on `track`, ten of them five-column sorts: 9 MiB of the file with keys of 8 to 40 bytes, more at the 64-byte cap. A write's cost with them on the unit is unmeasured | keep or cut each at the sitting; the cost of a track's write is the deck's to measure |
-| S12 | `file.path` has no cap and a deck's slot is 1,024 bytes (D7); a path cannot be cut | a cap as a format fact, refused by the writer |
+| S12 | no writer holds `file.path` to a cap and a deck's slot is 1,024 bytes (D7); a path cannot be cut | the format's cap, `constants.files.path_bytes`, refused by the writer |
 | S13 | Eighteen tables at once, tags, notes, variations and filter views among them (O8 is unanswered) | with S4 in place, a smaller version 1 and the rest as minors, or all of it now: the owner's (C1). A smaller one, as a suggestion: `meta`, `library` (the self row), `root`, `file`, `track`, `track_file`, `point`, `grid`, `list`, `list_track`, `device`, `session`, `play`, `rev_writer`, `asset`; `tag`, `track_tag`, `note` and the peers' rows as minors. `track`'s variation columns stay, since the sort indexes cover `variation_rank` and an index reshaped is not an addition |
 
 ## The container: what a first reading finds
@@ -256,7 +256,8 @@ The deck's read (zlktr-xz's disk and library line, 2026-12-03), taken as changes
 
 The deck's own caps, machine facts given at compile time and never constants here: 32 rows a
 `page` and a `lists` (its screen shows 8), 4 ops in flight, 16 rows a `write`, a page row's
-title and artist 64 bytes each, a path 4,096.
+title and artist 64 bytes each. A path's 4,096 bytes is a format fact,
+`constants.files.path_bytes`.
 
 ## Decisions
 

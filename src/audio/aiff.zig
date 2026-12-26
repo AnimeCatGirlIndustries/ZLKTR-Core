@@ -8,6 +8,7 @@
 //! stereo, 16 or 24 bits. Which rates load is the caller's to judge.
 const std = @import("std");
 const pcm = @import("pcm.zig");
+const Span = @import("../units.zig").Span;
 const Chunks = @import("chunks.zig").Chunks;
 
 pub const Error = error{
@@ -36,7 +37,7 @@ pub fn parse(source: anytype) Error!pcm.Info {
     const compressed = if (std.mem.eql(u8, &walk.form, "AIFC")) true else if (std.mem.eql(u8, &walk.form, "AIFF")) false else return error.NotAiff;
 
     var format: ?struct { frames: u32, rate: u32, depth: pcm.Depth, order: std.builtin.Endian } = null;
-    var sound: ?struct { offset: u64, bytes: u64 } = null;
+    var sound: ?Span = null;
     while (format == null or sound == null) {
         const chunk = try walk.next(source) orelse return error.Incomplete;
         const body = chunk.body.offset;
@@ -63,15 +64,15 @@ pub fn parse(source: anytype) Error!pcm.Info {
             if (size < 8 or try source.readAt(body, &ssnd) != ssnd.len) return error.NotAiff;
             const skip: u64 = std.mem.readInt(u32, ssnd[0..4], .big);
             if (skip > size - 8) return error.NotAiff;
-            sound = .{ .offset = body + 8 + skip, .bytes = size - 8 - skip };
+            sound = .{ .offset = body + 8 + skip, .len = size - 8 - skip };
         }
     }
     const f = format.?;
     const s = sound.?;
     // the frames `COMM` says, and no more than the sound chunk holds
-    const frames = @min(f.frames, s.bytes / f.depth.frameBytes());
+    const frames = @min(f.frames, s.len / f.depth.frameBytes());
     if (frames == 0) return error.Empty;
-    return .{ .audio_offset = s.offset, .audio_bytes = s.bytes, .frames = frames, .rate = f.rate, .depth = f.depth, .order = f.order };
+    return .{ .audio_offset = s.offset, .audio_bytes = s.len, .frames = frames, .rate = f.rate, .depth = f.depth, .order = f.order };
 }
 
 /// An 80-bit IEEE extended number, big endian (a sign and 15 bits of exponent, then a

@@ -25,7 +25,6 @@ pub const Error = error{
     Malformed,
 };
 
-/// A run of bytes in the file.
 const Span = @import("units.zig").Span;
 
 /// The body of the file's ID3 chunk, or null when it has none.

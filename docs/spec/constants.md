@@ -34,7 +34,7 @@ name on a drive. The values are not repeated here: the file is the one place.
 | `sort_key` | the fold's version, a key's length, the tables' bound, the articles' bounds | [sort-key.md](sort-key.md) |
 | `names` | the longest venue name, controller label and display name a deck draws | [device-keys.md](device-keys.md#a-venues-visit) |
 | `drive` | the names of what a drive holds. Provisional | [drive.md](drive.md) |
-| `files` | the longest name and the longest path, on a drive and between devices | [files.md](files.md) |
+| `files` | the longest name and the longest path a device asks for, sends or holds | [files.md](files.md) |
 | `ninep` | the dialect, the message sizes, the service name, the default port | [tree.md](tree.md); the deck's streaming plan |
 | `mdns` | DNS wire limits and bits, multicast endpoint, copied TXT and receive bounds | [mdns.md](mdns.md); [discovery.md](discovery.md) |
 | `time` | conversions between units of time | |

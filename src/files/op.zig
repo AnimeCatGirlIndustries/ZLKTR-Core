@@ -39,9 +39,9 @@ pub const Path = [:0]const u8;
 /// The volume's root itself: the path with no name in it.
 pub const root: Path = "";
 
-/// The longest name a path may hold between two `/`, and the longest path
-/// (`constants.files`).
+/// The longest name a path may hold between two `/` (`constants.files`).
 pub const name_bytes = constants.files.name_bytes;
+/// The longest path, from a volume's root (`constants.files`).
 pub const path_bytes = constants.files.path_bytes;
 
 /// Whether a path is one this program asks of a volume: the root, or at most `path_bytes`
@@ -178,6 +178,9 @@ fn pathOf(comptime bytes: usize) [bytes]u8 {
 }
 
 test "a path is at most the one cap, whatever its names" {
+    // format facts, stated in the specs as numbers: a change to either is a format decision
+    try testing.expectEqual(765, name_bytes);
+    try testing.expectEqual(4096, path_bytes);
     try testing.expect(wellFormed(&pathOf(path_bytes)));
     try testing.expect(!wellFormed(&pathOf(path_bytes + 1)));
 }

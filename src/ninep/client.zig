@@ -218,6 +218,7 @@ pub fn Client(comptime capacity: Capacity) type {
         /// A machine for a session an opening made: `msize` is the size agreed, and the
         /// root is attached as `root_fid`.
         pub fn init(msize: u32) Self {
+            std.debug.assert(msize >= constants.ninep.msize_min);
             return .{ .msize = msize };
         }
 
@@ -332,7 +333,8 @@ pub fn Client(comptime capacity: Capacity) type {
                 },
                 .sent, .flushing => unreachable, // nextDue gives neither
             };
-            // a path was held to the message size at submit and every other message is a
+            // a path was held to its cap at submit, under which a walk fits the least
+            // `msize` a session has (`pathOk`), and every other message is a
             // few bytes, so what cannot be written is an `out` too short
             const bytes = codec.encode(area, self.msize, tag, message) catch return .{ .ended = self.ending(.short_buffer) };
             slot.wire = switch (slot.wire) {
@@ -431,6 +433,7 @@ pub fn Client(comptime capacity: Capacity) type {
         /// so a `File` or a `Token` of the session before is stale. `msize` is the new
         /// session's.
         pub fn restart(self: *Self, msize: u32) void {
+            std.debug.assert(msize >= constants.ninep.msize_min);
             for (&self.entries) |*e| e.* = .{ .generation = e.generation };
             for (&self.slots) |*s| s.* = .{ .generation = s.generation };
             self.turn = 0;
@@ -787,7 +790,8 @@ fn modeOf(access: Access) u8 {
 /// Whether `path` may be opened: one a volume takes (`files.op.wellFormed`: the root, or
 /// names with none empty, none `.` or `..`, none longer than a drive holds, the whole no
 /// longer than the one cap) that is also text a message may carry. Every walk of such a
-/// path is one message of any size a session may have.
+/// path is one message of any size a session may have: `init` and `restart` take no
+/// `msize` under the least.
 fn pathOk(path: []const u8) bool {
     comptime std.debug.assert(op.path_bytes + walk_room <= constants.ninep.msize_min);
     return op.wellFormed(path) and codec.textOk(path);
@@ -1307,6 +1311,8 @@ test "a path that is no path, and what is asked of a file not held, are refused 
     var path: [op.path_bytes + 1]u8 = undefined;
     for (&path, 0..) |*c, i| c.* = if (i % 5 == 4 and i != path.len - 1) '/' else 'a';
     try rig.refused(.{ .open = .{ .path = &path, .access = .read } }, .malformed);
+    try testing.expect(pathOk(path[0..op.path_bytes]));
+    try testing.expect(pathOk(name[0..op.name_bytes]));
 
     var into: [8]u8 = undefined;
     const stale: File = .{ .index = 0, .generation = 9 };

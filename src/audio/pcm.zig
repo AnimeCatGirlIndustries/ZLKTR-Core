@@ -3,6 +3,7 @@
 //! where and what (`Info`), and a run of frames is found by arithmetic (docs/spec/audio.md);
 //! the frames are unpacked at 24-bit scale (docs/spec/decoders.md).
 const std = @import("std");
+const Span = @import("../units.zig").Span;
 
 pub const Depth = enum {
     s16,
@@ -33,7 +34,7 @@ pub const Info = struct {
     order: std.builtin.Endian,
 
     /// Where the bytes of `count` frames from frame `first` lie in the file.
-    pub fn bytesOf(info: Info, first: u64, count: u32) struct { offset: u64, len: u64 } {
+    pub fn bytesOf(info: Info, first: u64, count: u32) Span {
         const frame_bytes = info.depth.frameBytes();
         return .{ .offset = info.audio_offset + first * frame_bytes, .len = @as(u64, count) * frame_bytes };
     }
