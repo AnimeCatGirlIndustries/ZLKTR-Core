@@ -58,7 +58,7 @@ The kernel's four changes this plan waits on (the queue emptied at an open, the 
 |---|---|
 | A keyboard and a pointer on the emulator | QEMU's own devices behind the modelled hub, driven over the monitor (xz-emu's `docs/interface.md`); the kernel's cases `usb.keyboard` and `usb.pointer` show them. One device with several interfaces is not modelled |
 | Kernel work from a worktree | the umbrella's DEVELOPMENT.md, "Kernel work in a worktree" (umbrella `d3cb956`): this plan's steps and cases need nothing its seven rows change, and rely on its row 6 (a pinned download taken from the build store by its hash first, refused on a wrong hash) and row 5 (a worktree's own Services) |
-| Runs that assert a time | the same section's rows 8 to 10 (proposed): a timed run starts only under the load limit and holds the emulator alone. Of this plan's machine cases, timed: step 4's pointer rate (at most 63 motion steps a second) and step 7's display cases (the frame rate with a deck playing, no frame with nothing changed). Not timed: the kernel's `usb.keyboard` and `usb.pointer`, which assert order and content with windows far longer than their sends; the keeper's waits, which are host tests on a made clock |
+| Time in a machine case | no case of this plan asserts a time on the host's clock (the controller's surface spec, "Which clock"): step 4's pointer rate is publications counted on the program's clock, step 7's display cases are frames counted against frame events, and the kernel's `usb.keyboard` and `usb.pointer` assert order and content. Those two wait a fixed 3 s of the host's time for their readers to open; on an emulator whose clock is counted, that wait becomes the reader's own mark |
 
 ## Steps
 
