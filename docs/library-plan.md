@@ -4,11 +4,11 @@ SQLite creation and opening work today. The Arrow catalogue and library operatio
 
 | Area | State |
 |---|---|
-| Built and merged | L1, the database measured (`tools/library_size.py`); L13, a track's text and numbers from its tags (`tags.texts`: ten text fields, tempo, rating, plays and Serato's own count), with 91 vectors from `tools/tag_text_vectors.py`, run once by hand over 3,320 real files of a library Serato made |
-| Proposals | the track store as an Arrow file ([spec/store.md](spec/store.md), L17); the write path of a track's state, database first and then the file's tag as a whole count ([below](#a-tracks-state-written-in-one-place)), agreed with the 9P session's `played`; the service's ops as the desktop drafted them and the deck read them ([below](#the-services-ops-as-first-drafted)) |
-| Constraints | C4 (the deck's SQLite on a thread of its own), C10 (a vanilla Arrow file in our container), C14 (the rating's ranges), C15 (a play count seeded at import and written to the file), C17 (each device manages the library it works with, a controller's plays over 9P counted too), and the play rule (heard 30 s in total, once; the 9P session's K7) |
-| Open decisions | **C9** whether the store is the catalogue of tracks, and whether "in our container" means an entry of a pack or a file of its own under `.zlktr` (store.md marks both): these gate the store's reader and writer. **C1** the schema's sitting, now over what SQLite keeps beside the store, and **C6** the version's two parts, before any drive is written. **C2** the container's Q1 to Q7 with the detail extent agreed with the deck (K2). **C5** an MP3's audio region: no MP3 has an audio key until it is defined. **C7**, **C8**, **C16**, **C18** |
-| Next, once C9 is answered | the store's reader in `zlktr_core` (core asked: every offset and length from Arrow's footer checked against the entry, no count from the file driving a loop past a constant, vectors for a truncated footer and a lying offset; `unsupported_store` the next free number in its group); its writer; vectors by pyarrow, `uv run --with pyarrow`; then L11 (import), L12 (a scan's reconciliation), L15 (the tag writer) |
+| Built and merged | the database measured (`tools/library_size.py`); a track's text and numbers from its tags (`tags.texts`: ten text fields, tempo, rating, plays and Serato's own count), with 91 vectors from `tools/tag_text_vectors.py`, run once by hand over 3,320 real files of a library Serato made |
+| Proposals | the track store as an Arrow file ([spec/store.md](spec/store.md)); the write path of a track's state, database first and then the file's tag as a whole count ([below](#a-tracks-state-written-in-one-place)), agreed with the 9P session's `played`; the service's ops as the desktop drafted them and the deck read them ([below](#the-services-ops-as-first-drafted)) |
+| Constraints | the [answered decisions](#answered) C4, C10, C14, C15 and C17, and the play rule (heard 30 s in total, once: [ninep-plan.md](ninep-plan.md#what-counts-as-a-play)) |
+| Open decisions | **C9** whether the store is the catalogue of tracks, and whether "in our container" means an entry of a pack or a file of its own under `.zlktr` (store.md marks both): these gate the store's reader and writer. **C1** the schema's sitting, now over what SQLite keeps beside the store, and **C6** the version's two parts, before any drive is written. **C2** the container's Q1 to Q7 with the detail extent agreed with the deck. **C5** an MP3's audio region: no MP3 has an audio key until it is defined. **C7**, **C8**, **C16**, **C18** |
+| Next, once C9 is answered | the store's reader in `zlktr_core` (core asked: every offset and length from Arrow's footer checked against the entry, no count from the file driving a loop past a constant, vectors for a truncated footer and a lying offset; `unsupported_store` the next free number in its group); its writer; vectors by pyarrow, `uv run --with pyarrow`; then import, a scan's reconciliation and the tag writer, in the phases of [library development](library-development.md#order-of-work) |
 | Kept, not merged | prototype `library-wip`: statements, browse and write batch over the tables as first proposed, synchronous. Much of it is moot if C9 is taken as proposed; its internals may serve the lists and history. Refusal 162 is held for its `batch_too_large` (core's `refusal.zig` says so); `create`'s signature change in it was never told to a consumer |
 | Readings | where Serato keeps a play count, and `tags.texts` run over 3,320 real files: stated whole, with the date, the tools and every number, in [spec/tags.md](spec/tags.md#what-a-library-serato-made-shows). The database's sizes and the Arrow file's are in [Measured](#measured) |
 
@@ -48,7 +48,7 @@ What it changes here, if taken:
 | The schema | `file`, `track`, `track_file`, `asset` and `row_waveform` are not tables; twelve indexes go. S1, S2, S6, S7, S9, S11 and S12 dissolve; S4's version of two parts now covers two files; S3's `grid` table, the points and the lists stay, naming a track by its uid |
 | The layers | the store's codec joins layer 1 and its reads layer 2, with no SQLite: `page`, `find` and most of `track` become reads of columns, which a deck's disk thread makes itself. The service and its owner (option A) are then for lists and history alone, and browsing waits on no library thread |
 | Sync | "what changed since" for tracks is the edits' rows and the store's own rev; sync's merge is still the desktop's |
-| Import (L11) | its output is a row of columns, not a row of a table; L12 and L13 are as they were |
+| Import | its output is a row of columns, not a row of a table; a scan's reconciliation and the tags' reading are as they were |
 | What is lost | a join in SQL between a list and its tracks' fields, so a playlist sorted by anything but its own order is the reader's work (already unbounded on a deck: [review-shared-specs.md](review-shared-specs.md), D17); one transaction over both, so the store is written first and SQLite names the store it goes with, as a pack's entry and its row |
 
 ### The store as an Arrow file
@@ -61,7 +61,7 @@ Each device manages the library it holds. The holder records play counts and han
 
 | Read as | |
 |---|---|
-| One write path | a track's changed state (a play counted, and what else a device changes) is one act that updates the audio file's own tags and every database that holds the track, in a stated order, so the three cannot be left telling different stories by a caller that wrote only one. It is L15's sequence, grown: layer 2, no I/O of its own |
+| One write path | a track's changed state (a play counted, and what else a device changes) is one act that updates the audio file's own tags and every database that holds the track, in a stated order, so the three cannot be left telling different stories by a caller that wrote only one. It is the tag writer's sequence, grown: layer 2, no I/O of its own |
 | Who runs it | the device working with the library: a desktop on its own, a controller on its stick. A controller playing from another device's library over 9P asks that device, which runs it: a write in the tree, which today refuses every write from a deck, and is the tree's to add ([spec/tree.md](spec/tree.md)) |
 | A deck then writes into an audio file | in place, a few bytes, under its write rule (never while a load reads that drive). Never a file rewritten whole on a deck: where the bytes do not fit in place the file's tag is left, the database holds the count, and a desktop writes the file when it next holds the drive |
 | The order | the database first, then the file: the play's row and the library's count in one transaction, which is when a play is kept; the file's tag after, at once where the device's rule allows and later where it does not. The tag is written as the library's count for the track, a whole number and never one more, so a write deferred, repeated or lost comes right at the next. Agreed with the 9P session, whose `played` asks for it over the wire ([ninep-plan.md](ninep-plan.md#a-play-written-back-to-the-library-it-came-from)), 2026-12-04 |
@@ -229,7 +229,7 @@ With the deck's line to read before any is.
 | `track` | a track's uid | the row whole, its files, points and grid | both | yes, by the tables' caps |
 | `lists` | a parent list or the top; a cursor; a count up to a cap | capped copies of list rows | both | yes |
 | `overviews` | up to a screen of tracks | each one's overview, in one op | both | yes |
-| `files` | a root; a cursor by path; a count up to a cap | each file row's path, size, modified time and audio key | a scan's reconciliation (L12) | yes |
+| `files` | a root; a cursor by path; a count up to a cap | each file row's path, size, modified time and audio key | a scan's reconciliation | yes |
 | `write` | a batch of rows | the rev it made, and the tables and lists it touched | both | yes, by the batch's cap |
 | `changed` | a rev | the library's rev now, and the tables and lists touched since | both | yes |
 | `seek` | a view; a sort; a row's ordinal | the cursor at that ordinal | a window's scroll bar | **no**: walks the index |
@@ -261,15 +261,29 @@ title and artist 64 bytes each. A path's 4,096 bytes is a format fact,
 
 ## Decisions
 
+### Answered
+
+The owner's answers, kept with their words. The open questions follow.
+
+| | Question | Answer |
+|---|---|---|
+| C4 | Which thread owns the deck's library | 2026-12-04: "the library thread should certainly be it's own thing". The deck's SQLite runs on a thread of its own |
+| C10 | The store's format: columns of our own that a tool turns into an Arrow file, or the store itself an Arrow file | 2026-12-04: "we can use a vanilla arrow file in our container format". The store is an Arrow file as Arrow defines one, kept in the container ([above](#the-store-as-an-arrow-file)) |
+| C14 | A rating read from a file's tags | 2026-12-04: "0/null is unrated. 57 one star, 114 two, etc. The ranges sound correct as well." Built: 1 to 57, 58 to 114, 115 to 174, 175 to 229, 230 to 255 ([spec/tags.md](spec/tags.md)) |
+| C15 | A play count a file's tags state | 2026-12-03, relayed: "play should be synced to the file, and seeded on import. We are going to set up a conversion tool, but that should use seratos values for instance." An import seeds a track's count from its file's tag, the count is written back to the file as it changes, and a conversion tool takes its values from Serato's own data. C16 and C18 are what it leaves open |
+| C17 | Who writes into an audio file, and when | 2026-12-04: "for now we should just have each device manage the library they are working with. If the controller has a 9p drive mounted and playing files, the play count should be updated." Whichever device is working with a library writes it, a controller among them, and through 9P where the library is another device's ([above](#a-tracks-state-written-in-one-place)) |
+
+### Open
+
 | | Question | Recommended |
 |---|---|---|
-| C1 | The schema, read together: which tables are in version 1, and S1 to S13 | a sitting over L1's measures, a group of tables at a time: files and tracks; points and the grid; lists; sessions and plays; assets; then tags, notes and variations |
+| C1 | The schema, read together: which tables are in version 1, and S1 to S13 | a sitting over the [measured](#measured) sizes, a group of tables at a time: files and tracks; points and the grid; lists; sessions and plays; assets; then tags, notes and variations |
 | C2 | The container: Q1 to Q7 of [spec/container.md](spec/container.md#open-questions-for-the-owner), with K1 to K3 | the spec's recommendations, with one detail entry a track |
 | C3 | The row waveform out of the database (S1) | yes |
 | C5 | An MP3's audio region ([spec/audio.md](spec/audio.md#open)): a key's definition is yours | as proposed there, with vectors, before any drive holds an MP3's row |
 | C6 | The version's two parts (S4) | yes, before version 1 is written to any drive |
 | C7 | Whether a deck ever makes a library: the page size is fixed as a format fact so that it may, the deck's spec says not in its first build | not in the first build; `create` stays in the module the deck links |
-| C8 | O43, a reading deck's copy of a whole `library.db`: it bounds the database's size and has no session. The deck cannot confirm 64 MiB: most of its memory is the audio arena | a size for that copy, yours or that session's; then a budget for the database stated from L1 and held by a test |
+| C8 | O43, a reading deck's copy of a whole `library.db`: it bounds the database's size and has no session. The deck cannot confirm 64 MiB: most of its memory is the audio arena | a size for that copy, yours or that session's; then a budget for the database stated from the [measured](#measured) sizes and held by a test |
 
 Since O47:
 
@@ -290,6 +304,6 @@ Since O47:
 | Measured on a host only, and only the database's size. Not measured: a step's cost on the unit, a commit's, an entry's read and write, the time to open a 50 MiB file |
 | `sqlite3_deserialize` in the deck's build (one thread, one buffer, no automatic start) is assumed to work, not shown |
 | Option A's cost on the unit, a second thread reading a stick the disk thread also reads, is unknown; so is B's |
-| The service's ops are not listed: they follow the statements (L6) and what the deck's screen and the desktop's `query` need |
+| The service's ops are not listed: they follow the statements and what the deck's screen and the desktop's `query` need |
 | Sync's merge, the tree's files and the device state are outside this plan; the write batch and "what changed since" are the parts of them it builds |
 | O3, O7, O8, O26 and O43 are open and each touches a column |

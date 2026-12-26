@@ -65,4 +65,4 @@ counts: 29.999 s and 30 s, heard in parts, heard none, no mixer read.
 
 | Gap |
 |---|
-| No holder answers `played` yet: the desktop's waits on its library and L15 (ninep-plan.md, P3a), a deck's on serving the tree from its disk thread (P3b) |
+| No holder answers `played` yet: the desktop's waits on its library and the tag writer ([ninep-plan.md](../ninep-plan.md#what-the-holder-does)), a deck's on serving the tree from its disk thread |
