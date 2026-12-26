@@ -105,7 +105,9 @@ Read-only; what was printed was counts, field names and lengths, never a track's
 or text. Four Python scripts written for it (Python 3.13.12, run by `uv run --no-project`,
 reading the bytes with `struct` and no library of Serato's), and then `tags.texts` itself at
 483fa09, through a throwaway Zig 0.17.1 program linking the C library for its file calls.
-None of the scripts is kept in this repository.
+None of the scripts is kept in this repository, and the library is private: this is a
+reading that cannot be repeated from here. What holds `tags.texts` is the generated vectors
+above, not these counts.
 
 | The library | |
 |---|---|
