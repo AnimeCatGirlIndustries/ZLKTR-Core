@@ -1818,6 +1818,14 @@ pub fn Of(comptime d: Description) type {
                 (if (frame <= last) .{ .frame = @intCast(frame), .part = playing.at.part } else .{ .frame = last })
             else
                 .{ .frame = 0 };
+            // a step taken to or past the end of the loop the deck plays leaves the loop,
+            // still set: the place found by ear is where the deck plays from
+            if (fine) switch (playing.loop) {
+                .looping => |l| if (place.frame >= l.out) {
+                    playing.loop = .{ .set = l };
+                },
+                .none, .started, .set => {},
+            };
             const cut = move(playing, &to.holds, &to.platter, jog_, .{ .jump = with }, place);
             return .{ .deck = to, .cut = if (sounding) cut else null };
         }
@@ -6504,4 +6512,35 @@ test "each SEARCH key is held and timed alone: a wake makes each a hold, release
     const refused = tap(scrubbing, &marks, .forward);
     try testing.expectEqual(@as(?Refused, .search), refused.refused);
     try testing.expectEqual(deck.track.loaded.at, refused.deck.track.loaded.at);
+}
+
+test "a paused deck stepped to or past the end of the loop it plays leaves the loop, still set, and plays from where it was put; with SHIFT its loop goes with it; a step back onto the track's first frame keeps its part" {
+    const marks = marksAt(300);
+    var deck = longTrack();
+    deck.track.loaded.at = .{ .frame = 1100 };
+    deck.track.loaded.loop = .{ .looping = .{ .in = 0, .out = 1200 } };
+    const out = tap(deck, &marks, .forward).deck;
+    try testing.expectEqual(Position{ .frame = 1394 }, out.track.loaded.at);
+    try testing.expectEqual(Loop{ .set = .{ .in = 0, .out = 1200 } }, out.track.loaded.loop);
+    var played = play(out).deck;
+    _ = renderBlocks(&played, 1);
+    try testing.expectEqual(Position{ .frame = 1394 + block_frames }, played.track.loaded.at);
+    // SHIFT on a paused deck: twenty seconds, the loop with it
+    var huge = trackOf(2_000_000);
+    huge.track.loaded.at = .{ .frame = 100_100 };
+    huge.track.loaded.loop = .{ .looping = .{ .in = 100_000, .out = 101_200 } };
+    const far_ = tap(told(huge, .{ .shift = true }), &marks, .forward).deck;
+    try testing.expectEqual(Position{ .frame = 100_100 + 882_000 }, far_.track.loaded.at);
+    try testing.expectEqual(Loop{ .looping = .{ .in = 100_000 + 882_000, .out = 101_200 + 882_000 } }, far_.track.loaded.loop);
+    // exactly onto the first frame
+    var early = longTrack();
+    early.track.loaded.at = .{ .frame = 294, .part = 7 };
+    try testing.expectEqual(Position{ .frame = 0, .part = 7 }, tap(early, &marks, .back).deck.track.loaded.at);
+}
+
+test "a tap whose beats land past every track is held to the track's last frame, as a jump of beats is" {
+    const far_marks: Marks = .{ .grid = .{ .grid = grid.Anchors.of(&.{ 0, std.math.maxInt(u64) - 1 }, &.{ 0, 1 }, @as(u64, 300) << 32, 0) catch unreachable } };
+    const landed = tap(playingAt384(), &far_marks, .forward);
+    try testing.expectEqual(@as(?Refused, null), landed.refused);
+    try testing.expectEqual(Position{ .frame = long_frames - 1 }, landed.deck.track.loaded.at);
 }

@@ -563,7 +563,7 @@ program's `Description.search` takes as they stand. Not built: the scan a held k
 | A tap, deck paused | one step of 1 / `steps_a_second` (150) of a second, 294 frames at 44,100 Hz, from where the deck is. Paused is the transport: a deck still braking steps too, and no cut is said, as for a jump of beats |
 | SHIFT and a tap | `large_ms` (20 s), playing or paused. SHIFT is the deck's as it stands when the key comes up |
 | Where it lands | held to the track's ends: its first frame, or its last. The part of a frame is kept but there |
-| The loop the deck plays | goes with the deck, by the same beats or the same frames; a paused deck's step leaves it where it is. A loop set and not played stays |
+| The loop the deck plays | goes with the deck, by the same beats or the same frames; a paused deck's step leaves it where it is, and a step that takes the deck to or past the loop's end leaves the loop, still set, so PLAY plays from the place found. A loop set and not played stays |
 | The cut | `jump` on a playing deck, none on a paused one. The cue stays, slip's place underneath stays, a jump that waits ends, the platter is told (`move`'s `jump`) |
 | A key held its time | no tap: its let-go moves nothing |
 | The clock | the turn's, as LOOP IN's and 4 BEAT's holds: a press and a let-go taken in one turn are a tap. The time is 14 bits of ms, so a key down more than 16.384 s on a deck told no wake in its first 330 ms reads as a tap; a deck that waits is told every turn's wake |
