@@ -179,8 +179,7 @@ pub fn Discovery(comptime shape: Shape) type {
         pub fn init(announced: Announced) error{BadName}!Self {
             if (!nameOk(announced.name) or announced.port == 0) return error.BadName;
             if (announced.host_prefix.len == 0) return error.BadName;
-            var hex: [16]u8 = undefined;
-            _ = std.fmt.bufPrint(&hex, "{x:0>16}", .{announced.uid.value()}) catch unreachable; // sixteen digits
+            const hex = announced.uid.text();
             var instance_label: [mdns.label_most]u8 = undefined;
             const instance = std.fmt.bufPrint(&instance_label, "{s}-{s}", .{ announced.name, hex }) catch return error.BadName;
             var host_label: [mdns.label_most]u8 = undefined;
@@ -277,8 +276,7 @@ pub fn Discovery(comptime shape: Shape) type {
         pub fn announcement(self: *const Self, out: []u8, goodbye: bool) mdns.Error![]const u8 {
             const ttl: u32 = if (goodbye) 0 else other_ttl;
             const address_ttl: u32 = if (goodbye) 0 else host_ttl;
-            var hex: [16]u8 = undefined;
-            _ = std.fmt.bufPrint(&hex, "{x:0>16}", .{self.uid.value()}) catch unreachable;
+            const hex = self.uid.text();
             var uid_pair: [20]u8 = undefined;
             const uid_text = std.fmt.bufPrint(&uid_pair, "uid={s}", .{hex}) catch unreachable;
             var kind_pair: [5 + 8]u8 = undefined;
@@ -339,9 +337,7 @@ pub fn Discovery(comptime shape: Shape) type {
             const s = srv orelse return;
             const t = txt orelse return;
             // the profile's TXT: a uid of exactly sixteen hexadecimal digits
-            const uid_text = t.get("uid") orelse return;
-            if (uid_text.len != 16) return;
-            const uid: Uid = .from(std.fmt.parseInt(u64, uid_text, 16) catch return);
+            const uid = Uid.parse(t.get("uid") orelse return) orelse return;
             if (uid == self.uid) return;
             if (ptr_ttl == 0) return self.forget(uid);
             if (s.port == 0) return;

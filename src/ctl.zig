@@ -70,9 +70,7 @@ fn field(rest: *[]const u8) Error![]const u8 {
 }
 
 fn uid(text: []const u8) Error!Uid {
-    if (text.len != 16) return error.Malformed;
-    for (text) |c| if (!std.ascii.isHex(c)) return error.Malformed;
-    return .from(std.fmt.parseInt(u64, text, 16) catch return error.Malformed);
+    return Uid.parse(text) orelse error.Malformed;
 }
 
 fn decimal(text: []const u8) Error!u32 {
