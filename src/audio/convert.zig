@@ -150,8 +150,8 @@ const testing = std.testing;
 const Small = Convert(44_100, 256);
 const small_frames = 256;
 
-/// The rates the tests convert from: the deck's, and MPEG's lower ones.
-const rates = [_]u32{ 44_100, 48_000, 88_200, 96_000, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025, 8_000 };
+/// The rates the tests convert from: those of the files a deck takes.
+const rates = @import("../constants.zig").audio.file_rates_hz;
 
 /// A tone of `hz` at `file_rate`, `amplitude` of full scale, as a file's frames at 24-bit
 /// scale; the right channel is the left's negative.

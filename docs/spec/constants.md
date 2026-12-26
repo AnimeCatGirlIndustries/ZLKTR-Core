@@ -11,7 +11,7 @@ name on a drive. The values are not repeated here: the file is the one place.
 |---|---|---|
 | Format fact | true of what is stored or sent: every device must agree or a drive means something else | in `constants.zig` |
 | System fact | true of every device that takes part: the tempo range a Link session allows | in `constants.zig` |
-| Machine fact | one program's choice: decks, lanes, the audio rate, a page, a queue's length, a stack | in that program; a generic type here takes it as a compile-time parameter |
+| Machine fact | one program's choice: decks, lanes, the audio rate, a page, a queue's length, a stack | in that program; a generic type here takes it as a compile-time parameter. One that a second program must agree with is here, said to be whose: the rates of the files a deck takes (`audio.file_rates_hz`), which a desktop converts by |
 | A user's choice | a default, a threshold, a palette role, a setting's options | a row of the settings table: data, not a constant |
 | A number of an outside format | a container's magic, a 9P message's type | in the file for that format, once |
 

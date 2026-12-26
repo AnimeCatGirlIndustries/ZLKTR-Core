@@ -31,8 +31,8 @@ pub const audio = struct {
     /// what a file converted for a deck is written at. Full scale is 2^(bits - 1)
     /// (audio/sample.zig).
     pub const word_bits = 24;
-    /// The rates of the files a deck takes, in hertz: 44,100 to 96,000, and MPEG's lower
-    /// ones, 32,000 and those of MPEG-2 and 2.5, which an MP3 may be at. A deck converts
+    /// The rates of the files a deck takes, in hertz: 44,100, 48,000 and twice each, and
+    /// MPEG's lower ones, 32,000 and those of MPEG-2 and 2.5, which an MP3 may be at. A deck converts
     /// each to its own rate (audio/convert.zig) and refuses a file at any other at its
     /// load, by name; a desktop serves converted only a file at one of these
     /// (docs/spec/audio-form.md). A set: its order means nothing. The deck's choice, kept;

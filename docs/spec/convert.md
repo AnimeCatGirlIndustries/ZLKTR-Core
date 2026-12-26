@@ -85,7 +85,7 @@ half (0.5 - 2^-25, and its negative) a 1 and not a 0; the case table holds that 
 `zlktr-xz` keeps the arena's page: where a chunk's words are stored, the count of what was
 held, and storing the page (`arena/sample.zig`, which names this module's scale and
 `wordOf` and adds none of its own). It keeps its
-list of the rates it takes (`config.arena.file_rates`, each one `fits`), the refusal of any
+list of the rates it takes (`config.arena.file_rates`, to name `constants.audio.file_rates_hz`, which a desktop converts by; each one `fits`, as this module's tests hold), the refusal of any
 other, and when the loader makes which page. Its `disk/convert.zig` is deleted in the change
 that adopts this.
 
