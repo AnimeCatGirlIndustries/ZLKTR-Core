@@ -30,7 +30,7 @@ Decided. `SHIFT` is the deck's own, as it holds it.
 |---|---|
 | REV | [Reverse](#reverse), latched: a press turns it on, the next off |
 | SHIFT + REV | [Censor](#censor): reverse while the keys are held |
-| SLIP | Slip, latched, as built ([deck.md](deck.md), "Slip (step 43)") |
+| SLIP | Slip, latched, as built ([deck.md](deck.md), "Slip") |
 | SHIFT + SLIP | [Instant start](#instant-start), latched |
 | SEARCH back, forward | [Search](#search): a tap jumps, a hold scans |
 | SHIFT + SEARCH | The large jump |

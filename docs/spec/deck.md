@@ -30,7 +30,7 @@ goes in that change.
 
 Not in these steps, and why, is "Open".
 
-## Step 37: the model moved
+## The model moved
 
 Built. The code is `zlktr-xz`'s at its `956684a`, moved with no
 change of behaviour: every body as it was, the program's numbers read from a `Description`
@@ -105,7 +105,7 @@ O33): a program refuses a track longer than that at its load.
 
 | Budget | Now | Held by |
 |---|---|---|
-| `Deck` | at most 240 bytes: read whole every block. 240 at `zlktr-xz`'s numbers, on the host and on the deck's 32-bit build: 192 as it moved, 24 for a jump that waits for its beat (step 41), and 16 for slip's place and what holds the deck away (step 43), and 8 for its direction, a level of one byte, and the SEARCH keys' two holds, carried to the deck's alignment | a compile-time assertion in `Of`, moved with it, so it holds for every description |
+| `Deck` | at most 240 bytes: read whole every block. 240 at `zlktr-xz`'s numbers, on the host and on the deck's 32-bit build: 192 as it moved, 24 for a jump that waits for its beat (quantize), and 16 for slip's place and what holds the deck away (slip), and 8 for its direction, a level of one byte, and the SEARCH keys' two holds, carried to the deck's alignment | a compile-time assertion in `Of`, moved with it, so it holds for every description |
 | `Command` | 12 bytes at `zlktr-xz`'s load, at most 16 | the assertion and the test, in `zlktr-xz` beside its ring: the size is its `Loaded`'s to give |
 | A track's length | below 2^31 frames: a place is held to the track as a signed 64-bit number of 2^-32 of a frame (`within`), and a longer track fails its assertion | the program's load, which refuses a track far shorter (`zlktr-xz`: an hour) |
 | A turn's arithmetic | 64-bit steps, and 128-bit products where the tracker and the grid need them: their cost on the unit's processor is `zlktr-xz`'s to measure again after the move ([jog.md](jog.md), Open) | `zlktr-xz`'s `src/measure/turn.zig` |
@@ -130,7 +130,7 @@ and `far` areas on the emulator. The replay reads the trace's text and the names
 model's enum cases, so no case, and no field of the deck's state or of what it is sent, is
 renamed or reordered in this step.
 
-## Step 38: a track's marks
+## A track's marks
 
 A deck's model reads two things of its track beyond its length: its stored points and its
 beat grid. Both are core's already (`model.points.Points`, `model.grid.Grid`), in a file's
@@ -264,7 +264,7 @@ Common to all of it:
   step). A hand turning the record round the loop and resting has the deck inside the loop,
   where the counts put it round the loop, either way. What a block held at the greatest step
   gives up is measured the same way, the nearer way round (`after`): a block that went round
-  the loop gives up what the hand ran ahead, never the loop's length with it. Built with step 40; before it a hold's
+  the loop gives up what the hand ran ahead, never the loop's length with it. Built with beat loops; before them a hold's
   place went on past the loop's end, and a resting hand put the deck there, outside its loop.
 
 ### The pads
@@ -289,7 +289,7 @@ pad going down (`pad`, its number from 0), coming up (`pad_up`) and a mode's key
 | A pad past the eighth | passed over |
 | `released` | every pad held is let go; the mode stays |
 
-### Hot cues (step 39)
+### Hot cues
 
 Built: the pad's press and let-go in the mode `hot_cue`, `pressHot` and `letGoHot` in
 [`deck/model.zig`](../../src/deck/model.zig), with a test a row of the table below. The
@@ -316,7 +316,7 @@ SHIFT as the deck holds it) and its let-go (`pad_up`).
 - Only one press sounds a stopped deck at a time: CUE held, or one pad. A second pad pressed
   while one holds the deck sounding takes the deck to its own point and the hold with it.
 
-### Beat loops (step 40)
+### Beat loops
 
 Built: a pad in the mode `beat_loop` and the case `four_beat`
 of what a deck is sent, the holds the deck times itself, and `beatLoop`, `loopInHeld` and
@@ -437,7 +437,7 @@ what a program shows of the range it reads from the view's `range`.
 Key lock (MASTER TEMPO: the tempo changed and the pitch kept) is not built: a
 deck's speed and pitch move together over every range.
 
-### Quantize (step 41)
+### Quantize
 
 Built: the cases `quantize` and `quantize_kept`, `Deck.quantize`, `Waiting` and `Playing.waiting`, `onBeat`,
 `waitFor`, `standing` and `made` in [`deck/model.zig`](../../src/deck/model.zig); the grid's part is
@@ -476,7 +476,7 @@ without it.
   scrub, with no jump; a load holds none. A loop made while a jump waits ends the wait too,
   with no jump: OUT, a loop of beats, IN held. IN alone ends only a RELOOP that waits, whose
   loop is no longer set.
-- A beat jump (step 42) does not wait: it moves the deck by whole beats, which keeps the
+- A beat jump does not wait: it moves the deck by whole beats, which keeps the
   beat as it is.
 
 One jump waits at a time: a second replaces the first.
@@ -484,7 +484,7 @@ One jump waits at a time: a second replaces the first.
 `Deck` holds the wait, 16 bytes and whether there is one, and the level: 216 bytes from 192
 ([What it must still fit](#what-it-must-still-fit)).
 
-### Stored loops and the beat jump (step 42)
+### Stored loops and the beat jump
 
 Built: the cases `loop_store`, `loop_call`, `loop_delete` and a pad in the mode `beat_jump` of what a deck is
 sent, and `loopStore`, `loopCall`, `loopDelete` and `beatJump` in
@@ -597,7 +597,7 @@ underneath (`Playing.slip`) is kept while any stands, and whatever ends slip end
 four. A load and an unload end every hold. A hold is 16 bits, a deck's holds 20 bytes,
 and a deck is no larger for them.
 
-### Slip (step 43)
+### Slip
 
 Built: `Playing.slip` and `Holds`' `hand`, `loop` and `pad`, the deck's `slip` turned over by the event `slip`, a pad's press and let-go in the mode `slip_loop`, and `slipLoop`, `slipSettle` and the place's step in
 `step`, in [`deck/model.zig`](../../src/deck/model.zig), with a test a row below.

@@ -2,9 +2,9 @@
 
 **Requirements; nothing here is in code.** The fields and rules are the desktop's, from its
 data-streaming session (2026-11-22, its `docs/streaming/records.md`, uncommitted there and
-sent here by message). This library owns the layouts, the codec and the vectors (plan step
-5); the rules they carry are [sync.md](sync.md), the tree's files that carry them
-[tree.md](tree.md), step 11 ([wire.md](wire.md)).
+sent here by message). This library owns the layouts, the codec and the vectors;
+the rules they carry are [sync.md](sync.md), the tree's files that carry them
+[tree.md](tree.md) ([wire.md](wire.md)).
 
 ## `changes`
 

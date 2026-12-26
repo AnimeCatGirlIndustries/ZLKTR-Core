@@ -158,7 +158,7 @@ fails `changed` and the answer carries the row as it is.
 | Gap |
 |---|
 | Nothing is built or measured past the connection machine: what a `rows` query costs behind a playing deck, a file written to a stick over the network while decks play |
-| Each file's record layout comes with the record codec and its vectors (plan step 5) |
+| Each file's record layout comes with the record codec and its vectors |
 | `batch_too_large`, `file_not_in_place` and `Twstat`'s word are not yet cases of `Refusal` |
 | Whether a load from the network needs consent at the deck (the desktop's D5, O8) |
 | If the container plan stands (O10), `analysis/` becomes `asset/<kind>/<key>`, a bytes file backed by a row; a large asset never rides in an `apply` batch |

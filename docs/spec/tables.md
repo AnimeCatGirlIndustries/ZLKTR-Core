@@ -4,7 +4,7 @@ Table layouts are provisional. SQLite creation, opening and version validation a
 
 **Version 1.** The definition is [schema.sql](schema.sql), the same text as
 `src/library/schema.zig`, which `library.create` runs; whether anything reads or writes its
-rows yet is [plan.md](../plan.md)'s, step 9. This says what the tables mean and why they have this shape. The
+rows yet is [plan.md](../plan.md)'s. This says what the tables mean and why they have this shape. The
 types a row is read into are [model.md](model.md)'s; the module that creates, opens and
 queries the file, and what the deck holds it to, is [schema.md](schema.md).
 

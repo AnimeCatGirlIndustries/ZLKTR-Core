@@ -127,4 +127,4 @@ first; `AudioKey.shard` is its first byte.
 |---|
 | A musical key's cases and their order are not chosen ([open.md](../open.md), O7) |
 | A controller's uid can be searched back to its Ethernet address (the maker's three bytes are known, the rest are 24 bits); the address is in every frame the deck sends on its network anyway, and the deck's rule is about not publishing it ([open.md](../open.md), O32) |
-| The grid's four functions (`beatAt`, `frameAt`, `nextBeat`, `beatFrames`) are not here yet ([plan.md](../plan.md), step 7) |
+| The grid's four functions (`beatAt`, `frameAt`, `nextBeat`, `beatFrames`) are not here yet |

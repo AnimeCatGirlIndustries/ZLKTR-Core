@@ -1,7 +1,6 @@
 # The sort key: text folded so that bytes order it
 
-**Built: version 1**, in `src/sortkey.zig` and `src/sortkey/`; step 13 of
-[plan.md](../plan.md). Why a key and not a collation is in
+**Built: version 1**, in `src/sortkey.zig` and `src/sortkey/`. Why a key and not a collation is in
 [schema.md](schema.md#sorting-text-a-sort-key). The cases are the desktop's, from the DJ's
 side; the limits are the deck's, from the database module. Both reviewed the draft
 this was built from: the desktop accepted it for its order, the database module for

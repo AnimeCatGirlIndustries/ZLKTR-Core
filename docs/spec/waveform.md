@@ -1,6 +1,6 @@
 # waveform: a track's overview and its detail rows, made as its frames come
 
-Plan step 29. [`src/audio/waveform.zig`](../../src/audio/waveform.zig). The waveform side of `zlktr-xz`'s
+[`src/audio/waveform.zig`](../../src/audio/waveform.zig). The waveform side of `zlktr-xz`'s
 `src/deck/waveform/`, moved: the overview, the whole track in a fixed count of columns,
 and a window of detail rows, each a hundredth of a second, both made from a track's frames
 a chunk at a time, in whatever order the chunks come. The deck makes both as its loader

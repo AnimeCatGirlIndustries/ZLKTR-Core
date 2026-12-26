@@ -1,6 +1,6 @@
 # convert: a file's frames at a player's rate, made a chunk at a time
 
-Plan step 31. [`src/audio/convert.zig`](../../src/audio/convert.zig). The rate arithmetic of `zlktr-xz`'s
+[`src/audio/convert.zig`](../../src/audio/convert.zig). The rate arithmetic of `zlktr-xz`'s
 `src/deck/disk/convert.zig`, moved: which of a file's frames a chunk of the converted track
 needs, and the chunk made from exactly those through this library's resampler
 ([sinc.md](sinc.md)), at a step of the file's rate over the target's. A file is converted

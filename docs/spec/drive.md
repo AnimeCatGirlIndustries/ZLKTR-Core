@@ -46,7 +46,7 @@ the container plan; no graphics core draws it.
 | Whether the deck makes directories for a pushed file's path |
 | With no artwork asset, embedded art already in the jog's form is read from the file when a track is selected (a load reads no tags; selection may). The cost on the unit of finding embedded art in a file is not measured |
 | `deck.conf` lies at the drive's root, as the deck built it, against the rule that everything of ours is in `.zlktr/`. To settle with Library/Disk when O9 is decided |
-| The container's layout, kinds and write rule are proposed in [container.md](container.md) (plan step 24), not yet reviewed |
+| The container's layout, kinds and write rule are proposed in [container.md](container.md), not yet reviewed |
 | The artwork's form is the XDJ-XZ's jog. Another controller's display would be another asset kind; other JPEG forms are untested on the unit and unused |
 | The jog's own byte limit is not known: 32 KiB is the deck's slot, not a measure |
 | Larger artwork for the desktop's own screens has no place yet |

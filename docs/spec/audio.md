@@ -1,6 +1,6 @@
 # audio: where a file's audio lies, what it is, and its embedded picture
 
-Plan step 25. [`src/audio.zig`](../../src/audio.zig), [`src/audio/`](../../src/audio/). The reading side of `zlktr-xz`'s `src/deck/codec/`, moved: a file's header read
+[`src/audio.zig`](../../src/audio.zig), [`src/audio/`](../../src/audio/). The reading side of `zlktr-xz`'s `src/deck/codec/`, moved: a file's header read
 through a source of bytes at an offset, giving where its audio lies and what it is, and the
 JPEG embedded in it, found as the file is read. The deck's loader reads both as a file
 arrives through its load window. The desktop reads the same to scan a library. With the

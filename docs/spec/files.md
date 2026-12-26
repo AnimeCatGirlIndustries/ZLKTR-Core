@@ -1,6 +1,6 @@
 # files: an act on a file as a value, what is in flight, a file written whole, a page of a directory
 
-Plan step 33. [`src/files.zig`](../../src/files.zig), [`src/listing.zig`](../../src/listing.zig). The files' vocabulary and the navigator's paging of `zlktr-xz`, moved: an act
+[`src/files.zig`](../../src/files.zig), [`src/listing.zig`](../../src/listing.zig). The files' vocabulary and the navigator's paging of `zlktr-xz`, moved: an act
 on a file as a value (`Op`) and its result (`Done`), whatever holds the file; the table of
 what is in flight (`Flights`); a file written whole, and read back, by the rule every writer
 of a drive follows ([drive.md](drive.md#what-a-drive-holds)), as machines that name

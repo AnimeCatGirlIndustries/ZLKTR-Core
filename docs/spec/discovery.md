@@ -160,7 +160,7 @@ and O30/O42. Discovery cannot make an unsealed 9P session safe.
 
 ## The machine
 
-Plan step 27. [`src/discovery.zig`](../../src/discovery.zig): one device's side of
+[`src/discovery.zig`](../../src/discovery.zig): one device's side of
 discovery on one interface, the same value on the deck and on the desktop. It is the
 deck's `src/deck/net/discovery.zig` moved here as it stood, with both address families
 and with what was the deck's own made parameters. The desktop's `Advertisement.zig` makes

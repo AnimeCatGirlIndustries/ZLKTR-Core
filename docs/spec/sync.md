@@ -3,7 +3,7 @@
 **Draft 1; nothing is built.** How changes and files move between two libraries. The tables
 are [tables.md](tables.md); the files in a device's tree that carry them are
 [tree.md](tree.md); what crosses in `changes`, `apply` and `events`, field by field, is
-[sync-records.md](sync-records.md), the records of plan step 5.
+[sync-records.md](sync-records.md).
 
 ## What sync is
 

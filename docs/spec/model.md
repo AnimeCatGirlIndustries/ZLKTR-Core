@@ -234,7 +234,7 @@ beats' frames (each the first frame that has reached its beat) can end a frame f
 `loopOf` reckons from the start's own beat. `beatsOf(exp) ?Beats` is two to the power `exp`
 beats, for `constants.grid.loop_min_exp` to `loop_max_exp`: a 64th of a beat, the least a
 whole count of micro-beats gives, to 65,536 beats. A deck reads a loop's length this way and
-keeps none ([deck.md](deck.md#beat-loops-step-40)).
+keeps none ([deck.md](deck.md#beat-loops)).
 
 **A beat's frame.** `Grid.beatNear(frame, length) ?Frames` is the frame of the grid's beat
 nearest a frame, where a point set on the beat is put; `Grid.beatFrom(frame, length) ?Frames`
@@ -268,7 +268,7 @@ none for any other), in the deck's 32-bit build as well.
 `Marks`, what a deck holds of its track beside the audio; made from Serato's markers and
 beat grid (`pointsOf`, `gridOf`), read from a file's tags in one call (`read`) and
 converted to another rate's frames (`Marks.at`). Its rules are
-[deck.md](deck.md#step-38-a-tracks-marks)'s.
+[deck.md](deck.md#a-tracks-marks)'s.
 
 **A point kept out of a fill.** `Points.fill(from, keep)` takes each point not defined here
 that `from` defines and that is not one of `keep` (a bit a point, `Points.bit`). A deck

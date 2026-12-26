@@ -102,7 +102,7 @@ made at compile time; a value between two entries is the line between them.
 
 ### A deck's block
 
-`Resampler(shape).block`, moved from `zlktr-xz`'s `engine/block.zig` with plan step 37
+`Resampler(shape).block`, moved from `zlktr-xz`'s `engine/block.zig` with the deck's model
 ([deck.md](deck.md)): what a deck asks of a block before any audio is read, so the program
 that makes the block and one that only follows a deck's place walk it the same.
 

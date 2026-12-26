@@ -1,6 +1,6 @@
 # draw: a frame as a list of commands, apart from any display
 
-**Built.** Plan step 35. Written by `zlktr-xz`'s screen line and
+**Built.** Written by `zlktr-xz`'s screen line and
 committed here by core's session. `src/draw.zig` and `src/draw/`, moved as it is from
 `zlktr-xz`'s `src/draw/`.
 

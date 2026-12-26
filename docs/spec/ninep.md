@@ -136,7 +136,7 @@ when the server's point is not one (`Refused`); `resume` refuses a resume point 
 
 ### What a server keeps
 
-Plan step 28. [`src/ninep/pairs.zig`](../../src/ninep/pairs.zig): `Pairs(keys)`, what a
+[`src/ninep/pairs.zig`](../../src/ninep/pairs.zig): `Pairs(keys)`, what a
 serving device holds of pairing between its connections: the code shown, the session keys
 accepted pairings gave, and what a screen draws. Moved from the deck (`zlktr-xz`'s
 `net/pairing.zig`); the desktop's server and its emulated deck each kept the same table by
@@ -168,7 +168,7 @@ none stands, and prints it.
 
 ## The server machine
 
-Plan step 16. [`src/ninep/server.zig`](../../src/ninep/server.zig): one connection of a 9P server, the same machine on the deck and
+[`src/ninep/server.zig`](../../src/ninep/server.zig): one connection of a 9P server, the same machine on the deck and
 on the desktop. Whole messages in, replies out, no I/O, no allocation, no clock and no
 random of its own. The caller owns the socket, the thread, and the tree the machine
 serves through `Host`.
@@ -268,7 +268,7 @@ New refusal words, for the protocol group:
 
 ## The client machine
 
-Plan step 19; its choices and their reasons are [ninep-plan.md](../ninep-plan.md).
+Its choices and their reasons are [ninep-plan.md](../ninep-plan.md).
 `src/ninep/client.zig`: one connection of a 9P client after its opening, the same machine
 on the deck, driven from the disk thread's ring, and on the desktop. Requests in as values,
 messages to send out, whole received messages in, results out. No I/O, no allocation, no
@@ -420,7 +420,7 @@ a device compares `Session.server` itself.
 
 ## The link
 
-Plan step 21. [`src/ninep/link.zig`](../../src/ninep/link.zig): a connection as a value,
+[`src/ninep/link.zig`](../../src/ninep/link.zig): a connection as a value,
 the bytes of one socket on one side and a machine in the middle. What each program kept
 around the machines for itself (bytes gathered into whole messages, a message held until
 it is sent, a pending request's buffers kept until it is answered) is here once. No I/O,

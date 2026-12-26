@@ -10,7 +10,7 @@ The tracker and platter state machine live in `src/jog/`. Verify thresholds agai
 The deck runs both on its thread, once a reply and once a block. The desktop would run the
 same two: for a deck of its own, for a controller other than the XDJ's jog, and to replay a
 recording of the unit's jog against a change before it reaches the unit. The deck's own step,
-its `next` and its state are plan step 37 ([deck.md](deck.md)), `src/deck/`, where a load
+its `next` and its state are [deck.md](deck.md)'s, `src/deck/`, where a load
 names the program's track by a type parameter.
 
 | File | Holds |
@@ -88,8 +88,8 @@ Times kept in the state are `MonoNs`: a hold's `off` (let go then) and `still_si
 
 The jog's bytes and keys (`jog/reply.zig`); the deck's `Jog` and `Limits` from its config
 (`jog/root.zig`); the making of a block (`deck.make`, `engine/block.zig`, the arena); the
-thread, the trace and the report. The deck's step, `next` and state are core's `deck` from
-plan step 37 ([deck.md](deck.md)).
+thread, the trace and the report. The deck's step, `next` and state are core's `deck`
+([deck.md](deck.md)).
 
 ## How it is checked
 
@@ -97,8 +97,8 @@ The tracker's 16 tests move with it; they already read a jog described in the te
 platter's 6 tests move with it, given `Limits` written in the test in place of the deck's,
 and a seventh compiles every function of `Of` at the cases' jog.
 Most of the platter's transitions are tested through the deck's `next` and block step: the
-deck's cases, moved from zlktr-xz's `engine/deck.zig` with the deck's model (plan step 37,
-[deck.md](deck.md)) and now beside it in `src/deck/model.zig`. Across the move, the replay of the
+deck's cases, moved from zlktr-xz's `engine/deck.zig` with the deck's model
+([deck.md](deck.md)) and now beside it in `src/deck/model.zig`. Across the move, the replay of the
 unit's recorded traces is the check: before and after adoption, each recording replays to the
 same blocks. The deck's 32-bit tests run in the ARMv7 container, as for every piece.
 

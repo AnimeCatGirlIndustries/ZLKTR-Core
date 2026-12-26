@@ -6,7 +6,7 @@ analysis, the beat grid and the like; all of it under `.zlktr`. This plan propos
 the container's bytes, how an asset is replaced, who writes it and how it is checked. The
 assets table itself is [tables.md](tables.md)'s (kind, audio key, path relative to
 `.zlktr/`, offset and length inside the file, version, content hash); this spec relies on
-those columns and adds none. It takes the place of plan step 12, held on this decision.
+those columns and adds none.
 
 The deck's costs it is weighed against ([review-shared-specs.md](../review-shared-specs.md)):
 about 4 ms a page written on the unit's stick (D7, D23); a directory read about 65 ms
@@ -181,7 +181,7 @@ the desktop replaces them (flagged peaks only).
 | Nothing is measured: an entry's read and write on the unit's stick, a grow step beside playing lanes, a pull during an append. The ms figures are arithmetic from 4 ms a page |
 | ~~The modified-time cost~~ measured on the deck's kernel (Linux 7.3 exFAT, the emulator, `zlktr-xz`'s files session, 2026-11-29, by the block layer's count of sectors written): a 4 KiB write inside a grown pack, then `fsync` or `fdatasync`, wrote 8 sectors, its own 4 KiB, and nothing more at `syncfs`; no directory entry was written and the modified time did not move, with the deck's mount and with `lazytime` alike. `lazytime` is not needed. One sector at the unmount, thought to be the volume's dirty flag (inferred). Not measured: the same on a real stick on the unit, and the grow step's own cost |
 | The `.part`/`.new` repair is still `deck.conf`'s alone ([drive.md](drive.md#gaps)); a pack's names join it once the mount's one listing of `.zlktr/` is specified |
-| The assets table is in [schema.sql](schema.sql) (plan step 9) with `part`, the whole entry's length and the body's XxHash64 as an integer, as this spec has them. The pack header's `library` field and the rounding of the live end are this spec's alone, not the table's |
+| The assets table is in [schema.sql](schema.sql) with `part`, the whole entry's length and the body's XxHash64 as an integer, as this spec has them. The pack header's `library` field and the rounding of the live end are this spec's alone, not the table's |
 | Glyph blocks (the deck's container plan) and a synthesis layer's transients are not kinds yet; each comes as a new `AssetKind` with its layout |
 | Larger artwork for the desktop's screens has no kind |
 | The open questions for the owner follow |

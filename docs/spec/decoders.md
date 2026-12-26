@@ -1,6 +1,6 @@
 # decoders: a file's frames out of its bytes
 
-Plan step 30. [`src/audio/pcm.zig`](../../src/audio/pcm.zig), [`src/audio/flac.zig`](../../src/audio/flac.zig), [`src/mp3.zig`](../../src/mp3.zig). The decoding side of `zlktr-xz`'s `src/deck/codec/`, moved, after the
+[`src/audio/pcm.zig`](../../src/audio/pcm.zig), [`src/audio/flac.zig`](../../src/audio/flac.zig), [`src/mp3.zig`](../../src/mp3.zig). The decoding side of `zlktr-xz`'s `src/deck/codec/`, moved, after the
 reading side ([audio.md](audio.md)): a WAV's or an AIFF's frames unpacked, a FLAC frame
 decoded, an MP3's frames decoded by the vendored minimp3. Each is handed bytes its caller
 holds and the facts `audio.parse` gave, and writes the frames into the caller's memory.
