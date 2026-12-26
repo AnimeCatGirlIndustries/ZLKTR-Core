@@ -701,7 +701,7 @@ test "a FLAC converted as it arrives, a frame's bytes at a time, with what is be
     var waits: u32 = 0;
     while (true) {
         // after the last chunk nothing more is wanted, and it stays where it was
-        try testing.expectEqual(@as(u64, @min(chunk, 3) * 16), c.keepFrom());
+        try testing.expectEqual(@as(u64, @min(chunk, 3)) * 16, c.keepFrom());
         const from: usize = @intCast(@min(c.keepFrom(), arrived));
         const window: decoding_file.Window = .{ .bytes = file[from..arrived], .base = from, .file_bytes = file.len, .read_end = arrived == file.len };
         switch (c.step(window, &out, &rows)) {
