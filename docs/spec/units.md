@@ -51,7 +51,6 @@ session is another device telling it the time.
 | Type | Is | For |
 |---|---|---|
 | `Beats` (`i64`) | a musical position in micro-beats | every position in beats; `beat` is one |
-| `BeatNs` (`u64`) | a tempo as nanoseconds a beat | a clock on a device's monotonic clock |
 | `BeatFrames` (`u64`, 32.32) | a tempo as frames a beat of a stated audio clock | a grid, in the file's frames; a deck, in its stream's |
 | `MicroBpm` (`u32`) | a tempo in millionths of a beat a minute | **derived**: a column to sort by, a screen |
 
@@ -62,30 +61,25 @@ off at 128, 28 ms after six minutes.
 | Conversion | Exact |
 |---|---|
 | `beatFramesFromMicroBpm`, `microBpmFromBeatFrames` | a micro-BPM written to frames a beat comes back as itself |
-| `beatNsFromMicroBpm`, `microBpmFromBeatNs` | to a nanosecond of a beat: 17 micro-BPM at the fastest tempo, 0 at 128 |
-| `hold` | a tempo held to the range, and whether it had to be |
-
 | `beatFramesAt(beat_frames, from_hz, to_hz)` | a tempo in frames a beat of a file's audio as frames a beat at an engine's rate, and back; to the nearest |
-| `FrameNs` (`u64`, 32.32) | a frame's length on a device's monotonic clock, **measured** as the slope of the fitted relation between an audio clock and the host clock, not the nominal rate. `frameNsFromRate(rate_hz)` gives the nominal one, for a device that has measured none yet |
-| `beatFramesFromBeatNs(beat_ns, frame)`, `beatNsFromBeatFrames(beat_frames, frame)` | a tempo on the host clock as frames a beat of a measured audio clock, and back, to within a nanosecond of a beat across the tempo range. Vectors: `src/testdata/tempo.txt`, made by `tools/tempo_vectors.py` with exact fractions |
+| `inRange` | whether a tempo is within the range a clock may have, `min_micro_bpm` to `max_micro_bpm` |
 
-The fit that measures a clock keeps its float inside its own thread and gives a `FrameNs`
-out, so nothing that crosses a thread or sits in a timeline holds a float.
+Vectors: `src/testdata/tempo.txt`, made by `tools/tempo_vectors.py` with exact fractions.
 
-A clock's tempo is never made from a `MicroBpm` that came from a `BeatNs`: it would move by
-up to 17 millionths at the fastest tempo each time round. Nothing that plays or syncs goes
-through `MicroBpm`.
+Nothing that plays or syncs goes through `MicroBpm`.
 
-**To change** (decided 2026-11-22): `BeatNs` and
-`BeatFrames` become types of their own, since each is a `u64` tempo on a different clock and
-passing one for the other is wrong by a factor of thousands; nothing adds two tempos, so the
-conversions take and give the types and the 128-bit arithmetic moves inside this file's
-functions. `Beats` stays an alias of `i64`: it is a position that the timeline, the follow
-stage and the grid add, subtract, reduce by the quantum and scale every block, and Zig
-already refuses to mix it with a `u64` without a cast. `Frames`, `MicroBpm` and `Rev`
-become types of their own too. Not yet done; today all six are aliases. The
-audio clock's measured rate, a float, stays inside the one thread of the program that
-measures it; nothing here takes one.
+Proposed: a clock on a device's monotonic clock has its own tempo type, nanoseconds a
+beat, and a measured frame length that relates it to `BeatFrames`; both come with that
+work. The fit that measures an audio clock keeps its float inside its own thread, and a
+clock's tempo is never made from a `MicroBpm`.
+
+**To change** (decided 2026-11-22): `BeatFrames` becomes a type of its own, since it is a
+`u64` in 32.32 and a count of frames passed for it is wrong by a factor of 2^32; nothing adds two
+tempos, so the conversions take and give the type and the 128-bit arithmetic stays inside
+this file's functions. `Beats` stays an alias of `i64`: it is a position that the timeline,
+the follow stage and the grid add, subtract, reduce by the quantum and scale every block,
+and Zig already refuses to mix it with a `u64` without a cast. `Frames`, `MicroBpm` and
+`Rev` become types of their own too. Not yet done; today all five are aliases.
 
 ## Colour
 

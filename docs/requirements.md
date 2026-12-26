@@ -19,7 +19,7 @@ The [schema](spec/schema.md) defines the SQLite module boundary.
 
 | From | Requirement |
 |---|---|
-| Timing | `Beats` (i64 micro-beats), `BeatNs` (u64) and `BeatFrames` (u64, 32.32) are canonical, with their conversions. A stored tempo, where there is a grid, is the grid. A BPM is derived, for a column and a screen: micro-BPM. BPM in hundredths is not enough to play by (28 ms off after six minutes at 128) |
+| Timing | `Beats` (i64 micro-beats) and `BeatFrames` (u64, 32.32) are canonical, with their conversions. Proposed: a clock's tempo in nanoseconds a beat, with the clock. A stored tempo, where there is a grid, is the grid. A BPM is derived, for a column and a screen: micro-BPM. BPM in hundredths is not enough to play by (28 ms off after six minutes at 128) |
 | Timing | the tempo limits, 20 to 999 beats a minute, are the Link SDK's range: a core constant |
 | Timing | monotonic, wall and session time are three types that never convert without a stated relation. No record of musical time carries wall time; a clock's timeline is not sent raw to another device |
 | zlktr-desktop | deliberate: `Frames` as u64 at the file's rate; `Uid` as 64 random bits; `Rev` as a u64 counter; wall time nullable wherever the deck writes; session-relative milliseconds; a stem's index 0 to 7. First guesses, core's to settle: the deck state's tempo, the colour's width, the gain's unit, the key's cases, other widths |

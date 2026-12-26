@@ -97,7 +97,7 @@ chooses its own.
 
 | Part | Is |
 |---|---|
-| `clocks` | a list: for each clock that exists, which it is, its tempo as `BeatNs`, its transport, and its beat as of the sending |
+| `clocks` | a list: for each clock that exists, which it is, its tempo in nanoseconds a beat, its transport, and its beat as of the sending |
 | A clock | the device's own (global); master, whichever deck holds it; the Link session; a MIDI clock in on a named port |
 | `followers` | a list: each deck, each MIDI port out, the Link session, the mixer; and what each follows, or none |
 | `quantum` | beats a bar: one for the whole instrument |
