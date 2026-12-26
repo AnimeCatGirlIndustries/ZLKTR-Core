@@ -429,18 +429,6 @@ pub fn Client(comptime capacity: Capacity) type {
             _ = self.ending(.closed);
         }
 
-        /// For a new session after an end: every table cleared and the generations kept,
-        /// so a `File` or a `Token` of the session before is stale. `msize` is the new
-        /// session's.
-        pub fn restart(self: *Self, msize: u32) void {
-            std.debug.assert(msize >= constants.ninep.msize_min);
-            for (&self.entries) |*e| e.* = .{ .generation = e.generation };
-            for (&self.slots) |*s| s.* = .{ .generation = s.generation };
-            self.turn = 0;
-            self.end = null;
-            self.msize = msize;
-        }
-
         // ---- replies
 
         /// What a reply carries, as a request's step takes it. `receive` has turned every
@@ -790,8 +778,8 @@ fn modeOf(access: Access) u8 {
 /// Whether `path` may be opened: one a volume takes (`files.op.wellFormed`: the root, or
 /// names with none empty, none `.` or `..`, none longer than a drive holds, the whole no
 /// longer than the one cap) that is also text a message may carry. Every walk of such a
-/// path is one message of any size a session may have: `init` and `restart` take no
-/// `msize` under the least.
+/// path is one message of any size a session may have: `init` takes no `msize` under the
+/// least.
 fn pathOk(path: []const u8) bool {
     comptime std.debug.assert(op.path_bytes + walk_room <= constants.ninep.msize_min);
     return op.wellFormed(path) and codec.textOk(path);
@@ -1466,8 +1454,8 @@ test "a late request is flushed and the session kept; late again, unanswered, it
     rig.client.closed(); // the first end stands
     try testing.expectEqual(@as(?End, .late), rig.client.late(twice));
 
-    // a new session makes the old one's files and tokens stale
-    rig.client.restart(big);
+    // a machine made for a new session holds none of the old one's files or requests
+    rig.client = .init(big);
     try rig.refused(.{ .stat = opened.file }, .unknown_fid);
     try testing.expectEqual(@as(?End, null), rig.client.late(twice));
     rig.client.forget(twice);

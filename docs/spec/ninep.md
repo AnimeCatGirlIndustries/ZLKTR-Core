@@ -309,7 +309,6 @@ pub fn Client(comptime capacity: Capacity) type {
         pub fn forget(self: *Self, token: Token) void;
         pub fn late(self: *Self, token: Token) ?End;
         pub fn closed(self: *Self) void;
-        pub fn restart(self: *Self, msize: u32) void;
     };
 }
 
@@ -324,14 +323,13 @@ views: what they borrow and for how long is in the table below.
 
 | Function | Does | Work a call |
 |---|---|---|
-| `init(msize)` | a machine for a session an [opening](#the-opening) made: the message size agreed, the root attached | |
+| `init(msize)` | a machine for a session an [opening](#the-opening) made: the message size agreed, the root attached. A session that ended is not begun again: a new session is a new machine, with every table empty and every count of reuse at its start, so a `File` or a `Token` is its own machine's alone | |
 | `submit(request)` | records a request in a free slot and marks its first message due. Writes and sends nothing. `full` when no slot, or for an open no file, is free: nothing is queued, the caller asks again. `refused` for what is wrong before anything is sent (below) | a scan of each table; for an open, a pass over its path |
 | `send(out)` | the message that has waited longest, written into `out` after `capacity.prefix`; `idle` when none is. Messages go in the order they came due, so requests submitted in an order are first sent in it. A message returned is taken as sent: the caller sends all of it, `head` then `body`, before any other byte. `body` is a request's own bytes where they lie, for a vectored send; empty for every message of the reading requests | a scan of the requests; one message encoded |
 | `receive(message)` | takes one whole message: its size field equals `message.len`. `done` when it finishes a request; `none` when it advances one (another message is then due), or answers a request given up | one pass over the message; for a read, a copy of at most `msize` bytes into the request's buffer |
 | `forget(token)` | gives a request up: its result is never reported and nothing it borrowed is used again, from this call on. What then becomes of its slot is below. A stale token, and one already given up, does nothing | fixed |
 | `late(token)` | the caller's deadline for a request has passed. The first time, the request is given up as by `forget` (a read or a stat flushed, an open run on to its clunk) and the session goes on: null. Late again while its slot is still held, which is the caller's second deadline, on the flush itself, the far end has answered neither the request nor its flush: the session ends `late` and the end is returned. Null for a stale token | fixed |
 | `closed()` | the caller's socket ended or failed: the session ends `closed` | fixed |
-| `restart(msize)` | for a new session after an end: every table cleared, the generations kept, so a `File` or a `Token` of the session before is stale | a pass over each table |
 
 The caller frames: a message's first four bytes are its size, `header.frameSize(first, msize)`,
 refused when over the agreed size or under a header's; the caller receives that many bytes
@@ -349,7 +347,7 @@ into its one receive buffer and hands them over.
 | A refusal | the `Rerror`'s text as a `Refusal`, or null for a word this build does not know (a newer device's, or a server that is not ours). The request is finished; the session goes on |
 | Refused at `submit` | a `File` that is stale or not open: `unknown_fid`; a read of a file opened for writing only: `not_open`; a second read of a directory while one is outstanding: `busy`; an empty `into`, a bad path or a directory's offset out of step: `malformed` |
 | Lifetimes | a path, and a read's `into`, are borrowed from `submit` until the request's `done`, its `forget`, or the session's end. `into` is written only by `receive`, on the caller's thread, and never by the caller's socket: a request given up frees it with no condition. `out` is the caller's until it has sent the message; `message` is read during `receive` and not kept, a stat's view apart |
-| Tokens and files | the machine makes them. `slot` and `index` name entries of its tables, `generation` counts an entry's reuse and outlives `restart`. A token's slot is its tag on the wire, so no two requests outstanding share a tag. A file's fid is its entry's index plus one; the root is fid 0 |
+| Tokens and files | the machine makes them. `slot` and `index` name entries of its tables, `generation` counts an entry's reuse within the machine. A token's slot is its tag on the wire, so no two requests outstanding share a tag. A file's fid is its entry's index plus one; the root is fid 0 |
 | A request given up | not yet sent, it is gone at once and nothing goes out. A read or a stat whose reply is awaited is flushed: a `Tflush` of its tag is sent, and the slot is free when the `Rflush` arrives; a reply that comes before it is dropped, and none comes after, as 9P has it. So a read that waits (`events`) is given up in one round trip. An open given up is not flushed: it runs on, and the machine clunks what it opened. A close given up is still sent. A given-up request counts against `requests` until its slot is free |
 | Why a flush | this library's server never answers a request pending on a fid that is then clunked (9P has no reply to give it). Without the flush, a file closed with a read outstanding, which is every unload of a playing lane, would hold a slot for the session's life |
 | A flush's tag | the tag it flushes plus `capacity.requests`: a second tag for each slot, so a flush takes no slot of its own |
