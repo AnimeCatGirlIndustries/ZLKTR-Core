@@ -66,11 +66,12 @@ than 8 s.
 
 ## Censor
 
-Decided. While SHIFT and REV are held the deck plays in reverse from where
-it was, and the place underneath runs on forward as slip's does. At the
-release the deck is at the place underneath. It needs no SLIP: it is a
-slip hold of its own, whatever the SLIP level. It is not bounded in beats
-or time (proposed).
+Decided, and built in Core's model: while SHIFT and REV are held the deck
+is heard the other way from where it was, and the place underneath runs on
+as slip's does. At the release the deck is at the place underneath. It
+needs no SLIP: it is a hold of its own, whatever the SLIP level, and no
+count of beats or time bounds it. Its rules are in [deck.md](deck.md),
+"Censor"; the target does not send the key yet.
 
 ## Instant start
 
@@ -194,13 +195,11 @@ Proposed, each a place in the registry with its step:
 
 | Hold | Begun by | While held | At release |
 |---|---|---|---|
-| Censor (step 3) | SHIFT + REV | away with slip, the deck in reverse | the deck is on the place underneath |
 | A scan (step 4) | a search key, down its time | the scan | the deck plays or rests where it is |
 
 A release with other holds standing leaves the place underneath running
-until the last goes, as built for slip. One pad holds a deck away at a
-time today, the last pressed; with censor a second key can, and each then
-has its own place.
+until the last goes, as built for slip and censor. One pad holds a deck
+away at a time, the last pressed; censor has its own place beside it.
 
 ## The residents
 
@@ -337,7 +336,7 @@ Each reviews the other's change to a file both use before it lands.
 |---|---|---|
 | 1 | The move: one operation, the table above; the loop's wrap written once. Built | no |
 | 2 | Holds: one registry. Built | no |
-| 3 | Reverse and censor; REV bound. Reverse is built in the model | yes |
+| 3 | Reverse and censor; REV bound. Both are built in the model; the target's key is not bound | yes |
 | 4 | Travel; search, the tap and the large jump; SEARCH bound | yes |
 | 5 | Instant start; SHIFT + SLIP | yes |
 | 6 | A resident track apart from a block's motion in the model; the `switched` event; the effects "track before", "track after", "marks changed", "heard" | a deck's edits outlive a switch |
