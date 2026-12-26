@@ -1,5 +1,5 @@
-//! SEARCH's numbers: how long a key is down before it is a hold and no tap, and how far a
-//! tap takes a deck. docs/spec/deck-transport.md, "Search". First values, one definition
+//! SEARCH's numbers: how long a key is down before it is a hold and no tap, how far a
+//! tap takes a deck, and how a held key scans. docs/spec/deck-transport.md, "Search". First values, one definition
 //! for every program that plays a deck: a program's deck takes them as they stand
 //! (`deck.Description.search`).
 
@@ -15,4 +15,10 @@ pub const Numbers = struct {
     tap_no_grid_ms: u32 = 2_000,
     /// SHIFT and a tap, the large jump, in ms.
     large_ms: u32 = 20_000,
+    /// A scan, the key held: how long the track is heard at the tempo's step before each
+    /// skip, and how far a skip goes forward and back, in ms of the track. About fifty
+    /// times the record's speed either way, the place still found by ear.
+    scan_heard_ms: u32 = 133,
+    scan_forward_ms: u32 = 6_570,
+    scan_back_ms: u32 = 7_030,
 };

@@ -550,10 +550,10 @@ and `reverse_up`.
 
 ### Search
 
-Built: the SEARCH keys' holds and the tap. Events `search` and `search_up`, each with its
-way; the numbers are `control.search.Numbers`, one definition for every program, which a
-program's `Description.search` takes as they stand. Not built: the scan a held key makes
-([deck-transport.md](deck-transport.md), "Search").
+Built: the SEARCH keys' holds, the tap and the scan. Events `search` and `search_up`, each
+with its way; the numbers are `control.search.Numbers`, one definition for every program,
+which a program's `Description.search` takes as they stand. Not built: the jog picking a
+scan's speed ([deck-transport.md](deck-transport.md), "Search").
 
 | Case | Rule |
 |---|---|
@@ -565,7 +565,11 @@ program's `Description.search` takes as they stand. Not built: the scan a held k
 | Where it lands | held to the track's ends: its first frame, or its last. The part of a frame is kept but there |
 | The loop the deck plays | goes with the deck, by the same beats or the same frames; a paused deck's step leaves it where it is. A step that takes the deck out of it by the end the deck's direction wraps at (to or past its end forward, before its start in reverse) leaves the loop, still set, and ends slip where the deck is, so PLAY plays from the place found and nothing takes the deck back to the place underneath; out by the other end the loop stays, and the deck plays into it. A loop set and not played stays |
 | The cut | `jump` on a playing deck, none on a paused one. The cue stays, slip's place underneath stays but where a paused step leaves the loop, a jump that waits ends, the platter is told (`move`'s `jump`) |
-| A key held its time | no tap: its let-go moves nothing |
+| A key held its time | no tap: a scan begins at the wake that makes the hold, and its let-go ends the scan and moves nothing |
+| A scan | the deck is heard forward at the tempo's step for `scan_heard_ms` (133 ms, 46 blocks of 128 at 44,100 Hz), then skipped `scan_forward_ms` (6.57 s) forward or `scan_back_ms` (7.03 s) back, a cut (`jump`) at the block's start, and again: about fifty times the record's speed. A paused deck is heard while it scans and is silent where it is at the let-go; a playing one plays on from there |
+| A scan's start | a new place: the loop the deck plays is left, still set; slip ends where the deck is; a jump that waits ends; the motor is at its step at once, so no brake, start or turn stands after it. Refused, counted (`search`), on a scrubbing deck and while the jog moves a loop's end: the key is then down and scans nothing |
+| In a scan | a jump is at once, with QUANTIZE on or off. A hand on the platter has the deck, and the scan counts nothing until it is let go (read in the code; no test holds it). Both keys held, forward's scans |
+| The track's ends | the scan stops, the key still down: forward, the deck is paused on its last frame; back, it is on its first frame and goes on as it was |
 | The clock | the turn's, as LOOP IN's and 4 BEAT's holds: a press and a let-go taken in one turn are a tap. The time is 14 bits of ms, so a key down more than 16.384 s on a deck told no wake in its first 330 ms reads as a tap; a deck that waits is told every turn's wake |
 | Refused, counted (`search`) | a key on an empty deck, which then holds nothing; a tap on a scrubbing deck, while the jog moves a loop's end, and where the loop would leave the track |
 | `released`, a load | end the holds; a let-go after is nothing |
@@ -585,7 +589,7 @@ keeps a deck away with slip, which loop key is down or since when.
 | `loop_in` | LOOP IN | the wake it began at; that its time is not yet made | its let-go; `released` |
 | `loop_out` | LOOP OUT | | its let-go; `released` |
 | `censor` | SHIFT and REV on a playing deck | | REV's let-go; `released` |
-| `search_forward`, `search_back` | a SEARCH key on a loaded deck | the wake it began at; that its time is not yet made, so its let-go is a tap | its let-go; `released`; a load |
+| `search_forward`, `search_back` | a SEARCH key on a loaded deck | the wake it began at; that its time is not yet made, so its let-go is a tap; its time made, whether it scans and the blocks heard since its last skip | its let-go; `released`; a load |
 | `four_beat` | 4 BEAT on a deck that was not looping, while its time is not yet made | the wake it began at | its time made or lapsed; its let-go; the loop its press made left; 4 BEAT again on the deck now looping; `released` |
 
 `hand`, `loop`, `pad` and `censor` are what keeps a deck away (`Holds.away`): the place

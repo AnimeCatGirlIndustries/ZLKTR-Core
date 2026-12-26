@@ -117,7 +117,7 @@ beside the deck is one function, `sinc.position.round`. The rows built, as the m
 | `seam`: a deck at or past the end of a loop made or resized; SHIFT and IN | stays | stays | stays | stays | yes | `reloop` |
 | `end_moved`: a loop's end moved by the jog before the deck | stays | stays | stays | stays | no: the jog is the loop's | `reloop` |
 | `loop_call`: CALL | the loop's start | the loop called, played | ended | ended | yes | `cue` |
-| `jump`: a jump of beats; a SEARCH key's tap and the large jump | stays | moves with it | stays: the deck moves, the place underneath does not | ended | yes | `jump` |
+| `jump`: a jump of beats; a SEARCH key's tap, the large jump and a scan's skip | stays | moves with it | stays: the deck moves, the place underneath does not | ended | yes | `jump` |
 | `slip`: slip's return | stays | stays | ended | ended | yes | `slip`, when the place is not where the deck is |
 | `platter`: a held record at rest, a scrub's counts | stays | stays | stays | stays | no: the place is the platter's | none |
 
@@ -136,7 +136,7 @@ Proposed rows, with their steps:
 
 | Why | The cue | The loop | Slip | The platter told | Cut |
 |---|---|---|---|---|---|
-| A scan, a scrub (step 4; a scrub is `platter` today, and leaves nothing) | stays | left | ended where the deck is | yes | `jump` |
+| A scrub (a scrub is `platter` today, and leaves nothing; a scan's start is built, and leaves the loop and ends slip where the deck is before its skips, which are `jump`'s) | stays | left | ended where the deck is | yes | `jump` |
 | Needle search (step 4) | stays | left | ended | yes | `jump` |
 | A switch of track (step 6; a load makes the deck's track anew today) | the track's own | the track's own | ended | yes | `replaced` |
 
@@ -146,8 +146,9 @@ A jump to frames that are not in memory is silence, counted, until
 ## Search
 
 Decided: a hold scans, a tap jumps, SHIFT makes the jump large; a scan ends slip where the deck is.
-Built in Core's model: the keys' holds, the tap and the large jump, by `move`'s `jump` row, with
-their rules in [deck.md](deck.md), "Search". Not built: the scan, and the tap's numbers as kept settings.
+Built in Core's model: the keys' holds, the tap, the large jump and the scan at its one speed, by
+`move`'s `jump` row, with their rules in [deck.md](deck.md), "Search". Not built: the jog picking
+the scan's level, the keys moving a loop's end, and the numbers as kept settings.
 
 | | |
 |---|---|
@@ -338,7 +339,7 @@ Each reviews the other's change to a file both use before it lands.
 | 1 | The move: one operation, the table above; the loop's wrap written once. Built | no |
 | 2 | Holds: one registry. Built | no |
 | 3 | Reverse and censor; REV bound. Both are built in the model, and zlktr-xz sends REV: its key's bit is from analysis and is still to be seen on a unit | yes |
-| 4 | Travel; search, the tap and the large jump; SEARCH bound. The tap and the large jump are built in the model, and zlktr-xz sends the keys; the scan is not built | yes |
+| 4 | Travel; search, the tap and the large jump; SEARCH bound. The tap, the large jump and the scan at its one speed are built in the model, and zlktr-xz sends the keys; the jog's levels are not built | yes |
 | 5 | Instant start; SHIFT + SLIP | yes |
 | 6 | A resident track apart from a block's motion in the model; the `switched` event; the effects "track before", "track after", "marks changed", "heard" | a deck's edits outlive a switch |
 | 7 | The residents and the shuttle in the target: lanes as a pool, one identity, loads together, ranges by need | yes |

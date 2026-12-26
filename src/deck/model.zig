@@ -162,7 +162,9 @@ pub const Holds = struct {
         /// held, whatever SLIP is. The deck is heard the other way from its motor.
         censor,
         /// A SEARCH key down, forward's and back's: `Hold.flag` while its time is not yet
-        /// made and its let-go would be a tap, down since `Hold.since`.
+        /// made and its let-go would be a tap, down since `Hold.since`. Its time made, its
+        /// value is nothing for a key that scans nothing, else one more than the blocks its
+        /// scan has been heard since its last skip (`scanSlot`).
         search_forward,
         search_back,
     };
@@ -247,6 +249,21 @@ pub const Holds = struct {
         if (self.on(.loop_in)) return .in;
         if (self.on(.loop_out)) return .out;
         return .none;
+    }
+
+    /// The SEARCH key that scans the deck, if one does: held its time, with a scan begun.
+    /// Forward's before back's when both are.
+    fn scanSlot(self: Holds) ?Slot {
+        for ([_]Slot{ .search_forward, .search_back }) |slot| {
+            const hold = self.of(slot);
+            if (hold.on and !hold.flag and hold.value != 0) return slot;
+        }
+        return null;
+    }
+
+    /// Whether a SEARCH key scans the deck.
+    pub fn scanning(self: Holds) bool {
+        return self.scanSlot() != null;
     }
 
     /// Whether a hold waits its time: a deck that holds one is told each turn's wake
@@ -1025,7 +1042,10 @@ pub fn Of(comptime d: Description) type {
                     // a SEARCH key down its time is a hold, and its let-go no tap
                     for ([_]Holds.Slot{ .search_forward, .search_back }) |slot| {
                         const hold = to.holds.of(slot);
-                        if (hold.flag and @as(u32, now_ms -% hold.since()) >= d.search.hold_ms) out.deck.holds.at(slot).flag = false;
+                        if (hold.flag and @as(u32, now_ms -% hold.since()) >= d.search.hold_ms) {
+                            out.deck.holds.begin(slot, .down);
+                            out.refused = scanBegin(&out.deck, slot) orelse out.refused;
+                        }
                     }
                     // LOOP IN held its time: four beats from the start it set, once
                     if (to.holds.of(.loop_in).flag) switch (holdAt(now_ms, to.holds.of(.loop_in).since())) {
@@ -1121,6 +1141,8 @@ pub fn Of(comptime d: Description) type {
             // found forwards. So does a censored one, whichever way it is heard: the jump
             // may end the censor, and the block that made it would be the wrong way
             if (deck.holds.on(.censor) or goesBack(deck.reverse, playing.motor)) return null;
+            // a scan is a place sought by ear: nothing waits in one
+            if (deck.holds.scanning()) return null;
             switch (deck.platter) {
                 .free, .nudge => {},
                 .held, .spin, .scrub => return null,
@@ -1756,6 +1778,30 @@ pub fn Of(comptime d: Description) type {
             return .{ .deck = to, .cut = if (playing.transport == .playing) cut else null };
         }
 
+        /// A SEARCH key held its time begins a scan (docs/spec/deck-transport.md, "Search"):
+        /// a new place, so the loop the deck plays is left, still set, slip ends where the
+        /// deck is and a jump that waits ends. Refused on a scrubbing deck and while the jog
+        /// moves a loop's end: the key is then down and scans nothing.
+        fn scanBegin(deck: *Deck, slot: Holds.Slot) ?Refused {
+            const playing = switch (deck.track) {
+                .empty => return .search,
+                .loaded => |*p| p,
+            };
+            if (deck.platter == .scrub or playing.adjusting != null) return .search;
+            switch (playing.loop) {
+                .looping => |l| playing.loop = .{ .set = l },
+                .none, .started, .set => {},
+            }
+            playing.slip = null;
+            deck.holds.endAway();
+            playing.waiting = null;
+            deck.holds.at(slot).value = 1;
+            return null;
+        }
+
+        /// The blocks a scan is heard for before each skip.
+        const scan_blocks: u32 = (d.search.scan_heard_ms * d.rate / 1000 + d.block_frames - 1) / d.block_frames;
+
         /// A SEARCH key tapped (docs/spec/deck-transport.md, "Search"): a playing deck goes
         /// `search.tap_beats` of the grid's beats, or `search.tap_no_grid_ms` where the track
         /// has no grid; a paused one a step of `1 / search.steps_a_second` s; with SHIFT
@@ -2039,7 +2085,10 @@ pub fn Of(comptime d: Description) type {
                     const turning = (playing.motor > 0 and wants < 0) or (playing.motor < 0 and wants > 0);
                     const time = if (wants == 0 or turning) deck.settings.brake_ms else deck.settings.start_ms;
                     const rested = approach(playing.motor, if (turning) 0 else wants, time);
-                    const motor = if (turning and rested == 0 and deck.settings.brake_ms == 0) approach(0, wants, deck.settings.start_ms) else rested;
+                    // a scan has the motor at its step at once: no brake, start or turn in
+                    // progress stands in one
+                    const scans = deck.holds.scanning() and (begun.platter == .free or begun.platter == .nudge);
+                    var motor = if (scans) wants else if (turning and rested == 0 and deck.settings.brake_ms == 0) approach(0, wants, deck.settings.start_ms) else rested;
                     var jumped = false;
                     var held_place: ?i64 = null;
                     var correction: Step = 0;
@@ -2061,7 +2110,33 @@ pub fn Of(comptime d: Description) type {
                     went = slipSettle(playing, deck.platter, deck.slip, &now, &begun.holds, &begun.platter, jog_) orelse went;
                     // a censor: the deck heard the other way from its motor, which goes on as
                     // it would, the place underneath with it
-                    const heard: Step = if (begun.holds.on(.censor)) -motor else motor;
+                    // a scan: the deck heard forward at the tempo's step, playing or paused,
+                    // for the scan's blocks, then skipped the key's way, a cut; at an end of
+                    // the track it stops, the key still down, and at the last frame the deck
+                    // is paused
+                    var scanned = false;
+                    if (scans) if (begun.holds.scanSlot()) |slot| {
+                        scanned = true;
+                        if (begun.holds.of(slot).value > scan_blocks) {
+                            const back = slot == .search_back;
+                            const by: i64 = @divTrunc(@as(i64, if (back) d.search.scan_back_ms else d.search.scan_forward_ms) * d.rate, 1000);
+                            const last = playing.frames -| 1;
+                            const target = @as(i64, now.at.frame) + if (back) -by else by;
+                            const ends = target <= 0 or target >= last;
+                            const place: Position = if (target <= 0) .{ .frame = 0 } else if (target >= last) .{ .frame = last } else .{ .frame = @intCast(target), .part = now.at.part };
+                            went = move(&now, &begun.holds, &begun.platter, jog_, .{ .jump = null }, place) orelse went;
+                            begun.holds.at(slot).value = if (ends) 0 else 1;
+                            if (target >= last) {
+                                now.transport = .stopped;
+                                motor = 0;
+                                scanned = false;
+                                // still from this block's first frame: no line from the scan's step
+                                at_rest = true;
+                            }
+                        }
+                        if (begun.holds.of(slot).value != 0) begun.holds.at(slot).value += 1;
+                    };
+                    const heard: Step = if (scanned) tempo_step else if (begun.holds.on(.censor)) -motor else motor;
                     const asked: Step = switch (begun.platter) {
                         .free => heard,
                         .nudge => bend(heard, Platter.nudgePpm(limits.*, a.speed)),
@@ -6600,4 +6675,143 @@ test "a paused step leaves the loop by the end the deck's direction wraps at, ex
     const start = tap(onto_start, &marks, .back).deck;
     try testing.expectEqual(Position{ .frame = 600 }, start.track.loaded.at);
     try testing.expectEqual(deck.track.loaded.loop, start.track.loaded.loop);
+}
+
+/// A SEARCH key down at 1000 ms and held its time: the wake that makes it a hold.
+fn searchHeld(deck: D.Deck, marks: *const Marks, way: command.Search) D.Next {
+    const down = searchDown(deck, marks, way, 1000).deck;
+    return nextOf(down, marks, &idle, deck_limits, .wake, (1000 + @as(u64, description.search.hold_ms)) * ms);
+}
+
+/// The blocks a scan is heard for before it skips, and its skips in frames.
+const heard_blocks = (description.search.scan_heard_ms * rate / 1000 + block_frames - 1) / block_frames;
+const scan_forward = description.search.scan_forward_ms * rate / 1000;
+const scan_back = description.search.scan_back_ms * rate / 1000;
+
+test "a SEARCH key held its time scans a playing deck: heard at the tempo's step for the scan's blocks, then a skip the key's way, a cut, again; let go, the deck plays on from where it is" {
+    var deck = play(trackOf(2_000_000)).deck;
+    deck.track.loaded.at = .{ .frame = 100_000 };
+    _ = renderBlocks(&deck, 1);
+    const from = deck.track.loaded.at.frame;
+    const held = searchHeld(deck, &no_marks, .forward);
+    try testing.expectEqual(@as(?Cut, null), held.cut);
+    try testing.expectEqual(@as(?Refused, null), held.refused);
+    deck = held.deck;
+    try testing.expect(deck.holds.scanning() and !deck.holds.waiting());
+    for (0..heard_blocks) |_| {
+        const heard = renderBlocks(&deck, 1);
+        try testing.expectEqual(unit, heard.step);
+        try testing.expectEqual(@as(?Cut, null), heard.taken);
+    }
+    try testing.expectEqual(Position{ .frame = from + heard_blocks * block_frames }, deck.track.loaded.at);
+    const skipped = renderBlocks(&deck, 1);
+    try testing.expectEqual(@as(?Cut, .jump), skipped.taken);
+    try testing.expectEqual(unit, skipped.step);
+    try testing.expectEqual(Position{ .frame = from + heard_blocks * block_frames + scan_forward + block_frames }, deck.track.loaded.at);
+    // heard again for as long, then the next skip
+    _ = renderBlocks(&deck, heard_blocks - 1);
+    try testing.expectEqual(@as(?Cut, .jump), renderBlocks(&deck, 1).taken);
+    const up = searchUp(deck, &no_marks, .forward, 5000);
+    try testing.expectEqual(@as(?Cut, null), up.cut);
+    try testing.expect(!up.deck.holds.scanning());
+    deck = up.deck;
+    const at = deck.track.loaded.at.frame;
+    const on = renderBlocks(&deck, 1);
+    try testing.expectEqual(@as(?Cut, null), on.taken);
+    try testing.expectEqual(Position{ .frame = at + block_frames }, deck.track.loaded.at);
+}
+
+test "a scan back skips back, further than a scan forward; a paused deck is heard while it scans, and is silent where it is at the let-go; released ends a scan" {
+    var deck = play(trackOf(2_000_000)).deck;
+    deck.track.loaded.at = .{ .frame = 1_000_000 };
+    _ = renderBlocks(&deck, 1);
+    const from = deck.track.loaded.at.frame;
+    deck = searchHeld(deck, &no_marks, .back).deck;
+    _ = renderBlocks(&deck, heard_blocks);
+    try testing.expectEqual(@as(?Cut, .jump), renderBlocks(&deck, 1).taken);
+    try testing.expectEqual(Position{ .frame = from + heard_blocks * block_frames - scan_back + block_frames }, deck.track.loaded.at);
+    try testing.expect(!command_(deck, .released).deck.holds.scanning());
+    // paused
+    var paused = trackOf(2_000_000);
+    paused.track.loaded.at = .{ .frame = 100_000 };
+    paused = searchHeld(paused, &no_marks, .forward).deck;
+    try testing.expectEqual(Transport.stopped, paused.track.loaded.transport);
+    try testing.expectEqual(unit, renderBlocks(&paused, 1).step);
+    _ = renderBlocks(&paused, heard_blocks - 1);
+    const skipped = renderBlocks(&paused, 1);
+    try testing.expectEqual(@as(?Cut, .jump), skipped.taken);
+    try testing.expectEqual(Position{ .frame = 100_000 + heard_blocks * block_frames + scan_forward + block_frames }, paused.track.loaded.at);
+    paused = searchUp(paused, &no_marks, .forward, 5000).deck;
+    const at = paused.track.loaded.at;
+    try testing.expectEqual(@as(Step, 0), renderBlocks(&paused, 1).step);
+    try testing.expectEqual(at, paused.track.loaded.at);
+    try testing.expectEqual(Transport.stopped, paused.track.loaded.transport);
+}
+
+test "a scan's start leaves the loop the deck plays, still set, ends slip where the deck is and a jump that waits, and has the motor at its step at once; refused while the jog moves a loop's end, the key then held and no scan" {
+    const marks = beatsAndCues();
+    var deck = slipOn(quantized(playingAt384()));
+    deck.track.loaded.loop = .{ .looping = .{ .in = 300, .out = 900 } };
+    deck.track.loaded.slip = .{ .frame = 5000 };
+    deck.holds.begin(.loop, .down);
+    deck.track.loaded.waiting = .{ .beat = 600, .to = 3000, .since = 384, .what = .hot_cue };
+    const held = searchHeld(deck, &marks, .forward).deck;
+    try testing.expect(held.holds.scanning() and !held.holds.away());
+    try testing.expectEqual(Loop{ .set = .{ .in = 300, .out = 900 } }, held.track.loaded.loop);
+    try testing.expectEqual(@as(?Position, null), held.track.loaded.slip);
+    try testing.expectEqual(@as(?Waiting, null), held.track.loaded.waiting);
+    try testing.expectEqual(deck.track.loaded.at, held.track.loaded.at);
+    // a brake in progress: the scan is at the tempo's step from its first block
+    var braking = play(told(playingAt384(), .{ .brake_ms = 2000 })).deck;
+    _ = renderBlocks(&braking, 3);
+    braking = searchHeld(braking, &marks, .forward).deck;
+    try testing.expectEqual(unit, renderBlocks(&braking, 1).step);
+    // and a start: let go after one block, the deck is at its tempo's step, the start over
+    var starting = play(told(longTrack(), .{ .start_ms = 2000 })).deck;
+    _ = renderBlocks(&starting, 3);
+    starting = searchHeld(starting, &marks, .forward).deck;
+    _ = renderBlocks(&starting, 1);
+    starting = searchUp(starting, &marks, .forward, 5000).deck;
+    try testing.expectEqual(unit, renderBlocks(&starting, 1).step);
+    // LOOP IN held on a looping deck
+    var adjusting = playingAt384();
+    adjusting.track.loaded.loop = .{ .looping = .{ .in = 300, .out = 900 } };
+    adjusting = commandWith(adjusting, &marks, .loop_in).deck;
+    const refused = searchHeld(adjusting, &marks, .forward);
+    try testing.expectEqual(@as(?Refused, .search), refused.refused);
+    try testing.expect(refused.deck.holds.on(.search_forward) and !refused.deck.holds.scanning() and !refused.deck.holds.waiting());
+    try testing.expectEqual(adjusting.track.loaded.loop, refused.deck.track.loaded.loop);
+}
+
+test "a scan stops at the track's ends: forward, the deck is paused on its last frame; back, it is on its first and goes on as it was; the key still down scans no more" {
+    var deck = play(trackOf(400_000)).deck;
+    deck.track.loaded.at = .{ .frame = 200_000 };
+    _ = renderBlocks(&deck, 1);
+    var forward = searchHeld(deck, &no_marks, .forward).deck;
+    _ = renderBlocks(&forward, heard_blocks);
+    const end = renderBlocks(&forward, 1);
+    try testing.expectEqual(@as(?Cut, .jump), end.taken);
+    try testing.expectEqual(@as(Step, 0), end.step);
+    try testing.expectEqual(Position{ .frame = 399_999 }, forward.track.loaded.at);
+    try testing.expectEqual(Transport.stopped, forward.track.loaded.transport);
+    try testing.expect(forward.holds.on(.search_forward) and !forward.holds.scanning());
+    var back = searchHeld(deck, &no_marks, .back).deck;
+    _ = renderBlocks(&back, heard_blocks);
+    const start = renderBlocks(&back, 1);
+    try testing.expectEqual(@as(?Cut, .jump), start.taken);
+    try testing.expectEqual(Position{ .frame = block_frames }, back.track.loaded.at);
+    try testing.expectEqual(Transport.playing, back.track.loaded.transport);
+    try testing.expect(back.holds.on(.search_back) and !back.holds.scanning());
+    _ = renderBlocks(&back, heard_blocks + 2);
+    try testing.expectEqual(Position{ .frame = (heard_blocks + 3) * block_frames }, back.track.loaded.at);
+}
+
+test "in a scan a jump is at once, with QUANTIZE on: a place sought by ear waits for no beat" {
+    const marks = beatsAndCues();
+    const deck = searchHeld(quantized(playingAt384()), &marks, .forward).deck;
+    const pressed = padDown(deck, &marks, 0, false);
+    try testing.expectEqual(@as(?Cut, .hot_cue), pressed.cut);
+    try testing.expectEqual(@as(?Waiting, null), pressed.deck.track.loaded.waiting);
+    try testing.expectEqual(Position{ .frame = 3000 }, pressed.deck.track.loaded.at);
+    try testing.expect(pressed.deck.holds.scanning());
 }
