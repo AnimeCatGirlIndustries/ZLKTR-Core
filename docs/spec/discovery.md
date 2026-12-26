@@ -284,13 +284,13 @@ sending what `send` gives to each group; the wait after a failed send or join; a
 published of the peers. On the deck that is `threads/Net.zig`, `net/multicast.zig` and
 `os.net`; on the desktop `Discovery.zig`'s loop and `platforms/`.
 
-The interface is agreed by the desktop (O14), with four changes of its asking, all taken:
+The interface is agreed by the desktop, with four changes of its asking, all taken:
 `due` gives the kind as well as the time; the earliest expiry is in `due`; an address
 change keeps the peers unless the link is lost or another; and the scope of a link-local
 `address6` is stated. The kernel's side adds one rule for a caller: an address is given
 to `addressesAre` only once it is no longer tentative.
 
-Agreed between the deck's network line and the desktop (O14), closing three gaps:
+Agreed between the deck's network line and the desktop, closing three gaps:
 
 | Question | Agreed |
 |---|---|

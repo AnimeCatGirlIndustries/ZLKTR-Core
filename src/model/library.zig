@@ -88,7 +88,7 @@ pub const Track = struct {
     tempo_micro_bpm: ?MicroBpm,
     /// PROVISIONAL: the cases and their order are undecided; stored as its number.
     key: ?u8,
-    /// Thousandths of a decibel (docs/open.md, O6); the deck's loader makes its linear gain from it.
+    /// Thousandths of a decibel; the deck's loader makes its linear gain from it.
     gain_mdb: ?i32,
     frames: ?Frames,
     rate_hz: ?u32,

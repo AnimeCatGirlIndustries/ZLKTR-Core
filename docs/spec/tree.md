@@ -44,7 +44,7 @@ Checked with the disk subsystem, which owns the disk thread.
 | `query` and `changes` run on the disk thread under the browser's own bound: one screen along an index a request, and a cap on rows examined | a query with much hidden must not hold the thread |
 | A screen may come back short, with the cursor to continue from | the cap above, the deck's, **to measure** |
 | Rows written to `apply` go in batches of at most the deck's `batch_rows`, read from `device`, each one commit the disk thread schedules; a larger batch fails `batch_too_large` and the sender splits it | a commit is one stretch the disk thread cannot break off |
-| `library.db` is read whole and consistent: a deck reads it between its own commits, checked by SQLite's change counter | [wire.md](wire.md#records), O36 |
+| `library.db` is read whole and consistent: a deck reads it between its own commits, checked by SQLite's change counter | [wire.md](wire.md#records) |
 | `clock` sets no system clock: the deck keeps the offset from its monotonic clock and dates the running session's anchor once | |
 
 ## The tree

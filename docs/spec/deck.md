@@ -98,8 +98,8 @@ Every type is a value; nothing allocates, does I/O or reads a clock; no float. A
 `sinc.position.Position`, a step `sinc.position.Step`. A time is given as nanoseconds, a
 `u64` on the clock the jog's replies are stamped by (`wake_ns`, `Reply.ns`), as `zlktr-xz`
 gives it, and is a `units.MonoNs` from where the tracker and the platter take it. A deck's
-place and its points are whole numbers of its own frames in 32 bits ([open.md](../open.md),
-O33): a program refuses a track longer than that at its load.
+place and its points are whole numbers of its own frames in 32 bits:
+a program refuses a track longer than that at its load.
 
 ### What it must still fit
 

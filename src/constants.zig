@@ -190,8 +190,8 @@ pub const schema = struct {
     pub const application_id = 0x5A4C4B54;
     /// SQLite's `user_version`. A device refuses, by name, a version it does not know.
     pub const version = 1;
-    /// SQLite's page size, fixed when a library is made: a deck may make one (docs/open.md,
-    /// O13), so it is a format fact. 4 KiB measured best on the unit by the database benchmark (docs/review-shared-specs.md, D8).
+    /// SQLite's page size, fixed when a library is made: a deck may make one,
+    /// so it is a format fact. 4 KiB measured best on the unit by the database benchmark (docs/review-shared-specs.md, D8).
     pub const page_bytes = 4096;
     /// SQLite's `auto_vacuum`, fixed when a library is made: 0, none. PROVISIONAL (D8 asks
     /// it): a drive's free pages stay inside its file, grown ahead in steps, so a write

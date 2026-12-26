@@ -147,7 +147,7 @@ Use the [9P specification](spec/ninep.md) for the implemented handshake. Check b
 | | |
 |---|---|
 | Venue features | parked: the venue's key, the lock's signed commands, an attach proved by a lock's key. The binding and `Yr` are what they need from the handshake |
-| A library's signing key (O37) | not a connection's key: the desktop signs a library, a deck reads it and judges nothing |
+| A library's signing key | not a connection's key: the desktop signs a library, a deck reads it and judges nothing |
 
 ## A play written back to the library it came from
 

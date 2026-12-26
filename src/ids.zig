@@ -46,7 +46,7 @@ fn hex(bits: u64) [hex_digits]u8 {
 }
 
 /// A controller's uid, from the Ethernet address its factory set, which never leaves the
-/// unit; this does. The serial number is not used (O32). A
+/// unit; this does. The serial number is not used. A
 /// constant amount of work; nothing is kept.
 pub fn controllerUid(address: *const [constants.device.ethernet_address_bytes]u8) Uid {
     var hash = std.crypto.hash.sha2.Sha256.init(.{});

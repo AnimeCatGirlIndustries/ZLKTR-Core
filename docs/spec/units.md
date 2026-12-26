@@ -105,7 +105,7 @@ reader. It is not alpha.
 
 `ids.controllerUid(address)`: SHA-256 over the context `"zlktr device uid v1"` (a constant of
 this library) and the unit's Ethernet address, its six bytes in order; the uid is the
-digest's first eight bytes, read little-endian. The serial number is not used, O32). The address is read by
+digest's first eight bytes, read little-endian. The serial number is not used. The address is read by
 the deck's supervisor from the boot loader's environment and never leaves the unit; the uid
 does. A unit whose environment lacks the address has no uid, and says so; nothing is
 invented. Vectors: `src/testdata/controller_uid.txt`, made by `tools/controller_uid_vectors.py`
@@ -126,5 +126,5 @@ first; `AudioKey.shard` is its first byte.
 | Gap |
 |---|
 | A musical key's cases and their order are not chosen ([open.md](../open.md), O7) |
-| A controller's uid can be searched back to its Ethernet address (the maker's three bytes are known, the rest are 24 bits); the address is in every frame the deck sends on its network anyway, and the deck's rule is about not publishing it ([open.md](../open.md), O32) |
+| A controller's uid can be searched back to its Ethernet address (the maker's three bytes are known, the rest are 24 bits); the address is in every frame the deck sends on its network anyway, and the deck's rule is about not publishing it |
 | The grid's four functions (`beatAt`, `frameAt`, `nextBeat`, `beatFrames`) are not here yet |

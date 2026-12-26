@@ -33,7 +33,7 @@ The proposal, on the first reading. Its form is undesigned; this is the shape to
 | Who writes it | **the desktop alone, whole**, by the drive's write-whole sequence; a deck never does | a deck's writes while a set plays are plays, sessions, points: all SQLite's, as today. What is prepared and large is read-only on a deck; what is live and small is transactional |
 | A track edited between two writings of the store | a row of SQLite: the track's uid, the field, the value, the rev. A reader lays these over the columns; the desktop folds them in when it next writes the store | a rating changed on a desktop must not rewrite the store; the same serves a deck that edits a track's field |
 | Hidden rows | `deleted`, `content` and `variation_rank` are one-byte or two-byte columns, read whole into memory (44 KB each at the sized library) and judged as a page is walked | no covering index is needed |
-| Over the network | a deck reads a peer's store as it reads a peer's file: the columns of a page, at offsets, over 9P. Its small columns it may hold; the text it reads as it shows it | O36's copy of a whole `library.db` and O43's reservation shrink to the lists and the history |
+| Over the network | a deck reads a peer's store as it reads a peer's file: the columns of a page, at offsets, over 9P. Its small columns it may hold; the text it reads as it shows it | a reading deck's copy of a whole `library.db` and its reservation shrink to the lists and the history |
 | The format | columns of our own, laid out as Arrow lays a column (values, offsets and bytes, a validity bit where a value may be absent), with a tool here that writes an Arrow file from a store for Polars to read. Not Parquet, whose pages need a decoder and memory a deck has not | a deck reads it with no library; a person still opens it in Polars. Whether the store should itself be an Arrow file is C10 |
 
 Counted with `tools/library_size.py` from the same made-up rows, and written nowhere: the
@@ -91,7 +91,7 @@ Four layers. A platform supplies the two seams and nothing else.
 | Storage | Is | Used by |
 |---|---|---|
 | SQLite's own file layer | stock: the unix and Windows VFS as SQLite ships them, by a path | the desktop; the deck's stick, in options A and D below |
-| A buffer in memory | stock: `sqlite3_deserialize` over the caller's bytes, read-only, no file and no VFS of ours | a reading deck's copy of a peer's `library.db` (O36); a browser page opening a library from bytes ([spec/device-keys.md](spec/schema.md)); tests |
+| A buffer in memory | stock: `sqlite3_deserialize` over the caller's bytes, read-only, no file and no VFS of ours | a reading deck's copy of a peer's `library.db`; a browser page opening a library from bytes ([spec/device-keys.md](spec/schema.md)); tests |
 | A storage type of the platform's | one VFS written here, generic at compile time over a Zig type with `readAt`, `writeAt`, `sync`, `size`, `truncate`: the platform writes that type and never SQLite's C structures | the deck's stick through its ring, in options B and C; a page reading by HTTP range, later |
 
 The packs and the audio need no seam of ours: they are files read and written at offsets
@@ -149,7 +149,7 @@ taken on the deck's terms:
 | An asset's key | (`kind`, `audio_key`, `part`); the jog's artwork by the JPEG's own hash | S2 |
 | `*_key` | the sort key, with its fold's version and articles in `meta` | the `meta` key names are the worker's choice |
 | `rev` | the library's change counter; `rev_writer` names each commit's device | S7 |
-| The signing key | a public key on the library's own row | what it signs, and the sealing key (O31), are open and bind nothing in version 1 while the columns may be NULL |
+| The signing key | a public key on the library's own row | what it signs, and the sealing key, are open and bind nothing in version 1 while the columns may be NULL |
 
 ## The schema: what a first reading finds
 
@@ -219,7 +219,7 @@ range, since every made-up title differs; a cold file; the unit.
 ## The service's ops, as first drafted
 
 Proposed window operations.
-With the deck's line to read before any is (O14).
+With the deck's line to read before any is.
 
 | Op | Binds | Gives back | For | Bounded |
 |---|---|---|---|---|
@@ -268,7 +268,7 @@ title and artist 64 bytes each. A path's 4,096 bytes is a format fact,
 | C3 | The row waveform out of the database (S1) | yes |
 | C5 | An MP3's audio region ([spec/audio.md](spec/audio.md#open)): a key's definition is yours | as proposed there, with vectors, before any drive holds an MP3's row |
 | C6 | The version's two parts (S4) | yes, before version 1 is written to any drive |
-| C7 | Whether a deck ever makes a library: O13 says yes, the deck's spec says not in its first build | not in the first build; `create` stays in the module the deck links |
+| C7 | Whether a deck ever makes a library: the page size is fixed as a format fact so that it may, the deck's spec says not in its first build | not in the first build; `create` stays in the module the deck links |
 | C8 | O43, a reading deck's copy of a whole `library.db`: it bounds the database's size and has no session. The deck cannot confirm 64 MiB: most of its memory is the audio arena | a size for that copy, yours or that session's; then a budget for the database stated from L1 and held by a test |
 
 Since O47:

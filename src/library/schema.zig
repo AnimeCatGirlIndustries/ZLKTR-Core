@@ -1,8 +1,7 @@
 //! The library database's schema: the one text that makes a library's tables, version
 //! `constants.schema.version`. docs/spec/tables.md says what the tables mean.
 //!
-//! docs/spec/schema.sql is this text byte for byte, for the desktop's `check-schema`, the
-//! fixtures' generator and any reader; the first test below holds the two together, so a
+//! docs/spec/schema.sql is this text byte for byte, for any reader; the first test below holds the two together, so a
 //! change is made to both. `create` (connection.zig) runs it inside one transaction, after
 //! fixing the page size, the text encoding and `auto_vacuum`.
 const std = @import("std");
@@ -14,7 +13,7 @@ const sqlite = @import("sqlite.zig");
 pub const sql: [:0]const u8 =
     \\-- The library database, version 1: PROPOSED, not agreed (tables.md says why). Described in
     \\-- tables.md; this file is the definition.
-    \\-- Moved from the desktop's docs/spec/schema.sql at b721e81 (open.md, O14). The same text,
+    \\-- Moved from the desktop's docs/spec/schema.sql at b721e81. The same text,
     \\-- byte for byte, is src/library/schema.zig's, which `library.create` runs; a test there
     \\-- holds the two together, so a change is made to both.
     \\-- One file a library (a drive's .zlktr/library.db, or the local library's), same schema

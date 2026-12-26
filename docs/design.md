@@ -7,7 +7,7 @@
 | Types that are stored on a drive or sent between devices, and the units they are in | anything sized by one machine: lanes, decks, a page, a queue's length, the audio rate |
 | Pure functions over those types: conversions, validation, codecs | anything that opens a file, a socket or a database, reads a clock or starts a thread |
 | The primitives two threads share a value through | the threads, their rings of the operating system (`io_uring`), their priorities and cores |
-| The one list of constants and the one set of refusals | a second definition of something a consumer still defines ([open.md](open.md), O1) |
+| The one list of constants and the one set of refusals | a second definition of something a consumer still defines ([library development](library-development.md#one-definition-for-each-shared-rule)) |
 
 The test for a number: if every device must agree on it for a drive or a message to mean
 the same thing, it is a **format fact** and is declared in `src/constants.zig`. If it is
@@ -20,7 +20,7 @@ a row of the settings table, which is data.
 | Consumer | Imports | Supplies |
 |---|---|---|
 | `zlktr-xz` | deck model, controls, networking, display and audio | threads, board layout, device limits and I/O |
-| zlktr-desktop | the model, the schema, the tag readers, the audio key, the codecs; and the shared specs it once kept, the tables, sync and the tree ([open.md](open.md), O14) | `std.Io`, its allocators, its own mailboxes |
+| zlktr-desktop | the model, the schema, the tag readers, the audio key, the codecs; and the shared specs it once kept, the tables, sync and the tree | `std.Io`, its allocators, its own mailboxes |
 
 ## Layout
 

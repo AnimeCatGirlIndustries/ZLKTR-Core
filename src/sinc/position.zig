@@ -5,7 +5,7 @@
 const std = @import("std");
 
 /// A place in a track: a whole frame, and a part of the way to the next in 2^-32 of a
-/// frame. 32 bits of frames (zlktr-core's open.md, O33: a deck's hot state holds a track's
+/// frame. 32 bits of frames (a deck's hot state holds a track's
 /// frames so, and a longer track is refused at the load).
 pub const Position = struct {
     frame: u32,

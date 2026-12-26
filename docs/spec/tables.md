@@ -27,7 +27,7 @@ with itself. Changes cross between libraries by [sync](sync.md).
 
 A library on another device is read through that device's tree ([tree.md](tree.md)): for
 browsing, its whole `library.db` is read as a file and opened read-only
-([wire.md](wire.md#records), O36); what is written to it crosses as records.
+([wire.md](wire.md#records)); what is written to it crosses as records.
 
 `LibraryKind.remote` retains its reserved number. A `file` row is a description and never a promise of
 bytes, on every kind ([model.md](model.md#a-library-with-no-audio)).

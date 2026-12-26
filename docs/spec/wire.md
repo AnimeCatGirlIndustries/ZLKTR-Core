@@ -28,8 +28,8 @@ What a value or an answer in the tree holds: the model's types in a fixed layout
 What sync moves (`changes`, `apply`, `events`) crosses as records, never as the database's
 pages: pages would tie sync to SQLite's file format, a page size and one writer's state.
 Browsing is another matter: a reading deck takes another device's library as its whole
-`library.db`, read as a file into a fixed reservation and opened read-only
-([open.md](../open.md), O36). A drive already carries that file between devices, in the
+`library.db`, read as a file into a fixed reservation and opened read-only.
+A drive already carries that file between devices, in the
 form the schema module creates, so the wire gains nothing new. The serving side hands over
 a consistent file: a deck reads it between its own commits, checked by SQLite's change
 counter; a desktop under a read transaction or through the backup API.
@@ -51,7 +51,7 @@ All thirteen requests of the original dialect and nothing added.
 | Sizes | `msize` is accepted between 32 KiB and the caller's own greatest; what a device asks for is its own (a deck 64 KiB, a desktop up to 1 MiB) |
 | Errors | the reply's string is a `Refusal`'s word |
 | Tested against | bytes recorded from an independent reference 9P2000 client and server, kept as vectors with their source named |
-| Written by | the deck's 9P position, in a worktree and branch of its own, merged here: one codec for every program ([open.md](../open.md), O29) |
+| Written by | the deck's 9P position, in a worktree and branch of its own, merged here: one codec for every program |
 
 ## The tree
 

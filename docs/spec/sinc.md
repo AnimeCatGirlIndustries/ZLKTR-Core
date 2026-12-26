@@ -27,7 +27,7 @@ whole number.
 
 | Term | Is |
 |---|---|
-| Position | a place in a track: a whole frame (`u32`) and a part of the way to the next (`u32`, in 2^-32 of a frame). 8 bytes. A track's own frames at whatever rate the caller's track is. 32 bits of frames is a deck's hot state's width (open.md, O33); `units.Frames` (`u64`) stays the width stored and sent, converted at the caller's edge |
+| Position | a place in a track: a whole frame (`u32`) and a part of the way to the next (`u32`, in 2^-32 of a frame). 8 bytes. A track's own frames at whatever rate the caller's track is. 32 bits of frames is a deck's hot state's width ([deck.md](deck.md)); `units.Frames` (`u64`) stays the width stored and sent, converted at the caller's edge |
 | Step | source frames an output frame, `i64` in 2^-32 of a frame. `unit` (2^32) is the source as recorded; negative is reverse |
 | Loop | the frames from `in` up to, not including, `out`. It is of its track: it has a frame and ends no later than the track does. What is handed as a loop and is not one is no loop (`Loop.of`) |
 | Span | a run of a track's frames: `count` of them from `first` |
