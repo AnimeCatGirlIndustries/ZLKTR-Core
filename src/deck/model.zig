@@ -5689,7 +5689,24 @@ test "a jog reply on a deck whose loop was left while an end was held moves no e
     try testing.expectEqual(@as(?Cut, null), turned.cut);
     try testing.expectEqual(Loop{ .set = .{ .in = 100, .out = 200 } }, turned.deck.track.loaded.loop);
     try testing.expectEqual(@as(?Adjusting, null), turned.deck.track.loaded.adjusting);
-    // the turn was the loop's: the platter takes nothing of it, and no hold is noted
-    try testing.expectEqual(@as(@TypeOf(turned.noted), null), turned.noted);
-    try testing.expect(turned.deck.platter == .free);
+    // the turn was the loop's: the platter takes nothing of it, and a turn quick enough
+    // for a hold by motion is none and is not noted
+    var held = play(longTrack()).deck;
+    var h = handAt(&held, 0);
+    var wake: u64 = 3 * ms;
+    for (0..10) |_| {
+        _ = h.block_(&held, wake);
+        wake += block_ns;
+    }
+    h.reply(&held, wake, 1, null);
+    h.reply(&held, wake + 4 * ms, 1, periodFor(140));
+    held.keys.loop_in = true;
+    held.track.loaded.loop = .{ .set = .{ .in = 100, .out = 200 } };
+    held.track.loaded.adjusting = .{ .end = .in };
+    held.platter = .{ .free = .{} };
+    h.noted = null;
+    h.reply(&held, wake + 5 * ms, 4, periodFor(1000));
+    try testing.expectEqual(@as(?platter.Noted, null), h.noted);
+    try testing.expect(held.platter == .free);
+    try testing.expectEqual(@as(?Adjusting, null), held.track.loaded.adjusting);
 }
