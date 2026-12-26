@@ -18,12 +18,14 @@ const bounds = constants.tags;
 
 const fields = std.enums.values(tags.Field);
 
-/// The room `write` reads the source's text into: every field at its longest.
-pub const texts_bytes = fields.len * bounds.text_bytes;
+/// The room `write` reads the source's text into: every field at the longest `tags.texts`
+/// gives one, which is its bound of the file's bytes twice over, a one-byte character
+/// being two as UTF-8. With it no field's text is cut for another's.
+pub const texts_bytes = fields.len * 2 * bounds.text_bytes;
 
 /// The most `write` makes: what its `out` must hold. Never more than the chunk's bound, so
-/// nothing is ever cut to fit: a mark is carried as far as the readers read it, a text as
-/// far as `tags.texts` does.
+/// nothing is ever cut to fit the chunk: a mark is carried as far as the readers read it,
+/// a text for `bounds.text_bytes` of UTF-8.
 pub const bytes_most = most: {
     const object_lead = 1 + "application/octet-stream".len + 1 + 1 + "Serato Markers2".len + 1;
     const objects = 2 * (frame_head + object_lead + bounds.object_bytes);
@@ -134,18 +136,30 @@ fn frameOf(field: tags.Field) struct { *const [4]u8, []const u8 } {
 ///
 /// Carried, in this order: Serato's markers (`Markers2`; the older `Markers_` from a source
 /// that has only that) and its beat grid, each as far as the readers read one; the tempo,
-/// as the number `tags.tempo` gives, written as a decimal that reads back the same; every
-/// text `tags.texts` gives (`tags.Field`), as UTF-8, up to a zero byte where a FLAC's
-/// comment holds one. Nothing else: no picture, no rating or count, no other object.
-/// Tags that do not hold together carry nothing of the part that does not.
+/// the number `tags.tempo` gives (a deck's reading) or, where that gives none, the one
+/// `tags.texts` does (a row's), written as a decimal that reads back the same by both;
+/// every text `tags.texts` gives (`tags.Field`), as UTF-8, up to a zero byte where a
+/// FLAC's comment holds one and for `bounds.text_bytes` at most, cut at a character's
+/// edge. Nothing else: no picture, no rating or count, no other object.
+///
+/// A text cut, by `tags.texts` or here, reads back from the served file as whole: the
+/// served text is to show, and never the source of a write, which goes to the source's
+/// own tags. Tags a reader refuses carry nothing of what that reader gives: the markers,
+/// the grid, the tempo and the texts are each read alone, and the texts all or none.
 pub fn write(source: anytype, file_bytes: u64, texts_room: []u8, out: []u8) error{ReadFailed}![]const u8 {
     std.debug.assert(texts_room.len >= texts_bytes and out.len >= bytes_most);
+    const room = texts_room[0..texts_bytes];
     var tag: Tag = .{ .out = out };
 
     if (!try carryObject(&tag, source, .markers)) _ = try carryObject(&tag, source, .markers_old);
     _ = try carryObject(&tag, source, .beat_grid);
 
-    if (try held(units.MicroBpm, tags.tempo(source))) |tempo| {
+    const found: tags.Texts = tags.texts(source, file_bytes, room) catch |e| switch (e) {
+        error.ReadFailed => return error.ReadFailed,
+        error.Malformed => .{},
+    };
+
+    if (try held(units.MicroBpm, tags.tempo(source)) orelse found.tempo) |tempo| {
         const began = tag.begin("TBPM", "\x03");
         const fraction = tempo % 1_000_000;
         var digits: [17]u8 = undefined;
@@ -155,13 +169,15 @@ pub fn write(source: anytype, file_bytes: u64, texts_room: []u8, out: []u8) erro
         tag.end(began);
     }
 
-    const found: tags.Texts = tags.texts(source, file_bytes, texts_room) catch |e| switch (e) {
-        error.ReadFailed => return error.ReadFailed,
-        error.Malformed => .{},
-    };
     for (fields) |field| {
-        const whole = found.get(texts_room, field) orelse continue;
-        const text = whole[0 .. std.mem.indexOfScalar(u8, whole, 0) orelse whole.len];
+        const whole = found.get(room, field) orelse continue;
+        var len = std.mem.indexOfScalar(u8, whole, 0) orelse whole.len;
+        if (len > bounds.text_bytes) {
+            // the text is UTF-8: back to the first byte of the character that lies across
+            len = bounds.text_bytes;
+            while (whole[len] & 0xC0 == 0x80) len -= 1;
+        }
+        const text = whole[0..len];
         if (text.len == 0) continue;
         const frame = frameOf(field);
         const began = tag.begin(frame[0], frame[1]);
@@ -211,12 +227,14 @@ pub const Picture = struct {
 /// The pictures of a source, in the source's order, each once: a FLAC's PICTURE blocks, the
 /// picture frames of an MP3's tag, those of every ID3 chunk of a WAV or an AIFF. A picture
 /// whose frame's body is not its own bytes (`tags.Frame.plain`), that has no bytes, whose
-/// bytes run past the file's end or that would take the tag past what an ID3v2.4 length
-/// says is passed over, as is a tag that does not hold together, from the frame that does
-/// not. A value: it holds no pointer.
+/// type's text holds a zero byte, whose bytes run past the file's end or that would take
+/// the tag past what an ID3v2.4 length says is passed over, as is a tag that does not
+/// hold together, from the frame that does not. A value: it holds no pointer.
 ///
 /// A writer walks them twice with the same source: once for `chunkBytes`, which a file's
-/// size needs, and once to write, `tagHead` and then each picture's `head` and bytes.
+/// size needs, and once to write, `tagHead` and then each picture's `head` and bytes. A
+/// walk that failed (`error.ReadFailed`) is not gone on with: it is begun again from a new
+/// value, since what it had passed when the read failed is not given again.
 pub const Pictures = struct {
     where: union(enum) {
         start,
@@ -280,6 +298,8 @@ pub const Pictures = struct {
     fn taken(self: *Pictures, read: ?picture.Lead, file_bytes: u64) ?Picture {
         const lead = read orelse return null;
         if (lead.bytes.len == 0 or lead.bytes.offset > file_bytes or lead.bytes.len > file_bytes - lead.bytes.offset) return null;
+        // a zero would end the type early in the frame written, and what follows be misread
+        if (std.mem.indexOfScalar(u8, lead.mime(), 0) != null) return null;
         const p: Picture = .{ .lead = lead };
         if (p.frameBytes() > length_most - self.body) return null;
         self.body += @intCast(p.frameBytes());
@@ -675,4 +695,180 @@ test "pictures passed over: one with no bytes, one past the file's end, a frame 
     try testing.expectEqualStrings("image/png", p.lead.mime());
     try testing.expectEqual(@as(u8, 5), p.lead.kind);
     try testing.expectEqual(units.Span{ .offset = 22, .len = 2 }, p.bytes());
+}
+
+/// A WAV whose tag is `frames`, written through `write`: the tag written.
+fn writtenOf(frames: []const u8) ![]const u8 {
+    var tag: std.ArrayList(u8) = .empty;
+    defer tag.deinit(a);
+    try build.tag(&tag, frames);
+    var source: std.ArrayList(u8) = .empty;
+    defer source.deinit(a);
+    try build.wav(&source, tag.items);
+    return write(Bytes{ .bytes = source.items }, source.items.len, &room_texts, &room_tag);
+}
+
+test "a text that is longer as UTF-8 than the readers' bound is cut at a character's edge, and no text is cut for another's" {
+    // eight texts of 4,096 one-byte characters that are two bytes each as UTF-8: each is
+    // read whole, 8,192 bytes, and carried for 4,096
+    var frames: std.ArrayList(u8) = .empty;
+    defer frames.deinit(a);
+    var body: [1 + bounds.text_bytes]u8 = @splat(0xE9);
+    body[0] = 0;
+    for ([_]*const [4]u8{ "TIT2", "TPE1", "TALB", "TCON", "TPUB", "TPE4", "TYER", "TKEY" }) |id| try build.frame(&frames, id, &body);
+    const eight = try writtenOf(frames.items);
+    try testing.expect(eight.len <= bytes_most);
+    const read = try tags.texts(Bytes{ .bytes = eight }, eight.len, &room_texts);
+    for ([_]tags.Field{ .title, .artist, .album, .genre, .label, .remixer, .year, .key }) |field| {
+        const text = read.get(&room_texts, field).?;
+        try testing.expectEqual(@as(usize, bounds.text_bytes), text.len);
+        try testing.expectEqualSlices(u8, "\xc3\xa9", text[text.len - 2 ..]);
+    }
+    // read back as whole: the served text is to show
+    try testing.expect(read.cut.eql(.empty));
+
+    // 1,500 characters of three bytes each, written as UTF-16: 4,500 bytes, carried for
+    // 1,365 of them, 4,095 bytes, the bound lying across the next
+    frames.clearRetainingCapacity();
+    var wide: [3 + 2 * 1500]u8 = undefined;
+    wide[0..3].* = .{ 1, 0xFF, 0xFE };
+    for (0..1500) |i| wide[3 + 2 * i ..][0..2].* = .{ 0xAC, 0x20 };
+    try build.frame(&frames, "TIT2", &wide);
+    const one = try writtenOf(frames.items);
+    const title = (try tags.texts(Bytes{ .bytes = one }, one.len, &room_texts)).get(&room_texts, .title).?;
+    try testing.expectEqual(@as(usize, 4095), title.len);
+    try testing.expectEqualSlices(u8, "\xe2\x82\xac", title[title.len - 3 ..]);
+
+    // a text cut in the source is carried as far as it was read
+    frames.clearRetainingCapacity();
+    var long: [1 + bounds.text_bytes + 904]u8 = @splat('x');
+    long[0] = 0;
+    try build.frame(&frames, "TIT2", &long);
+    const cut = try writtenOf(frames.items);
+    try testing.expectEqual(@as(usize, bounds.text_bytes), (try tags.texts(Bytes{ .bytes = cut }, cut.len, &room_texts)).get(&room_texts, .title).?.len);
+}
+
+test "the tempo is a deck's reading, or a row's where a deck has none: a 2.2 tag's, and one behind a frame that is no number" {
+    var out: [64]u8 = undefined;
+    // 2.2: the deck's reading looks for `TBPM` alone, the row's takes `TBP`
+    const old = "ID3\x02\x00\x00\x00\x00\x00\x17" ++ "TBP\x00\x00\x04\x00128" ++ "TT2\x00\x00\x07\x00A song";
+    try testing.expectEqual(@as(?units.MicroBpm, null), try tags.tempo(Bytes{ .bytes = old }));
+    const from_old = try write(Bytes{ .bytes = old }, old.len, &room_texts, &room_tag);
+    try testing.expectEqual(@as(?units.MicroBpm, 128_000_000), try tags.tempo(Bytes{ .bytes = from_old }));
+    const read = try tags.texts(Bytes{ .bytes = from_old }, from_old.len, &out);
+    try testing.expectEqual(@as(?units.MicroBpm, 128_000_000), read.tempo);
+    try testing.expectEqualStrings("A song", read.get(&out, .title).?);
+
+    var frames: std.ArrayList(u8) = .empty;
+    defer frames.deinit(a);
+    try build.frame(&frames, "TBPM", "\x00abc");
+    try build.frame(&frames, "TBPM", "\x00120");
+    const second = try writtenOf(frames.items);
+    try testing.expectEqual(@as(?units.MicroBpm, 120_000_000), try tags.tempo(Bytes{ .bytes = second }));
+}
+
+test "a FLAC's text is carried up to a zero byte; a FLAC gives no old markers" {
+    var source: std.ArrayList(u8) = .empty;
+    defer source.deinit(a);
+    try build.flac(&source, &.{ "TITLE=ab\x00cd", "ARTIST=\x00x", "SERATO_MARKERS=bm90IHJlYWQ=" });
+    const from: Bytes = .{ .bytes = source.items };
+    var out: [64]u8 = undefined;
+    try testing.expectEqual(@as(?[]const u8, null), try tags.readObject(from, .markers_old, &out));
+    const written = try write(from, source.items.len, &room_texts, &room_tag);
+    try testing.expectEqualSlices(u8, "ID3\x04\x00\x00\x00\x00\x00\x0d" ++ "TIT2\x00\x00\x00\x03\x00\x00" ++ "\x03ab", written);
+}
+
+test "texts are all or none: a frame that does not hold together carries none of them, and the pictures before it are carried" {
+    var frames: std.ArrayList(u8) = .empty;
+    defer frames.deinit(a);
+    try build.frame(&frames, "TIT2", "\x00A song");
+    try build.frame(&frames, "APIC", "\x00image/png\x00\x03\x00" ++ png);
+    // a frame that says it is longer than the tag
+    try frames.appendSlice(a, "TALB\x00\x00\x10\x00\x00\x00");
+    var tag: std.ArrayList(u8) = .empty;
+    defer tag.deinit(a);
+    try build.tag(&tag, frames.items);
+    const from: Bytes = .{ .bytes = tag.items };
+    var out: [64]u8 = undefined;
+    try testing.expectError(error.Malformed, tags.texts(from, tag.items.len, &out));
+    try testing.expectEqual(@as(usize, 0), (try write(from, tag.items.len, &room_texts, &room_tag)).len);
+    var walk: Pictures = .{};
+    try testing.expectEqualStrings("image/png", (try walk.next(from, tag.items.len)).?.lead.mime());
+    try testing.expectEqual(@as(?Picture, null), try walk.next(from, tag.items.len));
+}
+
+test "the pictures of every ID3 chunk of a WAV are carried, in the file's order" {
+    var before: [64]u8 = undefined;
+    var after: [64]u8 = undefined;
+    var source: std.ArrayList(u8) = .empty;
+    defer source.deinit(a);
+    try source.appendSlice(a, "RIFF\x00\x00\x00\x00WAVE");
+    var one: std.ArrayList(u8) = .empty;
+    defer one.deinit(a);
+    try build.frame(&one, "APIC", "\x00image/jpeg\x00\x04\x00" ++ "a back");
+    var two: std.ArrayList(u8) = .empty;
+    defer two.deinit(a);
+    try build.frame(&two, "APIC", "\x00image/jpeg\x00\x03\x00" ++ jpeg);
+    var tag: std.ArrayList(u8) = .empty;
+    defer tag.deinit(a);
+    try build.tag(&tag, one.items);
+    try build.chunk(&source, "id3 ", tag.items, .little);
+    try build.chunk(&source, "data", "audio", .little);
+    tag.clearRetainingCapacity();
+    try build.tag(&tag, two.items);
+    try build.chunk(&source, "ID3 ", tag.items, .little);
+    const from: Bytes = .{ .bytes = source.items };
+
+    var walk: Pictures = .{};
+    try testing.expectEqual(@as(u8, 4), (try walk.next(from, source.items.len)).?.lead.kind);
+    try testing.expectEqual(@as(u8, 3), (try walk.next(from, source.items.len)).?.lead.kind);
+    try testing.expectEqual(@as(?Picture, null), try walk.next(from, source.items.len));
+
+    // the one difference from the source the find sees: over the source it takes the first
+    // chunk that has a JPEG, over the served file, whose pictures are one tag, a front
+    // cover first
+    var find: picture.Find = .{ .where = .{ .chunks = null } };
+    try testing.expectEqual(picture.Result{ .jpeg = 6 }, find.step(from, source.items.len, &before));
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(a);
+    try served(source.items, &file);
+    var find_served: picture.Find = .{ .where = .{ .chunks = null } };
+    try testing.expectEqual(picture.Result{ .jpeg = jpeg.len }, find_served.step(Bytes{ .bytes = file.items }, file.items.len, &after));
+}
+
+test "a FLAC's pictures passed over: a type with a zero byte in it, a type too long; a kind past a byte is kind 0; a picture past what a tag's length says" {
+    var source: std.ArrayList(u8) = .empty;
+    defer source.deinit(a);
+    try source.appendSlice(a, "fLaC");
+    try source.appendSlice(a, &.{ 0, 0, 0, 34 });
+    try source.appendNTimes(a, 0, 34);
+    try flacPicture(&source, false, 3, "image/jpeg\x00xx", "", jpeg);
+    const long_type: [bounds.picture_mime_bytes + 1]u8 = @splat('t');
+    try flacPicture(&source, false, 3, &long_type, "", jpeg);
+    try flacPicture(&source, false, 300, "image/png", "", png);
+    // three whose lengths are said and whose bytes are not there: the first all but 77
+    // bytes of what a tag's length says with its frame's 23, the second 83 with its, the
+    // third 73
+    const most = length_most;
+    for ([_]u32{ most - 100 - png.len - 23, 60, 50 }, 0..) |len, i| {
+        try flacPicture(&source, i == 2, 0, "image/png", "", "");
+        std.mem.writeInt(u32, source.items[source.items.len - 4 ..][0..4], len, .big);
+    }
+    const from: Bytes = .{ .bytes = source.items };
+    // a file as long as its pictures say
+    const file_bytes: u64 = 1 << 29;
+
+    var walk: Pictures = .{};
+    const first = (try walk.next(from, file_bytes)).?;
+    try testing.expectEqual(@as(u8, 0), first.lead.kind);
+    try testing.expectEqual(@as(u64, png.len), first.bytes().len);
+    try testing.expectEqual(@as(u64, most - 100 - png.len - 23), (try walk.next(from, file_bytes)).?.bytes().len);
+    try testing.expectEqual(@as(u64, 50), (try walk.next(from, file_bytes)).?.bytes().len);
+    try testing.expectEqual(@as(?Picture, null), try walk.next(from, file_bytes));
+    try testing.expectEqual(@as(u32, 10 + most - 4), walk.chunkBytes());
+
+    // and the find, over the source, takes none of the first two either
+    var out: [64]u8 = undefined;
+    var find: picture.Find = .{ .where = .{ .flac = .{} } };
+    try testing.expectEqual(picture.Result.none, find.step(from, source.items.len, &out));
 }

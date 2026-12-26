@@ -138,8 +138,7 @@ pub const Lead = struct {
     kind: u8,
     bytes: Span,
 
-    /// The longest MIME type read; a picture that names a longer one is passed over.
-    pub const mime_most = 64;
+    pub const mime_most = @import("../constants.zig").tags.picture_mime_bytes;
 
     pub fn mime(self: *const Lead) []const u8 {
         return self.mime_bytes[0..self.mime_len];

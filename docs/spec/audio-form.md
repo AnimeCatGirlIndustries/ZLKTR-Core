@@ -153,7 +153,9 @@ converter, a drive's preparing and a deck's reader alike.
 | `pack(frames, out)` | `[2]f32` frames to the words of `data` by `audio.sample.wordOf`, left then right; the count held to full scale, what is not a number among them |
 
 The mark's and the waveform head's sizes are `constants.audio_form`'s, with the chunks'
-names, their layouts, the rate and the tags' bound.
+names, their layouts, the rate, the tags' bound and the converter's version
+(`converter_version`, 1: another whenever a conversion of the same source makes other
+bytes), which a writer puts in the mark.
 
 Tested there: the mark's body, the whole 84-byte head and the waveform's lead against
 bytes written by hand; each lie a mark can tell, at its edge; a file of every part, with
@@ -197,21 +199,38 @@ an offset, as the readers do.
 
 | Name | Is |
 |---|---|
-| `write(source, file_bytes, texts_room, out)` | the body of the chunk before the audio, or nothing for a source with nothing carried. In this order: Serato's markers (`Markers2`; `Markers_` from a source that has only that, which among the containers read is an ID3 tag's: no reader here reads an old one from a FLAC) and its beat grid, each a `GEOB` as far as the readers read one (`constants.tags.object_bytes`); the tempo `tags.tempo` gives, as `TBPM` in a decimal that reads back the same number; every text `tags.texts` gives, as UTF-8: `TIT2`, `TPE1`, `TALB`, `TCON`, `TPUB`, `TPE4`, `COMM` (no language, no description), `TDRC` (the year's text as the source has it), `TKEY`, and the producer as `TXXX` `PRODUCER`. A FLAC comment's text is carried up to a zero byte, which ends an ID3 text. Not carried: a rating, a count of plays, any other frame or object |
-| `bytes_most` | the most it writes, 50,520 bytes: both objects and every text at the longest the readers read. Under the chunk's bound of 65,536, so nothing is ever cut to fit; a text longer than `constants.tags.text_bytes` is cut there, as `tags.texts` cuts it |
-| `Pictures`, `Picture` | the source's pictures in its order, each once: a FLAC's PICTURE blocks, the picture frames of an MP3's tag, those of every ID3 chunk of a WAV or an AIFF. Each is written as an `APIC` frame of the source's MIME type and kind (2.2's three letters as the type they stand for), no description, the picture's bytes as they lie. A writer walks them twice: for `chunkBytes()`, which the file's size needs, then to write `tagHead()` and each picture's `head()` and bytes. Passed over: a picture with no bytes, one whose bytes run past the file's end, a frame whose body is not its own bytes (compressed, encrypted, unsynchronised), one that would take the tag past the 28 bits an ID3v2.4 length says, and a tag that does not hold together from the frame that does not |
+| `write(source, file_bytes, texts_room, out)` | the body of the chunk before the audio, or nothing for a source with nothing carried. In this order: Serato's markers (`Markers2`; `Markers_` from a source that has only that, which among the containers read is an ID3 tag's: no reader here reads an old one from a FLAC) and its beat grid, each a `GEOB` as far as the readers read one (`constants.tags.object_bytes`); the tempo, `tags.tempo`'s (a deck's reading) or where that gives none `tags.texts`'s (a row's: an ID3v2.2 tag's `TBP`, or a tempo behind a frame that is no number), as `TBPM` in a decimal that both read back as that number; every text `tags.texts` gives, as UTF-8, for `constants.tags.text_bytes` at most, cut at a character's edge: `TIT2`, `TPE1`, `TALB`, `TCON`, `TPUB`, `TPE4`, `COMM` (no language, no description), `TDRC` (the year's text as the source has it), `TKEY`, and the producer as `TXXX` `PRODUCER`. A FLAC comment's text is carried up to a zero byte, which ends an ID3 text. Not carried: a rating, a count of plays, any other frame or object |
+| `bytes_most` | the most it writes, 50,520 bytes: both objects at the longest the readers read and every text at `constants.tags.text_bytes` of UTF-8. Under the chunk's bound of 65,536, so nothing is ever cut to fit the chunk. `texts_bytes` is the room it reads the source's text in, each field at twice that bound (a one-byte character is two as UTF-8), so no text is cut for another's. A text cut, by the reader's bound on the source or here, reads back from the served file as whole: the served text is to show and is never the source of a write, which goes to the source's tags |
+| `Pictures`, `Picture` | the source's pictures in its order, each once: a FLAC's PICTURE blocks, the picture frames of an MP3's tag, those of every ID3 chunk of a WAV or an AIFF. Each is written as an `APIC` frame of the source's MIME type and kind (2.2's three letters as the type they stand for), no description, the picture's bytes as they lie. A writer walks them twice: for `chunkBytes()`, which the file's size needs, then to write `tagHead()` and each picture's `head()` and bytes. Passed over: a picture with no bytes, one whose type's text holds a zero byte or is longer than `constants.tags.picture_mime_bytes`, one whose bytes run past the file's end, a frame whose body is not its own bytes (`tags.Frame.plain`: compressed, encrypted, grouped, and in 2.4 unsynchronised or led by a data length), one that would take the tag past the 28 bits an ID3v2.4 length says, and a tag that does not hold together from the frame that does not. A walk that failed on a read is begun again, never gone on with |
 
-Tags that do not hold together carry nothing of the part that does not, and are no
-error: the file is still converted and served. Tested there, for a WAV, an AIFF, an MP3
-and a FLAC holding the same tags: from the served file `tags.readObject` gives the
-source's markers and grid, `tags.tempo` its tempo, `tags.texts` each of its ten texts
-(one written as UTF-16 in the ID3 sources), and `picture.Find` the same front cover, the
-second of two pictures, both carried with their kinds; Serato's overview is nowhere in
-the served file; the tag written against bytes written by hand, and a picture's frame
-the same; a source with only the old markers; sources with no tags, with a tag the
-readers refuse, of no container; every text and both objects at their longest, the size
-accounted for to the byte and the first sample within 65,636 bytes; the pictures passed
-over. The picture find and this share one reading of a picture's lead
+Tags a reader refuses carry nothing of what that reader gives, and are no error: the
+file is still converted and served. The markers, the grid, the tempo and the texts are
+each read alone; the texts are all or none, since `tags.texts` refuses a tag whole.
+
+Where the served file's reading is not the source's, each stated here and tested: a text
+cut reads back whole (above); a text `tags.texts` calls bad is not carried, and the served
+file has no such field rather than a bad one; the tempo is one number for both readers
+where the source's two differed; a rating and the counts of plays are absent; and the
+picture a find takes differs in two cases. A WAV or an AIFF with pictures in more than
+one ID3 chunk: the find over the source takes the first chunk that has a JPEG, over the
+served file, whose pictures are one tag, a front cover first. And a picture whose bytes
+run past the source's end, which the find over the source chooses and then cannot copy
+(none): it is not carried, and the find over the served file takes another.
+
+Tested there, for a WAV, an AIFF, an MP3 and a FLAC holding the same tags: from the
+served file `tags.readObject` gives the source's markers and grid, `tags.tempo` its
+tempo, `tags.texts` each of its ten texts (one written as UTF-16 in the ID3 sources), and
+`picture.Find` the same front cover, the second of two pictures, both carried with their
+kinds; Serato's overview is nowhere in the served file; the tag written against bytes
+written by hand, and a picture's frame the same; a source with only the old markers, and
+a FLAC, which gives none; sources with no tags, with a tag the readers refuse, of no
+container; every text and both objects at their longest, the size accounted for to the
+byte and the first sample within 65,636 bytes; eight texts that double as UTF-8, each
+carried for the bound and none cut for another; a text cut inside a character of three
+bytes; a 2.2 tag's tempo and text; a tempo behind a frame that is no number; a FLAC's
+text with a zero byte in it; a frame that does not hold together after a text and a
+picture; pictures in two chunks of a WAV; a picture past what a tag's length says, with
+one after it that fits. The picture find and this share one reading of a picture's lead
 (`picture.apicLead`, `picture.flacLead`).
 
 Not built: the desktop's serving of converted files and its cache, and a deck's byte path.

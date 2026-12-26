@@ -57,6 +57,9 @@ pub const tags = struct {
     /// Pairs of a role and a name looked at in an ID3v2 list of the people involved, for
     /// the one whose role is a producer.
     pub const max_people = 16;
+    /// The longest MIME type read of an embedded picture; one that names a longer type is
+    /// passed over.
+    pub const picture_mime_bytes = 64;
 };
 
 /// A track's defined points.
@@ -149,6 +152,11 @@ pub const audio_form = struct {
     /// The most bytes of the `id3 ` chunk's body before the audio: the source's tags as
     /// carried. With it the first sample is at most 65,636 bytes into a file.
     pub const tags_bytes_max = 65_536;
+    /// The converter's version, in a file's mark: another whenever the bytes a conversion
+    /// makes of the same source are other bytes (a decoder, the conversion, the tags or
+    /// the pictures carried, the waveform or its absence). A reader keeps nothing of a
+    /// served file across a change of it.
+    pub const converter_version = 1;
 };
 
 /// The audio key: what identifies a file's audio. docs/spec/audio-key.md.
