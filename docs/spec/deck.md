@@ -541,7 +541,7 @@ and `reverse_up`.
 | An end of the track | a censored deck is stopped by neither: it rests there, and the let-go puts it back on its place |
 | PLAY | ends the censor: the deck is put on the place underneath, a cut (`slip`), and stops there. A censor is never on a stopped deck, so a key that sounds one from a point sounds it forward |
 | A hand | the hand has the deck, as it has a playing one, and a censor may begin under it; let go, the spin goes to the censor's speed, the motor's the other way. A nudge bends that speed and a scrub goes on at it (read in the code; no test holds the last two) |
-| A jump | is at once in a censor, with QUANTIZE or without, and one that waited is made at the block after the censor's press. With SLIP off it ends the censor, as a hot cue played does, and the next block is at the motor's step |
+| A jump | is at once in a censor, with QUANTIZE or without, and one that waited is made at the block after the censor's press. A hot cue's jump with SLIP off ends the censor, as it ends slip, and the next block is at the motor's step; a jump of beats and RELOOP leave the censor on |
 | Whatever ends slip | ends the censor with it: CUE, CALL, a hot cue played with SLIP off |
 | `released` | ends it, as a let-go |
 | Refused, counted (`censor`) | on a deck that is empty, does not play, or that a key sounds from a point |
