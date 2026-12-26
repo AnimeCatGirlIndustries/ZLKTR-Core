@@ -85,7 +85,7 @@ to `next` and `step` as before.
 |---|---|
 | `next(deck, marks, tracker, limits, event, wake_ns) Next` | one event applied: a command, a reply's edges with its time, a turn's wake, or the track's file's marks. The deck after it, the cut it made, the press it refused and what the platter's machine noted. `marks` are the track's, in the deck's frames: the deck's own, kept beside the deck for their size, and changed by `next` and nothing else |
 | `stepOf(tempo_ppm) Step` | the step of a tempo: the one place a speed is made from a tempo |
-| `step(deck, tracker, limits, wake_ns) Stepped` | the step of the deck's next block and the deck as it begins: the two steps the block is asked at (`from`, `asked`), a held platter's place, a scrub's jump, a jump that waited for its beat taken (`taken`, its cut), the correction, what the clock moved in the platter's machine, the tracker's answer. Nothing is read of a track |
+| `step(deck, tracker, limits, wake_ns) Stepped` | the step of the deck's next block and the deck as it begins: the two steps the block is asked at (`from`, `asked`), a held platter's place, a scrub's jump, a cut made at the block's start (`taken`: a jump that waited for its beat, or a scan's skip), the correction, what the clock moved in the platter's machine, the tracker's answer. Nothing is read of a track |
 | `after(before, stepped, outcome) After` | the deck after the block `stepped` asked. `before` is the deck `step` was given; `outcome` is what the block's walk found: where it left the deck (`at`), whether a step was held at the greatest (`held`), whether it ran off an end (`ended`). A walk run back off the start leaves the deck on frame 0; a held platter's place past the greatest step is given up and its anchor moved; an end of the track stops the deck. `After` says the deck, the step the block ended at, the frames given up, and whether an end was met in this block. An empty deck is unchanged, at a step of 0, and `outcome` is not read |
 
 A block, for a program: `step`; then the block made at `stepped.deck`'s place from
@@ -466,7 +466,7 @@ without it.
   it is taken by the first block at or past the beat, as far past the point, so the beat
   still lands on it.
 - **At once, as without quantize:** on a stopped deck, one sounding from a point with its
-  key held, one heard travelling backward ("Reverse"), under a hand, in a spin, where no beat is left in the track, and in a loop that
+  key held, one heard travelling backward ("Reverse"), under a hand, in a spin, in a scan ("Search"), where no beat is left in the track, and in a loop that
   ends at or before the beat, which the deck would never reach.
 - **A wait ends early.** The wait is looked at again as each block begins (`standing`). A
   deck stopped or taken by a hand while a jump waits, one whose loop now ends before the
@@ -540,10 +540,10 @@ and `reverse_up`.
 | REV let go | the hold ends. With nothing else holding the deck away it is put on the place underneath, a cut (`slip`), at its motor's step |
 | SHIFT let go first | nothing: the hold is REV's |
 | An end of the track | a censored deck is stopped by neither: it rests there, and the let-go puts it back on its place |
-| PLAY | ends the censor: the deck is put on the place underneath, a cut (`slip`), and stops there. A censor is never on a stopped deck, so a key that sounds one from a point sounds it forward |
+| PLAY | ends the censor: the deck is put on the place underneath, a cut (`slip`), and stops there. A censor is never on a stopped deck (a scan's skip ends one before the scan's end stops the deck), so a key that sounds one from a point sounds it forward |
 | A hand | the hand has the deck, as it has a playing one, and a censor may begin under it; let go, the spin goes to the censor's speed, the motor's the other way. A nudge bends that speed and a scrub goes on at it (read in the code; no test holds the last two) |
 | A jump | is at once in a censor, with QUANTIZE or without, and one that waited is made at the block after the censor's press. A hot cue's jump with SLIP off ends the censor, as it ends slip, and the next block is at the motor's step; a jump of beats and RELOOP leave the censor on |
-| Whatever ends slip | ends the censor with it: CUE, CALL, a hot cue played with SLIP off |
+| Whatever ends slip | ends the censor with it: CUE, CALL, a hot cue played with SLIP off, a scan's start and each of its skips |
 | `released` | ends it, as a let-go |
 | Refused, counted (`censor`) | on a deck that is empty, does not play, or that a key sounds from a point |
 | No bound | a censor lasts as long as the key: no count of beats or time ends it |
@@ -567,11 +567,11 @@ scan's speed ([deck-transport.md](deck-transport.md), "Search").
 | The cut | `jump` on a playing deck, none on a paused one. The cue stays, slip's place underneath stays but where a paused step leaves the loop, a jump that waits ends, the platter is told (`move`'s `jump`) |
 | A key held its time | no tap: a scan begins at the wake that makes the hold, and its let-go ends the scan and moves nothing |
 | A scan | the deck is heard forward at the tempo's step for `scan_heard_ms` (133 ms, 46 blocks of 128 at 44,100 Hz), then skipped `scan_forward_ms` (6.57 s) forward or `scan_back_ms` (7.03 s) back, a cut (`jump`) at the block's start, and again: about fifty times the record's speed. A paused deck is heard while it scans and is silent where it is at the let-go; a playing one plays on from there |
-| A scan's start | a new place: the loop the deck plays is left, still set; slip ends where the deck is; a jump that waits ends; the motor is at its step at once, so no brake, start or turn stands after it. Refused, counted (`search`), on a scrubbing deck and while the jog moves a loop's end: the key is then down and scans nothing |
-| In a scan | a jump is at once, with QUANTIZE on or off. A hand on the platter has the deck, and the scan counts nothing until it is let go (read in the code; no test holds it). Both keys held, forward's scans |
-| The track's ends | the scan stops, the key still down: forward, the deck is paused on its last frame; back, it is on its first frame and goes on as it was |
+| A scan's start | a new place: the loop the deck plays is left, still set; slip ends where the deck is, with what held the deck away (a hand's, a loop's, a pad's hold, a censor); a jump that waits ends; the motor is at its step at once, so no brake, start or turn stands after it. A bend goes on. Refused, counted (`search`), on a scrubbing deck and while the jog moves a loop's end: the key is then down and scans nothing |
+| In a scan | a jump is at once, with QUANTIZE on or off. A hand on the platter has the deck, and the scan counts nothing until it is let go. Both keys held, forward's scans. A deck in reverse is heard forward and skipped the key's way. Each skip is a new place as the start is: a loop made in a scan is left, still set, at the next skip, and a censor or a slip hold begun in one ends there with no return; a censor in a scan is heard forward. PLAY changes the transport and cuts nothing: the scan is heard either way |
+| The track's ends | the scan is over, the key still down. A skip past the last frame leaves the deck paused on it, silent from that block; that is no `ended`. A skip back past the first frame leaves the deck on it, going on as it was from that block: a playing deck plays, a paused one is silent there, one in reverse is stopped on its start by its motor. A scanning deck that plays onto an end between skips is stopped there as any deck is, and the scan is over |
 | The clock | the turn's, as LOOP IN's and 4 BEAT's holds: a press and a let-go taken in one turn are a tap. The time is 14 bits of ms, so a key down more than 16.384 s on a deck told no wake in its first 330 ms reads as a tap; a deck that waits is told every turn's wake |
-| Refused, counted (`search`) | a key on an empty deck, which then holds nothing; a tap on a scrubbing deck, while the jog moves a loop's end, and where the loop would leave the track |
+| Refused, counted (`search`) | a key on an empty deck, which then holds nothing; a tap or a scan's start on a scrubbing deck or while the jog moves a loop's end; a tap where the loop would leave the track. A wake says one refusal: where LOOP IN's hold is refused in the wake a scan is, LOOP IN's is said |
 | `released`, a load | end the holds; a let-go after is nothing |
 
 ### Holds
@@ -634,7 +634,8 @@ had it played on, on the beat it would have been on.
   its point, as without slip; a SLIP LOOP pad there is refused, counted (`Refused.slip_loop`),
   as it is on an empty deck, with no beat's length, and past the track's end.
 - **What puts a deck on a frame and stops it ends slip with no return**: CUE on a playing
-  deck, CALL, a load, the track's end.
+  deck, CALL, a load, the track's end. A scan's start and each of its skips end it too,
+  the deck going on from the place the scan found.
 - **A jump of beats while a deck is away** moves the deck and not the place underneath.
 - **A hot cue played with SLIP off on a deck that is away** ends slip with no return: the
   deck is where the press put it.
@@ -643,7 +644,7 @@ had it played on, on the beat it would have been on.
 
 `Cut` gains `hot_cue`; `Refused` gains `hot_cue`, `beat_loop` (a loop of beats not given),
 `loop_size` (a loop not halved or doubled), `loop_store`, `loop_call`, `loop_delete` and
-`beat_jump`. The cases built today keep their names. A jump that waited for its beat is
+`beat_jump`. The cases built today keep their names. A jump that waited for its beat and a scan's skip are
 said by the block's step (`Stepped.taken`), every other cut by `next`. A program's report says the cue point and the loop's state as today; the points
 themselves it publishes from its `Marks` when one changes, not every block.
 

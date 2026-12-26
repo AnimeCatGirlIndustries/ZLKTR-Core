@@ -155,7 +155,7 @@ the scan's level, the keys moving a loop's end, and the numbers as kept settings
 | A hold | the key down 330 ms begins a scan, on a playing deck and a paused one. The wait is what tells a tap from a hold; 330 ms is a first value |
 | A scan | audible: a chunk at the tempo's step, then a jump, again. First values: 0.133 s heard, then 6.57 s forward or 7.03 s back skipped, about 50 times the record's speed. Audible so that the place can be found by ear |
 | The jog turned while a search key is held | its speed picks the level and its direction the scan's: bands at 0.15, 0.5, 1.0, 1.8 and 2.3 of the record's speed give six levels (once to about 135 times), a band taken when seen twice running; a jog that moved and now rests is once. First values |
-| A scan's start | leaves a loop, ends slip where the deck is, ends a bend and a brake or start in progress: a scan is a new place, and nothing that held the old one stands |
+| A scan's start, and each skip | leaves a loop, ends slip where the deck is and what held the deck away; the start also ends a brake, start or turn in progress. A scan is a new place, and nothing that held the old one stands. A bend goes on |
 | The track's ends | the scan stops there; at the end the deck is paused. It does not go on into another track: that is track search's |
 | A tap, deck paused | one step of 294 frames at 44,100 Hz, 1/150 s, from where the deck is: a first value, fine enough to set a cue by ear. The loop the deck plays stays |
 | A tap, deck playing | a jump of `search.tap_beats` beats, 4 by default (decided: a setting; 16 is the other value to try), by the grid's beats with QUANTIZE on or off; with no grid, 2 s |
@@ -191,13 +191,8 @@ neighbours, which for a library's view is a query on the library's thread
 
 One registry of what a held key holds. Built for the holds a deck has today:
 `Holds` in `src/deck/model.zig`, with its table in [deck.md](deck.md),
-"Holds".
-
-Proposed, each a place in the registry with its step:
-
-| Hold | Begun by | While held | At release |
-|---|---|---|---|
-| A scan (step 4) | a search key, down its time | the scan | the deck plays or rests where it is |
+"Holds". A scan is a SEARCH key's hold there: begun by the key down its
+time, and at its release the deck plays or rests where it is.
 
 A release with other holds standing leaves the place underneath running
 until the last goes, as built for slip and censor. One pad holds a deck
