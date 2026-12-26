@@ -24,7 +24,7 @@ rate is the deck's, a machine fact, and is passed in.
 
 | Type | Is |
 |---|---|
-| `Span` (`offset: u64`, `len: u64`) | a run of bytes: `len` of them, the first at `offset`. Whoever gives one says what the offset is from: a file's beginning for a chunk's body, a tag or the audio key's region, the region's beginning for one of the key's windows |
+| `Span` (`offset: u64`, `len: u64`) | a run of bytes: `len` of them, the first at `offset`. Whoever gives one says what the offset is from: a file's beginning for a chunk's body, a tag, a PCM file's run of frames or the audio key's region, the region's beginning for one of the key's windows |
 
 ## Time
 

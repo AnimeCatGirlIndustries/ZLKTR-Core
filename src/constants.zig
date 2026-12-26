@@ -247,8 +247,9 @@ pub const drive = struct {
 };
 
 /// A path's limits, on a drive and between devices alike (files/op.zig): the longest a
-/// device asks for, sends or is asked to hold, so that a path one device names another can
-/// hold. A limit on the text alone: a system may still refuse to open a path within it.
+/// device asks for, sends or is asked to hold. The aim is that a path one device names
+/// another can hold; a program whose own buffer is shorter falls short of it until it takes
+/// these. A limit on the text alone: a system may still refuse to open a path within it.
 pub const files = struct {
     /// The longest name a path may hold between two `/`: what exFAT allows, 255 UTF-16
     /// units, which is at most three bytes each as UTF-8.

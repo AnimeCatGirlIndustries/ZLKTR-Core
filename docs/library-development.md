@@ -131,7 +131,7 @@ the piece of phase 1, or the later phase, that closes the row.
 | Wire numbers | Core has the one default port, `constants.ninep.port`. Left: the deck's own 564 until it reads the constant, and key capacity 4, twice. The message size each program serves with (64 KiB, 128 KiB) is its own choice above `constants.ninep.msize_min` and stays in the program | `constants` | A1 |
 | A `played` line | Core writes and parses it. Left: the deck's own writer in `xz:net/plays.zig` | `ctl.writePlayed` | A1 |
 | The settings file | Core's codec on the deck. Desktop's parser ignores a bad line where Core's refuses | Core's codec | Phase 3, with Desktop's roots |
-| An offset and a length | Core's public ones are `units.Span`: a chunk's body, a tag, the audio key's region and its windows, where a PCM file's frames lie. `audio/picture.zig` keeps a private record of a found picture, its length `u32` beside a flag | `units.Span` | A1 |
+| An offset and a length | Core's public ones are `units.Span`: a chunk's body, a tag, the audio key's region and its windows, where a PCM file's frames lie. `audio/picture.zig` keeps a private record of a found picture, its length `u32` beside a flag | `units.Span` for a public one | A1 |
 | Audio facts | `audio.Header` cannot fill `model.library.File`: no channel count, bitrate or container | Import, phase 3 | Phase 3 |
 
 ## Two paths to one result
