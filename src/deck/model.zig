@@ -1667,9 +1667,7 @@ pub fn Of(comptime d: Description) type {
         fn adjustingOf(deck: Deck) ?Adjusting {
             return switch (deck.track) {
                 .empty => null,
-                // a loop left between two events, as by a jump made on its beat, has no end
-                // to move: the adjustment ends at the event (`settle`)
-                .loaded => |playing| if (playing.loop == .looping) playing.adjusting else null,
+                .loaded => |playing| playing.adjusting,
             };
         }
 
@@ -1705,7 +1703,12 @@ pub fn Of(comptime d: Description) type {
         /// it, it goes to the loop's start (a cut).
         fn moveEnd(deck: *Deck, jog_: *const Tracker, adjusting: Adjusting, moved: i32) ?Cut {
             const playing = &deck.track.loaded;
-            const l = playing.loop.looping;
+            // a loop left between two events, as by a jump made on its beat, has no end to
+            // move, and the turn is no one's: the adjustment ends at this event (`settle`)
+            const l = switch (playing.loop) {
+                .looping => |l| l,
+                .none, .started, .set => return null,
+            };
             const end: i64 = switch (adjusting.end) {
                 .in => l.in,
                 .out => l.out,
@@ -5675,7 +5678,7 @@ test "the move tells a held platter the place's frame, slip's return too, whose 
     try testing.expectEqual(@as(i64, under.frame) << 32, state.held.anchor_frame);
 }
 
-test "a jog reply on a deck whose loop was left while an end was held moves no end: the adjustment ends, and the jog is the platter's again" {
+test "a jog reply on a deck whose loop was left while an end was held moves no end and is no hold: the adjustment ends, and the jog is the platter's again" {
     // as a pad's jump made on its beat leaves it: out of the loop, the end still held
     var deck = play(loadedDeck()).deck;
     deck.keys.loop_in = true;
@@ -5686,4 +5689,7 @@ test "a jog reply on a deck whose loop was left while an end was held moves no e
     try testing.expectEqual(@as(?Cut, null), turned.cut);
     try testing.expectEqual(Loop{ .set = .{ .in = 100, .out = 200 } }, turned.deck.track.loaded.loop);
     try testing.expectEqual(@as(?Adjusting, null), turned.deck.track.loaded.adjusting);
+    // the turn was the loop's: the platter takes nothing of it, and no hold is noted
+    try testing.expectEqual(@as(@TypeOf(turned.noted), null), turned.noted);
+    try testing.expect(turned.deck.platter == .free);
 }
