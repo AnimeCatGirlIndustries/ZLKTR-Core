@@ -221,7 +221,8 @@ pub const Wave = struct {
         /// A layout this reader does not know: refused by the body's first byte.
         UnknownLayout,
         /// Not the waveform's chunk, or not the waveform this reader's own constants make
-        /// of the mark's frames: its size, a row's frames, the overview's columns, the rows.
+        /// of the mark's frames: its size, a row's frames, the overview's columns, the rows;
+        /// or the mark leaves no room after `data` for the chunk whole.
         Mismatch,
     };
 
@@ -232,6 +233,7 @@ pub const Wave = struct {
         const body = b[chunk_head..];
         if (body[0] != c.waveform_layout) return error.UnknownLayout;
         if (std.mem.readInt(u32, b[4..8], .little) != bodyBytes(m.frames)) return error.Mismatch;
+        if (m.after_data < chunkBytes(bodyBytes(m.frames))) return error.Mismatch;
         if (std.mem.readInt(u32, body[4..8], .little) != row_frames) return error.Mismatch;
         if (std.mem.readInt(u32, body[8..12], .little) != constants.waveform.overview_columns) return error.Mismatch;
         if (std.mem.readInt(u32, body[12..16], .little) != rows(m.frames)) return error.Mismatch;
@@ -734,6 +736,11 @@ test "the waveform's head: rows round up, and a head of other numbers is refused
     b = h;
     b[9] = 0xff;
     try Wave.check(&b, of(1000));
+    // a mark with no room after `data` for the chunk whole: its 4,132 bytes less one
+    var cramped = of(1000);
+    try testing.expectEqual(@as(u32, 4132), cramped.after_data);
+    cramped.after_data = 4131;
+    try testing.expectError(error.Mismatch, Wave.check(&h, cramped));
 }
 
 test "frames packed are the words a 24-bit WAV's reader unpacks, and a sample past full scale or not a number is held and counted" {

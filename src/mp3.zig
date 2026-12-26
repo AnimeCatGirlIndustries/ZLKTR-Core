@@ -204,10 +204,37 @@ test "a file's decoding: a call decodes no more frames than it is handed, says l
     decoding.begin(header);
     try testing.expectEqual(@as(usize, 4096), decoding.frames(header, window, run, std.math.maxInt(u32)).ready.len);
     try testing.expectEqual(@as(u32, 5), decoding.frames_decoded);
-    // none: nothing is decoded, and the run is still wanted
+    const cursor = decoding.cursor;
+    // three of the five, then the rest: later with three decoded, and the same place reached
     decoding.begin(header);
-    try testing.expectEqual(core.audio.decoding.Supply.later, decoding.frames(header, window, run, 0));
-    try testing.expectEqual(@as(u32, 0), decoding.frames_decoded);
+    try testing.expectEqual(core.audio.decoding.Supply.later, decoding.frames(header, window, run, 3));
+    try testing.expectEqual(@as(u32, 3), decoding.frames_decoded);
+    try testing.expectEqual(@as(usize, 4096), decoding.frames(header, window, run, 3).ready.len);
+    try testing.expectEqual(@as(u32, 5), decoding.frames_decoded);
+    try testing.expectEqual(cursor, decoding.cursor);
+}
+
+test "a file's decoding: the frame that is the track's last makes its run ready in the same call, its silence with it" {
+    const Window = core.audio.decoding.Window;
+    var buf: [21 * 417]u8 = undefined;
+    const file = silentMp3(&buf, 20, 576, 1000, 0);
+    const window: Window = .{ .bytes = file, .file_bytes = file.len, .read_end = true };
+    const header = try core.audio.parse(window);
+    decoding.begin(header);
+    // the track is 21,464 frames: its last run, of 984 and then silence
+    const last: core.audio.convert.Frames = .{ .first = 20_480, .count = 4096 };
+    var laters: u32 = 0;
+    const frames = while (true) {
+        switch (decoding.frames(header, window, last, 1)) {
+            .later => laters += 1,
+            .ready => |frames| break frames,
+            .wait, .lost => return error.TestUnexpectedResult,
+        }
+    };
+    try testing.expectEqual(@as(usize, 4096), frames.len);
+    // every frame but the one that reached the track's end said later; that one did not
+    try testing.expectEqual(decoding.frames_decoded - 1, laters);
+    try testing.expect(decoding.decoded_end);
 }
 
 test "a file's decoding: a frame not wholly arrived waits, and the file's last run is its frames and then silence" {
@@ -220,6 +247,10 @@ test "a file's decoding: a frame not wholly arrived waits, and the file's last r
     // the tag frame and one and a half frames of audio have arrived
     const part: Window = .{ .bytes = file[0 .. 417 + 600], .file_bytes = file.len, .read_end = false };
     try testing.expectEqual(core.audio.decoding.Supply.wait, decoding.frames(header, part, .{ .first = 0, .count = 4096 }, std.math.maxInt(u32)));
+    // one frame was decoded; the try that waited is not counted, however often it is made
+    try testing.expectEqual(@as(u32, 1), decoding.frames_decoded);
+    try testing.expectEqual(core.audio.decoding.Supply.wait, decoding.frames(header, part, .{ .first = 0, .count = 4096 }, 1));
+    try testing.expectEqual(@as(u32, 1), decoding.frames_decoded);
     try testing.expectEqual(@as(u64, 417 + 417), decoding.keepFrom(header, .{ .first = 0, .count = 4096 }));
     // the rest arrives: every run to the track's end, the last longer than the track
     var first: u64 = 0;

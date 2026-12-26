@@ -17,8 +17,8 @@ waveforms ([waveform.md](waveform.md)) and to play a preview.
 | Caller | For |
 |---|---|
 | `audio/decoding.zig` (`Decoding`), below | `pcm.unpack` for a run's frames out of the window; `flac.decode` and the MP3 decoder's `frame` a frame at a time, each from the byte the last ended at, and again from a resume point |
-| `zlktr-xz`, `src/deck/disk/Loader.zig` | `Decoding` for a page's frames as a file arrives through its load window, a frame a call with its clock looked at between calls |
-| the desktop's converter | `Decoding` over a file front to back, with no bound a call ([audio-form.md](audio-form.md)) |
+| `zlktr-xz`, `src/deck/disk/Loader.zig`, from the change that adopts this | `Decoding` for a page's frames as a file arrives through its load window, a frame a call with its clock looked at between calls |
+| `audio/converting.zig`, the desktop's converter | `Decoding` over a file front to back, with no bound a call ([audio-form.md](audio-form.md)) |
 | `zlktr-xz`, `tests/encoded/` | the loader's decoding over the reference encoders' files: stays there, as a check of the program's path |
 | the desktop | the same three over a file read front to back, for its waveforms; and from a resume point for a preview |
 
@@ -71,14 +71,25 @@ a file's frames by one path. It reads no file and no clock.
 | `Window` | what has arrived of a file: its bytes from `base`, the file's size, whether more will come. `arrived()`; `readAt`, as the header's parser and the picture's finder read: past what has arrived fails until no more comes |
 | `Decoding(source_most, Mp3)` | one file's decoding, a value of fixed size, too large for a stack: the frames decoded and held, the resume points, the decoders' memory. `source_most`, the most of a file's frames one run asks for, is the program's number. `Mp3` is `zlktr_mp3.Decoder`, which a program hands in because that module links C and this one does not reach it |
 | `begin(header)`, `resumeAt(header, point)` | from the file's start, or from a run's resume point (`noted` when the run was first had); `keepFrom(header, needs)` is the first byte any run from there wants |
-| `frames(header, window, needs, most) Supply` | the run's frames at 24-bit scale: `ready`; `wait`, more of the file is wanted; `later`, `most` frames of a compressed file were decoded and the run wants more; `lost`, the bytes end before them or a frame does not decode (`failed`). `most` is how a caller with a deadline bounds a call: it hands in 1 and looks at its clock between calls; a caller with none hands in as many as there are |
-| `frames_decoded`, `clipped`, `noted`, `failed` | frames of a compressed file decoded since `begin` (it wraps; a caller timing a call knows by it whether the call decoded); samples held to full scale; the resume point of the run last asked for; why decoding stopped |
+| `frames(header, window, needs, most) Supply` | the run's frames at 24-bit scale: `ready`; `wait`, more of the file is wanted; `later`, `most` frames of a compressed file were decoded and the run wants more; `lost`, the bytes end before them or a frame does not decode (`failed`). `most` is how a caller with a deadline bounds a call: it hands in 1 and looks at its clock between calls; a caller with none hands in as many as there are; never 0. `needs` is of `source_most` frames at most. The frame that reaches the track's end makes its run ready in the same call, the silence past the end with it |
+| `frames_decoded`, `clipped`, `noted`, `failed` | frames of a compressed file decoded since `begin`, a try that came to no frame not among them (it wraps; a caller timing a call knows by it whether the call decoded); samples held to full scale; the resume point of the run last asked for; why decoding stopped |
+
+It differs from the deck's file it was in three ways beside its two parameters. The
+deadline is frames handed in, not a clock. The frame that reaches the track's end makes
+its run ready in that call, where a deadline passed used to put the silence off a call. A
+FLAC frame that is not where the last ended is refused `out_of_place` whatever is held:
+before, one met with no frame held was taken as in place, and a file whose frames skip
+then read before the frames held.
 
 Tested: samples that lie as they are, from windows that begin anywhere, waiting, lost and
-ended short (`audio/decoding.zig`); an MP3 through the decoder a frame a call, as many as
-there are and none, a frame not wholly arrived, and the track's last run (`src/mp3.zig`).
-A FLAC's and an MP3's samples through it against the reference encoders' files stay
-`zlktr-xz`'s `tests/encoded/`.
+ended short (`audio/decoding.zig`); a FLAC of frames written by field, a run across
+frames, a frame a call against all at once, a resume point noted and resumed from, a
+frame failing its check, out of its place, not a frame, and bytes ending early
+(`audio/flac.zig`); an MP3 through the decoder a frame a call, three and as many as
+there are, a frame not wholly arrived, the track's last run and the call its last frame
+is decoded in (`src/mp3.zig`). Not tested here: more frames held than there is room for
+(`too_many`), and the ring of resume points past its 64. A FLAC's and an MP3's samples
+through it against the reference encoders' files are `zlktr-xz`'s `tests/encoded/`.
 
 ## What stays in the program
 
