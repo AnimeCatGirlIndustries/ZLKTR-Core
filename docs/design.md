@@ -29,31 +29,51 @@ build.zig            targets and steps only
 src/
   root.zig           the map: one line a module, nothing else
   constants.zig      every number and name the library fixes
-  units.zig          Frames; MonoNs, WallMs, SessionMs; Beats, BeatNs, BeatFrames, MicroBpm; Colour
+  units.zig          Frames; MonoNs, WallMs, SessionMs; Beats, BeatNs, BeatFrames, MicroBpm; Colour; Span
   ids.zig            Uid, AudioKey, Rev
   refusal.zig        the one closed set of refusals
+  model.zig          the index of model/
+  model/             what a library holds: enums.zig, library.zig, waveform.zig, grid.zig, marks.zig, points.zig, device.zig
   audio_key.zig      what identifies a file's audio
   tags.zig           where an audio file's tags are and what they hold
   audio.zig          the index of audio/
-  audio/             a file's header before decoding: header.zig, pcm.zig, chunks.zig, wav.zig, aiff.zig, flac.zig, mp3.zig, picture.zig
+  audio/             a file's header: header.zig, pcm.zig, chunks.zig, wav.zig, aiff.zig, flac.zig, mp3.zig, picture.zig;
+                     its samples: sample.zig, decoding.zig, convert.zig, waveform.zig;
+                     the form a file is served in: form.zig, form_tags.zig, converting.zig
+  mp3.zig            MP3 frames decoded by the vendored minimp3: its own module, `zlktr_mp3`, linking C
   serato.zig         Serato's beat grid and cues, decoded
-  model.zig          the index of model/
-  model/             what a library holds: enums.zig, library.zig, waveform.zig
+  record.zig         the model's values in a fixed layout, for the tree and for sync
+  config_file.zig    a drive's deck.conf: the settings a DJ chose, over a program's table
+  settings.zig       the settings a DJ chooses, as one table: names, kinds, defaults, scope
   rt.zig             the index of rt/
-  rt/                ring.zig, published.zig
+  rt/                ring.zig, published.zig, generation.zig
   library.zig        the library's database: its own module, `zlktr_library`, linking SQLite
   library/           sqlite.zig, schema.zig, connection.zig
   ninep.zig          the index of ninep/
-  ctl.zig            a device's ctl commands, parsed: played
   ninep/             9P2000: protocol.zig, codec.zig, header.zig, pairing.zig, pairs.zig, server.zig, client.zig, opening.zig, link.zig, seal.zig
-  listing.zig        a directory's entries as values, in 9P's stat form
+  ctl.zig            a device's ctl commands, parsed and written: played
+  listing.zig        a directory's entries as values, in 9P's stat form; a page of them
+  files.zig          the index of files/
+  files/             an act on a file as a value: op.zig, flights.zig, whole.zig
   mdns.zig           owned DNS messages, caller-placed decoding and bounded encoding
   discovery.zig      one device's side of discovery on an interface, both address families
-  control.zig        the index of control/
-  control/           what a deck's controls mean: catchup.zig, hold.zig, tempo.zig, vinyl.zig
+  sinc.zig           the index of sinc/
+  sinc/              the windowed-sinc resampler: kernel.zig, window.zig, shape.zig, position.zig, reach.zig, resample.zig
+  draw.zig           the index of draw/
+  draw/              a frame as draw commands: cmd.zig, list.zig, text.zig, wave.zig, display.zig, pace.zig
+  scene.zig          the index of scene/
+  scene/             the screen as data: screen.zig, layout.zig, cell.zig, palette.zig, face.zig, face/, decks.zig, browser.zig,
+                     menu.zig, pairing.zig, overlay.zig, overlay_times.zig, targets.zig
+  jog.zig            the index of jog/
+  jog/               a platter read from a jog: tracker.zig, platter.zig
   deck.zig           the index of deck/
-  deck/              a deck's model: model.zig, sent.zig
-  testdata/          vectors a module's tests embed; ninep/testdata/ beside its own
+  deck/              a deck's model: model.zig, sent.zig, lights.zig
+  sortkey.zig        text folded so that bytes order it
+  sortkey/           fold.zig, table.zig, unicode.txt
+  control.zig        the index of control/
+  control/           what a deck's controls mean: catchup.zig, hold.zig, search.zig, tempo.zig, vinyl.zig
+  testdata/          vectors a module's tests embed; audio/testdata/ and ninep/testdata/ beside their own
+third_party/         vendored C: minimp3, sqlite
 tools/               what made each set of vectors, named in the vectors' header
 docs/
   spec/              one document a module, and the shared specs: the schema, sync, the tree

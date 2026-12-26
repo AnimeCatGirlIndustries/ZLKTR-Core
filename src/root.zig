@@ -14,6 +14,7 @@
 //!   serato      Serato's beat grid and its cues and loops, in Serato's own values
 //!   record      the model's values in a fixed layout, for the tree and for sync
 //!   config_file a drive's deck.conf: the settings a DJ chose, over a program's table
+//!   settings    the settings a DJ chooses, as one table every program uses
 //!   rt          what threads share without waiting: the ring, the published value
 //!   ninep       9P2000 between devices: the codec over whole messages
 //!   ctl         a device's ctl: the commands another device writes to it, parsed and written
