@@ -26,7 +26,7 @@ and decision 15 from the proposed [audio form](spec/audio-form.md).
 
 | | Decision | Recommended | Gates |
 |---|---|---|---|
-| 1 | Restore the decision record. The current documents cite questions, steps and answers they no longer define ([below](#documentation-defects)) | Settled and done in Core: the answered decisions are a table in [library-plan.md](library-plan.md#answered), restored from the text at Core `632f4e2`, and every label Core cites is defined or gone. XZ's and Desktop's citations are [below](#documentation-defects) | Phase 0 |
+| 1 | Restore the decision record. The current documents cite questions, steps and answers they no longer define ([below](#documentation-defects)) | Settled and done in Core: the answered decisions are a table in [library-plan.md](library-plan.md#answered), restored from the text at Core `632f4e2`, and every label Core cites is defined or gone. XZ's citations are [below](#documentation-defects) | Phase 0 |
 | 2 | Start consolidation before the catalogue layout is chosen | Settled: yes. None of it depends on storage | Phase 1 |
 | 3 | The deck's play report has no caller outside one machine test | **Answered: play counts stay.** The report is kept, and phase 6 gives it a caller and a holder | Phase 6 |
 | 4 | How a consumer builds Core's C-backed modules | Settled and built for the package: Core's `build.zig` is the one definition, each consumer takes Core as a Zig package at the commit its `build.zig.zon` names, and the package offers `zlktr_library` and `zlktr_mp3`. Open for phase 4: no consumer imports `zlktr_library`, and the package builds it with the test's SQLite flags, which leave out the write-ahead log and threads, while Desktop's local library needs both. Recommended: the package takes a program's own SQLite options from the consumer and keeps the shared flags fixed | Phase 4's linking |
@@ -163,7 +163,7 @@ the piece of phase 1, or the later phase, that closes the row.
 
 | Defect | Repair |
 |---|---|
-| XZ's `screen.md` cites Core plan steps 35 and 36. Desktop's `library.md` and `net.md` cite library steps L11 to L17. Core no longer numbers either | Name the thing, as Core's documents now do |
+| XZ's `screen.md` cites Core plan steps 35 and 36, which Core no longer numbers | Name the thing, as Core's documents now do |
 | Store, container and schema disagree on the catalogue, stored sort keys, signed numbers, the detail chunk's rows, where an edited grid lives, and `list_track`'s key | Settle with decisions 5 and 6 |
 | XZ, under `docs/components/deck/spec/`: `library.md` cites `config.library`, says a loaded track is whole in memory, and lists stale Core states. `screen.md` waits for a Core listing the deck already uses | Rewrite to the code |
 | Desktop: `docs/architecture.md` describes a scan, a library thread and a track table in the present tense. `docs/spec/net.md` gives a `played` grammar without the version. `docs/spec/library.md` wants threads and the write-ahead log, which the package's module is built without | Mark proposed, correct the grammar, settle the options with decision 4 |

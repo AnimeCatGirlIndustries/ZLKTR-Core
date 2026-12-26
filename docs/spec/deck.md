@@ -18,15 +18,15 @@ plan; a step is adopted by `zlktr-xz` in the change that takes this library's co
 `build.zig.zon`, and its copy
 goes in that change.
 
-| Step | Here | In `zlktr-xz` | Elsewhere | Shows it works |
-|---|---|---|---|---|
-| 37 | **The model moved** (built): `src/deck/`, the deck's state, what it is sent, `next`, `step` and what a block leaves, generic over a `Description`; the block's walk as a deck asks it, `sinc.Resampler(shape).block`. No change of behaviour | `engine/deck.zig` keeps `make` (the block from the arena) and the deck at the unit's numbers; `engine/command.zig` keeps the ring. The copy goes | the desktop may run a deck from here on | the deck's tests moved, on the host and in the 32-bit build; the unit's recorded turns replayed to the same trace byte for byte before and after; `zlktr-xz`'s `deck` and `far` areas |
-| 38 | **A track's marks**: its stored points and its grid as a deck holds them. Serato's values made the model's; the model at another rate; an MP3's tag found | the loader reads a file's tags, makes the marks in the arena's frames and publishes them a lane; the deck's thread holds them beside its deck; the pages round each point are made early and kept | | a tagged file loaded in `zlktr-xz`'s `drive` area says its points; core's vectors for each container |
-| 39 | **Hot cues** (built): eight, set, played, held and cleared | the pads and their mode keys charted into controls, the events on the deck's ring, the marks on the screen; the first machine tests that press CUE, a loop key and a pad | the emulator's far ends already pass any key's bit: no change | pure tests here; `zlktr-xz`'s `far` area pressing each key |
-| 40 | **Beat loops** (built): a loop of beats from the grid or from a tempo alone, halved and doubled; a hold's place goes round the loop that plays | 4 BEAT, the BEAT LOOP pads, LOOP IN held; `LOOP 4 BEATS` on the screen | | pure tests; the `far` area |
-| 41 | **Quantize** (built): a point set on the nearest beat, a jump taken on the beat | the QUANTIZE key and its light | | pure tests; the `far` area |
-| 42 | **Stored loops and the beat jump** (built): a loop kept in one of eight places, called and cleared; the playhead moved by beats | MEMORY, CALL and DELETE, the BEAT JUMP pads | | pure tests; the `far` area |
-| 43 | **Slip** (built): the place a deck's motor has gone on to while a hand, a loop or a held pad has the deck elsewhere, and the deck back on it when they end | the SLIP key and its level, the SLIP LOOP pads, the place underneath in the report and on the jog's display, `S` on the screen's band | | pure tests; the `far` area |
+| Here | In `zlktr-xz` | Elsewhere | Shows it works |
+|---|---|---|---|
+| **The model moved** (built): `src/deck/`, the deck's state, what it is sent, `next`, `step` and what a block leaves, generic over a `Description`; the block's walk as a deck asks it, `sinc.Resampler(shape).block`. No change of behaviour | `engine/deck.zig` keeps `make` (the block from the arena) and the deck at the unit's numbers; `engine/command.zig` keeps the ring. The copy goes | the desktop may run a deck from here on | the deck's tests moved, on the host and in the 32-bit build; the unit's recorded turns replayed to the same trace byte for byte before and after; `zlktr-xz`'s `deck` and `far` areas |
+| **A track's marks**: its stored points and its grid as a deck holds them. Serato's values made the model's; the model at another rate; an MP3's tag found | the loader reads a file's tags, makes the marks in the arena's frames and publishes them a lane; the deck's thread holds them beside its deck; the pages round each point are made early and kept | | a tagged file loaded in `zlktr-xz`'s `drive` area says its points; core's vectors for each container |
+| **Hot cues** (built): eight, set, played, held and cleared | the pads and their mode keys charted into controls, the events on the deck's ring, the marks on the screen; the first machine tests that press CUE, a loop key and a pad | the emulator's far ends already pass any key's bit: no change | pure tests here; `zlktr-xz`'s `far` area pressing each key |
+| **Beat loops** (built): a loop of beats from the grid or from a tempo alone, halved and doubled; a hold's place goes round the loop that plays | 4 BEAT, the BEAT LOOP pads, LOOP IN held; `LOOP 4 BEATS` on the screen | | pure tests; the `far` area |
+| **Quantize** (built): a point set on the nearest beat, a jump taken on the beat | the QUANTIZE key and its light | | pure tests; the `far` area |
+| **Stored loops and the beat jump** (built): a loop kept in one of eight places, called and cleared; the playhead moved by beats | MEMORY, CALL and DELETE, the BEAT JUMP pads | | pure tests; the `far` area |
+| **Slip** (built): the place a deck's motor has gone on to while a hand, a loop or a held pad has the deck elsewhere, and the deck back on it when they end | the SLIP key and its level, the SLIP LOOP pads, the place underneath in the report and on the jog's display, `S` on the screen's band | | pure tests; the `far` area |
 
 Not in these steps, and why, is "Open".
 
@@ -149,7 +149,7 @@ own frames. Nothing makes them from a file, and nothing gives them to a deck.
 Built: [`model/marks.zig`](../../src/model/marks.zig) and `tags.zig`'s `Where`, with their
 tests: each rule above on bytes the tests make, the conversion between rates, an MP3's tag
 followed by audio and an MP3 with none, a WAV's tag found with its start let go. A deck's
-own use of them (the marks `next` changes) is steps 39 to 42.
+own use of them (the marks `next` changes) is [what a deck does](#what-a-deck-does).
 
 `serato.zig` still holds only Serato's values as stored ([serato.md](serato.md)). What turns
 them into the model's was left to each program; it is `model.marks` from this step, since
@@ -239,11 +239,11 @@ The sources, so that this table is not read as authority:
 Core states no blink time: `Times` has no default, and a program's configuration is the
 one place they are written.
 
-## Steps 39 to 42: what a deck does
+## What a deck does
 
 What is felt, written here to be read by the owner at the unit; built as written, and
 changed if he says so. What is built today (CUE, the manual loop, IN and OUT ADJUST) is
-`zlktr-xz`'s `docs/components/deck/spec/deck.md`, "Cues and loops", moved unchanged in step 37.
+`zlktr-xz`'s `docs/components/deck/spec/deck.md`, "Cues and loops", moved unchanged with the model.
 
 Common to all of it:
 
@@ -659,7 +659,7 @@ themselves it publishes from its `Marks` when one changes, not every block.
   the next beat the way the deck travels ([deck-transport.md](deck-transport.md), "Reverse").
 - **Where a point set on a deck is kept.** A deck's edits live in its `Marks` until the
   track is unloaded. Writing them to the library waits on the library's tables
-  ([open.md](../open.md), W1); writing them back into a file's tags is not proposed. Until
+  ([library-plan.md](../library-plan.md#open)); writing them back into a file's tags is not proposed. Until
   one is built a point set on a deck is lost at the unload.
 - **A deck before its loop's start.** IN ADJUST can move a loop's start forwards past the
   deck, and nothing takes the deck with it (an end moved back past the deck sends it to the

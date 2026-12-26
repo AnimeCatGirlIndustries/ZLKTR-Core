@@ -7,7 +7,7 @@ Proposed layout. Core defines the names in `constants.drive`. The consumer owns 
 
 | Path | Is | Written by |
 |---|---|---|
-| `.zlktr/` | the one directory of ours: everything below but `deck.conf` is in it, so a drive is cleaned of us by deleting it. Its name is open ([open.md](../open.md), O9) | |
+| `.zlktr/` | the one directory of ours: everything below but `deck.conf` is in it, so a drive is cleaned of us by deleting it. `deck.conf` is to move into it (below) | |
 | `.zlktr/library.db` | the library's database ([tables.md](tables.md), [schema.sql](schema.sql)) | its one writer at a time: the computer or the deck that holds the drive |
 | `.zlktr/library.db-journal` | SQLite's rollback journal, kept and reused (`PERSIST`), never deleted, so a write creates no file ([schema.md](schema.md#what-a-drives-file-may-hold)) | SQLite |
 | `.zlktr/pack-<nnnn>.zpk` | what can be made again from the audio: waveforms, sample indexes, the jog's artwork, the analysed grid. A few packs of bounded size, entries named by the assets table's path, offset and length. **Proposed** in [container.md](container.md) (O10's shape is the owner's; the layout is a proposal he has not read) | the desktop; the deck as it fills what is missing, into space already grown |
@@ -45,7 +45,7 @@ the container plan; no graphics core draws it.
 | The `.part`/`.new` repair is built for `deck.conf` alone and walks nothing: how a mount finds stray part or staged files elsewhere on a drive is not specified, nor a desktop's repair of a drive pulled from a deck. Unproven on the unit: the write path beside playing lanes, a pull during a write |
 | Whether the deck makes directories for a pushed file's path |
 | With no artwork asset, embedded art already in the jog's form is read from the file when a track is selected (a load reads no tags; selection may). The cost on the unit of finding embedded art in a file is not measured |
-| `deck.conf` lies at the drive's root, as the deck built it, against the rule that everything of ours is in `.zlktr/`. To settle with Library/Disk when O9 is decided |
+| `deck.conf` lies at the drive's root, as the deck built it, against the rule that everything of ours is in `.zlktr/`. Decided: settings are a file in the folder (`../library-development.md`, decision 13). Not built |
 | The container's layout, kinds and write rule are proposed in [container.md](container.md), not yet reviewed |
 | The artwork's form is the XDJ-XZ's jog. Another controller's display would be another asset kind; other JPEG forms are untested on the unit and unused |
 | The jog's own byte limit is not known: 32 KiB is the deck's slot, not a measure |

@@ -4,7 +4,7 @@
 data-streaming session (2026-11-22, its `docs/streaming/records.md`, uncommitted there and
 sent here by message). This library owns the layouts, the codec and the vectors;
 the rules they carry are [sync.md](sync.md), the tree's files that carry them
-[tree.md](tree.md) ([wire.md](wire.md)).
+[tree.md](tree.md); the codec's rules are [wire.md](wire.md).
 
 ## `changes`
 

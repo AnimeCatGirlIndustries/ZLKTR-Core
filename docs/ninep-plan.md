@@ -25,7 +25,7 @@ are the choices behind it and why.
 |---|---|
 | The caller pulls the next message to send (`send(out)`), where the server pushes a reply a request | a request of several messages has a next message due whenever a reply lands, and the caller's one `SEND` may be busy then. Pulled, the machine needs no buffer of its own and the caller one to send from and one to receive into, whatever the number outstanding |
 | Whole messages in, as the server takes them; a read's payload is copied by the machine into the buffer that asked for it | asked by the file-interface session, 2026-11-22, in place of a payload received straight into that buffer. The caller's socket then writes only into the connection's own receive buffer, never into memory a request lent, so a request given up frees its buffer with no condition: the rule the arena's seam rests on, one level down. It costs a copy of at most `msize` a read, at a link of 12 MiB a second a percent or two of a core (M3), and it removes a state, the short `Rerror` as a case, and a caution from every caller. A payload placed without a copy can be added beside it if a consumer needs one; the seal's opening will write from the receive buffer into the request's and so take the copy's place |
-| A read lands in the caller's own buffer, never in an arena page | the file interface's rule (its X6): a page's safety on unload must not depend on a network read still in flight. It reverses the deck's plan |
+| A read lands in the caller's own buffer, never in an arena page | the file interface's rule: a page's safety on unload must not depend on a network read still in flight. It reverses the deck's plan |
 | A file's read is asked on; a directory's is one message | within one request the machine asks again until the buffer is full or the file ends, so a short read means the end for every consumer. A directory's read is whole entries that fit, never asked on, and the machine holds 9P's rule for its offset (0, or the last offset and its count) |
 | A path is text, split by the machine | names separated by `/` under the session's root; `..`, `.` and an empty name are refused before anything is sent, the same for the deck and the desktop |
 | A request of several messages is stepped, never sent ahead | a server may answer in any order; a `Topen` of a fid still being walked is refused. If a later step is refused the machine clunks the fid before it reports, so no fid is lost |
@@ -49,7 +49,7 @@ The unit's port carries about 11.9 MiB a second.
 | M1 | A page's round trip: its spread over a minute, quiet and with both decks playing | the unit, from a host on its network | its worst is well inside the read's deadline, and its usual under 5.8 ms or M2 makes up for it |
 | M2 | Bytes a second at one, two and four reads in flight | the emulator, then the unit | sixteen lanes' 4.2 MB a second with room; it fixes `Capacity.requests` |
 | M3 | What a call costs on the Cortex-A9: `receive` of a page, and the opening's two scalar multiplications | the unit, on the disk thread at its class | a page's, its copy included, is a small part of a turn; the opening's is a reading and not a guess (the file-interface session expects it to fit the disk thread's turn: once a connection, beside a FLAC page's 4 ms) |
-| M4 | A cable pulled, and a far end that stops answering: how long until every lane is `gone`, and how long a new session takes | the emulator's wire, then the unit | within the read's deadline; it says whether keeping a session past a late read is worth its cost |
+| M4 | A cable pulled, and a far end that stops answering: how long until every lane is `gone`, and how long a new session takes | the emulator's wire, then the unit | within the read's deadline |
 | M5 | ChaCha20-Poly1305 over a page | the unit | measured before the seal was built: [Readings](#readings) |
 
 The measuring is `zlktr-xz`'s program with a peer as its volume; the far end is
@@ -86,7 +86,6 @@ What the seal and the handshake cost on the deck (M5, M3), from the run of 2026-
 | What a load of lanes costs | two lanes (0.53 MB/s): about 2.4 % of a core. Sixteen (4.2 MB/s): about 19 %. The wired port's ceiling (12.5 MB/s): about 55 %, every byte opened on the disk thread |
 | So | the seal does not stop the deck streaming at any number of lanes the network carries, but at sixteen lanes it is a fifth of a core on the disk thread, beside a FLAC page's 4 ms. A faster ChaCha20-Poly1305 for the A9 (NEON) is the lever if a reading of the whole deck says that fifth matters; not built, not proposed until then |
 | The handshake | every call under 8 ms, once a connection: the client's resume 6.9 ms, its pairing 7.7 ms. A serving deck's price, one scalar multiplication a `Tauth`, is 3.1 ms |
-| H3 | may proceed: M5 is read |
 
 What the unit's runs over Wi-Fi show, against [what is measured](#what-is-measured):
 
@@ -106,8 +105,8 @@ playing.
 
 | | |
 |---|---|
-| No wired run is measured | the [readings](#readings) are Wi-Fi's, loopback's and the emulator's. The deadline a deck gives a peer's read waits for a wired run |
-| Pairing on the disk thread | two scalar multiplications and a hash to the group in one call, the opening's `receive` of the challenge, unmeasured on the unit (M3). The longest call here; once a connection |
+| No wired run is measured | none of the [readings](#readings) is over a wire. The deadline a deck gives a peer's read waits for a wired run |
+| Pairing on the disk thread | two scalar multiplications and a hash to the group in one call, the opening's `receive` of the challenge: 7.7 ms on the unit, one thread in the default class ([Readings](#readings)); unmeasured on the disk thread at its class (M3). The longest call here; once a connection |
 | A server that is not ours | the machine is written against 9P2000, and tested against this library's server and plan9port's recorded messages; no foreign server is run against it |
 | A slot held by a request given up | until its flush is answered; a far end that never answers holds it until the session ends, which the caller's deadline brings. An open given up is not flushed and holds its slot until its steps answer |
 
@@ -140,7 +139,7 @@ Use the [9P specification](spec/ninep.md) for the implemented handshake. Check b
 | A read | opened in place in the receive buffer; the client copies its payload into the request's buffer, as it does now |
 | A write | its body is copied into the record: no body sent where it lies under the seal. Closes the gap the client's spec names |
 | Through the server's relay | records pass unread and unchanged |
-| Its cost | M5: ChaCha20-Poly1305 over a page on the deck, at its class. Zig's own implementation may not use the A9's NEON; at Wi-Fi's 2.5 MB/s it will not matter, at a wired port's 11.9 MiB/s it may |
+| Its cost | M5, read: about 1.1 ms a page on the deck, 22.5 MB/s. Zig's own implementation does not use the A9's NEON ([Readings](#readings)) |
 
 ### What stays out
 

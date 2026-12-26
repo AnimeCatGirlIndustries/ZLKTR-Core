@@ -2,7 +2,7 @@
 
 **Outline; the codec is built ([ninep.md](ninep.md)), records and the tree's files are
 not.** The tree is [tree.md](tree.md) and sync [sync.md](sync.md); this says the rules the
-code keeps. Steps 5, 6 and 11 of [plan.md](../plan.md).
+code keeps.
 
 ## Records
 
@@ -51,6 +51,7 @@ All thirteen requests of the original dialect and nothing added.
 | Sizes | `msize` is accepted between 32 KiB and the caller's own greatest; what a device asks for is its own (a deck 64 KiB, a desktop up to 1 MiB) |
 | Errors | the reply's string is a `Refusal`'s word |
 | Tested against | bytes recorded from an independent reference 9P2000 client and server, kept as vectors with their source named |
+| The seal | every connection is sealed from `Tattach` on, a ChaCha20-Poly1305 record under keys from pairing or resume. Built beside the codec (`ninep/seal.zig`) and driven by the link: a record is sealed and opened in place ([ninep.md](ninep.md#the-seal)) |
 | Written by | the deck's 9P position, in a worktree and branch of its own, merged here: one codec for every program |
 
 ## The tree
@@ -69,4 +70,3 @@ in a server.
 |---|
 | No record's layout is defined; each comes with its vectors |
 | The multicast discovery profile is drafted in [discovery.md](discovery.md); O35 and its implementation gaps remain open. Pairing is [ninep.md](ninep.md)'s |
-| Every connection is sealed from `Tattach` on, a ChaCha20-Poly1305 record under keys from pairing or resume. Built beside the codec (`ninep/seal.zig`) and driven by the link: a record is sealed and opened in place ([ninep.md](ninep.md#the-seal)) |

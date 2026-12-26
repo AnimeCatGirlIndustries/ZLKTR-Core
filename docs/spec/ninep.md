@@ -68,8 +68,7 @@ balanced PAKE of draft-irtf-cfrg-cpace-21, for ristretto255 and SHA-512 (its sec
 confirmation (its section 10.4) both ways. A connection made again resumes under the kept
 key with a fresh exchange of its own, and either way one key schedule gives the
 connection's seal keys and its binding (the design and its reasons:
-[ninep-plan.md](../ninep-plan.md#the-handshake-and-keying), answered by the owner on
-2026-11-29).
+[ninep-plan.md](../ninep-plan.md#the-handshake-and-keying)).
 
 | CPace's input | Here |
 |---|---|
@@ -368,7 +367,7 @@ into its one receive buffer and hands them over.
 | Not the machine's | connecting, connecting again, keeping alive, how long a deadline is, the screen that asks for a code |
 | A write | `bytes` at `offset` on a file opened for writing (`write` or `read_write`), sent as `Twrite`s one after another, each at most `header.maxWrite(msize)`, the next when the last has answered: never several at once, since a far end paces a sender by its answers. A short count is asked on; a count of 0 ends the request with what was taken. The result is `wrote`, the total. A count over what was sent ends the session `malformed`. Refused at `submit`: `not_open` for a file opened for reading only, `malformed` for no bytes. `bytes` is borrowed as a read's `into` is; under the link's seal each message is copied into its record |
 
-`create` and `remove` follow ([ninep-plan.md](../ninep-plan.md), C5), for sending files to a device as the tree has it ([tree.md](tree.md#sending-files-to-a-library)): created under `incoming/`, written, and committed through `ctl`. 9P2000's only rename is a `Twstat`, which the tree refuses, so the machine offers no rename and no sync. A play is reported by a write to `ctl` ([ninep-plan.md](../ninep-plan.md#a-play-written-back-to-the-library-it-came-from))
+`create` and `remove` follow, for sending files to a device as the tree has it ([tree.md](tree.md#sending-files-to-a-library)): created under `incoming/`, written, and committed through `ctl`. 9P2000's only rename is a `Twstat`, which the tree refuses, so the machine offers no rename and no sync. A play is reported by a write to `ctl` ([ninep-plan.md](../ninep-plan.md#a-play-written-back-to-the-library-it-came-from))
 
 ### The opening
 
@@ -410,7 +409,7 @@ pub const Failed = union(enum) {
 | Order | one message at a time, each sent when the one before has answered: `send` is `idle` while a reply is awaited. The confirmation is checked before `Tattach` is sent, so nothing more goes to what never saw the code. `Tversion` goes under `NOTAG`, the rest under tag 0 |
 | Its end | `receive` gives `session` or `failed` once, and the same again to any later call; `send` is then `idle`, or `ended` for a failure that is an `End`. `closed()` is the caller's socket ended, or its deadline passed |
 | `out` | `outBytes(aname.len)` holds every message, the longest being the attach; shorter, the opening fails `short_buffer`. Messages before the attach are never sealed, so it keeps no room for the seal |
-| Its longest call | the `receive` that takes the challenge: a hash to the group and two scalar multiplications for a pairing, one HMAC for a resume. Once a connection. Its time on the deck is a gap |
+| Its longest call | the `receive` that takes the challenge: a hash to the group and two scalar multiplications for a pairing, one HMAC for a resume. Once a connection. On the deck 7.7 ms for a pairing and 6.9 ms for a resume, one thread in the default class ([ninep-plan.md](../ninep-plan.md#readings)); not measured on the disk thread at its class |
 | A deadline | the caller's, over the whole opening; a late opening is `closed()` |
 | Fids | the root is fid 0; the auth fid is clunked before the session is given, so a session holds the root and nothing else |
 | A reflected challenge | a challenge whose server uid is this device's own fails `impostor` before a response is sent. A device that holds one session key both as a server and as a client (a deck that resumes to the desktop that paired with it) would otherwise answer its own server's challenge, reflected to it, and its tag would let whoever reflected it attach to that server as the peer. A resume tag is bound to the challenge, and so to the server's uid, which is what makes the check enough |
@@ -619,10 +618,10 @@ cancelled, replaced or timed out between its offer and its response.
 
 | Gap |
 |---|
-| A scalar multiplication's time on the deck's Cortex-A9, and so what a flood of `Tauth`s costs a serving deck within its bound on offers outstanding: **to measure** |
+| A scalar multiplication on the deck's Cortex-A9 is 3.1 ms a `Tauth` ([ninep-plan.md](../ninep-plan.md#readings)). What a flood of `Tauth`s costs a serving deck within its bound on offers outstanding: **to measure** |
 | The reference vectors hold no `Rauth`, `Tflush`, `Rflush`, `Twstat` or `Rwstat`: plan9port's `9p` client sends none of them. Those five are checked only against the manual |
 | The client machine and the opening have met real sockets: unsealed from the unit to a desktop over Wi-Fi (2026-11-24), and sealed only over loopback (desktop to desktop) and in the emulator (the deck's threads). No sealed session over a real network is measured ([ninep-plan.md](../ninep-plan.md#readings)) |
-| The opening's longest call on the deck's Cortex-A9: **to measure** |
+| The opening's longest call on the deck's disk thread at its class: **to measure**. Off it, 7.7 ms |
 | Under the seal a write's body is copied into the record beside its head, one copy of up to `msize` bytes a write ([the link](#the-link)); its cost on the deck is not measured apart from the seal's |
 | A late read is flushed, and its slot is free only at the `Rflush`: a far end that answers neither holds it until the caller finds the request late again. How long a deadline is, and so how soon a stall is flushed and the read asked again, is each caller's, from its readings |
 | An open is never flushed: a server that holds an open's step for ever holds its slot until the caller's deadline ends the session |

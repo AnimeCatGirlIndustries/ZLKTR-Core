@@ -250,7 +250,7 @@ pub const sort_key = struct {
 
 /// What a drive holds of ours, all under one dot directory (one database
 /// file a library, assets a table pointing to files, and a container of our own for what
-/// can be made again from the audio; docs/open.md, O9 and O10). The container's name and
+/// can be made again from the audio; the container's form is docs/open.md, O10). The container's name and
 /// form come with its spec.
 pub const drive = struct {
     pub const directory = ".zlktr";
