@@ -20,7 +20,7 @@ and owners are in [the work plan](../plan.md#discovery-and-multicast).
 | IPv6 link-local scope | An IPv6 link-local address (`fe80::/10`) is reachable only with its interface's scope. The record carries no scope: the consumer's socket carries it, the interface the record was received on. A link-local address is never used on another interface |
 | An IPv6 address's interface id | Never made from the hardware address: an EUI-64 id carries the unit's Ethernet address in every AAAA announced, which the controller's uid is hashed to keep off the wire (units.md). A deck forms its addresses as stable-privacy ones (RFC 7217), stable for the unit on a network and revealing nothing of its hardware; its secret is the deck's, written before link-up, never in a commit or a message |
 | Listener | Advertise an address only after the TCP listener is ready and reachable at it on the advertised interface. A loopback-only listener is not advertised on a physical interface |
-| Port defaults | A deck defaults to 564; a desktop uses a configured unprivileged port. The advertised value is authoritative; neither default is a client-side assumption |
+| Port defaults | Every device serves on 5640 (`constants.ninep.port`) unless it is configured otherwise. The advertised value is authoritative; the default is never a client-side assumption |
 | Manual address | A diagnostic or explicit fallback, subject to the same pairing and identity checks. It is not a prerequisite for the normal deck flow |
 | Outside this revision | Routed or wide-area discovery, relaying multicast, and application-data multicast. These need their own scope and tests before being added |
 

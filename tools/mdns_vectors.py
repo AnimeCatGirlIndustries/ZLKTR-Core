@@ -51,7 +51,7 @@ CASES = [
     ("desktop-answer", response("Studio._zlktr._tcp.local.", "studio-mac.local.", 5640,
                                 ("uid=fedcba9876543210", "kind=desktop", "name=Studio"), bytes([192, 0, 2, 20]))),
     # the deck's own announcement, as the deck writes it
-    ("deck-announce", response("DECK-0123456789abcdef._zlktr._tcp.local.", "deck-0123456789abcdef.local.", 564,
+    ("deck-announce", response("DECK-0123456789abcdef._zlktr._tcp.local.", "deck-0123456789abcdef.local.", 5640,
                                ("uid=0123456789abcdef", "kind=deck", "name=DECK"), bytes([192, 0, 2, 30]))),
 ]
 

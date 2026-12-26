@@ -451,7 +451,7 @@ const desktop_link: [16]u8 = .{ 0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
 const desktop_routable: [16]u8 = .{ 0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x20 };
 
 fn deck() D {
-    return D.init(.{ .uid = deck_uid, .kind = .deck, .name = "DECK", .host_prefix = "deck", .port = 564 }) catch unreachable;
+    return D.init(.{ .uid = deck_uid, .kind = .deck, .name = "DECK", .host_prefix = "deck", .port = constants.ninep.port }) catch unreachable;
 }
 
 fn query(out: []u8) ![]const u8 {
