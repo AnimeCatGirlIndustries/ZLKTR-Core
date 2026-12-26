@@ -534,7 +534,7 @@ const four_header: @import("header.zig").Header = .{ .flac = .{ .audio_offset = 
 
 /// Whether `frames`, a run from the track's frame `first`, are the four frames' samples at
 /// 24-bit scale.
-fn expectFour(first: u64, frames: []const [2]i32) !void {
+fn expectFour(first: usize, frames: []const [2]i32) !void {
     for (frames, first..) |f, at| {
         const v: i32 = @intCast(at / 4096 + 1);
         try testing.expectEqual([2]i32{ v * 256, -2 * v * 256 }, f);
