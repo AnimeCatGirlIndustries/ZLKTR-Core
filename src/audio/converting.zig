@@ -393,7 +393,7 @@ test "tracks that end on an edge: one chunk exactly, and a whole count of rows" 
     }
 }
 
-test "a file is not converted at a rate the conversion does not take, or of a length a file in the form does not count" {
+test "a file is not converted at a rate the conversion does not take, or of a length data does not count" {
     const of = struct {
         fn header(file_rate: u32, frames: u64) Header {
             return .{ .pcm = .{ .audio_offset = 44, .audio_bytes = frames * 4, .frames = frames, .rate = file_rate, .depth = .s16, .order = .little } };
