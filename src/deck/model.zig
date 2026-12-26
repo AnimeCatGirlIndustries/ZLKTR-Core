@@ -6584,4 +6584,20 @@ test "a paused step leaves the loop by the end the deck's direction wraps at, ex
     try testing.expectEqual(Position{ .frame = 1994 }, left.deck.track.loaded.at);
     try testing.expectEqual(@as(?Position, null), left.deck.track.loaded.slip);
     try testing.expect(!left.deck.holds.away());
+    // a pad's hold standing from when the deck played ends with it: its let-go takes the deck nowhere
+    var padded = deck;
+    padded.track.loaded.at = .{ .frame = 1700 };
+    padded.track.loaded.slip = .{ .frame = 3008 };
+    padded.holds.begin(.pad, .keyed(.hotCue(0)));
+    var stepped = tap(padded, &marks, .forward).deck;
+    try testing.expect(!stepped.holds.away());
+    _ = renderBlocks(&stepped, 1);
+    try testing.expectEqual(@as(?Position, null), stepped.track.loaded.slip);
+    try testing.expectEqual(Position{ .frame = 1994 }, stepped.track.loaded.at);
+    // in reverse, exactly onto the loop's start is in the loop still
+    var onto_start = reversed;
+    onto_start.track.loaded.at = .{ .frame = 894 };
+    const start = tap(onto_start, &marks, .back).deck;
+    try testing.expectEqual(Position{ .frame = 600 }, start.track.loaded.at);
+    try testing.expectEqual(deck.track.loaded.loop, start.track.loaded.loop);
 }
