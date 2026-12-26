@@ -7,6 +7,7 @@
 const std = @import("std");
 const Uid = @import("ids.zig").Uid;
 const listing = @import("listing.zig");
+const op = @import("files/op.zig");
 
 pub const Error = error{
     /// Not one command of this grammar: the word is `malformed`.
@@ -106,11 +107,11 @@ fn decimal(text: []const u8) Error!u32 {
 }
 
 fn checkPath(path: []const u8) Error!void {
-    if (path.len == 0) return error.Malformed;
-    if (std.mem.indexOfScalar(u8, path, 0) != null or !std.unicode.utf8ValidateSlice(path)) return error.Malformed;
+    if (path.len == 0 or !op.wellFormed(path)) return error.Malformed;
+    if (!std.unicode.utf8ValidateSlice(path)) return error.Malformed;
     var names = std.mem.splitScalar(u8, path, '/');
     while (names.next()) |name| {
-        if (name.len == 0 or listing.hidden(name)) return error.Malformed;
+        if (listing.hidden(name)) return error.Malformed;
     }
 }
 
@@ -201,6 +202,19 @@ test "a play is written as the one line the grammar reads back: lower-case uids,
     for ([_][]const u8{ "", "a//b.wav", ".hidden/a.wav", "a/../b.wav", "a\nb.wav", "a.wav\n", "a\x00.wav", "\xff.wav" }) |path| {
         try testing.expectError(error.Malformed, writePlayed(&out, .{ .library = library, .play = play, .what = .{ .file = .{ .version = 7, .path = path } } }));
     }
+    // a name past what a drive holds, and a path past the one cap: files.op.wellFormed's
+    const name: [op.name_bytes + 1]u8 = @splat('x');
+    var path: [op.path_bytes + 1]u8 = undefined;
+    for (&path, 0..) |*c, i| c.* = if (i % 5 == 4 and i != path.len - 1) '/' else 'a';
+    var long: [op.path_bytes + 128]u8 = undefined;
+    for ([_][]const u8{ &name, &path }) |too_long| {
+        const play_of: Played = .{ .library = library, .play = play, .what = .{ .file = .{ .version = 1, .path = too_long } } };
+        try testing.expectError(error.Malformed, writePlayed(&long, play_of));
+        const line = try std.fmt.bufPrint(&long, "played 0123456789abcdef 0123456789abcdef file 1 {s}\n", .{too_long});
+        try testing.expectError(error.Malformed, parsePlayed(line));
+    }
+    const at_cap: Played = .{ .library = library, .play = play, .what = .{ .file = .{ .version = 1, .path = path[0..op.path_bytes] } } };
+    try testing.expectEqual(at_cap.what.file.path.len, (try parsePlayed(try writePlayed(&long, at_cap))).what.file.path.len);
     const fits: Played = .{ .library = library, .play = play, .what = .{ .file = .{ .version = 4294967295, .path = "a.wav" } } };
     try testing.expectError(error.NoSpaceLeft, writePlayed(out[0 .. playedBytes(fits) - 1], fits));
     try testing.expectEqual(playedBytes(fits), (try writePlayed(out[0..playedBytes(fits)], fits)).len);

@@ -115,7 +115,7 @@ the piece of phase 1, or the later phase, that closes the row.
 |---|---|---|---|
 | A uid as 16 hex digits | Core's own sites use the one pair. Left: the deck's play line and about fifteen sites in Desktop, whose two parsers disagree on length | `ids.Uid.text` and `parse` | A1 |
 | A file's version | `u64` nanoseconds at a drive's open, `u32` seconds in a listing and in `ctl.Played`, truncated again by the loader, seconds clamped in Desktop's qid | One function from times and size to one width | A2 |
-| A path and a name | `files.op.wellFormed` (765 bytes a name), `ctl`'s rule, Desktop's 1,024 bytes, the deck's 4,096 and its own `validName` | `wellFormed` and one cap in `constants` | A1 |
+| A path and a name | Core has the one rule and both caps (a name 765 bytes, a path 4,096), and its 9P client and `ctl` are built on it. Left: Desktop's 1,024 bytes, the deck's own 4,096 and its `validName` | `files.op.wellFormed`, `constants.files` | A1 |
 | A hidden name | Core's `ctl` uses the one rule. Left: the deck's navigator, Desktop twice | `listing.hidden` | A1 |
 | The served tree's names | `lib`, `audio`, `device` built in Desktop, parsed in the deck's loader, copied in each test host | Constants with one builder and parser | A3 |
 | The root and `device` nodes | The deck, Desktop and Desktop's test host. The fixed qid path and the open-mode rule differ between them | A host of fixed nodes in Core, embedded by each program | A3 |
@@ -128,7 +128,7 @@ the piece of phase 1, or the later phase, that closes the row.
 | Fixed-size text | `listing.Name`, three types in the deck, `State.Text` in Desktop | `listing.Name` | A6 |
 | A browser's row | `listing.Page.Row` copied to the deck's `browser.Row`, then to `scene.browser.Row` | One row type that a listing and a library page both fill | A6 |
 | A drive's state in words | The deck's INFO table and the browser's kinds, which show five states as empty | One table from one enum | A6 |
-| Wire numbers | `msize` of 64 KiB, 128 KiB and 1 MiB. Ports 564 and 5640. Key capacity 4, twice | `constants` | A1 |
+| Wire numbers | Core has the one default port, `constants.ninep.port`. Left: the deck's own 564 until it reads the constant, and key capacity 4, twice. The message size each program serves with (64 KiB, 128 KiB) is its own choice above `constants.ninep.msize_min` and stays in the program | `constants` | A1 |
 | A `played` line | Core writes and parses it. Left: the deck's own writer in `xz:net/plays.zig` | `ctl.writePlayed` | A1 |
 | The settings file | Core's codec on the deck. Desktop's parser ignores a bad line where Core's refuses | Core's codec | Phase 3, with Desktop's roots |
 | An offset and a length | One in Core: a chunk's body, a tag, the audio key's region and its windows are `units.Span` | `units.Span` | A1 |

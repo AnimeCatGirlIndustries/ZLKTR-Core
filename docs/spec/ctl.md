@@ -36,7 +36,7 @@ pub const Played = struct {
 | Fields | separated by one space; an empty field is `Malformed` |
 | `<library>`, `<play>`, `<uid>` | a `Uid` as text ([units](units.md#identities)): sixteen hexadecimal digits |
 | `<version>` | the file's qid version as the player saw it at its open: a decimal `u32`, no leading zero |
-| `<path>` | the rest of the line: names separated by `/`, none empty, none `.` or `..`, none beginning with a dot, UTF-8 with no zero byte. So nothing outside the library's `audio/` can be named. Spaces are a name's own: no quoting is needed |
+| `<path>` | the rest of the line: a path a volume takes ([files.md](files.md)'s `wellFormed`: names separated by `/`, none empty, none `.` or `..`, no zero byte, a name at most 765 bytes and the path at most 4,096) that is not the root, is UTF-8 and has no name beginning with a dot. So nothing outside the library's `audio/` can be named. Spaces are a name's own: no quoting is needed |
 | `track <uid>` | nothing after the uid |
 | A holder's answer | the whole line taken, or a refusal: never a short count. The client asks on after a short count, so a holder that took part of a line would be sent the rest as a second command |
 

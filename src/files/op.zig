@@ -10,6 +10,7 @@
 //! as they are, and are touched by nobody else, from the op handed over to its result.
 const std = @import("std");
 const listing = @import("../listing.zig");
+const constants = @import("../constants.zig");
 
 /// Where files are. An index into the volumes' table.
 pub const Volume = enum(u8) {
@@ -38,17 +39,20 @@ pub const Path = [:0]const u8;
 /// The volume's root itself: the path with no name in it.
 pub const root: Path = "";
 
-/// The longest name a path may hold between two `/`: what exFAT allows, 255 UTF-16 units,
-/// which is at most three bytes each as UTF-8.
-pub const name_bytes = 255 * 3;
+/// The longest name a path may hold between two `/`, and the longest path
+/// (`constants.files`).
+pub const name_bytes = constants.files.name_bytes;
+pub const path_bytes = constants.files.path_bytes;
 
-/// Whether a path is one this program asks of a volume: the root, or names of which none
-/// is empty (so no `/` at either end and none doubled), none is `.` or `..`, and none is
-/// too long. So a path cannot be absolute and cannot climb out of its volume's root, on a
-/// drive and on another device alike, and the two refuse the same paths (this library's 9P
-/// client holds a path to the same rule: docs/spec/ninep.md, A path).
+/// Whether a path is one this program asks of a volume: the root, or at most `path_bytes`
+/// of names of which none is empty (so no `/` at either end and none doubled), none is `.`
+/// or `..`, none holds a zero byte and none is too long. So a path cannot be absolute and
+/// cannot climb out of its volume's root, on a drive and on another device alike. The one
+/// rule: this library's 9P client and a `ctl` line's path are held to it, each adding only
+/// what its wire asks (docs/spec/ninep.md, A path; docs/spec/ctl.md).
 pub fn wellFormed(path: []const u8) bool {
     if (path.len == 0) return true;
+    if (path.len > path_bytes) return false;
     var names = std.mem.splitScalar(u8, path, '/');
     while (names.next()) |name| {
         if (name.len == 0 or name.len > name_bytes) return false;
@@ -163,6 +167,19 @@ test "a name is at most what exFAT holds" {
     const longer: [name_bytes + 1]u8 = @splat('n');
     try testing.expect(!wellFormed(&longer));
     try testing.expect(wellFormed("d/" ++ longest));
+}
+
+/// A path `bytes` long of names four bytes long: `abcd/abcd/...`, cut to length, its last
+/// name never empty.
+fn pathOf(comptime bytes: usize) [bytes]u8 {
+    var path: [bytes]u8 = undefined;
+    for (&path, 0..) |*c, i| c.* = if (i % 5 == 4 and i != bytes - 1) '/' else 'a';
+    return path;
+}
+
+test "a path is at most the one cap, whatever its names" {
+    try testing.expect(wellFormed(&pathOf(path_bytes)));
+    try testing.expect(!wellFormed(&pathOf(path_bytes + 1)));
 }
 
 test "a volume is named by its index" {

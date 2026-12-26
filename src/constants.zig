@@ -246,6 +246,17 @@ pub const drive = struct {
     pub const settings_max_bytes = 16 * 1024;
 };
 
+/// A path, on a drive and between devices alike (files/op.zig): every device holds one of
+/// this length and none asks for a longer, so a file one device can open another can name.
+pub const files = struct {
+    /// The longest name a path may hold between two `/`: what exFAT allows, 255 UTF-16
+    /// units, which is at most three bytes each as UTF-8.
+    pub const name_bytes = 255 * 3;
+    /// The longest path, from a volume's root: what the deck's kernel opens (Linux's
+    /// `PATH_MAX`), the longer of the two programs' limits before there was one.
+    pub const path_bytes = 4096;
+};
+
 /// 9P2000 between devices.
 pub const ninep = struct {
     pub const version = "9P2000";

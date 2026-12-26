@@ -12,7 +12,7 @@ feeds back what came of it.
 | File | Holds |
 |---|---|
 | `src/files.zig` | the map: one line a file |
-| `files/op.zig` | `Volume`, `File`, `Path`, `root`, `name_bytes`, `wellFormed`, `Access`, `Op`, `list_least`, `Opened`, `Done`, `Fault` |
+| `files/op.zig` | `Volume`, `File`, `Path`, `root`, `name_bytes`, `path_bytes`, `wellFormed`, `Access`, `Op`, `list_least`, `Opened`, `Done`, `Fault` |
 | `files/flights.zig` | `Shape`, `Id`, `Flights(Who, shape)` |
 | `files/whole.zig` | `Outcome`, `Write`, `Read`, `name_most` |
 | `listing.zig` | beside `Entry`, `next`, `put`: `Name(bytes)`, `Page(rows, name_bytes)` and its `Row`, a page of entries |
@@ -34,7 +34,8 @@ to its result.
 |---|---|---|
 | `Volume` | where files are: an index into its performer's table of volumes, `enum(u8)` with `of(i)`, `index()` | value |
 | `File` | a file held open: `slot: u16`, `generation: u16`, so one since closed and its slot given to another is known | value |
-| `Path`, `root`, `name_bytes` | `[:0]const u8`, names separated by `/` from the volume's root; the root is `""`; a name is at most 765 bytes (exFAT's 255 UTF-16 units as UTF-8) | |
+| `Path`, `root`, `name_bytes`, `path_bytes` | `[:0]const u8`, names separated by `/` from the volume's root; the root is `""`; a name is at most 765 bytes (exFAT's 255 UTF-16 units as UTF-8) and a path at most 4,096, both `constants.files`' | |
+| `wellFormed(path)` | whether a path is one asked of a volume: the root, or at most `path_bytes` of names with none empty, none `.` or `..`, none holding a zero byte and none past `name_bytes`. The one rule for a path: the 9P client's and a `ctl` line's are this and what their wire adds ([ninep.md](ninep.md), [ctl.md](ctl.md)) | |
 | `Access` | `read`; `write_new` (made, or emptied); `write` (a file there already, written where it is, neither made nor emptied: another device's `ctl`, to write a command to; a program may refuse it of its drives); `directory` (held to sync its names); `device` (a block device's node read as its bytes: the deck's first sector of a stick) | value |
 | `Op` | `open { volume, path, access }`; `read { file, offset, into }`, short only at the file's end; `list { file, into }`, whole entries in `listing`'s form from where the last list ended, none at the end, `into` at least `list_least`; `write { file, offset, bytes }`, all or a fault; `sync`; `close`, the file let go whatever the result; `rename { volume, from, to }`, over whatever has `to`; `remove { volume, path }` | value; its slices borrowed |
 | `Done` | `opened { file, bytes, version }`; `read: u32`; `listed: u32`; `wrote`; `ok`; `failed: Fault` | value |

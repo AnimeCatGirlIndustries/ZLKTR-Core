@@ -10,6 +10,8 @@ const std = @import("std");
 const p = @import("protocol.zig");
 const codec = @import("codec.zig");
 const header = @import("header.zig");
+const op = @import("../files/op.zig");
+const constants = @import("../constants.zig");
 const Refusal = @import("../refusal.zig").Refusal;
 
 pub const Capacity = struct {
@@ -232,7 +234,7 @@ pub fn Client(comptime capacity: Capacity) type {
             if (self.end) |e| return .{ .ended = e };
             switch (request) {
                 .open => |o| {
-                    if (!pathOk(o.path, self.msize)) return .{ .refused = .malformed };
+                    if (!pathOk(o.path)) return .{ .refused = .malformed };
                     const index = self.freeSlot() orelse return .{ .full = .requests };
                     const entry = self.freeEntry() orelse return .{ .full = .files };
                     self.entries[entry] = .{ .state = .opening, .generation = self.entries[entry].generation +% 1 };
@@ -782,22 +784,13 @@ fn modeOf(access: Access) u8 {
     };
 }
 
-/// Whether `path` may be opened: names separated by `/` with none empty, none `.` or
-/// `..`, text a message may carry, and short enough that every walk of it is one message
-/// of `msize`. Empty is the root. One pass over the path.
-fn pathOk(path: []const u8, msize: u32) bool {
-    if (path.len == 0) return true;
-    if (path.len > msize -| walk_room) return false;
-    if (!codec.textOk(path)) return false;
-    var rest = path;
-    while (true) {
-        const len = std.mem.indexOfScalar(u8, rest, '/') orelse rest.len;
-        const name = rest[0..len];
-        if (name.len == 0 or name.len > std.math.maxInt(u16)) return false;
-        if (std.mem.eql(u8, name, ".") or std.mem.eql(u8, name, "..")) return false;
-        if (len == rest.len) return true;
-        rest = rest[len + 1 ..];
-    }
+/// Whether `path` may be opened: one a volume takes (`files.op.wellFormed`: the root, or
+/// names with none empty, none `.` or `..`, none longer than a drive holds, the whole no
+/// longer than the one cap) that is also text a message may carry. Every walk of such a
+/// path is one message of any size a session may have.
+fn pathOk(path: []const u8) bool {
+    comptime std.debug.assert(op.path_bytes + walk_room <= constants.ninep.msize_min);
+    return op.wellFormed(path) and codec.textOk(path);
 }
 
 // ---- tests: the server's machine as the far end, over a tree in memory
@@ -1307,10 +1300,13 @@ test "a path that is no path, and what is asked of a file not held, are refused 
     defer rig.destroy();
     for ([_][]const u8{ "/a", "a/", "a//b", ".", "a/./b", "..", "a/../b", "a\x00b", "a\xffb" }) |path|
         try rig.refused(.{ .open = .{ .path = path, .access = .read } }, .malformed);
-    const long = try testing.allocator.alloc(u8, big);
-    defer testing.allocator.free(long);
-    @memset(long, 'x');
-    try rig.refused(.{ .open = .{ .path = long, .access = .read } }, .malformed);
+    // a name past what a drive holds, and a path past the one cap, though each would fit a
+    // message: the rule is files.op.wellFormed's, the same on a drive and on a device
+    const name: [op.name_bytes + 1]u8 = @splat('x');
+    try rig.refused(.{ .open = .{ .path = &name, .access = .read } }, .malformed);
+    var path: [op.path_bytes + 1]u8 = undefined;
+    for (&path, 0..) |*c, i| c.* = if (i % 5 == 4 and i != path.len - 1) '/' else 'a';
+    try rig.refused(.{ .open = .{ .path = &path, .access = .read } }, .malformed);
 
     var into: [8]u8 = undefined;
     const stale: File = .{ .index = 0, .generation = 9 };
