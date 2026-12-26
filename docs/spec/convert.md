@@ -17,7 +17,7 @@ session, for its playback step: one track auditioned, converted once at load, he
 
 | Caller | For |
 |---|---|
-| `zlktr-xz`, `src/deck/disk/Loader.zig` | `needs` for each page of a track, its frames had by `disk/decode.zig`; `make` a block at a time within the disk thread's turn, into a page's frames, which the deck makes its arena's 24-bit words with `sample.wordOf` and counts what was held to full scale |
+| `zlktr-xz`, `src/deck/disk/Loader.zig` | `needs` for each page of a track, its frames had by `audio.decoding` ([decoders.md](decoders.md#a-files-decoding)); `make` a block at a time within the disk thread's turn, into a page's frames, which the deck makes its arena's 24-bit words with `sample.wordOf` and counts what was held to full scale |
 | the desktop's playback | `needs` and `make` over a track decoded whole, every chunk in turn, or the chunk at a seek first |
 
 ## Interfaces
