@@ -108,7 +108,7 @@ Hold these. Each waits for a named phase and is removed there if it gains no cal
 ## One definition for each shared rule
 
 Every row was duplicated at the revisions above; a row says where part of it is closed since. The third column is the one
-definition. Of its names `ctl.writePlayed` is proposed and does not exist yet. The last column names the piece of
+definition. The last column names the piece of
 phase 1, or the later phase, that closes the row.
 
 | Concept | Definitions today | One definition | Closed by |
@@ -129,7 +129,7 @@ phase 1, or the later phase, that closes the row.
 | A browser's row | `listing.Page.Row` copied to the deck's `browser.Row`, then to `scene.browser.Row` | One row type that a listing and a library page both fill | A6 |
 | A drive's state in words | The deck's INFO table and the browser's kinds, which show five states as empty | One table from one enum | A6 |
 | Wire numbers | `msize` of 64 KiB, 128 KiB and 1 MiB. Ports 564 and 5640. Key capacity 4, twice | `constants` | A1 |
-| A `played` line | Written in the deck, parsed in Core | `ctl.writePlayed` | A1 |
+| A `played` line | Core writes and parses it. Left: the deck's own writer in `xz:net/plays.zig` | `ctl.writePlayed` | A1 |
 | The settings file | Core's codec on the deck. Desktop's parser ignores a bad line where Core's refuses | Core's codec | Phase 3, with Desktop's roots |
 | An offset and a length | `tags.Span`, `audio_key.Region`, `audio_key.Window` | One | A1 |
 | Audio facts | `audio.Header` cannot fill `model.library.File`: no channel count, bitrate or container | Import, phase 3 | Phase 3 |

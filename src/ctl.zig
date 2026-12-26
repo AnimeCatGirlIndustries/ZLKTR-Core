@@ -60,6 +60,30 @@ pub fn parsePlayed(text: []const u8) Error!Played {
     return .{ .library = library, .play = play, .what = .{ .file = .{ .version = version, .path = rest } } };
 }
 
+/// The bytes of a play's line as `writePlayed` writes it, its newline counted.
+pub fn playedBytes(played: Played) usize {
+    const head = "played ".len + 2 * (Uid.text_bytes + 1);
+    return head + switch (played.what) {
+        .track => "track ".len + Uid.text_bytes,
+        .file => |file| "file ".len + std.fmt.count("{d}", .{file.version}) + 1 + file.path.len,
+    } + 1;
+}
+
+/// A play as the one line `parsePlayed` reads back to the same play: uids in lower case, one
+/// newline at its end. `Malformed` for a path the grammar refuses, so no writer sends what
+/// a reader would not take; `NoSpaceLeft` when `out` is shorter than `playedBytes`.
+pub fn writePlayed(out: []u8, played: Played) (Error || error{NoSpaceLeft})![]const u8 {
+    if (played.what == .file) {
+        try checkPath(played.what.file.path);
+        if (std.mem.indexOfScalar(u8, played.what.file.path, '\n') != null) return error.Malformed;
+    }
+    if (out.len < playedBytes(played)) return error.NoSpaceLeft;
+    return switch (played.what) {
+        .track => |track| std.fmt.bufPrint(out, "played {s} {s} track {s}\n", .{ &played.library.text(), &played.play.text(), &track.text() }),
+        .file => |file| std.fmt.bufPrint(out, "played {s} {s} file {d} {s}\n", .{ &played.library.text(), &played.play.text(), file.version, file.path }),
+    } catch unreachable; // `playedBytes` is the line's length
+}
+
 /// The next field, up to one space; `rest` moves past it. An empty field (two spaces, or a
 /// line that ends early) is malformed.
 fn field(rest: *[]const u8) Error![]const u8 {
@@ -145,4 +169,38 @@ test "a path's names are given in order; a zero byte or bytes that are no UTF-8 
     try testing.expectEqual(@as(?[]const u8, null), names.next());
     try testing.expectError(error.Malformed, parsePlayed("played 579f0bfa60dbc068 0123456789abcdef file 7 a\x00b.wav"));
     try testing.expectError(error.Malformed, parsePlayed("played 579f0bfa60dbc068 0123456789abcdef file 7 a\xffb.wav"));
+}
+
+test "a play is written as the one line the grammar reads back: lower-case uids, one newline; what would not parse is not written" {
+    var lines = std.mem.tokenizeScalar(u8, @embedFile("testdata/ctl_played.txt"), '\n');
+    var buffer: [256]u8 = undefined;
+    var out: [256]u8 = undefined;
+    var written: usize = 0;
+    while (lines.next()) |line| {
+        if (line[0] == '#') continue;
+        var f = std.mem.splitScalar(u8, line, '\t');
+        if (!std.mem.eql(u8, f.next().?, "ok")) continue;
+        const played = try parsePlayed(unescape(f.next().?, &buffer));
+        const text = try writePlayed(&out, played);
+        try testing.expectEqual(playedBytes(played), text.len);
+        // the vector's own fields, in the line's order, are the line
+        var expected: [256]u8 = undefined;
+        var w: std.Io.Writer = .fixed(&expected);
+        try w.writeAll("played");
+        while (f.next()) |part| try w.print(" {s}", .{part});
+        try w.writeAll("\n");
+        try testing.expectEqualStrings(w.buffered(), text);
+        try testing.expectEqualDeep(played, try parsePlayed(text));
+        written += 1;
+    }
+    try testing.expectEqual(@as(usize, 6), written);
+
+    const library: Uid = .from(1);
+    const play: Uid = .from(2);
+    for ([_][]const u8{ "", "a//b.wav", ".hidden/a.wav", "a/../b.wav", "a\nb.wav", "a\x00.wav", "\xff.wav" }) |path| {
+        try testing.expectError(error.Malformed, writePlayed(&out, .{ .library = library, .play = play, .what = .{ .file = .{ .version = 7, .path = path } } }));
+    }
+    const fits: Played = .{ .library = library, .play = play, .what = .{ .file = .{ .version = 4294967295, .path = "a.wav" } } };
+    try testing.expectError(error.NoSpaceLeft, writePlayed(out[0 .. playedBytes(fits) - 1], fits));
+    try testing.expectEqual(playedBytes(fits), (try writePlayed(out[0..playedBytes(fits)], fits)).len);
 }
