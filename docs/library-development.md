@@ -19,7 +19,7 @@ orders the work and does not restate that design.
 
 Phases 0 to 3 need only decisions 1 to 4. Phase 4 onward needs 5 to 8.
 Decisions 9 to 13 are the library's reach beyond its own store.
-Decisions 14 and 15 come from the deck's proposed transport spec and the proposal to serve audio in the deck's page form (Core `topic/deck-transport-spec`, `docs/spec/deck-transport.md`).
+Decision 14 comes from the deck's proposed transport spec (Core `topic/deck-transport-spec`, `docs/spec/deck-transport.md`) and decision 15 from the proposed [audio form](spec/audio-form.md).
 
 | | Decision | Recommended | Gates |
 |---|---|---|---|
@@ -37,7 +37,7 @@ Decisions 14 and 15 come from the deck's proposed transport spec and the proposa
 | 12 | AAC in QuickTime: 8% of the measured collection (3,478 of 43,669). Core's header knows PCM, FLAC and MP3 | A phase of its own after phase 5. Until then such a file is listed and refused by name | Its own phase |
 | 13 | The drive's one folder. Decided: every setting and the library live in the one dot folder on the drive, settings a file there, none on the unit. Settings are specified by the proposed settings store (Core `topic/ui-plan`, `docs/spec/settings-store.md`) | `.zlktr/settings.conf` and `.zlktr/drive.conf`, both text in Core's line form, beside the database, the packs, `incoming/` and decision 10's journal. `drive.conf` holds the drive's uid, the layout's version and the name and build of what prepared it. A desktop writes it. A folder without it is not a library. A deck makes the folder for settings alone and never makes `drive.conf`, the database or a pack. A newer layout: the library is refused and the drive is browsed by folder | Phase 5 |
 | 14 | The list a deck's next and previous track come from, and the prepare playlists. Decided in outline: the view the track was loaded from, in its order; two prepare playlists that a track, an album, a playlist or a selection is added to and that are rearranged; a wrap at a list's end that a playlist may set for itself. The library owns the list's value, a prepare playlist's rows, storage and screen | One Core interface: a list (a folder, a library view with its sort and what narrowed it, a playlist, a prepare playlist) and an entry's own number give the entry after and before, "end" or "changed". A prepare playlist is a playlist row of its own kind, shown and edited on Desktop with the rest. On a deck it holds copied sources up to a fixed capacity, in memory, and what a deck adds or reorders goes to the journal of decision 10, never the store. The wrap is a playlist column Desktop writes | The folder's order in phase 2. The rest in phases 4 and 5 |
-| 15 | Audio served and stored in the deck's page form (proposed by the Desktop and deck work: WAV, 44,100 Hz, stereo, 24-bit, named by a field of the Device record). A file a deck stores in that form is derived: its audio key cannot be made again from it | The library row carries the source's key and says the stored form. [Drive](spec/drive.md) says where such a file lies, its name and that it may be remade. The Device record's change is a format change with a vector for an old reader | Phase 5 |
+| 15 | Audio in the deck's page form ([audio form](spec/audio-form.md), proposed: a WAV of 44,100 Hz, stereo, 24 bits, known by its own header, with no field in any record). A deck takes such a file's bytes as pages from a desktop or from a drive, so a stick's own WAV in that form gains too. A served or stored file in that form is derived: its audio key cannot be made again from it, and its file version changes when the source's tags are written | The library's row is keyed by the source's audio key and says the stored form. Path and version name a file, never a count: the library resolves a `played` line to a row when it receives it and counts against the row, so a tag edit, a rename or a converter's release moves no play count. A row is the authority for its marks' rate and frames; a served file whose own mark differs loads and plays with the row's marks not applied, the deck says so, and the play is still reported. The library calls playable what a deck plays from a drive: if the desktop converts a rate a deck refuses, preparing a drive converts it too, or neither does. [Drive](spec/drive.md) says where a stored file of this form lies, its name and that it may be remade | Phase 5 |
 
 ## What exists
 
@@ -72,7 +72,6 @@ reason for anything here.
 | Card | The SoC's card bus goes to an unfitted debug header. There is no card socket | Drives are USB alone |
 | Filesystems | Whatever the kernel is built with. [Drive](spec/drive.md) takes exFAT | Decision 11 |
 
-## Prune
 ## Prune
 
 Delete in the change that proves no caller, with the owning tests.
