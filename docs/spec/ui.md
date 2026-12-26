@@ -272,6 +272,13 @@ another `Values`, not the settings in force.
 | Overload | an input ring full: the source's levels are sent afresh when there is room, and the loss counted. Never a block |
 | Atomics | none of its own: the model crosses in `rt.Published`, whose generation is 32 bits ([realtime.md](realtime.md)) |
 
+## Which clock
+
+The step reads no clock. Every time in the model is one a caller gave: an input's `at` and
+a `tick`'s, both the caller's monotonic clock (`units.MonoNs`). So each of the model's times
+(a hold, an overlay's end, the cursor's hiding, a refusal's mark, `motion_ms`) is measured
+on that one clock, and a test gives the times it likes: no check of this module waits.
+
 ## How it is checked
 
 | Check | Where |
