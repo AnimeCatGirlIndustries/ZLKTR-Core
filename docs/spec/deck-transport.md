@@ -49,19 +49,16 @@ whose places are not charted: the pulse of instant start waits on that.
 ## Reverse
 
 A deck has a direction, forward or reverse, its own as SLIP and QUANTIZE
-are. In reverse the motor's wanted step is the tempo's step negated. The
-change of direction passes through rest by the vinyl times: the brake time
-down, the start time up.
+are, turned over by REV. Built in Core's model, with its rules in
+[deck.md](deck.md), "Reverse"; the target does not send the key yet.
 
-| Case | Rule | |
-|---|---|---|
-| The track's start reached in reverse | the deck stops on frame 0, as it stops at the end going forward, and says it ended | proposed |
-| A loop | walked from its end to its start, then from its end again | built in the walk; the model's entry and resize rules are forward only today |
-| CUE and a pad's preview | sound forward whatever the direction | proposed |
-| Quantize | a jump waits for the next beat in the direction of travel | proposed |
-| The rim nudged | bends the speed towards the hand's direction, so forward on the rim slows a reversed deck | proposed |
-| A load | the direction is forward | proposed |
-| Exactly the record's speed in reverse from between two frames | every frame is filtered: the whole-frame snap is forward only ([sinc.md](sinc.md)) | built; cost measured on the unit at 169.4 us a block against 38.1 us forward on whole frames |
+Proposed, not built:
+
+| Case | Rule |
+|---|---|
+| A loop made in reverse | it ends where the deck is: IN marks its end and OUT its start, and a loop of beats is the beats behind the deck. Built today: the keys make a loop as they do forwards, and OUT at or before IN's frame is refused |
+| A loop resized in reverse | its end kept, its start moved. Built today: its start kept |
+| Quantize | a jump waits for the next beat in the direction of travel. Built today: in reverse a jump is at once |
 
 For comparison only, the stock host by analysis: REV latches; with SLIP on
 it is held, and ends by itself 8 beats back from where it began, never more
@@ -340,7 +337,7 @@ Each reviews the other's change to a file both use before it lands.
 |---|---|---|
 | 1 | The move: one operation, the table above; the loop's wrap written once. Built | no |
 | 2 | Holds: one registry. Built | no |
-| 3 | Reverse and censor; REV bound | yes |
+| 3 | Reverse and censor; REV bound. Reverse is built in the model | yes |
 | 4 | Travel; search, the tap and the large jump; SEARCH bound | yes |
 | 5 | Instant start; SHIFT + SLIP | yes |
 | 6 | A resident track apart from a block's motion in the model; the `switched` event; the effects "track before", "track after", "marks changed", "heard" | a deck's edits outlive a switch |

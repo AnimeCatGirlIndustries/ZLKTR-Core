@@ -57,7 +57,7 @@ caught are deck state that no display reads.
 ### What the description forces
 
 `Description` requires a jog's numbers, the rate and the block's frames at
-compile time. A deck without a platter must invent a jog. The 232-byte
+compile time. A deck without a platter must invent a jog. The 240-byte
 limit on a deck is XZ's cache budget, asserted in Core for every target.
 
 ## The model

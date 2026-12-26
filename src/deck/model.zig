@@ -562,6 +562,8 @@ pub fn Of(comptime d: Description) type {
             locked: bool = false,
             caught: bool = true,
             slip_on: bool = false,
+            /// The deck's direction is reverse.
+            reverse: bool = false,
             quantize: bool = false,
             shift: bool = false,
             pads: command.PadMode = .hot_cue,
@@ -575,6 +577,7 @@ pub fn Of(comptime d: Description) type {
                 .locked = deck.tempo.locked,
                 .caught = deck.tempo.caught,
                 .slip_on = deck.slip,
+                .reverse = deck.reverse,
                 .quantize = deck.quantize,
                 .shift = deck.shift,
                 .pads = deck.pads,
@@ -615,6 +618,9 @@ pub fn Of(comptime d: Description) type {
             /// SLIP on: the deck's own, turned over by its key, read when something begins to
             /// take the deck away.
             slip: bool = false,
+            /// The direction is reverse (docs/spec/deck.md, "Reverse"): the deck's own, turned
+            /// over by its key. A load makes it forward.
+            reverse: bool = false,
             platter: platter.State = .{ .free = .{} },
             track: Track = .empty,
         };
@@ -622,7 +628,7 @@ pub fn Of(comptime d: Description) type {
         comptime {
             // the whole of what a deck's thread reads of its deck every block, measured as built
             // at zlktr-xz's numbers (its deck spec, "A deck's state"): held for every description
-            if (@sizeOf(Deck) > 232) @compileError(std.fmt.comptimePrint("a deck is {d} bytes", .{@sizeOf(Deck)}));
+            if (@sizeOf(Deck) > 240) @compileError(std.fmt.comptimePrint("a deck is {d} bytes", .{@sizeOf(Deck)}));
         }
 
         /// The step of a tempo: the track's own step and the tempo's part of it, in whole numbers.
@@ -784,6 +790,7 @@ pub fn Of(comptime d: Description) type {
                         to.platter = Platter.loaded(deck.platter, jog_, .from(wake_ns));
                         // a key down across it is nothing to the track that comes
                         to.holds = .{};
+                        to.reverse = false;
                         return .{ .deck = to, .cut = if (sounding) .replaced else null };
                     },
                     .unload => {
@@ -926,6 +933,10 @@ pub fn Of(comptime d: Description) type {
                         to.quantize = !deck.quantize;
                         return .{ .deck = to };
                     },
+                    .reverse => {
+                        to.reverse = !deck.reverse;
+                        return .{ .deck = to };
+                    },
                     .quantize_kept => |on| {
                         to.quantize = on;
                         return .{ .deck = to };
@@ -1039,6 +1050,8 @@ pub fn Of(comptime d: Description) type {
         /// a loop the deck plays. Null for a jump taken at once.
         fn waitFor(deck: Deck, marks: *const Marks, playing: Playing, to: u32, what: Waiting.What) ?Waiting {
             if (!deck.quantize or playing.transport != .playing or deck.holds.on(.preview)) return null;
+            // in reverse a jump is at once: the beat a deck comes to is found forwards
+            if (deck.reverse) return null;
             switch (deck.platter) {
                 .free, .nudge => {},
                 .held, .spin, .scrub => return null,
@@ -1075,7 +1088,7 @@ pub fn Of(comptime d: Description) type {
             reloop,
             /// A place in the loop the deck plays, taken by the loop's own rule: a deck at or
             /// past the end of a loop made or resized, where it would have been in the loop
-            /// (`wrapped`); SHIFT and IN, the loop's start.
+            /// (`sinc.position.round`); SHIFT and IN, the loop's start.
             seam,
             /// A loop's end moved by the jog before the deck: the loop's start.
             end_moved,
@@ -1156,15 +1169,6 @@ pub fn Of(comptime d: Description) type {
                 .slip => if (moved) .slip else null,
                 .cue_set, .platter => null,
             };
-        }
-
-        /// Where a place is in the loop a deck plays: at or past its end, as far past its
-        /// start, less whole lengths of the loop; before its end, where it is. The model's
-        /// one wrap of a place: a deck put into a loop, and the place underneath with slip.
-        fn wrapped(at: u64, l: sinc.Loop) u64 {
-            const in = @as(u64, l.in) << 32;
-            const out = @as(u64, l.out) << 32;
-            return if (at < out) at else in + (at - in) % (out - in);
         }
 
         /// CUE pressed (zlktr-xz's deck spec, "Cues and loops"). On a playing deck: back to the
@@ -1499,7 +1503,7 @@ pub fn Of(comptime d: Description) type {
         fn intoLoop(deck: *Deck, jog_: *const Tracker, l: sinc.Loop) ?Cut {
             const playing = &deck.track.loaded;
             const at = playing.at.fixed();
-            const to = wrapped(at, l);
+            const to: u64 = @intCast(sinc.position.round(@intCast(at), unit, l));
             if (to == at) return null;
             return move(playing, &deck.holds, &deck.platter, jog_, .seam, .of(to));
         }
@@ -1824,9 +1828,11 @@ pub fn Of(comptime d: Description) type {
             return if (target > motor) @min(target, motor + most) else @max(target, motor - most);
         }
 
-        /// `motor` bent by `ppm` parts a million of itself: a still motor is not bent.
+        /// `motor` bent by `ppm` parts a million of its speed, the hand's way: forward on the
+        /// rim is a deck going forward faster and one in reverse slower. A still motor is
+        /// not bent.
         fn bend(motor: Step, ppm: i64) Step {
-            return motor + tracker.partsOf(motor, ppm);
+            return motor + tracker.partsOf(@intCast(@abs(motor)), ppm);
         }
 
         /// What a block is to be, as the step gives it: the deck as the block begins, and how the
@@ -1877,9 +1883,16 @@ pub fn Of(comptime d: Description) type {
                 },
                 .loaded => |playing| {
                     var now = playing;
-                    const wants: Step = if (playing.transport == .playing) stepOf(deck.tempo.ppm) else 0;
-                    const time = if (playing.transport == .playing) deck.settings.start_ms else deck.settings.brake_ms;
-                    const motor = approach(playing.motor, wants, time);
+                    // the tempo's step the deck's way; a key that sounds a stopped deck from a
+                    // point sounds it forward
+                    const tempo_step = stepOf(deck.tempo.ppm);
+                    const wants: Step = if (playing.transport != .playing) 0 else if (deck.reverse and !deck.holds.on(.preview)) -tempo_step else tempo_step;
+                    // a change of direction passes through rest: the brake's time down, then
+                    // the start's up, in one block where there is no brake time
+                    const turning = (playing.motor > 0 and wants < 0) or (playing.motor < 0 and wants > 0);
+                    const time = if (wants == 0 or turning) deck.settings.brake_ms else deck.settings.start_ms;
+                    const rested = approach(playing.motor, if (turning) 0 else wants, time);
+                    const motor = if (turning and rested == 0 and deck.settings.brake_ms == 0) approach(0, wants, deck.settings.start_ms) else rested;
                     var jumped = false;
                     var held_place: ?i64 = null;
                     var correction: Step = 0;
@@ -1983,8 +1996,9 @@ pub fn Of(comptime d: Description) type {
                     went = slipSettle(playing, deck.platter, deck.slip, &now, &begun.holds, &begun.platter, jog_) orelse went;
                     if (now.slip) |*slip| {
                         var under: i64 = @as(i64, @intCast(slip.fixed())) + @divTrunc(playing.motor + motor, 2) * d.block_frames;
-                        if (!begun.holds.on(.loop) and under >= 0) if (now.loop.played()) |l| {
-                            under = @intCast(wrapped(@intCast(under), l));
+                        // the way the motor went, as the walk takes a deck round
+                        if (!begun.holds.on(.loop)) if (now.loop.played()) |l| {
+                            under = sinc.position.round(under, playing.motor + motor, l);
                         };
                         slip.* = .of(within(under, playing.frames));
                     }
@@ -2076,7 +2090,10 @@ pub fn Of(comptime d: Description) type {
                     // an end of the track stops the deck there, whatever was moving it; its start
                     // only holds it, as a record's lead-in holds the needle
                     const to = now.step;
-                    const at_end = outcome.ended and !off_start and (was.transport == .playing or to != 0);
+                    // in reverse the motor runs a playing deck onto its start as it runs one onto
+                    // its end forwards, and it is stopped there
+                    const at_start = outcome.ended and off_start and was.transport == .playing and now.motor < 0;
+                    const at_end = at_start or (outcome.ended and !off_start and (was.transport == .playing or to != 0));
                     if (at_end) {
                         now.transport = .stopped;
                         now.motor = 0;
@@ -5713,18 +5730,27 @@ test "the move is the one writer of a deck's place: each reason's rule for the c
     }
 }
 
-test "a place at or past a loop's end is as far past its start, less whole lengths of the loop; one before the end is where it is" {
+test "a place is taken round a loop the way it goes: at or past the end forwards, as far past the start; before the start in reverse, as far before the end" {
     const l: sinc.Loop = .{ .in = 100, .out = 200 };
     const at = struct {
-        fn at(frame: u64, part: u64) u64 {
-            return frame << 32 | part;
+        fn at(frame: i64, part: i64) i64 {
+            return (frame << 32) + part;
         }
     }.at;
-    try testing.expectEqual(at(199, 7), D.wrapped(at(199, 7), l));
-    try testing.expectEqual(at(100, 0), D.wrapped(at(200, 0), l));
-    try testing.expectEqual(at(130, 7), D.wrapped(at(430, 7), l));
+    const round = sinc.position.round;
+    try testing.expectEqual(at(199, 7), round(at(199, 7), unit, l));
+    try testing.expectEqual(at(100, 0), round(at(200, 0), unit, l));
+    try testing.expectEqual(at(130, 7), round(at(430, 7), unit, l));
     // before the loop: a deck playing into it
-    try testing.expectEqual(at(40, 0), D.wrapped(at(40, 0), l));
+    try testing.expectEqual(at(40, 0), round(at(40, 0), unit, l));
+    // in reverse, one before its start is as far before its end, less whole lengths; a place
+    // before the track's first frame too; one past its end is where it is
+    try testing.expectEqual(at(199, 0), round(at(99, 0), -unit, l));
+    try testing.expectEqual(at(170, 0), round(at(-130, 0), -unit, l));
+    try testing.expectEqual(at(100, 0), round(at(100, 0), -unit, l));
+    try testing.expectEqual(at(430, 7), round(at(430, 7), -unit, l));
+    // and a still deck's is where it is
+    try testing.expectEqual(at(430, 7), round(at(430, 7), 0, l));
 }
 
 test "the move tells a held platter the place's frame, slip's return too, whose place ends with slip" {
@@ -5823,4 +5849,102 @@ test "a load and an unload end every hold: the key that sounds the deck and what
     deck.holds.begin(.loop_out, .down);
     try testing.expectEqual(Holds{}, command_(deck, .{ .load = .{ .of = lane0, .frames = track_frames } }).deck.holds);
     try testing.expectEqual(Holds{}, command_(deck, .unload).deck.holds);
+}
+
+test "REV turns a deck's direction, its own level: a playing deck is at the tempo's step in reverse, at once with no times, and back; the view says which; a load is forward" {
+    var deck = play(told(told(longTrack(), .{ .brake_ms = 0 }), .{ .start_ms = 0 })).deck;
+    deck.track.loaded.at = .{ .frame = 8000 };
+    try testing.expect(!D.view(&deck).reverse);
+    const turned = command_(deck, .reverse);
+    try testing.expectEqual(@as(?Cut, null), turned.cut);
+    deck = turned.deck;
+    try testing.expect(deck.reverse and D.view(&deck).reverse);
+    try testing.expectEqual(-unit, renderBlocks(&deck, 1).step);
+    try testing.expectEqual(Position{ .frame = 8000 - block_frames }, deck.track.loaded.at);
+    // a tempo is the same part of the step either way
+    deck = sliderAt(deck, 100_000);
+    try testing.expectEqual(-D.stepOf(100_000), renderBlocks(&deck, 1).step);
+    deck = told(sliderAt(deck, 0), .reverse);
+    try testing.expect(!deck.reverse);
+    try testing.expectEqual(unit, renderBlocks(&deck, 1).step);
+    try testing.expect(!command_(told(deck, .reverse), .{ .load = .{ .of = lane0, .frames = track_frames } }).deck.reverse);
+    // an empty deck has the level too
+    try testing.expect(told(.{}, .reverse).reverse);
+}
+
+test "with times a change of direction passes through rest and is no cut: the step falls by the brake's share a block to nothing, then goes by the start's share to the tempo's the other way" {
+    var deck = play(told(told(longTrack(), .{ .brake_ms = 50 }), .{ .start_ms = 100 })).deck;
+    deck.track.loaded.at = .{ .frame = 8000 };
+    _ = renderBlocks(&deck, 60);
+    try testing.expectEqual(unit, deck.track.loaded.motor);
+    deck = told(deck, .reverse);
+    var last: Step = unit;
+    var down: u32 = 0;
+    while (last != 0) : (down += 1) {
+        const r = renderBlocks(&deck, 1);
+        try testing.expectEqual(@max(0, last - perBlock(50)), r.step);
+        last = r.step;
+    }
+    try testing.expectEqual(@as(u32, 18), down);
+    var up: u32 = 0;
+    while (last != -unit) : (up += 1) {
+        const r = renderBlocks(&deck, 1);
+        try testing.expectEqual(@max(-unit, last - perBlock(100)), r.step);
+        last = r.step;
+    }
+    try testing.expectEqual(@as(u32, 35), up);
+    // and forward again the same way
+    deck = told(deck, .reverse);
+    try testing.expectEqual(-unit + perBlock(50), renderBlocks(&deck, 1).step);
+}
+
+test "a deck playing in reverse onto its track's start is stopped on its first frame and says so once; PLAY there, still in reverse, stays there" {
+    var deck = told(play(told(told(loadedDeck(), .{ .brake_ms = 0 }), .{ .start_ms = 0 })).deck, .reverse);
+    deck.track.loaded.at = .{ .frame = 300 };
+    var ends: u32 = 0;
+    for (0..6) |_| ends += @intFromBool(renderBlocks(&deck, 1).ended);
+    try testing.expectEqual(@as(u32, 1), ends);
+    try testing.expectEqual(Transport.stopped, deck.track.loaded.transport);
+    try testing.expectEqual(Position{ .frame = 0 }, deck.track.loaded.at);
+    try testing.expect(deck.reverse);
+    deck = play(deck).deck;
+    try testing.expect(renderBlocks(&deck, 1).ended);
+    try testing.expectEqual(Position{ .frame = 0 }, deck.track.loaded.at);
+    try testing.expectEqual(Transport.stopped, deck.track.loaded.transport);
+}
+
+test "CUE sounds a reversed deck forward from its cue point; a nudge bends a reversed deck's speed the hand's way" {
+    var deck = told(told(told(loadedDeck(), .{ .brake_ms = 0 }), .{ .start_ms = 0 }), .reverse);
+    deck = cueDown(deck).deck;
+    try testing.expectEqual(unit, renderBlocks(&deck, 1).step);
+    try testing.expectEqual(Position{ .frame = block_frames }, deck.track.loaded.at);
+    // forward on the rim: a deck going forward faster, one in reverse slower
+    try testing.expectEqual(unit + @divTrunc(unit, 25), D.bend(unit, 40_000));
+    try testing.expectEqual(-unit + @divTrunc(unit, 25), D.bend(-unit, 40_000));
+    try testing.expectEqual(@as(Step, 0), D.bend(0, 40_000));
+}
+
+test "in reverse the place underneath goes back with the motor, round a loop that is not slip's from its start to its end; a jump with QUANTIZE on is at once" {
+    var deck = told(play(told(told(longTrack(), .{ .brake_ms = 0 }), .{ .start_ms = 0 })).deck, .reverse);
+    deck.track.loaded.at = .{ .frame = 9000 };
+    // a block for the motor to be at its step
+    _ = renderBlocks(&deck, 1);
+    deck.track.loaded.slip = .{ .frame = 5000 };
+    deck.holds.begin(.pad, .keyed(.hotCue(0)));
+    _ = renderBlocks(&deck, 1);
+    try testing.expectEqual(@as(?Position, .{ .frame = 5000 - block_frames }), deck.track.loaded.slip);
+    // round the loop the deck plays: 10 frames above its start, a block back is 118 below its end
+    deck.track.loaded.at = .{ .frame = 4500 };
+    deck.track.loaded.loop = .{ .looping = .{ .in = 4000, .out = 5000 } };
+    deck.track.loaded.slip = .{ .frame = 4010 };
+    _ = renderBlocks(&deck, 1);
+    try testing.expectEqual(@as(?Position, .{ .frame = 5000 - (block_frames - 10) }), deck.track.loaded.slip);
+    // QUANTIZE: forward this press would wait for its beat
+    const marks = beatsAndCues();
+    var playing = told(quantized(playingAt384()), .reverse);
+    playing.track.loaded.at = .{ .frame = 1000 };
+    const pressed = padDown(playing, &marks, 0, false);
+    try testing.expectEqual(@as(?Cut, .hot_cue), pressed.cut);
+    try testing.expectEqual(@as(?Waiting, null), pressed.deck.track.loaded.waiting);
+    try testing.expectEqual(Position{ .frame = 3000 }, pressed.deck.track.loaded.at);
 }

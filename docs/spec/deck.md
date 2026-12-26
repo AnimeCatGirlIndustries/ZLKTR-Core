@@ -105,7 +105,7 @@ O33): a program refuses a track longer than that at its load.
 
 | Budget | Now | Held by |
 |---|---|---|
-| `Deck` | at most 232 bytes: read whole every block. 232 at `zlktr-xz`'s numbers, on the host and on the deck's 32-bit build: 192 as it moved, 24 for a jump that waits for its beat (step 41), and 16 for slip's place and what holds the deck away (step 43) | a compile-time assertion in `Of`, moved with it, so it holds for every description |
+| `Deck` | at most 240 bytes: read whole every block. 240 at `zlktr-xz`'s numbers, on the host and on the deck's 32-bit build: 192 as it moved, 24 for a jump that waits for its beat (step 41), and 16 for slip's place and what holds the deck away (step 43), and 8 for its direction, a level of one byte carried to the deck's alignment | a compile-time assertion in `Of`, moved with it, so it holds for every description |
 | `Command` | 12 bytes at `zlktr-xz`'s load, at most 16 | the assertion and the test, in `zlktr-xz` beside its ring: the size is its `Loaded`'s to give |
 | A track's length | below 2^31 frames: a place is held to the track as a signed 64-bit number of 2^-32 of a frame (`within`), and a longer track fails its assertion | the program's load, which refuses a track far shorter (`zlktr-xz`: an hour) |
 | A turn's arithmetic | 64-bit steps, and 128-bit products where the tracker and the grid need them: their cost on the unit's processor is `zlktr-xz`'s to measure again after the move ([jog.md](jog.md), Open) | `zlktr-xz`'s `src/measure/turn.zig` |
@@ -173,7 +173,7 @@ cleared; `filled`, its file's marks taken).
 | `load`, `unload` | emptied, with what the deck had made its own: another track's marks are none of this one's |
 | `Event.marks`, the track's file's marks once the program has read them | taken once a load (`TrackMarks.fill`): each point of the file's the deck has neither set nor cleared, and the grid when there is none. A point the deck set stays, and one it cleared stays cleared. A loop the deck stored keeps the place it took, and the file's loop of that place is not taken. Marks sent again for the same load, and marks sent a deck with no track, change nothing |
 
-The deck is a value of 232 bytes at the most and the marks about 3 KiB, so `next` takes
+The deck is a value of 240 bytes at the most and the marks about 3 KiB, so `next` takes
 the deck by value and the marks by a pointer; what shows or keeps the marks reads them
 after `next`.
 
@@ -506,6 +506,22 @@ Eight loops, `Points.loops`.
 - CALL and a beat jump are jumps: a scrub takes neither, and an empty deck none; under a
   hand the hold goes on from where the deck was put.
 
+### Reverse
+
+Built: the deck's `reverse`, turned over by the event `reverse` (REV), and
+said in the view.
+
+| Case | Rule |
+|---|---|
+| The motor | a playing deck's wanted step is the tempo's step, negated in reverse |
+| A change of direction | passes through rest and is no cut: the brake time down to nothing, then the start time up the other way. With no brake time the start begins in the same block; with neither, the deck is at its step the other way at once |
+| The track's start | a deck the motor plays in reverse onto its first frame is stopped there and says it ended, once, as one that plays onto its end. It stays in reverse: PLAY there ends again |
+| CUE and a pad that sound a stopped deck | sound it forward, whatever the direction |
+| A nudge | bends the speed the hand's way: forward on the rim is a deck in reverse slower |
+| A loop | walked from its end to its start and from its end again, by the walk. The place underneath with slip goes round a loop that is not slip's the same way, by the walk's own rule (`sinc.position.round`) |
+| Quantize | a jump is at once |
+| A load | the direction is forward |
+
 ### Holds
 
 Built: `Holds` in `src/deck/model.zig`, the one registry of what holds a deck, a place
@@ -525,7 +541,7 @@ keeps a deck away with slip, which loop key is down or since when.
 `hand`, `loop` and `pad` are what keeps a deck away with slip (`Holds.away`): the place
 underneath (`Playing.slip`) is kept while any stands, and whatever ends slip ends all
 three. A load and an unload end every hold. A hold is 16 bits, a deck's holds 14 bytes,
-and a deck is the 232 bytes it was.
+and a deck is no larger for them.
 
 ### Slip (step 43)
 
