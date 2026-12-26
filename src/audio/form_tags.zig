@@ -499,9 +499,12 @@ test "from each container the served file's marks, grid, tempo, text and picture
         try testing.expectEqual(@as(?u16, 1999), got.year(&served_text));
         try testing.expectEqual(@as(?units.MicroBpm, 127_980_000), got.tempo);
         try testing.expect(got.cut.eql(.empty) and got.bad.eql(.empty));
-        // a rating is not carried
+        // a rating is not carried, nor a count of plays, which the ID3 sources' popularity
+        // frame holds
         try testing.expectEqual(@as(?u8, 5), want.rating);
         try testing.expectEqual(@as(?u8, null), got.rating);
+        try testing.expectEqual(@as(?u32, if (container == .flac) null else 7), want.plays);
+        try testing.expectEqual(@as(?u32, null), got.plays);
 
         // the picture a jog shows: the front cover, the second in the file, from both
         var picture_one: [64]u8 = undefined;

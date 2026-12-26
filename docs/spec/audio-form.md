@@ -218,9 +218,9 @@ front cover first. A picture whose bytes run past the source's end, in a WAV's o
 AIFF's chunk or a FLAC's block, which the find over the source chooses and then cannot
 copy (none): it is not carried, and the find over the served file takes another. (An
 MP3's tag is bounded by the file, so there the frame does not hold together and both
-finds take what came before it.) Those are tested, but for the counts of plays, which
-no test's source holds, and the cut-off picture in an AIFF, whose chunks are walked as
-a WAV's. Two more follow from the
+finds take what came before it.) Those are tested, but for Serato's count of plays,
+which no test's source holds, and the cut-off picture in an AIFF, whose chunks are
+walked as a WAV's. Two more follow from the
 bounds and are not tested as differences: a picture passed over for the 28 bits of a
 tag's length, and a front cover past the 256th frame (`constants.tags.max_frames`) of
 the one served tag where the source had it in a later chunk; the find over the source
