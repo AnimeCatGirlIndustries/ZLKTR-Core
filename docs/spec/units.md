@@ -119,7 +119,7 @@ case. `Uid.parse` takes exactly sixteen digits of either case and nothing else: 
 prefix, separator or space. These two are the rule for every program; Core's own writers and readers use them.
 
 `AudioKey.text` is the key as sixteen lower-case hexadecimal digits, most significant
-first; `AudioKey.shard` is its first byte.
+first.
 
 ## Gaps
 

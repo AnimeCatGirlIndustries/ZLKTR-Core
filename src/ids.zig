@@ -75,11 +75,6 @@ pub const AudioKey = enum(u64) {
     pub fn text(self: AudioKey) [text_bytes]u8 {
         return hex(self.value());
     }
-
-    /// The key's first byte: which of the 256 analysis directories its file is in.
-    pub fn shard(self: AudioKey) u8 {
-        return @truncate(self.value() >> 56);
-    }
 };
 
 /// A library's change counter: a transaction that writes takes the next value and stamps
@@ -101,10 +96,9 @@ test "a controller's uid is as the vectors say" {
     try std.testing.expectEqual(@as(u32, 4), cases);
 }
 
-test "a key is written as sixteen digits and sharded by its first byte" {
+test "a key is written as sixteen digits" {
     const key = AudioKey.from(0x0123_4567_89AB_CDEF);
     try std.testing.expectEqualStrings("0123456789abcdef", &key.text());
-    try std.testing.expectEqual(@as(u8, 0x01), key.shard());
 }
 
 test "a uid is written as sixteen lower-case digits and read from exactly sixteen of either case" {
