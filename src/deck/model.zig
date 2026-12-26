@@ -609,6 +609,8 @@ pub fn Of(comptime d: Description) type {
             slip_on: bool = false,
             /// The deck's direction is reverse.
             reverse: bool = false,
+            /// Instant start is on.
+            instant: bool = false,
             quantize: bool = false,
             shift: bool = false,
             pads: command.PadMode = .hot_cue,
@@ -623,6 +625,7 @@ pub fn Of(comptime d: Description) type {
                 .caught = deck.tempo.caught,
                 .slip_on = deck.slip,
                 .reverse = deck.reverse,
+                .instant = deck.instant,
                 .quantize = deck.quantize,
                 .shift = deck.shift,
                 .pads = deck.pads,
@@ -666,6 +669,10 @@ pub fn Of(comptime d: Description) type {
             /// The direction is reverse (docs/spec/deck.md, "Reverse"): the deck's own, turned
             /// over by its key. A load makes it forward.
             reverse: bool = false,
+            /// Instant start (docs/spec/deck-transport.md, "Instant start"): the deck's own,
+            /// turned over by SHIFT and SLIP, kept across a load. While on, a start takes no
+            /// time (`startMs`).
+            instant: bool = false,
             platter: platter.State = .{ .free = .{} },
             track: Track = .empty,
         };
@@ -992,7 +999,8 @@ pub fn Of(comptime d: Description) type {
                         return .{ .deck = to };
                     },
                     .slip => {
-                        to.slip = !deck.slip;
+                        // with SHIFT the key turns instant start, and SLIP stands as it is
+                        if (deck.shift) to.instant = !deck.instant else to.slip = !deck.slip;
                         return .{ .deck = to };
                     },
                     .quantize => {
@@ -1103,6 +1111,12 @@ pub fn Of(comptime d: Description) type {
 
         /// PLAY pressed: a stopped deck plays from its playhead, a playing one stops there, an empty
         /// one does nothing. A cut when there is no time to come and go in and the motor is heard.
+        /// The time a start takes: the start time as last sent, or none with instant start on.
+        /// The brake's is the setting's either way.
+        fn startMs(deck: Deck) u16 {
+            return if (deck.instant) 0 else deck.settings.start_ms;
+        }
+
         fn pressPlay(deck: *Deck) ?Cut {
             switch (deck.track) {
                 .empty => return null,
@@ -1118,7 +1132,7 @@ pub fn Of(comptime d: Description) type {
                     // place underneath (`slipSettle`)
                     deck.holds.end(.censor);
                     playing.transport = if (sounding) .stopped else .playing;
-                    const time = if (sounding) deck.settings.brake_ms else deck.settings.start_ms;
+                    const time = if (sounding) deck.settings.brake_ms else startMs(deck.*);
                     // a scan is heard whatever the transport: PLAY in one cuts nothing
                     const motor_heard = (deck.platter == .free or deck.platter == .nudge) and !deck.holds.scanning();
                     return if (time != 0 or !motor_heard) null else if (sounding) .stop else .start;
@@ -2121,12 +2135,12 @@ pub fn Of(comptime d: Description) type {
                     // a change of direction passes through rest: the brake's time down, then
                     // the start's up, in one block where there is no brake time
                     const turning = (playing.motor > 0 and wants < 0) or (playing.motor < 0 and wants > 0);
-                    const time = if (wants == 0 or turning) deck.settings.brake_ms else deck.settings.start_ms;
+                    const time = if (wants == 0 or turning) deck.settings.brake_ms else startMs(deck);
                     const rested = approach(playing.motor, if (turning) 0 else wants, time);
                     // a scan has the motor at its step at once: no brake, start or turn in
                     // progress stands in one
                     const scans = deck.holds.scanning() and (begun.platter == .free or begun.platter == .nudge);
-                    var motor = if (scans) wants else if (turning and rested == 0 and deck.settings.brake_ms == 0) approach(0, wants, deck.settings.start_ms) else rested;
+                    var motor = if (scans) wants else if (turning and rested == 0 and deck.settings.brake_ms == 0) approach(0, wants, startMs(deck)) else rested;
                     var jumped = false;
                     var held_place: ?i64 = null;
                     var correction: Step = 0;
@@ -7083,4 +7097,41 @@ test "a waited RELOOP made by a block under a 4 BEAT hold with no loop of its ow
     while (deck.track.loaded.waiting != null and blocks < 8) : (blocks += 1) _ = renderBlocks(&deck, 1);
     try testing.expectEqual(Loop{ .looping = .{ .in = 300, .out = 900 } }, deck.track.loaded.loop);
     try testing.expect(!deck.holds.on(.four_beat));
+}
+
+test "SHIFT and SLIP turn instant start, SLIP standing as it is: while on, PLAY is a start with no time, a cut, at the tempo's step from the first block, and the brake keeps its time; it is kept across a load" {
+    var deck = told(told(longTrack(), .{ .start_ms = 2000 }), .{ .brake_ms = 2000 });
+    const on = command_(told(deck, .{ .shift = true }), .slip).deck;
+    try testing.expect(on.instant and !on.slip);
+    try testing.expect(D.view(&on).instant);
+    deck = told(on, .{ .shift = false });
+    const started = play(deck);
+    try testing.expectEqual(@as(?Cut, .start), started.cut);
+    deck = started.deck;
+    try testing.expectEqual(unit, renderBlocks(&deck, 1).step);
+    // the brake's time stands: no cut, and the step falls a block's share
+    const stopped = play(deck);
+    try testing.expectEqual(@as(?Cut, null), stopped.cut);
+    deck = stopped.deck;
+    try testing.expectEqual(unit - perBlock(2000), renderBlocks(&deck, 1).step);
+    // a load keeps it; SLIP alone turns slip and not it; SHIFT and SLIP again turn it off
+    const loaded = command_(deck, .{ .load = .{ .of = lane0, .frames = 16_384 } }).deck;
+    try testing.expect(loaded.instant);
+    const slipped = command_(loaded, .slip).deck;
+    try testing.expect(slipped.instant and slipped.slip);
+    const off = command_(told(slipped, .{ .shift = true }), .slip).deck;
+    try testing.expect(!off.instant and off.slip);
+    var slow = play(told(off, .{ .shift = false }));
+    try testing.expectEqual(@as(?Cut, null), slow.cut);
+    try testing.expectEqual(perBlock(2000), renderBlocks(&slow.deck, 1).step);
+}
+
+test "instant start in reverse and at a turn: a turn brakes over its time and starts the other way at once" {
+    var deck = told(told(longTrack(), .{ .start_ms = 2000 }), .{ .brake_ms = 0 });
+    deck.track.loaded.at = .{ .frame = 8000 };
+    deck = told(command_(told(deck, .{ .shift = true }), .slip).deck, .{ .shift = false });
+    deck = play(deck).deck;
+    _ = renderBlocks(&deck, 1);
+    deck = command_(deck, .reverse).deck;
+    try testing.expectEqual(-unit, renderBlocks(&deck, 1).step);
 }

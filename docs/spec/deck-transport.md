@@ -75,10 +75,14 @@ count of beats or time bounds it. Its rules are in [deck.md](deck.md),
 
 ## Instant start
 
-Decided. A level of the deck, turned by SHIFT + SLIP: while on, the start
-time is 0, so PLAY and a preview sound at the tempo's step from their first
-frame. The brake time is unchanged. It is off at a start and kept across a
-load (proposed).
+Built: a level of the deck (`Deck.instant`, shown as `View.instant`), turned
+by `slip` while the deck's SHIFT is down; SLIP then stands as it is. While
+on, a start takes no time: PLAY on a stopped deck is a cut (`start`) and the
+deck is at the tempo's step from its first block, and a turn of direction
+starts the other way at once after its brake. The brake time is the
+setting's. The start time as last sent is kept, and stands again when the
+level is turned off. A preview has no start time with the level on or off.
+The level is off in a new deck and kept across a load.
 
 The SLIP light shows it by a pulse that reads the same with SLIP on or off:
 a short dark in a lit light, a short lit in a dark one (proposed: once a
@@ -336,7 +340,7 @@ Each reviews the other's change to a file both use before it lands.
 | 2 | Holds: one registry. Built | no |
 | 3 | Reverse and censor; REV bound. Both are built in the model, and zlktr-xz sends REV: its key's bit is from analysis and is still to be seen on a unit | yes |
 | 4 | Travel; search, the tap and the large jump; SEARCH bound. The tap, the large jump and the scan at its one speed are built in the model, and zlktr-xz sends the keys; the jog's levels are not built | yes |
-| 5 | Instant start; SHIFT + SLIP | yes |
+| 5 | Instant start; SHIFT + SLIP. Built in the model; the SLIP light's pulse is step 10 | yes |
 | 6 | A resident track apart from a block's motion in the model; the `switched` event; the effects "track before", "track after", "marks changed", "heard" | a deck's edits outlive a switch |
 | 7 | The residents and the shuttle in the target: lanes as a pool, one identity, loads together, ranges by need | yes |
 | 8 | Track search and the list's interface; then the prepare playlists, with the library | yes |

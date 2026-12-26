@@ -391,7 +391,7 @@ sent.
 | `tempo_range` | `Tempo.range`, `Tempo.ppm` | TEMPO RANGE pressed: the next range |
 | `tempo_range_kept: u8` | `Tempo.range`, `Tempo.ppm` | Set, not gone on from: from a kept setting, or when the sender sends a deck its levels afresh. A range's place in `control.tempo.ranges_ppm` |
 | `brake_ms`, `start_ms`, `lift_ms`: `u16` | `Deck.settings` | One time changed, in ms |
-| `slip` | `Deck.slip` | The key pressed: turned over |
+| `slip` | `Deck.slip`, or `Deck.instant` with the deck's SHIFT down | The key pressed: turned over. With SHIFT it turns instant start ([deck-transport.md](deck-transport.md), "Instant start") and leaves slip as it is |
 | `quantize` | `Deck.quantize` | The key pressed: turned over |
 | `reverse` | `Deck.reverse`, or `Holds`' `censor` | REV pressed. With `Deck.shift` up the direction is turned over; with it down a censor begins, or is refused ("Reverse", "Censor") |
 | `reverse_up` | `Holds`' `censor` | REV let go: a censor ends. Nothing with none held |
