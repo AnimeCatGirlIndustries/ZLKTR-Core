@@ -198,6 +198,7 @@ the deck's and are not in it, having none yet.
 | `tempo`, `locked`, `caught` | the tempo in parts a million, its lock, whether the slider has caught it. The lock and the catch are read by a program's trace of the deck's state |
 | `range` | the tempo's range: its place in `control.tempo.ranges_ppm`, the settings row's value |
 | `slip_on`, `quantize`, `shift`, `pads` | the deck's levels and what its pads do. SHIFT is read by a program's trace of the deck's state |
+| `reverse` | the deck's direction: true in reverse. A censor does not change it |
 
 An empty deck's view is its levels and its tempo, and nothing of a track. The view is 60
 bytes at zlktr-xz's numbers.
@@ -392,9 +393,11 @@ sent.
 | `brake_ms`, `start_ms`, `lift_ms`: `u16` | `Deck.settings` | One time changed, in ms |
 | `slip` | `Deck.slip` | The key pressed: turned over |
 | `quantize` | `Deck.quantize` | The key pressed: turned over |
+| `reverse` | `Deck.reverse`, or `Holds`' `censor` | REV pressed. With `Deck.shift` up the direction is turned over; with it down a censor begins, or is refused ("Reverse", "Censor") |
+| `reverse_up` | `Holds`' `censor` | REV let go: a censor ends. Nothing with none held |
 | `quantize_kept: bool` | `Deck.quantize` | Set, not turned over: from a kept setting, or when the sender sends a deck its levels afresh |
 | `pad`, `pad_up`, `pad_mode` | `Deck.pads` | A pad went down or came up, or a mode's key was pressed: what a pad does is the deck's mode's ("The pads") |
-| `released` | the pad's holds: `Holds`' `pad` and `preview` | Events before it were lost, a pad's let-go perhaps among them: every pad the deck took as held is let go, as its own let-go does it. CUE's hold is the jog's and stays. The sender follows it with the levels |
+| `released` | the pad's holds, `Holds`' `pad` and `preview`, and `censor` | Events before it were lost, a pad's let-go perhaps among them: every pad the deck took as held is let go, as its own let-go does it. CUE's hold is the jog's and stays. The sender follows it with the levels |
 
 No level is published beside the events, so two changes inside one turn
 are both applied and none overtakes an event sent before it. An event is
@@ -462,7 +465,7 @@ without it.
   it is taken by the first block at or past the beat, as far past the point, so the beat
   still lands on it.
 - **At once, as without quantize:** on a stopped deck, one sounding from a point with its
-  key held, under a hand, in a spin, where no beat is left in the track, and in a loop that
+  key held, one heard travelling backward ("Reverse"), under a hand, in a spin, where no beat is left in the track, and in a loop that
   ends at or before the beat, which the deck would never reach.
 - **A wait ends early.** The wait is looked at again as each block begins (`standing`). A
   deck stopped or taken by a hand while a jump waits, one whose loop now ends before the
@@ -519,7 +522,9 @@ said in the view.
 | CUE and a pad that sound a stopped deck | sound it forward, whatever the direction |
 | A nudge | bends the speed the hand's way: forward on the rim is a deck in reverse slower |
 | A loop | walked from its end to its start and from its end again, by the walk. The place underneath with slip goes round a loop that is not slip's the same way, by the walk's own rule (`sinc.position.round`) |
-| Quantize | a jump is at once |
+| Quantize | a jump on a deck heard travelling backward is at once: its motor's way, or its direction's while the motor rests, and the other way in a censor. A deck turned forward whose motor still goes back is one; a deck turned to reverse whose motor still goes forward waits for its beat until the motor turns. A jump that waits when the deck begins to travel backward is made at that block |
+| The tempo | a change is at once on a motor at the tempo's step either way, an exact step |
+| A loop made ahead of a deck in reverse | until the loop keys' own rules in reverse are built ([deck-transport.md](deck-transport.md), "Reverse"): the deck is not put in the loop at the press and no cut is said; the next block's walk takes it in from the loop's end |
 | A load | the direction is forward |
 
 ### Censor
@@ -534,6 +539,9 @@ and `reverse_up`.
 | REV let go | the hold ends. With nothing else holding the deck away it is put on the place underneath, a cut (`slip`), at its motor's step |
 | SHIFT let go first | nothing: the hold is REV's |
 | An end of the track | a censored deck is stopped by neither: it rests there, and the let-go puts it back on its place |
+| PLAY | ends the censor: the deck is put on the place underneath, a cut (`slip`), and stops there. A censor is never on a stopped deck, so a key that sounds one from a point sounds it forward |
+| A hand | the hand has the deck, as it has a playing one; let go, the spin goes to the censor's speed, the motor's the other way. A nudge bends that speed and a scrub goes on at it (read in the code; no test holds the last two) |
+| A jump that waits for its beat | is made at the block after the press where the censor has the deck travel backward, and with SLIP off it ends the censor, as a hot cue played does |
 | Whatever ends slip | ends the censor with it: CUE, CALL, a hot cue played with SLIP off |
 | `released` | ends it, as a let-go |
 | Refused, counted (`censor`) | on a deck that is empty, does not play, or that a key sounds from a point |
@@ -614,12 +622,12 @@ themselves it publishes from its `Marks` when one changes, not every block.
 ## Open
 
 - **Slip, what is not built.** A pause with slip (PLAY stopping what is heard while the
-  place underneath plays on), and slip with reverse, which waits on reverse. SLIP stays on
+  place underneath plays on). SLIP stays on
   across a load: whether a load turns it off is open for physical testing. Whether a
   hot cue played with SLIP on should leave the cue point where it was (it goes with the
-  deck to the point, as without slip) is his too.
-- **Reverse**: the model plays backwards under a hand already, and a loop is walked either
-  way; a REVERSE key is a motor that wants the tempo's step negated. Not planned here.
+  deck to the point, as without slip) is open too.
+- **Reverse, what is not built.** The loop keys' rules in reverse and a jump that waits for
+  the next beat the way the deck travels ([deck-transport.md](deck-transport.md), "Reverse").
 - **Where a point set on a deck is kept.** A deck's edits live in its `Marks` until the
   track is unloaded. Writing them to the library waits on the library's tables
   ([open.md](../open.md), W1); writing them back into a file's tags is not proposed. Until

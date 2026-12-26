@@ -50,7 +50,7 @@ whose places are not charted: the pulse of instant start waits on that.
 
 A deck has a direction, forward or reverse, its own as SLIP and QUANTIZE
 are, turned over by REV. Built in Core's model, with its rules in
-[deck.md](deck.md), "Reverse"; the target does not send the key yet.
+[deck.md](deck.md), "Reverse"; zlktr-xz sends the key.
 
 Proposed, not built:
 
@@ -58,7 +58,7 @@ Proposed, not built:
 |---|---|
 | A loop made in reverse | it ends where the deck is: IN marks its end and OUT its start, and a loop of beats is the beats behind the deck. Built today: the keys make a loop as they do forwards, and OUT at or before IN's frame is refused |
 | A loop resized in reverse | its end kept, its start moved. Built today: its start kept |
-| Quantize | a jump waits for the next beat in the direction of travel. Built today: in reverse a jump is at once |
+| Quantize | a jump waits for the next beat in the direction of travel. Built today: a jump on a deck heard travelling backward is at once |
 
 For comparison only, the stock host by analysis: REV latches; with SLIP on
 it is held, and ends by itself 8 beats back from where it began, never more
@@ -71,7 +71,7 @@ is heard the other way from where it was, and the place underneath runs on
 as slip's does. At the release the deck is at the place underneath. It
 needs no SLIP: it is a hold of its own, whatever the SLIP level, and no
 count of beats or time bounds it. Its rules are in [deck.md](deck.md),
-"Censor"; the target does not send the key yet.
+"Censor"; zlktr-xz sends the key.
 
 ## Instant start
 
@@ -336,7 +336,7 @@ Each reviews the other's change to a file both use before it lands.
 |---|---|---|
 | 1 | The move: one operation, the table above; the loop's wrap written once. Built | no |
 | 2 | Holds: one registry. Built | no |
-| 3 | Reverse and censor; REV bound. Both are built in the model; the target's key is not bound | yes |
+| 3 | Reverse and censor; REV bound. Both are built in the model, and zlktr-xz sends REV: its key's bit is from analysis and is still to be seen on a unit | yes |
 | 4 | Travel; search, the tap and the large jump; SEARCH bound | yes |
 | 5 | Instant start; SHIFT + SLIP | yes |
 | 6 | A resident track apart from a block's motion in the model; the `switched` event; the effects "track before", "track after", "marks changed", "heard" | a deck's edits outlive a switch |

@@ -88,11 +88,12 @@ fn wrapped(at: u64, step: Step, loop: Loop) u64 {
 /// A place taken round a held loop the way `step` goes, as a walk takes a position round
 /// it: forwards, one at or past the loop's end is as far past its start; in reverse, one
 /// before its start, a place before the track's first frame among them, is as far before
-/// its end. Any other place is itself. For what moves with a deck beside its position.
+/// its end. Any other place is itself. A step of nothing is taken as forwards: a place that
+/// rests past a loop's end is in the loop. For what moves with a deck beside its position.
 pub fn round(of: i64, step: Step, loop: Loop) i64 {
     const low: i64 = @intCast(loop.low());
     const high: i64 = @intCast(loop.high());
-    if (step > 0 and of >= high) return @intCast(loop.past(@intCast(of - high)));
+    if (step >= 0 and of >= high) return @intCast(loop.past(@intCast(of - high)));
     if (step < 0 and of < low) return @intCast(loop.below(@intCast(low - of)));
     return of;
 }
