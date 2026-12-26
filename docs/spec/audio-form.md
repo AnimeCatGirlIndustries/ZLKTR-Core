@@ -137,6 +137,29 @@ sample, with that chunk's body held to 65,536 bytes (below): 12 + 24 + 48 + 8 + 
 of one hour, the longest a deck takes, has 360,000 rows, a waveform's chunk of 1,444,120
 bytes with its head; a track of four minutes has 24,000 rows, 100,120 bytes.
 
+## What is built
+
+[`src/audio/form.zig`](../../src/audio/form.zig), with `constants.audio_form`. Pure: no
+I/O, no allocation. It is the one place the layout above is arithmetic, for the desktop's
+converter, a drive's preparing and a deck's reader alike.
+
+| Name | Is |
+|---|---|
+| `Layout` | a value: the converted frames, the bytes of tags before the audio, whether there is a waveform, the bytes of pictures. `fits()`: audio, tags within `tags_bytes_max`, a size RIFF's 32 bits count. `audioOffset()`, `audioBytes()`, `waveformAt()`, `picturesAt()`, `afterData()`, `size()`: every place and the file's size before a sample is converted. `mark(...)`, `head(mark)` (the first 84 bytes), `tagsHead()`, `dataHead()`, `waveformHead()`, `picturesHead()`: the bytes a writer puts between the bodies it is given |
+| `Mark` | the mark as a value, `encode()` and `decode()`; a layout byte not 1 is `UnknownLayout` |
+| `markOf(first 84 bytes)` | the mark of a file in the form; null for a file that is not (another rate or depth, no mark's chunk, not a WAVE), so a reader picks its byte path with one read |
+| `Wave` | the waveform chunk's head: `rows(frames)`, `bodyBytes(frames)`, `encode(frames)`, `check(head, frames)` with `UnknownLayout` and `Mismatch` |
+| `pack(frames, out)` | `[2]f32` frames to the words of `data` by `audio.sample.wordOf`; the count held to full scale |
+
+Tested there: the mark's and the waveform head's bytes against vectors written by hand;
+a file of every part, with tag chunks of odd size, read by today's `audio.parse` (the
+audio where the layout says) and walked chunk by chunk in the order above; the mark's
+offset and sizes against that file; the sizes this document states (65,636; 1,444,120;
+100,120); the limits of `fits`; packed frames unpacked by `pcm.unpack` to the words.
+
+Not built: the conversion itself over a source (decoding, `audio.convert`, the waveform's
+columns), the tags' translation, and both programs' use of it.
+
 ## The desktop's side
 
 | | |
