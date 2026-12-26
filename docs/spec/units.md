@@ -108,7 +108,7 @@ apart from the code; every address in them is made up.
 A desktop, a server and any device with no factory identity keep a random `Uid`.
 
 A `Uid` as text is sixteen hexadecimal digits, most significant first, wherever one is
-written: a `ctl` line, a discovery name and its `uid` pair, 9P's uname. `Uid.text` writes them in lower
+written: a `ctl` line, a discovery name and its `uid` pair, 9P's uname and a library's attach name. `Uid.text` writes them in lower
 case. `Uid.parse` takes exactly sixteen digits of either case and nothing else: no sign,
 prefix, separator or space. Every program writes and reads a uid by these two.
 

@@ -50,8 +50,8 @@ counts there.
 ## How it is checked
 
 Vectors as data, written by hand from the grammar: [`src/testdata/ctl_played.txt`](../../src/testdata/ctl_played.txt),
-five lines that parse (a newline at the end, a path of three names with spaces, text beyond
-ASCII, the largest version, a track) and over twenty that are `Malformed`. Beside them in
+six lines that parse (a newline at the end, a path of three names with spaces, text beyond
+ASCII, the largest version, a track, uids in upper and mixed case) and over twenty that are `Malformed`. Beside them in
 the tests: a path's names in order; a zero byte and bytes that are no UTF-8. The rule of what
 counts: 29.999 s and 30 s, heard in parts, heard none, no mixer read.
 

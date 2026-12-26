@@ -108,13 +108,13 @@ Hold these. Each waits for a named phase and is removed there if it gains no cal
 ## One definition for each shared rule
 
 Every row is duplicated at the revisions above. The third column is the one
-definition. These of its names are proposed and do not exist yet: `ids.Uid.text`
-and `parse`, `listing.hidden` and `ctl.writePlayed`. The last column names the piece of
+definition. These of its names are proposed and do not exist yet: `listing.hidden` and
+`ctl.writePlayed`. The last column names the piece of
 phase 1, or the later phase, that closes the row.
 
 | Concept | Definitions today | One definition | Closed by |
 |---|---|---|---|
-| A uid as 16 hex digits | Core's control line, discovery and opening each write or read it their own way, the deck's play line and about fifteen sites in Desktop. Desktop's two parsers disagree on length | `ids.Uid.text` and `parse` | A1 |
+| A uid as 16 hex digits | Core's own sites use the one pair. Left: the deck's play line and about fifteen sites in Desktop, whose two parsers disagree on length | `ids.Uid.text` and `parse` | A1 |
 | A file's version | `u64` nanoseconds at a drive's open, `u32` seconds in a listing and in `ctl.Played`, truncated again by the loader, seconds clamped in Desktop's qid | One function from times and size to one width | A2 |
 | A path and a name | `files.op.wellFormed` (765 bytes a name), `ctl`'s rule, Desktop's 1,024 bytes, the deck's 4,096 and its own `validName` | `wellFormed` and one cap in `constants` | A1 |
 | A hidden name | `ctl`, the deck's navigator, Desktop twice | `listing.hidden` | A1 |
