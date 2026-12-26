@@ -1,9 +1,11 @@
 # audio form: audio served already in a deck's page form (proposed)
 
-Proposed and unbuilt. Nothing is built from it until the owner has answered the
-points left open to him ([below](#open-the-owners)): whether the deck's byte path is built
-first in the present loader; the load target; and, raised since, whether rates a deck
-refuses today are converted. None is decided.
+Proposed; its building has begun with the converter's side. Of the points left open
+([below](#open-the-owners)), the order is taken, by the coordinating session on the
+owner's behalf and his to reverse (2026-12-26): the deck's byte path first in the present
+loader, then ranges by need. The load target and whether rates a deck refuses today are
+converted are the owner's and undecided. What waits on them: converting any rate a deck
+does not take today, and nothing else; the converter is built for the rates a deck takes.
 
 Written by the desktop's session, for the desktop program, which does the converting.
 Agreed as revised, on the branch it was first written on (Core `topic/audio-form`), by the
@@ -72,8 +74,53 @@ samples and its jog's picture from the one after them. A new deck against an old
 
 A chunk before `data`, after `id3 `: the overview and the detail rows as `audio.waveform`
 makes them ([waveform.md](waveform.md)), at the deck's rate, made from the audio the conversion's mark names. A converter writes it for every file or for none: which is part of the converter's version, so a stat's size never waits to learn it. A deck takes it with the file it is loading and makes its own when there is none. No hash of the samples travels: the deck would have to hash what
-it is trying not to touch. The chunk's name and layout are settled with the deck's session
-when its load path takes it (its transport plan, "Load cost").
+it is trying not to touch. Its layout is below, proposed to the deck's session.
+
+## The two chunks' bytes (proposed to the deck's session)
+
+Every number is little-endian, as RIFF's are. Both bodies are of even size, so neither
+has a pad byte. A reserved byte is written 0 and a reader refuses a layout it does not
+know by the layout byte alone, never by a reserved byte's value.
+
+The conversion's mark, chunk `zlkm`, body 36 bytes. With RIFF's 12 bytes and `fmt `'s 24
+before it, its head is at byte 36 of the file and its body is bytes 44 to 79: the first
+80 bytes of a served file are its header, its form and its mark, one read.
+
+| At | Bytes | Field |
+|---|---|---|
+| 0 | 1 | the mark's layout: 1 |
+| 1 | 3 | reserved |
+| 4 | 4 | the converter's version |
+| 8 | 4 | the source's version (the qid's) |
+| 12 | 4 | the source's rate, Hz |
+| 16 | 8 | the source's frames |
+| 24 | 8 | the converted track's frames, equal to `data`'s size over 6 |
+| 32 | 4 | the size of what follows `data` and its pad: the pictures' chunk whole with its head, 0 with none |
+
+The waveform, chunk `zlkw`, after `id3 ` and directly before `data`. Its size follows
+from the converted frames alone: 16 + 4 x 1,024 + 4 x rows, where rows is the converted
+frames over 441, rounded up.
+
+| At | Bytes | Field |
+|---|---|---|
+| 0 | 1 | the chunk's layout: 1 |
+| 1 | 3 | reserved |
+| 4 | 4 | a detail row's frames: 441 (`model.waveform.detailRowFrames` of 44,100 Hz) |
+| 8 | 4 | the overview's columns: 1,024 (`constants.waveform.overview_columns`) |
+| 12 | 4 | the detail's rows |
+| 16 | 4 x columns | the overview, a `model.waveform.Column` each (4 bytes: the peak, three bands) |
+| after it | 4 x rows | the detail's rows from the track's start, a `Column` each |
+
+A column is what `audio.waveform`'s `Overview` and `Detail` make from the converted
+frames, so a deck that takes the chunk has the columns its own loader would have made
+from the same pages, and a test holds the two equal. A reader refuses a chunk whose row
+frames, columns or rows are not those its own constants and the mark's frames give, and
+makes its own waveform as with none.
+
+The most before `data`, with the `id3 ` chunk's body held to 65,536 bytes (below): 12 +
+24 + 44 + 8 + 65,536 + 8 + 16 + 4,096 + 4 x rows + 8 for `data`'s head. A track of one
+hour, the longest a deck takes, has 360,000 rows: 1,509,752 bytes, about 0.12 s of a 100 Mbit
+link beyond the audio. A track of four minutes has 24,000 rows: 165,752 bytes.
 
 ## The desktop's side
 
@@ -83,7 +130,7 @@ when its load path takes it (its transport plan, "Load cost").
 | What it is given | a list of paths relative to the shared folder, in order: empty until the library supplies the prepare playlists; the on-demand path works alone meanwhile |
 | What it holds | converted tracks in memory up to a setting, the largest it may hold; past it the least recently asked for goes first, never one a deck has open |
 | A size before conversion | a stat gives the served file's exact size and does not wait for the conversion. The size is the RIFF header, every chunk with its head and pad, and the track's length times 6. The length is from the source's header: `file_frames` is the count the deck's own decode gives, for an MP3 the frames its Xing or Info tag counts, less the delay and padding its LAME extension gives (none where there is no extension), as `audio.mp3` reads them. The `id3 ` chunk's size needs the source's tags read and translated, the picture chunk's the source's picture found, read once with them, and the waveform chunk's size follows from the length: the desktop reads a source's tags once, at the first stat or listing that needs its size, and keeps the size with the source's version and the converter's |
-| The most before `data` | the `id3 ` chunk carries no picture and is bounded by the tag readers' own bounds (`constants.tags`); the chunks before `data` together (the mark, `id3 `, the waveform) have a stated largest size, to be fixed with the waveform chunk's layout, and a source whose translated tags would pass it is served with the text it has room for and the marks first |
+| The most before `data` | the `id3 ` chunk carries no picture and is bounded by the tag readers' own bounds (`constants.tags`); its body is held to 65,536 bytes, so the chunks before `data` together (the mark, `id3 `, the waveform) have the largest size given with [the chunks' bytes](#the-two-chunks-bytes-proposed-to-the-decks-session), and a source whose translated tags would pass it is served with the marks first and the text it has room for |
 | Tags | a source whose tags are not ID3 (a FLAC's comments, base64 Serato objects) is written as ID3 frames in the `id3 ` chunk. To be tested for each source container: the marks, the grid and the tempo read from the served file are those read from the source, and the served file's path maps back to one source |
 
 ## What it costs and what is not known
@@ -123,8 +170,9 @@ when its load path takes it (its transport plan, "Load cost").
 
 ## Open, the owner's
 
-1. Whether the deck's byte path is built first in the present loader (whole track, front
-   to back), then made ranges by need with the residents (its steps 7 and 8).
+1. Taken, on the owner's behalf and his to reverse (2026-12-26): the deck's byte path is
+   built first in the present loader (whole track, front to back), then made ranges by
+   need with the residents (its steps 7 and 8).
 2. The load target. The owner's figure (2026-12-25): a whole track loaded in 2 to 5 s at
    most, even on a 100 Mbit link. A whole track in 2 to 5 s holds at 100 Mbit only for tracks of about
    four minutes or less at 24 bits; playable in well under a second is what ranges by need
