@@ -16,7 +16,9 @@ waveforms ([waveform.md](waveform.md)) and to play a preview.
 
 | Caller | For |
 |---|---|
-| `zlktr-xz`, `src/deck/disk/decode.zig` (`Decoding`) | `pcm.unpack` for a page's frames out of the window; `flac.decode` and `zlktr_mp3.Decoder.frame` a frame at a time, each from the byte the last ended at, and again from a page's resume point |
+| `audio/decoding.zig` (`Decoding`), below | `pcm.unpack` for a run's frames out of the window; `flac.decode` and the MP3 decoder's `frame` a frame at a time, each from the byte the last ended at, and again from a resume point |
+| `zlktr-xz`, `src/deck/disk/Loader.zig` | `Decoding` for a page's frames as a file arrives through its load window, a frame a call with its clock looked at between calls |
+| the desktop's converter | `Decoding` over a file front to back, with no bound a call ([audio-form.md](audio-form.md)) |
 | `zlktr-xz`, `tests/encoded/` | the loader's decoding over the reference encoders' files: stays there, as a check of the program's path |
 | the desktop | the same three over a file read front to back, for its waveforms; and from a resume point for a preview |
 
@@ -58,12 +60,33 @@ The vendored decoder is minimp3 at commit `48e3a085f0e1a99446b34614e1e7f17f09dc2
 that compiles it (Layer III alone, float samples): `zlktr-xz`'s `vendor/minimp3/` moved
 whole, its README with it.
 
+## A file's decoding
+
+[`src/audio/decoding.zig`](../../src/audio/decoding.zig): the loader's decoding of `zlktr-xz`
+(`src/deck/disk/decode.zig`), moved, so that a deck's loader and a desktop's converter have
+a file's frames by one path. It reads no file and no clock.
+
+| Name | Is |
+|---|---|
+| `Window` | what has arrived of a file: its bytes from `base`, the file's size, whether more will come. `arrived()`; `readAt`, as the header's parser and the picture's finder read: past what has arrived fails until no more comes |
+| `Decoding(source_most, Mp3)` | one file's decoding, a value of fixed size, too large for a stack: the frames decoded and held, the resume points, the decoders' memory. `source_most`, the most of a file's frames one run asks for, is the program's number. `Mp3` is `zlktr_mp3.Decoder`, which a program hands in because that module links C and this one does not reach it |
+| `begin(header)`, `resumeAt(header, point)` | from the file's start, or from a run's resume point (`noted` when the run was first had); `keepFrom(header, needs)` is the first byte any run from there wants |
+| `frames(header, window, needs, most) Supply` | the run's frames at 24-bit scale: `ready`; `wait`, more of the file is wanted; `later`, `most` frames of a compressed file were decoded and the run wants more; `lost`, the bytes end before them or a frame does not decode (`failed`). `most` is how a caller with a deadline bounds a call: it hands in 1 and looks at its clock between calls; a caller with none hands in as many as there are |
+| `frames_decoded`, `clipped`, `noted`, `failed` | frames of a compressed file decoded since `begin` (it wraps; a caller timing a call knows by it whether the call decoded); samples held to full scale; the resume point of the run last asked for; why decoding stopped |
+
+Tested: samples that lie as they are, from windows that begin anywhere, waiting, lost and
+ended short (`audio/decoding.zig`); an MP3 through the decoder a frame a call, as many as
+there are and none, a frame not wholly arrived, and the track's last run (`src/mp3.zig`).
+A FLAC's and an MP3's samples through it against the reference encoders' files stay
+`zlktr-xz`'s `tests/encoded/`.
+
 ## What stays in the program
 
-`zlktr-xz` keeps the loader's decoding (`disk/decode.zig`): the window, the frames held
-between pages, the resume points, the turn's budget. Its `src/deck/codec/` and
-`vendor/minimp3/` are deleted in the change that adopts this, its build taking `zlktr_mp3`
-from this library at the commit its `build.zig.zon` names, compiled as this build compiles it.
+`zlktr-xz` keeps the loader's use of the decoding: its load window, which runs it asks for,
+the turn's budget and the clock that keeps it, and the longest a frame took. Its
+`src/deck/codec/` and `vendor/minimp3/` are deleted in the change that adopts this, its
+build taking `zlktr_mp3` from this library at the commit its `build.zig.zon` names, compiled
+as this build compiles it.
 
 | Tests that move | From |
 |---|---|
@@ -73,10 +96,6 @@ from this library at the commit its `build.zig.zon` names, compiled as this buil
 
 ## Open
 
-- The loader's decoding (`disk/decode.zig`: a page's frames had from a window of a file's
-  bytes, in order, and again from a resume point) is pure but for the turn's clock. If the
-  desktop wants the same reading for its waveforms and its previews, it is a plan of its own
-  after this one, its clock handed in.
 - Conversion between rates (`zlktr-xz`'s `disk/convert.zig`) moves only if a second program
   needs it: the desktop's library needs neither conversion nor the resampler
   (`zlktr-xz`'s files.md). Its plan waits for the desktop to say it does.
