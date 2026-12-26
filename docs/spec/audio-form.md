@@ -272,8 +272,7 @@ for the prepare playlists, and a deck's byte path.
 Changed with the desktop's serving: [decoders.md](decoders.md) no longer says the desktop
 needs neither conversion nor the resampler; [tree.md](tree.md) says `audio/<path>` is the
 library's files as they are, or converted to the page form under the same name; and
-`zlktr-desktop`'s net.md, library.md and plan. Still to change, the loader's item with a
-deck's byte path and the rest true since the desktop's serving:
+`zlktr-desktop`'s net.md, library.md and plan. Still to change:
 
 - `zlktr-xz`, files.md: "The desktop needs neither conversion nor the resampler for its
   library"; and the loader gains the byte path and its refusals.
