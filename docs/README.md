@@ -20,7 +20,7 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | Serato's beat grid and cues and loops, decoded | [spec/serato.md](spec/serato.md) |
 | A deck's model: its state, what it is sent, an event applied, a block's step and what a block leaves; its cues and its loops, the plan across the projects (proposed) | [spec/deck.md](spec/deck.md) |
 | Reverse, censor, instant start, search, track search, the tracks in memory and the prepare playlists (proposed) | [spec/deck-transport.md](spec/deck-transport.md) |
-| Audio served already in a deck's page form: the form, what a deck and a desktop do with it (proposed) | [spec/audio-form.md](spec/audio-form.md) |
+| Audio served already in a deck's page form: the form, what a deck and a desktop do with it (proposed; the desktop's serving built) | [spec/audio-form.md](spec/audio-form.md) |
 | A drive's `deck.conf`: the form of a configuration file | [spec/config-file.md](spec/config-file.md) |
 | The ring and the published value; lifetimes; what a hot path may call | [spec/realtime.md](spec/realtime.md) |
 | What a device says of itself to another: decks, clocks, channels | [spec/device-state.md](spec/device-state.md) |
