@@ -657,3 +657,34 @@ test "a file's decoding of a FLAC: runs with everything held let go between them
     try testing.expectEqual(decoding_file.Supply.lost, d.frames(four_header, .{ .bytes = file[16..], .file_bytes = file.len - 16, .read_end = true }, .{ .first = 0, .count = 100 }, std.math.maxInt(u32)));
     try testing.expectEqual(@as(?decoding_file.Failed, .{ .at = 0, .why = .out_of_place }), d.failed);
 }
+
+/// Too large for a stack.
+var file_converting: @import("converting.zig").Converting(NoMp3) = .{};
+
+test "a FLAC converted: its frames as the form's words, chunk after chunk over the frames' edges" {
+    const converting = @import("converting.zig");
+    const file = fourFrames();
+    const window: decoding_file.Window = .{ .bytes = &file, .file_bytes = file.len, .read_end = true };
+    const c = &file_converting;
+    try testing.expectEqual(@as(?u64, 4 * 4096), converting.framesOf(four_header));
+    c.begin(four_header);
+    var out: [converting.chunk_bytes]u8 = undefined;
+    var rows: [converting.chunk_rows]@import("../model.zig").waveform.Column = undefined;
+    var chunk: usize = 0;
+    while (true) : (chunk += 1) {
+        const made = switch (c.step(window, &out, &rows)) {
+            .made => |made| made,
+            .done => break,
+            .wait, .lost => return error.TestUnexpectedResult,
+        };
+        try testing.expectEqual(@as(u32, 4096), made.frames);
+        // frame `chunk` of the file: its 16-bit values, a zero byte under each
+        const v: i16 = @intCast(chunk + 1);
+        var want: [6]u8 = @splat(0);
+        std.mem.writeInt(i16, want[1..3], v, .little);
+        std.mem.writeInt(i16, want[4..6], -2 * v, .little);
+        for (0..4096) |i| try testing.expectEqualSlices(u8, &want, out[i * 6 ..][0..6]);
+    }
+    try testing.expectEqual(@as(usize, 4), chunk);
+    try testing.expectEqual(@as(u32, 0), c.held());
+}
