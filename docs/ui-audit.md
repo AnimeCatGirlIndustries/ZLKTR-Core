@@ -21,6 +21,11 @@ measurement named with its date, and each finding that needs a run names it. Two
 of the unit are used, both of 2026-12-24 on kernel key 5673a1b1 with the deck program
 idle: its list of input devices, and one run of raw sequential reads from two drives.
 
+Line numbers are those commits'. Since then ZLKTR-XZ's `control/step.zig` and
+`links/control_map.zig` have gained the deck's REV, SEARCH and instant-start bindings (to
+`e7931ee`), which move later lines of the step and change no finding here; the first step
+of the plan reads each finding again at the main it starts from.
+
 Paths are `core/`, `xz/`, `desktop/` and `linux/` for the four projects. Size: S under a
 day, M days, L a week or more or several projects.
 
