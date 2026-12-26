@@ -154,9 +154,8 @@ that expected peer. A mismatch ends the attempt; it must not relabel the peer or
 re-key it. A manual endpoint without a prior UID gets its peer identity from the
 confirmed code pairing, not from DNS.
 
-This check complements pairing; it does not repair the resume-binding gap or
-provide the message seal. Those remain [ninep-plan.md's gaps](../ninep-plan.md#gaps-and-risks)
-and O30/O42. Discovery cannot make an unsealed 9P session safe.
+This check complements pairing and the message seal ([ninep.md](ninep.md#the-seal)) and
+replaces neither. Discovery cannot make an unsealed 9P session safe.
 
 ## The machine
 

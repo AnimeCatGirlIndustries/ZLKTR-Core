@@ -197,7 +197,7 @@ the deck's threads in the emulator. Check the consumer plans for physical pairin
 ## Pairing
 
 [spec/ninep.md, Pairing](spec/ninep.md#pairing); the design and its reasons are in
-[ninep-plan.md](ninep-plan.md#the-handshake-and-keying-o42).
+[ninep-plan.md](ninep-plan.md#the-handshake-and-keying).
 
 A device that serves files shows a six-digit code on its screen when a person asks it to.
 The person types the code on the device that wants access. The code lasts a minute and

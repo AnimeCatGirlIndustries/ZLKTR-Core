@@ -47,7 +47,7 @@ All thirteen requests of the original dialect and nothing added.
 | The message size | the negotiated `msize` is an argument. A message that claims more is `Malformed` before anything more is read |
 | Deadlines | the caller's. The codec states only that decoding a whole message is one bounded pass |
 | I/O | none: the deck drives it from its ring, the desktop from `std.Io` |
-| A reply's payload | a view into the caller's buffer; a `read`'s data is never copied, so a page can be read straight into its place |
+| A reply's payload | a view into the caller's buffer: the codec copies nothing. The client machine takes whole messages and copies a `read`'s data into the buffer its request lent ([ninep.md](ninep.md)) |
 | Sizes | `msize` is accepted between 32 KiB and the caller's own greatest; what a device asks for is its own (a deck 64 KiB, a desktop up to 1 MiB) |
 | Errors | the reply's string is a `Refusal`'s word |
 | Tested against | bytes recorded from an independent reference 9P2000 client and server, kept as vectors with their source named |
@@ -69,4 +69,4 @@ in a server.
 |---|
 | No record's layout is defined; each comes with its vectors |
 | The multicast discovery profile is drafted in [discovery.md](discovery.md); O35 and its implementation gaps remain open. Pairing is [ninep.md](ninep.md)'s |
-| Every connection is sealed from `Tattach` on, a ChaCha20-Poly1305 record under keys from pairing or resume ([open.md](../open.md), O30). Not built (plan step 15); it is to sit beside the codec, and a page is still to be read into its place, decrypted where it lies |
+| Every connection is sealed from `Tattach` on, a ChaCha20-Poly1305 record under keys from pairing or resume. Built beside the codec (`ninep/seal.zig`) and driven by the link: a record is sealed and opened in place ([ninep.md](ninep.md#the-seal)) |

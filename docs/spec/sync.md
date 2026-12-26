@@ -94,7 +94,7 @@ files and frames move by 9P2000, the original dialect, not
 HTTP; and a device's state, a screen of rows, a change batch, a load asked for and a job's
 progress are files in the one tree a device serves ([tree.md](tree.md)). The codec, pairing
 and the server's connection machine are [ninep.md](ninep.md); every connection is sealed end
-to end from `Tattach` on (O30). A transfer is verified by the file's hash before its rename
+to end from `Tattach` on ([ninep.md](ninep.md#the-seal)). A transfer is verified by the file's hash before its rename
 and resumed by file.
 
 How a deck's disk thread drives a 9P read as it drives a stick's page read (one `Tread` in

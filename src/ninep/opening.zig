@@ -2,7 +2,7 @@
 //! CPace by a code or by a kept session key, the root attached, the auth fid clunked.
 //! docs/spec/ninep.md, The opening.
 //!
-//! Apart from the client so that the handshake can be thought again (docs/open.md, O42)
+//! Apart from the client so that the handshake can be thought again
 //! without the client changing: it gives the agreed message size, the server's uid and the
 //! session key, and the client is told the size alone.
 //!

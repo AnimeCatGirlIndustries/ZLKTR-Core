@@ -9,7 +9,7 @@ The device API uses a 9P2000 file tree. See the [codec](ninep.md), [model](model
 |---|---|
 | Dialect | 9P2000, the original, all thirteen requests and nothing added ([wire.md](wire.md#9p2000)). Its error is a string, so a refusal travels by its word |
 | Pairing | `Tauth` carries CPace; an attach that is not paired fails `not_paired` ([ninep.md](ninep.md#pairing)) |
-| Sealing | every message from `Tattach` on crosses inside a sealed record ([open.md](../open.md), O30; plan step 15) |
+| Sealing | every message from `Tattach` on crosses inside a sealed record ([ninep.md](ninep.md#the-seal)) |
 | Not used | `remove` outside `incoming/`; `Twstat` is refused everywhere (its word is to choose); links, modes and owners mean nothing and are fixed |
 | Transport | TCP. `msize` never below `constants.ninep.msize_min`; what each device asks for is its own ([wire.md](wire.md#9p2000)) |
 | Who serves | every device, the same tree. The desktop is a client of a deck; a deck may be a client of another device. Ports and advertised endpoints are [discovery.md](discovery.md#scope)'s (draft, O35) |

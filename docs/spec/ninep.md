@@ -68,7 +68,7 @@ balanced PAKE of draft-irtf-cfrg-cpace-21, for ristretto255 and SHA-512 (its sec
 confirmation (its section 10.4) both ways. A connection made again resumes under the kept
 key with a fresh exchange of its own, and either way one key schedule gives the
 connection's seal keys and its binding (the design and its reasons:
-[ninep-plan.md](../ninep-plan.md#the-handshake-and-keying-o42), O42, answered by the owner on
+[ninep-plan.md](../ninep-plan.md#the-handshake-and-keying), answered by the owner on
 2026-11-29).
 
 | CPace's input | Here |
@@ -177,7 +177,7 @@ serves through `Host`.
 pub const Capacity = struct {
     fids: u16,       // fids one connection may hold, auth fids included
     pending: u16,    // requests answered later, at once; each holds its tag and its reply buffer
-    prefix: u16 = 0, // bytes the caller keeps before each reply for the seal's header (step 15)
+    prefix: u16 = 0, // bytes the caller keeps before each reply for the seal's header
     suffix: u16 = 0, // and after it for the seal's tag
 };
 
@@ -252,7 +252,7 @@ scalar.
 | A fid already open | walked from, opened or created in again: `fid_in_use` |
 | `Tversion` | on a connection already agreed, the steps of `reset` run first (every pending request abandoned, every fid clunked), as 9P has it, then the version is answered |
 | Auth | `Tauth`'s afid is a fid of its own kind. uname is the client's uid as text ([units](units.md#identities)); anything else, a sign or a separator among its sixteen places included, is refused `malformed`. A uname that is the server's own uid is refused `not_paired` before a challenge is offered: no key or code of this device's is another's. It is not what stops a reflected resume, whose reflector claims the peer's uid; [the opening](#the-opening)'s check does that. A read of the auth fid gives the `Challenge`, then the `Confirmation` once a `Response` written to it has checked, whole, or `malformed` for a count too short to hold it; a refused response answers the write `not_paired`, and a `Tremove` of it is refused `read_only` and clunks it. One pairing at a time a connection: a second `Tauth` while one is held is `busy`. `Tattach` names an afid whose response checked, or is refused `not_paired` |
-| The seal | `out` begins `capacity.prefix` bytes before the reply and ends `capacity.suffix` after it; the reply slice excludes both. Step 15 adds a stage that opens a record into a whole message before `answer` and seals the reply in place after it: no signature changes |
+| The seal | `out` begins `capacity.prefix` bytes before the reply and ends `capacity.suffix` after it; the reply slice excludes both. The link opens a record into a whole message before `answer` and seals the reply in place after it ([the link](#the-link)) |
 | `reset` | for a dropped connection: every pending token forgotten, every fid clunked, the version forgotten |
 | Where `complete` is called | on the connection's own thread or task, as `answer` is: a host that finishes work elsewhere sends the completion back through its own queue |
 
@@ -279,7 +279,7 @@ every deadline.
 pub const Capacity = struct {
     files: u16,      // files held open at once, the root apart
     requests: u16,   // requests outstanding at once, each holding a tag; several are legal. At most 32,767
-    prefix: u16 = 0, // bytes the caller keeps before each message for the seal's header (step 15)
+    prefix: u16 = 0, // bytes the caller keeps before each message for the seal's header
     suffix: u16 = 0, // and after it for the seal's tag
 };
 
@@ -373,7 +373,7 @@ into its one receive buffer and hands them over.
 ### The opening
 
 `src/ninep/opening.zig`: what makes a session, as a machine of its own with the same
-`send` and `receive`, so the handshake can be thought again ([open.md](../open.md), O42)
+`send` and `receive`, so the handshake can be thought again
 without the client changing. Today's: `Tversion`, `Tauth`, the challenge read, the response
 written, the confirmation read and checked, `Tattach`, and the auth fid clunked.
 
@@ -489,10 +489,10 @@ session.
 ## The seal
 
 [`src/ninep/seal.zig`](../../src/ninep/seal.zig): one whole 9P message as a sealed record,
-as every message crosses once a connection's pairing or resume has checked
-([open.md](../open.md), O30). Its keys come from the handshake
-([ninep-plan.md](../ninep-plan.md#the-handshake-and-keying-o42)); the link seals and opens
-with it ([ninep-plan.md](../ninep-plan.md#the-seal-plan-step-15), step H3).
+as every message crosses once a connection's pairing or resume has checked.
+Its keys come from the handshake
+([ninep-plan.md](../ninep-plan.md#the-handshake-and-keying)); the link seals and opens
+with it ([ninep-plan.md](../ninep-plan.md#the-seal)).
 
 | Part | Bytes |
 |---|---|
@@ -554,8 +554,8 @@ its caller's ([files.md](files.md)).
 
 ## Parked: a venue's key answering the challenge
 
-Parked with venue features (open.md O42: the handshake and keying are to be thought
-again). Kept so the rethink starts from it; nothing of it is built.
+Parked with venue features: the handshake and keying are to be thought
+again. Kept so the rethink starts from it; nothing of it is built.
 
 A locked unit keeps its venue's Ed25519 public key in its lock record, which survives a
 restart where pairing's keys do not. A venue's desktop could then answer a `Tauth` by its

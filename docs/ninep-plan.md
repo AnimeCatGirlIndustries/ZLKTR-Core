@@ -31,7 +31,7 @@ are the choices behind it and why.
 | A request of several messages is stepped, never sent ahead | a server may answer in any order; a `Topen` of a fid still being walked is refused. If a later step is refused the machine clunks the fid before it reports, so no fid is lost |
 | A read or a stat given up (`forget`) is flushed | found when the machine was written: this library's server never answers a request pending on a fid that is then clunked, so without a `Tflush` every unload of a lane with a read in flight would hold a slot for the session's life, and so would a read of `events` given up (the desktop's finding). The flush has a tag of its own for each slot, so it takes none; the buffer the request borrowed is the caller's again at once. An open given up is not flushed: it runs on and is clunked |
 | Messages are sent in the order they came due | the deck's reader names what it wants most urgent first; with several reads in flight the machine must not reorder them |
-| A late request is flushed and the session kept | the first build ended the session, the deck's rule; C8 changed it with no signature changed, since `late` already answered whether the session survives. Only a request found late again, its flush unanswered too, ends the session: the far end has stopped answering. So a caller may give a peer a deadline shorter than a drive's and ask a stalled read again, rather than lose every file on the peer |
+| A late request is flushed and the session kept | the first build ended the session, the deck's rule; it was changed with no signature changed, since `late` already answered whether the session survives. Only a request found late again, its flush unanswered too, ends the session: the far end has stopped answering. So a caller may give a peer a deadline shorter than a drive's and ask a stalled read again, rather than lose every file on the peer |
 | The session's end is one value | the caller turns it into "the volume is gone" for every file, as a pulled stick ("network disks should behave like local"). The machine reports no request one by one |
 | The opening is a machine of its own | version, `Tauth` with CPace, attach. It gives the agreed `msize`, the server's uid and the session key; the client after it knows nothing of how the session was keyed, so the handshake is replaced without touching it |
 | Not the machine's | connecting, reconnecting, backing off, keeping alive, the screen that asks for a code, deadlines' lengths: each program's own |
@@ -49,8 +49,8 @@ The unit's port carries about 11.9 MiB a second.
 | M1 | A page's round trip: its spread over a minute, quiet and with both decks playing | the unit, from a host on its network | its worst is well inside the read's deadline, and its usual under 5.8 ms or M2 makes up for it |
 | M2 | Bytes a second at one, two and four reads in flight | the emulator, then the unit | sixteen lanes' 4.2 MB a second with room; it fixes `Capacity.requests` |
 | M3 | What a call costs on the Cortex-A9: `receive` of a page, and the opening's two scalar multiplications | the unit, on the disk thread at its class | a page's, its copy included, is a small part of a turn; the opening's is a reading and not a guess (the file-interface session expects it to fit the disk thread's turn: once a connection, beside a FLAC page's 4 ms) |
-| M4 | A cable pulled, and a far end that stops answering: how long until every lane is `gone`, and how long a new session takes | the emulator's wire, then the unit | within the read's deadline; it says whether C8 is worth building |
-| M5 | ChaCha20-Poly1305 over a page | the unit | plan step 15's own measure, before C9 |
+| M4 | A cable pulled, and a far end that stops answering: how long until every lane is `gone`, and how long a new session takes | the emulator's wire, then the unit | within the read's deadline; it says whether keeping a session past a late read is worth its cost |
+| M5 | ChaCha20-Poly1305 over a page | the unit | measured before the seal was built: [Readings](#readings) |
 
 The measuring is `zlktr-xz`'s program (its T3) with a peer as its volume; the far end is
 its runner on the emulator (the server's machine over nodes a test names, reached over the
@@ -71,7 +71,7 @@ Each with who took it, where and on what. Three are from the unit: two unsealed 
 | 2026-11-24 | the unit, by `zlktr-xz`'s file layer with `xs` (its probe `peer-read`, `peer-volume` f9debaf; its reads block until answered and apply no deadline), to the desktop's `zlktr serve --code` on the owner's Mac. **Path: Wi-Fi** (the Mac's only addressed interface is its Wi-Fi); host load 1.4 to 2.6. Run 1, 64 KiB asked, 60 s | a 3.2 MB WAV | connect 13.8 ms; the opening 54.5 ms, its longest receive (M3) 9.4 ms; an open 35.7 ms. M2, pages of 24,576 bytes at 1 / 2 / 4 in flight: 1,209 / 2,073 / 2,514 kB/s. M1, one page at a time, 3,094 reads: 8.7 ms least, 19.4 ms mean, 44.2 ms at the 99th, 394 ms most; none under 5.8 ms, 3,074 under 49 ms (20 over) |
 | 2026-11-24 | the same, run 2, 128 KiB asked, 30 s | the same file | connect 6.9 ms; the opening 64.9 ms, M3 10.7 ms; an open 36.8 ms. M2: 1,329 / 1,940 / 2,111 kB/s. M1, 1,435 reads: 9.0 ms least, 20.9 ms mean, 55.6 ms at the 99th, **907 ms most**; 1,414 under 49 ms (21 over) |
 | 2026-11-29 | the unit, with `xs`: a benchmark of this library's own `seal` and `pairing` at core 689cb47 (a binary not kept; ReleaseSafe, the deck's target and processor), one thread in the default class, beside the running deck program (load 3.6), two runs | M5 and M3: the seal and the handshake's calls, no network | seal or open a page of 24,576 bytes: 1.07 to 1.10 ms at the median (about 22.5 MB/s), 1.66 ms at most; a 64 KiB message 2.95 ms (22.2 MB/s); an 11-byte message 4.7 µs. A server's offer with no code shown (Yr) 3.1 ms; with a code shown (Ya and Yr) 7.0 ms; judging a pairing 3.9 ms; judging a resume 3.8 ms. The client's resume 6.9 ms; its pairing (the challenge's receive) 7.7 ms. The two runs agree within 3 % |
-| 2026-11-29 | the desktop ("zlktr-desktop"), by hand: its main (759c3a7) built against core 573916c (H3) from a plain export; `zlktr serve --code` and `probe`, `ls`, `cat` on one machine. **Path: loopback**, through a recording TCP relay of its own | the first sealed sessions over a real socket | each paired and attached; a 3 MB random file came back byte for byte; a wrong code refused `not_paired`. In the 3,004,570 bytes the relay recorded, none of 30 samples of 32 bytes taken from the file appears, nor the file's or the directory's name: only `9P2000`, from the `Tversion`, which crosses before the seal. Its tests: 8/8 steps, 20/20 |
+| 2026-11-29 | the desktop ("zlktr-desktop"), by hand: its main (759c3a7) built against core 573916c from a plain export; `zlktr serve --code` and `probe`, `ls`, `cat` on one machine. **Path: loopback**, through a recording TCP relay of its own | the first sealed sessions over a real socket | each paired and attached; a 3 MB random file came back byte for byte; a wrong code refused `not_paired`. In the 3,004,570 bytes the relay recorded, none of 30 samples of 32 bytes taken from the file appears, nor the file's or the directory's name: only `9P2000`, from the `Tversion`, which crosses before the seal. Its tests: 8/8 steps, 20/20 |
 | 2026-11-29 | the deck's network line ("9p and network code audit"): zlktr-xz main (db1e3f6) with its branch `net-test-links` (d731df3, tests only: the deck's test far ends and test desktop on core's links) and core.lock at 573916c. **Path: the emulator** (its 32-bit machine, the area `drive`) and a Linux container | the deck's `Files` and `Net` thread against a far end on core's link | `zig build test` passes, and the emulator's area `drive` ("1 test binaries passed ... in 100248 ms"): a sealed session opened, a resume by a key, a browse, a file loaded, a held read and its flush, all in records. Without the tests' change, three test files that spoke 9P by hand failed: they sent or expected clear text after the confirmation. The deck program needed no change. The area's time against the pinned core differed by 25 s on a host whose load moved between 6 and 21: nothing is read into it |
 
 What it shows: the client and the opening work against a real socket and a server that is
@@ -85,7 +85,7 @@ What the seal and the handshake cost on the deck (M5, M3), from the run of 2026-
 | A page sealed or opened | about 1.1 ms of one A9 core, 22.5 MB/s. Zig's ChaCha20-Poly1305 does not use the A9's NEON on this target |
 | What a load of lanes costs | two lanes (0.53 MB/s): about 2.4 % of a core. Sixteen (4.2 MB/s): about 19 %. The wired port's ceiling (12.5 MB/s): about 55 %, every byte opened on the disk thread |
 | So | the seal does not stop the deck streaming at any number of lanes the network carries, but at sixteen lanes it is a fifth of a core on the disk thread, beside a FLAC page's 4 ms. A faster ChaCha20-Poly1305 for the A9 (NEON) is the lever if a reading of the whole deck says that fifth matters; not built, not proposed until then |
-| The handshake | every call under 8 ms, once a connection: the client's resume 6.9 ms, its pairing 7.7 ms. K3's price on a serving deck, one scalar multiplication a `Tauth`, is 3.1 ms |
+| The handshake | every call under 8 ms, once a connection: the client's resume 6.9 ms, its pairing 7.7 ms. A serving deck's price, one scalar multiplication a `Tauth`, is 3.1 ms |
 | H3 | may proceed: M5 is read |
 
 What the unit's runs over Wi-Fi show, against [what is measured](#what-is-measured):
@@ -97,7 +97,7 @@ What the unit's runs over Wi-Fi show, against [what is measured](#what-is-measur
 | Sixteen do not, over this Wi-Fi | they need 4.2 MB a second, more than 2.5 at four in flight, and no read came under 5.8 ms. Whether wired does is not read |
 | 128 KiB buys nothing | run 2 is no faster than run 1. 64 KiB stands |
 | The opening fits a turn | its longest call on the A9 is 9.4 to 10.7 ms, once a connection, against a FLAC page's 4 ms a turn |
-| A stall near a second | run 2's slowest read took 907 ms. Nothing ended: the probe applies no deadline, and the deck gives a peer's read a drive's, `config.load.read_within_ms`, 10 s (the file layer; the 500 ms here before was the deck's proposal, never configured). But a peer given only a drive's deadline waits 10 s on a stall before it does anything. With C8 a late read is flushed and the session kept, so the deck can give a peer a shorter deadline and ask a stalled read again under its loader's three tries. The number is the file layer's, to set from a wired run. A deck that loads a whole track before most of it plays ("Whole track in cache for now") holds no window ahead of a playhead to size it from yet |
+| A stall near a second | run 2's slowest read took 907 ms. Nothing ended: the probe applies no deadline, and the deck gives a peer's read a drive's, `config.load.read_within_ms`, 10 s (the file layer; the 500 ms here before was the deck's proposal, never configured). But a peer given only a drive's deadline waits 10 s on a stall before it does anything. A late read is flushed and the session kept, so the deck can give a peer a shorter deadline and ask a stalled read again under its loader's three tries. The number is the file layer's, to set from a wired run. A deck that loads a whole track before most of it plays ("Whole track in cache for now") holds no window ahead of a playhead to size it from yet |
 
 Still to verify on hardware: a wired path, M4 (a cable pulled), and both decks
 playing.
@@ -106,11 +106,8 @@ playing.
 
 | | |
 |---|---|
-| Nothing over a network is measured | every number of a peer is the deck's plan's: the round trip, the deadline (500 ms), the rate |
-| The first sessions are not sealed | after `Tattach` nothing is authenticated or encrypted ([spec/ninep.md](spec/ninep.md#pairing)); anyone on the network can read a connection or take it over. As built today; the seal is C9 (K1) |
-| A write's bytes and the seal | a `Twrite` is sent as its header and the caller's bytes where they lie; a sealed record cannot leave them in the clear, so C9 either seals them in place or copies them. Unsolved until the seal has a form |
+| No wired run is measured | the [readings](#readings) are Wi-Fi's, loopback's and the emulator's. The deadline a deck gives a peer's read waits for a wired run |
 | Pairing on the disk thread | two scalar multiplications and a hash to the group in one call, the opening's `receive` of the challenge, unmeasured on the unit (M3). The longest call here; once a connection |
-| No far end runs yet | the server's machine has been driven only by its own tests: its first real client may find it wrong (C7) |
 | A server that is not ours | the machine is written against 9P2000, and tested against this library's server and plan9port's recorded messages; no foreign server is run against it |
 | A slot held by a request given up | until its flush is answered; a far end that never answers holds it until the session ends, which the caller's deadline brings. An open given up is not flushed and holds its slot until its steps answer |
 
@@ -128,11 +125,11 @@ the resume key is held in memory only.
 | Not proposed | the deck as the client showing the code. Pairing's roles would reverse: the side that shows would send its tag first. It would be a new mode of pairing with its records in another order, a change of format |
 | Who connects first | for the pairing the desktop opens the connection to the deck, so it needs the deck's address: by the same discovery (`_zlktr._tcp`), or the deck it was told of. The programs' to arrange |
 
-## The handshake and keying (O42)
+## The handshake and keying
 
 Use the [9P specification](spec/ninep.md) for the implemented handshake. Check both peers against the independent vectors.
 
-### The seal (plan step 15)
+### The seal
 
 | | |
 |---|---|
@@ -143,7 +140,7 @@ Use the [9P specification](spec/ninep.md) for the implemented handshake. Check b
 | A read | opened in place in the receive buffer; the client copies its payload into the request's buffer, as it does now |
 | A write | its body is copied into the record: no body sent where it lies under the seal. Closes the gap the client's spec names |
 | Through the server's relay | records pass unread and unchanged |
-| Its cost | M5: ChaCha20-Poly1305 over a page on the deck, at its class, before H3 is merged. Zig's own implementation may not use the A9's NEON; at Wi-Fi's 2.5 MB/s it will not matter, at a wired port's 11.9 MiB/s it may |
+| Its cost | M5: ChaCha20-Poly1305 over a page on the deck, at its class. Zig's own implementation may not use the A9's NEON; at Wi-Fi's 2.5 MB/s it will not matter, at a wired port's 11.9 MiB/s it may |
 
 ### What stays out
 
