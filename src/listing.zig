@@ -10,6 +10,13 @@ const std = @import("std");
 const p = @import("ninep/protocol.zig");
 const codec = @import("ninep/codec.zig");
 
+/// A hidden name: one that begins with a dot. A listing passes it over and no path may
+/// hold it, so a drive's own folder (`.zlktr`), a Mac's `._` files and `.Trashes` are
+/// neither shown nor served nor named in a line. An empty name is not hidden; it is no name.
+pub fn hidden(name: []const u8) bool {
+    return name.len > 0 and name[0] == '.';
+}
+
 /// One entry of a directory. A view: `name` lies in the listing it was read from.
 pub const Entry = struct {
     name: []const u8,
@@ -244,4 +251,14 @@ test "a page keeps a row's kind and length; a name longer than it holds is passe
     try testing.expect(page.row[0].directory);
     try testing.expectEqual(@as(u64, 4096), page.row[1].bytes);
     try testing.expectEqual(@as(?Small, null), Small.begin("too long a name", false));
+}
+
+test "a hidden name begins with a dot; an empty name and a dot elsewhere are not hidden" {
+    try std.testing.expect(hidden(".zlktr"));
+    try std.testing.expect(hidden("._Track.wav"));
+    try std.testing.expect(hidden("."));
+    try std.testing.expect(hidden(".."));
+    try std.testing.expect(!hidden(""));
+    try std.testing.expect(!hidden("a.wav"));
+    try std.testing.expect(!hidden("a."));
 }

@@ -107,9 +107,8 @@ Hold these. Each waits for a named phase and is removed there if it gains no cal
 
 ## One definition for each shared rule
 
-Every row is duplicated at the revisions above. The third column is the one
-definition. These of its names are proposed and do not exist yet: `listing.hidden` and
-`ctl.writePlayed`. The last column names the piece of
+Every row was duplicated at the revisions above; a row says where part of it is closed since. The third column is the one
+definition. Of its names `ctl.writePlayed` is proposed and does not exist yet. The last column names the piece of
 phase 1, or the later phase, that closes the row.
 
 | Concept | Definitions today | One definition | Closed by |
@@ -117,7 +116,7 @@ phase 1, or the later phase, that closes the row.
 | A uid as 16 hex digits | Core's own sites use the one pair. Left: the deck's play line and about fifteen sites in Desktop, whose two parsers disagree on length | `ids.Uid.text` and `parse` | A1 |
 | A file's version | `u64` nanoseconds at a drive's open, `u32` seconds in a listing and in `ctl.Played`, truncated again by the loader, seconds clamped in Desktop's qid | One function from times and size to one width | A2 |
 | A path and a name | `files.op.wellFormed` (765 bytes a name), `ctl`'s rule, Desktop's 1,024 bytes, the deck's 4,096 and its own `validName` | `wellFormed` and one cap in `constants` | A1 |
-| A hidden name | `ctl`, the deck's navigator, Desktop twice | `listing.hidden` | A1 |
+| A hidden name | Core's `ctl` uses the one rule. Left: the deck's navigator, Desktop twice | `listing.hidden` | A1 |
 | The served tree's names | `lib`, `audio`, `device` built in Desktop, parsed in the deck's loader, copied in each test host | Constants with one builder and parser | A3 |
 | The root and `device` nodes | The deck, Desktop and Desktop's test host. The fixed qid path and the open-mode rule differ between them | A host of fixed nodes in Core, embedded by each program | A3 |
 | A listing entry as sent | `listing.put` writes qid path and time as zero, so Desktop encodes its own | `listing.put` carrying both | A3 |

@@ -5,6 +5,7 @@
 //! Pure: a line in, a view of it out. No allocation; one pass over the line.
 const std = @import("std");
 const Uid = @import("ids.zig").Uid;
+const listing = @import("listing.zig");
 
 pub const Error = error{
     /// Not one command of this grammar: the word is `malformed`.
@@ -84,7 +85,7 @@ fn checkPath(path: []const u8) Error!void {
     if (std.mem.indexOfScalar(u8, path, 0) != null or !std.unicode.utf8ValidateSlice(path)) return error.Malformed;
     var names = std.mem.splitScalar(u8, path, '/');
     while (names.next()) |name| {
-        if (name.len == 0 or name[0] == '.') return error.Malformed;
+        if (name.len == 0 or listing.hidden(name)) return error.Malformed;
     }
 }
 

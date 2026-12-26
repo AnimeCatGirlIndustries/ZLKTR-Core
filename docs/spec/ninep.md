@@ -536,7 +536,12 @@ pub const Entry = struct { name: []const u8, directory: bool, bytes: u64, versio
 pub fn entryBytes(name_bytes: usize) usize;                  // what a buffer holds for one more
 pub fn next(listing: []const u8, at: *usize) Error!?Entry;   // null at the end
 pub fn put(into: []u8, entry: Entry) Error!?usize;           // null when it does not fit
+pub fn hidden(name: []const u8) bool;                        // a name that begins with a dot
 ```
+
+A hidden name is one that begins with a dot. Whatever lists a directory passes it over,
+whatever serves a tree refuses to walk to it, and a `ctl` line's path may not hold it.
+`hidden` is the rule's one statement in code.
 
 | Rule | |
 |---|---|
