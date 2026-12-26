@@ -165,8 +165,29 @@ this document states (65,636; 1,444,120; 100,120); the limits of `fits`, with a 
 and without; packed frames unpacked by `pcm.unpack` to the words `wordOf` gives, with
 samples past full scale, without end and not a number.
 
-Not built: the conversion itself over a source (decoding, `audio.convert`, the waveform's
-columns), the tags' translation, and both programs' use of it.
+The conversion, [`src/audio/converting.zig`](../../src/audio/converting.zig): a file
+front to back, a chunk of 4,096 frames a step. It reads no file and no clock and
+allocates nothing: it is handed a window of the file's bytes
+([decoders.md](decoders.md#a-files-decoding)) and the memory a chunk goes into.
+
+| Name | Is |
+|---|---|
+| `framesOf(header)` | the converted length, `units.framesAt` to 44,100 Hz; null for a file that is not converted (a rate `Convert.fits` refuses, a length past what a file in the form counts, or none), which is served as it is |
+| `Converting(Mp3)` | one file's conversion, a value of fixed size, too large for a stack: the file's decoding, the chunk being made, the overview |
+| `begin(header)`, `step(window, out, rows)` | each step: the next chunk's frames had by `audio.decoding`, made by `audio.convert`, packed into `out` as `data`'s bytes (`chunk_bytes` of room), and the detail rows those frames finished into `rows` (`chunk_rows` of room); `wait`, `lost` as the decoding says them; `done` after the last. The last chunk finishes the track's last row, whole or not |
+| `overview`, `held()`, `keepFrom()` | the overview's columns, whole after the last step; samples held to full scale by the decoder and the conversion; the first byte of the file still wanted |
+
+The waveform is made of the words, each sample as the word it became, as a deck's is of
+its page. Tested there: a 16-bit file at 44,100 Hz comes out its own samples, a zero byte
+under each; a file at 48,000 Hz comes out its length to the nearest frame in three
+chunks, and each chunk is the bytes `audio.convert` makes of that chunk alone, in any
+order, as a deck makes a page; for both (one shorter than 1,024 x 441 frames, neither a
+whole count of rows) the overview and the rows are those `audio.waveform`'s `Overview`
+and `Detail` make of the same bytes taken a page at a time; the files not converted; the
+most of a file's frames a chunk needs at every rate.
+
+Not built: the tags' translation and the pictures' chunk from a source, the desktop's
+serving of converted files and its cache, and a deck's byte path.
 
 ## The desktop's side
 
