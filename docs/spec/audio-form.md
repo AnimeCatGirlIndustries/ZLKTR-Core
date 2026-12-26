@@ -1,8 +1,9 @@
 # audio form: audio served already in a deck's page form (proposed)
 
-Proposed and unbuilt. Nothing is built from it until the owner has answered the two
+Proposed and unbuilt. Nothing is built from it until the owner has answered the
 points left open to him ([below](#open-the-owners)): whether the deck's byte path is built
-first in the present loader; and the load target. Neither is decided.
+first in the present loader; the load target; and, raised since, whether rates a deck
+refuses today are converted. None is decided.
 
 Written by the desktop's session, for the desktop program, which does the converting.
 Agreed as revised, on the branch it was first written on (Core `topic/audio-form`), by the
@@ -129,3 +130,5 @@ when its load path takes it (its transport plan, "Load cost").
    most, even on a 100 Mbit link. A whole track in 2 to 5 s holds at 100 Mbit only for tracks of about
    four minutes or less at 24 bits; playable in well under a second is what ranges by need
    give.
+3. Whether a file of a rate a deck refuses today is converted, by the desktop and in
+   preparing a drive together, or by neither ("What is not converted", above).
