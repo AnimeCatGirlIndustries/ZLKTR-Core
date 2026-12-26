@@ -40,9 +40,9 @@ Decided. `SHIFT` is the deck's own, as it holds it.
 | SHIFT + USB 1, SHIFT + USB 2 | Prepare playlist 1, prepare playlist 2 shown ([The prepare playlists](#the-prepare-playlists)) |
 | LINK | The network drive shown |
 
-On the XZ, REV, SEARCH and TRACK SEARCH are charted in the power
-controller's reply and bound to nothing; USB 1, USB 2 and LINK are not
-charted. SEARCH and TRACK SEARCH have no light. The lights of REV and SLIP
+On the XZ, REV and SEARCH are charted in the power controller's reply and
+bound; TRACK SEARCH is charted and bound to nothing; USB 1, USB 2 and LINK
+are not charted. SEARCH and TRACK SEARCH have no light. The lights of REV and SLIP
 are in the power controller's frame, which the program does not write and
 whose places are not charted: the pulse of instant start waits on that.
 
@@ -82,7 +82,10 @@ deck is at the tempo's step from its first block, and a turn of direction
 starts the other way at once after its brake. The brake time is the
 setting's. The start time as last sent is kept, and stands again when the
 level is turned off. A preview has no start time with the level on or off.
-The level is off in a new deck and kept across a load.
+The level is off in a new deck and kept across a load and an unload.
+Turned on while a start is in progress, the deck is at the tempo's step
+from its next block, with no cut said, as when a start time of 0 is sent
+then.
 
 The SLIP light shows it by a pulse that reads the same with SLIP on or off:
 a short dark in a lit light, a short lit in a dark one (proposed: once a

@@ -124,7 +124,8 @@ pub fn Of(comptime Loaded: type) type {
             brake_ms: u16,
             start_ms: u16,
             lift_ms: u16,
-            /// SLIP pressed: the deck's slip turned over (docs/spec/deck.md, "Slip").
+            /// SLIP pressed: the deck's slip turned over (docs/spec/deck.md, "Slip"), or with
+            /// the deck's SHIFT down its instant start (docs/spec/deck-transport.md).
             slip,
             /// QUANTIZE pressed: the deck's quantize turned over (docs/spec/deck.md,
             /// "Quantize").

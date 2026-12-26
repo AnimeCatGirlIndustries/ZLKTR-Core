@@ -197,7 +197,7 @@ the deck's and are not in it, having none yet.
 | `slip` | where the motor has gone on to while slip holds the deck away, null otherwise |
 | `tempo`, `locked`, `caught` | the tempo in parts a million, its lock, whether the slider has caught it. The lock and the catch are read by a program's trace of the deck's state |
 | `range` | the tempo's range: its place in `control.tempo.ranges_ppm`, the settings row's value |
-| `slip_on`, `quantize`, `shift`, `pads` | the deck's levels and what its pads do. SHIFT is read by a program's trace of the deck's state |
+| `slip_on`, `reverse`, `instant`, `quantize`, `shift`, `pads` | the deck's levels and what its pads do. SHIFT is read by a program's trace of the deck's state |
 | `reverse` | the deck's direction: true in reverse. A censor does not change it |
 
 An empty deck's view is its levels and its tempo, and nothing of a track. The view is 60

@@ -1109,14 +1109,14 @@ pub fn Of(comptime d: Description) type {
             }
         }
 
-        /// PLAY pressed: a stopped deck plays from its playhead, a playing one stops there, an empty
-        /// one does nothing. A cut when there is no time to come and go in and the motor is heard.
         /// The time a start takes: the start time as last sent, or none with instant start on.
         /// The brake's is the setting's either way.
         fn startMs(deck: Deck) u16 {
             return if (deck.instant) 0 else deck.settings.start_ms;
         }
 
+        /// PLAY pressed: a stopped deck plays from its playhead, a playing one stops there, an empty
+        /// one does nothing. A cut when there is no time to come and go in and the motor is heard.
         fn pressPlay(deck: *Deck) ?Cut {
             switch (deck.track) {
                 .empty => return null,
@@ -7134,4 +7134,22 @@ test "instant start in reverse and at a turn: a turn brakes over its time and st
     _ = renderBlocks(&deck, 1);
     deck = command_(deck, .reverse).deck;
     try testing.expectEqual(-unit, renderBlocks(&deck, 1).step);
+}
+
+test "instant start and a turn with a brake time: the deck brakes over its time, rests one block, and is at the tempo's step the other way from the next; an unload keeps the level" {
+    var deck = told(told(longTrack(), .{ .start_ms = 2000 }), .{ .brake_ms = 30 });
+    deck.track.loaded.at = .{ .frame = 8000 };
+    deck = told(command_(told(deck, .{ .shift = true }), .slip).deck, .{ .shift = false });
+    deck = play(deck).deck;
+    _ = renderBlocks(&deck, 1);
+    deck = command_(deck, .reverse).deck;
+    // the brake's time is the setting's: the first block of the turn is a block's share down
+    try testing.expectEqual(unit - perBlock(30), renderBlocks(&deck, 1).step);
+    var blocks: u32 = 1;
+    while (renderBlocks(&deck, 1).step > 0) blocks += 1;
+    try testing.expect(blocks > 5);
+    // at rest for that block, then the other way at once
+    try testing.expectEqual(@as(Step, 0), deck.track.loaded.step);
+    try testing.expectEqual(-unit, renderBlocks(&deck, 1).step);
+    try testing.expect(command_(deck, .unload).deck.instant);
 }
