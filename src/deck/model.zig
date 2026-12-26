@@ -443,7 +443,8 @@ pub const Cut = enum {
     stop,
     /// A playing deck's track was taken from under it: by a load, or an unload.
     replaced,
-    /// A scrub jumped the playhead.
+    /// The playhead was put elsewhere: a scrub's jump, a jump of beats, a SEARCH key's tap
+    /// or a scan's skip.
     jump,
     /// CUE took the deck back to its cue point, or started it there.
     cue,
@@ -1038,7 +1039,7 @@ pub fn Of(comptime d: Description) type {
                 .wake => {
                     var out: Taken = .{ .deck = to };
                     // 4 BEAT held its time: the loop its press made doubled, once (a hold whose
-                    // loop the deck left waits no more: `next`)
+                    // loop the deck left waits no more: `next` and `move`)
                     const now_ms = msOf(wake_ns);
                     if (to.holds.of(.four_beat).flag) switch (holdAt(now_ms, to.holds.of(.four_beat).since())) {
                         .waits => {},
@@ -7069,4 +7070,17 @@ test "4 BEAT held in a scan: the skip that leaves its loop ends its hold, and it
     _ = renderBlocks(&early, 20);
     try testing.expect(early.holds.of(.search_forward).flag);
     try testing.expectEqual(since, early.holds.of(.search_forward).value);
+}
+
+test "a waited RELOOP made by a block under a 4 BEAT hold with no loop of its own ends the hold: there is no loop of its press to double" {
+    const marks = beatsAndCues();
+    var deck = quantized(playingAt384());
+    deck.track.loaded.loop = .{ .set = .{ .in = 300, .out = 900 } };
+    deck.holds.begin(.four_beat, .timed(0));
+    deck = commandWith(deck, &marks, .reloop).deck;
+    try testing.expect(deck.track.loaded.waiting != null and deck.holds.of(.four_beat).flag);
+    var blocks: u32 = 0;
+    while (deck.track.loaded.waiting != null and blocks < 8) : (blocks += 1) _ = renderBlocks(&deck, 1);
+    try testing.expectEqual(Loop{ .looping = .{ .in = 300, .out = 900 } }, deck.track.loaded.loop);
+    try testing.expect(!deck.holds.on(.four_beat));
 }
