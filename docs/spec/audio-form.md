@@ -1,11 +1,11 @@
 # audio form: audio served already in a deck's page form (proposed)
 
-Proposed; its building has begun with the converter's side. Of the points left open
+Proposed; the converter's side is built in Core ([what is built](#what-is-built)), the two programs' use of it is not. Of the points left open
 ([below](#open-the-owners)), the order is taken, by the coordinating session on the
 owner's behalf and his to reverse (2026-12-26): the deck's byte path first in the present
 loader, then ranges by need. The load target and whether rates a deck refuses today are
 converted are the owner's and undecided. What waits on them: converting any rate a deck
-does not take today, and nothing else; the converter is being built for the rates a deck takes ([what is built](#what-is-built)).
+does not take today, and nothing else.
 
 Written by the desktop's session, for the desktop program, which does the converting.
 Agreed as revised, on the branch it was first written on (Core `topic/audio-form`), by the
@@ -125,9 +125,9 @@ and the rows of the window it shows.
 
 A column is what `audio.waveform`'s `Overview` and `Detail` make from the converted
 frames, so a deck that takes the chunk has the columns its own loader would have made
-from the same pages. A test is to hold the two equal when the conversion is built, for
-a track shorter than 1,024 x 441 frames and one whose frames are not a multiple of 441
-among them. A reader refuses a
+from the same pages. Tests hold the two equal ([what is built](#what-is-built)), a track
+shorter than 1,024 x 441 frames and ones whose frames are not a multiple of 441 among
+them. A reader refuses a
 chunk whose row frames, columns or rows are not exactly those its own constants and the
 mark's frames give (the overview is `model.waveform.Overview`, an array of that count),
 and makes its own waveform as with none.
@@ -172,10 +172,10 @@ allocates nothing: it is handed a window of the file's bytes
 
 | Name | Is |
 |---|---|
-| `framesOf(header)` | the converted length, `units.framesAt` to 44,100 Hz; null for a file that is not converted (a rate `Convert.fits` refuses, a length past what a file in the form counts, or none), which is served as it is |
+| `framesOf(header)` | the converted length, `units.framesAt` to 44,100 Hz; null for a file that is not converted (a rate `Convert.fits` refuses, a length past what `data` counts, or none), which is served as it is. Its caller still holds the length to a whole file with its tags and pictures (`Layout.fits`) |
 | `Converting(Mp3)` | one file's conversion, a value of fixed size, too large for a stack: the file's decoding, the chunk being made, the overview |
 | `begin(header)`, `step(window, out, rows)` | each step: the next chunk's frames had by `audio.decoding`, made by `audio.convert`, packed into `out` as `data`'s bytes (`chunk_bytes` of room), and the detail rows those frames finished into `rows` (`chunk_rows` of room); `wait`, `lost` as the decoding says them; `done` after the last. The last chunk finishes the track's last row, whole or not |
-| `overview`, `held()`, `keepFrom()` | the overview's columns, whole after the last step; samples held to full scale by the decoder and the conversion; the first byte of the file still wanted |
+| `overview`, `held()`, `keepFrom()` | the overview's columns, whole after the last step; samples held to full scale by the decoder and the conversion; the first byte of the file still wanted, which never goes back |
 
 The waveform is made of the words, each sample as the word it became, as a deck's is of
 its page. Tested there: a 16-bit file at 44,100 Hz comes out its own samples, a zero byte
@@ -183,8 +183,12 @@ under each; a file at 48,000 Hz comes out its length to the nearest frame in thr
 chunks, and each chunk is the bytes `audio.convert` makes of that chunk alone, in any
 order, as a deck makes a page; for both (one shorter than 1,024 x 441 frames, neither a
 whole count of rows) the overview and the rows are those `audio.waveform`'s `Overview`
-and `Detail` make of the same bytes taken a page at a time; the files not converted; the
-most of a file's frames a chunk needs at every rate.
+and `Detail` make of the same bytes taken a page at a time, as for tracks that end on a
+chunk's or a row's edge; a file arriving in parts and let go behind `keepFrom`, the same
+bytes; bytes that end early, lost each time asked; samples the conversion held, counted;
+a FLAC written by field, its values out as words (`audio/flac.zig`); the files not
+converted; the most of a file's frames a chunk needs, at eleven rates to the highest
+taken, round and not, at a file's start, middle and end.
 
 Not built: the tags' translation and the pictures' chunk from a source, the desktop's
 serving of converted files and its cache, and a deck's byte path.

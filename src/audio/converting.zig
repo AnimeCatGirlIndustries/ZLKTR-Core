@@ -40,8 +40,10 @@ const source_most = most: {
 const Overview = waveform.Overview(constants.waveform.overview_columns, form.frames_most / chunk_frames + 1, chunk_frames);
 
 /// The converted length of a file whose header is `header`; null for a file that is not
-/// converted: a rate the conversion does not take, or a length past what it or a file in
-/// the form counts. Such a file is served as it is.
+/// converted: a rate the conversion does not take, or a length past what it or `data`
+/// counts. Such a file is served as it is. A length this gives is still to be held to a
+/// whole file by its caller, with its tags and pictures (`form.Layout.fits`): the last
+/// quarter of a percent under `data`'s bound, four and a half hours, fits no file.
 pub fn framesOf(header: Header) ?u64 {
     if (!Conversion.fits(header.rate(), header.frames())) return null;
     const frames = units.framesAt(header.frames(), header.rate(), rate);
@@ -66,6 +68,8 @@ pub fn Converting(comptime Mp3: type) type {
         /// Samples the conversion made past full scale and held to it. With the
         /// decoding's own (`held`).
         clipped: u32 = 0,
+        /// The first byte of the file the chunks still to make want.
+        keep: u64 = 0,
         /// The detail row being made across chunks: its peak so far and its frames so far.
         row_peak: u8 = 0,
         row_fill: u32 = 0,
@@ -96,6 +100,15 @@ pub fn Converting(comptime Mp3: type) type {
             self.row_fill = 0;
             self.decoding.begin(header);
             self.overview.begin(self.frames);
+            self.keep = 0;
+            self.keeping();
+        }
+
+        /// The first byte the next chunk wants, where it wants any: never before what an
+        /// earlier chunk wanted, so what a caller let go is not asked for again.
+        fn keeping(self: *Self) void {
+            const needs = Conversion.needs(self.next, self.header.rate(), self.header.frames());
+            if (needs.count != 0) self.keep = @max(self.keep, self.decoding.keepFrom(self.header, needs));
         }
 
         /// Samples held to full scale so far, by the decoder and by the conversion.
@@ -104,9 +117,9 @@ pub fn Converting(comptime Mp3: type) type {
         }
 
         /// The first byte of the file the chunks still to make want: what is before it may
-        /// be let go.
+        /// be let go. It never goes back.
         pub fn keepFrom(self: *const Self) u64 {
-            return self.decoding.keepFrom(self.header, Conversion.needs(self.next, self.header.rate(), self.header.frames()));
+            return self.keep;
         }
 
         /// The next chunk: its frames as `data`'s bytes into `out` (`chunk_bytes` of room),
@@ -138,6 +151,7 @@ pub fn Converting(comptime Mp3: type) type {
             _ = self.overview.chunk(self.next, frames);
             const finished = self.rowsOf(frames, first + count == self.frames, rows);
             self.next += 1;
+            self.keeping();
             return .{ .made = .{ .frames = count, .rows = finished } };
         }
 
@@ -295,14 +309,87 @@ test "a file at another rate is its length at the form's, in chunks that meet, a
     var source: [source_most][2]i32 = undefined;
     var made: [chunk_frames][2]f32 = undefined;
     var bytes: [chunk_bytes]u8 = undefined;
+    var held: u32 = 0;
     for ([_]u32{ 2, 0, 1 }) |chunk| {
         const named = Conversion.needs(chunk, 48_000, 10_000);
         const lie = info.bytesOf(named.first, named.count);
         pcm.unpack(info, file.items[@intCast(lie.offset)..][0..@intCast(lie.len)], source[0..named.count]);
         for (0..Conversion.blocksOf(48_000)) |b| Conversion.make(chunk, @intCast(b), source[0..named.count], named, 48_000, 10_000, &made);
         const count: usize = @min(chunk_frames, 9188 - @as(usize, chunk) * chunk_frames);
-        _ = form.pack(made[0..count], bytes[0 .. count * 6]);
+        held += form.pack(made[0..count], bytes[0 .. count * 6]);
         try testing.expectEqualSlices(u8, bytes[0 .. count * 6], audio.items[@as(usize, chunk) * chunk_bytes ..][0 .. count * 6]);
+    }
+    // a full-scale sawtooth rings past full scale at its steps: those samples are held, and
+    // counted as the chunks made alone count them
+    try testing.expect(held != 0);
+    try testing.expectEqual(held, converting.held());
+}
+
+test "a step that wants more of the file changes nothing and is made again; what is before keepFrom is let go; bytes that end early are lost each time" {
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(testing.allocator);
+    var audio: std.ArrayList(u8) = .empty;
+    defer audio.deinit(testing.allocator);
+    var rows: std.ArrayList(model.waveform.Column) = .empty;
+    defer rows.deinit(testing.allocator);
+    try wavOf(&file, 48_000, 10_000);
+    const header = try whole(file.items, &audio, &rows);
+
+    // again, the file arriving 3,000 bytes at a time and let go behind `keepFrom`
+    converting.begin(header);
+    var out: [chunk_bytes]u8 = undefined;
+    var made_rows: [chunk_rows]model.waveform.Column = undefined;
+    var arrived: usize = 0;
+    var at: usize = 0;
+    var waits: u32 = 0;
+    var kept: u64 = 0;
+    while (true) {
+        try testing.expect(converting.keepFrom() >= kept);
+        kept = converting.keepFrom();
+        // nothing before `keepFrom` is held, where that much has arrived
+        const from: usize = @intCast(@min(kept, arrived));
+        const window: decoding.Window = .{ .bytes = file.items[from..arrived], .base = from, .file_bytes = file.items.len, .read_end = arrived == file.items.len };
+        switch (converting.step(window, &out, &made_rows)) {
+            .made => |made| {
+                try testing.expectEqualSlices(u8, audio.items[at..][0 .. made.frames * 6], out[0 .. made.frames * 6]);
+                at += made.frames * 6;
+            },
+            .wait => {
+                waits += 1;
+                arrived = @min(arrived + 3000, file.items.len);
+            },
+            .done => break,
+            .lost => return error.TestUnexpectedResult,
+        }
+    }
+    try testing.expectEqual(audio.items.len, at);
+    try testing.expect(waits > 3);
+    // the file's audio was let go as it was used: all but the last chunk's reach
+    try testing.expect(kept > file.items.len - 6000);
+
+    // the drive gone with half the file arrived: the chunks it holds, then lost, and lost again
+    converting.begin(header);
+    const half: decoding.Window = .{ .bytes = file.items[0..20_000], .file_bytes = file.items.len, .read_end = true };
+    try testing.expectEqual(@as(u32, 4096), converting.step(half, &out, &made_rows).made.frames);
+    try testing.expectEqual(@as(@TypeOf(converting).Step, .lost), converting.step(half, &out, &made_rows));
+    try testing.expectEqual(@as(@TypeOf(converting).Step, .lost), converting.step(half, &out, &made_rows));
+    try testing.expectEqual(@as(u32, 1), converting.next);
+}
+
+test "tracks that end on an edge: one chunk exactly, and a whole count of rows" {
+    for ([_]u32{ 4096, 4410, 441, 8192 }) |frames| {
+        var file: std.ArrayList(u8) = .empty;
+        defer file.deinit(testing.allocator);
+        var audio: std.ArrayList(u8) = .empty;
+        defer audio.deinit(testing.allocator);
+        var rows: std.ArrayList(model.waveform.Column) = .empty;
+        defer rows.deinit(testing.allocator);
+        try wavOf(&file, 44_100, frames);
+        _ = try whole(file.items, &audio, &rows);
+        try testing.expectEqual(@as(usize, frames) * 6, audio.items.len);
+        try testing.expectEqual(@as(u32, (frames + 4095) / 4096), converting.next);
+        try testing.expectEqual(@as(usize, (frames + 440) / 441), rows.items.len);
+        try expectWaveformOf(audio.items, rows.items);
     }
 }
 
@@ -324,7 +411,13 @@ test "a file is not converted at a rate the conversion does not take, or of a le
 }
 
 test "a chunk at any rate converted needs no more of a file's frames than the decoding holds for one" {
-    for ([_]u32{ 8_000, 22_050, 32_000, 44_100, 48_000, 88_200, 96_000, 176_400 }) |r| {
+    // round rates and ones that are no whole ratio, to the highest taken; chunks at a
+    // file's start, within it, and the last of the longest file
+    for ([_]u32{ 8_000, 11_025, 22_050, 32_000, 44_100, 48_000, 88_200, 96_000, 100_000, 176_399, 176_400 }) |r| {
         for ([_]u32{ 0, 1, 1000 }) |chunk| try testing.expect(Conversion.needs(chunk, r, std.math.maxInt(u32)).count <= source_most);
+        // the longest file converted at this rate: its last chunks
+        const longest = units.framesAt(form.frames_most, rate, r) - 1;
+        const last: u32 = @intCast((framesOf(.{ .pcm = .{ .audio_offset = 0, .audio_bytes = 0, .frames = longest, .rate = r, .depth = .s16, .order = .little } }).? - 1) / chunk_frames);
+        for ([_]u32{ last - 1, last }) |chunk| try testing.expect(Conversion.needs(chunk, r, longest).count <= source_most);
     }
 }
