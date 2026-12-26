@@ -129,23 +129,52 @@ fn jpeg(mime: []const u8) bool {
     return std.ascii.eqlIgnoreCase(mime, "image/jpeg") or std.ascii.eqlIgnoreCase(mime, "image/jpg");
 }
 
-/// A FLAC PICTURE block's body at `at`: a JPEG of at most `most` bytes, or none.
-fn flacPicture(source: anytype, at: u64, most: usize) error{ReadFailed}!?Found {
+/// A picture's lead as a file holds it: what it says it is, its kind (3 a front cover) and
+/// where its bytes are. The picture find's and the page form's carrying of pictures
+/// (`form_tags.zig`) read it here.
+pub const Lead = struct {
+    mime_bytes: [mime_most]u8 = undefined,
+    mime_len: u8 = 0,
+    kind: u8,
+    bytes: Span,
+
+    /// The longest MIME type read; a picture that names a longer one is passed over.
+    pub const mime_most = 64;
+
+    pub fn mime(self: *const Lead) []const u8 {
+        return self.mime_bytes[0..self.mime_len];
+    }
+
+    fn found(self: *const Lead, most: usize) ?Found {
+        if (!jpeg(self.mime()) or self.bytes.len == 0 or self.bytes.len > most or self.bytes.len > std.math.maxInt(u32)) return null;
+        return .{ .offset = self.bytes.offset, .len = @intCast(self.bytes.len), .front = self.kind == 3 };
+    }
+};
+
+/// A FLAC PICTURE block's body at `at`: its lead, or none when it does not hold together.
+/// A kind past a byte is kind 0, another.
+pub fn flacLead(source: anytype, at: u64) error{ReadFailed}!?Lead {
     var word: [4]u8 = undefined;
     if (try source.readAt(at, &word) != 4) return null;
     const kind = std.mem.readInt(u32, &word, .big);
     if (try source.readAt(at + 4, &word) != 4) return null;
     const mime_len = std.mem.readInt(u32, &word, .big);
-    var mime: [32]u8 = undefined;
-    if (mime_len > mime.len or try source.readAt(at + 8, mime[0..mime_len]) != mime_len) return null;
+    var lead: Lead = .{ .kind = if (kind > 255) 0 else @intCast(kind), .bytes = undefined };
+    if (mime_len > Lead.mime_most or try source.readAt(at + 8, lead.mime_bytes[0..mime_len]) != mime_len) return null;
+    lead.mime_len = @intCast(mime_len);
     var p = at + 8 + mime_len;
     if (try source.readAt(p, &word) != 4) return null;
     // the description, then width, height, depth and colours
     p += 4 + @as(u64, std.mem.readInt(u32, &word, .big)) + 16;
     if (try source.readAt(p, &word) != 4) return null;
-    const len = std.mem.readInt(u32, &word, .big);
-    if (!jpeg(mime[0..mime_len]) or len == 0 or len > most) return null;
-    return .{ .offset = p + 4, .len = len, .front = kind == 3 };
+    lead.bytes = .{ .offset = p + 4, .len = std.mem.readInt(u32, &word, .big) };
+    return lead;
+}
+
+/// A FLAC PICTURE block's body at `at`: a JPEG of at most `most` bytes, or none.
+fn flacPicture(source: anytype, at: u64, most: usize) error{ReadFailed}!?Found {
+    const lead = try flacLead(source, at) orelse return null;
+    return lead.found(most);
 }
 
 /// The ID3v2 tag in `tag`: its JPEG of at most `most` bytes, a front cover over the first,
@@ -177,6 +206,14 @@ fn id3(source: anytype, tag: Span, most: usize) error{ReadFailed}!?Found {
 
 /// An `APIC` (or 2.2 `PIC`) frame's body: its JPEG, or none.
 fn apic(source: anytype, version: u8, body: Span, most: usize) error{ReadFailed}!?Found {
+    const lead = try apicLead(source, version, body) orelse return null;
+    return lead.found(most);
+}
+
+/// An `APIC` (or 2.2 `PIC`) frame's body in a tag of major `version`: its lead, or none
+/// when it does not hold together. 2.2's three-letter format is given as the MIME type it
+/// stands for: `JPG` is `image/jpeg`, any other `image/` and its letters in lower case.
+pub fn apicLead(source: anytype, version: u8, body: Span) error{ReadFailed}!?Lead {
     // the frame's start: its encoding, its MIME type (or 2.2's three-letter format), its
     // kind, its description; the picture after
     var start: [256]u8 = undefined;
@@ -184,18 +221,27 @@ fn apic(source: anytype, version: u8, body: Span, most: usize) error{ReadFailed}
     const b = start[0..n];
     if (b.len < 4) return null;
     const encoding = b[0];
+    var lead: Lead = .{ .kind = 0, .bytes = undefined };
     var i: usize = 1;
-    var is_jpeg: bool = undefined;
     if (version == 2) {
-        is_jpeg = std.ascii.eqlIgnoreCase(b[1..4], "JPG");
+        if (std.ascii.eqlIgnoreCase(b[1..4], "JPG")) {
+            lead.mime_len = "image/jpeg".len;
+            @memcpy(lead.mime_bytes[0..lead.mime_len], "image/jpeg");
+        } else {
+            lead.mime_len = "image/".len + 3;
+            @memcpy(lead.mime_bytes[0.."image/".len], "image/");
+            for (lead.mime_bytes["image/".len..][0..3], b[1..4]) |*to, c| to.* = std.ascii.toLower(c);
+        }
         i = 4;
     } else {
         const nul = std.mem.indexOfScalarPos(u8, b, 1, 0) orelse return null;
-        is_jpeg = jpeg(b[1..nul]);
+        if (nul - 1 > Lead.mime_most) return null;
+        lead.mime_len = @intCast(nul - 1);
+        @memcpy(lead.mime_bytes[0..lead.mime_len], b[1..nul]);
         i = nul + 1;
     }
     if (i >= b.len) return null;
-    const front = b[i] == 3;
+    lead.kind = b[i];
     i += 1;
     // the description, ended by one zero byte, or two in UTF-16 (encodings 1 and 2)
     if (encoding == 1 or encoding == 2) {
@@ -206,9 +252,8 @@ fn apic(source: anytype, version: u8, body: Span, most: usize) error{ReadFailed}
         i += 1;
     }
     if (i > b.len) return null;
-    const len = body.len - i;
-    if (!is_jpeg or len == 0 or len > most or len > std.math.maxInt(u32)) return null;
-    return .{ .offset = body.offset + i, .len = @intCast(len), .front = front };
+    lead.bytes = .{ .offset = body.offset + i, .len = body.len - i };
+    return lead;
 }
 
 const testing = std.testing;
