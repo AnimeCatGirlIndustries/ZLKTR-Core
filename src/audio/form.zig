@@ -1,9 +1,10 @@
 //! A track in a deck's page form, as a file: a RIFF/WAVE of one fixed header whose samples
 //! are the words a deck's page holds, with the conversion's mark at a fixed place, the
-//! source's tags before the audio and its waveform and pictures after it. Here: where each
-//! part lies, from the track's length and the sizes of its tags; the head, the mark and the
-//! waveform's head to and from bytes; and frames to the words of `data`.
-//! docs/spec/audio-form.md.
+//! source's tags before the audio and its waveform and pictures after it. Here, for a
+//! writer: where each part lies, from the track's length and the sizes of its tags
+//! (`Layout`), the bytes between the bodies, and frames to the words of `data` (`pack`).
+//! For a reader: whether a file is in the form and its mark, checked (`markOf`), and every
+//! place it reads from the mark alone. docs/spec/audio-form.md.
 //!
 //! The file, in order: RIFF's 12 bytes; `fmt `, plain, 16 bytes; the mark; `id3 ` where
 //! the source has tags carried; `data`; the waveform; `id3 ` again with the source's
@@ -33,6 +34,13 @@ const mark_at = riff_bytes + chunk_head + fmt_bytes;
 /// mark, each whole. One read of this many is the file's form and its mark.
 pub const head_bytes = mark_at + chunk_head + Mark.bytes;
 
+/// The most frames a file holds: `data`'s size is counted in 32 bits.
+pub const frames_most = std.math.maxInt(u32) / frame_bytes;
+
+/// The first sample's place with no tags before the audio, and with the most there may be.
+const audio_offset_least = head_bytes + chunk_head;
+const audio_offset_most = head_bytes + chunkBytes(c.tags_bytes_max) + chunk_head;
+
 /// A chunk's size in the file, from its body's: its head, the body, and the pad byte an
 /// odd body takes.
 fn chunkBytes(body: u64) u64 {
@@ -47,7 +55,8 @@ fn chunkHead(name: *const [4]u8, body: u32) [chunk_head]u8 {
 }
 
 /// The conversion's mark: which conversion of which source a file's bytes are, and where
-/// its parts lie. A value.
+/// its parts lie. A value. One read from a file (`markOf`, `decode`) is within the form's
+/// bounds, so every place worked from it is a sum that cannot overflow.
 pub const Mark = struct {
     /// The converter's version: what made the file.
     converter: u32,
@@ -64,9 +73,23 @@ pub const Mark = struct {
     audio_offset: u32,
 
     /// The mark's body in the file.
-    pub const bytes = 40;
+    pub const bytes = c.mark_bytes;
+
+    pub const Error = error{
+        /// A layout this reader does not know: refused by the first byte alone.
+        UnknownLayout,
+        /// A mark that cannot be of a file in the form: no frames or more than `data`
+        /// counts, or audio before the head's end or past the most tags allow.
+        BadMark,
+    };
+
+    /// Whether the mark's numbers are within the form's bounds.
+    fn within(m: Mark) bool {
+        return m.frames >= 1 and m.frames <= frames_most and m.audio_offset >= audio_offset_least and m.audio_offset <= audio_offset_most;
+    }
 
     pub fn encode(m: Mark) [bytes]u8 {
+        std.debug.assert(m.within());
         var out: [bytes]u8 = @splat(0);
         out[0] = c.mark_layout;
         std.mem.writeInt(u32, out[4..8], m.converter, .little);
@@ -79,11 +102,10 @@ pub const Mark = struct {
         return out;
     }
 
-    /// The mark `b` holds. A layout this reader does not know is refused by its first byte
-    /// alone; the reserved bytes are not looked at.
-    pub fn decode(b: *const [bytes]u8) error{UnknownLayout}!Mark {
+    /// The mark `b` holds. The reserved bytes are not looked at.
+    pub fn decode(b: *const [bytes]u8) Error!Mark {
         if (b[0] != c.mark_layout) return error.UnknownLayout;
-        return .{
+        const m: Mark = .{
             .converter = std.mem.readInt(u32, b[4..8], .little),
             .source_version = std.mem.readInt(u32, b[8..12], .little),
             .source_rate = std.mem.readInt(u32, b[12..16], .little),
@@ -92,14 +114,61 @@ pub const Mark = struct {
             .after_data = std.mem.readInt(u32, b[32..36], .little),
             .audio_offset = std.mem.readInt(u32, b[36..40], .little),
         };
+        if (!m.within()) return error.BadMark;
+        return m;
+    }
+
+    /// The bytes of `data`'s body. Even: nothing pads it.
+    pub fn audioBytes(m: Mark) u64 {
+        return m.frames * frame_bytes;
+    }
+
+    /// The size of a file this mark is true of: a reader holds it to the size a stat
+    /// gives, and refuses a mark that says another.
+    pub fn fileBytes(m: Mark) u64 {
+        return m.audio_offset + m.audioBytes() + m.after_data;
+    }
+
+    /// Where `data`'s head is: the 8 bytes before the first sample.
+    pub fn dataHeadAt(m: Mark) u64 {
+        return m.audio_offset - chunk_head;
+    }
+
+    /// Whether `b`, the bytes at `dataHeadAt`, are `data`'s head of the size the mark's
+    /// frames give. A reader refuses a mark they do not bear out.
+    pub fn isDataHead(m: Mark, b: *const [chunk_head]u8) bool {
+        return std.mem.eql(u8, b, &chunkHead("data", @intCast(m.audioBytes())));
+    }
+
+    /// Whether the file has the waveform's chunk: what follows `data` is at least one.
+    pub fn hasWaveform(m: Mark) bool {
+        return m.after_data >= chunkBytes(Wave.bodyBytes(m.frames));
+    }
+
+    /// Where the waveform's chunk is, when the file has one: directly after the audio. A
+    /// reader takes `Wave.lead_bytes` from here and checks them (`Wave.check`).
+    pub fn waveformAt(m: Mark) u64 {
+        return m.audio_offset + m.audioBytes();
+    }
+
+    /// Where the overview's columns are: `Wave.overview_bytes` of them.
+    pub fn overviewAt(m: Mark) u64 {
+        return m.waveformAt() + Wave.lead_bytes;
+    }
+
+    /// Where detail row `row` is, a column of `constants.waveform.column_bytes`; the rows
+    /// after it follow. `row` is under `Wave.rows(frames)`.
+    pub fn rowAt(m: Mark, row: u32) u64 {
+        std.debug.assert(row < Wave.rows(m.frames));
+        return m.overviewAt() + Wave.overview_bytes + @as(u64, row) * constants.waveform.column_bytes;
     }
 };
 
-/// The waveform's chunk: a head, the overview, then every detail row from the track's
-/// start, a `model.waveform.Column` each.
+/// The waveform's chunk: its own head, the overview, then every detail row from the
+/// track's start, a `model.waveform.Column` each.
 pub const Wave = struct {
-    /// The chunk's own head, before the overview.
-    pub const head = 16;
+    /// The chunk's head and its body's own head: what a reader takes first.
+    pub const lead_bytes = chunk_head + c.waveform_head_bytes;
     /// The overview's bytes.
     pub const overview_bytes = constants.waveform.overview_columns * constants.waveform.column_bytes;
     /// Frames in a detail row, at the form's rate.
@@ -107,38 +176,52 @@ pub const Wave = struct {
 
     /// The detail rows of a track of `frames`: the last row may be part of one.
     pub fn rows(frames: u64) u64 {
-        return (frames + row_frames - 1) / row_frames;
+        return frames / row_frames + @intFromBool(frames % row_frames != 0);
     }
 
-    /// The chunk's body for a track of `frames`.
+    /// The chunk's body for a track of `frames`, at most `frames_most`.
     pub fn bodyBytes(frames: u64) u64 {
-        return head + overview_bytes + rows(frames) * constants.waveform.column_bytes;
+        std.debug.assert(frames <= frames_most);
+        return c.waveform_head_bytes + overview_bytes + rows(frames) * constants.waveform.column_bytes;
     }
 
-    /// The head of the chunk's body for a track of `frames`. The track fits a `Layout`.
-    pub fn encode(frames: u64) [head]u8 {
-        var out: [head]u8 = @splat(0);
-        out[0] = c.waveform_layout;
-        std.mem.writeInt(u32, out[4..8], row_frames, .little);
-        std.mem.writeInt(u32, out[8..12], constants.waveform.overview_columns, .little);
-        std.mem.writeInt(u32, out[12..16], @intCast(rows(frames)), .little);
+    /// The chunk's head and its body's own head for a track of `frames`, at most
+    /// `frames_most`.
+    pub fn encode(frames: u64) [Wave.lead_bytes]u8 {
+        var out: [lead_bytes]u8 = @splat(0);
+        out[0..chunk_head].* = chunkHead(&c.waveform_chunk, @intCast(bodyBytes(frames)));
+        const body = out[chunk_head..];
+        body[0] = c.waveform_layout;
+        std.mem.writeInt(u32, body[4..8], row_frames, .little);
+        std.mem.writeInt(u32, body[8..12], constants.waveform.overview_columns, .little);
+        std.mem.writeInt(u32, body[12..16], @intCast(rows(frames)), .little);
         return out;
     }
 
-    /// Whether `b` is the head of the waveform of a track of `frames` as this reader's own
-    /// constants make one: a layout it does not know is refused by the first byte; a row's
-    /// frames, the overview's columns or the rows other than its own, `Mismatch`. A reader
-    /// refused either way makes its own waveform.
-    pub fn check(b: *const [head]u8, frames: u64) error{ UnknownLayout, Mismatch }!void {
-        if (b[0] != c.waveform_layout) return error.UnknownLayout;
-        if (std.mem.readInt(u32, b[4..8], .little) != row_frames) return error.Mismatch;
-        if (std.mem.readInt(u32, b[8..12], .little) != constants.waveform.overview_columns) return error.Mismatch;
-        if (std.mem.readInt(u32, b[12..16], .little) != rows(frames)) return error.Mismatch;
+    pub const Error = error{
+        /// A layout this reader does not know: refused by the body's first byte.
+        UnknownLayout,
+        /// Not the waveform's chunk, or not the waveform this reader's own constants make
+        /// of the mark's frames: its size, a row's frames, the overview's columns, the rows.
+        Mismatch,
+    };
+
+    /// Whether `b`, the bytes at the mark's `waveformAt`, begin the waveform of the mark's
+    /// track as this reader makes one. A reader refused either way makes its own waveform.
+    pub fn check(b: *const [Wave.lead_bytes]u8, m: Mark) Error!void {
+        if (!std.mem.eql(u8, b[0..4], &c.waveform_chunk)) return error.Mismatch;
+        const body = b[chunk_head..];
+        if (body[0] != c.waveform_layout) return error.UnknownLayout;
+        if (std.mem.readInt(u32, b[4..8], .little) != bodyBytes(m.frames)) return error.Mismatch;
+        if (std.mem.readInt(u32, body[4..8], .little) != row_frames) return error.Mismatch;
+        if (std.mem.readInt(u32, body[8..12], .little) != constants.waveform.overview_columns) return error.Mismatch;
+        if (std.mem.readInt(u32, body[12..16], .little) != rows(m.frames)) return error.Mismatch;
     }
 };
 
 /// Where each part of a file lies: worked from the track's length and its tags' sizes
-/// alone, so a size is known before a sample is converted. A value.
+/// alone, so a size is known before a sample is converted. A value. Every function but
+/// `fits` takes a layout that fits.
 pub const Layout = struct {
     /// The converted track's frames.
     frames: u64,
@@ -154,34 +237,48 @@ pub const Layout = struct {
     /// Whether a file of this layout can be: it has audio, its tags are within the form's
     /// bound, and the whole is within what RIFF's size and the mark's fields count.
     pub fn fits(l: Layout) bool {
-        if (l.frames == 0 or l.tags > c.tags_bytes_max) return false;
-        const limit = std.math.maxInt(u32);
-        if (l.pictures > limit or l.frames > limit / frame_bytes) return false;
-        return l.size() - chunk_head <= limit;
+        if (l.frames == 0 or l.frames > frames_most or l.tags > c.tags_bytes_max or l.pictures > std.math.maxInt(u32)) return false;
+        // each part is now under 2^33, so the sums below are far within 64 bits
+        return l.end() - chunk_head <= std.math.maxInt(u32);
+    }
+
+    fn audioAt(l: Layout) u64 {
+        return head_bytes + (if (l.tags == 0) 0 else chunkBytes(l.tags)) + chunk_head;
+    }
+
+    fn waveformBytes(l: Layout) u64 {
+        return if (l.waveform) chunkBytes(Wave.bodyBytes(l.frames)) else 0;
+    }
+
+    fn after(l: Layout) u64 {
+        return l.waveformBytes() + (if (l.pictures == 0) 0 else chunkBytes(l.pictures));
+    }
+
+    fn end(l: Layout) u64 {
+        return l.audioAt() + l.frames * frame_bytes + l.after();
     }
 
     /// Where the `id3 ` chunk of tags is; the file has it when `tags` is not 0.
-    pub fn tagsAt(_: Layout) u64 {
+    pub fn tagsAt(l: Layout) u64 {
+        std.debug.assert(l.fits());
         return head_bytes;
     }
 
     /// Where the first sample is.
     pub fn audioOffset(l: Layout) u64 {
-        return head_bytes + (if (l.tags == 0) 0 else chunkBytes(l.tags)) + chunk_head;
+        std.debug.assert(l.fits());
+        return l.audioAt();
     }
 
     /// The bytes of `data`'s body. Even: nothing pads it.
     pub fn audioBytes(l: Layout) u64 {
+        std.debug.assert(l.fits());
         return l.frames * frame_bytes;
     }
 
     /// Where the waveform's chunk is; the file has it when `waveform`.
     pub fn waveformAt(l: Layout) u64 {
         return l.audioOffset() + l.audioBytes();
-    }
-
-    fn waveformBytes(l: Layout) u64 {
-        return if (l.waveform) chunkBytes(Wave.bodyBytes(l.frames)) else 0;
     }
 
     /// Where the `id3 ` chunk of pictures is; the file has it when `pictures` is not 0.
@@ -191,31 +288,41 @@ pub const Layout = struct {
 
     /// The bytes after `data`.
     pub fn afterData(l: Layout) u64 {
-        return l.waveformBytes() + (if (l.pictures == 0) 0 else chunkBytes(l.pictures));
+        std.debug.assert(l.fits());
+        return l.after();
     }
 
     /// The file's size.
     pub fn size(l: Layout) u64 {
-        return l.waveformAt() + l.afterData();
+        std.debug.assert(l.fits());
+        return l.end();
     }
 
-    /// The mark of a file of this layout. The layout `fits`.
-    pub fn mark(l: Layout, converter: u32, source_version: u32, source_rate: u32, source_frames: u64) Mark {
-        std.debug.assert(l.fits());
+    /// What a file's mark says of its source: the rest of a mark is the layout's.
+    pub const Source = struct {
+        /// The converter's version.
+        converter: u32,
+        /// The source's version, as its qid has it; its own rate; its frames at that rate.
+        version: u32,
+        rate: u32,
+        frames: u64,
+    };
+
+    /// The mark of a file of this layout made from `source`.
+    pub fn mark(l: Layout, source: Source) Mark {
         return .{
-            .converter = converter,
-            .source_version = source_version,
-            .source_rate = source_rate,
-            .source_frames = source_frames,
+            .converter = source.converter,
+            .source_version = source.version,
+            .source_rate = source.rate,
+            .source_frames = source.frames,
             .frames = l.frames,
             .after_data = @intCast(l.afterData()),
             .audio_offset = @intCast(l.audioOffset()),
         };
     }
 
-    /// The file's first `head_bytes`: RIFF's, `fmt ` and `m`, the layout's own mark.
-    pub fn head(l: Layout, m: Mark) [head_bytes]u8 {
-        std.debug.assert(l.fits());
+    /// The file's first `head_bytes`: RIFF's, `fmt ` and the mark.
+    pub fn head(l: Layout, source: Source) [head_bytes]u8 {
         var out: [head_bytes]u8 = undefined;
         out[0..4].* = "RIFF".*;
         std.mem.writeInt(u32, out[4..8], @intCast(l.size() - chunk_head), .little);
@@ -228,12 +335,13 @@ pub const Layout = struct {
         std.mem.writeInt(u16, out[32..34], frame_bytes, .little);
         std.mem.writeInt(u16, out[34..36], constants.audio.word_bits, .little);
         out[mark_at..][0..chunk_head].* = chunkHead(&c.mark_chunk, Mark.bytes);
-        out[mark_at + chunk_head ..][0..Mark.bytes].* = m.encode();
+        out[mark_at + chunk_head ..][0..Mark.bytes].* = l.mark(source).encode();
         return out;
     }
 
     /// The head of the `id3 ` chunk of tags. `tags` is not 0.
     pub fn tagsHead(l: Layout) [chunk_head]u8 {
+        std.debug.assert(l.fits() and l.tags != 0);
         return chunkHead("id3 ", l.tags);
     }
 
@@ -242,38 +350,44 @@ pub const Layout = struct {
         return chunkHead("data", @intCast(l.audioBytes()));
     }
 
-    /// The head of the waveform's chunk, with its body's own head.
-    pub fn waveformHead(l: Layout) [chunk_head + Wave.head]u8 {
-        return chunkHead(&c.waveform_chunk, @intCast(Wave.bodyBytes(l.frames))) ++ Wave.encode(l.frames);
+    /// The head of the waveform's chunk, with its body's own head. The file has one.
+    pub fn waveformHead(l: Layout) [Wave.lead_bytes]u8 {
+        std.debug.assert(l.fits() and l.waveform);
+        return Wave.encode(l.frames);
     }
 
     /// The head of the `id3 ` chunk of pictures. `pictures` is not 0.
     pub fn picturesHead(l: Layout) [chunk_head]u8 {
+        std.debug.assert(l.fits() and l.pictures != 0);
         return chunkHead("id3 ", @intCast(l.pictures));
     }
 };
 
+/// What every file in the form begins with but for RIFF's size and the mark's body.
+const fixed_head = (Layout{ .frames = 1, .waveform = false }).head(.{ .converter = 0, .version = 0, .rate = c.rate_hz, .frames = 1 });
+
 /// The mark of a file that begins with `b`; null when the file is not in this form: not a
-/// RIFF/WAVE, its `fmt ` not the form's own, or no mark where one is. A file with a mark
-/// of a layout this reader does not know is in the form and refused by name.
-pub fn markOf(b: *const [head_bytes]u8) error{UnknownLayout}!?Mark {
-    const blank: Layout = .{ .frames = 1 };
-    const own = blank.head(blank.mark(0, 0, 0, 0));
-    // everything but RIFF's size and the mark's body is the same in every file
-    if (!std.mem.eql(u8, b[0..4], own[0..4]) or !std.mem.eql(u8, b[8 .. mark_at + chunk_head], own[8 .. mark_at + chunk_head])) return null;
-    return try Mark.decode(b[mark_at + chunk_head ..][0..Mark.bytes]);
+/// RIFF/WAVE, its `fmt ` not the form's own, or no mark's chunk where one is. A file in
+/// the form whose mark is of a layout this reader does not know, or cannot be true of any
+/// file, is refused by name.
+pub fn markOf(b: *const [head_bytes]u8) Mark.Error!?Mark {
+    const body = mark_at + chunk_head;
+    if (!std.mem.eql(u8, b[0..4], fixed_head[0..4]) or !std.mem.eql(u8, b[8..body], fixed_head[8..body])) return null;
+    return try Mark.decode(b[body..][0..Mark.bytes]);
 }
 
-/// `frames` as the words of `data`, into `out`, 6 bytes a frame: each sample by
-/// `sample.wordOf`. How many samples were past full scale and held to it.
+/// `frames` as the words of `data`, into `out`, 6 bytes a frame, left then right: each
+/// sample by `sample.wordOf`. How many samples were past full scale, or not a number, and
+/// held.
 pub fn pack(frames: []const [2]f32, out: []u8) u32 {
     std.debug.assert(out.len == frames.len * frame_bytes);
+    const word_bytes = frame_bytes / 2;
     var held: u32 = 0;
     for (frames, 0..) |frame, i| {
         for (frame, 0..) |v, channel| {
             const word, const clipped = sample.wordOf(v * sample.full_scale);
             held += @intFromBool(clipped);
-            std.mem.writeInt(i24, out[i * frame_bytes + channel * (frame_bytes / 2) ..][0 .. frame_bytes / 2], @intCast(word), .little);
+            std.mem.writeInt(i24, out[i * frame_bytes + channel * word_bytes ..][0..word_bytes], @intCast(word), .little);
         }
     }
     return held;
@@ -285,11 +399,13 @@ const header = @import("header.zig");
 const pcm = @import("pcm.zig");
 const Chunks = @import("chunks.zig").Chunks;
 
+const some_source: Layout.Source = .{ .converter = 3, .version = 4, .rate = 48_000, .frames = 1088 };
+
 /// A whole file of `l`, its bodies filled by their names' first letters: what a writer
 /// makes from the layout's own parts, one after another.
-fn fileOf(list: *std.ArrayList(u8), l: Layout, m: Mark) !void {
+fn fileOf(list: *std.ArrayList(u8), l: Layout, source: Layout.Source) !void {
     const a = testing.allocator;
-    try list.appendSlice(a, &l.head(m));
+    try list.appendSlice(a, &l.head(source));
     if (l.tags != 0) {
         try testing.expectEqual(l.tagsAt(), list.items.len);
         try list.appendSlice(a, &l.tagsHead());
@@ -302,7 +418,8 @@ fn fileOf(list: *std.ArrayList(u8), l: Layout, m: Mark) !void {
     if (l.waveform) {
         try testing.expectEqual(l.waveformAt(), list.items.len);
         try list.appendSlice(a, &l.waveformHead());
-        try list.appendNTimes(a, 'w', @intCast(Wave.bodyBytes(l.frames) - Wave.head));
+        try list.appendNTimes(a, 'o', Wave.overview_bytes);
+        try list.appendNTimes(a, 'r', @intCast(Wave.rows(l.frames) * 4));
     }
     if (l.pictures != 0) {
         try testing.expectEqual(l.picturesAt(), list.items.len);
@@ -313,15 +430,16 @@ fn fileOf(list: *std.ArrayList(u8), l: Layout, m: Mark) !void {
 }
 
 test "the mark's bytes are these, and come back the same mark" {
-    const m: Mark = .{ .converter = 0x01020304, .source_version = 0x05060708, .source_rate = 48_000, .source_frames = 0x1112131415161718, .frames = 0x2122232425262728, .after_data = 0x31323334, .audio_offset = 0x41424344 };
+    const m: Mark = .{ .converter = 0x01020304, .source_version = 0x05060708, .source_rate = 48_000, .source_frames = 0x1112131415161718, .frames = 0x21222324, .after_data = 0x31323334, .audio_offset = 0x4142 };
     const want = [_]u8{ 1, 0, 0, 0 } ++
         [_]u8{ 0x04, 0x03, 0x02, 0x01 } ++
         [_]u8{ 0x08, 0x07, 0x06, 0x05 } ++
         [_]u8{ 0x80, 0xbb, 0x00, 0x00 } ++
         [_]u8{ 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11 } ++
-        [_]u8{ 0x28, 0x27, 0x26, 0x25, 0x24, 0x23, 0x22, 0x21 } ++
+        [_]u8{ 0x24, 0x23, 0x22, 0x21, 0, 0, 0, 0 } ++
         [_]u8{ 0x34, 0x33, 0x32, 0x31 } ++
-        [_]u8{ 0x44, 0x43, 0x42, 0x41 };
+        [_]u8{ 0x42, 0x41, 0x00, 0x00 };
+    try testing.expectEqual(40, Mark.bytes);
     const got = m.encode();
     try testing.expectEqualSlices(u8, &want, &got);
     try testing.expectEqual(m, try Mark.decode(&got));
@@ -336,34 +454,69 @@ test "a mark of another layout is refused by its first byte, whatever its reserv
     try testing.expectError(error.UnknownLayout, Mark.decode(&b));
 }
 
-test "the head is 84 bytes: a plain fmt of the form, and the mark at byte 36" {
+test "a mark that lies is refused: no frames, more than data counts, audio before the head's end or past the most tags allow" {
+    const good: Mark = .{ .converter = 1, .source_version = 2, .source_rate = 44_100, .source_frames = 3, .frames = 3, .after_data = 0, .audio_offset = 92 };
+    const Case = struct { at: usize, value: u64, bytes: usize, ok: bool };
+    const cases = [_]Case{
+        .{ .at = 24, .value = 0, .bytes = 8, .ok = false },
+        .{ .at = 24, .value = 1, .bytes = 8, .ok = true },
+        // 4,294,967,295 over 6, and one more
+        .{ .at = 24, .value = 715_827_882, .bytes = 8, .ok = true },
+        .{ .at = 24, .value = 715_827_883, .bytes = 8, .ok = false },
+        .{ .at = 24, .value = std.math.maxInt(u64), .bytes = 8, .ok = false },
+        .{ .at = 24, .value = 1 << 61, .bytes = 8, .ok = false },
+        .{ .at = 36, .value = 0, .bytes = 4, .ok = false },
+        .{ .at = 36, .value = 91, .bytes = 4, .ok = false },
+        .{ .at = 36, .value = 92, .bytes = 4, .ok = true },
+        .{ .at = 36, .value = 65_636, .bytes = 4, .ok = true },
+        .{ .at = 36, .value = 65_637, .bytes = 4, .ok = false },
+    };
+    for (cases) |case| {
+        var b = good.encode();
+        if (case.bytes == 8) std.mem.writeInt(u64, b[case.at..][0..8], case.value, .little) else std.mem.writeInt(u32, b[case.at..][0..4], @intCast(case.value), .little);
+        if (case.ok) {
+            _ = try Mark.decode(&b);
+        } else try testing.expectError(error.BadMark, Mark.decode(&b));
+    }
+    // the greatest mark there is: its file's size is a sum that does not overflow
+    const most: Mark = .{ .converter = 0, .source_version = 0, .source_rate = 1, .source_frames = 1, .frames = 715_827_882, .after_data = std.math.maxInt(u32), .audio_offset = 65_636 };
+    try testing.expectEqual(@as(u64, 65_636 + 4_294_967_292 + 4_294_967_295), (try Mark.decode(&most.encode())).fileBytes());
+}
+
+test "the head is 84 bytes, these: a plain fmt of the form, and the mark at byte 36" {
     try testing.expectEqual(84, head_bytes);
     try testing.expectEqual(6, frame_bytes);
     const l: Layout = .{ .frames = 1000, .waveform = false };
-    const h = l.head(l.mark(7, 9, 96_000, 2177));
+    const h = l.head(.{ .converter = 7, .version = 9, .rate = 96_000, .frames = 2177 });
+    // 84 bytes of head, `data`'s 8 and 6,000 of audio, less RIFF's own 8: 6,084
     const want = "RIFF" ++ [_]u8{ 0xc4, 0x17, 0, 0 } ++ "WAVE" ++
         "fmt " ++ [_]u8{ 16, 0, 0, 0 } ++ [_]u8{ 1, 0, 2, 0 } ++
+        // 44,100; 264,600; 6 and 24
         [_]u8{ 0x44, 0xac, 0, 0 } ++ [_]u8{ 0x98, 0x09, 0x04, 0 } ++ [_]u8{ 6, 0, 24, 0 } ++
-        "zlkm" ++ [_]u8{ 40, 0, 0, 0 };
-    try testing.expectEqualSlices(u8, want, h[0..44]);
-    // 84 bytes of head, `data`'s 8 and 6,000 of audio, less RIFF's own 8
-    try testing.expectEqual(@as(u32, 84 + 8 + 6000 - 8), std.mem.readInt(u32, h[4..8], .little));
-    try testing.expectEqual(@as(u32, 264_600), std.mem.readInt(u32, h[28..32], .little));
+        "zlkm" ++ [_]u8{ 40, 0, 0, 0 } ++
+        [_]u8{ 1, 0, 0, 0 } ++ [_]u8{ 7, 0, 0, 0 } ++ [_]u8{ 9, 0, 0, 0 } ++
+        // 96,000; 2,177 frames of the source; 1,000 converted
+        [_]u8{ 0x00, 0x77, 0x01, 0x00 } ++ [_]u8{ 0x81, 0x08, 0, 0, 0, 0, 0, 0 } ++ [_]u8{ 0xe8, 0x03, 0, 0, 0, 0, 0, 0 } ++
+        // nothing after `data`; the first sample at byte 92
+        [_]u8{ 0, 0, 0, 0 } ++ [_]u8{ 92, 0, 0, 0 };
+    try testing.expectEqualSlices(u8, want, &h);
 }
 
-test "a file of every part: today's reader finds the audio where the layout says, the chunks in order, and the mark's two places are the file's" {
+test "a file of every part: today's reader finds the audio where the layout says, the chunks in order, and a reader's places from the mark are the file's" {
     // odd sizes of both tag chunks, and frames that are not a whole row
     const l: Layout = .{ .frames = 1000, .tags = 301, .pictures = 77 };
     try testing.expect(l.fits());
-    const m = l.mark(3, 4, 44_100, 1000);
     var file: std.ArrayList(u8) = .empty;
     defer file.deinit(testing.allocator);
-    try fileOf(&file, l, m);
+    try fileOf(&file, l, some_source);
+    // 84; tags 8 + 301 + 1; data 8 + 6,000; waveform 8 + 16 + 4,096 + 12; pictures 8 + 77 + 1
+    try testing.expectEqual(@as(usize, 84 + 310 + 6008 + 4132 + 86), file.items.len);
     try testing.expectEqual(l.size(), file.items.len);
     try testing.expectEqual(@as(u32, @intCast(file.items.len - 8)), std.mem.readInt(u32, file.items[4..8], .little));
 
     const source: tags.Bytes = .{ .bytes = file.items };
     const info = (try header.parse(source)).pcm;
+    try testing.expectEqual(@as(u64, 84 + 310 + 8), info.audio_offset);
     try testing.expectEqual(l.audioOffset(), info.audio_offset);
     try testing.expectEqual(@as(u64, 1000), info.frames);
     try testing.expectEqual(@as(u32, 44_100), info.rate);
@@ -371,7 +524,7 @@ test "a file of every part: today's reader finds the audio where the layout says
 
     var walk = (try Chunks.init(source)).?;
     const names = [_]*const [4]u8{ "fmt ", "zlkm", "id3 ", "data", "zlkw", "id3 " };
-    const sizes = [_]u64{ 16, 40, 301, 6000, Wave.bodyBytes(1000), 77 };
+    const sizes = [_]u64{ 16, 40, 301, 6000, 4124, 77 };
     for (names, sizes) |name, bytes| {
         const chunk = (try walk.next(source)).?;
         try testing.expectEqualStrings(name, &chunk.id);
@@ -379,25 +532,45 @@ test "a file of every part: today's reader finds the audio where the layout says
     }
     try testing.expectEqual(null, try walk.next(source));
 
-    const read = (try markOf(file.items[0..head_bytes])).?;
-    try testing.expectEqual(m, read);
-    // the 8 bytes before the mark's offset are `data`'s head, of the size its frames give
-    try testing.expectEqualSlices(u8, &l.dataHead(), file.items[read.audio_offset - 8 ..][0..8]);
-    try testing.expectEqual(file.items.len, read.audio_offset + read.frames * frame_bytes + read.after_data);
-    try testing.expectEqualStrings("zlkw", file.items[@intCast(l.waveformAt())..][0..4]);
+    // a reader: the first 84 bytes and the file's size, no layout
+    const m = (try markOf(file.items[0..head_bytes])).?;
+    try testing.expectEqual(l.mark(some_source), m);
+    try testing.expectEqual(@as(u64, file.items.len), m.fileBytes());
+    try testing.expectEqual(@as(u64, 394), m.dataHeadAt());
+    try testing.expectEqualStrings("data\x70\x17\x00\x00", file.items[@intCast(m.dataHeadAt())..][0..8]);
+    try testing.expect(m.isDataHead(file.items[@intCast(m.dataHeadAt())..][0..8]));
+    try testing.expectEqual(@as(u8, 'd'), file.items[m.audio_offset]);
+    try testing.expectEqual(@as(u8, 'd'), file.items[@intCast(m.audio_offset + m.audioBytes() - 1)]);
+    try testing.expect(m.hasWaveform());
+    try testing.expectEqual(l.waveformAt(), m.waveformAt());
+    try Wave.check(file.items[@intCast(m.waveformAt())..][0..Wave.lead_bytes], m);
+    try testing.expectEqual(@as(u8, 'o'), file.items[@intCast(m.overviewAt())]);
+    try testing.expectEqual(@as(u8, 'o'), file.items[@intCast(m.rowAt(0) - 1)]);
+    try testing.expectEqual(@as(u8, 'r'), file.items[@intCast(m.rowAt(0))]);
+    try testing.expectEqual(@as(u8, 'r'), file.items[@intCast(m.rowAt(2) + 3)]);
+    try testing.expectEqualStrings("id3 ", file.items[@intCast(m.rowAt(2) + 4)..][0..4]);
     try testing.expectEqualStrings("id3 ", file.items[@intCast(l.picturesAt())..][0..4]);
-    try Wave.check(file.items[@intCast(l.waveformAt() + 8)..][0..Wave.head], read.frames);
+}
+
+test "data's head is borne out only by data of the mark's frames" {
+    const m = (Layout{ .frames = 1000 }).mark(some_source);
+    try testing.expect(m.isDataHead("data\x70\x17\x00\x00"));
+    try testing.expect(!m.isDataHead("data\x6a\x17\x00\x00"));
+    try testing.expect(!m.isDataHead("zlkw\x70\x17\x00\x00"));
 }
 
 test "a file with no tags, no waveform and no picture is its head, data's head and the audio" {
     const l: Layout = .{ .frames = 5, .waveform = false };
     var file: std.ArrayList(u8) = .empty;
     defer file.deinit(testing.allocator);
-    try fileOf(&file, l, l.mark(1, 1, 44_100, 5));
+    try fileOf(&file, l, some_source);
     try testing.expectEqual(@as(usize, 84 + 8 + 30), file.items.len);
     try testing.expectEqual(@as(u64, 92), l.audioOffset());
     try testing.expectEqual(@as(u64, 0), l.afterData());
     try testing.expectEqual(@as(u64, 92), (try header.parse(tags.Bytes{ .bytes = file.items })).pcm.audio_offset);
+    const m = (try markOf(file.items[0..head_bytes])).?;
+    try testing.expect(!m.hasWaveform());
+    try testing.expectEqual(@as(u64, 122), m.fileBytes());
 }
 
 test "the most before the first sample is 65,636 bytes, and an hour's waveform chunk 1,444,120" {
@@ -413,77 +586,143 @@ test "a layout fits with audio, tags within their bound and a size RIFF can say"
     try testing.expect(!(Layout{ .frames = 0 }).fits());
     try testing.expect((Layout{ .frames = 1, .tags = c.tags_bytes_max }).fits());
     try testing.expect(!(Layout{ .frames = 1, .tags = c.tags_bytes_max + 1 }).fits());
-    // the last length whose file RIFF's 32 bits count, with no waveform: found from the size
-    const most: u64 = (std.math.maxInt(u32) + 8 - 92) / 6;
+    // 92 and 6 of audio and the pictures' head of 8, less RIFF's 8, leave 4,294,967,197
+    try testing.expect((Layout{ .frames = 1, .waveform = false, .pictures = 4_294_967_196 }).fits());
+    try testing.expect(!(Layout{ .frames = 1, .waveform = false, .pictures = 4_294_967_198 }).fits());
+    try testing.expect(!(Layout{ .frames = 1, .waveform = false, .pictures = 4_294_967_296 }).fits());
+    // with no waveform, the last length RIFF's 32 bits count: (4,294,967,295 + 8 - 92) / 6
+    const most: u64 = 715_827_868;
     try testing.expect((Layout{ .frames = most, .waveform = false }).fits());
     try testing.expect(!(Layout{ .frames = most + 1, .waveform = false }).fits());
     try testing.expect(!(Layout{ .frames = most, .waveform = false, .pictures = 2 }).fits());
     try testing.expect(!(Layout{ .frames = std.math.maxInt(u64) / 8 }).fits());
+    try testing.expect(!(Layout{ .frames = std.math.maxInt(u64) }).fits());
 }
 
-test "a file that is not in the form has no mark: another rate, another depth, no mark's chunk, not a WAVE" {
+test "with a waveform the longest file that fits is the one whose size is RIFF's most, found by its own size" {
+    // 441 frames are 2,646 bytes of audio and 4 of a row: the last whole count of rows
+    // under (4,294,967,295 + 8 - 92 - 8 - 4,112) / 2,650, then the frames left over
+    const rows: u64 = (4_294_967_295 + 8 - 92 - 8 - 4_112) / 2_650;
+    const left: u64 = (4_294_967_295 + 8 - 92 - 8 - 4_112) - rows * 2_650;
+    // a part row costs its 4 bytes too
+    const frames = rows * 441 + (left - 4) / 6;
+    const l: Layout = .{ .frames = frames };
+    try testing.expect(l.fits());
+    try testing.expect(l.size() - 8 <= 4_294_967_295);
+    try testing.expect(!(Layout{ .frames = frames + 1 }).fits());
+}
+
+test "a file that is not in the form has no mark, by each part of its head" {
     const l: Layout = .{ .frames = 10 };
-    const good = l.head(l.mark(1, 2, 48_000, 11));
+    const good = l.head(some_source);
     try testing.expect(try markOf(&good) != null);
-    var b = good;
-    std.mem.writeInt(u32, b[24..28], 48_000, .little);
-    try testing.expectEqual(null, try markOf(&b));
-    b = good;
-    std.mem.writeInt(u16, b[34..36], 16, .little);
-    try testing.expectEqual(null, try markOf(&b));
-    b = good;
-    b[36..40].* = "LIST".*;
-    try testing.expectEqual(null, try markOf(&b));
-    b = good;
-    b[8..12].* = "AVI ".*;
-    try testing.expectEqual(null, try markOf(&b));
+    const Change = struct { at: usize, bytes: []const u8 };
+    const not_the_form = [_]Change{
+        .{ .at = 0, .bytes = "RIFX" },
+        .{ .at = 0, .bytes = "FORM" },
+        .{ .at = 8, .bytes = "AVI " },
+        .{ .at = 12, .bytes = "LIST" },
+        // the extensible form's `fmt ` of 40 bytes
+        .{ .at = 16, .bytes = &.{ 40, 0, 0, 0 } },
+        // float, and the extensible tag
+        .{ .at = 20, .bytes = &.{ 3, 0 } },
+        .{ .at = 20, .bytes = &.{ 0xfe, 0xff } },
+        // one channel
+        .{ .at = 22, .bytes = &.{ 1, 0 } },
+        // 48,000 Hz
+        .{ .at = 24, .bytes = &.{ 0x80, 0xbb, 0, 0 } },
+        // a byte rate and a block align of 16 bits
+        .{ .at = 28, .bytes = &.{ 0x10, 0xb1, 0x02, 0 } },
+        .{ .at = 32, .bytes = &.{ 4, 0 } },
+        .{ .at = 34, .bytes = &.{ 16, 0 } },
+        .{ .at = 36, .bytes = "LIST" },
+        // a mark's chunk of another size is not this mark
+        .{ .at = 40, .bytes = &.{ 44, 0, 0, 0 } },
+    };
+    for (not_the_form) |change| {
+        var b = good;
+        @memcpy(b[change.at..][0..change.bytes.len], change.bytes);
+        try testing.expectEqual(null, try markOf(&b));
+    }
     // RIFF's size is the file's and not the form's
-    b = good;
+    var b = good;
     std.mem.writeInt(u32, b[4..8], 12345, .little);
     try testing.expect(try markOf(&b) != null);
+    // in the form, and refused by name
     b = good;
     b[44] = 9;
     try testing.expectError(error.UnknownLayout, markOf(&b));
+    b = good;
+    b[80] = 0;
+    try testing.expectError(error.BadMark, markOf(&b));
 }
 
 test "the waveform's head: rows round up, and a head of other numbers is refused" {
     try testing.expectEqual(@as(u32, 441), Wave.row_frames);
+    try testing.expectEqual(24, Wave.lead_bytes);
     try testing.expectEqual(@as(u64, 0), Wave.rows(0));
     try testing.expectEqual(@as(u64, 1), Wave.rows(1));
     try testing.expectEqual(@as(u64, 1), Wave.rows(441));
     try testing.expectEqual(@as(u64, 2), Wave.rows(442));
+    // no sum to overflow, whatever a file says: 2^64 - 1 is 441 x 41,829,351,641,064,742 and 393
+    try testing.expectEqual(@as(u64, 41_829_351_641_064_743), Wave.rows(std.math.maxInt(u64)));
     try testing.expectEqual(@as(u64, 16 + 4096 + 12), Wave.bodyBytes(1000));
     const h = Wave.encode(1000);
-    try testing.expectEqualSlices(u8, &([_]u8{ 1, 0, 0, 0 } ++ [_]u8{ 0xb9, 0x01, 0, 0 } ++ [_]u8{ 0, 0x04, 0, 0 } ++ [_]u8{ 3, 0, 0, 0 }), &h);
-    try Wave.check(&h, 1000);
-    try Wave.check(&h, 883);
-    try testing.expectError(error.Mismatch, Wave.check(&h, 882));
-    try testing.expectError(error.Mismatch, Wave.check(&h, 1324));
+    // the chunk of 4,124 bytes; layout 1; 441 frames a row; 1,024 columns; 3 rows
+    try testing.expectEqualSlices(u8, "zlkw" ++ [_]u8{ 0x1c, 0x10, 0, 0 } ++ [_]u8{ 1, 0, 0, 0 } ++ [_]u8{ 0xb9, 0x01, 0, 0 } ++ [_]u8{ 0, 0x04, 0, 0 } ++ [_]u8{ 3, 0, 0, 0 }, &h);
+    const of = struct {
+        fn frames(n: u64) Mark {
+            return (Layout{ .frames = n }).mark(some_source);
+        }
+    }.frames;
+    try Wave.check(&h, of(1000));
+    try Wave.check(&h, of(883));
+    try testing.expectError(error.Mismatch, Wave.check(&h, of(882)));
+    try testing.expectError(error.Mismatch, Wave.check(&h, of(1324)));
+    // each number changed alone: the name, the size, a row's frames, the columns, the rows
+    for ([_]usize{ 0, 4, 12, 16, 20 }) |at| {
+        var b = h;
+        b[at] += 1;
+        try testing.expectError(error.Mismatch, Wave.check(&b, of(1000)));
+    }
     var b = h;
-    b[4] += 1;
-    try testing.expectError(error.Mismatch, Wave.check(&b, 1000));
+    b[8] = 2;
+    try testing.expectError(error.UnknownLayout, Wave.check(&b, of(1000)));
+    // a reserved byte is not looked at
     b = h;
-    b[8] += 1;
-    try testing.expectError(error.Mismatch, Wave.check(&b, 1000));
-    b = h;
-    b[0] = 2;
-    try testing.expectError(error.UnknownLayout, Wave.check(&b, 1000));
+    b[9] = 0xff;
+    try Wave.check(&b, of(1000));
 }
 
-test "frames packed are the words a 24-bit WAV's reader unpacks, and a sample past full scale is held and counted" {
+test "frames packed are the words a 24-bit WAV's reader unpacks, and a sample past full scale or not a number is held and counted" {
     const frames = [_][2]f32{
         .{ 0, sample.scale },
         .{ -sample.scale, 0.5 },
         .{ -1, 1 },
         .{ 2, -2 },
         .{ 0x123456 * sample.scale, -0x123456 * sample.scale },
+        .{ std.math.nan(f32), std.math.inf(f32) },
+        .{ -std.math.inf(f32), 0.25 },
     };
     var bytes: [frames.len * frame_bytes]u8 = undefined;
-    try testing.expectEqual(@as(u32, 3), pack(&frames, &bytes));
+    // held: 1, 2, -2, not a number, and the two without end
+    try testing.expectEqual(@as(u32, 6), pack(&frames, &bytes));
     try testing.expectEqualSlices(u8, &.{ 0, 0, 0, 1, 0, 0 }, bytes[0..6]);
     try testing.expectEqualSlices(u8, &.{ 0x56, 0x34, 0x12, 0xaa, 0xcb, 0xed }, bytes[24..30]);
     var words: [frames.len][2]i32 = undefined;
     pcm.unpack(.{ .audio_offset = 0, .audio_bytes = bytes.len, .frames = frames.len, .rate = c.rate_hz, .depth = .s24, .order = .little }, &bytes, &words);
-    const want = [_][2]i32{ .{ 0, 1 }, .{ -1, sample.full_scale / 2 }, .{ sample.lowest, sample.highest }, .{ sample.highest, sample.lowest }, .{ 0x123456, -0x123456 } };
+    const want = [_][2]i32{
+        .{ 0, 1 },
+        .{ -1, 4_194_304 },
+        .{ -8_388_608, 8_388_607 },
+        .{ 8_388_607, -8_388_608 },
+        .{ 0x123456, -0x123456 },
+        .{ 0, 8_388_607 },
+        .{ -8_388_608, 2_097_152 },
+    };
     try testing.expectEqualSlices([2]i32, &want, &words);
+    // and each is `wordOf` of the sample, the one rule
+    for (frames, words) |frame, pair| {
+        for (frame, pair) |v, w| try testing.expectEqual(sample.wordOf(v * sample.full_scale)[0], w);
+    }
 }
