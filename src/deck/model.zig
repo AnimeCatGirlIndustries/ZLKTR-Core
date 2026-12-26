@@ -177,7 +177,8 @@ pub const Holds = struct {
     /// A hold, in 16 bits: a deck's thread reads every one each block.
     pub const Hold = packed struct(u16) {
         on: bool = false,
-        /// The one more fact a hold has. LOOP IN's and 4 BEAT's: its time is not yet made.
+        /// The one more fact a hold has. LOOP IN's, 4 BEAT's and a SEARCH key's: its time is
+        /// not yet made.
         /// The preview's: PLAY was pressed meanwhile.
         flag: bool = false,
         /// The wake a hold that waits its time began at (`since`), or the key of a hold
@@ -1759,7 +1760,8 @@ pub fn Of(comptime d: Description) type {
         /// `search.tap_beats` of the grid's beats, or `search.tap_no_grid_ms` where the track
         /// has no grid; a paused one a step of `1 / search.steps_a_second` s; with SHIFT
         /// either goes `search.large_ms`. Held to the track's ends, the part of a frame kept
-        /// but there; the loop the deck plays goes with it. Refused on a scrubbing deck,
+        /// but there; the loop the deck plays goes with it, but for a paused deck's step,
+        /// which leaves it. Refused on a scrubbing deck,
         /// while the jog moves a loop's end, and where the loop would leave the track.
         fn searchTap(deck: Deck, marks: *const Marks, jog_: *const Tracker, way: command.Search) Taken {
             const refused: Taken = .{ .deck = deck, .refused = .search };
@@ -1794,11 +1796,14 @@ pub fn Of(comptime d: Description) type {
                         return if (landed < 0) null else landed;
                     }
                     const landed = go.marks.grid.frameOn(from, if (go.back) -go.beats else go.beats) catch return null;
-                    return @intCast(landed);
+                    // a grid that puts the beat past every track is past this one's end
+                    return std.math.cast(i64, landed) orelse std.math.maxInt(i64);
                 }
             };
             const go: Go = .{ .frames = frames, .beats = beats, .back = back, .marks = marks };
-            const with: ?sinc.Loop = switch (playing.loop) {
+            // a paused deck's step is for finding a place by ear: the loop stays where it is
+            const fine = !deck.shift and !sounding;
+            const with: ?sinc.Loop = if (fine) null else switch (playing.loop) {
                 .looping => |l| with: {
                     const in = go.of(l.in) orelse return refused;
                     const out = go.of(l.out) orelse return refused;
@@ -6428,4 +6433,75 @@ test "a tap takes the loop the deck plays with it, and is refused where the loop
     const adjusting = commandWith(deck, &marks, .loop_in).deck;
     try testing.expect(adjusting.holds.adjust() == .in);
     try testing.expectEqual(@as(?Refused, .search), tap(adjusting, &marks, .forward).refused);
+}
+
+test "a paused deck's step leaves the loop the deck plays where it is; a tap leaves a loop that is set and not played; a tempo's grid with no beat's place is a grid" {
+    const marks = marksAt(300);
+    var deck = longTrack();
+    deck.track.loaded.at = .{ .frame = 450 };
+    deck.track.loaded.loop = .{ .looping = .{ .in = 0, .out = 1200 } };
+    const on = tap(deck, &marks, .forward);
+    try testing.expectEqual(Position{ .frame = 744 }, on.deck.track.loaded.at);
+    try testing.expectEqual(deck.track.loaded.loop, on.deck.track.loaded.loop);
+    const back = tap(deck, &marks, .back);
+    try testing.expectEqual(@as(?Refused, null), back.refused);
+    try testing.expectEqual(Position{ .frame = 156 }, back.deck.track.loaded.at);
+    // set, not played: it stays set and where it is
+    var set = playingAt384();
+    set.track.loaded.loop = .{ .set = .{ .in = 300, .out = 900 } };
+    try testing.expectEqual(set.track.loaded.loop, tap(set, &marks, .forward).deck.track.loaded.loop);
+    // a tempo alone: four of its beats, not the two seconds of a track with none
+    const tempo: Marks = .{ .grid = .{ .tempo = @as(u64, 300) << 32 } };
+    try testing.expectEqual(Position{ .frame = 384 + 1200 }, tap(playingAt384(), &tempo, .forward).deck.track.loaded.at);
+}
+
+test "a tap's loop may land on the track's first frame and end on its last, and no further; a deck at rest past its end taps back from its last frame" {
+    const marks = marksAt(300);
+    var deck = play(trackOf(3000)).deck;
+    deck.track.loaded.at = .{ .frame = 1300 };
+    deck.track.loaded.loop = .{ .looping = .{ .in = 1200, .out = 1800 } };
+    const first = tap(deck, &marks, .back);
+    try testing.expectEqual(Loop{ .looping = .{ .in = 0, .out = 600 } }, first.deck.track.loaded.loop);
+    const last = tap(deck, &marks, .forward);
+    try testing.expectEqual(Loop{ .looping = .{ .in = 2400, .out = 3000 } }, last.deck.track.loaded.loop);
+    try testing.expectEqual(@as(?Refused, .search), tap(last.deck, &marks, .forward).refused);
+    // a frame shorter, the loop would end past the track
+    var short = deck;
+    short.track.loaded.frames = 2999;
+    try testing.expectEqual(@as(?Refused, .search), tap(short, &marks, .forward).refused);
+    // at rest past the end
+    var ended = play(trackOf(3000)).deck;
+    ended.track.loaded.at = .{ .frame = 3000 };
+    try testing.expectEqual(Position{ .frame = 2999 - 1200 }, tap(ended, &marks, .back).deck.track.loaded.at);
+}
+
+test "each SEARCH key is held and timed alone: a wake makes each a hold, released and a load end both, a second press times the key anew, and SHIFT is read when the key comes up; a scrubbing deck's tap is refused" {
+    const marks = marksAt(300);
+    const deck = playingAt384();
+    const hold: u64 = description.search.hold_ms;
+    var both = searchDown(deck, &marks, .forward, 1000).deck;
+    both = searchDown(both, &marks, .back, 1000).deck;
+    const held = nextOf(both, &marks, &idle, deck_limits, .wake, (1000 + hold) * ms).deck;
+    try testing.expect(held.holds.on(.search_forward) and held.holds.on(.search_back) and !held.holds.waiting());
+    try testing.expectEqual(deck.track.loaded.at, searchUp(held, &marks, .forward, 1400).deck.track.loaded.at);
+    const lost = command_(both, .released).deck;
+    try testing.expect(!lost.holds.on(.search_forward) and !lost.holds.on(.search_back));
+    const loaded = command_(both, .{ .load = .{ .of = lane0, .frames = long_frames } }).deck;
+    try testing.expect(!loaded.holds.on(.search_forward) and !loaded.holds.on(.search_back));
+    // pressed again with no let-go seen: timed from the second press
+    const again = searchDown(searchDown(deck, &marks, .forward, 1000).deck, &marks, .forward, 1000 + hold);
+    try testing.expectEqual(@as(?Cut, .jump), searchUp(again.deck, &marks, .forward, 1000 + hold + 100).cut);
+    // SHIFT down after the press: the large jump; up before the let-go: the beats
+    const down = searchDown(told(deck, .{ .shift = true }), &marks, .forward, 1000).deck;
+    try testing.expectEqual(Position{ .frame = 384 + 1200 }, searchUp(told(down, .{ .shift = false }), &marks, .forward, 1100).deck.track.loaded.at);
+    var huge = play(trackOf(2_000_000)).deck;
+    huge.track.loaded.at = .{ .frame = 100_000 };
+    huge = searchDown(huge, &marks, .forward, 1000).deck;
+    try testing.expectEqual(Position{ .frame = 100_000 + 20 * 44_100 }, searchUp(told(huge, .{ .shift = true }), &marks, .forward, 1100).deck.track.loaded.at);
+    // a scrub
+    var scrubbing = deck;
+    scrubbing.platter = .{ .scrub = .{ .last = 0 } };
+    const refused = tap(scrubbing, &marks, .forward);
+    try testing.expectEqual(@as(?Refused, .search), refused.refused);
+    try testing.expectEqual(deck.track.loaded.at, refused.deck.track.loaded.at);
 }

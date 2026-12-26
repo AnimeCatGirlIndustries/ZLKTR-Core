@@ -156,9 +156,9 @@ their rules in [deck.md](deck.md), "Search". Not built: the scan, and the tap's 
 | The jog turned while a search key is held | its speed picks the level and its direction the scan's: bands at 0.15, 0.5, 1.0, 1.8 and 2.3 of the record's speed give six levels (once to about 135 times), a band taken when seen twice running; a jog that moved and now rests is once. First values |
 | A scan's start | leaves a loop, ends slip where the deck is, ends a bend and a brake or start in progress: a scan is a new place, and nothing that held the old one stands |
 | The track's ends | the scan stops there; at the end the deck is paused. It does not go on into another track: that is track search's |
-| A tap, deck paused | one step of 294 frames at 44,100 Hz, 1/150 s, on that grid: a first value, fine enough to set a cue by ear |
-| A tap, deck playing | a jump of `search.tap_beats` beats, 4 by default (decided: a setting; 16 is the other value to try), on the grid when QUANTIZE is on; with no grid, 2 s |
-| SHIFT + a tap | the large jump: `search.large_s` seconds, 20 by default (decided: a setting) |
+| A tap, deck paused | one step of 294 frames at 44,100 Hz, 1/150 s, from where the deck is: a first value, fine enough to set a cue by ear. The loop the deck plays stays |
+| A tap, deck playing | a jump of `search.tap_beats` beats, 4 by default (decided: a setting; 16 is the other value to try), by the grid's beats with QUANTIZE on or off; with no grid, 2 s |
+| SHIFT + a tap | the large jump: `search.large_ms`, 20 s by default (decided: a setting) |
 | While a loop's end is adjusted | the keys move that end instead, left to the jog, as built (proposed) |
 
 ## Needle search
@@ -338,7 +338,7 @@ Each reviews the other's change to a file both use before it lands.
 | 1 | The move: one operation, the table above; the loop's wrap written once. Built | no |
 | 2 | Holds: one registry. Built | no |
 | 3 | Reverse and censor; REV bound. Both are built in the model, and zlktr-xz sends REV: its key's bit is from analysis and is still to be seen on a unit | yes |
-| 4 | Travel; search, the tap and the large jump; SEARCH bound. The tap and the large jump are built in the model; the scan and the target's keys are not | yes |
+| 4 | Travel; search, the tap and the large jump; SEARCH bound. The tap and the large jump are built in the model, and zlktr-xz sends the keys; the scan is not built | yes |
 | 5 | Instant start; SHIFT + SLIP | yes |
 | 6 | A resident track apart from a block's motion in the model; the `switched` event; the effects "track before", "track after", "marks changed", "heard" | a deck's edits outlive a switch |
 | 7 | The residents and the shuttle in the target: lanes as a pool, one identity, loads together, ranges by need | yes |

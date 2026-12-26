@@ -385,7 +385,7 @@ sent.
 
 | Event | The deck's field | Rule |
 |---|---|---|
-| `shift: bool` | `Deck.shift` | SHIFT went down or came up. Let go, a scrub ends. TEMPO RESET, a hot cue's pad, 4 BEAT, LOOP IN and the jog read this field; no event carries SHIFT of its own |
+| `shift: bool` | `Deck.shift` | SHIFT went down or came up. Let go, a scrub ends. TEMPO RESET, a hot cue's pad, 4 BEAT, LOOP IN, REV, a SEARCH key's let-go and the jog read this field; no event carries SHIFT of its own |
 | `loop_in`, `loop_in_up`, `loop_out`, `loop_out_up`, `four_beat`, `four_beat_up` | `Deck.holds` | A loop key went down or came up: its press's own rule, and the key held by the deck for its hold and for the end the jog moves ("Beat loops"). A let-go of a key the deck does not hold is passed over: the deck is as it was, so a sender may say a key found up without knowing whether its press was sent |
 | `slide: i32` | `Tempo.slider`, `Tempo.ppm` | Where the slider stands, in parts a million of its travel (`control.tempo.place`); every event is a new reading. The deck makes it a tempo over its range ("The tempo's range") |
 | `tempo_range` | `Tempo.range`, `Tempo.ppm` | TEMPO RANGE pressed: the next range |
@@ -559,13 +559,14 @@ program's `Description.search` takes as they stand. Not built: the scan a held k
 |---|---|
 | A key down | held by the deck from its press and timed on the turn's clock. While its time (`hold_ms`, 330) is not made the deck is told each turn's wake (`Holds.waiting`) |
 | A tap | the key up before its time. Read at the let-go, by the wake it came at, so a wake between changes nothing |
-| A tap, deck playing | `tap_beats` (4) of the grid's beats the key's way, as a jump of beats goes; on a track with no grid, `tap_no_grid_ms` (2 s) |
-| A tap, deck paused | one step of 1 / `steps_a_second` (150) of a second: 294 frames at 44,100 Hz |
+| A tap, deck playing | `tap_beats` (4) of the grid's beats the key's way, as a jump of beats goes, with QUANTIZE on or off: whole beats keep the beat as it is. A tempo with no beat's place is a grid. On a track with neither, `tap_no_grid_ms` (2 s) |
+| A tap, deck paused | one step of 1 / `steps_a_second` (150) of a second, 294 frames at 44,100 Hz, from where the deck is. Paused is the transport: a deck still braking steps too, and no cut is said, as for a jump of beats |
 | SHIFT and a tap | `large_ms` (20 s), playing or paused. SHIFT is the deck's as it stands when the key comes up |
 | Where it lands | held to the track's ends: its first frame, or its last. The part of a frame is kept but there |
-| The loop the deck plays | goes with the deck, by the same beats or the same frames |
+| The loop the deck plays | goes with the deck, by the same beats or the same frames; a paused deck's step leaves it where it is. A loop set and not played stays |
 | The cut | `jump` on a playing deck, none on a paused one. The cue stays, slip's place underneath stays, a jump that waits ends, the platter is told (`move`'s `jump`) |
 | A key held its time | no tap: its let-go moves nothing |
+| The clock | the turn's, as LOOP IN's and 4 BEAT's holds: a press and a let-go taken in one turn are a tap. The time is 14 bits of ms, so a key down more than 16.384 s on a deck told no wake in its first 330 ms reads as a tap; a deck that waits is told every turn's wake |
 | Refused, counted (`search`) | a key on an empty deck, which then holds nothing; a tap on a scrubbing deck, while the jog moves a loop's end, and where the loop would leave the track |
 | `released`, a load | end the holds; a let-go after is nothing |
 
@@ -584,12 +585,12 @@ keeps a deck away with slip, which loop key is down or since when.
 | `loop_in` | LOOP IN | the wake it began at; that its time is not yet made | its let-go; `released` |
 | `loop_out` | LOOP OUT | | its let-go; `released` |
 | `censor` | SHIFT and REV on a playing deck | | REV's let-go; `released` |
-| `search_forward`, `search_back` | a SEARCH key on a loaded deck | the wake it began at; that its time is not yet made, so its let-go is a tap | its let-go; `released` |
+| `search_forward`, `search_back` | a SEARCH key on a loaded deck | the wake it began at; that its time is not yet made, so its let-go is a tap | its let-go; `released`; a load |
 | `four_beat` | 4 BEAT on a deck that was not looping, while its time is not yet made | the wake it began at | its time made or lapsed; its let-go; the loop its press made left; 4 BEAT again on the deck now looping; `released` |
 
 `hand`, `loop`, `pad` and `censor` are what keeps a deck away (`Holds.away`): the place
 underneath (`Playing.slip`) is kept while any stands, and whatever ends slip ends all
-four. A load and an unload end every hold. A hold is 16 bits, a deck's holds 16 bytes,
+four. A load and an unload end every hold. A hold is 16 bits, a deck's holds 20 bytes,
 and a deck is no larger for them.
 
 ### Slip (step 43)

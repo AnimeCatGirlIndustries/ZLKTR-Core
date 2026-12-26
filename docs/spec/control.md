@@ -13,9 +13,10 @@ lift settings, and the knob", "SHIFT and JOG MODE", "The TEMPO slider and TEMPO 
 
 | File | Holds |
 |---|---|
-| `src/control.zig` | the map: `catchup`, `hold`, `tempo`, `vinyl` |
+| `src/control.zig` | the map: `catchup`, `hold`, `search`, `tempo`, `vinyl` |
 | `control/catchup.zig` | `Line`, `Curve`, `value`, `reaches`, `Catch`, `Turned`: an absolute control's reading as a value, its dead band and stop zones, its catch-up |
 | `control/hold.zig` | `Hold`: up, down, or cooling until a time |
+| `control/search.zig` | `Numbers`: SEARCH's hold time and how far a tap takes a deck, one definition for every program ([deck.md](deck.md), "Search") |
 | `control/tempo.zig` | `Calibration`, `travel`, `place`, `over`, `ranges_ppm`, `range_default`, `next`: a slider's reading as where it stands in its travel, the tempo a slider there asks over a range, and the ranges a deck goes through |
 | `control/vinyl.zig` | `Knob`, `Times`, `Preset`, `PresetTimes`, `presets`, `most`, `names`, `Kept`, `Vinyl`: the brake, start and lift, the lock, the presets, the knob that sets them, and what the settings table keeps of them |
 
