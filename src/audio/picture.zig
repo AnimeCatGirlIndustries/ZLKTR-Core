@@ -274,3 +274,64 @@ test "the picture vectors: found over part of a file and over all of it, as test
     }
     try testing.expectEqual(@as(usize, 18), count);
 }
+
+/// A RIFF chunk appended to `list`: its name, its size, its body and the pad byte an odd
+/// body takes.
+fn appendChunk(list: *std.ArrayList(u8), name: *const [4]u8, body: []const u8) !void {
+    try list.appendSlice(testing.allocator, name);
+    try list.appendSlice(testing.allocator, &std.mem.toBytes(std.mem.nativeToLittle(u32, @intCast(body.len))));
+    try list.appendSlice(testing.allocator, body);
+    if (body.len & 1 == 1) try list.append(testing.allocator, 0);
+}
+
+/// An ID3v2.3 tag of one frame, into `out`: its bytes.
+fn tagOfOne(out: []u8, id: *const [4]u8, body: []const u8) []u8 {
+    const frame = 10 + body.len;
+    @memcpy(out[0..6], "ID3\x03\x00\x00");
+    out[6..10].* = .{ @intCast(frame >> 21 & 0x7f), @intCast(frame >> 14 & 0x7f), @intCast(frame >> 7 & 0x7f), @intCast(frame & 0x7f) };
+    @memcpy(out[10..14], id);
+    std.mem.writeInt(u32, out[14..18], @intCast(body.len), .big);
+    out[18..20].* = .{ 0, 0 };
+    @memcpy(out[20..][0..body.len], body);
+    return out[0 .. 10 + frame];
+}
+
+test "a WAV with a tag of marks before its audio and a tag of pictures after it: the picture is found, and the tags read are the first chunk's" {
+    // docs/spec/audio-form.md, "The picture": the form a converted file takes
+    const cover = [_]u8{ 0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 0xff, 0xd9 };
+    var marks_buffer: [64]u8 = undefined;
+    const marks = tagOfOne(&marks_buffer, "TBPM", "\x00120");
+    var pictures_buffer: [64]u8 = undefined;
+    const pictures = tagOfOne(&pictures_buffer, "APIC", "\x00image/jpeg\x00\x03\x00" ++ cover);
+
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(testing.allocator);
+    try file.appendSlice(testing.allocator, "RIFF\x00\x00\x00\x00WAVE");
+    // PCM, 2 channels, 44,100 Hz, byte rate 264,600, block align 6, 24 bits
+    try appendChunk(&file, "fmt ", "\x01\x00\x02\x00\x44\xac\x00\x00\x98\x09\x04\x00\x06\x00\x18\x00");
+    try appendChunk(&file, "id3 ", marks);
+    try appendChunk(&file, "data", &@as([4 * 6]u8, @splat(0)));
+    try appendChunk(&file, "id3 ", pictures);
+    std.mem.writeInt(u32, file.items[4..8], @intCast(file.items.len - 8), .little);
+
+    const source = tags.Bytes{ .bytes = file.items };
+    const header = try @import("header.zig").parse(source);
+
+    // the picture: the first tag has none, so the find goes on to the one after the audio
+    var out: [64]u8 = undefined;
+    var find = Find.of(header);
+    const found = find.step(source, file.items.len, &out);
+    try testing.expectEqual(Result{ .jpeg = cover.len }, found);
+    try testing.expectEqualSlices(u8, &cover, out[0..cover.len]);
+
+    // the tags: the chunk before the audio, whose tempo is read; the pictures' chunk is not
+    // taken for it
+    const chunk = (try tags.id3Chunk(source)).?;
+    try testing.expectEqualSlices(u8, marks, file.items[@intCast(chunk.offset)..][0..@intCast(chunk.len)]);
+    try testing.expectEqual(@as(?u32, 120_000_000), try tags.tempo(source));
+    // and as a deck finds them while the file arrives
+    var where: tags.Where = .{};
+    const place = where.step(source, file.items.len).at;
+    try testing.expectEqual(chunk, place.id3);
+    try testing.expectEqual(@as(?u32, 120_000_000), try tags.tempoAt(source, place));
+}
