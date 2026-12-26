@@ -106,7 +106,7 @@ playing.
 | | |
 |---|---|
 | No wired run is measured | none of the [readings](#readings) is over a wire. The deadline a deck gives a peer's read waits for a wired run |
-| Pairing on the disk thread | two scalar multiplications and a hash to the group in one call, the opening's `receive` of the challenge: 7.7 ms on the unit, one thread in the default class ([Readings](#readings)); unmeasured on the disk thread at its class (M3). The longest call here; once a connection |
+| Pairing on the disk thread | two scalar multiplications and a hash to the group in one call, the opening's `receive` of the challenge: 7.7 to 10.7 ms on the unit, off the disk thread ([Readings](#readings)); unmeasured on the disk thread at its class (M3). The longest call here; once a connection |
 | A server that is not ours | the machine is written against 9P2000, and tested against this library's server and plan9port's recorded messages; no foreign server is run against it |
 | A slot held by a request given up | until its flush is answered; a far end that never answers holds it until the session ends, which the caller's deadline brings. An open given up is not flushed and holds its slot until its steps answer |
 
