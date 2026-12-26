@@ -385,7 +385,7 @@ sent.
 | Event | The deck's field | Rule |
 |---|---|---|
 | `shift: bool` | `Deck.shift` | SHIFT went down or came up. Let go, a scrub ends. TEMPO RESET, a hot cue's pad, 4 BEAT, LOOP IN and the jog read this field; no event carries SHIFT of its own |
-| `loop_in`, `loop_in_up`, `loop_out`, `loop_out_up`, `four_beat`, `four_beat_up` | `Deck.keys` | A loop key went down or came up: its press's own rule, and the key held by the deck for its hold and for the end the jog moves ("Beat loops"). A let-go of a key the deck does not hold is passed over: the deck is as it was, so a sender may say a key found up without knowing whether its press was sent |
+| `loop_in`, `loop_in_up`, `loop_out`, `loop_out_up`, `four_beat`, `four_beat_up` | `Deck.holds` | A loop key went down or came up: its press's own rule, and the key held by the deck for its hold and for the end the jog moves ("Beat loops"). A let-go of a key the deck does not hold is passed over: the deck is as it was, so a sender may say a key found up without knowing whether its press was sent |
 | `slide: i32` | `Tempo.slider`, `Tempo.ppm` | Where the slider stands, in parts a million of its travel (`control.tempo.place`); every event is a new reading. The deck makes it a tempo over its range ("The tempo's range") |
 | `tempo_range` | `Tempo.range`, `Tempo.ppm` | TEMPO RANGE pressed: the next range |
 | `tempo_range_kept: u8` | `Tempo.range`, `Tempo.ppm` | Set, not gone on from: from a kept setting, or when the sender sends a deck its levels afresh. A range's place in `control.tempo.ranges_ppm` |

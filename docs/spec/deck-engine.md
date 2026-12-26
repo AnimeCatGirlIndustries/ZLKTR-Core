@@ -35,7 +35,7 @@ Read at Core `b428cf0` and XZ `6a0616d`.
 | SLIP on | `Deck.slip`, copied from the surface each turn | Owned here, "off at a start, kept nowhere" | Only the slip position | None |
 | QUANTIZE on | `Deck.quantize`, copied each turn | Owned here, from preferences | None | A GPIO light and the screen, from control state |
 | Brake, start, lift | `Deck.settings`, copied each turn | Owned here, from the settings table | None | The screen's overlay, from control state |
-| SHIFT, loop key held | `Deck.shift`, `Deck.keys` | Owned here | None | None |
+| SHIFT, loop key held | `Deck.shift`, `Deck.holds` | Owned here | None | None |
 
 A latched toggle is owned by the target's control code and copied into the
 deck every turn. Core therefore cannot answer "is slip on" for a second
@@ -153,7 +153,7 @@ the view and the time.
 |---|---|---|
 | Who owns latched toggles | The deck | SLIP and QUANTIZE |
 | What a hand holds | Events down and up, in the order they happen; no level beside the events | SHIFT and the loop keys; pads were already |
-| Key holds | The deck's: it holds its loop keys and times their holds | LOOP IN, LOOP OUT and 4 BEAT (`Deck.keys`) |
+| Key holds | The deck's: it holds its loop keys and times their holds | LOOP IN, LOOP OUT and 4 BEAT (`Deck.holds`) |
 | Pad modes, marks edits, lights | The deck's, by the same rule | Not yet: the audit's steps 5 to 8 |
 
 ## Open
