@@ -7,7 +7,7 @@
 //! order its samples are in.
 const std = @import("std");
 const constants = @import("../constants.zig");
-const Span = @import("../tags.zig").Span;
+const Span = @import("../units.zig").Span;
 
 pub const Chunk = struct {
     id: [4]u8,

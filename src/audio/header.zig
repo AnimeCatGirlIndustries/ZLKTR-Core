@@ -1,7 +1,7 @@
 //! A file's header, whatever its container: the one choice among them, by its first four
 //! bytes, and each fault as a refusal of the shared set. docs/spec/audio.md.
 const std = @import("std");
-const audio_key = @import("../audio_key.zig");
+const Span = @import("../units.zig").Span;
 const Refusal = @import("../refusal.zig").Refusal;
 const pcm = @import("pcm.zig");
 const wav = @import("wav.zig");
@@ -50,7 +50,7 @@ pub const Header = union(enum) {
     /// The audio key's region (docs/spec/audio-key.md) in a file of `file_bytes`: a WAV's
     /// or an AIFF's audio bytes that are present; a FLAC's from its first frame to the
     /// file's end. None for an MP3: its region is not defined yet.
-    pub fn region(header: Header, file_bytes: u64) ?audio_key.Region {
+    pub fn region(header: Header, file_bytes: u64) ?Span {
         return switch (header) {
             .pcm => |info| .{ .offset = info.audio_offset, .len = @min(info.audio_bytes, file_bytes -| info.audio_offset) },
             .flac => |info| .{ .offset = info.audio_offset, .len = file_bytes -| info.audio_offset },
@@ -120,18 +120,18 @@ test "the accessors read each kind alike" {
     try testing.expectEqual(@as(u64, 44), p.audioOffset());
     const m: Header = .{ .mp3 = .{ .audio_offset = 417, .frames = 1, .rate = 44_100, .skip = 529 } };
     try testing.expectEqual(@as(?u8, null), m.bits());
-    try testing.expectEqual(@as(?audio_key.Region, null), m.region(1 << 20));
+    try testing.expectEqual(@as(?Span, null), m.region(1 << 20));
 }
 
 test "a region is the audio's present bytes: a WAV whole and cut short, a FLAC to the file's end" {
     const p: Header = .{ .pcm = .{ .audio_offset = 44, .audio_bytes = 4001, .frames = 1000, .rate = 44_100, .depth = .s16, .order = .little } };
     // the chunk's odd byte past the last frame is in it; what follows the chunk is not
-    try testing.expectEqual(audio_key.Region{ .offset = 44, .len = 4001 }, p.region(44 + 4002 + 100).?);
+    try testing.expectEqual(Span{ .offset = 44, .len = 4001 }, p.region(44 + 4002 + 100).?);
     // a file cut short of what its chunk says is keyed by what it holds
-    try testing.expectEqual(audio_key.Region{ .offset = 44, .len = 1000 }, p.region(44 + 1000).?);
-    try testing.expectEqual(audio_key.Region{ .offset = 44, .len = 0 }, p.region(10).?);
+    try testing.expectEqual(Span{ .offset = 44, .len = 1000 }, p.region(44 + 1000).?);
+    try testing.expectEqual(Span{ .offset = 44, .len = 0 }, p.region(10).?);
     const f: Header = .{ .flac = .{ .audio_offset = 8292, .frames = 1, .rate = 44_100, .depth = .s16, .min_block = 4096, .max_block = 4096 } };
-    try testing.expectEqual(audio_key.Region{ .offset = 8292, .len = 100_000 }, f.region(8292 + 100_000).?);
+    try testing.expectEqual(Span{ .offset = 8292, .len = 100_000 }, f.region(8292 + 100_000).?);
 }
 
 /// A header written as the vectors write it.

@@ -20,6 +20,12 @@ file at a rate at or above the engine's, an engine frame comes back to itself th
 file's; from one below, it comes back to its nearest, which is then fixed. The engine's
 rate is the deck's, a machine fact, and is passed in.
 
+## Bytes
+
+| Type | Is |
+|---|---|
+| `Span` (`offset: u64`, `len: u64`) | a run of bytes: `len` of them, the first at `offset`. Whoever gives one says what the offset is from: a file's beginning for a chunk's body, a tag or the audio key's region, the region's beginning for one of the key's windows |
+
 ## Time
 
 Three kinds. None converts to another without a stated relation, so each is a type of its

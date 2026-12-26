@@ -41,10 +41,10 @@ source or a byte of it between calls.
 | `pcm.Info` | `audio_offset: u64`, where the first frame is; `audio_bytes: u64`, the bytes the file's chunk says its audio is; `frames: u64`; `rate: u32`; `depth`; `order: std.builtin.Endian`, little in a WAV, big in an AIFF unless `sowt`; `bytesOf(first, count)`, where a run of frames lies | value |
 | `flac.Info` | `audio_offset: u64`, the first frame's first byte; `frames: u64`; `rate: u32`; `depth`; `min_block`, `max_block: u16`, a frame's fewest and most samples; `bits()` | value |
 | `mp3.Info` | `audio_offset: u64`, the first frame of audio (after the encoder's tag frame); `frames: u64`, the samples a channel that were encoded, no more; `rate: u32`; `skip: u32`, decoded samples to pass over at the start | value |
-| `Header` | `union(enum) { pcm, flac, mp3 }`; `frames()`, `rate()`, `bits() ?u8` (none for an MP3, whose samples its decoder makes), `audioOffset()`, `region(file_bytes) ?audio_key.Region` | value |
+| `Header` | `union(enum) { pcm, flac, mp3 }`; `frames()`, `rate()`, `bits() ?u8` (none for an MP3, whose samples its decoder makes), `audioOffset()`, `region(file_bytes) ?units.Span` | value |
 | `Error` | the readers' errors, below | |
-| `chunks.Chunks` | `init(source) Error!?Chunks`, a walk from the first chunk in the container's own byte order (RIFF little, FORM big), null for neither; `next(source) Error!?Chunk`, a `Chunk` being `id: [4]u8` and `body: tags.Span`, null after `constants.audio.max_chunks` or at the file's end | value |
-| `flac.Blocks` | `init(source) Error!?Blocks`, null for no `fLaC`; `next(source) Error!?Block`, a `Block` being `kind: u7`, `last: bool`, `body: tags.Span`, null after the last block or `constants.audio.max_blocks` | value |
+| `chunks.Chunks` | `init(source) Error!?Chunks`, a walk from the first chunk in the container's own byte order (RIFF little, FORM big), null for neither; `next(source) Error!?Chunk`, a `Chunk` being `id: [4]u8` and `body: units.Span`, null after `constants.audio.max_chunks` or at the file's end | value |
+| `flac.Blocks` | `init(source) Error!?Blocks`, null for no `fLaC`; `next(source) Error!?Block`, a `Block` being `kind: u7`, `last: bool`, `body: units.Span`, null after the last block or `constants.audio.max_blocks` | value |
 | `picture.Find` | where the find stands in a file and any picture found and not yet copied. `of(header)`; `step(source, file_bytes, out: []u8) Result` | value: no pointer; the caller keeps it between steps |
 | `picture.Result` | `jpeg: usize`, that many bytes copied to the front of `out`; `none`; `wait`, step again when more of the file is held | value |
 

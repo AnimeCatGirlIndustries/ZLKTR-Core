@@ -32,7 +32,7 @@ silent at their start, so a length and the first window alone would give them on
 ## The call
 
 ```zig
-pub fn compute(reader: anytype, region: Region, scratch: *[window_bytes]u8) Error!AudioKey
+pub fn compute(reader: anytype, region: units.Span, scratch: *[window_bytes]u8) Error!AudioKey
 ```
 
 | Topic | |
@@ -43,7 +43,8 @@ pub fn compute(reader: anytype, region: Region, scratch: *[window_bytes]u8) Erro
 | Errors | `ReadFailed`, the reader's; `Truncated`, the file ended inside the region |
 | Effects | none but `scratch` and whatever the reader does |
 
-`plan(len)` gives the windows alone, for a caller that issues its reads itself.
+`plan(len)` gives the windows alone, for a caller that issues its reads itself: each a
+`units.Span` at most one window long, its offset from the region's beginning.
 
 ## Vectors
 

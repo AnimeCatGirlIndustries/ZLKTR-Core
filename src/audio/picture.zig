@@ -14,6 +14,7 @@
 //! (on the deck, not yet arrived): the find then waits where it stands and is stepped again.
 const std = @import("std");
 const tags = @import("../tags.zig");
+const Span = @import("../units.zig").Span;
 const chunks = @import("chunks.zig");
 const flac = @import("flac.zig");
 const Header = @import("header.zig").Header;
@@ -151,7 +152,7 @@ fn flacPicture(source: anytype, at: u64, most: usize) error{ReadFailed}!?Found {
 /// or none. A tag `tags` refuses (unsynchronised) is none; a frame whose body is not its own
 /// bytes (`tags.Frame.plain`) is passed over; a frame that does not hold together ends the
 /// walk with what was found before it.
-fn id3(source: anytype, tag: tags.Span, most: usize) error{ReadFailed}!?Found {
+fn id3(source: anytype, tag: Span, most: usize) error{ReadFailed}!?Found {
     var walk = (tags.Frames.init(source, tag) catch |e| switch (e) {
         error.ReadFailed => return error.ReadFailed,
         error.Malformed => return null,
@@ -175,7 +176,7 @@ fn id3(source: anytype, tag: tags.Span, most: usize) error{ReadFailed}!?Found {
 }
 
 /// An `APIC` (or 2.2 `PIC`) frame's body: its JPEG, or none.
-fn apic(source: anytype, version: u8, body: tags.Span, most: usize) error{ReadFailed}!?Found {
+fn apic(source: anytype, version: u8, body: Span, most: usize) error{ReadFailed}!?Found {
     // the frame's start: its encoding, its MIME type (or 2.2's three-letter format), its
     // kind, its description; the picture after
     var start: [256]u8 = undefined;

@@ -26,6 +26,14 @@ pub fn framesAt(frames: Frames, from_hz: u32, to_hz: u32) Frames {
 }
 
 // ---------------------------------------------------------------------------------------
+// Bytes
+
+/// A run of bytes: `len` of them, the first at `offset`. Whoever gives one says what the
+/// offset is from: a file's beginning for a chunk's body, a tag or the audio key's region,
+/// the region's beginning for one of the key's windows.
+pub const Span = struct { offset: u64, len: u64 };
+
+// ---------------------------------------------------------------------------------------
 // Time: three kinds that never convert to each other without a stated relation, so each
 // is a type of its own and none is an integer a caller can add to another.
 

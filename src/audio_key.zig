@@ -11,15 +11,7 @@ const AudioKey = @import("ids.zig").AudioKey;
 pub const window_bytes = constants.audio_key.window_bytes;
 const windows = constants.audio_key.windows;
 
-/// Where a file's audio lies: a WAV's data chunk, an AIFF's sound data, a FLAC's frames,
-/// an MP3 between its leading and trailing tags. Found by whoever parsed the container.
-pub const Region = struct {
-    /// The region's first byte, from the file's beginning.
-    offset: u64,
-    /// Its length in bytes: what is actually present in the file, not what a chunk's
-    /// header states. A file cut short has the key of what it holds.
-    len: u64,
-};
+const Span = @import("units.zig").Span;
 
 pub const Error = error{
     /// The reader failed.
@@ -28,22 +20,20 @@ pub const Error = error{
     Truncated,
 };
 
-/// One window to read: `len` bytes at `offset` from the region's beginning.
-pub const Window = struct { offset: u64, len: u32 };
-
-/// The windows of a region `len` bytes long, in file order, and how many are in use.
+/// The windows of a region `len` bytes long, in file order, and how many are in use: each
+/// one read, at most `window_bytes` long, its offset from the region's beginning.
 /// They depend on the length alone: not on a frame's size, nor on the container.
 ///
 /// A region no longer than three windows is read whole, in order. A longer one is read
 /// at its start, its middle and its end; the middle window begins at `(len - window) / 2`,
 /// rounded down.
-pub fn plan(len: u64) struct { windows: [windows]Window, count: u8 } {
-    var out: [windows]Window = @splat(.{ .offset = 0, .len = 0 });
+pub fn plan(len: u64) struct { windows: [windows]Span, count: u8 } {
+    var out: [windows]Span = @splat(.{ .offset = 0, .len = 0 });
     if (len <= windows * window_bytes) {
         var count: u8 = 0;
         var at: u64 = 0;
         while (at < len) : (count += 1) {
-            const take: u32 = @intCast(@min(len - at, window_bytes));
+            const take = @min(len - at, window_bytes);
             out[count] = .{ .offset = at, .len = take };
             at += take;
         }
@@ -55,7 +45,10 @@ pub fn plan(len: u64) struct { windows: [windows]Window, count: u8 } {
     return .{ .windows = out, .count = windows };
 }
 
-/// The key of the audio in `region`.
+/// The key of the audio in `region`: where the file's audio lies, from the file's beginning
+/// (a WAV's data chunk, an AIFF's sound data, a FLAC's frames), found by whoever parsed the
+/// container. Its length is what is actually present in the file, not what a chunk's header
+/// states: a file cut short has the key of what it holds.
 ///
 /// `reader` is anything with `readAt(offset: u64, buffer: []u8) error{ReadFailed}!usize`,
 /// offsets from the file's beginning, returning how many bytes it gave (fewer than asked
@@ -64,7 +57,7 @@ pub fn plan(len: u64) struct { windows: [windows]Window, count: u8 } {
 ///
 /// `scratch` is the caller's, one window long, used during the call and not kept. It is
 /// not on this function's stack: a caller with a small stack owns where it lives.
-pub fn compute(reader: anytype, region: Region, scratch: *[window_bytes]u8) Error!AudioKey {
+pub fn compute(reader: anytype, region: Span, scratch: *[window_bytes]u8) Error!AudioKey {
     var hash = std.hash.XxHash64.init(constants.audio_key.seed);
     var len_bytes: [8]u8 = undefined;
     std.mem.writeInt(u64, &len_bytes, region.len, .little);
@@ -72,7 +65,7 @@ pub fn compute(reader: anytype, region: Region, scratch: *[window_bytes]u8) Erro
 
     const planned = plan(region.len);
     for (planned.windows[0..planned.count]) |window| {
-        const buffer = scratch[0..window.len];
+        const buffer = scratch[0..@intCast(window.len)];
         const got = try reader.readAt(region.offset + window.offset, buffer);
         if (got != buffer.len) return error.Truncated;
         hash.update(buffer);
@@ -109,7 +102,7 @@ fn fill(bytes: []u8, salt: u32) void {
     }
 }
 
-fn keyOf(bytes: []const u8, region: Region, reads: ?*u32) !AudioKey {
+fn keyOf(bytes: []const u8, region: Span, reads: ?*u32) !AudioKey {
     const scratch = try testing.allocator.create([window_bytes]u8);
     defer testing.allocator.destroy(scratch);
     var file: Memory = .{ .bytes = bytes };
@@ -124,18 +117,18 @@ test "the windows of a region: whole when short, start, middle and end when long
     try testing.expectEqual(@as(u8, 0), plan(0).count);
     const one = plan(100);
     try testing.expectEqual(@as(u8, 1), one.count);
-    try testing.expectEqual(Window{ .offset = 0, .len = 100 }, one.windows[0]);
+    try testing.expectEqual(Span{ .offset = 0, .len = 100 }, one.windows[0]);
     const short = plan(2 * w + 5);
     try testing.expectEqual(@as(u8, 3), short.count);
-    try testing.expectEqual(Window{ .offset = 2 * w, .len = 5 }, short.windows[2]);
+    try testing.expectEqual(Span{ .offset = 2 * w, .len = 5 }, short.windows[2]);
     // at exactly three windows the two rules name the same bytes
     const edge = plan(3 * w);
-    try testing.expectEqual(Window{ .offset = w, .len = w }, edge.windows[1]);
-    try testing.expectEqual(Window{ .offset = 2 * w, .len = w }, edge.windows[2]);
+    try testing.expectEqual(Span{ .offset = w, .len = w }, edge.windows[1]);
+    try testing.expectEqual(Span{ .offset = 2 * w, .len = w }, edge.windows[2]);
     const long = plan(10 * w + 1);
-    try testing.expectEqual(Window{ .offset = 0, .len = w }, long.windows[0]);
-    try testing.expectEqual(Window{ .offset = (9 * w + 1) / 2, .len = w }, long.windows[1]);
-    try testing.expectEqual(Window{ .offset = 9 * w + 1, .len = w }, long.windows[2]);
+    try testing.expectEqual(Span{ .offset = 0, .len = w }, long.windows[0]);
+    try testing.expectEqual(Span{ .offset = (9 * w + 1) / 2, .len = w }, long.windows[1]);
+    try testing.expectEqual(Span{ .offset = 9 * w + 1, .len = w }, long.windows[2]);
 }
 
 test "a key is the hash of the length and then the windows, in file order" {
@@ -144,7 +137,7 @@ test "a key is the hash of the length and then the windows, in file order" {
     defer testing.allocator.free(bytes);
     fill(bytes, 1);
     const header = 44;
-    const region: Region = .{ .offset = header, .len = bytes.len - header };
+    const region: Span = .{ .offset = header, .len = bytes.len - header };
 
     var reference = std.hash.XxHash64.init(0);
     var len_bytes: [8]u8 = undefined;

@@ -26,7 +26,7 @@ pub const Error = error{
 };
 
 /// A run of bytes in the file.
-pub const Span = struct { offset: u64, len: u64 };
+const Span = @import("units.zig").Span;
 
 /// The body of the file's ID3 chunk, or null when it has none.
 pub fn id3Chunk(source: anytype) Error!?Span {

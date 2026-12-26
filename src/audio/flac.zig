@@ -9,7 +9,7 @@
 const std = @import("std");
 const constants = @import("../constants.zig");
 const pcm = @import("pcm.zig");
-const Span = @import("../tags.zig").Span;
+const Span = @import("../units.zig").Span;
 
 pub const Error = error{
     /// Not a FLAC file, or its metadata does not hold together.
