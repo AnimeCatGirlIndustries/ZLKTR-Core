@@ -131,7 +131,8 @@ Two rules stand side by side that are to be one: a pad's jump at once ends
 slip unless SLIP is on, and the same jump made on its beat ends slip unless
 a hot cue's pad holds it. They differ when SLIP was switched between the
 press and the beat, and for a pad pressed on a stopped deck that a hand
-holds away. Proposed: the second rule for both.
+holds away. Proposed, to be decided before step 3 adds censor's hold: the second rule
+for both.
 
 Proposed rows, with their steps:
 
@@ -190,8 +191,7 @@ neighbours, which for a library's view is a query on the library's thread
 
 One registry of what a held key holds. Built for the holds a deck has today:
 `Holds` in `src/deck/model.zig`, with its table in [deck.md](deck.md),
-"Holds". It replaced the preview's owner, slip's owner and the loop keys'
-timers, with no change of behaviour.
+"Holds".
 
 Proposed, each a place in the registry with its step:
 

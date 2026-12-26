@@ -138,7 +138,7 @@ pub const Holds = struct {
     pub const Slot = enum(u8) {
         /// A press that sounds a stopped deck from a point for as long as it is held: CUE
         /// from the cue point, or a hot cue's pad from its point (`Hold.key`). One at a
-        /// time, since only that key's let-go ends it; `Hold.play_on` when PLAY was
+        /// time, since only that key's let-go ends it; `Hold.flag` when PLAY was
         /// pressed meanwhile, so that the deck plays on when the key is let go.
         preview,
         /// Away with slip, by the hand on the record.
@@ -148,7 +148,7 @@ pub const Holds = struct {
         /// Away with slip, by a pad for as long as it is held: a hot cue's or a SLIP
         /// LOOP's (`Hold.key`). One at a time: the last pressed.
         pad,
-        /// LOOP IN down, from its press's event to its let-go's; `Hold.waits` while its
+        /// LOOP IN down, from its press's event to its let-go's; `Hold.flag` while its
         /// hold is not yet made, down since `Hold.since`.
         loop_in,
         /// LOOP OUT down.
@@ -346,6 +346,8 @@ pub const Adjusting = struct {
     pub const End = enum(u8) { in, out };
 };
 
+/// A deck's loop (zlktr-xz's deck spec, "Cues and loops"): its start set; a loop set and not
+/// played round; a loop played round. Its ends are whole frames, `in < out <= frames`.
 pub const Loop = union(enum) {
     none,
     started: u32,
@@ -602,7 +604,8 @@ pub fn Of(comptime d: Description) type {
             settings: Settings = .{},
             /// SHIFT held: the jog scrubs while it is.
             shift: bool = false,
-            /// The loop keys the deck holds down, and the holds that wait their time.
+            /// What holds the deck: the key that sounds it stopped, what keeps it away with
+            /// slip, the loop keys down and the holds that wait their time.
             holds: Holds = .{},
             /// What the deck's pads do: the deck's own, chosen by its pad mode keys, kept
             /// across a load.
@@ -642,7 +645,7 @@ pub fn Of(comptime d: Description) type {
         /// What a deck learns, one at a time.
         pub const Event = union(enum) {
             /// A turn's wake with nothing else in it: what the time alone brings, a key
-            /// held its time. Told a deck whose keys wait (`Keys.waiting`).
+            /// held its time. Told a deck whose keys wait (`Holds.waiting`).
             wake,
             /// The track's marks as its file has them, in the deck's frames, once the program
             /// has read them: what the deck has not set itself is taken from them
@@ -754,9 +757,9 @@ pub fn Of(comptime d: Description) type {
 
         /// How a hold stands at a wake: its time not come, come, or so long past (a thread
         /// that stood still for a hold's time more) that the hold is let lapse.
-        const Standing_ = enum { waits, due, lapsed };
+        const Timing = enum { waits, due, lapsed };
 
-        fn holdAt(now_ms: Holds.Ms, since_ms: Holds.Ms) Standing_ {
+        fn holdAt(now_ms: Holds.Ms, since_ms: Holds.Ms) Timing {
             const held: u32 = now_ms -% since_ms;
             if (held < d.loop_hold_ms) return .waits;
             return if (held < 2 * d.loop_hold_ms) .due else .lapsed;
@@ -4107,7 +4110,10 @@ test "one press sounds a stopped deck at a time: a pad pressed while CUE or anot
     const cue_up = cueUp(deck);
     try testing.expectEqual(@as(?Cut, null), cue_up.cut);
     try testing.expectEqual(deck, cue_up.deck);
-    // the second pad takes it from the first
+    // the second pad takes it from the first, and from one whose PLAY was pressed: the
+    // deck plays on at that pad's let-go still
+    const played_on = padDown(play(deck).deck, &marks, 1, false).deck;
+    try testing.expectEqual(Preview{ .how = .play_on, .by = .hotCue(1) }, previewOf(played_on));
     deck = padDown(deck, &marks, 1, false).deck;
     try testing.expectEqual(Preview{ .how = .held, .by = .hotCue(1) }, previewOf(deck));
     try testing.expectEqual(@as(u32, 7000), firstFrame(&deck));
@@ -5773,6 +5779,9 @@ test "the holds: a place for each, begun and ended alone; a hold keeps its key o
     try testing.expectEqual(Key.hotCue(7), holds.of(.preview).key());
     holds.begin(.pad, .keyed(.slipLoop(grid.loop_max_exp)));
     try testing.expectEqual(Key.slipLoop(grid.loop_max_exp), holds.of(.pad).key());
+    holds.begin(.pad, .keyed(.slipLoop(grid.loop_min_exp)));
+    try testing.expectEqual(Key.slipLoop(grid.loop_min_exp), holds.of(.pad).key());
+    try testing.expect(Key.slipLoop(grid.loop_min_exp) != Key.slipLoop(grid.loop_min_exp + 1));
     try testing.expect(Key.slipLoop(grid.loop_min_exp) != Key.hotCue(0) and Key.cue != Key.hotCue(0));
     try testing.expect(holds.away() and !holds.waiting());
     // a hold that waits keeps its wake, to the last of its 14 bits
@@ -5792,4 +5801,26 @@ test "the holds: a place for each, begun and ended alone; a hold keeps its key o
     holds.endAway();
     try testing.expect(!holds.away() and holds.on(.preview) and holds.on(.loop_out));
     try testing.expectEqual(14, @sizeOf(Holds));
+}
+
+test "a deck away that runs onto its track's end is away no longer: the place underneath and what held it away end together" {
+    var deck = play(longTrack()).deck;
+    deck.track.loaded.at = .{ .frame = long_frames - block_frames / 2 };
+    deck.track.loaded.slip = .{ .frame = 100 };
+    deck.holds.begin(.pad, .keyed(.hotCue(0)));
+    const r = render(deck, &idle, deck_limits, 0);
+    try testing.expectEqual(Transport.stopped, r.deck.track.loaded.transport);
+    try testing.expectEqual(@as(?Away, null), awayOf(r.deck));
+}
+
+test "a load and an unload end every hold: the key that sounds the deck and what holds it away as the loop keys" {
+    var deck = play(longTrack()).deck;
+    deck.track.loaded.slip = .{ .frame = 100 };
+    deck.holds.begin(.preview, .keyed(.cue));
+    deck.holds.begin(.hand, .down);
+    deck.holds.begin(.loop, .down);
+    deck.holds.begin(.pad, .keyed(.slipLoop(0)));
+    deck.holds.begin(.loop_out, .down);
+    try testing.expectEqual(Holds{}, command_(deck, .{ .load = .{ .of = lane0, .frames = track_frames } }).deck.holds);
+    try testing.expectEqual(Holds{}, command_(deck, .unload).deck.holds);
 }

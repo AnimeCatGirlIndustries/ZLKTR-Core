@@ -514,13 +514,13 @@ keeps a deck away with slip, which loop key is down or since when.
 
 | Place | Begun by | Says | Ended by |
 |---|---|---|---|
-| `preview` | CUE, or a hot cue's pad, on a stopped deck | its key; that PLAY was pressed meanwhile | that key's let-go; CUE on a playing deck; CALL |
+| `preview` | CUE, or a hot cue's pad, on a stopped deck | its key; that PLAY was pressed meanwhile | that key's let-go; CUE on a playing deck; CALL; for a pad's, a change of the pads' mode and `released` |
 | `hand` | the platter held on a playing deck with SLIP on | | the hand off |
 | `loop` | a loop begun on a playing deck with SLIP on; a SLIP LOOP pad | | the loop left |
-| `pad` | a hot cue's pad on a playing deck with SLIP on; a SLIP LOOP pad. One at a time: the last pressed | its key | that pad's let-go; a change of the pads' mode; `released` |
+| `pad` | a hot cue's pad on a playing deck with SLIP on; a SLIP LOOP pad. One at a time: the last pressed | its key | that pad's let-go; a change of the pads' mode; `released`; for a SLIP LOOP pad's, its loop left |
 | `loop_in` | LOOP IN | the wake it began at; that its time is not yet made | its let-go; `released` |
 | `loop_out` | LOOP OUT | | its let-go; `released` |
-| `four_beat` | 4 BEAT on a deck that was not looping, while its time is not yet made | the wake it began at | its time made or lapsed; its let-go; the loop its press made left; `released` |
+| `four_beat` | 4 BEAT on a deck that was not looping, while its time is not yet made | the wake it began at | its time made or lapsed; its let-go; the loop its press made left; 4 BEAT again on the deck now looping; `released` |
 
 `hand`, `loop` and `pad` are what keeps a deck away with slip (`Holds.away`): the place
 underneath (`Playing.slip`) is kept while any stands, and whatever ends slip ends all

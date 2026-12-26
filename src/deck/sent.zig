@@ -12,7 +12,7 @@ const std = @import("std");
 
 /// The loop's end the jog moves while its key is held (zlktr-xz's deck spec, "IN and OUT
 /// ADJUST"): IN's while LOOP IN is down, else OUT's while LOOP OUT is down. The deck's own
-/// reading of the keys it holds (`Keys.adjust`).
+/// reading of the keys it holds (`Holds.adjust`).
 pub const Adjust = enum(u8) { none, in, out };
 
 /// What the jog's keys did at a reply (zlktr-xz's deck spec, "What a deck is sent"): PLAY or
