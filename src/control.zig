@@ -11,6 +11,7 @@
 //!   vinyl    `Knob`, `Times`, `Preset`, `presets`, `Kept`, `Vinyl`: the brake, start and lift, the lock, the presets
 pub const catchup = @import("control/catchup.zig");
 pub const hold = @import("control/hold.zig");
+pub const search = @import("control/search.zig");
 pub const tempo = @import("control/tempo.zig");
 pub const vinyl = @import("control/vinyl.zig");
 

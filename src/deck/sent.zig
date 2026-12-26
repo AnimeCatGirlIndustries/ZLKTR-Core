@@ -27,6 +27,9 @@ pub const Pressed = struct {
 /// the deck is the stored loop called lies.
 pub const LoopCall = enum(u8) { next, previous };
 
+/// A SEARCH key (docs/spec/deck-transport.md, "Search"): the way it takes a deck.
+pub const Search = enum(u8) { forward, back };
+
 /// A jump of beats (docs/spec/deck.md, "Stored loops and the beat jump"): two to the power
 /// `exp` beats, as a beat loop's length is said, on or back.
 pub const BeatJump = struct {
@@ -148,6 +151,11 @@ pub fn Of(comptime Loaded: type) type {
             reverse,
             /// REV came up: a censor it held ends.
             reverse_up,
+            /// A SEARCH key went down: the deck holds it from here, and times it.
+            search: Search,
+            /// A SEARCH key came up: let go before its hold's time it was a tap, a jump
+            /// (docs/spec/deck-transport.md, "Search").
+            search_up: Search,
         };
     };
 }
@@ -167,7 +175,7 @@ test "a load holds what the program names its track by and its length" {
 
 test "the cases and the fields a recorded trace names keep their names and their order" {
     const S = Of(Lane);
-    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "pad", "pad_up", "pad_mode", "four_beat", "loop_store", "loop_call", "loop_delete", "shift", "slide", "brake_ms", "start_ms", "lift_ms", "slip", "quantize", "quantize_kept", "released", "loop_in_up", "loop_out_up", "four_beat_up", "tempo_range", "tempo_range_kept", "reverse", "reverse_up" }, std.meta.fieldNames(S.Command));
+    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "pad", "pad_up", "pad_mode", "four_beat", "loop_store", "loop_call", "loop_delete", "shift", "slide", "brake_ms", "start_ms", "lift_ms", "slip", "quantize", "quantize_kept", "released", "loop_in_up", "loop_out_up", "four_beat_up", "tempo_range", "tempo_range_kept", "reverse", "reverse_up", "search", "search_up" }, std.meta.fieldNames(S.Command));
     try testing.expectEqualSlices([]const u8, &.{ "none", "in", "out" }, std.meta.fieldNames(Adjust));
     try testing.expectEqualSlices([]const u8, &.{ "play", "cue", "cue_up" }, std.meta.fieldNames(Pressed));
 }

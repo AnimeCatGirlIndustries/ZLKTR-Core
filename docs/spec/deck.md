@@ -105,7 +105,7 @@ O33): a program refuses a track longer than that at its load.
 
 | Budget | Now | Held by |
 |---|---|---|
-| `Deck` | at most 240 bytes: read whole every block. 240 at `zlktr-xz`'s numbers, on the host and on the deck's 32-bit build: 192 as it moved, 24 for a jump that waits for its beat (step 41), and 16 for slip's place and what holds the deck away (step 43), and 8 for its direction, a level of one byte carried to the deck's alignment | a compile-time assertion in `Of`, moved with it, so it holds for every description |
+| `Deck` | at most 240 bytes: read whole every block. 240 at `zlktr-xz`'s numbers, on the host and on the deck's 32-bit build: 192 as it moved, 24 for a jump that waits for its beat (step 41), and 16 for slip's place and what holds the deck away (step 43), and 8 for its direction, a level of one byte, and the SEARCH keys' two holds, carried to the deck's alignment | a compile-time assertion in `Of`, moved with it, so it holds for every description |
 | `Command` | 12 bytes at `zlktr-xz`'s load, at most 16 | the assertion and the test, in `zlktr-xz` beside its ring: the size is its `Loaded`'s to give |
 | A track's length | below 2^31 frames: a place is held to the track as a signed 64-bit number of 2^-32 of a frame (`within`), and a longer track fails its assertion | the program's load, which refuses a track far shorter (`zlktr-xz`: an hour) |
 | A turn's arithmetic | 64-bit steps, and 128-bit products where the tracker and the grid need them: their cost on the unit's processor is `zlktr-xz`'s to measure again after the move ([jog.md](jog.md), Open) | `zlktr-xz`'s `src/measure/turn.zig` |
@@ -395,9 +395,10 @@ sent.
 | `quantize` | `Deck.quantize` | The key pressed: turned over |
 | `reverse` | `Deck.reverse`, or `Holds`' `censor` | REV pressed. With `Deck.shift` up the direction is turned over; with it down a censor begins, or is refused ("Reverse", "Censor") |
 | `reverse_up` | `Holds`' `censor` | REV let go: a censor ends. Nothing with none held |
+| `search`, `search_up` (forward or back) | `Holds`' `search_forward`, `search_back` | A SEARCH key went down or came up: the deck holds and times it, and its let-go before its time is a tap ("Search") |
 | `quantize_kept: bool` | `Deck.quantize` | Set, not turned over: from a kept setting, or when the sender sends a deck its levels afresh |
 | `pad`, `pad_up`, `pad_mode` | `Deck.pads` | A pad went down or came up, or a mode's key was pressed: what a pad does is the deck's mode's ("The pads") |
-| `released` | the pad's holds, `Holds`' `pad` and `preview`, and `censor` | Events before it were lost, a pad's let-go perhaps among them: every pad the deck took as held is let go, as its own let-go does it. CUE's hold is the jog's and stays. The sender follows it with the levels |
+| `released` | the pad's holds, `Holds`' `pad` and `preview`, `censor` and the SEARCH keys' | Events before it were lost, a pad's let-go perhaps among them: every pad the deck took as held is let go, as its own let-go does it. CUE's hold is the jog's and stays. The sender follows it with the levels |
 
 No level is published beside the events, so two changes inside one turn
 are both applied and none overtakes an event sent before it. An event is
@@ -547,6 +548,27 @@ and `reverse_up`.
 | Refused, counted (`censor`) | on a deck that is empty, does not play, or that a key sounds from a point |
 | No bound | a censor lasts as long as the key: no count of beats or time ends it |
 
+### Search
+
+Built: the SEARCH keys' holds and the tap. Events `search` and `search_up`, each with its
+way; the numbers are `control.search.Numbers`, one definition for every program, which a
+program's `Description.search` takes as they stand. Not built: the scan a held key makes
+([deck-transport.md](deck-transport.md), "Search").
+
+| Case | Rule |
+|---|---|
+| A key down | held by the deck from its press and timed on the turn's clock. While its time (`hold_ms`, 330) is not made the deck is told each turn's wake (`Holds.waiting`) |
+| A tap | the key up before its time. Read at the let-go, by the wake it came at, so a wake between changes nothing |
+| A tap, deck playing | `tap_beats` (4) of the grid's beats the key's way, as a jump of beats goes; on a track with no grid, `tap_no_grid_ms` (2 s) |
+| A tap, deck paused | one step of 1 / `steps_a_second` (150) of a second: 294 frames at 44,100 Hz |
+| SHIFT and a tap | `large_ms` (20 s), playing or paused. SHIFT is the deck's as it stands when the key comes up |
+| Where it lands | held to the track's ends: its first frame, or its last. The part of a frame is kept but there |
+| The loop the deck plays | goes with the deck, by the same beats or the same frames |
+| The cut | `jump` on a playing deck, none on a paused one. The cue stays, slip's place underneath stays, a jump that waits ends, the platter is told (`move`'s `jump`) |
+| A key held its time | no tap: its let-go moves nothing |
+| Refused, counted (`search`) | a key on an empty deck, which then holds nothing; a tap on a scrubbing deck, while the jog moves a loop's end, and where the loop would leave the track |
+| `released`, a load | end the holds; a let-go after is nothing |
+
 ### Holds
 
 Built: `Holds` in `src/deck/model.zig`, the one registry of what holds a deck, a place
@@ -562,6 +584,7 @@ keeps a deck away with slip, which loop key is down or since when.
 | `loop_in` | LOOP IN | the wake it began at; that its time is not yet made | its let-go; `released` |
 | `loop_out` | LOOP OUT | | its let-go; `released` |
 | `censor` | SHIFT and REV on a playing deck | | REV's let-go; `released` |
+| `search_forward`, `search_back` | a SEARCH key on a loaded deck | the wake it began at; that its time is not yet made, so its let-go is a tap | its let-go; `released` |
 | `four_beat` | 4 BEAT on a deck that was not looping, while its time is not yet made | the wake it began at | its time made or lapsed; its let-go; the loop its press made left; 4 BEAT again on the deck now looping; `released` |
 
 `hand`, `loop`, `pad` and `censor` are what keeps a deck away (`Holds.away`): the place
