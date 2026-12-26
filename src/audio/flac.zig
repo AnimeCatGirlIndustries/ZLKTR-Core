@@ -688,3 +688,40 @@ test "a FLAC converted: its frames as the form's words, chunk after chunk over t
     try testing.expectEqual(@as(usize, 4), chunk);
     try testing.expectEqual(@as(u32, 0), c.held());
 }
+
+test "a FLAC converted as it arrives, a frame's bytes at a time, with what is before keepFrom let go: the same words, and keepFrom the next frame's byte" {
+    const converting = @import("converting.zig");
+    const file = fourFrames();
+    const c = &file_converting;
+    c.begin(four_header);
+    var out: [converting.chunk_bytes]u8 = undefined;
+    var rows: [converting.chunk_rows]@import("../model.zig").waveform.Column = undefined;
+    var arrived: usize = 0;
+    var chunk: usize = 0;
+    var waits: u32 = 0;
+    while (true) {
+        // after the last chunk nothing more is wanted, and it stays where it was
+        try testing.expectEqual(@as(u64, @min(chunk, 3) * 16), c.keepFrom());
+        const from: usize = @intCast(@min(c.keepFrom(), arrived));
+        const window: decoding_file.Window = .{ .bytes = file[from..arrived], .base = from, .file_bytes = file.len, .read_end = arrived == file.len };
+        switch (c.step(window, &out, &rows)) {
+            .made => |made| {
+                try testing.expectEqual(@as(u32, 4096), made.frames);
+                const v: i16 = @intCast(chunk + 1);
+                var want: [6]u8 = @splat(0);
+                std.mem.writeInt(i16, want[1..3], v, .little);
+                std.mem.writeInt(i16, want[4..6], -2 * v, .little);
+                for (0..4096) |i| try testing.expectEqualSlices(u8, &want, out[i * 6 ..][0..6]);
+                chunk += 1;
+            },
+            .wait => {
+                waits += 1;
+                arrived += 16;
+            },
+            .done => break,
+            .lost => return error.TestUnexpectedResult,
+        }
+    }
+    try testing.expectEqual(@as(usize, 4), chunk);
+    try testing.expectEqual(@as(u32, 4), waits);
+}
