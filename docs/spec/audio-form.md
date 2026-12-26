@@ -43,6 +43,10 @@ Vectors for `src/testdata/device.txt`, made from `a-desktop` by the rule above:
 | `a-desktop-form-unknown` | the last byte 9: decoded as 9, and a reader treats it as 0 | `450000001032547698badcfe00110053747564696fe2809973206c6170746f7011007a6c6b74722d6465736b746f7020302e3101000000010000000010000000100000000000000809` |
 | the present reader, given `a-desktop-form-1` | decodes every field it knows as in `a-desktop` and reports the whole length taken | the same bytes |
 
+Checked against the reader as it is today (Core 634fc10): `a-desktop-form-1` added to the
+vectors decodes, with the whole length taken; only the test's encoding back differs, by
+the byte the present writer does not know.
+
 ## What a deck does with it
 
 | | |
