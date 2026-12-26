@@ -117,8 +117,9 @@ beside the deck is one function, `sinc.position.round`. The rows built, as the m
 | `seam`: a deck at or past the end of a loop made or resized; SHIFT and IN | stays | stays | stays | stays | yes | `reloop` |
 | `end_moved`: a loop's end moved by the jog before the deck | stays | stays | stays | stays | no: the jog is the loop's | `reloop` |
 | `loop_call`: CALL | the loop's start | the loop called, played | ended | ended | yes | `cue` |
-| `jump`: a jump of beats; a SEARCH key's tap, the large jump and a scan's skip | stays | moves with it | stays: the deck moves, the place underneath does not | ended | yes | `jump` |
+| `jump`: a jump of beats; a SEARCH key's tap and the large jump | stays | moves with it | stays: the deck moves, the place underneath does not | ended | yes | `jump` |
 | `slip`: slip's return | stays | stays | ended | ended | yes | `slip`, when the place is not where the deck is |
+| `scan`: a scan's skip | stays | left, still set | ended where the deck is put, with what held the deck away | ended | yes | `jump` |
 | `platter`: a held record at rest, a scrub's counts | stays | stays | stays | stays | no: the place is the platter's | none |
 
 A cut is counted when the deck sounds; the caller knows whether it does.
@@ -136,7 +137,7 @@ Proposed rows, with their steps:
 
 | Why | The cue | The loop | Slip | The platter told | Cut |
 |---|---|---|---|---|---|
-| A scrub (a scrub is `platter` today, and leaves nothing; a scan's start is built, and leaves the loop and ends slip where the deck is before its skips, which are `jump`'s) | stays | left | ended where the deck is | yes | `jump` |
+| A scrub (a scrub is `platter` today, and leaves nothing; a scan is built: its start leaves the loop and ends slip where the deck is, and each skip is `scan` above) | stays | left | ended where the deck is | yes | `jump` |
 | Needle search (step 4) | stays | left | ended | yes | `jump` |
 | A switch of track (step 6; a load makes the deck's track anew today) | the track's own | the track's own | ended | yes | `replaced` |
 

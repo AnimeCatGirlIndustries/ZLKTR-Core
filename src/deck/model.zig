@@ -1199,6 +1199,9 @@ pub fn Of(comptime d: Description) type {
             jump: ?sinc.Loop,
             /// Slip's return: the place underneath.
             slip,
+            /// A scan's skip: a place sought by ear, as the scan's start is. The loop the
+            /// deck plays is left, still set, and slip ends where the deck is put.
+            scan,
             /// The platter's own place: a held record at rest, and a scrub's counts.
             platter,
         };
@@ -1212,13 +1215,14 @@ pub fn Of(comptime d: Description) type {
         /// return to where the deck is already is none.
         fn move(now: *Playing, holds: *Holds, state: *platter.State, jog_: *const Tracker, why: Why, to: Position) ?Cut {
             const moved = !std.meta.eql(to, now.at);
+            const looped = now.loop.played();
             now.at = to;
             switch (why) {
                 .cue_set => now.cue = to.frame,
                 .hot_cue => |hot| now.cue = hot.point,
                 .hot_cue_waited => |point| now.cue = point,
                 .loop_call => |l| now.cue = l.in,
-                .cue, .reloop, .seam, .end_moved, .jump, .slip, .platter => {},
+                .cue, .reloop, .seam, .end_moved, .jump, .slip, .scan, .platter => {},
             }
             switch (why) {
                 // out of the loop that plays, the deck leaves it; the loop stays set
@@ -1239,10 +1243,21 @@ pub fn Of(comptime d: Description) type {
                 .jump => |with| if (with) |l| {
                     now.loop = .{ .looping = l };
                 },
+                .scan => switch (now.loop) {
+                    .looping => |l| now.loop = .{ .set = l },
+                    .none, .started, .set => {},
+                },
                 .cue, .cue_set, .seam, .end_moved, .slip, .platter => {},
             }
+            // 4 BEAT's hold is of the loop its press made: that loop left, or another's
+            // start played, the hold has nothing to double
+            if (holds.of(.four_beat).flag) {
+                const start: ?u32 = if (looped) |l| l.in else null;
+                const starts: ?u32 = if (now.loop.played()) |l| l.in else null;
+                if (start != starts) holds.end(.four_beat);
+            }
             const slip_ends = switch (why) {
-                .cue, .loop_call, .slip => true,
+                .cue, .loop_call, .slip, .scan => true,
                 // played with SLIP off on a deck that is away: the deck is where the press
                 // put it, and nothing takes it back
                 .hot_cue => |hot| !hot.slip_on,
@@ -1256,17 +1271,17 @@ pub fn Of(comptime d: Description) type {
             }
             switch (why) {
                 .seam, .end_moved, .platter => {},
-                .cue, .cue_set, .hot_cue, .hot_cue_waited, .reloop, .loop_call, .jump, .slip => now.waiting = null,
+                .cue, .cue_set, .hot_cue, .hot_cue_waited, .reloop, .loop_call, .jump, .slip, .scan => now.waiting = null,
             }
             switch (why) {
                 .end_moved, .platter => {},
-                .cue, .cue_set, .hot_cue, .hot_cue_waited, .reloop, .seam, .loop_call, .jump, .slip => state.* = Platter.cued(state.*, jog_, to.frame),
+                .cue, .cue_set, .hot_cue, .hot_cue_waited, .reloop, .seam, .loop_call, .jump, .slip, .scan => state.* = Platter.cued(state.*, jog_, to.frame),
             }
             return switch (why) {
                 .cue, .loop_call => .cue,
                 .hot_cue, .hot_cue_waited => .hot_cue,
                 .reloop, .seam, .end_moved => .reloop,
-                .jump => .jump,
+                .jump, .scan => .jump,
                 .slip => if (moved) .slip else null,
                 .cue_set, .platter => null,
             };
@@ -1804,9 +1819,10 @@ pub fn Of(comptime d: Description) type {
             return null;
         }
 
-        /// A scan's start and each of its skips are a new place sought by ear: the loop the
-        /// deck plays is left, still set, and slip ends where the deck is, with what held it
-        /// away. So a loop made or a censor begun in a scan lasts until its next skip.
+        /// A scan's start is a new place sought by ear, as each of its skips is (`move`'s
+        /// `scan`): the loop the deck plays is left, still set, and slip ends where the deck
+        /// is, with what held it away. So a loop made or a censor begun in a scan lasts
+        /// until its next skip.
         fn scanLeaves(playing: *Playing, holds: *Holds) void {
             switch (playing.loop) {
                 .looping => |l| playing.loop = .{ .set = l },
@@ -2145,8 +2161,7 @@ pub fn Of(comptime d: Description) type {
                             const target = @as(i64, now.at.frame) + if (back) -by else by;
                             const ends = target <= 0 or target >= last;
                             const place: Position = if (target <= 0) .{ .frame = 0 } else if (target >= last) .{ .frame = last } else .{ .frame = @intCast(target), .part = now.at.part };
-                            scanLeaves(&now, &begun.holds);
-                            went = move(&now, &begun.holds, &begun.platter, jog_, .{ .jump = null }, place) orelse went;
+                            went = move(&now, &begun.holds, &begun.platter, jog_, .scan, place) orelse went;
                             begun.holds.at(slot).value = if (ends) 0 else 1;
                             if (target >= last) {
                                 now.transport = .stopped;
@@ -7026,4 +7041,32 @@ test "a scan has the motor at its step at once on a braking deck and on one that
     const early = searchDown(quantized(playingAt384()), &marks, .forward, 1000).deck;
     const pressed = padDown(early, &marks, 0, false);
     try testing.expect(pressed.deck.track.loaded.waiting != null);
+}
+
+test "4 BEAT held in a scan: the skip that leaves its loop ends its hold, and its time says nothing; a track's end ends both keys' scans and no key's wait" {
+    const marks = marksAt(300);
+    var deck = play(trackOf(2_000_000)).deck;
+    deck.track.loaded.at = .{ .frame = 100_000 };
+    deck = searchHeld(deck, &marks, .forward).deck;
+    deck = nextOf(deck, &marks, &idle, deck_limits, .{ .command = .four_beat }, 2000 * ms).deck;
+    try testing.expect(deck.holds.of(.four_beat).flag);
+    _ = renderBlocks(&deck, heard_blocks + 1);
+    try testing.expect(!deck.holds.on(.four_beat));
+    const woken = nextOf(deck, &marks, &idle, deck_limits, .wake, 2700 * ms);
+    try testing.expectEqual(@as(?Refused, null), woken.refused);
+    // both keys scanning, and a third deck's key down before its time, at the track's end
+    var both = play(trackOf(400_000)).deck;
+    both.track.loaded.at = .{ .frame = 398_000 };
+    both = searchDown(searchDown(both, &no_marks, .back, 1000).deck, &no_marks, .forward, 1000).deck;
+    both = nextOf(both, &no_marks, &idle, deck_limits, .wake, 2000 * ms).deck;
+    _ = renderBlocks(&both, 20);
+    try testing.expectEqual(@as(u14, 0), both.holds.of(.search_forward).value);
+    try testing.expectEqual(@as(u14, 0), both.holds.of(.search_back).value);
+    var early = play(trackOf(400_000)).deck;
+    early.track.loaded.at = .{ .frame = 398_000 };
+    early = searchDown(early, &no_marks, .forward, 1000).deck;
+    const since = early.holds.of(.search_forward).value;
+    _ = renderBlocks(&early, 20);
+    try testing.expect(early.holds.of(.search_forward).flag);
+    try testing.expectEqual(since, early.holds.of(.search_forward).value);
 }
