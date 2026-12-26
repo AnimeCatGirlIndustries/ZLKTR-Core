@@ -27,6 +27,7 @@ name on a drive. The values are not repeated here: the file is the one place.
 | `tempo` | micro-beats a beat, the fraction of frames a beat, the tempo range | the Link SDK; the deck `deck/timing/units.zig` |
 | `waveform` | a column's bytes, the overview's and the row's columns | the deck's library plan; Display/GPU |
 | `palette` | the swatches a point indexes | Display/GPU |
+| `audio_form` | a file in a deck's page form: its rate, the two chunks' names and layouts, the most bytes of tags before the audio | [audio-form.md](audio-form.md) |
 | `audio_key` | the window, the windows, the seed | [audio-key.md](audio-key.md) |
 | `device` | a controller's uid: its context string, an Ethernet address's length | [units.md](units.md#a-controllers-uid) |
 | `schema` | the application id, the version, list spacing, the quality formula, a library key's longest | [schema.md](schema.md); [device-keys.md](device-keys.md#a-librarys-key) |
