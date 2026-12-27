@@ -4,6 +4,7 @@
 //! what the disk thread lists (`threads/screen_model.zig`). No file is opened here.
 const std = @import("std");
 const draw = @import("../root.zig").draw;
+const Fault = @import("../root.zig").files.Fault;
 
 pub fn Of(comptime N: type) type {
     return struct {
@@ -29,8 +30,14 @@ pub fn Of(comptime N: type) type {
             before: bool = false,
             after: bool = false,
             rows: []const Row = &.{},
+            /// Where the page stands in its folder; null where the folder was not counted.
+            stands: ?Stands = null,
+            /// How many names of the folder are no names, and are not among its rows.
+            passed_over: u16 = 0,
 
-            pub const State = enum { reading, ready, failed };
+            pub const State = union(enum) { reading, ready, failed: Fault };
+            /// The first row's index in the folder, and how many names the folder has.
+            pub const Stands = struct { first: u16, total: u16 };
         };
 
         /// A row of a page: its name, what it is, and whether OPEN enters it.
@@ -63,7 +70,30 @@ pub fn Of(comptime N: type) type {
         });
 
         /// What the browser says in its first row in place of the rows.
-        const messages = [_][]const u8{ "READING FILES", "CANNOT READ - REFRESH TO RETRY", "EMPTY FOLDER" };
+        const reading = "READING FILES";
+        const empty = "EMPTY FOLDER";
+        const none_shown = "NAMES CANNOT BE SHOWN - RENAME THEM ON A COMPUTER";
+        /// Why a folder was not read, and what a person can do.
+        const fault_words: std.enums.EnumArray(Fault, []const u8) = .init(.{
+            .gone = "NO LONGER THERE - CHECK THE DRIVE OR THE DESKTOP",
+            .late = "NO ANSWER IN TIME - PRESS REFRESH TO TRY AGAIN",
+            .not_found = "FOLDER NOT FOUND - PRESS UP",
+            .not_a_file = "NOT A FOLDER - PRESS UP",
+            .no_space = "NO SPACE LEFT - MAKE ROOM ON THE DRIVE",
+            .read_only = "THE DRIVE CANNOT BE WRITTEN",
+            .refused = "FOLDER CANNOT BE OPENED - PRESS UP",
+            .failing = "READ FAILED - PRESS REFRESH TO TRY AGAIN",
+        });
+
+        /// Where the page stands and what is not shown, at the right end of the path's line:
+        /// "33-64 OF 900  2 NOT SHOWN". The page's rows are not none where it stands somewhere.
+        const beside_most = "65535-65535 OF 65535  65535 NOT SHOWN".len;
+        fn beside(page: *const Page, into: *[beside_most]u8) []const u8 {
+            var out: std.Io.Writer = .fixed(into);
+            if (page.stands) |s| if (page.rows.len != 0) out.print("{d}-{d} OF {d}", .{ s.first + 1, s.first + page.rows.len, s.total }) catch unreachable;
+            if (page.passed_over != 0) out.print("{s}{d} NOT SHOWN", .{ if (out.end != 0) "  " else "", page.passed_over }) catch unreachable;
+            return out.buffered();
+        }
 
         /// The line saying where the browser is, across the menu inside its space; a row's name,
         /// from a cell in from its left to a cell short of its right end. Each as many characters
@@ -87,13 +117,16 @@ pub fn Of(comptime N: type) type {
 
         comptime {
             std.debug.assert(longest(&kind_words.values) * face.advance <= screen.browser_row_end);
+            const messages = fault_words.values ++ [_][]const u8{ reading, empty, none_shown };
             std.debug.assert(longest(&messages) <= name_chars + longest(&kind_words.values));
+            std.debug.assert(beside_most + 2 < where_chars);
         }
 
         pub const worst = struct {
-            /// The panel; each button's cell and word; the line saying where; each row's cell,
-            /// name, end and what it is; the chosen row's mark.
-            pub const commands = 1 + 2 * button_words.values.len + 1 + 4 * targets.browser_rows_fit + 1;
+            /// The panel; each button's cell and word; the line saying where, and what is beside
+            /// it in the same width; each row's cell, name, end and what it is; the chosen row's
+            /// mark.
+            pub const commands = 1 + 2 * button_words.values.len + 2 + 4 * targets.browser_rows_fit + 1;
             pub const glyphs = total(&button_words.values) + where_chars + targets.browser_rows_fit * (name_chars + longest(&kind_words.values));
         };
 
@@ -106,11 +139,17 @@ pub fn Of(comptime N: type) type {
                 cell.centred(list, r, button_words.get(part), if (enabled(part, shown)) palette.label else palette.dim);
             }
             const where = page.path orelse "SOURCES";
-            list.text(&face.face, targets.menu.x + screen.menu_pad, targets.browser_rows_top - screen.menu_row, where, where_w, palette.dim, whole);
-            const message: ?[]const u8 = if (shown.selection.pending) messages[0] else switch (page.state) {
-                .reading => messages[0],
-                .failed => messages[1],
-                .ready => if (page.rows.len == 0) messages[2] else null,
+            const where_x = targets.menu.x + screen.menu_pad;
+            const where_y = targets.browser_rows_top - screen.menu_row;
+            var beside_store: [beside_most]u8 = undefined;
+            const right = if (page.state == .ready and !shown.selection.pending) beside(page, &beside_store) else "";
+            const right_w: u16 = @intCast(right.len * face.advance);
+            list.text(&face.face, where_x, where_y, where, if (right_w == 0) where_w else where_w - right_w - 2 * face.advance, palette.dim, whole);
+            list.text(&face.face, where_x + @as(i16, @intCast(where_w - right_w)), where_y, right, right_w, palette.dim, whole);
+            const message: ?[]const u8 = if (shown.selection.pending) reading else switch (page.state) {
+                .reading => reading,
+                .failed => |fault| fault_words.get(fault),
+                .ready => if (page.rows.len != 0) null else if (page.passed_over != 0) none_shown else empty,
             };
             if (message) |m| {
                 cell.centred(list, cell.rect(targets.browserRow(0)), m, palette.dim);
@@ -186,7 +225,9 @@ pub fn Of(comptime N: type) type {
             const long: [64]u8 = @splat('W');
             var rows: [32]Row = undefined;
             for (&rows) |*row| row.* = .{ .name = &long, .kind = .file };
-            const page: Page = .{ .generation = 8, .path = "DESKTOP/a library/audio", .rows = &rows };
+            const deep: [200]u8 = @splat('W');
+            const most = std.math.maxInt(u16);
+            const page: Page = .{ .generation = 8, .path = &deep, .rows = &rows, .stands = .{ .first = most - rows.len, .total = most }, .passed_over = most };
             const t = 100 * std.time.ns_per_s;
             const up: overlays.PanelView = .{ .vinyl = .{ .locked = true }, .overlay = (N.overlay_times.Times{}).adjust(t) };
             var list: List = .empty;
@@ -196,6 +237,67 @@ pub fn Of(comptime N: type) type {
             build(&list, .{ .selection = .{ .generation = 7, .selected = 10, .scroll = 7 }, .page = &page });
             for (list.items()) |item| try std.testing.expect(item.ink != palette.chosen);
             try std.testing.expectEqual(@as(u32, 0), list.dropped);
+        }
+
+        /// The rectangle of the line saying `words`, or null where the frame says it nowhere.
+        fn said(list: *const List, words: []const u8) ?draw.Rect {
+            var alone: List = .empty;
+            alone.text(&face.face, 0, 0, words, std.math.maxInt(u16), palette.dim, whole);
+            for (list.items()) |item| {
+                if (item.op != .glyphs) continue;
+                const run = item.run();
+                if (std.mem.eql(u8, std.mem.sliceAsBytes(list.placed()[run.first..][0..run.count]), std.mem.sliceAsBytes(alone.placed()))) return item.rect;
+            }
+            return null;
+        }
+
+        test "a folder not read says why; one with nothing to show says whether it is empty; each in the rows' place" {
+            var list: List = .empty;
+            const say = struct {
+                fn one(l: *List, page: Page, words: []const u8) !void {
+                    l.reset();
+                    build(l, .{ .selection = .{}, .page = &page });
+                    try std.testing.expect(said(l, words) != null);
+                    try std.testing.expect(said(l, "a.wav") == null);
+                }
+            }.one;
+            const rows = [_]Row{.{ .name = "a.wav", .kind = .file }};
+            try say(&list, .{ .path = "USB 1/", .state = .reading, .rows = &rows }, "READING FILES");
+            try say(&list, .{ .path = "USB 1/", .state = .{ .failed = .late }, .rows = &rows }, "NO ANSWER IN TIME - PRESS REFRESH TO TRY AGAIN");
+            try say(&list, .{ .path = "USB 1/", .state = .{ .failed = .not_found }, .rows = &rows }, "FOLDER NOT FOUND - PRESS UP");
+            try say(&list, .{ .path = "USB 1/" }, "EMPTY FOLDER");
+            try say(&list, .{ .path = "USB 1/", .passed_over = 3 }, "NAMES CANNOT BE SHOWN - RENAME THEM ON A COMPUTER");
+            try std.testing.expect(said(&list, "3 NOT SHOWN") != null);
+        }
+
+        test "where the page stands and how many names are not shown end the path's line, which is cut short of them; neither while a request is pending" {
+            const deep: [200]u8 = @splat('W');
+            var rows: [32]Row = undefined;
+            for (&rows) |*row| row.* = .{ .name = "a.wav", .kind = .file };
+            var page: Page = .{ .path = &deep, .rows = &rows, .stands = .{ .first = 32, .total = 900 } };
+            var list: List = .empty;
+            const line_end = targets.menu.x + screen.menu_pad + @as(i16, where_w);
+            for ([_]struct { u16, []const u8 }{ .{ 0, "33-64 OF 900" }, .{ 2, "33-64 OF 900  2 NOT SHOWN" } }) |case| {
+                page.passed_over = case[0];
+                list.reset();
+                build(&list, .{ .selection = .{}, .page = &page });
+                const at = said(&list, case[1]).?;
+                try std.testing.expectEqual(line_end, at.x + @as(i16, @intCast(at.w)));
+                for (list.items()) |item| {
+                    if (item.op == .glyphs and item.rect.y == at.y and item.rect.x < at.x)
+                        try std.testing.expect(item.rect.x + @as(i16, @intCast(item.rect.w)) + 2 * face.advance <= at.x);
+                }
+            }
+            // the last page's end is its last row
+            page.stands = .{ .first = 896, .total = 900 };
+            page.passed_over = 0;
+            page.rows = rows[0..4];
+            list.reset();
+            build(&list, .{ .selection = .{}, .page = &page });
+            try std.testing.expect(said(&list, "897-900 OF 900") != null);
+            list.reset();
+            build(&list, .{ .selection = .{ .pending = true }, .page = &page });
+            try std.testing.expect(said(&list, "897-900 OF 900") == null);
         }
 
         test "the chosen row has the mark along its foot; a long name stops a cell short of the row's end" {
