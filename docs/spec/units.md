@@ -73,13 +73,14 @@ beat, and a measured frame length that relates it to `BeatFrames`; both come wit
 work. The fit that measures an audio clock keeps its float inside its own thread, and a
 clock's tempo is never made from a `MicroBpm`.
 
-**To change** (decided 2026-11-22): `BeatFrames` becomes a type of its own, since it is a
-`u64` in 32.32 and a count of frames passed for it is wrong by a factor of 2^32; nothing
-adds two tempos, so the conversions take and give the type and the 128-bit arithmetic
-stays inside this file's functions. `Beats` stays an alias of `i64`: it is a position that the timeline,
-the follow stage and the grid add, subtract, reduce by the quantum and scale every block,
-and Zig already refuses to mix it with a `u64` without a cast. `Frames`, `MicroBpm` and
-`Rev` become types of their own too. Not yet done; today all five are aliases.
+**To change** (decided 2026-11-22): `BeatFrames` becomes a type of its own, since it is
+a `u64` in 32.32 and a count of frames passed for it is wrong by a factor of 2^32;
+nothing adds two tempos, so the conversions take and give the type and the 128-bit
+arithmetic stays inside this file's functions. `Beats` stays an alias of `i64`: it is a
+position that the timeline, the follow stage and the grid add, subtract, reduce by the
+quantum and scale every block, and Zig already refuses to mix it with a `u64` without a
+cast. `Frames`, `MicroBpm` and `Rev` become types of their own too. Not yet done; today
+all five are aliases.
 
 ## Colour
 
