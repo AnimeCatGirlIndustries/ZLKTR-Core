@@ -88,3 +88,54 @@ adopts this.
 - The navigator's view (`zlktr-xz`'s `browser.View`: its sources, its path, its state) stays
   the deck's: whether the screen takes a core type for it is the screen model's question
   (`zlktr-xz`'s screen.md, "Portability"), not this plan's.
+
+## Proposed: a folder kept while it is shown
+
+Not built. Today a page turn opens the folder again and lists all of it for the next 32
+names, one `statx` an entry on a drive; one name that is no name fails the folder; and the
+view's fault reaches the screen as one sentence for all. This replaces `listing.Page` with
+one type, so there is still one path for a small folder and a large one.
+
+`listing.Window(shape)`: the names nearest a boundary, as `Page` keeps them, but as many as
+its memory holds, and read by the page from there.
+
+| | |
+|---|---|
+| Shape | compile-time: `entries`, the most names held, and `text`, the bytes their names share. For the deck 4,096 and 256 KiB, 288 KiB in all with eight bytes an entry: a choice, not measured |
+| Holds | each entry's place and length in the text, and whether it is a folder, in order. No size and no version: nothing that shows a folder reads them, and LOAD opens the file by its path |
+| `begin(boundary, backwards)` | as `Page`: names after the boundary, before it, or from the start |
+| `take(entry)` | as `Page`, its place found by halves. With no room for the entry or its text, the names farthest from the boundary give way until there is, and `overflow` says that names were left out. The text's holes are closed when it is full, not at each name |
+| `page(first, rows)` | the rows shown, a view into the window: no op |
+| `before(first)`, `after(first, rows)` | whether names lie beyond the page, in the window or left out of it |
+| `whole()`, `count` | whether the window is all of the folder, and then how many names it has |
+
+The navigator lists a folder once into its window and turns pages inside it. At the
+window's edge, where names were left out, it lists again from the edge's name. So a folder
+of up to 4,096 names of 64 bytes costs one listing however it is paged, and a larger one a
+listing for each window, never for each page. Going back over that edge lists again too.
+
+| Rule | |
+|---|---|
+| The window is made again | at a folder entered or left, at `refresh`, and when its source leaves or comes back. A page turn is a new generation as it is today, so a stale row still names nothing |
+| It may be older than the folder | another device may change its folder while it is shown. A file gone by its LOAD is refused `not_found`; `refresh` shows what is there |
+| A name that is no name | an empty one, one that holds `/`, or one `wellFormed` refuses: passed over and counted, and the rest is shown. The view carries the count. Bytes that are no entry still fail the folder, since nothing says where the next entry begins |
+| The view's state | `reading`, `ready`, or `failed` with its `Fault`, one value, so a failure is never shown without its reason. The words are the screen's |
+| The order | one function, by bytes as today, until the folder's order is decided ([library development](../library-development.md#decisions-that-gate-the-work), decision 14). A window taken under one order is never read under another |
+| Work a turn | one listing buffer (16 KiB, about 150 short names), each name placed by at most 13 compares and one move of at most 32 KiB; the text closed up at most once a buffer, 256 KiB. On the disk thread, never the audio thread |
+
+Checked by, before it is adopted: every page of a generated folder read from a window equal
+to the same page by `Page`, whatever the listing's order, for folders under, at and over
+both limits, forwards and back; the count of listings asked for each walk; names that are
+no names among good ones; a file gone between the listing and its LOAD.
+
+To measure on the unit, with a drive holding a folder of 4,000 files: the time of one
+listing cold and warm, and how much of it is the `statx` of each entry. The kernel's record
+already says whether a name is a folder, so a listing that asks no facts is the next step
+if they are most of it; it changes `list`'s contract and is not proposed here.
+
+| Side | Changes |
+|---|---|
+| Core | `listing.Window` in, `listing.Page` out when the deck has taken the new one |
+| The deck, `disk/browser.zig` | the window for the page, the count of names passed over, the state with its fault |
+| The deck, `threads/screen_model.zig`, and `scene.browser` | the fault, the count passed over, and the folder's count where the window is whole |
+| Desktop | nothing today: it uses neither type. It takes the window where it comes to show a drive's folders |
