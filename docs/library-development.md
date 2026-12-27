@@ -98,7 +98,7 @@ phase, that closes the row.
 | The root and `device` nodes | The deck, Desktop and Desktop's test host. The fixed qid path and the open-mode rule differ between them | A host of fixed nodes in Core, embedded by each program | A3 |
 | A listing entry as sent | `listing.put` writes qid path and time as zero, so Desktop encodes its own | `listing.put` carrying both | A3 |
 | Pairing glue | The deck, Desktop and Desktop's test host | `link.Server` takes `Pairs` | A4 |
-| `link.Client` set up | Desktop sets its fields by hand | An init function | A4 |
+| `link.Client` set up | Core has `init`. Left: Desktop sets the fields by hand (`dt:src/app/net/Remote.zig`) until it takes a Core with it | `link.Client.init` | A4 |
 | Reaching a peer and resuming | The reach's state in `xz:threads/Disk.zig` and the functions of `dt:src/app/net/Outward.zig` | One machine in Core | A5 |
 | A session as a volume | The peer half of `xz:files/Files.zig` and `dt:src/app/net/Remote.zig` | One piece over `link.Client` and `files.op` | A5 |
 | Refusals and faults | `xz:disk/volume.zig` has its own `Refusal`. Fault mappings in the deck and in Desktop | `core.Refusal` and one mapping | A5 |
