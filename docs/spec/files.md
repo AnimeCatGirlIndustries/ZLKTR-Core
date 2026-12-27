@@ -120,6 +120,8 @@ listing for each window, never for each page. Going back over that edge lists ag
 | It may be older than the folder | another device may change its folder while it is shown. A file gone by its LOAD is refused `not_found`; `refresh` shows what is there |
 | A name that is no name | an empty one, one that holds `/`, or one `wellFormed` refuses: passed over and counted, and the rest is shown. The view carries the count. Bytes that are no entry still fail the folder, since nothing says where the next entry begins |
 | The view's state | `reading`, `ready`, or `failed` with its `Fault`, one value, so a failure is never shown without its reason. The words are the screen's |
+| Where the page stands | the first row's index and the folder's `total`, both only where the window is whole: "33 to 64 of 900", and a scroll mark's place. A folder larger than the window has neither, since what lies before it is not counted |
+| The folder's ends | not here. Going to the first and the last name comes with the keys that ask it (the deck's proposed HOME and END), and brings `begin` a start from the folder's end, which a folder larger than the window needs for its last names |
 | The order | one function, by bytes as today, until the folder's order is decided ([library development](../library-development.md#decisions-that-gate-the-work), decision 14). A window taken under one order is never read under another |
 | Work a turn | one listing buffer (16 KiB, about 150 short names), each name placed by at most 13 compares and one move of at most 32 KiB; the text closed up at most once a buffer, 256 KiB. On the disk thread, never the audio thread |
 
@@ -137,5 +139,5 @@ if they are most of it; it changes `list`'s contract and is not proposed here.
 |---|---|
 | Core | `listing.Window` in, `listing.Page` out when the deck has taken the new one |
 | The deck, `disk/browser.zig` | the window for the page, the count of names passed over, the state with its fault |
-| The deck, `threads/screen_model.zig`, and `scene.browser` | the fault, the count passed over, and the folder's count where the window is whole |
+| The deck, `threads/screen_model.zig`, and `scene.browser` | the fault, the count passed over, the first row's index and the folder's total. The words for each fault are in one place beside the scene's kinds, each saying what a person can do where there is something to do |
 | Desktop | nothing today: it uses neither type. It takes the window where it comes to show a drive's folders |
