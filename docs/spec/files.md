@@ -15,7 +15,7 @@ feeds back what came of it.
 | `files/op.zig` | `Volume`, `File`, `Path`, `root`, `name_bytes`, `path_bytes`, `wellFormed`, `Access`, `Op`, `list_least`, `Opened`, `Done`, `Fault` |
 | `files/flights.zig` | `Shape`, `Id`, `Flights(Who, shape)` |
 | `files/whole.zig` | `Outcome`, `Write`, `Read`, `name_most` |
-| `listing.zig` | beside `Entry`, `next`, `put`: `Name(bytes)`, `Page(rows, name_bytes)` and its `Row`, a page of entries |
+| `listing.zig` | beside `Entry`, `next`, `put`: `Name(bytes)`, `Page(rows, name_bytes)` and its `Row`, a page of entries; `Shape` and `Window(shape)`, a folder's names [kept](#a-folder-kept-while-it-is-shown) |
 
 | Caller | For |
 |---|---|
@@ -91,9 +91,9 @@ adopts this.
 
 ## A folder kept while it is shown
 
-`listing.Window` is built here; the deck's use of it is agreed and not built. Today a page turn opens the folder again and lists all of it for the next 32
-names, one `statx` an entry on a drive; one name that is no name fails the folder; and the
-view's fault reaches the screen as one sentence for all. This replaces `listing.Page` with
+`listing.Window` is built here; the deck's use of it is agreed and not built. Today
+a page turn opens the folder again and lists all of it for the next 32 names, one `statx` an
+entry on a drive; one name that is no name fails the folder; and the view's fault reaches the screen as one sentence for all. This replaces `listing.Page` with
 one type, so there is still one path for a small folder and a large one.
 
 `listing.Window(shape)`: the names nearest a boundary, as `Page` keeps them, but as many as
@@ -101,15 +101,15 @@ its memory holds, and read by the page from there.
 
 | | |
 |---|---|
-| Shape | compile-time: `entries`, the most names held; `text`, the bytes their names share; `batch`, the most names of one listing buffer; `slack`, the most text of one. For the deck 4,096, 256 KiB, 256 and 16 KiB, 325 KiB in all: a choice, not measured. A small shape is as good: the names either side of one file |
-| Holds | each entry's place and length in the text, and whether it is a folder, in order. No size and no version: nothing that shows a folder reads them, and LOAD opens the file by its path |
+| Shape | compile-time: `entries`, the most names held; `text`, the bytes their names share; `batch`, the most names of one listing buffer; `slack`, the most text of one; `name_bytes`, the longest name. For the deck 4,096, 256 KiB, 336 (more than the 327 entries of a one-byte name that fit a 16 KiB buffer), 16 KiB and Core's 765, 327 KiB in all: a choice, not measured. A small shape is as good: the names either side of one file |
+| Holds | each entry's place and length in the text, and whether it is a folder, in order; and room to merge a batch and to close the text up. No size and no version: nothing that shows a folder reads them, and LOAD opens the file by its path |
 | `begin(boundary, backwards)` | as `Page`: names after the boundary, before it, or from the start |
 | `add(entry)` | one entry of a listing buffer, its name copied. One beyond the boundary the wrong way is passed over, and so is one farther than the farthest held once names were left out. False for a name longer than a name holds |
-| `merge()` | at each buffer's end: the names added are put in order by themselves and moved into the window in one pass, a name held already passed over. Past `entries` the names farthest from the boundary are let go, and `overflow` says that names were left out. `add` merges by itself when the batch is full |
-| Text full | the farthest names are let go until `slack` bytes are free and the holes are closed, so that this comes at most once in a buffer |
+| `merge()` | at each buffer's end: the names added are put in order by themselves and moved into the window in one pass, of a name come twice the first kept. Past `entries` the names farthest from the boundary are let go, and `overflow` says that names were left out. `add` merges by itself when the batch is full |
+| Text full | what was added is merged, the farthest names are let go until `slack` bytes are free, and the holes are closed: at most once in a buffer. A name come twice takes text until then, so a folder that lists one twice may be let go of a little early |
 | `row(i)` | the i-th name in order and whether it is a folder, a view into the window until the next `add`: the rows shown are read so, with no op |
 | `before(i)`, `after(i)` | whether names lie before the i-th, or from the i-th on, in the window or left out of it |
-| `whole()`, `count` | whether the window is all of the folder, and then how many names it has |
+| `whole()`, `count` | once the last buffer is merged, whether the window is all of the folder, and then how many names it has, less any `add` refused |
 
 The navigator lists a folder once into its window and turns pages inside it. At the
 window's edge, where names were left out, it lists again from the edge's name. So a folder
@@ -125,7 +125,7 @@ listing for each window, never for each page. Going back over that edge lists ag
 | Where the page stands | the first row's index and the folder's `total`, both only where the window is whole: "33 to 64 of 900", and a scroll mark's place. A folder larger than the window has neither, since what lies before it is not counted |
 | The folder's ends | not here. Going to the first and the last name comes with the keys that ask it (the deck's proposed HOME and END), and brings `begin` a start from the folder's end, which a folder larger than the window needs for its last names |
 | The order | one function, by bytes as today, until the folder's order is decided ([library development](../library-development.md#decisions-that-gate-the-work), decision 14). A window taken under one order is never read under another |
-| Work a turn | one listing buffer (16 KiB, about 150 short names): the names ordered among themselves, each found its place by at most 13 compares, and one move of the window's index, 32 KiB (two when names are let go at its front). At most once in a buffer the text is closed up: 4,096 numbers sorted and 256 KiB moved. The disk thread's turn is the loader's too, within `turn_budget_us`, 5 ms: read on the unit before the deck takes this. On an Apple M1 the longest buffer, the text closed up in it, was 0.4 ms (names of 60 bytes, 2026-12-27), which says nothing of the unit |
+| Work a turn | one listing buffer (16 KiB, about 150 short names): the names ordered among themselves, each found its place by at most 13 compares, and the window's index, 32 KiB, moved once, or twice when names are let go at its front. At most once in a buffer the text is full: one merge more, and the text closed up, 4,096 numbers sorted and 256 KiB moved. So at most five moves of the index and one of the text. The disk thread's turn is the loader's too, within `turn_budget_us`, 5 ms: read on the unit before the deck takes this. On an Apple M1 the longest buffer, the text closed up in it, was 0.4 ms (names of 60 bytes, 2026-12-27), which says nothing of the unit |
 
 Checked by, before it is adopted: every page of a generated folder read from a window equal
 to the same page by `Page`, whatever the listing's order, for folders under, at and over
