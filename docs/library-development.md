@@ -1,28 +1,32 @@
 # Library development: state, pruning, refactoring and order of work
 
 A library is not yet built in any program. Core can create and open a SQLite
-file and check its version. Desktop serves one folder raw. The deck browses
-folders. This document states what exists, what to delete, what to consolidate
-and the order of the remaining work.
+file and check its version. Desktop serves one folder, its audio converted to a
+deck's page form. The deck browses folders. This document states what exists,
+what to delete, what to consolidate and the order of the remaining work.
 
 Read at Core `548fe48`, XZ `0444bc7` and Desktop `df693eb`. The rows about
 building and linking Core were read again at Core `025115b`, XZ `ab79a3c` and
-Desktop `00b4533`. Findings come from reading source, and
+Desktop `00b4533`. The prune table, the rows of piece A1, the lost device event
+and the documentation defects were read again at Core `99a7424`, Desktop
+`0f7f399` and XZ's prune, on `d465719`. Findings come from reading source, and
 [what the unit gives](#what-the-unit-gives) from the board's documents and
 readings on the unit. Paths use `core:` for Core `src/`, `xz:` for XZ
-`src/deck/` and `dt:` for Desktop's root. A path with no prefix is from the
-root of the repository the row names.
+`src/deck/` and `dt:` for Desktop's root. A path with no prefix is from the root
+of the repository the row names.
 
 Storage design is in [library decisions](library-plan.md). This document
 orders the work and does not restate that design.
 
 ## Decisions that gate the work
 
-The last column says what each decision gates. Decisions 1 and 2 are
-settled, 4 is built but for its SQLite options and 3 is answered, so phases 0 to 2 wait for nothing but the folder's
-order in decision 14. Decisions 9 to 13 are the library's reach beyond its own
-store. Decision 14 comes from the proposed [deck transport](spec/deck-transport.md)
-and decision 15 from the proposed [audio form](spec/audio-form.md).
+The last column says what each decision gates. Decisions 1 and 2 are settled, 4
+is built but for its SQLite options and 3 is answered. Phases 0 to 2 wait for
+nothing but the folder's order in decision 14, and one [documentation
+defect](#documentation-defects) that waits for decisions 5 and 6. Decisions 9 to
+13 are the library's reach beyond its own store. Decision 14 comes from the
+proposed [deck transport](spec/deck-transport.md) and decision 15 from the
+proposed [audio form](spec/audio-form.md).
 
 | | Decision | Recommended | Gates |
 |---|---|---|---|
@@ -53,10 +57,10 @@ moves these rows there and removes the table.
 | Database | `zlktr_library` exports `create`, `openDrive`, `openLocal`, `refusal` and thin SQLite wrappers. No code outside tests reads or writes a row. `openLocal` has never run to success because the test build omits WAL |
 | Schema | 18 tables as text, equal to `spec/schema.sql` by a test. Headed proposed while `user_version = 1` is enforced |
 | Row types | `model.library` has no importer but `Point.Where`. No test ties a column to a field, and they have drifted: `file` has `content_hash`, `region_offset`, `region_bytes`, `artwork` and `rev`, which `File` lacks |
-| Import inputs | `tags.texts`, `audio_key.compute` and all of `sortkey` are built and tested. No program calls them |
+| Import inputs | `tags.texts`, `audio_key.compute` and all of `sortkey` are built and tested. `tags.texts` has a caller, `audio/form_tags.zig`, through which Desktop's converted files get their tags. No program calls the others |
 | Track store, container | Specifications only |
 | Linking | Core's package offers `zlktr_library` and `zlktr_mp3` through its own `build.zig`. No consumer imports `zlktr_library` yet |
-| Desktop | One folder, any file, read-only, under `lib/<16 hex>/audio/`. The library's identity is a hash of the folder's path. No scan, table, tags or track text. Changing the folder closes every connection |
+| Desktop | One folder, any file, read-only, under `lib/<16 hex>/audio/`, audio converted to a deck's page form as it is read. The library's identity is a hash of the folder's path. No scan, table, tags or track text. Changing the folder closes every connection |
 | Deck | Folder browser over two drives and one desktop. A row is a name and whether it is a folder. No library code or schema constant exists in the deck |
 | Served trees | The deck serves the root and `device`. Desktop adds the folder. Neither serves `ctl`, a database or a writable node |
 | Play report | Parsed in Core, written in the deck, taken by no holder |
@@ -81,14 +85,14 @@ Delete in the change that proves no caller, with the owning tests.
 
 | Where | Remove | Reason |
 |---|---|---|
-| `core:ninep/link.zig` | `Client.challenged` | Its own test alone calls it. Desktop's hook at the challenge, the one caller, is removed. `Opening.challenged`, which it reads, goes with it if nothing else does |
+| `core:ninep/link.zig`, `opening.zig` | `Client.challenged`, and `Opening.challenged`, which it alone reads, with their test and their two places in [ninep.md](spec/ninep.md) | The test alone calls it. Desktop's hook at the challenge, the one caller, is removed |
 | `dt:tools/check-discovery.py` | Run it on a network or remove it | Run on 2026-12-27 where the process may send no multicast: no packet was seen, so none is checked. It needs a session macOS lets onto the local network |
 
 Hold these. Each waits for a named phase and is removed there if it gains no caller.
 
 | Held | Until |
 |---|---|
-| `model.library` rows, the stored enums, `tags.texts`, `audio_key.compute`, `sortkey`, `Play.counts`, the `constants.drive` names but the settings file's two | Phase 3 gives them a caller |
+| `model.library` rows, the stored enums, `audio_key.compute`, `sortkey`, `Play.counts`, the `constants.drive` names but the settings file's two | Phase 3 gives them a caller |
 | Unused SQLite wrappers (`bindInt`, `bindText`, `bindBlob`, `columnBlob`, `reset`) | Phase 4 statements |
 | `Device` fields `tree_version`, `schema_version`, `batch_rows`, `changes_rows`, `write_ahead_ms`, zero in every program | Phase 6. Removing them changes a record on the wire and needs approval as a format change |
 | `xz:` `browser.View.fault` | Phase 2 shows it. The screen says one sentence for every fault today |
@@ -106,7 +110,8 @@ phase, that closes the row.
 |---|---|---|---|
 | A uid as 16 hex digits | Core, the deck and Desktop's Zig use the one pair. Left: the Mac window's Swift writes its own (`Device.uidText`, `dt:platforms/macos/App/Sections.swift`) | `ids.Uid.text` and `parse`, handed over the C boundary | A1 |
 | A file's version | `u64` nanoseconds at a drive's open, `u32` seconds in a listing and in `ctl.Played`, truncated again by the loader, seconds clamped in Desktop's qid | One function from times and size to one width | A2 |
-| A path and a name | Core has the one rule and both caps (a name 765 bytes, a path 4,096), and the deck's navigator, its plays and Desktop's server use them. Left: Desktop's own path in a command and in its settings, 1,024 bytes (`dt:src/app/State.zig`, `ZL_PATH_MOST`), so a file it serves under a longer path cannot be named in its `list` or `fetch`. That a single name holds no `/` is checked beside the rule in the deck and in Desktop | `files.op.wellFormed`, `constants.files` | A1 |
+| A path and a name | Core has the one rule and both caps (a name 765 bytes, a path 4,096), and the deck's navigator, its plays and Desktop's server use them. Left: the path on another device that Desktop's `list` and `fetch` take, held to 1,024 bytes (`dt:src/app/State.zig`, `Path`), so a file another device serves under a longer one cannot be named there. The headless shell's line (2,048 bytes) and an event's text (506) bound it too. The shared folder's own path is the computer's, which this rule does not cover. That a single name holds no `/` is checked beside the rule in the deck and in Desktop | `files.op.wellFormed`, `constants.files` | A1 |
+| The keys a server keeps | 4 in the deck's configuration (`xz:config.zig`), 4 in Desktop's server and 4 in its test host | A value in `constants.ninep`, or [ninep.md](spec/ninep.md) saying that it is each program's own | A1 |
 | The served tree's names | `lib`, `audio`, `device` built in Desktop, parsed in the deck's loader, copied in each test host | Constants with one builder and parser | A3 |
 | The root and `device` nodes | The deck, Desktop and Desktop's test host. The fixed qid path and the open-mode rule differ between them | A host of fixed nodes in Core, embedded by each program | A3 |
 | A listing entry as sent | `listing.put` writes qid path and time as zero, so Desktop encodes its own | `listing.put` carrying both | A3 |
@@ -160,7 +165,7 @@ worktrees. Phase 3 needs phase 1's identity, version and path pieces.
 
 | Phase | Work | Done when |
 |---|---|---|
-| 0. Documents | Done but for the defect above, which waits for decisions 5 and 6. Repair the defects across the three repositories. No source change | Every cited label resolves. Build state is in one document a repository |
+| 0. Documents | Left: the [defect above](#documentation-defects), which waits for decisions 5 and 6, and Core's build state moved to [plan.md](plan.md), with [What exists](#what-exists) removed. No source change | Every cited label resolves. Build state is in one document a repository |
 | 1. Consolidation | Pieces A1 to A6 as the [table](#one-definition-for-each-shared-rule) labels them, in that order. A6 also moves the navigator to Core | Every row labelled A1 to A6 has one definition and the copies are deleted. One test runs the deck's peer half against Desktop's real server |
 | 2. Prune and browse | The prune table. A listing kept across pages. The version checked at a refill. A bad name skipped and counted. The fault and a drive's state shown. An order for rows. The [defects](#defects-found) marked 2: the drive counters read or removed, and Desktop's listing bounded | Every name in the prune table is gone or has a caller, and every held name has its phase. A page turn costs one page's reads. A file replaced during play is refused by name |
 | 3. Import and Desktop's files | Core: import as a pure function from header, tags, markers and audio key to a row, with a test tying each row field to a schema column. A scan's reconciliation with no I/O. Desktop: several roots, a cancellable scan, a bounded channel to the owner, a published window of sorted rows held in memory, a root change that keeps other connections | A generated directory of 50,000 files scans, cancels and restarts while a controller lists and reads. Proposed limit: no served read or listing takes longer than 1 s during the scan, against the deck's 10 s peer deadline. Past the limit the scan yields to serving. A stale result cannot fill a removed root. Track text is on Desktop's screen |
