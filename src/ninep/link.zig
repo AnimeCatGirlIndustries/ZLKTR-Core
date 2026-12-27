@@ -855,6 +855,16 @@ fn RigOf(comptime far_pending: u16) type {
 /// A far end that holds as many requests as the client keeps outstanding.
 const Rig = RigOf(4);
 
+test "init in memory that held something else leaves a client with no session, no keys, nothing to send and nothing received" {
+    const rig = try Rig.make(small);
+    defer rig.destroy();
+    try testing.expect(rig.near.phase == .idle);
+    try testing.expect(rig.near.sealed == null);
+    try testing.expect(rig.near.in.opened == null);
+    try testing.expectEqual(@as(?[]const u8, null), rig.near.pending());
+    try testing.expect(rig.near.next() == .none);
+}
+
 test "a session opened by the code shown and a file read whole, over a socket that gives a few bytes at a time" {
     for ([_]usize{ 7, 1500, small }) |piece| {
         const rig = try Rig.make(piece);
