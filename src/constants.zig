@@ -366,6 +366,12 @@ pub const time = struct {
     pub const ms_per_s = std.time.ms_per_s;
 };
 
+/// The interface's sizes and times (docs/spec/ui.md).
+pub const ui = struct {
+    /// One input: its time, its tag and twelve bytes.
+    pub const input_bytes = 24;
+};
+
 /// The primitives between threads.
 pub const rt = struct {
     /// A published value's generation before anything was published. Never a generation

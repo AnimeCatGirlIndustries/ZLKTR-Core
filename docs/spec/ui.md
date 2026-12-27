@@ -1,6 +1,6 @@
 # ui: the interface's state, what it is sent and what it shows
 
-**Proposed; of this only the keys and their table are in code (`src/ui/keys.zig`).** One model of everything on a screen that is not a
+**Proposed; of this the keys and their table (`src/ui/keys.zig`) and the inputs that carry no deck's value (`src/ui/input.zig`) are in code.** One model of everything on a screen that is not a
 deck's own state, one function that changes it, and the projections that show it. A
 controller and a desktop run the same model with the same inputs; a target supplies its
 devices and its display. What exists today and what moves is in
@@ -43,8 +43,8 @@ An input has its time on the monotonic clock a link's reply is stamped by: the d
 own where it gives one on that clock, else the time the target's reader or bridge took it.
 A window system's event time is never used.
 
-An input that crosses a ring or a language boundary is a tag and integers, at most
-`constants.ui.input_most_bytes` (proposed 24: the time, the tag and twelve bytes).
+An input that crosses a ring or a language boundary is a tag and integers, `constants.ui.input_bytes`
+(24: the time, the tag and twelve bytes), every byte written.
 
 | Input | Carries | From |
 |---|---|---|
