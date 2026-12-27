@@ -19,7 +19,7 @@ pub const EncodeError = error{
     /// The buffer is too short, or the message would exceed `msize`.
     NoSpace,
     /// The message cannot be written: a string longer than 65,535 bytes, a stat longer
-    /// than 65,535, or text with a zero byte.
+    /// than 65,535, or text that is not 9P's (`textOk`): what a reader refuses is not written.
     Malformed,
 };
 
@@ -163,7 +163,7 @@ pub fn encode(buffer: []u8, msize: u32, tag: u16, message: p.Message) EncodeErro
 
 /// One stat entry as a directory's read carries them, its own size[2] first, written at
 /// the start of `buffer`; the bytes written. `NoSpace` for a buffer too short, `Malformed`
-/// for text with a zero byte or an entry over 65,535 bytes.
+/// for text that is not 9P's (`textOk`) or an entry over 65,535 bytes.
 pub fn encodeStat(buffer: []u8, stat: p.Stat) EncodeError![]u8 {
     var w: Writer = .{ .bytes = buffer };
     try w.statEntry(stat);
@@ -278,7 +278,7 @@ const Writer = struct {
     }
 
     fn string(self: *Writer, text: []const u8) EncodeError!void {
-        if (text.len > std.math.maxInt(u16) or std.mem.indexOfScalar(u8, text, 0) != null) return error.Malformed;
+        if (text.len > std.math.maxInt(u16) or !textOk(text)) return error.Malformed;
         try self.int(u16, @intCast(text.len));
         try self.put(text);
     }

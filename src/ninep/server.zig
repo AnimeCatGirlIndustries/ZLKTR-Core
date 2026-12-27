@@ -596,7 +596,7 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
 
         fn reply(self: *const Self, area: []u8, tag: u16, message: p.Message) Outcome {
             if (codec.encode(area, self.sizeLimit(), tag, message)) |bytes| return .{ .reply = bytes } else |_| {}
-            // a host's answer that cannot be written (text with a zero byte, a stat over
+            // a host's answer that cannot be written (text that is not 9P's, a stat over
             // the space): the request is refused, which fits every area `fits` let in and
             // every agreed size (constants.ninep.msize_min)
             const bytes = codec.encode(area, @max(self.sizeLimit(), least_reply), tag, .{ .rerror = .{ .ename = Refusal.malformed.word() } }) catch unreachable;

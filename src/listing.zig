@@ -401,7 +401,9 @@ test "entries written are the entries read, in order; one that does not fit is n
     var short: [40]u8 = undefined;
     try testing.expectEqual(@as(?usize, null), try put(&short, entries[1]));
     var other: [128]u8 = undefined;
+    // what no reader takes is not written: a zero byte, bytes that are not UTF-8
     try testing.expectError(error.Malformed, put(&other, .{ .name = "a\x00b", .directory = false, .bytes = 1, .version = 0 }));
+    try testing.expectError(error.Malformed, put(&other, .{ .name = "a\xffb", .directory = false, .bytes = 1, .version = 0 }));
     // a listing cut short within its second entry
     at = 0;
     _ = (try next(listing[0 .. len - 3], &at)).?;
