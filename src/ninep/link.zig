@@ -166,6 +166,18 @@ pub fn Client(comptime capacity: client.Capacity, comptime msize: u32) type {
         /// From the attach on: both directions' keys and counts.
         sealed: ?Sealed = null,
 
+        /// In memory just had: no session, in place, with no buffer touched. Once, before
+        /// the first `begin`, which wipes the keys of the session before it; a value made
+        /// of its defaults needs none.
+        pub fn init(self: *Self) void {
+            self.phase = .idle;
+            self.unsaid = false;
+            self.due = 0;
+            self.sent_bytes = 0;
+            self.in.clear();
+            self.sealed = null;
+        }
+
         /// The socket is connected: the opening begins, with what proves this device to the
         /// far one, asking `asked` as the message size, at most the buffers' `msize`. `aname`
         /// and the proof are borrowed until the opening ends.
@@ -752,7 +764,7 @@ fn RigOf(comptime far_pending: u16) type {
 
         tree: Far = .{},
         far: TestServer = undefined,
-        near: TestClient = .{},
+        near: TestClient = undefined,
         /// The most bytes a send or a receive moves.
         piece: usize,
         events: [16]TestClient.Event = undefined,
@@ -762,6 +774,10 @@ fn RigOf(comptime far_pending: u16) type {
         fn make(piece: usize) !*Self {
             const rig = try testing.allocator.create(Self);
             rig.* = .{ .piece = piece };
+            // both ends in memory that held something else: `init` sets all either reads
+            @memset(std.mem.asBytes(&rig.near), 0xAA);
+            @memset(std.mem.asBytes(&rig.far), 0xAA);
+            rig.near.init();
             rig.far.init();
             return rig;
         }

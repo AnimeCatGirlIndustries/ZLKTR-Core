@@ -237,6 +237,23 @@ test "a file's decoding: the frame that is the track's last makes its run ready 
     try testing.expect(decoding.decoded_end);
 }
 
+test "a file's decoding in memory that held something else: begin sets all it reads, the decoder's own state among it, for more frames than it keeps places of" {
+    const Window = core.audio.decoding.Window;
+    var buf: [101 * 417]u8 = undefined;
+    const file = silentMp3(&buf, 100, 0, 0, 0);
+    const window: Window = .{ .bytes = file, .file_bytes = file.len, .read_end = true };
+    const header = try core.audio.parse(window);
+    @memset(std.mem.asBytes(&decoding), 0xAA);
+    decoding.begin(header);
+    var first: u64 = 0;
+    while (first < header.frames()) : (first += 4096) {
+        const frames = decoding.frames(header, window, .{ .first = first, .count = 4096 }, std.math.maxInt(u32)).ready;
+        for (frames) |f| try testing.expectEqual([2]i32{ 0, 0 }, f);
+    }
+    try testing.expectEqual(@as(u32, 100), decoding.frames_decoded);
+    try testing.expectEqual(@as(u32, 0), decoding.clipped);
+}
+
 test "a file's decoding: a frame not wholly arrived waits, and the file's last run is its frames and then silence" {
     const Window = core.audio.decoding.Window;
     var buf: [21 * 417]u8 = undefined;

@@ -90,7 +90,8 @@ pub fn Converting(comptime Mp3: type) type {
         };
 
         /// A file whose header is `header` is to be converted from its start. `framesOf`
-        /// gave its length.
+        /// gave its length. Sets all that a conversion reads, so the memory may hold anything
+        /// before.
         pub fn begin(self: *Self, header: Header) void {
             self.header = header;
             self.frames = framesOf(header).?;

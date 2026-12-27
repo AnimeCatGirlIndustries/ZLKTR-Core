@@ -126,7 +126,8 @@ pub fn Decoding(comptime source_most: u32, comptime Mp3: type) type {
         block: flac.Samples = undefined,
         mp3: Mp3 = .{},
 
-        /// A file whose header is `header` is to be decoded from its start.
+        /// A file whose header is `header` is to be decoded from its start. Sets all that a
+        /// decoding reads, so the memory may hold anything before.
         pub fn begin(self: *Self, header: Header) void {
             self.cursor = switch (header) {
                 .flac, .mp3 => header.audioOffset(),
@@ -143,7 +144,9 @@ pub fn Decoding(comptime source_most: u32, comptime Mp3: type) type {
             self.clipped = 0;
             self.frames_decoded = 0;
             self.failed = null;
+            self.recent_from = 0;
             self.recent_count = 0;
+            self.noted = null;
             self.noted_for = null;
         }
 

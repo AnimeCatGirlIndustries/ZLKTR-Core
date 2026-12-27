@@ -689,6 +689,26 @@ test "a FLAC converted: its frames as the form's words, chunk after chunk over t
     try testing.expectEqual(@as(u32, 0), c.held());
 }
 
+test "a FLAC converted in memory that held something else: begin sets all it reads, for more frames than the decoding keeps places of" {
+    const converting = @import("converting.zig");
+    var file: [100 * 16]u8 = undefined;
+    for (0..100) |i| file[i * 16 ..][0..16].* = constantFrame(@intCast(i), 4096, @intCast(i + 1), 0);
+    var header = four_header;
+    header.flac.frames = 100 * 4096;
+    const c = &file_converting;
+    @memset(std.mem.asBytes(c), 0xAA);
+    c.begin(header);
+    var out: [converting.chunk_bytes]u8 = undefined;
+    var rows: [converting.chunk_rows]@import("../model.zig").waveform.Column = undefined;
+    for (0..100) |i| {
+        const step = c.step(.{ .bytes = &file, .file_bytes = file.len, .read_end = true }, &out, &rows);
+        try testing.expectEqual(@as(u32, 4096), step.made.frames);
+        try testing.expectEqualSlices(u8, &.{ 0, @intCast(i + 1), 0, 0, 0, 0 }, out[0..6]);
+    }
+    try testing.expect(c.step(.{ .bytes = &file, .file_bytes = file.len, .read_end = true }, &out, &rows) == .done);
+    try testing.expectEqual(@as(u32, 0), c.held());
+}
+
 test "a FLAC converted as it arrives, a frame's bytes at a time, with what is before keepFrom let go: the same words, and keepFrom the next frame's byte" {
     const converting = @import("converting.zig");
     const file = fourFrames();

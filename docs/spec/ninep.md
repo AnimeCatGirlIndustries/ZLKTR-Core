@@ -429,6 +429,7 @@ pub fn pending(self: *Self) ?[]const u8;  // the bytes to send next
 pub fn sent(self: *Self, n: usize) void;
 
 // Client
+pub fn init(self: *Self) void;            // in place, once, in memory just had; a value of its defaults needs none
 pub fn begin(self: *Self, ours: Uid, aname: []const u8, proof: opening.Proof, random: [32]u8, asked: u32) void;
 pub fn submit(self: *Self, request: client.Request) client.Submit;
 pub fn forget(self: *Self, token: client.Token) void;
