@@ -167,6 +167,208 @@ pub fn Page(comptime rows: u8, comptime name_bytes: usize) type {
     };
 }
 
+/// What a `Window` holds, at compile time.
+pub const Shape = struct {
+    /// The most names held.
+    entries: u16,
+    /// The bytes their names share.
+    text: u32,
+    /// The most names one listing buffer adds before they are merged.
+    batch: u16,
+    /// The most text one listing buffer adds: what is freed when the text is full.
+    slack: u32,
+    /// The longest name.
+    name_bytes: u16,
+};
+
+/// The names of a directory nearest a boundary, after it or before it, in name order, from
+/// a listing's entries in any order: as many as the shape holds, kept while the directory is
+/// shown, so that a page of it is read from here and asks no op. What it is handed it keeps:
+/// what is not shown is its caller's to leave out. docs/spec/files.md.
+pub fn Window(comptime shape: Shape) type {
+    comptime {
+        std.debug.assert(shape.entries != 0 and shape.batch != 0 and shape.name_bytes != 0);
+        // letting go for `slack` always leaves a name, and one more always fits then
+        std.debug.assert(shape.slack >= shape.name_bytes and shape.text >= @as(u64, shape.slack) + shape.name_bytes);
+    }
+    return struct {
+        const Self = @This();
+        const room = @as(usize, shape.entries) + shape.batch;
+        const Held = packed struct(u64) { at: u32, len: u16, directory: bool, unused: u15 = 0 };
+
+        /// A name held: a view, until the next `add`.
+        pub const Row = struct { name: []const u8, directory: bool };
+
+        /// In name order, `count` of them; then the `added`, in the order they came.
+        held: [room]Held = undefined,
+        text: [shape.text]u8 = undefined,
+        places: [room]u64 = undefined,
+        count: u16 = 0,
+        added: u16 = 0,
+        /// The text's end, and how much of it before that names still have.
+        used: u32 = 0,
+        live: u32 = 0,
+        boundary: Name(shape.name_bytes) = .{},
+        backwards: bool = false,
+        /// Names were left out for want of room: there are more beyond the window that way.
+        overflow: bool = false,
+
+        /// Begun again, in place: the names after `boundary`, or before it when `backwards`;
+        /// from the start for the empty name. False, and nothing changed, when the boundary is
+        /// longer than a name holds. The boundary may be a name this window holds.
+        pub fn begin(self: *Self, boundary: []const u8, backwards: bool) bool {
+            self.boundary = Name(shape.name_bytes).of(boundary) orelse return false;
+            self.backwards = backwards;
+            self.count = 0;
+            self.added = 0;
+            self.used = 0;
+            self.live = 0;
+            self.overflow = false;
+            return true;
+        }
+
+        /// One entry of the listing, passed over when it lies at the boundary or beyond it the
+        /// wrong way, or farther than what is held once names were left out. False when its
+        /// name is longer than a name holds. It is a row once merged.
+        pub fn add(self: *Self, entry: Entry) bool {
+            if (entry.name.len > shape.name_bytes) return false;
+            const order = std.mem.order(u8, entry.name, self.boundary.slice());
+            if (if (self.backwards) order != .lt else order != .gt) return true;
+            if (self.beyond(entry.name)) return true;
+            if (self.added == shape.batch) {
+                self.merge();
+                if (self.beyond(entry.name)) return true;
+            }
+            const len: u16 = @intCast(entry.name.len);
+            if (self.used + len > shape.text) {
+                self.merge();
+                self.closeUp();
+                if (self.beyond(entry.name)) return true;
+            }
+            @memcpy(self.text[self.used..][0..len], entry.name);
+            self.held[self.count + self.added] = .{ .at = self.used, .len = len, .directory = entry.directory };
+            self.added += 1;
+            self.used += len;
+            self.live += len;
+            return true;
+        }
+
+        /// The names added put among the rows, in one pass: at each listing buffer's end.
+        pub fn merge(self: *Self) void {
+            if (self.added == 0) return;
+            var batch: [shape.batch]Held = undefined;
+            const new = batch[0..self.added];
+            @memcpy(new, self.held[self.count..][0..self.added]);
+            self.added = 0;
+            std.sort.pdq(Held, new, self, less);
+            // each new name's place among the rows, one held already or come twice dropped
+            var place: [shape.batch]u16 = undefined;
+            var kept: u16 = 0;
+            for (new) |one| {
+                const at = self.find(self.name(one));
+                const again = (at < self.count and std.mem.eql(u8, self.name(self.held[at]), self.name(one))) or
+                    (kept != 0 and std.mem.eql(u8, self.name(new[kept - 1]), self.name(one)));
+                if (again) {
+                    self.live -= one.len;
+                    continue;
+                }
+                new[kept] = one;
+                place[kept] = at;
+                kept += 1;
+            }
+            // from the last: the rows after each place moved once, straight to where they end
+            var end = self.count;
+            var left = kept;
+            while (left != 0) : (left -= 1) {
+                const at = place[left - 1];
+                std.mem.copyBackwards(Held, self.held[at + left .. end + left], self.held[at..end]);
+                self.held[at + left - 1] = new[left - 1];
+                end = at;
+            }
+            self.count += kept;
+            if (self.count > shape.entries) self.letGo(self.count - shape.entries);
+        }
+
+        /// The i-th name in order.
+        pub fn row(self: *const Self, i: usize) Row {
+            std.debug.assert(i < self.count);
+            return .{ .name = self.name(self.held[i]), .directory = self.held[i].directory };
+        }
+
+        /// Whether names lie before the i-th, held or left out.
+        pub fn before(self: *const Self, i: usize) bool {
+            return i != 0 or if (self.backwards) self.overflow else self.boundary.len != 0;
+        }
+
+        /// Whether names lie from the i-th on, held or left out.
+        pub fn after(self: *const Self, i: usize) bool {
+            return i < self.count or if (self.backwards) self.boundary.len != 0 else self.overflow;
+        }
+
+        /// Whether the window is all of the directory: `count` is then how many names it has.
+        pub fn whole(self: *const Self) bool {
+            return self.boundary.len == 0 and !self.backwards and !self.overflow;
+        }
+
+        fn name(self: *const Self, one: Held) []const u8 {
+            return self.text[one.at..][0..one.len];
+        }
+
+        fn less(self: *const Self, a: Held, b: Held) bool {
+            return std.mem.order(u8, self.name(a), self.name(b)) == .lt;
+        }
+
+        /// Whether a name is farther from the boundary than all held, names having been left out.
+        fn beyond(self: *const Self, text: []const u8) bool {
+            if (!self.overflow) return false;
+            const farthest = self.name(self.held[if (self.backwards) 0 else self.count - 1]);
+            const order = std.mem.order(u8, text, farthest);
+            return if (self.backwards) order == .lt else order == .gt;
+        }
+
+        /// The first row not before `text`.
+        fn find(self: *const Self, text: []const u8) u16 {
+            var low: u16 = 0;
+            var high = self.count;
+            while (low < high) {
+                const middle = low + (high - low) / 2;
+                if (std.mem.order(u8, self.name(self.held[middle]), text) == .lt) low = middle + 1 else high = middle;
+            }
+            return low;
+        }
+
+        /// The `n` rows farthest from the boundary let go.
+        fn letGo(self: *Self, n: u16) void {
+            const gone = if (self.backwards) self.held[0..n] else self.held[self.count - n .. self.count];
+            for (gone) |one| self.live -= one.len;
+            if (self.backwards) std.mem.copyForwards(Held, self.held[0 .. self.count - n], self.held[n..self.count]);
+            self.count -= n;
+            self.overflow = true;
+        }
+
+        /// The text made to have `slack` free at its end: the farthest rows let go until it
+        /// can, then the rest moved together in the order they lie. Nothing is waiting to merge.
+        fn closeUp(self: *Self) void {
+            var n: u16 = 0;
+            var stays = self.live;
+            while (stays > shape.text - shape.slack) : (n += 1) stays -= self.held[if (self.backwards) n else self.count - 1 - n].len;
+            if (n != 0) self.letGo(n);
+            const places = self.places[0..self.count];
+            for (places, self.held[0..self.count], 0..) |*lies, one, i| lies.* = @as(u64, one.at) << 32 | i;
+            std.sort.pdq(u64, places, {}, std.sort.asc(u64));
+            var to: u32 = 0;
+            for (places) |lies| {
+                const one = &self.held[@as(u32, @truncate(lies))];
+                std.mem.copyForwards(u8, self.text[to..][0..one.len], self.text[one.at..][0..one.len]);
+                one.at = to;
+                to += one.len;
+            }
+            std.debug.assert(to == self.live);
+            self.used = to;
+        }
+    };
+}
+
 const testing = std.testing;
 
 test "entries written are the entries read, in order; one that does not fit is not written; bytes that are no entry are said" {
@@ -262,4 +464,91 @@ test "a hidden name begins with a dot; an empty name and a dot elsewhere are not
     try std.testing.expect(!hidden(""));
     try std.testing.expect(!hidden("a.wav"));
     try std.testing.expect(!hidden("a."));
+}
+
+test "a window's rows are the pages a listing gives, forwards and back, whatever the order, under and over both its limits" {
+    const rows = 5;
+    const P = Page(rows, 24);
+    // the limit met first: neither, the names held, their text
+    inline for (.{ .{ 200, 4096 }, .{ 16, 4096 }, .{ 200, 160 } }) |limit| {
+        const W = Window(.{ .entries = limit[0], .text = limit[1], .batch = 7, .slack = 48, .name_bytes = 24 });
+        var prng: std.Random.DefaultPrng = .init(limit[0] + limit[1]);
+        const random = prng.random();
+        for ([_]usize{ 0, 1, 4, 5, 6, 16, 17, 90 }) |folder| {
+            var texts: [90][24]u8 = undefined;
+            var entries: [91]Entry = undefined;
+            for (entries[0..folder], texts[0..folder], 0..) |*entry, *text, i| {
+                // lengths differ, and none is another's text
+                const name = std.fmt.bufPrint(text, "{d:0>3}{s}", .{ (i * 37) % 90, "abcdefghijklmnopqrstu"[0 .. (i * 5) % 21] }) catch unreachable;
+                entry.* = .{ .name = name, .directory = i % 3 == 0, .bytes = 0, .version = 0 };
+            }
+            // a name come twice is one row
+            const listed = if (folder == 0) 0 else folder + 1;
+            if (folder != 0) entries[folder] = entries[folder / 2];
+
+            var window: W = .{};
+            var page = P.begin("", false).?;
+            var first: usize = 0;
+            var back = false;
+            var listings: usize = 0;
+            try testing.expect(window.begin("", false));
+            var turns: usize = 0;
+            var again = true;
+            while (true) : (turns += 1) {
+                random.shuffle(Entry, entries[0..listed]);
+                for (entries[0..listed]) |entry| try testing.expect(page.take(entry));
+                if (again) {
+                    listings += 1;
+                    for (entries[0..listed], 0..) |entry, i| {
+                        try testing.expect(window.add(entry));
+                        if (i % 5 == 4) window.merge();
+                    }
+                    window.merge();
+                    first = if (back) window.count -| rows else 0;
+                    again = false;
+                }
+                const count = @min(rows, window.count - first);
+                try testing.expectEqual(@as(usize, page.count), count);
+                for (page.rowsSlice(), first..) |*want, i| {
+                    try testing.expectEqualStrings(want.name.slice(), window.row(i).name);
+                    try testing.expectEqual(want.directory, window.row(i).directory);
+                }
+                try testing.expectEqual(page.before(), window.before(first));
+                try testing.expectEqual(page.after(), window.after(first + count));
+                if (window.whole()) try testing.expectEqual(folder, window.count);
+
+                // on to the folder's end, then back to its start
+                if (!back and !page.after()) back = true;
+                if (back and !page.before()) break;
+                if (back) {
+                    page = P.begin(page.row[0].name.slice(), true).?;
+                    if (first >= rows) first -= rows else {
+                        again = true;
+                        try testing.expect(window.begin(window.row(first).name, true));
+                    }
+                } else {
+                    page = P.begin(page.row[page.count - 1].name.slice(), false).?;
+                    // a page that the window's end would cut short is listed for
+                    if (first + 2 * rows <= window.count or (first + rows < window.count and window.whole())) first += rows else {
+                        again = true;
+                        try testing.expect(window.begin(window.row(first + count - 1).name, false));
+                    }
+                }
+            }
+            if (folder <= 16 and limit[1] == 4096) try testing.expectEqual(@as(usize, 1), listings);
+            if (limit[0] == 200 and limit[1] == 4096) try testing.expectEqual(@as(usize, 1), listings);
+            if (folder == 90 and turns > 0 and limit[0] == 16) try testing.expect(listings > 2 and listings < turns);
+        }
+    }
+}
+
+test "a window passes over a name too long, and a boundary too long changes nothing" {
+    var window: Window(.{ .entries = 4, .text = 64, .batch = 2, .slack = 8, .name_bytes = 8 }) = .{};
+    try testing.expect(window.add(.{ .name = "b", .directory = false, .bytes = 0, .version = 0 }));
+    try testing.expect(!window.add(.{ .name = "ninebytes", .directory = false, .bytes = 0, .version = 0 }));
+    window.merge();
+    try testing.expect(!window.begin("ninebytes", false));
+    try testing.expectEqual(@as(u16, 1), window.count);
+    try testing.expectEqualStrings("b", window.row(0).name);
+    try testing.expect(window.whole());
 }
