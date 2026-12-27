@@ -168,7 +168,8 @@ pub fn Client(comptime capacity: client.Capacity, comptime msize: u32) type {
 
         /// In memory just had: no session, in place, with no buffer touched. Once, before
         /// the first `begin`, which wipes the keys of the session before it; a value made
-        /// of its defaults needs none.
+        /// of its defaults needs none. Never on a link that has had a session: its keys
+        /// would be left in the memory.
         pub fn init(self: *Self) void {
             self.phase = .idle;
             self.unsaid = false;
@@ -774,9 +775,10 @@ fn RigOf(comptime far_pending: u16) type {
         fn make(piece: usize) !*Self {
             const rig = try testing.allocator.create(Self);
             rig.* = .{ .piece = piece };
-            // both ends in memory that held something else: `init` sets all either reads
-            @memset(std.mem.asBytes(&rig.near), 0xAA);
-            @memset(std.mem.asBytes(&rig.far), 0xAA);
+            // both ends in memory that held something else, odd so that an optional left as
+            // it was reads as present: `init` sets all either reads
+            @memset(std.mem.asBytes(&rig.near), 0xAB);
+            @memset(std.mem.asBytes(&rig.far), 0xAB);
             rig.near.init();
             rig.far.init();
             return rig;
@@ -860,9 +862,10 @@ test "init in memory that held something else leaves a client with no session, n
     defer rig.destroy();
     try testing.expect(rig.near.phase == .idle);
     try testing.expect(rig.near.sealed == null);
+    try testing.expect(!rig.near.unsaid);
+    try testing.expectEqual([2]usize{ 0, 0 }, .{ rig.near.due, rig.near.sent_bytes });
+    try testing.expectEqual([2]usize{ 0, 0 }, .{ rig.near.in.from, rig.near.in.have });
     try testing.expect(rig.near.in.opened == null);
-    try testing.expectEqual(@as(?[]const u8, null), rig.near.pending());
-    try testing.expect(rig.near.next() == .none);
 }
 
 test "a session opened by the code shown and a file read whole, over a socket that gives a few bytes at a time" {

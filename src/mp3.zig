@@ -243,8 +243,14 @@ test "a file's decoding in memory that held something else: begin sets all it re
     const file = silentMp3(&buf, 100, 0, 0, 0);
     const window: Window = .{ .bytes = file, .file_bytes = file.len, .read_end = true };
     const header = try core.audio.parse(window);
-    @memset(std.mem.asBytes(&decoding), 0xAA);
+    // odd, so an optional left as it was reads as present
+    @memset(std.mem.asBytes(&decoding), 0xAB);
+    // the decoder's own state as a loud file of this very header would leave it: taken for
+    // the frame before the first, it would be heard
+    @memset(std.mem.asBytes(&decoding.mp3.state), 0x40);
+    decoding.mp3.state.header = file[0..4].*;
     decoding.begin(header);
+    try testing.expectEqual(@as(?core.audio.decoding.Point, null), decoding.noted);
     var first: u64 = 0;
     while (first < header.frames()) : (first += 4096) {
         const frames = decoding.frames(header, window, .{ .first = first, .count = 4096 }, std.math.maxInt(u32)).ready;

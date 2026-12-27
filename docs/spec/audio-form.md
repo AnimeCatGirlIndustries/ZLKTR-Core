@@ -176,7 +176,7 @@ allocates nothing: it is handed a window of the file's bytes
 |---|---|
 | `framesOf(header)` | the converted length, `units.framesAt` to 44,100 Hz; null for a file that is not converted (a rate `Convert.fits` refuses, a length past what `data` counts, or none), which is served as it is. Its caller still holds the length to a whole file with its tags and pictures (`Layout.fits`) |
 | `Converting(Mp3)` | one file's conversion, a value of fixed size, too large for a stack: the file's decoding, the chunk being made, the overview |
-| `begin(header)`, `step(window, out, rows)` | each step: the next chunk's frames had by `audio.decoding`, made by `audio.convert`, packed into `out` as `data`'s bytes (`chunk_bytes` of room), and the detail rows those frames finished into `rows` (`chunk_rows` of room); `wait`, `lost` as the decoding says them; `done` after the last. The last chunk finishes the track's last row, whole or not |
+| `begin(header)`, `step(window, out, rows)` | `begin` sets all a conversion reads, in memory that may hold anything; each step: the next chunk's frames had by `audio.decoding`, made by `audio.convert`, packed into `out` as `data`'s bytes (`chunk_bytes` of room), and the detail rows those frames finished into `rows` (`chunk_rows` of room); `wait`, `lost` as the decoding says them; `done` after the last. The last chunk finishes the track's last row, whole or not |
 | `overview`, `held()`, `keepFrom()` | the overview's columns, whole after the last step; samples held to full scale by the decoder and the conversion; the first byte of the file still wanted, which never goes back |
 
 The waveform is made of the words, each sample as the word it became, as a deck's is of

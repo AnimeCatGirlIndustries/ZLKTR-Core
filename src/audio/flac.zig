@@ -696,7 +696,7 @@ test "a FLAC converted in memory that held something else: begin sets all it rea
     var header = four_header;
     header.flac.frames = 100 * 4096;
     const c = &file_converting;
-    @memset(std.mem.asBytes(c), 0xAA);
+    @memset(std.mem.asBytes(c), 0xAB);
     c.begin(header);
     var out: [converting.chunk_bytes]u8 = undefined;
     var rows: [converting.chunk_rows]@import("../model.zig").waveform.Column = undefined;
