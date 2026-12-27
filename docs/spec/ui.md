@@ -1,6 +1,6 @@
 # ui: the interface's state, what it is sent and what it shows
 
-**Proposed; nothing here is in code.** One model of everything on a screen that is not a
+**Proposed; of this only the keys and their table are in code (`src/ui/keys.zig`).** One model of everything on a screen that is not a
 deck's own state, one function that changes it, and the projections that show it. A
 controller and a desktop run the same model with the same inputs; a target supplies its
 devices and its display. What exists today and what moves is in
@@ -96,7 +96,7 @@ One vocabulary for what a control asks, in two groups.
 
 | Group | Actions | Goes to |
 |---|---|---|
-| Interface | `menu`, `browser`, `back`, `open`, `next`, `previous` (a value: how many), `increase`, `decrease`, `tab_next`, `tab_previous`, `activate`, `load` (a deck), `eject` (a socket), `pair`, `search`, `keyboard`, `standby` | the model |
+| Interface | `menu`, `browser`, `back`, `open`, `next`, `previous` (a value: how many), `increase`, `decrease`, `page_next`, `page_previous`, `first`, `last`, `tab_next`, `tab_previous`, `activate`, `load` (a deck), `eject` (a socket), `pair`, `search`, `keyboard`, `standby` | the model |
 | A deck's | Core's deck controls ([control.md](control.md)): a deck, a control, its level or value | that deck, as an effect |
 
 | Action | Does |
@@ -116,7 +116,7 @@ The hotkeys, `ui.keys`, one table in Core, the same on every target:
 | `enter`; `space` with no text field focused | `activate` |
 | `escape` | `back` |
 | `tab`, `shift`+`tab` | `tab_next`, `tab_previous` |
-| `page_up`, `page_down`, `home`, `end` | the focused list by a page, to its ends |
+| `page_up`, `page_down`, `home`, `end` | `page_previous`, `page_next`, `first`, `last`: the focused list by a page, to its ends |
 | `f1` | `menu` |
 | `f2` | `browser` |
 | `f3`; `control`+`f` | `search` |
@@ -126,6 +126,10 @@ The hotkeys, `ui.keys`, one table in Core, the same on every target:
 A controller's browse encoder sends `next` and `previous` and its push `activate`. On a row
 with a number, `activate` begins and ends changing it, and while it is being changed
 `next` and `previous` are `increase` and `decrease`: so one encoder reaches every row.
+
+A row's modifiers are matched exactly. A held key's repeats ask again only where the action
+is a move (`next`, `previous`, `increase`, `decrease`, a page): a held key opens a panel,
+presses a target or loads a deck once.
 
 The table is first values for the owner's hands, and a subset: a key a keyboard has and
 the table does not name does nothing, and no function is assumed of a keyboard beyond the

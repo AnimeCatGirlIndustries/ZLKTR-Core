@@ -67,6 +67,7 @@ pub const jog = @import("jog.zig");
 pub const deck = @import("deck.zig");
 pub const sortkey = @import("sortkey.zig");
 pub const control = @import("control.zig");
+pub const ui = @import("ui.zig");
 
 pub const Refusal = refusal.Refusal;
 
@@ -101,4 +102,5 @@ test {
     _ = deck;
     _ = sortkey;
     _ = control;
+    _ = ui;
 }
