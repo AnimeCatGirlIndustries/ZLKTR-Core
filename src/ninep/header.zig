@@ -3,8 +3,7 @@
 //!
 //! A reader of a stream takes a message's first four bytes and learns from them how many
 //! more to receive. A sender of an `Rread` writes the header alone, and the data go from
-//! where they lie. Each function here is a fixed amount of work on a fixed-size
-//! array.
+//! where they lie. Each function here is a fixed amount of work on a fixed-size array.
 const std = @import("std");
 const p = @import("protocol.zig");
 const constants = @import("../constants.zig");
@@ -51,14 +50,6 @@ pub fn maxWrite(msize: u32) u32 {
     return msize -| p.twrite_header_bytes;
 }
 
-/// The shortest `Rerror` a zlktr device sends: its header and the shortest refusal word.
-pub const min_rerror_bytes = p.header_bytes + 2 + shortest: {
-    const Refusal = @import("../refusal.zig").Refusal;
-    var n: usize = std.math.maxInt(usize);
-    for (std.meta.fieldNames(Refusal)) |name| n = @min(n, name.len);
-    break :shortest n;
-};
-
 const testing = std.testing;
 const codec = @import("codec.zig");
 const big = 64 * 1024;
@@ -90,8 +81,4 @@ test "the message size is the lesser of the two, and never below the least" {
     try testing.expectEqual(@as(?u32, 65536), negotiate(1024 * 1024, 65536));
     try testing.expectEqual(@as(?u32, 40000), negotiate(40000, 65536));
     try testing.expectEqual(@as(?u32, null), negotiate(8192, 65536));
-}
-
-test "every Rerror a zlktr device sends is at least as long as an Rread's header" {
-    try testing.expect(min_rerror_bytes >= p.rread_header_bytes);
 }

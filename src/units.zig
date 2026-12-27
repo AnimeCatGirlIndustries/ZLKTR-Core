@@ -246,7 +246,8 @@ test "a tempo written in micro-BPM comes back from frames a beat exactly" {
 }
 
 test "a tempo a clock may have is within the limits" {
-    try testing.expect(inRange(128_000_000) and !inRange(19_999_999) and !inRange(999_000_001));
+    try testing.expect(inRange(min_micro_bpm) and inRange(max_micro_bpm));
+    try testing.expect(!inRange(min_micro_bpm - 1) and !inRange(max_micro_bpm + 1));
 }
 
 test "the kinds of time relate only where stated" {
