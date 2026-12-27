@@ -322,8 +322,8 @@ const Writer = struct {
     }
 };
 
-/// 9P's text: UTF-8, and no zero byte (intro(5)).
-/// Whether `text` may be a string of a message: UTF-8, with no zero byte. One pass.
+/// Whether `text` may be a string of a message, read or written: UTF-8, with no zero byte
+/// (intro(5)). One pass.
 pub fn textOk(text: []const u8) bool {
     return std.mem.indexOfScalar(u8, text, 0) == null and std.unicode.utf8ValidateSlice(text);
 }
