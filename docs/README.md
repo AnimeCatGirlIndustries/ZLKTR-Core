@@ -63,6 +63,6 @@ Write each contract once and link to it. Keep open questions beside the contract
 
 ## Under review
 
-[Library development](library-development.md) states what exists, what to
-prune and consolidate, and the order of the remaining work across Core and
+[Library development](library-development.md) states what to prune and
+consolidate, and the order of the remaining work across Core and
 both consumers. It does not define the storage format.

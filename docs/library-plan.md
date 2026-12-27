@@ -1,10 +1,9 @@
 # Library design and open decisions
 
-SQLite creation and opening work today. The Arrow catalogue and library operations below are design proposals.
+What is built is in [plan.md](plan.md). The Arrow catalogue and library operations below are design proposals.
 
 | Area | State |
 |---|---|
-| Built and merged | the database measured (`tools/library_size.py`); a track's text and numbers from its tags (`tags.texts`: ten text fields, tempo, rating, plays and Serato's own count), with 91 vectors from `tools/tag_text_vectors.py`, run once by hand over 3,320 real files of a library Serato made |
 | Proposals | the track store as an Arrow file ([spec/store.md](spec/store.md)); the write path of a track's state, database first and then the file's tag as a whole count ([below](#a-tracks-state-written-in-one-place)), agreed with the 9P session's `played`; the service's ops as the desktop drafted them and the deck read them ([below](#the-services-ops-as-first-drafted)) |
 | Constraints | the [answered decisions](#answered) C4, C10, C14, C15 and C17, and the play rule (heard 30 s in total, once: [ninep-plan.md](ninep-plan.md#what-counts-as-a-play)) |
 | Open decisions | **C9** whether the store is the catalogue of tracks, and whether "in our container" means an entry of a pack or a file of its own under `.zlktr` (store.md marks both): these gate the store's reader and writer. **C1** the schema's sitting, now over what SQLite keeps beside the store, and **C6** the version's two parts, before any drive is written. **C2** the container's Q1 to Q7 with the detail extent agreed with the deck (K2). **C5** an MP3's audio region: no MP3 has an audio key until it is defined. **C7**, **C8**, **C16**, **C18** |

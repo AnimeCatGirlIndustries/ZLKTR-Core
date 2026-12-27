@@ -1,4 +1,4 @@
-# Library development: state, pruning, refactoring and order of work
+# Library development: pruning, refactoring and order of work
 
 A library is not yet built in any program. Core can create and open a SQLite
 file and check its version. Desktop serves one folder, the files a deck plays
