@@ -2,19 +2,19 @@
 
 A library is not yet built in any program. Core can create and open a SQLite
 file and check its version. Desktop serves one folder, the files a deck plays
-converted to its page form. The deck browses folders. This document states what
-exists, what to delete, what to consolidate and the order of the remaining work.
+converted to its page form. The deck browses folders. What is built is in
+[plan.md](plan.md) and each consumer's development page. This document states
+what to delete, what to consolidate and the order of the remaining work.
 
 Read at Core `548fe48`, XZ `0444bc7` and Desktop `df693eb`. The rows about
 building and linking Core were read again at Core `025115b`, XZ `ab79a3c` and
 Desktop `00b4533`. The prune table, the rows of piece A1, the lost device event
-the documentation defects, and what is said of Desktop's conversion and of
-`tags.texts` were read again at Core `99a7424`, Desktop `0f7f399` and XZ's
-prune, on `d465719`. Findings come from reading source, and [what the unit
-gives](#what-the-unit-gives) from the board's documents and readings on the
-unit. Paths use `core:` for Core `src/`, `xz:` for XZ `src/deck/` and `dt:` for
-Desktop's root. A path with no prefix is from the root of the repository the row
-names.
+and the documentation defects were read again at Core `99a7424`, Desktop
+`0f7f399` and XZ's prune, on `d465719`. Findings come from reading source, and
+[what the unit gives](#what-the-unit-gives) from the board's documents and
+readings on the unit. Paths use `core:` for Core `src/`, `xz:` for XZ
+`src/deck/` and `dt:` for Desktop's root. A path with no prefix is from the root
+of the repository the row names.
 
 Storage design is in [library decisions](library-plan.md). This document
 orders the work and does not restate that design.
@@ -46,25 +46,6 @@ proposed [audio form](spec/audio-form.md).
 | 13 | The drive's one folder. Decided: every setting and the library live in the one dot folder on the drive, settings a file there, none on the unit. Settings are specified by the proposed settings store (Core `topic/ui-plan`, `docs/spec/settings-store.md`). The file is `deck.conf` today (`constants.drive.settings_file`); its new name comes with that work | `.zlktr/settings.conf` and `.zlktr/drive.conf`, both text in Core's line form, beside the database, the packs, `incoming/` and decision 10's journal. `drive.conf` holds the drive's uid, the layout's version and the name and build of what prepared it. A desktop writes it. A folder without it is not a library. A deck makes the folder for settings alone and never makes `drive.conf`, the database or a pack. A newer layout: the library is refused and the drive is browsed by folder | Phase 5 |
 | 14 | The list a deck's next and previous track come from, and the prepare playlists. Decided in outline: the view the track was loaded from, in its order; two prepare playlists that a track, an album, a playlist or a selection is added to and that are rearranged; a wrap at a list's end that a playlist may set for itself. The library owns the list's value, a prepare playlist's rows, storage and screen | One Core interface: a list (a folder, a library view with its sort and what narrowed it, a playlist, a prepare playlist) and an entry's own number give the entry after and before, "end" or "changed". A prepare playlist is a playlist row of its own kind, shown and edited on Desktop with the rest. On a deck it holds copied sources up to a fixed capacity, in memory, and what a deck adds or reorders goes to the journal of decision 10, never the store. The wrap is a playlist column Desktop writes | The folder's order in phase 2. The rest in phases 4 and 5 |
 | 15 | Audio in the deck's page form ([audio form](spec/audio-form.md), proposed: a WAV of 44,100 Hz, stereo, 24 bits, known by its own header, with no field in any record). A deck takes such a file's bytes as pages from a desktop or from a drive, so a stick's own WAV in that form gains too. A served or stored file in that form is derived: its audio key cannot be made again from it, and its file version changes when the source's tags are written | The library's row is keyed by the source's audio key and says the stored form. Path and version name a file, never a count: the library resolves a `played` line to a row when it receives it and counts against the row, so a tag edit, a rename or a converter's release moves no play count. A row is the authority for its marks' rate and frames; a served file whose own mark differs loads and plays with the row's marks not applied, the deck says so, and the play is still reported. The library calls playable what a deck plays from a drive. Whether a rate a deck refuses is converted is open in the audio form; this document recommends one answer: the desktop converts it, preparing a drive converts the same from its first build, and one converter in Core does both. [Drive](spec/drive.md) says where a stored file of this form lies, its name and that it may be remade | Phase 5 |
-
-## What exists
-
-This table is the snapshot the order of work was derived from. [plan.md](plan.md)
-and each consumer's development index remain the home of build state. Phase 0
-moves these rows there and removes the table.
-
-| Area | State |
-|---|---|
-| Database | `zlktr_library` exports `create`, `openDrive`, `openLocal`, `refusal` and thin SQLite wrappers. No code outside tests reads or writes a row. `openLocal` has never run to success because the test build omits WAL |
-| Schema | 18 tables as text, equal to `spec/schema.sql` by a test. Headed proposed while `user_version = 1` is enforced |
-| Row types | `model.library` has no importer but `Point.Where`. No test ties a column to a field, and they have drifted: `file` has `content_hash`, `region_offset`, `region_bytes`, `artwork` and `rev`, which `File` lacks |
-| Import inputs | `tags.texts`, `audio_key.compute` and all of `sortkey` are built and tested. `tags.texts` has a caller, `audio/form_tags.zig`, through which Desktop's converted files get their tags. No program calls the others |
-| Track store, container | Specifications only |
-| Linking | Core's package offers `zlktr_library` and `zlktr_mp3` through its own `build.zig`. No consumer imports `zlktr_library` yet |
-| Desktop | One folder, any file, read-only, under `lib/<16 hex>/audio/`, a file a deck can play converted to its page form from its open on, any other served as it is. The library's identity is a hash of the folder's path. No scan, table, tags or track text. Changing the folder closes every connection |
-| Deck | Folder browser over two drives and one desktop. A row is a name and whether it is a folder. No library code or schema constant exists in the deck |
-| Served trees | The deck serves the root and `device`. Desktop adds the folder. Neither serves `ctl`, a database or a writable node |
-| Play report | Parsed in Core, written in the deck, taken by no holder |
 
 ## What the unit gives
 
@@ -133,7 +114,6 @@ phase, that closes the row.
 |---|---|---|
 | A desktop for a test | Four hand-built hosts: Desktop's test controller, the deck's system peer test, its machine peer test and the rig in `xz:net/tree.zig`. None is the real server and their trees differ | Core's host of fixed nodes, and one test where the deck's peer half meets Desktop's real server |
 | Validating a setting | `Store.parse` and `Command.parse` check the same fields separately in Desktop | One |
-| Build state | Stated in five Core documents | [plan.md](plan.md) alone |
 
 ## Defects found
 
@@ -166,7 +146,7 @@ worktrees. Phase 3 needs phase 1's identity, version and path pieces.
 
 | Phase | Work | Done when |
 |---|---|---|
-| 0. Documents | Left: the [defect above](#documentation-defects), which waits for decisions 5 and 6, and Core's build state moved to [plan.md](plan.md), with [What exists](#what-exists) removed. No source change | Every cited label resolves. Build state is in one document a repository |
+| 0. Documents | Left: the [defect above](#documentation-defects), which waits for decisions 5 and 6. No source change | Every cited label resolves. Build state is in one document a repository |
 | 1. Consolidation | Pieces A1 to A6 as the [table](#one-definition-for-each-shared-rule) labels them, in that order. A6 also moves the navigator to Core | Every row labelled A1 to A6 has one definition and the copies are deleted. One test runs the deck's peer half against Desktop's real server |
 | 2. Prune and browse | The prune table. A listing kept across pages. The version checked at a refill. A bad name skipped and counted. The fault and a drive's state shown. An order for rows. The [defects](#defects-found) marked 2: the drive counters read or removed, and Desktop's listing bounded | Every name in the prune table is gone or has a caller, and every held name has its phase. A page turn costs one page's reads. A file replaced during play is refused by name |
 | 3. Import and Desktop's files | Core: import as a pure function from header, tags, markers and audio key to a row, with a test tying each row field to a schema column. A scan's reconciliation with no I/O. Desktop: several roots, a cancellable scan, a bounded channel to the owner, a published window of sorted rows held in memory, a root change that keeps other connections | A generated directory of 50,000 files scans, cancels and restarts while a controller lists and reads. Proposed limit: no served read or listing takes longer than 1 s during the scan, against the deck's 10 s peer deadline. Past the limit the scan yields to serving. A stale result cannot fill a removed root. Track text is on Desktop's screen |
