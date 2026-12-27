@@ -1,19 +1,20 @@
 # Library development: state, pruning, refactoring and order of work
 
 A library is not yet built in any program. Core can create and open a SQLite
-file and check its version. Desktop serves one folder, its audio converted to a
-deck's page form. The deck browses folders. This document states what exists,
-what to delete, what to consolidate and the order of the remaining work.
+file and check its version. Desktop serves one folder, the files a deck plays
+converted to its page form. The deck browses folders. This document states what
+exists, what to delete, what to consolidate and the order of the remaining work.
 
 Read at Core `548fe48`, XZ `0444bc7` and Desktop `df693eb`. The rows about
 building and linking Core were read again at Core `025115b`, XZ `ab79a3c` and
 Desktop `00b4533`. The prune table, the rows of piece A1, the lost device event
-and the documentation defects were read again at Core `99a7424`, Desktop
-`0f7f399` and XZ's prune, on `d465719`. Findings come from reading source, and
-[what the unit gives](#what-the-unit-gives) from the board's documents and
-readings on the unit. Paths use `core:` for Core `src/`, `xz:` for XZ
-`src/deck/` and `dt:` for Desktop's root. A path with no prefix is from the root
-of the repository the row names.
+the documentation defects, and what is said of Desktop's conversion and of
+`tags.texts` were read again at Core `99a7424`, Desktop `0f7f399` and XZ's
+prune, on `d465719`. Findings come from reading source, and [what the unit
+gives](#what-the-unit-gives) from the board's documents and readings on the
+unit. Paths use `core:` for Core `src/`, `xz:` for XZ `src/deck/` and `dt:` for
+Desktop's root. A path with no prefix is from the root of the repository the row
+names.
 
 Storage design is in [library decisions](library-plan.md). This document
 orders the work and does not restate that design.
@@ -60,7 +61,7 @@ moves these rows there and removes the table.
 | Import inputs | `tags.texts`, `audio_key.compute` and all of `sortkey` are built and tested. `tags.texts` has a caller, `audio/form_tags.zig`, through which Desktop's converted files get their tags. No program calls the others |
 | Track store, container | Specifications only |
 | Linking | Core's package offers `zlktr_library` and `zlktr_mp3` through its own `build.zig`. No consumer imports `zlktr_library` yet |
-| Desktop | One folder, any file, read-only, under `lib/<16 hex>/audio/`, audio converted to a deck's page form as it is read. The library's identity is a hash of the folder's path. No scan, table, tags or track text. Changing the folder closes every connection |
+| Desktop | One folder, any file, read-only, under `lib/<16 hex>/audio/`, a file a deck can play converted to its page form from its open on, any other served as it is. The library's identity is a hash of the folder's path. No scan, table, tags or track text. Changing the folder closes every connection |
 | Deck | Folder browser over two drives and one desktop. A row is a name and whether it is a folder. No library code or schema constant exists in the deck |
 | Served trees | The deck serves the root and `device`. Desktop adds the folder. Neither serves `ctl`, a database or a writable node |
 | Play report | Parsed in Core, written in the deck, taken by no holder |
@@ -85,7 +86,7 @@ Delete in the change that proves no caller, with the owning tests.
 
 | Where | Remove | Reason |
 |---|---|---|
-| `core:ninep/link.zig`, `opening.zig` | `Client.challenged`, and `Opening.challenged`, which it alone reads, with their test and their two places in [ninep.md](spec/ninep.md) | The test alone calls it. Desktop's hook at the challenge, the one caller, is removed |
+| `core:ninep/link.zig`, `opening.zig` | `Client.challenged`, and `Opening.challenged`, which it alone reads, with their test, its rig's `shows_at_auth` and their two places in [ninep.md](spec/ninep.md) | The test alone calls it. Desktop's hook at the challenge, the one caller, is removed |
 | `dt:tools/check-discovery.py` | Run it on a network or remove it | Run on 2026-12-27 where the process may send no multicast: no packet was seen, so none is checked. It needs a session macOS lets onto the local network |
 
 Hold these. Each waits for a named phase and is removed there if it gains no caller.
