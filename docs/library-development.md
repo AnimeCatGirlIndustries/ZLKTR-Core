@@ -26,7 +26,7 @@ and decision 15 from the proposed [audio form](spec/audio-form.md).
 
 | | Decision | Recommended | Gates |
 |---|---|---|---|
-| 1 | Restore the decision record. The current documents cite questions, steps and answers they no longer define ([below](#documentation-defects)) | Settled and done in Core: the answered decisions are a table in [library-plan.md](library-plan.md#answered), restored from the text at Core `632f4e2`, and every label Core cites is defined or gone. XZ's citations are [below](#documentation-defects) | Phase 0 |
+| 1 | Restore the decision record. The documents cited questions, steps and answers they no longer defined | Settled and done in Core: the answered decisions are a table in [library-plan.md](library-plan.md#answered), restored from the text at Core `632f4e2`, and every label Core cites is defined or gone. The same is done in XZ and Desktop | Phase 0 |
 | 2 | Start consolidation before the catalogue layout is chosen | Settled: yes. None of it depends on storage | Phase 1 |
 | 3 | The deck's play report has no caller outside one machine test | **Answered: play counts stay.** The report is kept, and phase 6 gives it a caller and a holder | Phase 6 |
 | 4 | How a consumer builds Core's C-backed modules | Settled and built for the package: Core's `build.zig` is the one definition, each consumer takes Core as a Zig package at the commit its `build.zig.zon` names, and the package offers `zlktr_library` and `zlktr_mp3`. Open for phase 4: no consumer imports `zlktr_library`, and the package builds it with the test's SQLite flags, which leave out the write-ahead log and threads, while Desktop's local library needs both. Recommended: the package takes a program's own SQLite options from the consumer and keeps the shared flags fixed | Phase 4's linking |
@@ -81,13 +81,8 @@ Delete in the change that proves no caller, with the owning tests.
 
 | Where | Remove | Reason |
 |---|---|---|
-| `dt:src/app/net/Remote.zig` | `uname` | No caller. Core formats the name in `ninep/opening.zig` |
-| | `Challenged` and `error.NoCode` | Every call passes null |
-| | `readPath`, `close` | Tests alone call them. Move to the test helper |
-| `dt:platforms/macos` | `Share.library` copied to the window | The window never reads it |
-| `dt:tools/check-discovery.py` | Run it or remove it | Nothing runs it |
-| `xz:disk/browser.zig` | `Row.bytes` | Written, read by tests alone |
-| XZ `tests/machine/drive/peer_test.zig` | The header describing the removed first-loadable-file rule | Stale |
+| `core:ninep/link.zig` | `Client.challenged` | Its own test alone calls it. Desktop's hook at the challenge, the one caller, is removed. `Opening.challenged`, which it reads, goes with it if nothing else does |
+| `dt:tools/check-discovery.py` | Run it on a network or remove it | Run on 2026-12-27 where the process may send no multicast: no packet was seen, so none is checked. It needs a session macOS lets onto the local network |
 
 Hold these. Each waits for a named phase and is removed there if it gains no caller.
 
@@ -103,8 +98,9 @@ Hold these. Each waits for a named phase and is removed there if it gains no cal
 ## One definition for each shared rule
 
 Every row was duplicated at the revisions above. A row says where part of it
-is closed since, and leaves the table when all of it is. The third column is the one definition. The last column names
-the piece of phase 1, or the later phase, that closes the row.
+is closed since, and leaves the table when all of it is. The third column is
+the one definition. The last column names the piece of phase 1, or the later
+phase, that closes the row.
 
 | Concept | Definitions today | One definition | Closed by |
 |---|---|---|---|
@@ -140,7 +136,6 @@ the piece of phase 1, or the later phase, that closes the row.
 | A page turn lists the whole directory again, one `statx` an entry. A load from the same drive waits behind it | `xz:disk/browser.zig` | 2 |
 | A refill reopens a file by path and never compares the version first seen. A file replaced during play goes undetected | `xz:disk/Loader.zig` | 2 |
 | One name that fails the name rule fails the whole folder | `xz:disk/browser.zig` | 2 |
-| A device event lost when the kernel's buffer overflows is read as nothing waiting. A missed removal leaves a drive present | the deck's device events | 2 |
 | The drive counters `swept`, `passed_over` and `overlooked` are counted and never read | `xz:threads/Disk.zig`, `xz:disk/volume.zig` | 2 |
 | A random source that fails is retried without bound, holding a core | `xz:threads/Net.zig`, `Disk.zig` | The deck's thread work |
 | 48 random bytes are drawn for every 9P message | `xz:threads/Net.zig` | The deck's thread work |
@@ -154,10 +149,7 @@ the piece of phase 1, or the later phase, that closes the row.
 
 | Defect | Repair |
 |---|---|
-| XZ's `screen.md` cites Core plan steps 35 and 36, which Core no longer numbers | Name the thing, as Core's documents now do |
 | Store, container and schema disagree on the catalogue, stored sort keys, signed numbers, the detail chunk's rows, where an edited grid lives, and `list_track`'s key | Settle with decisions 5 and 6 |
-| XZ, under `docs/components/deck/spec/`: `library.md` cites `config.library`, says a loaded track is whole in memory, and lists stale Core states. `screen.md` waits for a Core listing the deck already uses | Rewrite to the code |
-| Desktop: `docs/architecture.md` describes a scan, a library thread and a track table in the present tense. `docs/spec/net.md` gives a `played` grammar without the version. `docs/spec/library.md` wants threads and the write-ahead log, which the package's module is built without | Mark proposed, correct the grammar, settle the options with decision 4 |
 
 ## Order of work
 
@@ -168,9 +160,9 @@ worktrees. Phase 3 needs phase 1's identity, version and path pieces.
 
 | Phase | Work | Done when |
 |---|---|---|
-| 0. Documents | Repair the defects above across the three repositories. No source change | Every cited label resolves. Build state is in one document a repository |
+| 0. Documents | Done but for the defect above, which waits for decisions 5 and 6. Repair the defects across the three repositories. No source change | Every cited label resolves. Build state is in one document a repository |
 | 1. Consolidation | Pieces A1 to A6 as the [table](#one-definition-for-each-shared-rule) labels them, in that order. A6 also moves the navigator to Core | Every row labelled A1 to A6 has one definition and the copies are deleted. One test runs the deck's peer half against Desktop's real server |
-| 2. Prune and browse | The prune table. A listing kept across pages. The version checked at a refill. A bad name skipped and counted. The fault and a drive's state shown. An order for rows. The [defects](#defects-found) marked 2: the lost device event, the drive counters read or removed, and Desktop's listing bounded | Every name in the prune table is gone or has a caller, and every held name has its phase. A page turn costs one page's reads. A file replaced during play is refused by name. A removal whose event was lost is still seen |
+| 2. Prune and browse | The prune table. A listing kept across pages. The version checked at a refill. A bad name skipped and counted. The fault and a drive's state shown. An order for rows. The [defects](#defects-found) marked 2: the drive counters read or removed, and Desktop's listing bounded | Every name in the prune table is gone or has a caller, and every held name has its phase. A page turn costs one page's reads. A file replaced during play is refused by name |
 | 3. Import and Desktop's files | Core: import as a pure function from header, tags, markers and audio key to a row, with a test tying each row field to a schema column. A scan's reconciliation with no I/O. Desktop: several roots, a cancellable scan, a bounded channel to the owner, a published window of sorted rows held in memory, a root change that keeps other connections | A generated directory of 50,000 files scans, cancels and restarts while a controller lists and reads. Proposed limit: no served read or listing takes longer than 1 s during the scan, against the deck's 10 s peer deadline. Past the limit the scan yields to serving. A stale result cannot fill a removed root. Track text is on Desktop's screen |
 | 4. Storage | After decisions 5 to 7, decision 4's SQLite options and the list's storage in decision 14. Consumers link `zlktr_library`. The store's reader, then its writer, with vectors from a second implementation and refusals for a truncated footer and a false offset. Schema version 1. Statements with their query plans tested. The service with `submit`, `turn` and `take` | Desktop writes a library that reopens. The deck's 32-bit build reads it in the ARM tests |
 | 5. A prepared drive | A path's bytes round-tripped between macOS and the deck's exFAT first. Desktop writes `.zlktr` on a drive. The deck opens it on a library thread and pages tracks by a sort. Track text on the deck's screen | A drive made on Desktop browses and loads on the unit. Proposed limits, twice the [earlier readings](#measurements-to-reuse): open within 36 ms cold, a page of 12 rows within 58 ms cold and 0.62 ms warm. A commit runs on the library thread alone and delays no load. Past a limit the phase is open and the page's shape or the schema is revisited |
