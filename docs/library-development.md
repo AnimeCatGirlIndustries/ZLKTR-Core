@@ -77,7 +77,7 @@ Hold these. Each waits for a named phase and is removed there if it gains no cal
 | `model.library` rows, the stored enums, `audio_key.compute`, `sortkey`, `Play.counts`, the `constants.drive` names but the settings file's two | Phase 3 gives them a caller |
 | Unused SQLite wrappers (`bindInt`, `bindText`, `bindBlob`, `columnBlob`, `reset`) | Phase 4 statements |
 | `Device` fields `tree_version`, `schema_version`, `batch_rows`, `changes_rows`, `write_ahead_ms`, zero in every program | Phase 6. Removing them changes a record on the wire and needs approval as a format change |
-| `xz:` `browser.View.fault` | Phase 2 shows it. The screen says one sentence for every fault today |
+| `xz:` `browser.View.fault` | Phase 2: built, with `listing.Window` in the deck, and lands when it is measured on the unit |
 | The deck's play report: `Request.played`, `Disk.counted`, `Loader.played`, `net/plays.zig` and the write access in `Files.submitPeer` | Phase 6. Kept by decision 3 |
 | Refusal numbers with no user, the gap at 130, and 162, which `core:refusal.zig` keeps for `batch_too_large` | Never renumbered. Release 162 if phase 4 gives it no user |
 
@@ -102,7 +102,7 @@ phase, that closes the row.
 | A session as a volume | The peer half of `xz:files/Files.zig` and `dt:src/app/net/Remote.zig` | One piece over `link.Client` and `files.op` | A5 |
 | Refusals and faults | `xz:disk/volume.zig` has its own `Refusal`. Fault mappings in the deck and in Desktop | `core.Refusal` and one mapping | A5 |
 | Fixed-size text | `listing.Name`, three types in the deck, `State.Text` in Desktop | `listing.Name` | A6 |
-| A browser's row | `listing.Page.Row` copied to the deck's `browser.Row`, then to `scene.browser.Row` | One row type that a listing and a library page both fill | A6 |
+| A browser's row | `listing.Window.Row` copied to the deck's `browser.Row`, then to `scene.browser.Row` | One row type that a listing and a library page both fill | A6 |
 | A drive's state in words | The deck's INFO table and the browser's kinds, which show five states as empty | One table from one enum | A6 |
 | The settings file | Core's codec on the deck. Desktop's parser ignores a bad line where Core's refuses | Core's codec | Phase 3, with Desktop's roots |
 | Audio facts | `audio.Header` cannot fill `model.library.File`: no channel count, bitrate or container | Import, phase 3 | Phase 3 |
@@ -118,9 +118,9 @@ phase, that closes the row.
 
 | Defect | Where | Phase |
 |---|---|---|
-| A page turn lists the whole directory again, one `statx` an entry. A load from the same drive waits behind it | `xz:disk/browser.zig` | 2 |
+| A page turn lists the whole directory again, one `statx` an entry. A load from the same drive waits behind it | `xz:disk/browser.zig` |2, built, not landed |
 | A refill reopens a file by path and never compares the version first seen. A file replaced during play goes undetected | `xz:disk/Loader.zig` | 2 |
-| One name that fails the name rule fails the whole folder | `xz:disk/browser.zig` | 2 |
+| One name that fails the name rule fails the whole folder | `xz:disk/browser.zig` |2, built, not landed |
 | The drive counters `swept`, `passed_over` and `overlooked` are counted and never read | `xz:threads/Disk.zig`, `xz:disk/volume.zig` | 2 |
 | A random source that fails is retried without bound, holding a core | `xz:threads/Net.zig`, `Disk.zig` | The deck's thread work |
 | 48 random bytes are drawn for every 9P message | `xz:threads/Net.zig` | The deck's thread work |

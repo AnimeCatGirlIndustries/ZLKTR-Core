@@ -81,7 +81,7 @@ pub fn Of(comptime N: type) type {
             .not_a_file = "NOT A FOLDER - PRESS UP",
             .no_space = "NO SPACE LEFT - MAKE ROOM ON THE DRIVE",
             .read_only = "THE DRIVE CANNOT BE WRITTEN",
-            .refused = "FOLDER CANNOT BE OPENED - PRESS UP",
+            .refused = "FOLDER CANNOT BE OPENED - PRESS REFRESH OR UP",
             .failing = "READ FAILED - PRESS REFRESH TO TRY AGAIN",
         });
 

@@ -21,7 +21,7 @@ feeds back what came of it.
 |---|---|
 | `zlktr-xz`, `src/deck/files/Files.zig` (the ring) and every thread that asks a file | `Op` and `Done` asked and answered on the ring; `Flights` its table, a volume's ops held to a count, a leaving volume's found, the overdue given up |
 | `zlktr-xz`, `src/deck/disk/preferences.zig` | `whole.Write` and `whole.Read` for `deck.conf` |
-| `zlktr-xz`, `src/deck/disk/browser.zig` | `listing.Page` for a directory's page: the navigator's machine, its sources, its generation and the choice it hands the loader stay the deck's |
+| `zlktr-xz`, `src/deck/disk/browser.zig` | `listing.Window` for the names of the folder shown, its pages read from there: the navigator's machine, its sources, its generation and the choice it hands the loader stay the deck's |
 | the desktop | `whole.Write` and `whole.Read` for what it writes to a stick (drive.md's rule: "every writer follows it, a desktop writing a drive included"), run on its own I/O through `Op` and `Done`; `listing.Page` for a stick's folders where it shows them |
 
 ## Interfaces
@@ -91,11 +91,9 @@ adopts this.
 
 ## A folder kept while it is shown
 
-`listing.Window` is built here; the deck's use of it is agreed and not built. Today a page
-turn opens the folder again and lists all of it for the next 32 names, one `statx` an entry
-on a drive; one name that is no name fails the folder; and the view's fault reaches the
-screen as one sentence for all. This replaces `listing.Page` with one type, so there is
-still one path for a small folder and a large one.
+`listing.Window` replaces `listing.Page`, so there is one path for a small folder and a
+large one. The deck's use of it is built and not yet measured on the unit; `Page` leaves
+when the deck's change has landed.
 
 `listing.Window(shape)`: the names nearest a boundary, as `Page` keeps them, but as many as
 its memory holds, and read by the page from there.
@@ -120,8 +118,8 @@ listing for each window, never for each page. Going back over that edge lists ag
 | Rule | |
 |---|---|
 | The window is made again | at a folder entered or left, at `refresh`, and when its source leaves or comes back. A page turn is a new generation as it is today, so a stale row still names nothing |
-| It may be older than the folder | another device may change its folder while it is shown. A file gone by its LOAD is refused `not_found`; `refresh` shows what is there |
-| A name that is no name | an empty one, one that holds `/`, or one `wellFormed` refuses: passed over and counted, and the rest is shown. The view carries the count. Bytes that are no entry still fail the folder, since nothing says where the next entry begins |
+| It may be older than the folder | another device may change its folder while it is shown. A file gone by its LOAD is refused `open_failed`; `refresh` shows what is there. A listing at the window's edge that finds nothing beyond it, the folder having shrunk, is followed by one from the folder's start |
+| A name that is no name | an empty one, one that holds `/`, or one `wellFormed` refuses: passed over and counted, and the rest is shown. The view carries the count. A drive's listing gives an entry of an empty name for a name it cannot carry (one that is not UTF-8, or too long), so it is counted too. Bytes that are no entry fail the folder, and a name that is not 9P's text (a zero byte, bytes that are not UTF-8) makes its entry one: `put` writes none, so only another device that breaks the form sends it |
 | The view's state | `reading`, `ready`, or `failed` with its `Fault`, one value, so a failure is never shown without its reason. The words are the screen's |
 | Where the page stands | the first row's index and the folder's `total`, both only where the window is whole: "33 to 64 of 900", and a scroll mark's place. A folder larger than the window has neither, since what lies before it is not counted |
 | The folder's ends | not here. Going to the first and the last name comes with the keys that ask it (the deck's proposed HOME and END), and brings `begin` a start from the folder's end, which a folder larger than the window needs for its last names |
