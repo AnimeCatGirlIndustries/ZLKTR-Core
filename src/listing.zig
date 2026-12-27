@@ -565,7 +565,7 @@ test "a window passes over a name too long, and a boundary too long changes noth
 }
 
 test "a window holds the names nearest its boundary with none missing, whatever is listed: lengths, names come twice, text let go for" {
-    inline for (.{ .{ 3, 16, 1, 8, 8 }, .{ 1, 16, 4, 8, 8 }, .{ 12, 40, 5, 12, 8 }, .{ 40, 90, 6, 30, 8 }, .{ 9, 400, 16, 8, 8 } }) |n| {
+    inline for (.{ .{ 3, 16, 1, 8, 8 }, .{ 1, 16, 4, 8, 8 }, .{ 12, 40, 5, 12, 8 }, .{ 40, 90, 6, 30, 8 }, .{ 40, 400, 40, 8, 8 } }) |n| {
         const W = Window(.{ .entries = n[0], .text = n[1], .batch = n[2], .slack = n[3], .name_bytes = n[4] });
         var prng: std.Random.DefaultPrng = .init(n[0]);
         const random = prng.random();
@@ -582,9 +582,11 @@ test "a window holds the names nearest its boundary with none missing, whatever 
             const backwards = random.boolean();
             const boundary = if (given.len == 0 or random.uintLessThan(u8, 4) == 0) "" else given[0].name;
             try testing.expect(window.begin(boundary, backwards));
+            // merged in parts, or as one batch, whose names come twice are then the sort's to order
+            const parted = random.boolean();
             for (given) |entry| {
                 try testing.expect(window.add(entry));
-                if (random.uintLessThan(u8, 4) == 0) window.merge();
+                if (parted and random.uintLessThan(u8, 4) == 0) window.merge();
             }
             window.merge();
 
@@ -608,8 +610,7 @@ test "a window holds the names nearest its boundary with none missing, whatever 
             const from = if (backwards) there - window.count else 0;
             for (want[from..][0..window.count], 0..) |entry, i| {
                 try testing.expectEqualStrings(entry.name, window.row(i).name);
-                // one let go and come again is the later one's: only where none was let go
-                if (!window.overflow) try testing.expectEqual(entry.directory, window.row(i).directory);
+                try testing.expectEqual(entry.directory, window.row(i).directory);
             }
         }
     }

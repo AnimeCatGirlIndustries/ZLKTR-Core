@@ -91,10 +91,11 @@ adopts this.
 
 ## A folder kept while it is shown
 
-`listing.Window` is built here; the deck's use of it is agreed and not built. Today
-a page turn opens the folder again and lists all of it for the next 32 names, one `statx` an
-entry on a drive; one name that is no name fails the folder; and the view's fault reaches the screen as one sentence for all. This replaces `listing.Page` with
-one type, so there is still one path for a small folder and a large one.
+`listing.Window` is built here; the deck's use of it is agreed and not built. Today a page
+turn opens the folder again and lists all of it for the next 32 names, one `statx` an entry
+on a drive; one name that is no name fails the folder; and the view's fault reaches the
+screen as one sentence for all. This replaces `listing.Page` with one type, so there is
+still one path for a small folder and a large one.
 
 `listing.Window(shape)`: the names nearest a boundary, as `Page` keeps them, but as many as
 its memory holds, and read by the page from there.
