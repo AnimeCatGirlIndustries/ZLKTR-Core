@@ -66,6 +66,14 @@ pub fn wellFormed(path: []const u8) bool {
     return true;
 }
 
+/// A file's version from its modification time in whole seconds since 1970, rounded down: a
+/// time before then is 0 and one past 32 bits (the year 2106) the largest. The one rule, so
+/// that a listing, an open and a qid of one file say the same number. A file written twice
+/// within a second keeps it: what must know that compares its size and its whole time.
+pub fn versionOf(seconds: i64) u32 {
+    return std.math.lossyCast(u32, seconds);
+}
+
 /// What a file is opened for.
 pub const Access = enum {
     /// A file there already, to read.
@@ -111,9 +119,9 @@ pub const Opened = struct {
     file: File,
     /// The file's length.
     bytes: u64,
-    /// A number that is another when the file's contents are: kept with what was read of
-    /// the file, to know a file changed underneath.
-    version: u64,
+    /// The file's version (`versionOf`; another device's, its qid's): kept with what was
+    /// read of the file, to know a file changed underneath.
+    version: u32,
 };
 
 pub const Done = union(enum) {
@@ -194,6 +202,19 @@ test "a path is at most the one cap, whatever its names" {
     try testing.expectEqual(4096, path_bytes);
     try testing.expect(wellFormed(&pathOf(path_bytes)));
     try testing.expect(!wellFormed(&pathOf(path_bytes + 1)));
+}
+
+test "a file's version is its time in seconds, held to what 32 bits count" {
+    const cases = [_]struct { i64, u32 }{
+        .{ std.math.minInt(i64), 0 },
+        .{ -1, 0 },
+        .{ 0, 0 },
+        .{ 1_798_329_600, 1_798_329_600 },
+        .{ 0xffff_ffff, 0xffff_ffff },
+        .{ 0x1_0000_0000, 0xffff_ffff },
+        .{ std.math.maxInt(i64), 0xffff_ffff },
+    };
+    for (cases) |case| try testing.expectEqual(case[1], versionOf(case[0]));
 }
 
 test "a volume is named by its index" {

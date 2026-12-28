@@ -12,7 +12,7 @@ feeds back what came of it.
 | File | Holds |
 |---|---|
 | `src/files.zig` | the map: one line a file |
-| `files/op.zig` | `Volume`, `File`, `Path`, `root`, `name_bytes`, `path_bytes`, `isName`, `wellFormed`, `Access`, `Op`, `list_least`, `Opened`, `Done`, `Fault` |
+| `files/op.zig` | `Volume`, `File`, `Path`, `root`, `name_bytes`, `path_bytes`, `isName`, `wellFormed`, `versionOf`, `Access`, `Op`, `list_least`, `Opened`, `Done`, `Fault` |
 | `files/flights.zig` | `Shape`, `Id`, `Flights(Who, shape)` |
 | `files/whole.zig` | `Outcome`, `Write`, `Read`, `name_most` |
 | `listing.zig` | beside `Entry`, `next`, `put`: `Name(bytes)`, `Page(rows, name_bytes)` and its `Row`, a page of entries; `Shape` and `Window(shape)`, a folder's names [kept](#a-folder-kept-while-it-is-shown) |
@@ -38,7 +38,7 @@ to its result.
 | `wellFormed(path)` | whether a path is one asked of a volume: the root, or at most `path_bytes` of names with none empty, none `.` or `..`, none holding a zero byte and none past `name_bytes`. The one rule for a path: the 9P client's and a `ctl` line's are this and what their wire adds ([ninep.md](ninep.md), [ctl.md](ctl.md)) | |
 | `Access` | `read`; `write_new` (made, or emptied); `write` (a file there already, written where it is, neither made nor emptied: another device's `ctl`, to write a command to; a program may refuse it of its drives); `directory` (held to sync its names); `device` (a block device's node read as its bytes: the deck's first sector of a stick) | value |
 | `Op` | `open { volume, path, access }`; `read { file, offset, into }`, short only at the file's end; `list { file, into }`, whole entries in `listing`'s form from where the last list ended, none at the end, `into` at least `list_least`; `write { file, offset, bytes }`, all or a fault; `sync`; `close`, the file let go whatever the result; `rename { volume, from, to }`, over whatever has `to`; `remove { volume, path }` | value; its slices borrowed |
-| `Done` | `opened { file, bytes, version }`; `read: u32`; `listed: u32`; `wrote`; `ok`; `failed: Fault` | value |
+| `Done` | `opened { file, bytes, version }`, the version `versionOf`'s or another device's qid's, 32 bits; `read: u32`; `listed: u32`; `wrote`; `ok`; `failed: Fault` | value |
 | `Fault` | `gone`, the volume left; `late`, given up at its deadline; `not_found`; `not_a_file`; `no_space`; `read_only`; `refused`; `failing` | value |
 | `Shape`, `Id` | `flights: u16`, `volumes: u8`; an entry's name, `slot: u16`, `generation: u16`, 32 bits so that it rides in a ring request's word | value |
 | `Flights(Who, shape)` | every op handed over and not yet answered: each `Flight` its asker (`Who`), its op, its volume, its deadline in the monotonic clock's nanoseconds, and the performer's own count of bytes moved, step and fault; how many are in flight in all and for each volume, and each volume's limit. `begin`, `get`, `end`, `overdue(now)`, `leaving(volume)`, `soonest` | value, placed once |
@@ -51,6 +51,7 @@ to its result.
 |---|---|---|
 | `isName(text) bool` | whether a text is one name of a path: not empty, `.` or `..`, no `/` or zero byte in it, at most `name_bytes`. For what takes one name: a listing's entry, a walk's | none |
 | `wellFormed(path) bool` | the rule in the table above: so a path cannot be absolute or climb out of its volume, on a drive and on another device alike | none |
+| `versionOf(seconds: i64) u32` | a file's version from its modification time in whole seconds since 1970, rounded down: 0 for a time before, the largest number for one past 32 bits. The one rule for a listing's entry, an open and a qid. A file written twice within a second keeps its version: what must know that compares its size and its whole time ([deck-transport.md](deck-transport.md), `source`). It is no identity: a device with no clock stamps every file it writes alike (the emulated deck, on a FAT drive: 1 January 1980), and FAT keeps a time to two seconds, so a row is held to its file's size as well | none |
 | `Page.take` | as above: the page's work for one entry, a pass over at most `rows` held names | changes only the page |
 
 A page keeps whatever its caller hands it: what is not shown (the deck passes over a name

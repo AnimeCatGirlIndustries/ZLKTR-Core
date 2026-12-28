@@ -540,7 +540,7 @@ its caller's ([files.md](files.md)).
 | An entry is whole or absent | a server gives whole entries that fit (`codec.wholeStats`); `put` writes one or none |
 | No order | a directory has none of its own: whoever wants one looks at every entry |
 | A name 9P's text cannot carry | is no entry: `put` says `Malformed`, and a lister passes it over |
-| `version` | another when the file's contents are: a served file's time in seconds, a qid's version |
+| `version` | the file's version: its time in seconds (`files.op.versionOf`), a qid's version |
 
 ## Parked: a venue's key answering the challenge
 
