@@ -17,7 +17,7 @@ Proposed layout. Core defines the names in `constants.drive`. The consumer owns 
 
 | Rule | |
 |---|---|
-| A file is written whole | the sequence, `files.whole` in Core: the bytes written into a copy beside the file, suffix `.copy`, and synced; an empty file, suffix `.ready`, made to say that the copy is whole; the file removed, made again, written and synced; `.ready` removed; the copy removed. The directory is synced before the first of these and after each. Where `.ready` and a copy are there the copy is read; else the file is. The next save finishes what a pull left. Nothing is renamed ([why](#a-tracks-file-added-to-a-drive-proposed)). Every writer follows it for a small file it replaces, a desktop writing a drive included. The database is the exception, being SQLite's |
+| A file is written whole | the sequence, `files.whole` in Core: the bytes written into a copy beside the file, suffix `.copy`, and synced; an empty file, suffix `.ready`, made to say that the copy is whole; the file removed, made again, written and synced; `.ready` removed; the copy removed. The directory is synced before the first of these and after each. Where `.ready` and a copy are there the copy is read; else the file is. What a pull left is finished by a save. Nothing is renamed ([why](#a-tracks-file-added-to-a-drive-proposed)). Every writer follows it for a small file it replaces, a desktop writing a drive included. The database is the exception, being SQLite's |
 | A drive is exFAT | what the deck mounts. A drive it cannot mount is refused `not_exfat`, an encrypted one among them ([model.md](model.md#refusals)) |
 | A name is bytes | compared as bytes, never normalised, until the deck's kernel is shown to return what macOS wrote ([open.md](../open.md), O26) |
 | One library a drive | each with its own key ([device-keys.md](device-keys.md#a-librarys-key)); a deck with two drives has two libraries |
@@ -36,7 +36,9 @@ So a half-written file is known by the `.ready` and the copy beside it, never by
 and a half-written copy by there being no `.ready`. A `.ready` with no copy says nothing: the
 file is whole. Every program that reads such a file reads it so, a computer's included: the
 copy where both are there, not the file. Reading writes nothing, so a full drive or a
-read-only one is read as any other, and what a pull left stays until the next save.
+read-only one is read as any other. A program that may write the drive and has read the copy
+then writes the same bytes again, which finishes the save the pull cut. Until it has, a
+`deck.conf` edited by hand is passed over for the copy.
 
 The sync between the file's removal and its making again keeps the space let go from being
 taken by the new file while the old name may still be on the drive, two names for the same
@@ -59,9 +61,15 @@ Limits:
   synced, which comes with the first of them.
 - Two files of one name are known for `deck.conf` alone. Two copies of one name are not
   looked for.
-- Another program that writes to the drive between a pull and the next save may be given space
-  that a name left behind still points at. No sequence on exFAT prevents it: a removal is
-  itself two writes.
+- Another program that writes to the drive after a pull and before the save is finished may be
+  given space that a name left behind still points at, and the next save then lets go of
+  space that is that program's file's. No sequence on exFAT prevents it: a removal is itself
+  two writes. A deck finishes the save as soon as it has read the copy. A copy left with no
+  `.ready` is not looked for and stays until the next save.
+- One program reads and saves a file in turn, never at once: a read that looks while a save is
+  under way can find no `.ready` and then a file half written.
+- The rule after a failed sync is kept by the settings' keeper alone, the one thing in the deck
+  that writes a drive. The next writer needs it in the file layer.
 
 Written so: `deck.conf`, by the deck (`xz:src/deck/disk/preferences.zig`), its only writer and
 reader today. The desktop writes nothing to a drive yet. To be written so when built: `settings.conf`,

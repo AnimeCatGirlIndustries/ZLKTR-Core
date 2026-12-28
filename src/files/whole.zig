@@ -8,7 +8,7 @@
 //! synced; `.ready` removed, then the copy. The directory is synced before all of it and
 //! after each. While `.ready` and a copy are there the copy is what is read, and the file may
 //! be gone or half written; else the file is whole and is read. Reading writes nothing: what a
-//! pull left, the next write finishes with.
+//! pull left, a write of the same bytes or of others finishes with.
 //!
 //! Nothing is renamed. exFAT gives a renamed file a new entry, or changes the one it has, and
 //! takes the old one away in another write: a pull between them can leave two names for the
@@ -123,6 +123,11 @@ pub const Write = struct {
                     self.step = .open_root;
                     return;
                 },
+                // each `.ready` there was is gone
+                .remove_stale => {
+                    self.step = .sync_stale;
+                    return;
+                },
                 // the first write of the file, or one cut before it was written again
                 .remove_file => {
                     self.step = .open_file;
@@ -150,7 +155,7 @@ pub const Write = struct {
             .open_root => .settle,
             // a `.ready` with no copy says nothing, and is gone before there is half a copy
             .settle => if (self.copied) .remove_file else if (self.readied) .remove_stale else .open_copy,
-            .remove_stale => .sync_stale,
+            .remove_stale => .remove_stale,
             .sync_stale => .open_copy,
             .open_copy => .write_copy,
             .write_copy => .sync_copy,
@@ -188,7 +193,8 @@ pub const Read = struct {
     ready: Name,
     into: []u8,
     step: Step = .look,
-    /// Reading the copy, not the file.
+    /// Reading the copy, not the file: once read, that a write did not end. The caller writes
+    /// the same bytes again, which finishes it.
     copied: bool = false,
     file: ?File = null,
     got: usize = 0,
@@ -278,12 +284,13 @@ const testing = std.testing;
 
 const on_volume: Volume = .of(0);
 
-/// A drive as these cases model it, its power cut after a number of ops. A name's entries
-/// are a slot, and what an op changes in a slot waits in memory until the next sync of the
-/// directory: a cut keeps any of the waiting slots and loses the others, in no order, as
-/// exFAT's directory sectors are written. Bytes not synced are lost with a cut, and what is left of them is no text. The
-/// space of a file taken away is anyone's at once: a name a cut leaves it has lost its bytes,
-/// and where the next file took them there are two names for the same, and `cut` fails.
+/// A drive as these cases model it, its power cut after a number of ops. A name's entries are a
+/// slot, and what an op changes in a slot waits in memory until the next sync of the directory:
+/// a cut keeps any of the waiting slots and loses the others, in no order, as exFAT's directory
+/// sectors are written. Bytes not synced are lost with a cut, and what is left of them is no
+/// text. The space of a file taken away is anyone's at once: a name a cut leaves it has lost
+/// its bytes, and where the next file took them there are two names for the same, and `cut`
+/// fails.
 const Drive = struct {
     const Entry = struct { name: [24]u8 = undefined, len: usize = 0, data: usize = 0 };
     const Data = struct { bytes: [32]u8 = undefined, n: usize = 0, synced: bool = true };
@@ -530,6 +537,14 @@ test "saves on a drive that holds what this rule never leaves: two files of the 
     var no_copy: Drive = .{};
     no_copy.put("deck.conf", old);
     no_copy.put("deck.conf.ready", "");
+    try saves(&no_copy, &.{old}, &.{ new, newer });
+
+    // and two of them: neither may stand beside half a copy
+    no_copy.put("other", "");
+    no_copy.seen[2].?.len = "deck.conf.ready".len;
+    no_copy.seen[2].?.name = no_copy.seen[1].?.name;
+    no_copy.held = no_copy.seen;
+    try testing.expectEqual(@as(usize, 2), no_copy.count("deck.conf.ready"));
     try saves(&no_copy, &.{old}, &.{ new, newer });
 
     var half: Drive = .{};
