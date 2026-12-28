@@ -128,7 +128,7 @@ pub const Tree = struct {
         return switch (place) {
             .root => if (tree.lib) &.{ .device, .lib } else &.{.device},
             .lib => if (tree.library != null) &.{.library} else &.{},
-            .library => &.{.audio},
+            .library => if (tree.library != null) &.{.audio} else &.{},
             .device, .audio => &.{},
         };
     }
@@ -151,10 +151,11 @@ pub const Audio = struct {
     path: []const u8,
 };
 
-/// `lib/<library>/audio/<path>` taken apart. Null for any other path, for a library not
-/// written as a uid is (sixteen digits in lower case, so a path has one spelling), and with
-/// nothing after `audio/`.
+/// `lib/<library>/audio/<path>` taken apart. Null for any other path, for one that is not
+/// `files.op.wellFormed`, for a library not written as a uid is (sixteen digits in lower
+/// case), and with nothing below `audio`. So a file's path has one spelling.
 pub fn parseAudio(path: []const u8) ?Audio {
+    if (!op.wellFormed(path)) return null;
     var parts = std.mem.splitScalar(u8, path, '/');
     if (!std.mem.eql(u8, parts.first(), names.lib)) return null;
     const written = parts.next() orelse return null;
@@ -202,6 +203,7 @@ test "a name walked comes to a place served, to one below audio, or is refused" 
         .{ .at = .library, .name = "device", .to = .no_such_file },
         // what is not served
         .{ .tree = idle, .at = .lib, .name = "0123456789abcdef", .to = .no_such_file },
+        .{ .tree = idle, .at = .library, .name = "audio", .to = .no_such_file },
         .{ .tree = deck, .at = .root, .name = "lib", .to = .no_such_file },
         .{ .tree = deck, .at = .root, .name = "device", .to = .{ .place = .device } },
         // what is no name, or a hidden one, below audio too
@@ -265,6 +267,7 @@ test "a directory reads as the stats of what is served in it, an entry a read wh
         .{ .tree = sharing, .place = .lib, .holds = &.{.library} },
         .{ .tree = sharing, .place = .library, .holds = &.{.audio} },
         .{ .tree = idle, .place = .lib, .holds = &.{} },
+        .{ .tree = idle, .place = .library, .holds = &.{} },
         .{ .tree = deck, .place = .root, .holds = &.{.device} },
     }) |case| {
         // room for any one entry and not for two
@@ -307,6 +310,9 @@ test "a library's file is its library and its path under audio, by one spelling"
         "lib/0123456789ABCDEF/audio/a.wav",
         "lib/0123456789abcdeg/audio/a.wav",
         "lib/0123456789abcde/audio/a.wav",
+        "lib/0123456789abcdef/audio//a.wav",
+        "lib/0123456789abcdef/audio/../a.wav",
+        "lib/0123456789abcdef/audio/a/",
         "a.wav",
     }) |other| try testing.expectEqual(@as(?Audio, null), parseAudio(other));
 }

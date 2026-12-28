@@ -913,7 +913,12 @@ const Tree = struct {
             };
             return .pending;
         }
-        if (node == 0) return .{ .done = rootEntries(offset, into) };
+        if (node == 0) {
+            var listing: [1024]u8 = undefined;
+            const entries = codec.wholeStats(rootListing(&listing), offset, into.len) catch return .{ .refused = .malformed };
+            @memcpy(into[0..entries.len], entries);
+            return .{ .done = @intCast(entries.len) };
+        }
         const size = length(node);
         if (offset >= size) return .{ .done = 0 };
         const n: usize = @intCast(@min(into.len, size - offset));
@@ -925,21 +930,12 @@ const Tree = struct {
         return .{ .done = @intCast(n) };
     }
 
-    /// The root's entries from `offset`, which is where an earlier read stopped: whole
-    /// entries, as many as fit.
-    fn rootEntries(offset: u64, into: []u8) u32 {
-        var at: u64 = 0;
-        var put: usize = 0;
+    fn rootListing(into: []u8) []const u8 {
+        var at: usize = 0;
         for (names) |n| {
-            var scratch: [128]u8 = undefined;
-            const entry = codec.encodeStat(&scratch, .{ .type = 0, .dev = 0, .qid = qid(n.node), .mode = 0o444, .atime = 0, .mtime = 0, .length = length(n.node), .name = n.name, .uid = "", .gid = "", .muid = "" }) catch unreachable;
-            defer at += entry.len;
-            if (at < offset) continue;
-            if (entry.len > into.len - put) break;
-            @memcpy(into[put..][0..entry.len], entry);
-            put += entry.len;
+            at += (codec.encodeStat(into[at..], .{ .type = 0, .dev = 0, .qid = qid(n.node), .mode = 0o444, .atime = 0, .mtime = 0, .length = length(n.node), .name = n.name, .uid = "", .gid = "", .muid = "" }) catch unreachable).len;
         }
-        return @intCast(put);
+        return into[0..at];
     }
 
     pub fn write(self: *Tree, opened: Node, offset: u64, bytes: []const u8, _: server.Token) server.Answer(u32) {

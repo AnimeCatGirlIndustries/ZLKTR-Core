@@ -179,8 +179,8 @@ are empty, as every program gives them today.
 ([ninep.md](ninep.md#a-directorys-entries)), which `read` asks. `read` writes the listing into a buffer of its own, whose size is a
 constant beside it, from the longest names the places can have.
 
-`parseAudio` is null unless the library is sixteen hexadecimal digits in lower case, as a uid is
-written, and something follows `audio/`. So a path has one spelling, and the uid written back is
+`parseAudio` is null unless the path is `files.op.wellFormed`, the library is sixteen hexadecimal
+digits in lower case, as a uid is written, and something follows `audio/`. So a path has one spelling, and the uid written back is
 the directory's name. Its `path` is a view of the text it was given, and it copies nothing.
 
 These five have version 0, `device` too although its record changes: it is read anew each time. A

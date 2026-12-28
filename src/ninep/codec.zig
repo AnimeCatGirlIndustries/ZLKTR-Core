@@ -182,8 +182,9 @@ pub fn decodeStat(bytes: []const u8) DecodeError!struct { stat: p.Stat, len: usi
 /// What a read of a directory gives from `offset`: the longest run of whole stat entries of
 /// `listing` that fits in `room`. `offset` is where an earlier read ended (or 0), as 9P
 /// asks of a directory's read; an entry is given whole or not at all. Empty at the end
-/// alone: `Malformed` for an offset that is neither an entry's start nor the end, and when
-/// the next entry is larger than `room`. `listing` is entries as `encodeStat` wrote them.
+/// alone: `Malformed` for an offset that is neither an entry's start nor the end, when the
+/// next entry is larger than `room`, and where `listing`, as far as it is looked at, is not
+/// whole entries as `encodeStat` wrote them.
 pub fn wholeStats(listing: []const u8, offset: u64, room: usize) error{Malformed}![]const u8 {
     var from: usize = 0;
     while (from < offset) from += try entryLen(listing[from..]);
@@ -608,4 +609,9 @@ test "a directory's read with no room for the next entry, from inside one or fro
         .{ .offset = two + 1, .room = 4096 },
         .{ .offset = 1 << 40, .room = 4096 },
     }) |case| try std.testing.expectError(error.Malformed, wholeStats(listing[0..two], case.offset, case.room));
+    // a listing cut inside an entry, in its bytes or in its size, whatever is whole before it
+    for ([_]usize{ two - 1, one + 2, one + 1 }) |cut| {
+        try std.testing.expectError(error.Malformed, wholeStats(listing[0..cut], 0, 4096));
+        try std.testing.expectError(error.Malformed, wholeStats(listing[0..cut], one, 4096));
+    }
 }
