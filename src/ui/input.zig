@@ -35,6 +35,7 @@ pub const Input = extern struct {
     };
 
     /// `value` is how many, for the moves; 1 for the rest.
+    /// A control's level at its link's first reply is not an asking: its source sends none.
     pub const Asked = extern struct { action: keys.Action, _: u8 = 0, value: i16 = 1 };
     pub const Pressed = extern struct { key: keys.Key, with: keys.Modifiers = .{}, edge: Edge = .down };
     pub const Edge = enum(u8) { down, up, repeat };
@@ -44,7 +45,7 @@ pub const Input = extern struct {
     pub const Button = enum(u8) { primary, secondary, middle };
     /// Pixels of the view from its top left.
     pub const Place = extern struct { x: i16, y: i16 };
-    pub const Touch = extern struct { place: Place, phase: Phase };
+    pub const Touch = extern struct { place: Place, phase: Phase, _: u8 = 0 };
     pub const Phase = enum(u8) { press, move, release };
     pub const Device = extern struct { kind: Kind, present: bool };
     pub const Kind = enum(u8) { keyboard, pointer };
@@ -59,6 +60,7 @@ pub const Input = extern struct {
 
 comptime {
     std.debug.assert(@sizeOf(Input) == constants.ui.input_bytes);
+    for (.{ Input, Input.Asked, Input.Pressed, Input.Motion, Input.Clicked, Input.Place, Input.Touch, Input.Device }) |T| @import("layout.zig").whole(T);
     // the layout a C declaration states
     std.debug.assert(@offsetOf(Input, "what") == 8);
     std.debug.assert(@offsetOf(Input, "of") == 12);

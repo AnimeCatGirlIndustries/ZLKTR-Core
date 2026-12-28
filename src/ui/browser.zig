@@ -31,6 +31,12 @@ pub const Listing = extern struct {
     }
 };
 
+comptime {
+    std.debug.assert(rows_most == @bitSizeOf(@FieldType(Listing, "opens")));
+    @import("layout.zig").whole(Listing);
+    @import("layout.zig").whole(Browser);
+}
+
 pub const Browser = extern struct {
     listing: Listing = .{},
     selected: u8 = 0,
@@ -40,6 +46,12 @@ pub const Browser = extern struct {
     /// that no press acts on a page about to go.
     pending: bool = false,
     _: u8 = 0,
+
+    /// The browser put up: at the page's first row, and free to ask. An asking the holder
+    /// never answered holds it up no longer than that.
+    pub fn opened(browser: *Browser) void {
+        browser.* = .{ .listing = browser.listing };
+    }
 
     /// A page from its holder. A new one is met at its first row.
     pub fn heard(browser: *Browser, listing: Listing) void {

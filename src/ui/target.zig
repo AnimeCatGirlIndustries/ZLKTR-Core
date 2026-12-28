@@ -1,8 +1,6 @@
 //! A place of the screen something can be done at, named so that a touch, a click and a
 //! key's focus mean the same one (docs/spec/ui.md, "Targets, focus and the cursor"). Where
 //! each is, is `scene.targets`' to say: `at` finds it and `boxOf` gives its place back.
-const std = @import("std");
-
 pub const Target = extern struct {
     kind: Kind = .none,
     /// The deck it belongs to, by its number; 0 for one that is no deck's.
@@ -29,11 +27,11 @@ pub const Target = extern struct {
         menu_tab,
         menu_row,
     };
-
-    pub fn eql(a: Target, b: Target) bool {
-        return std.meta.eql(a, b);
-    }
 };
+
+comptime {
+    @import("layout.zig").whole(Target);
+}
 
 /// What is over the decks now, which decides what a place is.
 pub const Showing = struct {

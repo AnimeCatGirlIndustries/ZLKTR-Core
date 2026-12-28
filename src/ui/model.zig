@@ -56,6 +56,17 @@ pub const Cursor = extern struct {
         cursor.live = true;
     }
 
+    /// A button pressed: the pointer is in use. A cursor that was hidden is shown where it
+    /// is. Whether the press is to act: not one that only brought the cursor back, whose
+    /// place nobody saw.
+    fn clicked(cursor: *Cursor, at: units.MonoNs) bool {
+        const seen_there = cursor.live;
+        cursor.moved = at;
+        if (!seen_there) cursor.shown = true;
+        cursor.live = true;
+        return seen_there;
+    }
+
     fn hide(cursor: *Cursor) void {
         cursor.shown = false;
         cursor.live = false;
@@ -89,16 +100,21 @@ pub const Model = extern struct {
         return .{ .over = model.over };
     }
 
+    fn put(model: *Model, over: Showing.Over) void {
+        if (over == .browser) model.browser.opened();
+        model.over = over;
+    }
+
     /// What an action does, whether a control or a key asked it.
     fn act(model: *Model, comptime S: type, asked: Input.Asked, effects: *Effects) void {
         const browser = &model.browser;
         switch (asked.action) {
-            .menu => model.over = if (model.over == .menu) .none else .menu,
-            .browser => model.over = if (model.over == .browser) .none else .browser,
-            .back => model.over = .none,
+            .menu => model.put(if (model.over == .menu) .none else .menu),
+            .browser => model.put(if (model.over == .browser) .none else .browser),
+            .back => model.put(.none),
             // with the browser closed a load opens it, so that a file can be chosen
             .load_first, .load_second => if (model.over != .browser) {
-                model.over = .browser;
+                model.put(.browser);
             } else browser.load(@intFromBool(asked.action == .load_second), effects),
             else => if (model.over == .browser) switch (asked.action) {
                 .next => browser.move(asked.value, S.targets.browser_rows_fit),
@@ -118,7 +134,7 @@ pub const Model = extern struct {
             .browser_row => browser.choose(target.index),
             .browser_row_end => browser.end(target.index, effects),
             .browser_button => switch (@as(S.targets.BrowserPart, @fromBackingInt(@intCast(target.index)))) {
-                .close => model.over = .none,
+                .close => model.put(.none),
                 .open => browser.open(effects),
                 .up => browser.turn(.up, effects),
                 .previous => browser.turn(.previous, effects),
@@ -130,6 +146,11 @@ pub const Model = extern struct {
     }
 };
 
+comptime {
+    for (.{ Cursor, Devices, Model }) |T| @import("layout.zig").whole(T);
+    std.debug.assert(@sizeOf(Model) <= constants.ui.model_most_bytes);
+}
+
 /// What an input left to its caller.
 pub const Stepped = struct {
     /// What a reader of the model would see differs: publish it.
@@ -139,11 +160,13 @@ pub const Stepped = struct {
 };
 
 /// The model after one input. `S` is the scene at the target's layout, whose targets say
-/// what is where; `speed` is the setting `pointer.speed`.
+/// what is where; `speed` is the setting `pointer.speed`; `effects` is what this input
+/// leaves, in place of what it held.
 pub fn step(comptime S: type, model: *Model, input: *const Input, speed: u8, effects: *Effects) Stepped {
     const view: View = .{ .width = S.layout.panel_width, .height = S.layout.panel_height };
     const cursor = &model.cursor;
     const was = seen(model);
+    effects.count = 0;
     switch (input.what) {
         .action => model.act(S, input.of.action, effects),
         .key => {
@@ -157,7 +180,7 @@ pub fn step(comptime S: type, model: *Model, input: *const Input, speed: u8, eff
             const touched = input.of.touch;
             if (touched.phase == .press) model.press(S, S.targets.at(touched.place.x, touched.place.y, model.showing()), effects);
         },
-        .button => if (cursor.live and input.of.button.button == .primary and input.of.button.down) {
+        .button => if (input.of.button.down and cursor.clicked(input.at) and input.of.button.button == .primary) {
             const on = cursor.place();
             model.press(S, S.targets.at(on.x, on.y, model.showing()), effects);
         },
@@ -187,14 +210,15 @@ pub fn listed(model: *Model, listing: Listing) bool {
     return !std.meta.eql(was, seen(model));
 }
 
-/// The holder could not take what was asked of it: it may be asked again. Whether the model
-/// changed.
+/// The holder could not take the page asked for: one may be asked for again. For no other
+/// effect. Whether the model changed.
 pub fn refused(model: *Model) bool {
     defer model.browser.pending = false;
     return model.browser.pending;
 }
 
-/// All of a model that a reader sees: not when the cursor moved, nor its parts of a pixel.
+/// All of a model that a reader sees: not when the cursor moved, nor its parts of a pixel,
+/// nor whether it is live, which `hot` shows.
 const Seen = struct { place: Input.Place, shown: bool, hot: Target, over: Showing.Over, browser: Browser, devices: Devices };
 fn seen(model: *const Model) Seen {
     return .{ .place = model.cursor.place(), .shown = model.cursor.shown, .hot = model.hot, .over = model.over, .browser = model.browser, .devices = model.devices };
@@ -335,7 +359,7 @@ fn middle(target: Target) Input.Place {
     return .{ .x = @intCast(b.x + @as(i32, b.w / 2)), .y = @intCast(b.y + @as(i32, b.h / 2)) };
 }
 
-/// The browser over the decks on a page of ten rows, the first two folders.
+/// The browser over the decks on a page.
 fn browsing(listing: Listing) Model {
     var model: Model = .{ .over = .browser };
     _ = listed(&model, listing);
@@ -371,7 +395,7 @@ test "a touch and a click on one target leave the same model and effects" {
 test "only a press of the first button presses, and only while the pointer is in use" {
     const close: Target = .{ .kind = .browser_button, .index = @backingInt(targets.BrowserPart.close) };
     var model = browsing(folder);
-    // no pointer has been moved: the button has no place
+    // no pointer has been moved: the first press only shows where it is
     _ = given(&model, &.happened(.from(1), .button, .{ .button = .primary, .down = true }), 5);
     _ = given(&model, &.happened(.from(1), .place, middle(close)), 5);
     _ = given(&model, &.happened(.from(2), .button, .{ .button = .secondary, .down = true }), 5);
@@ -408,7 +432,7 @@ test "a page is asked for once until one comes or the asking is refused; a new p
     try testing.expect(!pressed(&model, .down, .down).changed);
     try testing.expect(refused(&model) and !refused(&model));
     _ = step(TestScene, &model, &enter, 5, &effects);
-    try testing.expectEqual(@as(usize, 2), effects.count);
+    try testing.expectEqual(@as(usize, 1), effects.count);
     var next = folder;
     next.generation = 5;
     try testing.expect(listed(&model, next));
@@ -429,4 +453,71 @@ test "a load takes the file chosen into its deck, opens a closed browser, and ta
     var effects: Effects = .{};
     _ = step(TestScene, &model, &.happened(.from(1), .key, .{ .key = .f6 }), 5, &effects);
     try testing.expectEqualSlices(Effect, &.{.asked(.load, .{ .generation = 4, .row = 2, .deck = 1 })}, effects.slice());
+}
+
+test "each target of the browser does its own thing, on a page scrolled and with one before it" {
+    var page = folder;
+    page.before = true;
+    page.ejects = 1 << 9;
+    page.opens = 1 << 8;
+    const scrolled: Browser = .{ .listing = page, .selected = 8, .scroll = 6 };
+    const Kind = Target.Kind;
+    for ([_]struct { Kind, u8, ?Effect.What, u8 }{
+        // the target and which, the effect it leaves, the row then chosen
+        .{ .browser_button, @backingInt(targets.BrowserPart.up), .up, 8 },
+        .{ .browser_button, @backingInt(targets.BrowserPart.open), .enter, 8 },
+        .{ .browser_button, @backingInt(targets.BrowserPart.previous), .previous, 8 },
+        .{ .browser_button, @backingInt(targets.BrowserPart.next), .next, 8 },
+        .{ .browser_button, @backingInt(targets.BrowserPart.refresh), .refresh, 8 },
+        .{ .browser_row, 1, null, 7 },
+        .{ .browser_row, 3, null, 9 },
+        // an eject is of the row pressed, and the row chosen stays
+        .{ .browser_row_end, 3, .eject, 8 },
+        .{ .browser_row_end, 4, null, 10 },
+    }) |row| {
+        var model: Model = .{ .over = .browser, .browser = scrolled };
+        var effects: Effects = .{};
+        _ = step(TestScene, &model, &.happened(.from(1), .touch, .{ .place = middle(.{ .kind = row[0], .index = row[1] }), .phase = .press }), 5, &effects);
+        try testing.expectEqual(row[3], model.browser.selected);
+        try testing.expectEqual(@as(u8, 6), model.browser.scroll);
+        if (row[2]) |what| {
+            const of: u8 = if (what == .eject) 9 else 8;
+            try testing.expectEqualSlices(Effect, &.{.asked(what, .{ .generation = 4, .row = of })}, effects.slice());
+            try testing.expectEqual(what != .eject, model.browser.pending);
+        } else try testing.expectEqual(@as(usize, 0), effects.count);
+    }
+}
+
+test "the browser put up again starts at the first row and may ask, whatever was left unanswered" {
+    var model = browsing(folder);
+    var effects: Effects = .{};
+    _ = given(&model, &.happened(.from(1), .action, .{ .action = .next, .value = 20 }), 5);
+    _ = step(TestScene, &model, &.happened(.from(1), .key, .{ .key = .page_down }), 5, &effects);
+    try testing.expect(model.browser.pending);
+    _ = pressed(&model, .escape, .down);
+    _ = pressed(&model, .f2, .down);
+    try testing.expectEqual(Browser{ .listing = folder }, model.browser);
+}
+
+test "clicks alone keep the cursor shown; once hidden, the first only shows it and the next one presses" {
+    const next: Target = .{ .kind = .browser_button, .index = @backingInt(targets.BrowserPart.next) };
+    const click = struct {
+        fn at(ns: u64) Input {
+            return .happened(.from(ns), .button, .{ .button = .primary, .down = true });
+        }
+    }.at;
+    var model = browsing(folder);
+    var effects: Effects = .{};
+    const to = middle(next);
+    _ = moved(&model, 0, to.x, to.y, 5);
+    const first = step(TestScene, &model, &click(hide_ns - 1), 5, &effects);
+    try testing.expectEqual(@as(usize, 1), effects.count);
+    try testing.expectEqual(2 * hide_ns - 1, first.tick_at.?.value());
+    _ = refused(&model);
+    _ = given(&model, &.happened(.from(2 * hide_ns), .tick, 0), 5);
+    try testing.expect(!model.cursor.shown);
+    const woken = given(&model, &click(3 * hide_ns), 5);
+    try testing.expect(woken.changed and model.cursor.shown and woken.tick_at.?.value() == 4 * hide_ns);
+    _ = step(TestScene, &model, &click(3 * hide_ns + 1), 5, &effects);
+    try testing.expectEqualSlices(Effect, &.{.asked(.next, .{ .generation = 4, .row = 0 })}, effects.slice());
 }

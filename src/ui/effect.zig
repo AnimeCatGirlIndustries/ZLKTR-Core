@@ -26,6 +26,13 @@ pub const Effect = extern struct {
     }
 };
 
+comptime {
+    @import("layout.zig").whole(Effect);
+    @import("layout.zig").whole(Effect.Choice);
+}
+
+/// What one input left: `step` empties it first, so a caller carries each input's out
+/// before the next.
 pub const Effects = struct {
     items: [constants.ui.effects_most]Effect = undefined,
     count: usize = 0,

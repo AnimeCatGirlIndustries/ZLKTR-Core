@@ -20,11 +20,6 @@ pub const Modifiers = packed struct(u8) {
     alt: bool = false,
     super: bool = false,
     _: u4 = 0,
-
-    /// One of those that make a key a command and not a character is held.
-    pub fn command(m: Modifiers) bool {
-        return m.control or m.alt or m.super;
-    }
 };
 
 /// What a control or a key asks of the interface.
@@ -134,9 +129,4 @@ test "every action has a key" {
             if (row.action == wanted) break;
         } else return error.TestUnexpectedResult;
     }
-}
-
-test "a character's key is told from a command's by the modifiers" {
-    try testing.expect(!(Modifiers{ .shift = true }).command());
-    for ([_]Modifiers{ .{ .control = true }, .{ .alt = true }, .{ .super = true } }) |m| try testing.expect(m.command());
 }

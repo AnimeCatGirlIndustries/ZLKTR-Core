@@ -351,13 +351,12 @@ pub fn Of(comptime N: type) type {
 
         test "what is on top takes the place: a deck's panel over the pairing box, the box over the browser and the menu; what is not shown is not found" {
             const all: Showing = .{ .panels = 1, .pairing = true, .over = .browser };
-            // on the left panel's lock, which lies over the box's left part and the browser's rows
+            // under the left panel's lock, off its parts, where the panel lies over the box and the rows
             const lock = box(.left, .lock);
             const x = @as(i32, lock.x) + 1;
             const y = @as(i32, pairing.y) + 4;
             try testing.expect(panel(.left).holds(x, y) and pairing.holds(x, y));
-            try testing.expectEqual(@as(u8, 0), at(x, y, all).deck);
-            try testing.expect(at(x, y, all).kind == .part or at(x, y, all).kind == .panel);
+            try testing.expectEqual(Target{ .kind = .panel }, at(x, y, all));
             try testing.expectEqual(Target{ .kind = .pairing, .index = @backingInt(PairingPart.box) }, at(x, y, .{ .pairing = true, .over = .browser }));
             try testing.expectEqual(Target.Kind.menu_row, at(x, y, .{ .over = .menu }).kind);
             try testing.expectEqual(Target{}, at(x, y, .{}));
