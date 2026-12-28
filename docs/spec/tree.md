@@ -126,6 +126,65 @@ One request a conversation, as a line of text; the answer is records.
 by the sort key ([sort-key.md](sort-key.md)). On a deck a query is one request to the disk
 thread, bounded as every query there is; one that would starve a playing deck fails `busy`.
 
+## The fixed places, defined once
+
+**Proposed**, piece A3 of [library development](../library-development.md#one-definition-for-each-shared-rule);
+not built. Every program that serves the tree writes these for itself today: the deck, the
+desktop and the hosts in three tests. They have come to differ (below).
+
+In Core, `src/ninep/tree.zig`: the places every tree is made of, as values. No I/O, no lock, no
+allocation, and no host: each program keeps its own nodes, its files below `audio/` and when it
+answers.
+
+```zig
+pub const names = struct { device = "device", lib = "lib", audio = "audio" };
+pub const Place = enum(u8) { root, device, lib, library, audio };
+
+/// What a program serves of them. The deck: `device` alone. A desktop: all.
+pub const Tree = struct {
+    device_bytes: u32,          // the `device` record's length now
+    lib: bool,                  // whether `lib/` is there
+    library: ?[Uid.text_bytes]u8, // the one library served now; none while nothing is shared
+
+    pub fn step(tree, at: Place, name, root: Place) Step;  // one name walked, `..` too
+    pub fn stat(tree, place: Place) Stat;                  // its name, qid, mode and length
+    pub fn entries(tree, place: Place, into) []const u8;   // a directory's, but `audio`'s
+};
+pub const Step = union(enum) { place: Place, below, no_such_file, not_a_directory };
+pub fn qid(place: Place) Qid;                    // the same in every program
+pub fn opensToRead(mode: u8) bool;
+pub fn audioPath(buffer, library: Uid, path) ?[]const u8;       // lib/<library>/audio/<path>
+pub fn parseAudio(path) ?struct { library: Uid, path: []const u8 };
+```
+
+`below` is a name under `audio/`, which is the program's own to look up. One library is served
+at a time today; a second one makes `library` a list, and nothing else here changes.
+
+| Where they differ | Today | One rule |
+|---|---|---|
+| A qid's `path` | the deck and the desktop's test host count from 0, the desktop from 1. No client compares them across devices | a place's number and 1, as the desktop's. A file's under `audio/` has its top bit set, so no two are equal |
+| A walk past `device` | `device/..` is the root on the deck and on the desktop's test host. The desktop refuses a walk that begins there and ends one that comes there short | as the desktop: `not_a_directory` for the first name, a short walk for a later one. 9P walks from a directory alone |
+| `..` at the root a client attached to | stays there, in all | the same |
+| An open's mode | the deck looks at the lowest two bits, so it takes an open that also asks to empty the file or to remove it at its close; the desktop takes reading and executing alone | the desktop's: anything but those two is refused `read_only` |
+| A directory's read | the deck answers an entry that does not fit with nothing, which says the end | refused `malformed`, as the desktop's folders are: an empty answer is the end alone |
+
+A listing's entry as sent is one function too. `listing.put` writes 0 for the qid's path and for
+both times, so the desktop writes its own. `listing.stat(entry, path)` gives the stat, its times
+the entry's version, which is the file's time in seconds; `put` writes it. The deck's own
+listing of a drive passes 0 for the path, since nothing asks for it.
+
+| Taken by | What goes there |
+|---|---|
+| The deck, `net/tree.zig` | `qid`, `statOf`'s fixed parts, `walk`'s names, `open`'s mode, the root's read |
+| The deck, `disk/Loader.zig` and `disk/browser.zig` | the path taken apart for a play, by `parseAudio`; the name of the root a peer is browsed from |
+| The desktop, `net/Serve.zig` | `fixedQid`, `fixedName`, `fixedStat`, `fixedListing`, `step` above `audio/`, `statFrom` |
+| The desktop's test controller, the deck's two peers in tests | their fixed names and stats. Each keeps the nodes a case needs that no program serves |
+
+Order: Core with its tests, the walk's and the mode's cases named above among them; then the
+desktop; then the deck, with its next change. A client sees no change but the refusals in the
+table, and none of ours asks for what they refuse. That is read from both clients, and a test
+of each against the other's server is phase 1's own.
+
 ## Sending files to a library
 
 The sender writes; the device that holds the drive stores. On a deck the bytes reach the
