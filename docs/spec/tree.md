@@ -3,7 +3,8 @@
 The device API uses a 9P2000 file tree. See the [codec](ninep.md), [model](model.md) and [device state](device-state.md).
 
 **Proposed, but for three nodes.** Built: `device` on the desktop and on the deck, and
-`lib/<library uid>/audio/<root>/<path>` on the desktop, read only. Core parses and writes `ctl`'s
+`lib/<library uid>/audio/<root>/<path>` on the desktop, read only (`<root>` with
+the desktop's next change: until then it serves one folder, at `audio/` itself). Core parses and writes `ctl`'s
 `played` line ([ctl.md](ctl.md)) and no device serves `ctl`. Every other node, the three
 kinds of file as a rule for them, and the deck's rules below describe what is to be built:
 read each present tense here as the proposal.
@@ -92,15 +93,18 @@ several roots, the folders a person added.
 | `<root>` | the root's name, its folder in the listing of `audio/`: given when the root is added and kept, so neither a restart, a disk's return nor another root's coming or going changes it. A name by `files.op.isName`, not hidden, valid UTF-8, that no other root of the library has. A library of one root has the folder too: without it a second root would change every path |
 | `<path>` | the file's path below the root, as the file system gives it, `/` between names |
 
-The whole of it, `<root>/<path>`, is held to `constants.files.path_bytes`. A file whose path is longer
-is not served and is never served cut.
+The whole of it, from `lib/`, is held to `constants.files.path_bytes`, since that is what a client
+holds a path in: 4,069 bytes are left for `<root>/<path>`. A file whose path is longer is not
+served and is never served cut.
 
 The path is a name for the wire, not what a file is. A root removed leaves its name free, and
 another added later may take it: the same path is then another file. So who holds the library
 turns the name into the root's uid as it takes a path, and a store keeps the root's uid and the path
 below it, as a `file` row does ([tables.md](tables.md)). Who holds a path of another device's
 keeps it with the file's version, and a file found there at another version is said to be changed,
-never taken for the one that was meant.
+never taken for the one that was meant. Open: a holder that writes a tag into the file moves its
+version too, so a track with a row in the library is to be known by the row's uid, and the path with
+its version is the rule for a file without one.
 
 ### `ctl`
 
