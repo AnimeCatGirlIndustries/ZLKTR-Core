@@ -105,7 +105,7 @@ and what 9P's `error` reply carries, so the two ends say one thing.
 | A file's format | 32.. | the same |
 | A device's capacity | 64.. | the same; UI/Interaction |
 | An act asked of a deck | 96.. | UI/Interaction |
-| A library | 128.. | the desktop's `LibraryPresence` and `StickRefusal`. `unknown_schema` is one word for a version a device does not know, newer or older: a deck refuses both |
+| A library, and the drive it is on | 128.. | the desktop's `LibraryPresence` and `StickRefusal`; the deck's sockets. `unknown_schema` is one word for a version a device does not know, newer or older: a deck refuses both |
 | Sync and transfer | 160.. | [tree.md](tree.md), [sync.md](sync.md). `not_kept` (163): a device cannot keep a play reported to it, and it is not to be asked again ([ctl.md](ctl.md)); 162 is kept for the library session's `batch_too_large` |
 | The protocol | 192.. | the 9P codec ([ninep.md](ninep.md)); `not_paired` is an attach with no pairing that succeeded on its connection |
 
@@ -137,17 +137,26 @@ A screen writes a refusal by `capitals`: its word in capitals with the parts spa
 MOUNTED`. A buffer of `max_word_bytes` holds any of them whole.
 
 Not in the deck yet: `xz:disk/volume.zig` has an enum of the same three words, and INFO a
-table of the same three texts. Both go, the texts and the log's line staying as they are.
+table of the same three texts. Both go, the texts and the log's line staying as they are. The
+deck's log also drops the `Fault` of a file that did not open and of a first sector not read;
+it is to say both.
 
-Each step from an error to a refusal has one mapping, where its input is known:
+An error becomes a refusal where its input is known. No two of these map one set to another
+twice:
 
 | From | To | Where |
 |---|---|---|
 | a kernel's error | a file op's `Fault` | `xz:files/Files.zig`, `fault`: Linux's numbers are the deck's |
 | a far end's `Refusal` | a `Fault` | [`files.peer.faultOf`](ninep.md#a-session-as-a-volume) |
-| a file's format error | a `Refusal` | `audio.refusal` |
-| a `Fault` | the `Refusal` of a load | `xz:disk/Loader.zig`, at the step that failed: `open_failed`, `read_failed` or `no_stick` says which step, and a `Fault` alone does not know it. The log has the `Fault` |
+| an audio header's error | a `Refusal` | `audio.refusal`. The deck's loader says `incomplete` itself for a header longer than its load window |
+| a page form's mark that is not right | `unsupported_encoding` or `incomplete` | `xz:disk/Loader.zig`, `formOf` |
+| a library's error | a `Refusal` | `library.refusal` |
+| a `Fault` in a load | `open_failed` or `read_failed` | `xz:disk/Loader.zig`: the word is the step that failed, which a `Fault` alone does not know |
+| a `Fault` on a socket's first sector | `unreadable` | `xz:threads/Disk.zig` |
+| a mount that failed | `not_mounted` | `xz:disk/volume.zig`; the mounter's log has the kernel's error |
 | Desktop's system errors | a `Refusal` | `dt:src/app/net/Serve.zig`, at the act that failed. Desktop makes no `Fault` |
+
+A load's `no_stick` comes of no error: its drive or its desktop is not there.
 
 ## The filter grammar
 

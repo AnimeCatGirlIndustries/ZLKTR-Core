@@ -48,7 +48,8 @@ pub const Refusal = enum(u16) {
     /// A computer's to say: a deck cannot tell an encrypted drive from any other that is
     /// not exFAT, and says `not_exfat`.
     encrypted = 132,
-    /// Of a socket: its first sector could not be read.
+    /// A library's file that cannot be read or is damaged; and of what is in a socket, that
+    /// its first sector could not be read.
     unreadable = 133,
     read_only = 134,
     /// The library's sort keys were made by a fold this device does not have: what was

@@ -45,7 +45,7 @@ What is connected is state in memory, never in the database. Moved from the desk
 | `Link` | how another device is reached: absent, found, connecting, connected, refused, lost |
 | `Where` | a union: `here` (mounted on this computer, with its mount), `on` (in a device on the network: its uid and the slot, its USB port), `local` (this computer's own library) |
 | `LibraryPresence` | absent, appeared, scanning, ready, read_only, refused, ejecting |
-| `LibraryState` | the `Library` row, its `Where`, its presence; the `Refusal` when refused (`not_exfat`, `encrypted`, `unknown_schema`, `unreadable`); tracks and how many scanned; bytes free and in all |
+| `LibraryState` | the `Library` row, its `Where`, its presence; the `Refusal` when refused, one of [the library's group](model.md#refusals); tracks and how many scanned; bytes free and in all |
 
 ## A deck
 
