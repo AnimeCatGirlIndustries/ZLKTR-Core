@@ -123,11 +123,6 @@ pub const Write = struct {
                     self.step = .open_root;
                     return;
                 },
-                // each `.ready` there was is gone
-                .remove_stale => {
-                    self.step = .sync_stale;
-                    return;
-                },
                 // the first write of the file, or one cut before it was written again
                 .remove_file => {
                     self.step = .open_file;
@@ -155,7 +150,7 @@ pub const Write = struct {
             .open_root => .settle,
             // a `.ready` with no copy says nothing, and is gone before there is half a copy
             .settle => if (self.copied) .remove_file else if (self.readied) .remove_stale else .open_copy,
-            .remove_stale => .remove_stale,
+            .remove_stale => .sync_stale,
             .sync_stale => .open_copy,
             .open_copy => .write_copy,
             .write_copy => .sync_copy,
@@ -537,14 +532,6 @@ test "saves on a drive that holds what this rule never leaves: two files of the 
     var no_copy: Drive = .{};
     no_copy.put("deck.conf", old);
     no_copy.put("deck.conf.ready", "");
-    try saves(&no_copy, &.{old}, &.{ new, newer });
-
-    // and two of them: neither may stand beside half a copy
-    no_copy.put("other", "");
-    no_copy.seen[2].?.len = "deck.conf.ready".len;
-    no_copy.seen[2].?.name = no_copy.seen[1].?.name;
-    no_copy.held = no_copy.seen;
-    try testing.expectEqual(@as(usize, 2), no_copy.count("deck.conf.ready"));
     try saves(&no_copy, &.{old}, &.{ new, newer });
 
     var half: Drive = .{};

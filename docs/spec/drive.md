@@ -59,8 +59,9 @@ Limits:
 - The volume's root alone: `files.whole` syncs the root directory and takes a name with no
   directory. A file elsewhere (`settings.conf`, a note in `incoming/`) needs its own directory
   synced, which comes with the first of them.
-- Two files of one name are known for `deck.conf` alone. Two copies of one name are not
-  looked for.
+- Two files of one name are known for `deck.conf` alone. Two copies of one name, or two
+  `.ready`, are not looked for: this rule leaves neither, and Linux, which remembers a name
+  just removed as gone, would not show the second.
 - Another program that writes to the drive after a pull and before the save is finished may be
   given space that a name left behind still points at, and the next save then lets go of
   space that is that program's file's. No sequence on exFAT prevents it: a removal is itself
