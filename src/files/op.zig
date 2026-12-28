@@ -163,7 +163,7 @@ const testing = std.testing;
 test "a path is names under the volume's root, and nothing that leaves it" {
     try testing.expect(wellFormed("tone.wav"));
     try testing.expect(wellFormed("Music/Album/01 a track.flac"));
-    try testing.expect(wellFormed("deck.conf.new"));
+    try testing.expect(wellFormed("deck.conf.copy"));
     // a name may begin with a dot or hold two; it may not be one or two dots alone
     try testing.expect(wellFormed(".hidden/a..b"));
     // the root is the path with no name

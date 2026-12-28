@@ -1,14 +1,14 @@
 //! A file written whole on a drive, by drive.md's rule (docs/spec/drive.md, "A file is written
 //! whole"; docs/spec/files.md). Pure: a machine that names the next op and is told its
 //! result; whoever performs files (the deck's ring, the desktop's I/O) asks the ops. A pull at
-//! any moment leaves the file as it was or as it is to be, never half of either.
+//! any moment leaves the bytes as they were or as they are to be, never half of either.
 //!
-//! The rule: the bytes written into a copy beside the file (`.new`) and synced; an empty file
+//! The rule: the bytes written into a copy beside the file (`.copy`) and synced; an empty file
 //! (`.ready`) made to say that the copy is whole; the file removed, made again, written and
 //! synced; `.ready` removed, then the copy. The directory is synced before all of it and
-//! after each. Beside a `.ready` the copy is whole and the file may be gone or half written:
-//! what reads the file back (`Read`) writes it again from the copy. Without one the file is
-//! whole and the copy, if there is any, may be half written: it is removed.
+//! after each. While `.ready` and a copy are there the copy is what is read, and the file may
+//! be gone or half written; else the file is whole and is read. Reading writes nothing: what a
+//! pull left, the next write finishes with.
 //!
 //! Nothing is renamed. exFAT gives a renamed file a new entry, or changes the one it has, and
 //! takes the old one away in another write: a pull between them can leave two names for the
@@ -50,13 +50,14 @@ pub const Outcome = union(enum) {
     going,
     /// Done: the file is in place.
     done,
-    /// An op failed: why. Its files are let go first. The drive may hold a whole copy, which
-    /// the next `Read` or `Write` of the file finishes with.
+    /// An op failed: why. Its files are let go first. What a `Read` gives is still whole.
+    /// After a sync that failed the drive is not to be written again until it is mounted
+    /// anew: a later sync may say ok of what never reached it.
     failed: Fault,
 };
 
-/// A file written whole: `bytes` under `name` in the volume's root directory. The bytes are
-/// borrowed until it ends.
+/// A file written whole: `bytes` under `name` in the volume's root directory, the one it
+/// syncs. The bytes are borrowed until it ends.
 pub const Write = struct {
     volume: Volume,
     name: Name,
@@ -64,37 +65,40 @@ pub const Write = struct {
     ready: Name,
     bytes: []const u8,
     step: Step = .look,
-    /// The copy on the drive is whole, by its `.ready`: another write's that did not end. It
-    /// stands behind the file while this one's bytes are written there.
+    /// A `.ready` is on the drive, of a write that did not end; and a copy with it, which
+    /// stands behind the file while this write's bytes are written there.
+    readied: bool = false,
     copied: bool = false,
     file: ?File = null,
     root: ?File = null,
     outcome: Outcome = .going,
 
-    const Step = enum { look, looked, open_root, settle, open_copy, write_copy, sync_copy, close_copy, sync_copied, make_ready, close_ready, sync_ready, remove_file, sync_away, open_file, write_file, sync_file, close_file, sync_placed, remove_ready, sync_unready, remove_copy, sync_removed, close_root, let_go, ended };
+    const Step = enum { look, looked, look_copy, looked_copy, open_root, settle, remove_stale, sync_stale, open_copy, write_copy, sync_copy, close_copy, sync_copied, make_ready, close_ready, sync_ready, remove_file, sync_away, open_file, write_file, sync_file, close_file, sync_placed, remove_ready, sync_unready, remove_copy, sync_removed, close_root, let_go, ended };
 
     pub fn init(volume: Volume, name: []const u8, bytes: []const u8) Write {
-        return .{ .volume = volume, .name = .of(name, ""), .copy = .of(name, ".new"), .ready = .of(name, ".ready"), .bytes = bytes };
+        std.debug.assert(std.mem.indexOfScalar(u8, name, '/') == null);
+        return .{ .volume = volume, .name = .of(name, ""), .copy = .of(name, ".copy"), .ready = .of(name, ".ready"), .bytes = bytes };
     }
 
     /// The op to ask now; null when it has ended.
     pub fn next(self: *const Write) ?Op {
         return switch (self.step) {
             .look => .{ .open = .{ .volume = self.volume, .path = self.ready.path(), .access = .read } },
+            .look_copy => .{ .open = .{ .volume = self.volume, .path = self.copy.path(), .access = .read } },
             .open_root => .{ .open = .{ .volume = self.volume, .path = files.op.root, .access = .directory } },
             .open_copy => .{ .open = .{ .volume = self.volume, .path = self.copy.path(), .access = .write_new } },
             .make_ready => .{ .open = .{ .volume = self.volume, .path = self.ready.path(), .access = .write_new } },
             .open_file => .{ .open = .{ .volume = self.volume, .path = self.name.path(), .access = .write_new } },
             .write_copy, .write_file => .{ .write = .{ .file = self.file.?, .offset = 0, .bytes = self.bytes } },
             .sync_copy, .sync_file => .{ .sync = self.file.? },
-            .looked, .close_copy, .close_ready, .close_file => .{ .close = self.file.? },
-            // what an earlier write that failed left unsynced is on the drive first
-            .settle, .sync_copied, .sync_ready, .sync_away, .sync_placed, .sync_unready, .sync_removed => .{ .sync = self.root.? },
+            .looked, .looked_copy, .close_copy, .close_ready, .close_file => .{ .close = self.file.? },
+            // `settle`: what an earlier write left unsynced when an op between its syncs failed
+            .settle, .sync_stale, .sync_copied, .sync_ready, .sync_away, .sync_placed, .sync_unready, .sync_removed => .{ .sync = self.root.? },
             // removed and synced before the file is made again: the space let go may be the new
             // one's, and a pull would leave two names for it. A drive written by a rename may hold
             // two files of the name: one goes here, and the other is the one emptied and written
             .remove_file => .{ .remove = .{ .volume = self.volume, .path = self.name.path() } },
-            .remove_ready => .{ .remove = .{ .volume = self.volume, .path = self.ready.path() } },
+            .remove_stale, .remove_ready => .{ .remove = .{ .volume = self.volume, .path = self.ready.path() } },
             .remove_copy => .{ .remove = .{ .volume = self.volume, .path = self.copy.path() } },
             .close_root => .{ .close = self.root.? },
             // after a failure: what is open let go, the file first
@@ -107,7 +111,7 @@ pub const Write = struct {
     pub fn done(self: *Write, result: Done) void {
         const step = self.step;
         const closing = switch (step) {
-            .looked, .close_copy, .close_ready, .close_file, .close_root, .let_go => true,
+            .looked, .looked_copy, .close_copy, .close_ready, .close_file, .close_root, .let_go => true,
             else => false,
         };
         // a close lets the file go whatever its result
@@ -115,7 +119,7 @@ pub const Write = struct {
             if (self.file != null) self.file = null else self.root = null;
         } else if (result == .failed) {
             if (result.failed == .not_found) switch (step) {
-                .look => {
+                .look, .look_copy => {
                     self.step = .open_root;
                     return;
                 },
@@ -131,17 +135,23 @@ pub const Write = struct {
             return;
         }
         switch (step) {
-            .look, .open_copy, .make_ready, .open_file => self.file = result.opened.file,
+            .look, .look_copy, .open_copy, .make_ready, .open_file => self.file = result.opened.file,
             .open_root => self.root = result.opened.file,
-            .looked => self.copied = true,
+            .looked => self.readied = true,
+            .looked_copy => self.copied = true,
             .close_root => self.outcome = .done,
             else => {},
         }
         self.step = switch (step) {
             .look => .looked,
-            .looked => .open_root,
+            .looked => .look_copy,
+            .look_copy => .looked_copy,
+            .looked_copy => .open_root,
             .open_root => .settle,
-            .settle => if (self.copied) .remove_file else .open_copy,
+            // a `.ready` with no copy says nothing, and is gone before there is half a copy
+            .settle => if (self.copied) .remove_file else if (self.readied) .remove_stale else .open_copy,
+            .remove_stale => .sync_stale,
+            .sync_stale => .open_copy,
             .open_copy => .write_copy,
             .write_copy => .sync_copy,
             .sync_copy => .close_copy,
@@ -168,10 +178,9 @@ pub const Write = struct {
     }
 };
 
-/// A file written whole, read back, what a pull or a failed write left finished with first: a
-/// copy that is whole is read into `into` and written into the file (`Write`), one that is
-/// not is removed. A file longer than `into` reads as `into`'s length, which the caller knows
-/// for one too long.
+/// A file written whole, read back into `into`: the copy where it and its `.ready` are there,
+/// else the file. Nothing is written, so a full drive and a read-only one are read as any. A
+/// file longer than `into` reads as `into`'s length, which the caller knows for one too long.
 pub const Read = struct {
     volume: Volume,
     name: Name,
@@ -181,15 +190,11 @@ pub const Read = struct {
     step: Step = .look,
     /// Reading the copy, not the file.
     copied: bool = false,
-    root: ?File = null,
     file: ?File = null,
-    long: bool = false,
     got: usize = 0,
-    /// The file written again from the copy.
-    write: Write = undefined,
     outcome: Got = .going,
 
-    const Step = enum { look, looked, look_copy, looked_copy, open_root, settle, remove_copy, sync_root, close_root, open, read, close, write, let_go, ended };
+    const Step = enum { look, looked, open, read, close, let_go, ended };
 
     pub const Got = union(enum) {
         going,
@@ -201,113 +206,71 @@ pub const Read = struct {
     };
 
     pub fn init(volume: Volume, name: []const u8, into: []u8) Read {
-        return .{ .volume = volume, .name = .of(name, ""), .copy = .of(name, ".new"), .ready = .of(name, ".ready"), .into = into };
+        return .{ .volume = volume, .name = .of(name, ""), .copy = .of(name, ".copy"), .ready = .of(name, ".ready"), .into = into };
     }
 
     /// The op to ask now; null when it has ended.
     pub fn next(self: *const Read) ?Op {
         return switch (self.step) {
             .look => .{ .open = .{ .volume = self.volume, .path = self.ready.path(), .access = .read } },
-            .remove_copy => .{ .remove = .{ .volume = self.volume, .path = self.copy.path() } },
-            .open_root => .{ .open = .{ .volume = self.volume, .path = files.op.root, .access = .directory } },
-            // a write that failed may have left `.ready` taken away and that not synced
-            .settle, .sync_root => .{ .sync = self.root.? },
-            .close_root => .{ .close = self.root.? },
             .open => .{ .open = .{ .volume = self.volume, .path = if (self.copied) self.copy.path() else self.name.path(), .access = .read } },
             .read => .{ .read = .{ .file = self.file.?, .offset = 0, .into = self.into } },
-            .look_copy => .{ .open = .{ .volume = self.volume, .path = self.copy.path(), .access = .read } },
-            .looked, .looked_copy, .close => .{ .close = self.file.? },
-            .write => self.write.next(),
-            .let_go => .{ .close = self.file orelse self.root.? },
+            .looked, .close, .let_go => .{ .close = self.file.? },
             .ended => null,
         };
     }
 
     /// The result of the op `next` named.
     pub fn done(self: *Read, result: Done) void {
-        const step = self.step;
-        if (step == .write) {
-            self.write.done(result);
-            switch (self.write.outcome) {
-                .going => {},
-                .done => {
-                    self.outcome = .{ .read = self.got };
-                    self.step = .ended;
-                },
-                .failed => |fault| {
-                    self.outcome = .{ .failed = fault };
-                    if (self.write.next() == null) self.step = .ended;
-                },
-            }
-            return;
-        }
-        const closing = switch (step) {
-            .looked, .looked_copy, .close_root, .close, .let_go => true,
-            else => false,
-        };
-        // a close lets the file go whatever its result
-        if (closing) {
-            if (self.file != null) self.file = null else self.root = null;
-        } else if (result == .failed) {
-            if (result.failed == .not_found) switch (step) {
-                // no copy that is whole; no copy at all
-                .look => return self.go(.look_copy),
-                .look_copy => return self.go(.open),
-                .open => if (!self.copied) {
-                    self.outcome = .absent;
-                    return self.go(.ended);
-                },
-                else => {},
-            };
-            self.outcome = .{ .failed = result.failed };
-            return self.go(if (self.file != null or self.root != null) .let_go else .ended);
-        }
-        switch (step) {
-            .look => {
-                self.file = result.opened.file;
-                self.go(.looked);
-            },
+        switch (self.step) {
+            // a close lets the file go whatever its result
             .looked => {
+                self.file = null;
                 self.copied = true;
-                self.go(.open);
+                self.step = .open;
             },
-            .look_copy => {
-                self.file = result.opened.file;
-                self.go(.looked_copy);
-            },
-            .looked_copy => self.go(.open_root),
-            .open_root => {
-                self.root = result.opened.file;
-                self.go(.settle);
-            },
-            .settle => self.go(.remove_copy),
-            .remove_copy => self.go(.sync_root),
-            .sync_root => self.go(.close_root),
-            .close_root => self.go(.open),
-            .open => {
-                self.file = result.opened.file;
-                self.long = result.opened.bytes > self.into.len;
-                self.go(.read);
-            },
-            .read => {
-                self.got = result.read;
-                self.go(.close);
-            },
-            // a copy too long for `into` is not written over the file cut short
-            .close => if (self.copied and !self.long) {
-                self.write = .init(self.volume, self.name.path(), self.into[0..self.got]);
-                self.go(.write);
-            } else {
+            .close => {
+                self.file = null;
                 self.outcome = .{ .read = self.got };
-                self.go(.ended);
+                self.step = .ended;
             },
-            .let_go => self.go(if (self.file != null or self.root != null) .let_go else .ended),
-            .write, .ended => unreachable,
+            .let_go => {
+                self.file = null;
+                self.step = .ended;
+            },
+            .look, .open, .read => if (result == .failed) self.fault(result.failed) else switch (self.step) {
+                .look, .open => {
+                    self.file = result.opened.file;
+                    self.step = if (self.step == .look) .looked else .read;
+                },
+                else => {
+                    self.got = result.read;
+                    self.step = .close;
+                },
+            },
+            .ended => unreachable,
         }
     }
 
-    fn go(self: *Read, step: Step) void {
-        self.step = step;
+    fn fault(self: *Read, why: Fault) void {
+        if (why == .not_found) switch (self.step) {
+            .look => {
+                self.step = .open;
+                return;
+            },
+            // a `.ready` with no copy says nothing: the file is read
+            .open => if (self.copied) {
+                self.copied = false;
+                return;
+            } else {
+                self.outcome = .absent;
+                self.step = .ended;
+                return;
+            },
+            else => {},
+        };
+        self.outcome = .{ .failed = why };
+        self.step = if (self.file != null) .let_go else .ended;
     }
 };
 
@@ -318,11 +281,9 @@ const on_volume: Volume = .of(0);
 /// A drive as these cases model it, its power cut after a number of ops. A name's entries
 /// are a slot, and what an op changes in a slot waits in memory until the next sync of the
 /// directory: a cut keeps any of the waiting slots and loses the others, in no order, as
-/// exFAT's directory sectors are written. A rename changes its slot where it is; a name it
-/// goes over keeps its own slot, which is then taken away, so a cut can leave two of one
-/// name. Bytes not synced are lost with a cut, and what is left of them is no text. The
-/// space of a file taken away is the next one's at once, so a cut can also leave two names
-/// for the same bytes: `cut` fails then.
+/// exFAT's directory sectors are written. Bytes not synced are lost with a cut, and what is left of them is no text. The
+/// space of a file taken away is anyone's at once: a name a cut leaves it has lost its bytes,
+/// and where the next file took them there are two names for the same, and `cut` fails.
 const Drive = struct {
     const Entry = struct { name: [24]u8 = undefined, len: usize = 0, data: usize = 0 };
     const Data = struct { bytes: [32]u8 = undefined, n: usize = 0, synced: bool = true };
@@ -436,19 +397,13 @@ const Drive = struct {
                 self.open[f.slot] = null;
                 return .ok;
             },
-            .rename => |r| {
-                const from = self.find(r.from) orelse return .{ .failed = .not_found };
-                const over = self.find(r.to);
-                self.seen[from].?.len = r.to.len;
-                @memcpy(self.seen[from].?.name[0..r.to.len], r.to);
-                if (over) |i| self.seen[i] = null;
-                return .ok;
-            },
             .remove => |r| {
-                self.seen[self.find(r.path) orelse return .{ .failed = .not_found }] = null;
+                const i = self.find(r.path) orelse return .{ .failed = .not_found };
+                self.data[self.seen[i].?.data].synced = false;
+                self.seen[i] = null;
                 return .ok;
             },
-            .list => return .{ .failed = .refused },
+            .rename, .list => return .{ .failed = .refused },
         }
     }
 
@@ -489,48 +444,61 @@ const old = "vinyl.brake_ms = 700\n";
 const new = "vinyl.brake_ms = 1500\n";
 const newer = "vinyl.brake_ms = 90\n";
 
-/// What a mount reads back, its repair cut too at every op and in every order `depth` times
-/// over: `old` or `new`, whole, or nothing where `may_be_none`; then no copy, no
-/// `.ready` and one file of the name, and a write after it is what the next mount reads.
-fn readsBack(from: *const Drive, depth: u8, may_be_none: bool, only_new: bool) !void {
-    var into: [32]u8 = undefined;
+/// The file as a mount reads it: its bytes, or null for none.
+fn readBack(drive: *Drive, into: []u8) !?[]const u8 {
+    var r: Read = .init(on_volume, "deck.conf", into);
+    try testing.expect(runOn(drive, &r));
+    return switch (r.outcome) {
+        .read => |n| into[0..n],
+        .absent => null,
+        .going, .failed => error.TestUnexpectedResult,
+    };
+}
+
+fn isOne(got: ?[]const u8, of: []const ?[]const u8) bool {
+    for (of) |one| {
+        if (got == null or one == null) {
+            if (got == null and one == null) return true;
+        } else if (std.mem.eql(u8, got.?, one.?)) return true;
+    }
+    return false;
+}
+
+/// Saves on a drive that reads as one of `had`: the first of `texts` saved, cut before every op
+/// with any part of the directory's waiting slots kept, and read back as it was or as it is to
+/// be; one that ends leaves one file of the name, nothing beside it and nothing waiting. On
+/// each drive a cut leaves, the rest of `texts` saved so in turn, with no more than a read
+/// between.
+fn saves(before: *const Drive, had: []const ?[]const u8, texts: []const []const u8) !void {
     var at: usize = 0;
     while (true) : (at += 1) {
-        var drive = from.*;
+        var drive = before.*;
         drive.left = at;
-        var r: Read = .init(on_volume, "deck.conf", &into);
-        if (runOn(&drive, &r)) {
-            switch (r.outcome) {
-                .read => |n| if (!std.mem.eql(u8, into[0..n], new) and (only_new or !std.mem.eql(u8, into[0..n], old))) {
-                    std.debug.print("read back: {s}\n", .{into[0..n]});
-                    return error.TestUnexpectedResult;
-                },
-                .absent => try testing.expect(may_be_none),
-                .going, .failed => return error.TestUnexpectedResult,
-            }
-            try testing.expectEqual(@as(usize, 0), drive.count("deck.conf.ready"));
-            try testing.expectEqual(@as(usize, 0), drive.count("deck.conf.new"));
-            try testing.expectEqual(@as(usize, if (r.outcome == .absent) 0 else 1), drive.count("deck.conf"));
-            drive.left = null;
-            var w: Write = .init(on_volume, "deck.conf", newer);
-            try testing.expect(runOn(&drive, &w));
-            try testing.expectEqual(Outcome.done, w.outcome);
-            try drive.cut(0);
-            var again: Read = .init(on_volume, "deck.conf", &into);
-            try testing.expect(runOn(&drive, &again));
-            try testing.expectEqualStrings(newer, into[0..again.outcome.read]);
-            return;
-        }
-        if (depth == 0) continue;
+        var w: Write = .init(on_volume, "deck.conf", texts[0]);
+        const ended = runOn(&drive, &w);
         const bits = drive.waiting();
+        if (ended) {
+            try testing.expectEqual(Outcome.done, w.outcome);
+            try testing.expectEqual(@as(u6, 0), bits);
+            try testing.expectEqual(@as(usize, 1), drive.count("deck.conf"));
+            try testing.expectEqual(@as(usize, 0), drive.count("deck.conf.copy"));
+            try testing.expectEqual(@as(usize, 0), drive.count("deck.conf.ready"));
+        }
         var kept: u6 = 0;
         while (true) {
             var pulled = drive;
             try pulled.cut(kept);
-            try readsBack(&pulled, depth - 1, may_be_none, only_new);
+            var into: [32]u8 = undefined;
+            const got = try readBack(&pulled, &into);
+            if (!isOne(got, &.{texts[0]}) and (ended or !isOne(got, had))) {
+                std.debug.print("cut before op {d}, slots {b} of {b}: read back {?s}\n", .{ at, kept, bits, got });
+                return error.TestUnexpectedResult;
+            }
+            if (texts.len > 1) try saves(&pulled, &.{got}, texts[1..]);
             if (kept == bits) break;
             kept = (kept -% bits) & bits; // the next of the waiting slots' subsets
         }
+        if (ended) return;
     }
 }
 
@@ -542,145 +510,94 @@ fn failingAt(drive: *Drive, op: Op, fails: bool, why: Fault) Done {
     return .{ .failed = why };
 }
 
-/// What a mount reads back of a drive cut before op `at` of a write of `new`, whatever of
-/// the directory reached it.
-fn cutAt(before: *const Drive, at: usize, may_be_none: bool) !bool {
-    var drive = before.*;
-    drive.left = at;
-    var w: Write = .init(on_volume, "deck.conf", new);
-    const ended = runOn(&drive, &w);
-    const bits = drive.waiting();
-    if (ended) {
-        try testing.expectEqual(Outcome.done, w.outcome);
-        try testing.expectEqual(@as(u6, 0), bits);
-    }
-    var kept: u6 = 0;
-    while (true) {
-        var pulled = drive;
-        try pulled.cut(kept);
-        readsBack(&pulled, 1, may_be_none and !ended, ended) catch |e| {
-            std.debug.print("cut before op {d}, slots {b} of {b}\n", .{ at, kept, bits });
-            return e;
-        };
-        if (kept == bits) return ended;
-        kept = (kept -% bits) & bits;
-    }
-}
-
-test "a write cut at every op, and the repair after it, whatever of the directory reached the drive: the file as it was or as it is to be, whole, and one of it; with no file before, none or the new one" {
-    for ([_]bool{ true, false }) |was_there| {
-        var before: Drive = .{};
-        if (was_there) before.put("deck.conf", old);
-        var at: usize = 0;
-        while (!try cutAt(&before, at, !was_there)) at += 1;
-    }
-}
-
-test "two files of the name, as a rename cut on exFAT can leave: either is read, and a save cut at every op leaves one, whole" {
-    var before: Drive = .{};
-    before.put("deck.conf", old);
-    before.put("deck.conf.new", old);
-    before.seen[1].?.len = "deck.conf".len;
-    before.held = before.seen;
-    try testing.expectEqual(@as(usize, 2), before.count("deck.conf"));
-    var into: [32]u8 = undefined;
-    var r: Read = .init(on_volume, "deck.conf", &into);
-    try testing.expect(runOn(&before, &r));
-    try testing.expectEqualStrings(old, into[0..r.outcome.read]);
-    var at: usize = 0;
-    while (true) : (at += 1) {
-        var drive = before;
-        drive.left = at;
-        var w: Write = .init(on_volume, "deck.conf", new);
-        const ended = runOn(&drive, &w);
-        const bits = drive.waiting();
-        var kept: u6 = 0;
-        while (true) {
-            var pulled = drive;
-            try pulled.cut(kept);
-            var back: Read = .init(on_volume, "deck.conf", &into);
-            try testing.expect(runOn(&pulled, &back));
-            const got = into[0..back.outcome.read];
-            try testing.expect(std.mem.eql(u8, got, new) or (!ended and std.mem.eql(u8, got, old)));
-            var next: Write = .init(on_volume, "deck.conf", newer);
-            try testing.expect(runOn(&pulled, &next));
-            try testing.expectEqual(@as(usize, 1), pulled.count("deck.conf"));
-            if (kept == bits) break;
-            kept = (kept -% bits) & bits;
-        }
-        if (ended) return testing.expectEqual(@as(usize, 1), drive.count("deck.conf"));
-    }
-}
-
-test "a write or a read after a write that failed at every op: the drive's whole copy stands behind the file until the new bytes are there" {
-    var fail_at: usize = 0;
-    while (true) : (fail_at += 1) {
-        var before: Drive = .{};
-        before.put("deck.conf", old);
-        // the op at `fail_at` fails and what was open is let go, as on a drive that is full
-        var first: Write = .init(on_volume, "deck.conf", new);
-        var n: usize = 0;
-        while (first.next()) |op| : (n += 1) first.done(failingAt(&before, op, n == fail_at, .no_space));
-        if (n <= fail_at) break;
-        for (before.open) |o| try testing.expectEqual(@as(?usize, null), o);
-        try readsBack(&before, 1, false, false);
-        var at: usize = 0;
-        while (!try cutAt(&before, at, false)) at += 1;
-    }
-}
-
-test "a read names what it asks: with nothing left beside the file, five ops; a copy that is not whole is removed and the directory synced; an unreadable drive says why and lets its file go" {
-    var drive: Drive = .{};
-    drive.put("deck.conf", old);
-    var into: [32]u8 = undefined;
-    var clean: Read = .init(on_volume, "deck.conf", &into);
-    drive.left = 5;
-    try testing.expect(runOn(&drive, &clean));
-    try testing.expectEqual(@as(?usize, 0), drive.left);
-    try testing.expectEqualStrings(old, into[0..clean.outcome.read]);
-
-    drive.left = null;
-    drive.put("deck.conf.new", "vinyl.br");
-    var r: Read = .init(on_volume, "deck.conf", &into);
-    try testing.expect(runOn(&drive, &r));
-    try testing.expectEqualStrings(old, into[0..r.outcome.read]);
-    try testing.expectEqual(@as(u6, 0), drive.waiting());
-    try testing.expectEqual(@as(usize, 0), drive.count("deck.conf.new"));
-
+test "a save cut at every op, whatever of the directory reached the drive, and saves cut after it: the bytes as they were or as they are to be, whole; with no file before, none or the new one" {
     var none: Drive = .{};
-    var absent: Read = .init(on_volume, "deck.conf", &into);
-    try testing.expect(runOn(&none, &absent));
-    try testing.expectEqual(Read.Got.absent, absent.outcome);
+    try saves(&none, &.{null}, &.{ new, newer, old });
+    none.put("deck.conf", old);
+    try saves(&none, &.{old}, &.{ new, newer, old });
+}
 
-    // each op of a repair failing in turn
+test "saves on a drive that holds what this rule never leaves: two files of the name, a ready with no copy, half a copy, the files of the renaming rule before it" {
+    var two: Drive = .{};
+    two.put("deck.conf", old);
+    two.put("other", old);
+    two.seen[1].?.len = "deck.conf".len;
+    two.seen[1].?.name = two.seen[0].?.name;
+    two.held = two.seen;
+    try testing.expectEqual(@as(usize, 2), two.count("deck.conf"));
+    try saves(&two, &.{old}, &.{ new, newer });
+
+    var no_copy: Drive = .{};
+    no_copy.put("deck.conf", old);
+    no_copy.put("deck.conf.ready", "");
+    try saves(&no_copy, &.{old}, &.{ new, newer });
+
+    var half: Drive = .{};
+    half.put("deck.conf", old);
+    half.put("deck.conf.copy", "vinyl.br");
+    try saves(&half, &.{old}, &.{ new, newer });
+
+    var renamed: Drive = .{};
+    renamed.put("deck.conf", old);
+    renamed.put("deck.conf.new", new);
+    try saves(&renamed, &.{old}, &.{newer});
+    try testing.expectEqual(@as(usize, 1), renamed.count("deck.conf.new"));
+}
+
+test "a save after one that failed at any op: what was open is let go, and the bytes are those before, the failed save's or the new" {
     var fail_at: usize = 0;
     while (true) : (fail_at += 1) {
-        var left: Drive = .{};
-        left.put("deck.conf", old);
-        left.put("deck.conf.new", new);
-        left.put("deck.conf.ready", "");
-        var failing: Read = .init(on_volume, "deck.conf", &into);
+        var drive: Drive = .{};
+        drive.put("deck.conf", old);
+        // the op at `fail_at` fails, as on a drive that is full
+        var w: Write = .init(on_volume, "deck.conf", new);
         var n: usize = 0;
-        while (failing.next()) |op| : (n += 1) failing.done(failingAt(&left, op, n == fail_at, .failing));
-        if (n <= fail_at) break;
-        switch (failing.outcome) {
-            .going, .absent => return error.TestUnexpectedResult,
-            .read => |got| try testing.expectEqualStrings(new, into[0..got]), // a close that failed
-            .failed => |why| try testing.expectEqual(Fault.failing, why),
-        }
-        for (left.open) |o| try testing.expectEqual(@as(?usize, null), o);
-        try readsBack(&left, 1, false, true);
+        while (w.next()) |op| : (n += 1) w.done(failingAt(&drive, op, n == fail_at, .no_space));
+        if (n <= fail_at) return;
+        for (drive.open) |o| try testing.expectEqual(@as(?usize, null), o);
+        var into: [32]u8 = undefined;
+        try testing.expect(isOne(try readBack(&drive, &into), &.{ old, new }));
+        try saves(&drive, &.{ old, new }, &.{ newer, old });
     }
 }
 
-test "a copy longer than the reader's room is not written over the file" {
-    var drive: Drive = .{};
-    drive.put("deck.conf", old);
-    drive.put("deck.conf.new", new);
-    drive.put("deck.conf.ready", "");
+test "a read writes nothing: the copy's bytes where it is whole, else the file's; an op that fails says why and lets its file go" {
+    const Case = struct { copy: ?[]const u8, ready: bool, ops: usize, want: []const u8 };
+    for ([_]Case{
+        .{ .copy = null, .ready = false, .ops = 4, .want = old },
+        .{ .copy = "vinyl.br", .ready = false, .ops = 4, .want = old },
+        .{ .copy = new, .ready = true, .ops = 5, .want = new },
+        .{ .copy = null, .ready = true, .ops = 6, .want = old },
+    }) |case| {
+        var drive: Drive = .{};
+        drive.put("deck.conf", old);
+        if (case.copy) |bytes| drive.put("deck.conf.copy", bytes);
+        if (case.ready) drive.put("deck.conf.ready", "");
+        for (0..case.ops + 1) |fail_at| {
+            var into: [32]u8 = undefined;
+            var r: Read = .init(on_volume, "deck.conf", &into);
+            var n: usize = 0;
+            var closing = false;
+            while (r.next()) |op| : (n += 1) {
+                switch (op) {
+                    .open => |o| try testing.expectEqual(files.op.Access.read, o.access),
+                    .read, .close => {},
+                    else => return error.TestUnexpectedResult,
+                }
+                if (n == fail_at) closing = op == .close;
+                r.done(failingAt(&drive, op, n == fail_at, .failing));
+            }
+            for (drive.open) |o| try testing.expectEqual(@as(?usize, null), o);
+            if (fail_at == case.ops) try testing.expectEqual(case.ops, n);
+            if (fail_at == case.ops or closing) {
+                try testing.expectEqualStrings(case.want, into[0..r.outcome.read]);
+            } else try testing.expectEqual(Read.Got{ .failed = .failing }, r.outcome);
+        }
+    }
+    var none: Drive = .{};
     var into: [8]u8 = undefined;
-    var r: Read = .init(on_volume, "deck.conf", &into);
-    try testing.expect(runOn(&drive, &r));
-    try testing.expectEqual(@as(usize, 8), r.outcome.read);
-    try readsBack(&drive, 0, false, true);
+    try testing.expectEqual(@as(?[]const u8, null), try readBack(&none, &into));
+    // longer than the room: as much as it takes
+    none.put("deck.conf", old);
+    try testing.expectEqualStrings(old[0..8], (try readBack(&none, &into)).?);
 }

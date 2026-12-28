@@ -23,7 +23,7 @@ a pull; nothing allocates on a stick while its lanes play
 | `incoming/` | as [drive.md](drive.md#what-a-drive-holds) states; unchanged | |
 
 Flat: no `analysis/` and no subdirectory of packs. A mount reads `.zlktr/` once (it already
-does, for `incoming/` and the repair of a file written whole) and opens each file by name from that
+does, for `incoming/`) and opens each file by name from that
 one listing.
 
 | Choice | Weighed | So |
@@ -181,7 +181,7 @@ the desktop replaces them (flagged peaks only).
 |---|
 | Nothing is measured: an entry's read and write on the unit's stick, a grow step beside playing lanes, a pull during an append. The ms figures are arithmetic from 4 ms a page |
 | ~~The modified-time cost~~ measured on the deck's kernel (Linux 7.3 exFAT, the emulator, `zlktr-xz`'s files session, 2026-11-29, by the block layer's count of sectors written): a 4 KiB write inside a grown pack, then `fsync` or `fdatasync`, wrote 8 sectors, its own 4 KiB, and nothing more at `syncfs`; no directory entry was written and the modified time did not move, with the deck's mount and with `lazytime` alike. `lazytime` is not needed. One sector at the unmount, thought to be the volume's dirty flag (inferred). Not measured: the same on a real stick on the unit, and the grow step's own cost |
-| The repair of a file written whole is still `deck.conf`'s alone ([drive.md](drive.md#gaps)); a pack's names join it once the mount's one listing of `.zlktr/` is specified |
+| `files.whole` serves the root directory alone ([drive.md](drive.md#gaps)); a pack's first bytes need its own directory synced |
 | The assets table is in [schema.sql](schema.sql) with `part`, the whole entry's length and the body's XxHash64 as an integer, as this spec has them. The pack header's `library` field and the rounding of the live end are this spec's alone, not the table's |
 | Glyph blocks (the deck's container plan) and a synthesis layer's transients are not kinds yet; each comes as a new `AssetKind` with its layout |
 | Larger artwork for the desktop's screens has no kind |

@@ -82,7 +82,7 @@ Agreed with the disk subsystem.
 | What is copied | a track's audio files, its analysis, and its rows |
 | Where it lands on a drive | audio under one directory the desktop owns on that drive, laid out as `Artist/Album/file` from the tags; the DJ's own folders already on the drive are indexed where they are and never moved. Analysis where the container plan puts it (O10) |
 | Who sends, who stores | the sender writes the file into the holder's `incoming/`; the device that holds the drive stores it. On a deck the bytes reach the stick only through its disk thread ([tree.md](tree.md#sending-files-to-a-library)) |
-| Written how | to another name, synced, renamed: the rule every write to a drive follows |
+| Written how | not settled: [drive.md](drive.md#a-tracks-file-added-to-a-drive-proposed) proposes the file at its own path with a note beside it, and no rename |
 | Committed | one way only: `ctl commit` with the file's hash, which the holder compares with what it wrote before the rename; `Twstat` is refused. The rows that name a file are applied after the file is in place |
 | Answered when | `commit` and `apply` answer once synced to the drive, which on a deck may take a whole set: the reader sets no deadline on them |
 | Resumed | by file: a file is whole or absent, so a broken sync restarts at the first file not there |
