@@ -565,12 +565,11 @@ and are decided apart from the move.
 drive does ([`files.op`](files.md)), so what reads a file does not know which it is on. No
 I/O, no clock, no log.
 
-No program uses it yet. The deck keeps these rules in its file layer, between its ring and
-its drives (`xz:files/Files.zig`: `submitPeer`, `peerDone`, `refusal`, `lateOnPeer`,
-`flushesOverdue`, `peerEnded`). Desktop has no copy of them: `dt:src/app/net/Remote.zig` moves
-a stream's bytes and waits, and asks the link's own requests, one at a time. It stays as it
-is: what it reports is the refusal's own word, which the ops' faults do not carry, and the
-word is not added to them for it.
+The deck reads a desktop by it, in its file layer beside its drives (`xz:files/Files.zig`).
+Desktop's own client is another shape: `dt:src/app/net/Remote.zig` moves a stream's bytes and
+waits, and asks the link's own requests, one at a time. It stays as it is: what it reports is
+the refusal's own word, which the ops' faults do not carry, and the word is not added to them
+for it.
 
 ```zig
 /// `Id` names an op of the caller's.
@@ -624,9 +623,8 @@ pub const Result = union(enum) {
 | The ring | the sends and receives, the socket's shutdown, `quiet` |
 | The tables | which op flies on which volume and its deadline, a drive's and a peer's alike, and the files' table, whose entries hold a `Held` |
 
-When the deck uses it, it loses those functions and `tokens` and `flushing`. Its system tests
-stay as they are, and are the check that nothing it does has changed. In Desktop, a test is
-to run this piece against its real server.
+The deck's system tests run it on a ring (`xz:tests/system/deck/peer_test.zig`). Desktop's run
+it against Desktop's real server (`dt:src/app/net/test.zig`). It has not been run on a unit.
 
 ## The seal
 

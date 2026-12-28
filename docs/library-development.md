@@ -187,7 +187,7 @@ Hold these. Each waits for a named phase and is removed there if it gains no cal
 | `model.library` rows, the stored enums, `audio_key.compute`, `sortkey`, `Play.counts`, the `constants.drive` names but the settings file's two | Phase 3 gives them a caller |
 | Unused SQLite wrappers (`bindInt`, `bindText`, `bindBlob`, `columnBlob`, `reset`) | Phase 4 statements |
 | `Device` fields `tree_version`, `schema_version`, `batch_rows`, `changes_rows`, `write_ahead_ms`, zero in every program | Phase 6. Removing them changes a record on the wire and needs approval as a format change |
-| The deck's play report: `Request.played`, `Disk.counted`, `Loader.played`, `net/plays.zig` and the write access in `Files.submitPeer` | Phase 6. Kept by decision 3 |
+| The deck's play report: `Request.played`, `Disk.counted`, `Loader.played`, `net/plays.zig` and an open to write in `files.peer` | Phase 6. Kept by decision 3 |
 | Refusal numbers with no user, the gap at 130, and 162, which `core:refusal.zig` keeps for `batch_too_large` | Never renumbered. Release 162 if phase 4 gives it no user |
 
 ## One definition for each shared rule
@@ -199,7 +199,6 @@ phase, that closes the row.
 
 | Concept | Definitions today | One definition | Closed by |
 |---|---|---|---|
-| A session as a volume | The peer half of `xz:files/Files.zig`, bound to the ring. Desktop has no copy: `dt:src/app/net/Remote.zig` moves bytes and waits | [`files.peer`](spec/ninep.md#a-session-as-a-volume) in Core. Left: the deck using it, and the test against Desktop's server | A5 |
 | Refusals and faults | `xz:disk/volume.zig` has its own `Refusal`. Fault mappings in the deck and in Desktop | `core.Refusal` and one mapping | A5 |
 | Fixed-size text | `listing.Name`, three types in the deck, `State.Text` in Desktop | `listing.Name` | A6 |
 | A browser's row | `listing.Window.Row` copied to the deck's `browser.Row`, then to `scene.browser.Row` | One row type that a listing and a library page both fill | A6 |
@@ -211,7 +210,7 @@ phase, that closes the row.
 
 | Path | Today | One path |
 |---|---|---|
-| A desktop for a test | Four hand-built hosts: Desktop's test controller, the deck's system peer test, its machine peer test and the rig in `xz:net/tree.zig`. None is the real server and their trees differ | Core's host of fixed nodes, and one test where the deck's peer half meets Desktop's real server |
+| A desktop for a test | Four hand-built hosts: Desktop's test controller, the deck's system peer test, its machine peer test and the rig in `xz:net/tree.zig`. Their trees differ. Desktop's real server is met by [`files.peer`](spec/ninep.md#a-session-as-a-volume) in one test of Desktop's | Core's host of fixed nodes |
 | Validating a setting | `Store.parse` and `Command.parse` check the same fields separately in Desktop | One |
 
 ## Defects found
@@ -242,7 +241,7 @@ worktrees. Phase 3 needs phase 1's identity, version and path pieces.
 | Phase | Work | Done when |
 |---|---|---|
 | 0. Documents | Left: the [defect above](#documentation-defects), which waits for decisions 5 and 6. No source change | Every cited label resolves. Build state is in one document a repository |
-| 1. Consolidation | Left: pieces A5 and A6 as the [table](#one-definition-for-each-shared-rule) labels them, in that order. A1 to A4, a uid's text, a file's version, [the served tree's places](spec/tree.md#the-fixed-places-defined-once), [reaching a peer](spec/ninep.md#reaching-a-peer) and [what a server keeps of pairing](spec/ninep.md#what-a-server-keeps), are done. A6 also moves the navigator to Core | Every row labelled A5 or A6 has one definition and the copies are deleted. One test runs the deck's peer half against Desktop's real server |
+| 1. Consolidation | Left: pieces A5 and A6 as the [table](#one-definition-for-each-shared-rule) labels them, in that order. A1 to A4, a uid's text, a file's version, [the served tree's places](spec/tree.md#the-fixed-places-defined-once), [reaching a peer](spec/ninep.md#reaching-a-peer), [a session as a volume](spec/ninep.md#a-session-as-a-volume) with its test against Desktop's real server, and [what a server keeps of pairing](spec/ninep.md#what-a-server-keeps), are done. A6 also moves the navigator to Core | Every row labelled A5 or A6 has one definition and the copies are deleted |
 | 2. Prune and browse | Built: a listing kept across pages, a bad name skipped and counted, a folder's fault shown, a file's version and length checked at a refill, a device a deck cannot look at said in its log, Desktop's listing made a piece at a time. Left: the prune table. A drive's state shown. An order for rows | Every name in the prune table is gone or has a caller, and every held name has its phase. A page turn costs one page's reads. A file replaced during play is refused by name |
 | 3. Import and Desktop's files | Core: import as a pure function from header, tags, markers and audio key to a row, with a test tying each row field to a schema column. A scan's reconciliation with no I/O. Desktop: several roots, a cancellable scan, a bounded channel to the owner, a published window of sorted rows held in memory, a root change that keeps other connections | A generated directory of 50,000 files scans, cancels and restarts while a controller lists and reads. Proposed limit: no served read or listing takes longer than 1 s during the scan, against the deck's 10 s peer deadline. Past the limit the scan yields to serving. A stale result cannot fill a removed root. Track text is on Desktop's screen |
 | 4. Storage | After decisions 5 to 7, decision 4's SQLite options and the list's storage in decision 14. Consumers link `zlktr_library`. The store's reader, then its writer, with vectors from a second implementation and refusals for a truncated footer and a false offset. Schema version 1. Statements with their query plans tested. The service with `submit`, `turn` and `take` | Desktop writes a library that reopens. The deck's 32-bit build reads it in the ARM tests |
