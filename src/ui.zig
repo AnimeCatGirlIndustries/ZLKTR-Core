@@ -4,6 +4,8 @@ pub const keys = @import("ui/keys.zig");
 pub const model = @import("ui/model.zig");
 pub const Model = model.Model;
 pub const step = model.step;
+pub const Target = @import("ui/target.zig").Target;
+pub const Showing = @import("ui/target.zig").Showing;
 
 test {
     _ = Input;

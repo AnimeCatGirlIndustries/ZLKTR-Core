@@ -160,8 +160,11 @@ its copy is a stated cost to each reader.
 
 ### Targets, focus and the cursor
 
-Every place a screen acts on is a `Target` from one function of `scene.targets`, which
-both draws the place and finds it.
+Every place a screen acts on is a `Target` (`src/ui/target.zig`, in code): a kind, a deck
+and which of its kind, by numbers alone. `scene.targets.at` finds the one at a place from
+what is over the decks (`ui.Showing`), and `boxOf` gives its place back, from the boxes the
+scene draws. What is drawn last is found first: a deck's panel, the pairing box, then the
+browser or the menu.
 
 | Way in | Becomes |
 |---|---|

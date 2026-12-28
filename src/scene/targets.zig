@@ -9,6 +9,9 @@
 //! Places are in the panel's pixels from its top left, which is what the scene draws in and
 //! what a touch's point is (`links.touch.Point`).
 const std = @import("std");
+const target = @import("../ui/target.zig");
+const Target = target.Target;
+const Showing = target.Showing;
 
 pub fn Of(comptime N: type) type {
     return struct {
@@ -86,10 +89,10 @@ pub fn Of(comptime N: type) type {
         /// A part of a deck's panel when whole.
         pub fn box(deck: layout.Deck, part: Part) Box {
             const p = panel(deck);
-            const at = place(part);
+            const cell = place(part);
             return .{
-                .x = p.x + @as(i16, @intCast(screen.overlay_pad + at.column * (cell_w + screen.overlay_pad))),
-                .y = p.y + @as(i16, @intCast(screen.overlay_pad + at.row * (screen.overlay_row + screen.overlay_pad))),
+                .x = p.x + @as(i16, @intCast(screen.overlay_pad + cell.column * (cell_w + screen.overlay_pad))),
+                .y = p.y + @as(i16, @intCast(screen.overlay_pad + cell.row * (screen.overlay_row + screen.overlay_pad))),
                 .w = cell_w,
                 .h = screen.overlay_row,
             };
@@ -277,7 +280,91 @@ pub fn Of(comptime N: type) type {
             return t_ns -% ended < pairing_said_ns;
         }
 
+        /// What is at a place, from what is drawn last down: the flanks' blocks and the decks'
+        /// panels, the pairing box, then the browser or the menu. A panel and the box take a
+        /// place off their parts themselves, so it never reaches what is beneath.
+        pub fn at(x: i32, y: i32, showing: Showing) Target {
+            for (std.enums.values(layout.Deck)) |which| {
+                const deck: u8 = @backingInt(which);
+                if (opener(which).holds(x, y)) return .{ .kind = .opener, .deck = deck };
+                if (!showing.panelOf(deck) or !panel(which).holds(x, y)) continue;
+                const part = hit(which, x, y) orelse return .{ .kind = .panel, .deck = deck };
+                return .{ .kind = .part, .deck = deck, .index = @backingInt(part) };
+            }
+            if (showing.pairing) if (pairingHit(x, y)) |part| return .{ .kind = .pairing, .index = @backingInt(part) };
+            switch (showing.over) {
+                .none => {},
+                .browser => if (browserHit(x, y)) |found| return switch (found) {
+                    .button => |button| .{ .kind = .browser_button, .index = @backingInt(button) },
+                    .row => |n| .{ .kind = .browser_row, .index = n },
+                    .row_end => |n| .{ .kind = .browser_row_end, .index = n },
+                },
+                .menu => {
+                    if (tabAt(x, y)) |i| return .{ .kind = .menu_tab, .index = @intCast(i) };
+                    if (rowAt(x, y)) |n| return .{ .kind = .menu_row, .index = @intCast(n) };
+                },
+            }
+            return .{};
+        }
+
+        /// Where a target is; null for none.
+        pub fn boxOf(of: Target) ?Box {
+            return switch (of.kind) {
+                .none => null,
+                .opener => opener(@fromBackingInt(@intCast(of.deck))),
+                .part => box(@fromBackingInt(@intCast(of.deck)), @fromBackingInt(@intCast(of.index))),
+                .panel => panel(@fromBackingInt(@intCast(of.deck))),
+                .pairing => pairingBox(@fromBackingInt(of.index)),
+                .browser_button => browserButton(@fromBackingInt(@intCast(of.index))),
+                .browser_row => browserRow(of.index),
+                .browser_row_end => browserRowEnd(of.index),
+                .menu_tab => tabBox(of.index),
+                .menu_row => rowBox(of.index),
+            };
+        }
+
         const testing = std.testing;
+
+        /// The middle of a target's place is that target again.
+        fn expectFound(of: Target, showing: Showing) !void {
+            const b = boxOf(of).?;
+            const found = at(@as(i32, b.x) + b.w / 2, @as(i32, b.y) + b.h / 2, showing);
+            try testing.expectEqual(of, found);
+        }
+
+        test "every target is found at the middle of its own place while it is shown" {
+            for (std.enums.values(layout.Deck)) |which| {
+                const deck: u8 = @backingInt(which);
+                const whole: Showing = .{ .panels = @as(u8, 1) << @intCast(deck) };
+                try expectFound(.{ .kind = .opener, .deck = deck }, .{});
+                for (touched) |part| try expectFound(.{ .kind = .part, .deck = deck, .index = @backingInt(part) }, whole);
+            }
+            for (std.enums.values(PairingPart)) |part| try expectFound(.{ .kind = .pairing, .index = @backingInt(part) }, .{ .pairing = true });
+            for (std.enums.values(BrowserPart)) |part| try expectFound(.{ .kind = .browser_button, .index = @backingInt(part) }, .{ .over = .browser });
+            for (0..browser_rows_fit) |n| {
+                try expectFound(.{ .kind = .browser_row, .index = @intCast(n) }, .{ .over = .browser });
+                try expectFound(.{ .kind = .browser_row_end, .index = @intCast(n) }, .{ .over = .browser });
+            }
+            for (0..screen.menu_tabs) |i| try expectFound(.{ .kind = .menu_tab, .index = @intCast(i) }, .{ .over = .menu });
+            for (0..rows_fit) |n| try expectFound(.{ .kind = .menu_row, .index = @intCast(n) }, .{ .over = .menu });
+        }
+
+        test "what is on top takes the place: a deck's panel over the pairing box, the box over the browser and the menu; what is not shown is not found" {
+            const all: Showing = .{ .panels = 1, .pairing = true, .over = .browser };
+            // on the left panel's lock, which lies over the box's left part and the browser's rows
+            const lock = box(.left, .lock);
+            const x = @as(i32, lock.x) + 1;
+            const y = @as(i32, pairing.y) + 4;
+            try testing.expect(panel(.left).holds(x, y) and pairing.holds(x, y));
+            try testing.expectEqual(@as(u8, 0), at(x, y, all).deck);
+            try testing.expect(at(x, y, all).kind == .part or at(x, y, all).kind == .panel);
+            try testing.expectEqual(Target{ .kind = .pairing, .index = @backingInt(PairingPart.box) }, at(x, y, .{ .pairing = true, .over = .browser }));
+            try testing.expectEqual(Target.Kind.menu_row, at(x, y, .{ .over = .menu }).kind);
+            try testing.expectEqual(Target{}, at(x, y, .{}));
+            // off its parts a panel still takes the place
+            const brake = box(.left, .brake);
+            try testing.expectEqual(Target{ .kind = .panel }, at(brake.x, brake.y, .{ .panels = 1, .over = .browser }));
+        }
 
         test "each deck's panel is against its outer edge, under its band, clear of the playhead's line" {
             try testing.expectEqual(Box{ .x = 120, .y = 60, .w = 264, .h = 296 }, panel(.left));
