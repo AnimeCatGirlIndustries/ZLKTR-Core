@@ -1,6 +1,6 @@
 # ui: the interface's state, what it is sent and what it shows
 
-**Proposed; of this the keys and their table (`src/ui/keys.zig`) the inputs that carry no deck's value (`src/ui/input.zig`), and of the model the cursor and the devices, with their part of the step (`src/ui/model.zig`), are in code.** One model of everything on a screen that is not a
+**Proposed; of this the keys and their table (`src/ui/keys.zig`) the inputs that carry no deck's value (`src/ui/input.zig`), the targets (`src/ui/target.zig`), and of the model the cursor, `hot`, the panel and the devices, with their part of the step (`src/ui/model.zig`), are in code.** One model of everything on a screen that is not a
 deck's own state, one function that changes it, and the projections that show it. A
 controller and a desktop run the same model with the same inputs; a target supplies its
 devices and its display. What exists today and what moves is in
@@ -25,7 +25,7 @@ devices and its display. What exists today and what moves is in
 | `ui.Input` | one thing that happened, with its time | Core |
 | `ui.keys` | which key, with which modifiers, is which action: one table, applied by the step | Core |
 | `ui.Model` | the state | Core |
-| `ui.step(model, input, effects)` | the model after the input, and what is to be done | Core |
+| `ui.step(model, input, effects)`, at a target's scene | the model after the input, and what is to be done | Core |
 | `ui.Effect` | a row set, a load, a browse, an eject, a pairing, a deck's control | Core; carried out by the caller |
 | `ui.menu` | the settings menu's tabs and rows, made from [the settings table](settings.md) | Core |
 | `scene` | the frame's draw list from the model and the decks' views ([scene.md](scene.md)) | Core |
@@ -144,7 +144,7 @@ rows of the same table, added when the deck's vocabulary is in Core.
 | `menu` | its tab, scroll and the last tab shown |
 | `browser` | the page's generation, the selection, the scroll and what is pending. Never the rows: they stay the listing's |
 | `focus` | the target a key acts on: a `Target` of the panel on top ([scene.md](scene.md), `targets`), and whether a row's number is being changed |
-| `hot` | the target under the cursor, or none |
+| `hot` | the target under the pointer while one is in use, or none: found again after every input, so a panel opened under a pointer at rest is marked |
 | `cursor` | its place in the view in fifths of a pixel (`constants.ui.cursor_parts`), so that slow motion adds up; whether it is shown; and when it last moved |
 | `text` | the text field in use: which, its bytes (at most `constants.ui.text_most`, proposed 64), its length and the caret |
 | `keyboard` | whether the on-screen keyboard is up, and its page (letters, figures) |
