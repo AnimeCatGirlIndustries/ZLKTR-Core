@@ -101,7 +101,7 @@ pub const Op = union(enum) {
     /// the bytes written, and nothing at the directory's end. `into` holds at least one
     /// entry of the longest name (`list_least`). The entries come in no order.
     list: struct { file: File, into: []u8 },
-    /// Bytes to a file at an offset: all of them, or a fault.
+    /// Bytes to a file at an offset, one at least: all of them, or a fault.
     write: struct { file: File, offset: u64, bytes: []const u8 },
     /// A file's bytes, or a directory's names, are on the volume when this is done.
     sync: File,

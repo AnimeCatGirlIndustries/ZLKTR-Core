@@ -152,7 +152,8 @@ pub const Write = struct {
             .settle => if (self.copied) .remove_file else if (self.readied) .remove_stale else .open_copy,
             .remove_stale => .sync_stale,
             .sync_stale => .open_copy,
-            .open_copy => .write_copy,
+            // no bytes, no write: a file of nothing is whole once it is made
+            .open_copy => if (self.bytes.len == 0) .sync_copy else .write_copy,
             .write_copy => .sync_copy,
             .sync_copy => .close_copy,
             .close_copy => .sync_copied,
@@ -162,7 +163,7 @@ pub const Write = struct {
             .sync_ready => .remove_file,
             .remove_file => .sync_away,
             .sync_away => .open_file,
-            .open_file => .write_file,
+            .open_file => if (self.bytes.len == 0) .sync_file else .write_file,
             .write_file => .sync_file,
             .sync_file => .close_file,
             .close_file => .sync_placed,
@@ -379,6 +380,8 @@ const Drive = struct {
                 .directory, .device => return .{ .opened = .{ .file = self.opened(a_directory), .bytes = 0, .version = 0 } },
             },
             .write => |w| {
+                // as the consumers' file layers: a write of nothing is no write
+                if (w.bytes.len == 0) return .{ .failed = .refused };
                 const d = &self.data[self.open[w.file.slot].?];
                 @memcpy(d.bytes[0..w.bytes.len], w.bytes);
                 d.n = w.bytes.len;
@@ -518,6 +521,8 @@ test "a save cut at every op, whatever of the directory reached the drive, and s
     try saves(&none, &.{null}, &.{ new, newer, old });
     none.put("deck.conf", old);
     try saves(&none, &.{old}, &.{ new, newer, old });
+    // a file of nothing, as settings turned back to their defaults are, and one after it
+    try saves(&none, &.{old}, &.{ "", new, "" });
 }
 
 test "saves on a drive that holds what this rule never leaves: two files of the name, a ready with no copy, half a copy, the files of the renaming rule before it" {
