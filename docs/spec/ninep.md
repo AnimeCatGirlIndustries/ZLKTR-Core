@@ -568,7 +568,8 @@ in the deck's file layer today, between its ring and its drives (`xz:files/Files
 no ring and no socket, and are tested only through both. They become `src/files/peer.zig`.
 
 Desktop has no copy of them. `dt:src/app/net/Remote.zig` moves a stream's bytes and waits, and
-asks the link's own requests, one at a time. It stays as it is.
+asks the link's own requests, one at a time. It stays as it is: Desktop needs what the ops do
+not say, a `stat` and a refusal's own word (`busy`), and neither is added to them for it.
 
 ```zig
 /// `Id` names an op of the caller's.
@@ -596,6 +597,7 @@ pub fn Peer(comptime Id: type, comptime shape: Shape) type {
 | Rule | |
 |---|---|
 | Before the session is open | `submit` says `full`: nothing is kept, ask again |
+| After it has ended | `submit` says `refused`, `gone`, from the end on, whether or not `ended` has been taken: a caller told `full` would ask for ever |
 | What a peer is never asked | a file made, emptied, synced or removed, or a device opened: `read_only`, with nothing sent |
 | A path, a length, a kind | a path that is not `wellFormed`, no bytes, or a list's buffer under `list_least` is `refused`. A read or a write of a directory, or a list of a file, is `not_a_file` |
 | An open of the other kind than asked | `not_a_file`, and the session is told to let the file go |
