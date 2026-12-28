@@ -1,0 +1,97 @@
+# browser: a page's rows, a source's state, and text held in a value
+
+Proposed, not in code. Piece A6 of the [library plan](../library-development.md#one-definition-for-each-shared-rule).
+One type each for text held in a value, a browser's row and page, and the state of a
+socket's drive. What the screen draws does not change by this.
+
+## Today
+
+| Concept | Definitions |
+|---|---|
+| Text held in a value | `listing.Name`; the deck's `app/info.zig` `Text` (cuts anywhere, within a character too), `disk/lane.zig` `Name` (cuts at a character's end), `disk/volume.zig` `Name` (a device's name, with its plug); Desktop's `State.Text` (refuses, unused bytes zero) |
+| A row | `listing.Window.Row`, a view into the window; the deck's `disk/browser.zig` `Row`, its copy to be published; `scene.browser.Row`, a view into that with its kind |
+| A page | the deck's `browser.View`, and `scene.browser.Page` with the same fields under the same names |
+| A drive's state | the deck's `volume.State`, eight states; `browser.Present`, two flags of it; `scene.browser.Kind`. INFO writes all eight. The browser says `EMPTY` for checking, refused, mounting, leaving and stuck |
+
+## Text held in a value
+
+`text.Text(most)`, in `src/text.zig`:
+
+| | |
+|---|---|
+| `bytes`, `len` | `most` bytes, those past `len` zero: a published value has no byte unset, and two of the same text are equal byte for byte |
+| `of(text)` | null when it is longer than `most`: for a name that is used as a name |
+| `cut(text)` | as much as fits, cut at a character's end: for text that is only shown |
+| `slice()` | the text |
+
+| Replaces | With |
+|---|---|
+| `listing.Name(n)`, `State.Text(n)` | `Text(n)` |
+| `info.Text`, `lane.Name` | `Text(64)`, made by `cut` |
+| `volume.Name` | keeps its type for the plug and its two comparisons, and holds a `Text(31)` |
+
+Not replaced: the navigator's `Path`, which ends in a zero for the kernel and is made only
+well formed; `mdns.Name`, a name in its wire form; a name inside a wire record or
+`discovery.Peer`, whose layout is its own.
+
+## A source's state
+
+`browser.Standing`: `absent`, `checking`, `refused`, `mounting`, `present`, `leaving`,
+`ejected`, `stuck`. The deck's `volume.State` is a union tagged by it, so a state added to
+one is added to the other or does not compile. `browser.standing_words` has the one word for
+each. INFO writes that word, then the device's name, and for `refused` the
+[refusal](model.md#a-sockets-drive-and-the-mappings) after it.
+
+## A row and a page
+
+| Type | Fields |
+|---|---|
+| `browser.Row` | `name: Text(64)`, for the screen, never used to open a file; `what` |
+| `browser.What` | `folder`, `file`, `drive: Standing`, `desktop: bool` (reached or not) |
+| `Row.opens()` | a folder, a present drive, a reached desktop |
+| `browser.State` | `reading`, `ready`, `failed: files.Fault` |
+| `browser.Stands` | `first`, `total` |
+| `browser.Page` | `scene.browser.Page`'s fields, its rows a slice of `Row` |
+
+The scene draws a `Page` and keeps the words and marks. The deck's view holds its rows as an
+array of `Row` and hands out a `Page` over itself; `screen_model.browserPage` and `kind`,
+`scene.browser.Row`, `scene.browser.Kind` and the deck's `browser.Row` are deleted.
+`listing.Window.Row` stays: it is the view the window is read by, and the one place a `Row`
+is made of it is where the page is filled.
+
+A library's page fills the same `Row` with a track's title. Its other columns are added with
+the first page that shows them, not before.
+
+Rules:
+
+- The deck's `Present` becomes each socket's `Standing` and whether the desktop is reached.
+  A source may be entered when it is `present` or reached. While the disk thread is stopping,
+  a present drive is given as `leaving`, so that it cannot be entered, as today.
+- What the controls take from the view stays: LOAD and OPEN by the row and the generation, and
+  a touch on a present drive's sign to eject it, which reads that row's `Standing`.
+- A page's generation moves when a source comes to be entered or ejected, or stops being
+  either, as today. Any other change of standing changes the row under the same generation
+  and is published. Otherwise a drive being checked in one socket would void a press on the
+  other's row.
+- What is drawn for `checking`, `refused`, `mounting`, `leaving` and `stuck` stays `EMPTY`,
+  at one place in the scene, until the owner has chosen the browser's words and signs. That
+  choice then changes the scene alone.
+
+## The navigator
+
+The plan has A6 move the deck's navigator (`xz:src/deck/disk/browser.zig`) to Core. This
+proposes that it stays until a second program calls it: Core takes
+[only what a second program needs](files.md#what-the-rules-ask-and-how-it-meets-them), and
+Desktop has no browser. Of what it uses, the deck's own are its sockets, its sources' names
+and volumes, and its sizes, so nothing here makes a later move harder. A page of the library
+is another maker of the same `Page`, not a user of the navigator.
+
+## Order of work, and tests
+
+| Step | Lands | Shown by |
+|---|---|---|
+| 1 | Core: `text`, `listing.Name` deleted. Then the deck and Desktop, each deleting its own | Core: at the limit and one past it, `of` and `cut`; a cut within a character of two, three and four bytes; two of one text equal as bytes. Deck: a version longer than is kept is cut at a character's end, which fails today. Desktop: its `State` tests as they are |
+| 2 | Core: `browser`, and the scene drawing from it. Then the deck, its mapping deleted | Core: the scene's draw lists for its present pages are the same before and after; every `Standing` has a word; `opens` for each `What`. Deck: INFO's eight lines unchanged; the first page's words unchanged for each state; a drive going from checking to present leaves a press on another row good until it is present, and the row's standing is published. Areas `drive`, `files`, `display` |
+
+Nothing stored or sent changes. Not known until measured: what a longer published view costs
+a turn on the unit (at most two bytes a row more than now).
