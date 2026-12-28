@@ -42,10 +42,13 @@ pub const Refusal = enum(u16) {
     /// The library's schema version is one this device does not know, newer or older.
     unknown_schema = 129,
     // 130 is not in use.
+    /// Of what is in a deck's socket too, as `unreadable` and `not_mounted` are: its first
+    /// sector is not exFAT's.
     not_exfat = 131,
     /// A computer's to say: a deck cannot tell an encrypted drive from any other that is
     /// not exFAT, and says `not_exfat`.
     encrypted = 132,
+    /// Of a socket: its first sector could not be read.
     unreadable = 133,
     read_only = 134,
     /// The library's sort keys were made by a fold this device does not have: what was
@@ -59,6 +62,8 @@ pub const Refusal = enum(u16) {
     /// The file is not a library's: not an SQLite database, or one whose `application_id`
     /// is not `constants.schema.application_id`.
     not_a_library = 138,
+    /// What is in a socket holds exFAT and could not be mounted.
+    not_mounted = 139,
     // 160..: sync and transfer
     hash_mismatch = 160,
     /// What was named is not as the asker last saw it: a row written since, or a remote
@@ -99,6 +104,13 @@ pub const Refusal = enum(u16) {
         return @tagName(self);
     }
 
+    /// The word as a screen writes it: in capitals, its parts spaced.
+    pub fn capitals(self: Refusal, out: *[max_word_bytes]u8) []const u8 {
+        const text = self.word();
+        for (text, out[0..text.len]) |c, *o| o.* = if (c == '_') ' ' else std.ascii.toUpper(c);
+        return out[0..text.len];
+    }
+
     /// The refusal a word names; null for a word that names none (a newer device's).
     /// Work is bounded by the number of cases.
     pub fn fromWord(text: []const u8) ?Refusal {
@@ -120,4 +132,13 @@ test "a refusal goes to its word and back, and an unknown word is no refusal" {
     try std.testing.expectEqual(@as(?Refusal, null), Refusal.fromNumber(162));
     try std.testing.expectEqual(@as(?Refusal, null), Refusal.fromNumber(0));
     try std.testing.expectEqual(@as(usize, "unsupported_encoding".len), Refusal.max_word_bytes);
+}
+
+test "a refusal in capitals is its word with the parts spaced, the longest whole" {
+    var room: [Refusal.max_word_bytes]u8 = undefined;
+    try std.testing.expectEqualStrings("NOT EXFAT", Refusal.not_exfat.capitals(&room));
+    try std.testing.expectEqualStrings("UNREADABLE", Refusal.unreadable.capitals(&room));
+    try std.testing.expectEqualStrings("NOT MOUNTED", Refusal.not_mounted.capitals(&room));
+    try std.testing.expectEqualStrings("UNSUPPORTED ENCODING", Refusal.unsupported_encoding.capitals(&room));
+    try std.testing.expectEqual(@as(?Refusal, .not_mounted), Refusal.fromNumber(139));
 }

@@ -229,15 +229,6 @@ pub fn Of(comptime N: type) type {
             std.debug.assert(loading.len + 1 + (text_w - (loading.len + 1) * face.advance) / face.advance == text_w / face.advance);
         }
 
-        /// A refusal in words: core's word for it in capitals, its parts spaced (core.Refusal: one
-        /// word for a refusal everywhere).
-        fn reason(why: core.Refusal, out: *[32]u8) []const u8 {
-            const word = @tagName(why);
-            const n = @min(word.len, out.len);
-            for (word[0..n], out[0..n]) |c, *o| o.* = if (c == '_') ' ' else std.ascii.toUpper(c);
-            return out[0..n];
-        }
-
         /// The screen's list, which holds this view and the overlays over it.
         /// The frame for these decks, written into `list` from nothing; `blink_on`, the screen's one
         /// blink in this frame (`screen.Frame.blinkOn`).
@@ -252,7 +243,7 @@ pub fn Of(comptime N: type) type {
                 const x = b.x + pad;
                 const second = b.y + 2 * pad + face.line;
                 const third = b.y + 3 * pad + 2 * face.line;
-                var why: [32]u8 = undefined;
+                var why: [core.Refusal.max_word_bytes]u8 = undefined;
                 // a deck that holds no track says only what is asked of it: the file it loads, dim,
                 // and LOADING on the blink; or NOT LOADED and why
                 if (deck.name.len == 0) {
@@ -264,7 +255,7 @@ pub fn Of(comptime N: type) type {
                         },
                         .refused => |r| {
                             list.text(&face.face, x, b.y + pad, not_loaded, text_w, palette.dim, whole);
-                            list.text(&face.face, x, third, reason(r, &why), text_w, palette.chosen, whole);
+                            list.text(&face.face, x, third, r.capitals(&why), text_w, palette.chosen, whole);
                         },
                     }
                     continue;
@@ -301,7 +292,7 @@ pub fn Of(comptime N: type) type {
                         const after = x + @as(i16, (loading.len + 1) * face.advance);
                         list.text(&face.face, after, third, name, text_w - (loading.len + 1) * face.advance, palette.dim, whole);
                     },
-                    .refused => |r| list.text(&face.face, x, third, reason(r, &why), text_w, palette.chosen, whole),
+                    .refused => |r| list.text(&face.face, x, third, r.capitals(&why), text_w, palette.chosen, whole),
                 }
                 // the whole track down its strip, the deck's number its source; and where the
                 // playhead is on it: a mark as far down the strip as the playhead is into the track
