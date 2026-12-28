@@ -244,9 +244,9 @@ sync has nothing to send.
 | 2 | Else it is read. A read that fails has [failed](#when-a-file-is-gone), and so has one of a file whose size or time is another after it than before: what is known of the path stays. One whose header is refused, or with no byte of audio, gets a row with its word and is no track's: steps 3 to 6 are not for it. One with a key and a `refusal` is a track's, which does not play from it |
 | 3 | Its key: its own, or for a file in the page form [its source's](#a-file-in-the-page-form) |
 | 4 | The track with that key at stem 0 and that count of frames, a deleted one among them. None: a new track, with a new uid and the time now |
-| 5 | The file's row. The same audio at the same path keeps its `id`; other audio there is a new row, last in order. One that held its track's `facts` and now says other ones is left as it was, and waits for step 7: a scan stopped before then has kept nothing of it, and the next reads it again |
+| 5 | The file's row. The same audio at the same path keeps its `id`; other audio there is a new row, last in order. Of a track that was there, every file whose row would be new, or would say other `facts`, is left as it was and waits for step 7, and the track's rows that are gone wait with it: a scan stopped before then has kept nothing of any of them, and the next sees the whole change again |
 | 6 | Its facts, that is the texts, the rating, the picture, the points and the grid, but for [what is a person's](#what-is-a-persons): taken here when the track is new. Its count of plays, always |
-| 7 | What a scan found of a track that was there is [settled](#whose-facts-a-track-has) when a root was read to its end, and at the scan's end |
+| 7 | What a scan found of a track that was there is [settled](#whose-facts-a-track-has) when a root's walk has ended, and at the scan's end |
 
 Tags that do not hold together (`Facts.unread`) give a new track no text, and change nothing of one
 that is there: the file's row keeps the `facts` it had. Writing `track.facts` alone takes no new `rev`,
@@ -258,18 +258,24 @@ left, so that the next scan reads it.
 
 #### Whose facts a track has
 
-The rows of what is [gone](#when-a-file-is-gone) go when the scan ends, stopped or not, and not
-before: until then a file met under a new name stands beside its old row. In turn:
+The rows of what is [gone](#when-a-file-is-gone) go when the scan ends, stopped or not, but for a
+track with files that wait (step 5), and not before: until then a file met under a new name stands beside its old row. In turn:
 
 | | A track that was there | Settled |
 |---|---|---|
-| 1 | A file at its own path held the track's `facts` and says others now: a retag, and taken. Not when a file met at a new path in this scan says the track's: that one was moved, and another was put in its place | when its root was read to its end |
+| 1 | A file at its own path held the track's `facts` and says others now: a retag, and taken. Not when another file of the track, at a new path or at one whose row said something else, now says the track's: that one was moved, and another was put in its place. Of two such retags, the lowest `id`'s | when the walk of its root has ended, whether or not a folder failed |
 | 2 | One of its files says the track's `facts`: nothing changes | |
 | 3 | None does: those of the file whose `facts` changed last are taken (`facts_rev`, then the lowest `id`), read again for it. A file touched, or with a count written into it, has not changed them. Files with no `facts` are not asked | at the end of a [whole scan](#when-a-track-is-forgotten) |
 
 A file read again only because `reader` was raised, at the size and time its row has, is no retag.
 Where its row held the track's `facts`, `track.facts` follows to the new number. The local library
-takes what the new reader reads as well; a drive's does not, as its row may be newer than its file.
+takes what the new reader reads as well; a drive's does not, as its row may be newer than its file. A
+number changed by the reader alone does not move `facts_rev`.
+
+Known and left: a file moved into a folder that fails, or to a root walked later, while a copy is given
+its old name, gives the track that copy's facts, though what is a person's stays. A raised reader at
+home takes a file's value again over one that sync brought. Tracks a drive found in folders of its
+own take what a new reader reads only once their file changes.
 
 | What happened | Follows |
 |---|---|
@@ -471,7 +477,7 @@ With a store, over a made-up tree in memory and a database in memory. Each is a 
 | | |
 |---|---|
 | Which track | "a file moved, renamed, swapped with another or taken to another root is the same track", for each kind of file; "other audio under a known name is another track, and the first keeps its points"; "a file of a deleted track makes no new one" |
-| Two files | "a copy found later changes nothing shown"; "the file a track's facts are of, renamed, is still that one", with the copy met before it and after, both in the folder renamed, their names swapped, and a copy, known or not, given its name; "a file retagged is taken with a copy beside it, and one touched is not"; "a reader raised, every number another, moves no track to another file", with copies in either order and on a drive; "when it goes the next is read at the end of a whole scan, and until then nothing changes"; "a track plays from the first file that is present and not refused" |
+| Two files | "a copy found later changes nothing shown"; "the file a track's facts are of, renamed, is still that one", with the copy met before it and after, both in the folder renamed, their names swapped, and a copy, known or not, given its name, each also with the scan stopped at every step; "a file retagged is taken with a copy beside it, and one touched is not"; "a reader raised, every number another, moves no track to another file", with copies in either order and on a drive; "when it goes the next is read at the end of a whole scan, and until then nothing changes"; "a track plays from the first file that is present and not refused" |
 | A person's | "a retag changes each field but those a person set", over every `TrackField`; "a file's points are replaced and a person's stay, a cleared one too"; "a count told by a file is taken once, and one this library wrote there is not counted again"; "tags that do not hold together change nothing of a track that is there, with a copy beside it too"; "a tag written into a file changed since its scan leaves the change to be read" |
 | Gone | "a file is gone only when its folder was read to its end", with the scan stopped after every read in turn; "a root away, an empty mount point and a folder that fails make nothing gone"; "a volume pulled after any listing makes nothing gone"; "a volume with no id makes nothing gone until a file known before the scan is met"; "a folder on another volume is not walked into" |
 | Forgotten | "a track with no file is forgotten only after a whole scan", with each root in turn away, failing or unread, and with one file's read failing or the file changed while it is read; "a drive's log not folded in forgets nothing"; "each thing of a person's keeps a track", one test a kind; "a track forgotten sends nothing to sync" |
