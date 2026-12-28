@@ -142,11 +142,11 @@ that program's, and a client whose key gave way pairs again.
 | Call | Does |
 |---|---|
 | `pair(random: u64, now)` | a person asked to pair: a new code from `random` (`Shown.issue`), replacing one shown |
-| `settle(now)` | what has happened to the code by `now`: out of tries, ended `refused`; past its minute, ended `expired`; a try spent, the view's `tries` follows. Called before a code is used and whenever the view is wanted |
+| `settle(now)` | what has happened to the code by `now`: out of tries, ended `refused`; past its minute, ended `expired`; a try spent, the view's `tries` follows. Called whenever the view is wanted; `forServer` calls it itself |
 | `judged(Judged) bool` | the server machine's judging applied to the code itself: a wrong response costs a try; a right one spends the code, keeps its key for the client and ends the code `paired`, and true says it stands. False with no code shown, another shown since the one judged, or the code spent meanwhile |
 | `keep(peer, key)` | a session key kept by a peer's uid: what `judged` does with an accepted pairing's, and what a device does with the key it was given when it paired outward as a client. A peer's key replaces its own. With every place held, the key kept longest ago gives way, a key replaced counting as kept then. The code shown is untouched |
 | `keyFor(client) ?Key` | a copy of the key kept for that uid |
-| `forServer(uid, client, now, random: [48]u8) server.Pairing` | what the server machine asks for one client: this device's uid, a copy of the code shown, a copy of the client's key. Nothing in it points into the table |
+| `forServer(uid, client, now, random: [48]u8) server.Pairing` | what the server machine asks for one client: this device's uid, a copy of the code shown, a copy of the client's key. Nothing in it points into the table. It settles the code first, so one that no longer stands at `now` is ended and never given |
 | `cancel(now)` | a person at the device ended the code shown: ended `cancelled`. With none shown, nothing |
 | `showing() bool`, `code() ?Code` | whether a code is shown, and its six ASCII digits for a device that prints it |
 | `take() ?View` | the view, once for each change since it was last taken |
@@ -156,9 +156,8 @@ stops standing), `tries` (wrong responses still allowed), `ended` (`paired`, `ex
 `refused`, `cancelled`) with `ended_at`, and `paired` (the last client's uid). A device's
 own additions (the deck's name of the paired peer, from discovery) are its own, beside it.
 
-When a code is issued is each device's: the deck shows one only when a person asks at the
-unit; the desktop's server issues one at a `Tauth` from a client it holds no key for, when
-none stands, and prints it.
+A code is shown only when a person asks for one at the device, on the deck and on the desktop
+alike. A `Tauth` never issues one.
 
 ## The server machine
 

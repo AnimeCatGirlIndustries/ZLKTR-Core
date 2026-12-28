@@ -74,7 +74,7 @@ pub fn Pairs(comptime keys: u8) type {
         }
 
         /// What has happened to the code shown by `now`: its tries spent, its minute out,
-        /// a try spent. Called before the code is used and whenever the view is wanted.
+        /// a try spent. Called whenever the view is wanted; `forServer` calls it itself.
         pub fn settle(self: *Self, now: MonoNs) void {
             const shown = self.shown orelse return;
             if (shown.tries_left == 0) return self.end(.refused, now);
@@ -128,8 +128,10 @@ pub fn Pairs(comptime keys: u8) type {
 
         /// What the server machine asks for one client's pairing (`server.Pairing`): this
         /// device as `uid`, a copy of the code shown, a copy of the key kept for the client.
-        /// Nothing in it points here.
+        /// Nothing in it points here. The code is settled first, so one that no longer
+        /// stands at `now` is ended and never given.
         pub fn forServer(self: *Self, uid: Uid, client: Uid, now: MonoNs, random: [48]u8) server.Pairing {
+            self.settle(now);
             return .{ .server = uid, .shown = self.shown, .session = self.keyFor(client), .now = now, .random = random };
         }
 
@@ -333,4 +335,20 @@ test "what the server machine is given: a copy of the code shown and of the clie
     const kept = p.forServer(ours, .from(0xA), secs(4), random);
     try testing.expectEqual(@as(?cpace.Shown, null), kept.shown);
     try testing.expectEqual(key, kept.session.?);
+}
+
+test "the server machine is never given a code whose minute or tries are out: asking ends it, and says why" {
+    const ours: Uid = .from(0x51);
+    const random: [48]u8 = @splat(3);
+    var p: P = .{};
+    p.pair(1, secs(0));
+    _ = p.take();
+    try testing.expect(p.forServer(ours, .from(0xA), secs(59), random).shown != null);
+    try testing.expectEqual(@as(?View, null), p.take());
+    try testing.expectEqual(@as(?cpace.Shown, null), p.forServer(ours, .from(0xA), secs(60), random).shown);
+    try testing.expectEqual(Ended.expired, p.take().?.ended.?);
+    p.pair(2, secs(100));
+    p.shown.?.tries_left = 0;
+    try testing.expectEqual(@as(?cpace.Shown, null), p.forServer(ours, .from(0xA), secs(101), random).shown);
+    try testing.expectEqual(Ended.refused, p.take().?.ended.?);
 }
