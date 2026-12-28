@@ -88,7 +88,7 @@ Measured: an Arrow file of 62 such columns and 43,669 made-up tracks is 16.9 MiB
 | | |
 |---|---|
 | Its place | a file of its own under `.zlktr`, its generation in its name. **To confirm with the owner**: "in our container" may have meant an entry of a pack ([container.md](container.md)) |
-| Named by | one row of the database: the file's name and hash |
+| Named by | one row of the database: the file's name, length and hash |
 | Replaced | the new store written as a new file and synced, its directory with it, then the row that names it committed, then the old file removed: the order, and what a pull leaves, are in [library development](../library-development.md#the-track-store-beside-sqlite) |
 | Written whole | a store is never changed in place. An edit between two writings is a row of the database that the desktop alone reads over the store; a deck sees it at the next writing |
 | By whom | the desktop alone. What a deck adds is proposed to go to [the drive's log](../library-development.md#the-drives-log) |
