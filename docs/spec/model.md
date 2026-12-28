@@ -138,13 +138,14 @@ group. The deck's own enum (`xz:disk/volume.zig`, `Refusal`) goes, and its
 | `unreadable` | `unreadable` (133) | its first sector could not be read |
 | `not_mounted` | `not_mounted`, **new, 139** | it holds exFAT and could not be mounted |
 
-No number that is there moves. A device that does not know the new word takes it as any word
+No number that is there moves; the two that are there say in the code that they are a socket's
+drive's too. A device that does not know the new word takes it as any word
 it does not know (`fromWord` gives null).
 
 **The screen and the log say what they say today.** INFO's row prints a refusal as a deck's
 band does, its word in capitals with the parts spaced: `NOT EXFAT`, `UNREADABLE`, `NOT
 MOUNTED`, the three texts it has now, by the band's own function (`reason` in `scene/decks.zig`), which moves
-to `refusal.zig`, in place of a table. The
+to `refusal.zig` with room for the longest word there is (`max_word_bytes`), in place of a table. The
 disk thread's line prints the tag, which keeps its name. What is lost is the compiler's word
 that a drive is refused for one of three reasons only; the machine's tests hold each
 transition to its reason.
@@ -159,8 +160,9 @@ transition to its reason.
 | a `Fault` | the `Refusal` of a load | `xz:disk/Loader.zig`, at the step that failed | stays: `open_failed`, `read_failed` or `no_stick` says which step, and a `Fault` alone does not know it |
 | Desktop's own system errors | a `Refusal` | `dt:src/app/net/Serve.zig`, at the act that failed | stays: Desktop makes no `Fault`, so it has no copy of a mapping |
 
-One gap beside them: a load whose file does not open is refused `open_failed`, and the fault
-is dropped. The loader's log says it, as it does a failed read's. The screen's word stays.
+One gap beside them: when a file does not open, for a load or again for a refill, the loader
+drops the fault. Its log says it in both, as it does a failed read's. The screen's word for
+the load stays `open_failed`.
 
 ## The filter grammar
 
