@@ -318,12 +318,10 @@ files.md. Still to change:
   version is compared with the qid's; a mark, whole, with the mark of the pages already held. Row
   and mark being equal means their rate and frames. A file converted at its open has its
   source's version in its qid already, and a deck cannot tell one served as it is. On a
-  deck's own drive a listing gives a file's time in seconds and an open in nanoseconds:
-  both are to take `files.op.versionOf` ([files.md](files.md)) before a row's version is
-  compared there.
+  deck's own drive a listing and an open both give `files.op.versionOf`
+  ([files.md](files.md)), so a row's version may be compared there.
 - `zlktr-xz`, files.md: "The desktop needs neither conversion nor the resampler for its
   library".
-- `zlktr-desktop`, plan.md: "once its byte path is built". It is.
 - [ninep.md](ninep.md), a listing's `version`, the source's time: the served bytes also
   change with the converter, which the version does not show; the conversion's mark does.
 - [deck-transport.md](deck-transport.md), the residents' `source`: its version compared on

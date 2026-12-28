@@ -136,7 +136,8 @@ accepted pairings gave, and what a screen draws. Moved from the deck (`zlktr-xz`
 hand, and use this one. It is what a host's `pairing` and `judged`
 ([the server machine](#the-server-machine)) are answered from. No I/O, no clock, no random
 source, no lock: the caller gives each time and random number, and holds the value under
-whatever its connections share.
+whatever its connections share. How many keys are kept is each program's own: it is memory of
+that program's, and a client whose key gave way pairs again.
 
 | Call | Does |
 |---|---|
