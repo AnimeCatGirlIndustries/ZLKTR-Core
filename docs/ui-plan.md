@@ -110,7 +110,7 @@ Core, then ZLKTR-XZ.
 
 | Work | Closes | Checks |
 |---|---|---|
-| Core: `ui.Model`, `ui.Input`, `ui.step`, `ui.Effect`, with their C declarations; one hit function; one text type; the interface's times in `constants.ui` | U2, U3, U4, U15, I6, I7, T5, T7, K1, K5 | Core's tests, host and 32-bit |
+| Core: `ui.Model`, `ui.Input`, `ui.step`, `ui.Effect`, with their C declarations; one hit function; the interface's times in `constants.ui` | U2, U3, U4, U15, I6, I7, T7, K1, K5 | Core's tests, host and 32-bit |
 | ZLKTR-XZ: the step's interface half replaced by `ui.step`; the map made the only file with bytes | U2, I6 | the far area |
 | The controls thread as values with one turn each; the model published on change, status apart | U6, U7, U16, N7 | the display area |
 | The browser's summary to the step, its rows to the display | U5 | the drive area |
@@ -172,7 +172,7 @@ ZLKTR-Desktop, after step 3.
 | Finding | By |
 |---|---|
 | R10, B5: one view of a deck for a display | the deck's plan |
-| T6: one row for a list | the library's plan |
+| T5, T6: one text type, one row and page for a list | the library's plan |
 | U5, I3, Z1, Z2: in a step above and in the library's plan as well | whichever lands first; the other drops its row |
 | L13, X7: the links' pacing | the kernel's task `mculink.gated-pace` |
 | D11: the kernel's specification | the kernel project's, with its task `mculink.node-names` |

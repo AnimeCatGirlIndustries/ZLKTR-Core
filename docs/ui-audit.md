@@ -199,8 +199,8 @@ this tree pins (`f76beadd`), where only `mculink.gated-pace` is.
 | T2 | A setting's options | the table's choices; `mixer_frame.Curve`, `Attenuation`, `EqCurve`, `MasterEq`; `jog_display.Mode` | the table's | 2 |
 | T3 | A device | `model.device.Device`, `discovery.Peer` in Core; `State.Device`, `App.Known`, the header's struct and the window's on the desktop; `Outgoing` and `Found` on the controller | One fixed view in Core, its C declaration Core's | 8 |
 | T4 | The pairing | `ninep.pairs.View`; `scene.pairing.Pairing`; the desktop's three | One | 8 |
-| T5 | Bounded text | `listing.Name(n)`; a bare array and length in two Core types; the desktop's `Text(n)`; five on the controller | One text type in Core | 3 |
-| T6 | A browser's row | `listing.Page.Row`; `scene.browser.Row`; the controller's `browser.Row` | One row | the library's |
+| T5 | Bounded text | `listing.Name(n)`; a bare array and length in two Core types; the desktop's `Text(n)`; five on the controller | One text type in Core: `text.Text`, proposed with the browser's row | the library's |
+| T6 | A browser's row | `listing.Window.Row`; `scene.browser.Row`; the controller's `browser.Row` | One row and one page: `browser.Row` and `browser.Page`, proposed by the library's plan (piece A6) | the library's |
 | T7 | A time | `units.MonoNs`; bare nanoseconds in three scene types; milliseconds in the lights; seconds on the desktop | `MonoNs` for a moment | 3 |
 | T8 | A network | the desktop's `State.Network`; the controller's `info.Network`; nothing in Core | One, with T3 | 8 |
 
