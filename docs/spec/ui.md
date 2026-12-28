@@ -1,6 +1,6 @@
 # ui: the interface's state, what it is sent and what it shows
 
-**Proposed; of this the keys and their table (`src/ui/keys.zig`) and the inputs that carry no deck's value (`src/ui/input.zig`) are in code.** One model of everything on a screen that is not a
+**Proposed; of this the keys and their table (`src/ui/keys.zig`) the inputs that carry no deck's value (`src/ui/input.zig`), and of the model the cursor and the devices, with their part of the step (`src/ui/model.zig`), are in code.** One model of everything on a screen that is not a
 deck's own state, one function that changes it, and the projections that show it. A
 controller and a desktop run the same model with the same inputs; a target supplies its
 devices and its display. What exists today and what moves is in
@@ -145,7 +145,7 @@ rows of the same table, added when the deck's vocabulary is in Core.
 | `browser` | the page's generation, the selection, the scroll and what is pending. Never the rows: they stay the listing's |
 | `focus` | the target a key acts on: a `Target` of the panel on top ([scene.md](scene.md), `targets`), and whether a row's number is being changed |
 | `hot` | the target under the cursor, or none |
-| `cursor` | its place on the panel in pixels, whether it is shown, and when it last moved |
+| `cursor` | its place in the view in fifths of a pixel (`constants.ui.cursor_parts`), so that slow motion adds up; whether it is shown; and when it last moved |
 | `text` | the text field in use: which, its bytes (at most `constants.ui.text_most`, proposed 64), its length and the caret |
 | `keyboard` | whether the on-screen keyboard is up, and its page (letters, figures) |
 | `devices` | whether a keyboard is present and whether a pointer is |
@@ -173,7 +173,7 @@ So one function says what a target does, however it was reached.
 
 | Rule | |
 |---|---|
-| The cursor | moves by `motion`: `speed` fifths of a pixel a count, where `speed` is `pointer.speed`, so 5 is a pixel a count; clamped to the panel. Shown from its first motion; hidden `constants.ui.cursor_hide_ms` (proposed 3,000) after its last and at any touch. Drawn only on a target with no cursor of its own: where `place` is the input the model holds the place and the scene draws none |
+| The cursor | moves by `motion`: `speed` fifths of a pixel a count, where `speed` is `pointer.speed`, so 5 is a pixel a count; clamped to the panel. Shown from its first motion; hidden `constants.ui.cursor_hide_ms` (3,000, a guess) after its last, at any touch, and when the last pointing device goes. Drawn only on a target with no cursor of its own: where `place` is the input the model holds the place and the scene draws none |
 | Hover | sets `hot` and nothing else: the focus stays where it is, no panel opens, no value changes |
 | A press or a click | activates the target and gives it the focus, but for an on-screen key, which never takes the focus from its text field |
 | A wheel | scrolls the list under the cursor; the focus does not move |
@@ -229,7 +229,7 @@ past.
 | `browse`, `load`, `eject`, `search` | the listing's holder. `search` carries the field's text at `enter`; a query as it is typed is not sent |
 | `pair` | the network's holder |
 | `standby` | the target |
-| `tick_at` | the caller: when the model next needs the time (the cursor's hiding, an overlay's end). None, and the caller sets no timer |
+| `tick_at` | the caller: when the model next needs the time (the cursor's hiding, an overlay's end). Said by every step beside its effects, in place of the last one said. None, and the caller needs no timer |
 
 The settings store's keeper is sent no value: it reads the published model's `settings`
 and writes them by its own rule. The model counts its settings' changes apart from its own

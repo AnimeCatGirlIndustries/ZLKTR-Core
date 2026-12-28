@@ -370,6 +370,11 @@ pub const time = struct {
 pub const ui = struct {
     /// One input: its time, its tag and twelve bytes.
     pub const input_bytes = 24;
+    /// The parts of a pixel a cursor's place is kept in, and `pointer.speed` counts in: at
+    /// a speed of this many, one count of a pointing device's motion is a pixel.
+    pub const cursor_parts = 5;
+    /// How long after its last motion the cursor is hidden, in ms. PROVISIONAL: a guess.
+    pub const cursor_hide_ms = 3_000;
 };
 
 /// The primitives between threads.
