@@ -24,7 +24,7 @@ pub const Entry = struct {
     directory: bool,
     /// A file's length; 0 for a directory.
     bytes: u64,
-    /// A number that is another when the file's contents are.
+    /// The file's version: by `files.op.versionOf`, or another device's qid's.
     version: u32,
 };
 

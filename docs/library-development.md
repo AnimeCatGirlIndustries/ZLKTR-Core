@@ -90,7 +90,7 @@ phase, that closes the row.
 | Concept | Definitions today | One definition | Closed by |
 |---|---|---|---|
 | A uid as 16 hex digits | Core, the deck and Desktop's Zig use the one pair. Left: the Mac window's Swift writes its own (`Device.uidText`, `dt:platforms/macos/App/Sections.swift`) | `ids.Uid.text` and `parse`, handed over the C boundary | A1 |
-| A file's version | Core has the rule: the time in seconds, 32 bits, clamped, as Desktop's qid has it. Left: the deck's open (nanoseconds, cut by the loader), the deck's listing (seconds, cut) and Desktop's own function take it. Size and whole time are compared beside it where a rewrite within a second matters | `files.op.versionOf` | A2 |
+| A file's version | Core has the rule: the time in seconds, 32 bits, clamped, as Desktop's qid has it. Left: the deck's open (nanoseconds, cut by the loader), the deck's listing (seconds, cut) and Desktop's own function take it; and `Opened` gives the whole time, when the residents need it ([files](spec/files.md)) | `files.op.versionOf` | A2 |
 | A path and a name | Core has the rules and both caps (a name 765 bytes, a path 4,096), and the deck's navigator, its plays, Desktop's server and its `list` and `fetch` use the path's. The shared folder's own path is the computer's, which this rule does not cover. Left: the deck's navigator and Desktop's server take `files.op.isName` for the check each has beside `wellFormed` | `files.op.isName`, `files.op.wellFormed`, `constants.files` | A1 |
 | The keys a server keeps | 4 in the deck's configuration (`xz:config.zig`), 4 in Desktop's server and 4 in its test host | A value in `constants.ninep`, or [ninep.md](spec/ninep.md) saying that it is each program's own | A1 |
 | The served tree's names | `lib`, `audio`, `device` built in Desktop, parsed in the deck's loader, copied in each test host | Constants with one builder and parser | A3 |
@@ -126,7 +126,7 @@ phase, that closes the row.
 | `Files.put` asserts its queue has room | `xz:files/Files.zig` | The deck's thread work |
 | A stalled peer holds a lane for 10 s. No keepalive on the deck, no read deadline on Desktop | both | 1, with the reach |
 | A directory's whole listing is allocated without bound for each open fid | `dt:src/app/net/Serve.zig` | 2 |
-| A qid's path is a hash of the path, and its version is whole seconds | `dt:src/app/net/Serve.zig` | 1, with the version |
+| A qid's path is a hash of the path | `dt:src/app/net/Serve.zig` | 1 |
 | Blocking file and network calls on the owner's task | `dt:src/app/App.zig` | 3 |
 
 ## Documentation defects

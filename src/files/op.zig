@@ -69,7 +69,7 @@ pub fn wellFormed(path: []const u8) bool {
 /// A file's version from its modification time in whole seconds since 1970, rounded down: a
 /// time before then is 0 and one past 32 bits (the year 2106) the largest. The one rule, so
 /// that a listing, an open and a qid of one file say the same number. A file written twice
-/// within a second keeps it: what must know that compares its size and its whole time.
+/// within a second keeps it, so it is no proof that a file is unchanged (docs/spec/files.md).
 pub fn versionOf(seconds: i64) u32 {
     return std.math.lossyCast(u32, seconds);
 }
@@ -119,8 +119,8 @@ pub const Opened = struct {
     file: File,
     /// The file's length.
     bytes: u64,
-    /// The file's version (`versionOf`; another device's, its qid's): kept with what was
-    /// read of the file, to know a file changed underneath.
+    /// The file's version (`versionOf`; another device's, its qid's). Another one, or
+    /// another length, is a file changed since.
     version: u32,
 };
 

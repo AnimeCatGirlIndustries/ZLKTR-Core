@@ -308,16 +308,16 @@ library's files as they are, or converted to the page form under the same name; 
   and mark being equal means their rate and frames. A file converted at its open has its
   source's version in its qid already, and a deck cannot tell one served as it is. On a
   deck's own drive a listing gives a file's time in seconds and an open in nanoseconds:
-  to be one, before a row's version is compared there.
+  both are to take `files.op.versionOf` ([files.md](files.md)) before a row's version is
+  compared there.
 - `zlktr-xz`, files.md: "The desktop needs neither conversion nor the resampler for its
   library"; and the loader gains the byte path and its refusals.
-- [ninep.md](ninep.md), a listing's `version` ("another when the file's contents are"):
-  the served bytes also change with the converter, which the version does not show; the
-  conversion's mark does.
+- [ninep.md](ninep.md), a listing's `version`, the source's time: the served bytes also
+  change with the converter, which the version does not show; the conversion's mark does.
 - [deck-transport.md](deck-transport.md), the residents' `source`: its version compared on
   every later read stays; the conversion's mark is compared at an open beside it, and a
   mark that differs drops the pages and loads again where a version that differs refuses.
-  That version is "times and size, whole", and the size here is the served file's, which a
+  The length compared beside it is here the served file's, which a
   converter's release may change: the deck's session's answer, to be worded when it builds the residents: a
   page-form file's `source` there is the source's time and the mark, not the served size.
 - [units.md](units.md): a page-form file's header gives 44,100 Hz where the stored

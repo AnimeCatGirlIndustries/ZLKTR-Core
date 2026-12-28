@@ -51,8 +51,16 @@ to its result.
 |---|---|---|
 | `isName(text) bool` | whether a text is one name of a path: not empty, `.` or `..`, no `/` or zero byte in it, at most `name_bytes`. For what takes one name: a listing's entry, a walk's | none |
 | `wellFormed(path) bool` | the rule in the table above: so a path cannot be absolute or climb out of its volume, on a drive and on another device alike | none |
-| `versionOf(seconds: i64) u32` | a file's version from its modification time in whole seconds since 1970, rounded down: 0 for a time before, the largest number for one past 32 bits. The one rule for a listing's entry, an open and a qid. A file written twice within a second keeps its version: what must know that compares its size and its whole time ([deck-transport.md](deck-transport.md), `source`). It is no identity: a device with no clock stamps every file it writes alike (the emulated deck, on a FAT drive: 1 January 1980), and FAT keeps a time to two seconds, so a row is held to its file's size as well | none |
+| `versionOf(seconds: i64) u32` | a file's version from its modification time in whole seconds since 1970, rounded down: 0 for a time before, the largest number for one past 32 bits. The one rule for a listing's entry, an open and a qid. Its limits are below | none |
 | `Page.take` | as above: the page's work for one entry, a pass over at most `rows` held names | changes only the page |
+
+What a version does not show:
+
+| Case | What follows |
+|---|---|
+| A file written twice within a second, or given its old time back | it keeps its version. Comparing the length beside it, which an open and a listing both give, finds the change where the length is another |
+| A file of the same length written within that second | nothing here finds it: `Opened` does not carry the whole time (exFAT keeps it to 10 ms). To be added when the residents need it ([deck-transport.md](deck-transport.md), `source`) |
+| Files written by a device whose clock starts at 1970 | on exFAT each is stamped with its earliest time, 1 January 1980, so they have one version. A version names no file: the library's scan, not built, is to compare a row's path, length and version with the file's |
 
 A page keeps whatever its caller hands it: what is not shown (the deck passes over a name
 beginning `.`, a Mac's `._name` files among them) is the caller's to leave out before `take`.
