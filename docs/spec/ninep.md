@@ -483,11 +483,9 @@ session.
 value, from the connect to the socket's close. No I/O, no clock, no log: the caller gives
 each time, does what it is told and says what came of it.
 
-Neither program uses it yet. The deck keeps these rules as fields of its disk thread
-(`xz:threads/Disk.zig`: `reach`, `connected`, `told`). Desktop
-(`dt:src/app/net/Outward.zig`) has only the check of who answered, and no time limit: a
-device that takes the connection and says nothing is waited on for ever, and a pairing so
-held refuses every later one.
+Both programs run it: the deck in its disk thread (`xz:threads/Disk.zig`: `reach`,
+`connected`, `told`), Desktop in each call it makes of a device
+(`dt:src/app/net/Outward.zig`).
 
 ```zig
 pub const Times = struct {
@@ -538,27 +536,24 @@ pub const Reach = struct {
 | `wake` | the deadline while it is reached; the end of the wait while it is not over; else null, so a caller with nobody to reach is not woken again and again. While `idle`, null means `ready` at that same `now`, or stopped: a caller about to sleep asks both with one `now`, after any `closed`, or a wait that ended between the two is lost and its next try with it. A state that waits on the caller's own work (`cancelling`, `ending`, `leaving`) has no time: the caller sees to it that it looks again |
 | Which peer, and the times | the caller's |
 
-The deck will give `net.open_within_ms` and `net.reconnect_ms`, 5 s each, as today. It
-looks again each turn in every state but `idle` and `present`, so a socket with nothing in
-flight is closed though no completion comes. A stop ends a session that is `present` at
-once, where today it waits for the settings to be written: the disk thread stops last,
-with nothing playing from the peer. The defect this closes, read in the code and not
-reproduced: a connect that succeeds as its deadline cancels it is attached, and the
-opening then has no deadline.
+The deck gives `net.open_within_ms` and `net.reconnect_ms`, 5 s each. It looks again each
+turn in every state but `idle` and `present`, so a socket with nothing in flight is closed
+though no completion comes. A stop ends a session that is `present` at once, before the
+settings are written: the disk thread stops last, with nothing playing from the peer.
 
-Desktop will give 5 s for the two, a choice: over Wi-Fi the unit's two runs took 13.8 and
+Desktop gives 5 s for the two, a choice: over Wi-Fi the unit's two runs took 13.8 and
 6.9 ms to connect and 54.5 and 64.9 ms to open ([readings](../ninep-plan.md#readings)), and
 a person has typed the code before the connect. It makes each connection
 once, so its wait is 0.
 
 A request's own limit stays outside, in each program. The deck has one an op. Desktop's
-will be on silence, 10 s, a choice: what a deck gives an answer.
+is on silence, 10 s, a choice: what a deck gives an answer.
 
-| Desktop's silence, proposed | |
+| Desktop's silence | |
 |---|---|
 | Counted | from the last byte moved either way while something is due: a send the far end does not take counts, and a slow answer that keeps arriving does not. Never on a whole file, which may rightly take long |
-| Given per request, and may be none | a read of `events` waits by design, and a `commit` [has no deadline](tree.md) |
-| When it is out | with one connection a request, the connection is closed and a person is told. A connection that is held says `late(token)`, which flushes, and the second time ends the session, as [the client machine](#the-client-machine) has it |
+| Given per request, and may be none | a read of `events` waits by design, and a `commit` [has no deadline](tree.md). Neither is asked yet |
+| When it is out | with one connection a request, the connection is closed and a person is told. Proposed, for a connection that is held: `late(token)`, which flushes, and the second time ends the session, as [the client machine](#the-client-machine) has it |
 
 Open: trying the next desktop when the first does not answer or refuses the key, and
 noticing a peer that went away while nothing is asked of it. Both change what the deck does

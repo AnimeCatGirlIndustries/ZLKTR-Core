@@ -199,7 +199,6 @@ phase, that closes the row.
 
 | Concept | Definitions today | One definition | Closed by |
 |---|---|---|---|
-| Reaching a peer and resuming | The reach's state in `xz:threads/Disk.zig` and the functions of `dt:src/app/net/Outward.zig` | [`ninep.reach`](spec/ninep.md#reaching-a-peer) in Core. Left: both programs using it | A5 |
 | A session as a volume | The peer half of `xz:files/Files.zig` and `dt:src/app/net/Remote.zig` | One piece over `link.Client` and `files.op` | A5 |
 | Refusals and faults | `xz:disk/volume.zig` has its own `Refusal`. Fault mappings in the deck and in Desktop | `core.Refusal` and one mapping | A5 |
 | Fixed-size text | `listing.Name`, three types in the deck, `State.Text` in Desktop | `listing.Name` | A6 |
@@ -222,7 +221,7 @@ phase, that closes the row.
 | A random source that fails is retried without bound, holding a core | `xz:threads/Net.zig`, `Disk.zig` | The deck's thread work |
 | 48 random bytes are drawn for every 9P message | `xz:threads/Net.zig` | The deck's thread work |
 | `Files.put` asserts its queue has room | `xz:files/Files.zig` | The deck's thread work |
-| A stalled peer holds a lane for 10 s. No keepalive on the deck, no read deadline on Desktop | both | 1, with the reach |
+| A peer that stalls holds a lane for 10 s, and one that goes away while nothing is asked of it is not noticed: no keepalive | `xz:threads/Disk.zig` | Open, apart from phase 1 ([reaching a peer](spec/ninep.md#reaching-a-peer)) |
 | A qid's path is a hash of the path | `dt:src/app/net/Serve.zig` | 1 |
 | Blocking file and network calls on the owner's task | `dt:src/app/App.zig` | 3 |
 
@@ -243,7 +242,7 @@ worktrees. Phase 3 needs phase 1's identity, version and path pieces.
 | Phase | Work | Done when |
 |---|---|---|
 | 0. Documents | Left: the [defect above](#documentation-defects), which waits for decisions 5 and 6. No source change | Every cited label resolves. Build state is in one document a repository |
-| 1. Consolidation | Left: pieces A5 and A6 as the [table](#one-definition-for-each-shared-rule) labels them, in that order. A1 to A4, a uid's text, a file's version, [the served tree's places](spec/tree.md#the-fixed-places-defined-once) and [what a server keeps of pairing](spec/ninep.md#what-a-server-keeps), are done. A6 also moves the navigator to Core | Every row labelled A5 or A6 has one definition and the copies are deleted. One test runs the deck's peer half against Desktop's real server |
+| 1. Consolidation | Left: pieces A5 and A6 as the [table](#one-definition-for-each-shared-rule) labels them, in that order. A1 to A4, a uid's text, a file's version, [the served tree's places](spec/tree.md#the-fixed-places-defined-once), [reaching a peer](spec/ninep.md#reaching-a-peer) and [what a server keeps of pairing](spec/ninep.md#what-a-server-keeps), are done. A6 also moves the navigator to Core | Every row labelled A5 or A6 has one definition and the copies are deleted. One test runs the deck's peer half against Desktop's real server |
 | 2. Prune and browse | Built: a listing kept across pages, a bad name skipped and counted, a folder's fault shown, a file's version and length checked at a refill, a device a deck cannot look at said in its log, Desktop's listing made a piece at a time. Left: the prune table. A drive's state shown. An order for rows | Every name in the prune table is gone or has a caller, and every held name has its phase. A page turn costs one page's reads. A file replaced during play is refused by name |
 | 3. Import and Desktop's files | Core: import as a pure function from header, tags, markers and audio key to a row, with a test tying each row field to a schema column. A scan's reconciliation with no I/O. Desktop: several roots, a cancellable scan, a bounded channel to the owner, a published window of sorted rows held in memory, a root change that keeps other connections | A generated directory of 50,000 files scans, cancels and restarts while a controller lists and reads. Proposed limit: no served read or listing takes longer than 1 s during the scan, against the deck's 10 s peer deadline. Past the limit the scan yields to serving. A stale result cannot fill a removed root. Track text is on Desktop's screen |
 | 4. Storage | After decisions 5 to 7, decision 4's SQLite options and the list's storage in decision 14. Consumers link `zlktr_library`. The store's reader, then its writer, with vectors from a second implementation and refusals for a truncated footer and a false offset. Schema version 1. Statements with their query plans tested. The service with `submit`, `turn` and `take` | Desktop writes a library that reopens. The deck's 32-bit build reads it in the ARM tests |
@@ -257,7 +256,7 @@ worktrees. Phase 3 needs phase 1's identity, version and path pieces.
 | The deck's control surface plan (XZ `wip/surface-api-plan`) | The browser's page and row, and what the screen says for a fault and a drive's state | This work owns the row type, the page's state and the listing. The surface owns navigation events, selection and scroll. Agree the page's interface before A6 or phase 2 changes a row |
 | The settings store and the screen (Core `topic/ui-plan`) | The drive's folder, the whole-file write, the browser's row and page | That work owns `settings.conf`, the settings' keeper in Core and text entry. This work owns the folder's layout, `drive.conf`, the row type and the page's summary. A settings save and a write to the drive's log are requests to the deck's shuttle, ordered with its reads |
 | The deck's transport and resident tracks ([deck transport](spec/deck-transport.md), proposed) | The loader, lanes and arena, the load request, the listing a deck's track came from | The deck work owns `xz:disk/Loader.zig`, `lane.zig`, the arena and Core's deck model, and lands first. This work owns the listing, its order and the row, `xz:files/Files.zig`'s peer half and Core's files, 9P, link and listing. In the loader it takes only the version comparison, the tree's names and the play meter, after the rework. A resident track keeps the whole version it was opened with and says that it was heard. Track search has one implementation, to the deck work's contract |
-| Deck thread work in `xz:threads/Disk.zig` and `Net.zig` | The reach in A5 with its stalled peer, and the random source, random bytes and queue assert defects | Whichever change lands second rebases. The three [defects](#defects-found) marked for that work are handed to it before phase 2 starts |
+| Deck thread work in `xz:threads/Disk.zig` and `Net.zig` | The random source, random bytes and queue assert defects | Whichever change lands second rebases. The three [defects](#defects-found) marked for that work are handed to it before phase 2 starts |
 
 The step that handles navigation reads the page by value today for LOAD,
 clamping and paging. The agreed interface must give it those answers without
