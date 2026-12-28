@@ -143,7 +143,8 @@ it does not know (`fromWord` gives null).
 
 **The screen and the log say what they say today.** INFO's row prints a refusal as a deck's
 band does, its word in capitals with the parts spaced: `NOT EXFAT`, `UNREADABLE`, `NOT
-MOUNTED`, the three texts it has now, by the band's own function (`scene/decks.zig`, made public) in place of a table. The
+MOUNTED`, the three texts it has now, by the band's own function (`reason` in `scene/decks.zig`), which moves
+to `refusal.zig`, in place of a table. The
 disk thread's line prints the tag, which keeps its name. What is lost is the compiler's word
 that a drive is refused for one of three reasons only; the machine's tests hold each
 transition to its reason.
