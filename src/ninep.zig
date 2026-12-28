@@ -11,6 +11,7 @@
 //!   server     one connection of a server: fids, pending requests, pairing, a tree through Host
 //!   client     one connection of a client: files, requests outstanding, a result a request
 //!   opening    what makes a client's session: the version, pairing or a resume, the attach
+//!   reach      one outgoing connection's life: its deadline, who answered, the next try
 //!   tree       the places every device's tree is made of: their names, walks, stats and reads
 //!   link       a connection as a value: a socket's bytes on one side, the machine in the middle
 //!   seal       one whole message as a sealed record: ChaCha20-Poly1305, a count a direction
@@ -25,6 +26,7 @@ pub const pairs = @import("ninep/pairs.zig");
 pub const server = @import("ninep/server.zig");
 pub const client = @import("ninep/client.zig");
 pub const opening = @import("ninep/opening.zig");
+pub const reach = @import("ninep/reach.zig");
 pub const tree = @import("ninep/tree.zig");
 pub const link = @import("ninep/link.zig");
 pub const seal = @import("ninep/seal.zig");
@@ -45,6 +47,7 @@ test {
     _ = server;
     _ = client;
     _ = opening;
+    _ = reach;
     _ = tree;
     _ = link;
     _ = seal;
