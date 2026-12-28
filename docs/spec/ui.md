@@ -279,7 +279,7 @@ another `Values`, not the settings in force.
 | A pointing device | its node is read whenever it has events, so the kernel's queue does not fill. Motion is summed by the caller and sent as one `motion` no more often than once in `constants.ui.motion_ms` (proposed 16, a panel refresh); a button or the wheel is sent at once, after the motion summed before it. So a device's 1,000 reports a second are at most 63 motion steps and publications a second |
 | Other sources | read to a stated most of events a wake |
 | Publication | once a wake, only when the model changed |
-| A frame | built when the display's frame event comes and what would be drawn differs from the last frame: the model's generation moved, how far a deck's panel has grown or whether the pairing box is up differs at the frame's time, a deck's view differs or the deck is moving, a waveform changed, or a blink's edge is due. Otherwise nothing is built or painted |
+| A frame | built when the display's frame event comes and what would be drawn differs from the last frame: the model's generation moved, how far a deck's panel has grown or whether the pairing box is up differs at the frame's time, the whole seconds or the tries a standing code has left differ, a deck's view differs or the deck is moving, a waveform changed, or a blink's edge is due. Otherwise nothing is built or painted |
 | Overload | an input ring full: the source's levels are sent afresh when there is room, and the loss counted. Never a block |
 | Atomics | none of its own: the model crosses in `rt.Published`, whose generation is 32 bits ([realtime.md](realtime.md)) |
 
