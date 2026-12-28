@@ -147,7 +147,7 @@ converter, a drive's preparing and a deck's reader alike.
 | Name | Is |
 |---|---|
 | `Layout` | a writer's value: the converted frames, the bytes of tags before the audio, whether there is a waveform, the bytes of pictures. `fits()`: audio, tags within `tags_bytes_max`, a size RIFF's 32 bits count; every other function takes a layout that fits. `audioOffset()`, `audioBytes()`, `waveformAt()`, `picturesAt()`, `afterData()`, `size()`: every place and the file's size before a sample is converted. `mark(source)`, `head(source)` (the first 84 bytes, the mark the layout's own), `tagsHead()`, `dataHead()`, `waveformHead()`, `picturesHead()`: the bytes a writer puts between the bodies it is given |
-| `Mark` | the mark as a value, `encode()` and `decode()`. A layout byte not 1 is `UnknownLayout`; a mark that can be true of no file (no frames; the first sample before byte 92, past 65,636, at an odd byte or after a chunk too small to be one; a whole past what RIFF's 32 bits count) is `BadMark`, so every place worked from a mark read is a sum that cannot overflow. A reader's places from the mark alone: `audioBytes()`, `fileBytes()` (held to the stat's size), `dataHeadAt()` and `isDataHead(8 bytes)` (the `data` head that bears the mark out), `waveformAt()` (where what follows `data` begins: `Wave.check` on the bytes there says whether it is the waveform), `overviewAt()`, `rowAt(row)`, and `picturesAt(waveform)`, `picturesBytes(waveform)` for the pictures' chunk given that answer |
+| `Mark` | the mark as a value, `encode()` and `decode()`. A layout byte not 1 is `UnknownLayout`; a mark that can be true of no file (no frames; the first sample before byte 92, past 65,636, at an odd byte or after a chunk too small to be one; a whole past what RIFF's 32 bits count; a source whose rate and frames do not give the converted frames by `units.framesAt`, a rate of 0 among them) is `BadMark`, so every place worked from a mark read is a sum that cannot overflow, and a position is mapped by a rate that is one. A reader's places from the mark alone: `audioBytes()`, `fileBytes()` (held to the stat's size), `dataHeadAt()` and `isDataHead(8 bytes)` (the `data` head that bears the mark out), `waveformAt()` (where what follows `data` begins: `Wave.check` on the bytes there says whether it is the waveform), `overviewAt()`, `rowAt(row)`, and `picturesAt(waveform)`, `picturesBytes(waveform)` for the pictures' chunk given that answer |
 | `markOf(first 84 bytes)` | the mark of a file in the form, checked as `decode` checks it; null for a file that is not (any part of the fixed head another: not RIFF/WAVE, an extensible or float `fmt `, another rate, depth or channel count, no mark's chunk of 40 bytes at byte 36), so a reader picks its byte path with one read |
 | `Wave` | the waveform chunk's lead, its chunk head and its body's own, 24 bytes: `rows(frames)`, `bodyBytes(frames)`, `encode(frames)`, `check(24 bytes, mark)`: `Mismatch` for another chunk's name, size, row's frames, columns or rows, `UnknownLayout` for another layout byte |
 | `pack(frames, out)` | `[2]f32` frames to the words of `data` by `audio.sample.wordOf`, left then right; the count held to full scale, what is not a number among them |
@@ -297,11 +297,17 @@ library's files as they are, or converted to the page form under the same name; 
 `zlktr-desktop`'s net.md, library.md and plan. Still to change:
 
 - A file in the form already, put among a library's own files, is served as it is, so its
-  mark is of the source it was first made of: that source's version, rate and frames, not
-  its own file's. Proposed to the library: the row made of such a file takes the rate and the
-  frames from the mark, so that row and mark are equal as a deck requires; the mark's version
-  is then compared with no row's and no qid's. Until then a deck plays it by its mark and
-  does not apply the row's marks.
+  mark is of the source it was first made of. Agreed with the library, for its scan: the row
+  made of such a file takes the rate and the frames from the mark, so that row and mark are
+  equal as a deck requires, and everything else from the file as it lies; the audio key is
+  of its own `data`, unless whoever made the file from a known source wrote the row, whose
+  key is then the source's. Whoever plays such a row by its WAV header, the desktop's own
+  player included, maps positions between the row's rate and 44,100 Hz.
+- What a mark's version is compared with, proposed by the library's session, the deck's to
+  agree since the load is its own: with no row's version and no qid's, for any file. A row's
+  version is compared with the qid's; a mark with the mark of the pages already held. Row
+  and mark being equal means their rate and frames. A file converted at its open has its
+  source's version in its qid already, and a deck cannot tell one served as it is.
 - `zlktr-xz`, files.md: "The desktop needs neither conversion nor the resampler for its
   library"; and the loader gains the byte path and its refusals.
 - [ninep.md](ninep.md), a listing's `version` ("another when the file's contents are"):

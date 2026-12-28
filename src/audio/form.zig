@@ -14,6 +14,7 @@
 const std = @import("std");
 const constants = @import("../constants.zig");
 const model = @import("../model.zig");
+const units = @import("../units.zig");
 const sample = @import("sample.zig");
 
 const c = constants.audio_form;
@@ -80,7 +81,8 @@ pub const Mark = struct {
         UnknownLayout,
         /// A mark that can be of no file in the form: no frames; audio that begins where no
         /// file's does (before the head's end, past the most tags allow, at an odd byte, or
-        /// after a chunk too small to be one); or a whole past what RIFF's size counts.
+        /// after a chunk too small to be one); a whole past what RIFF's size counts; or a
+        /// source whose rate and frames do not give the converted frames.
         BadMark,
     };
 
@@ -92,6 +94,13 @@ pub const Mark = struct {
         if (m.audio_offset != audio_offset_least and m.audio_offset < audio_offset_least + chunkBytes(1)) return false;
         // each part is under 2^33: the sum is far within 64 bits
         return m.audio_offset + m.frames * frame_bytes + m.after_data - chunk_head <= std.math.maxInt(u32);
+    }
+
+    /// Whether the source's rate and frames give the converted frames, by the one length
+    /// every program gives a converted track. So whoever maps a position by a mark read has
+    /// a rate that is not 0, and a length that is the file's.
+    fn sourceGives(m: Mark) bool {
+        return m.source_rate != 0 and units.framesAt(m.source_frames, m.source_rate, c.rate_hz) == m.frames;
     }
 
     pub fn encode(m: Mark) [bytes]u8 {
@@ -120,7 +129,7 @@ pub const Mark = struct {
             .after_data = std.mem.readInt(u32, b[32..36], .little),
             .audio_offset = std.mem.readInt(u32, b[36..40], .little),
         };
-        if (!m.within()) return error.BadMark;
+        if (!m.within() or !m.sourceGives()) return error.BadMark;
         return m;
     }
 
@@ -451,12 +460,12 @@ fn fileOf(list: *std.ArrayList(u8), l: Layout, source: Layout.Source) !void {
 }
 
 test "the mark's bytes are these, and come back the same mark" {
-    const m: Mark = .{ .converter = 0x01020304, .source_version = 0x05060708, .source_rate = 48_000, .source_frames = 0x1112131415161718, .frames = 0x21222324, .after_data = 0x31323334, .audio_offset = 0x4142 };
+    const m: Mark = .{ .converter = 0x01020304, .source_version = 0x05060708, .source_rate = 44_100_000, .source_frames = 0x816d5944a0, .frames = 0x21222324, .after_data = 0x31323334, .audio_offset = 0x4142 };
     const want = [_]u8{ 1, 0, 0, 0 } ++
         [_]u8{ 0x04, 0x03, 0x02, 0x01 } ++
         [_]u8{ 0x08, 0x07, 0x06, 0x05 } ++
-        [_]u8{ 0x80, 0xbb, 0x00, 0x00 } ++
-        [_]u8{ 0x18, 0x17, 0x16, 0x15, 0x14, 0x13, 0x12, 0x11 } ++
+        [_]u8{ 0xa0, 0xe9, 0xa0, 0x02 } ++
+        [_]u8{ 0xa0, 0x44, 0x59, 0x6d, 0x81, 0x00, 0x00, 0x00 } ++
         [_]u8{ 0x24, 0x23, 0x22, 0x21, 0, 0, 0, 0 } ++
         [_]u8{ 0x34, 0x33, 0x32, 0x31 } ++
         [_]u8{ 0x42, 0x41, 0x00, 0x00 };
@@ -475,7 +484,7 @@ test "a mark of another layout is refused by its first byte, whatever its reserv
     try testing.expectError(error.UnknownLayout, Mark.decode(&b));
 }
 
-test "a mark that lies is refused: no frames, more than data counts, audio before the head's end or past the most tags allow" {
+test "a mark that lies is refused: no frames, more than data counts, audio before the head's end or past the most tags allow, a source that does not give its frames" {
     const good: Mark = .{ .converter = 1, .source_version = 2, .source_rate = 44_100, .source_frames = 3, .frames = 3, .after_data = 0, .audio_offset = 92 };
     const Case = struct { at: usize, value: u64, bytes: usize, ok: bool };
     const cases = [_]Case{
@@ -500,16 +509,25 @@ test "a mark that lies is refused: no frames, more than data counts, audio befor
         // 92 and 18 of audio, less RIFF's 8, leave 4,294,967,193 after the audio
         .{ .at = 32, .value = 4_294_967_193, .bytes = 4, .ok = true },
         .{ .at = 32, .value = 4_294_967_194, .bytes = 4, .ok = false },
+        // the source's rate: none; one at which three frames are not three
+        .{ .at = 12, .value = 0, .bytes = 4, .ok = false },
+        .{ .at = 12, .value = 96_000, .bytes = 4, .ok = false },
+        // its frames: none, one more, and more than any file has
+        .{ .at = 16, .value = 0, .bytes = 8, .ok = false },
+        .{ .at = 16, .value = 4, .bytes = 8, .ok = false },
+        .{ .at = 16, .value = std.math.maxInt(u64), .bytes = 8, .ok = false },
     };
     for (cases) |case| {
         var b = good.encode();
         if (case.bytes == 8) std.mem.writeInt(u64, b[case.at..][0..8], case.value, .little) else std.mem.writeInt(u32, b[case.at..][0..4], @intCast(case.value), .little);
+        // a source at the form's rate has the converted frames, so that they alone are tried
+        if (case.at == 24) std.mem.writeInt(u64, b[16..24], case.value, .little);
         if (case.ok) {
             _ = try Mark.decode(&b);
         } else try testing.expectError(error.BadMark, Mark.decode(&b));
     }
     // a mark built by hand is held to the same bounds where it is used
-    const largest: Mark = .{ .converter = 0, .source_version = 0, .source_rate = 1, .source_frames = 1, .frames = 3, .after_data = 4_294_967_193, .audio_offset = 92 };
+    const largest: Mark = .{ .converter = 0, .source_version = 0, .source_rate = 44_100, .source_frames = 3, .frames = 3, .after_data = 4_294_967_193, .audio_offset = 92 };
     try testing.expectEqual(@as(u64, 4_294_967_303), (try Mark.decode(&largest.encode())).fileBytes());
 }
 
@@ -595,7 +613,8 @@ test "a file with no tags, no waveform and no picture is its head, data's head a
     const l: Layout = .{ .frames = 5, .waveform = false };
     var file: std.ArrayList(u8) = .empty;
     defer file.deinit(testing.allocator);
-    try fileOf(&file, l, some_source);
+    // five frames at 48,000 Hz are nearest to five at 44,100
+    try fileOf(&file, l, .{ .converter = 3, .version = 4, .rate = 48_000, .frames = 5 });
     try testing.expectEqual(@as(usize, 84 + 8 + 30), file.items.len);
     try testing.expectEqual(@as(u64, 92), l.audioOffset());
     try testing.expectEqual(@as(u64, 0), l.afterData());
@@ -658,7 +677,7 @@ test "a file with pictures and no waveform: what follows the audio is not taken 
 
 test "a file that is not in the form has no mark, by each part of its head" {
     const l: Layout = .{ .frames = 10 };
-    const good = l.head(some_source);
+    const good = l.head(.{ .converter = 3, .version = 4, .rate = 48_000, .frames = 11 });
     try testing.expect(try markOf(&good) != null);
     const Change = struct { at: usize, bytes: []const u8 };
     const not_the_form = [_]Change{

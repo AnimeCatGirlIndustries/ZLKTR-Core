@@ -525,6 +525,10 @@ test "the pieces joined are the file: its head and tags, its audio as the conver
         file[@intCast(mark.dataHeadAt())] = 'D';
         try testing.expect(try planOf(read, file.len, 9, &plan_room) != .in_form);
         file[@intCast(mark.dataHeadAt())] = 'd';
+        const source_rate = file[56..60];
+        std.mem.writeInt(u32, source_rate, 0, .little);
+        try testing.expect(try planOf(read, file.len, 9, &plan_room) != .in_form);
+        std.mem.writeInt(u32, source_rate, case.rate, .little);
         try out.appendSlice(a, "\x00\x00");
         try testing.expect(try planOf(Bytes{ .bytes = out.items }, out.items.len, 9, &plan_room) != .in_form);
     }
