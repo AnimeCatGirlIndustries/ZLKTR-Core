@@ -43,12 +43,13 @@ pub const Info = struct {
 pub const max_frame_bytes = 144_000 * 320 / 32_000 + 1;
 
 /// A frame's header: its version's samples a frame, its rate, its length in bytes, and the
-/// side information's length (where a Xing tag begins). A value.
+/// side information's length (where a Xing tag begins), and its channels. A value.
 pub const FrameHeader = struct {
     samples: u32,
     rate: u32,
     bytes: u32,
     side: u32,
+    channels: u8,
 };
 
 /// The header of the frame whose first four bytes are `b`; null when they are not a
@@ -79,6 +80,7 @@ pub fn frameHeader(b: *const [4]u8) ?FrameHeader {
         .rate = rate,
         .bytes = (if (mpeg1) @as(u32, 144_000) else 72_000) * kbps / rate + padding,
         .side = if (mpeg1) (if (mono) @as(u32, 17) else 32) else (if (mono) @as(u32, 9) else 17),
+        .channels = if (mono) 1 else 2,
     };
 }
 
@@ -117,16 +119,18 @@ pub fn parse(source: anytype) Error!Info {
     }
     const total = @as(u64, count) * header.samples;
     if (total <= delay + padding) return error.Empty;
-    return .{ .audio_offset = offset + header.bytes, .frames = total - delay - padding, .rate = header.rate, .skip = delay + constants.audio.mp3_decoder_delay, .channels = if (first[3] >> 6 == 3) 1 else 2 };
+    return .{ .audio_offset = offset + header.bytes, .frames = total - delay - padding, .rate = header.rate, .skip = delay + constants.audio.mp3_decoder_delay, .channels = header.channels };
 }
 
 test "a frame's header: each version's samples, rate and length; a reserved or other layer is none" {
     // MPEG-1, 128 kbit/s, 44,100 Hz, stereo: 417 bytes, 32 of side information
     const one = frameHeader(&.{ 0xFF, 0xFB, 0x90, 0x00 }).?;
-    try std.testing.expectEqual(FrameHeader{ .samples = 1152, .rate = 44_100, .bytes = 417, .side = 32 }, one);
+    try std.testing.expectEqual(FrameHeader{ .samples = 1152, .rate = 44_100, .bytes = 417, .side = 32, .channels = 2 }, one);
+    // joint stereo and two channels of their own are two channels as well
+    for ([_]u8{ 0x40, 0x80 }) |mode| try std.testing.expectEqual(one, frameHeader(&.{ 0xFF, 0xFB, 0x90, mode }).?);
     // MPEG-2, 64 kbit/s, 22,050 Hz, mono, padded: 208 bytes and the padding's one
     const two = frameHeader(&.{ 0xFF, 0xF3, 0x82, 0xC0 }).?;
-    try std.testing.expectEqual(FrameHeader{ .samples = 576, .rate = 22_050, .bytes = 208 + 1, .side = 9 }, two);
+    try std.testing.expectEqual(FrameHeader{ .samples = 576, .rate = 22_050, .bytes = 208 + 1, .side = 9, .channels = 1 }, two);
     try std.testing.expectEqual(@as(?FrameHeader, null), frameHeader(&.{ 0xFF, 0xEB, 0x90, 0x00 }));
     try std.testing.expectEqual(@as(?FrameHeader, null), frameHeader(&.{ 0xFF, 0xFD, 0x90, 0x00 }));
     try std.testing.expectEqual(@as(?FrameHeader, null), frameHeader(&.{ 0xFF, 0xFB, 0xF0, 0x00 }));

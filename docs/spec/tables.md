@@ -240,7 +240,7 @@ rating is thousands of index entries.
 | `AssetKind`'s cases and numbers, which the `asset` table's `kind` holds, come with the container's code ([container.md](container.md), proposed, Q1 to Q7 with the owner). How a library knows an asset's bytes are gone is the container's check (`Entry.check`) |
 | `file` and `tag` have a `rev` and no index on it, so "what changed since" in them is a scan; `library`'s `rev` means something else |
 | A row whose sorted column is NULL (no tempo, key, added time or play) is in no range of `column > ?`: the browser's statements must read those rows in a range of their own (`column IS NULL AND id > ?`), first or last |
-| `model.library.File` has no field yet for the audio region or the artwork |
+| `model.library.File` has no field yet for the artwork |
 | Artwork: the jog's form is [drive.md](drive.md#a-tracks-artwork-for-a-decks-jog); larger art for the desktop is not placed |
 | How the desktop proposes variation groups, and whether a file's tags say clean or explicit |
 | The signing key's cap of 64 bytes holds Ed25519 and nothing post-quantum; a larger algorithm is a schema version. A stick cannot show that its key was invalidated, so a deck with no network honours it until a desktop rewrites the stick |

@@ -35,14 +35,16 @@ pub const Room = struct {
 /// What a file says of itself. A value with no pointer in it; its texts lie in the `Room` it
 /// was read with.
 pub const Facts = struct {
+    /// The length it was read as.
+    file_bytes: u64,
     header: audio.Header,
     container: enums.Container,
-    /// The file's audio by name. Null where there is none: an MP3, whose region is not defined
-    /// (docs/spec/audio-key.md, Gaps), a file `made` from another, and one with no byte of audio,
-    /// which would share its key with every other such file.
-    key: ?ids.AudioKey,
-    /// The file is in a deck's page form, made from another file: a key of its audio would name
-    /// the copy, and its depth says nothing of the source's.
+    /// The file's audio by name, and the bytes the name was made of. Null where there is none: an
+    /// MP3, whose region is not defined (docs/spec/audio-key.md, Gaps), and a file with no byte of
+    /// audio, which would share its key with every other such file.
+    named: ?struct { key: ids.AudioKey, region: units.Span },
+    /// The file is in a deck's page form, made from another file: its depth says nothing of the
+    /// source's, and its key names this copy.
     made: bool,
     /// Why no deck plays it, though its header is read (`form_file.refusalOf`). Null when its
     /// header says nothing against it: a FLAC or an MP3 cut short may not be known for one.
@@ -91,13 +93,14 @@ pub fn read(source: anytype, file_bytes: u64, room: *Room, marks: ?*Marks) error
     if (header.rate() == 0) return .{ .refused = .unsupported_rate };
 
     var facts: Facts = .{
+        .file_bytes = file_bytes,
         .header = header,
         .container = switch (header) {
             .pcm => if (std.mem.eql(u8, &magic, "RIFF")) .wav else .aiff,
             .flac => .flac,
             .mp3 => .mp3,
         },
-        .key = null,
+        .named = null,
         .made = try form_file.markOf(source, file_bytes) != null,
         .unplayable = form_file.refusalOf(header, file_bytes),
         .texts = .{},
@@ -106,8 +109,9 @@ pub fn read(source: anytype, file_bytes: u64, room: *Room, marks: ?*Marks) error
         .bitrate_kbps = bitrateOf(header, file_bytes),
     };
 
-    if (!facts.made) if (header.region(file_bytes)) |region| if (region.len != 0) {
-        facts.key = audio_key.compute(source, region, &room.window) catch return error.ReadFailed;
+    if (header.region(file_bytes)) |region| if (region.len != 0) {
+        const key = audio_key.compute(source, region, &room.window) catch return error.ReadFailed;
+        facts.named = .{ .key = key, .region = region };
     };
 
     if (tags.texts(source, file_bytes, &room.texts)) |found| {
@@ -227,20 +231,18 @@ pub const GivenFile = struct {
     root: ids.Uid,
     /// Relative to its root, as the file system gave it. Borrowed: the row holds this slice.
     path: []const u8,
-    /// The length `read` was given, and the time taken with it, before the read.
-    size_bytes: u64,
+    /// Taken with the length `read` was given, before the read.
     mtime_ms: units.WallMs,
 };
 
 /// A file's row from its facts. One with no audio key has no row, as every row names its audio.
 pub fn fileRow(facts: *const Facts, given: GivenFile) error{NoAudioKey}!library.File {
-    const key = facts.key orelse return error.NoAudioKey;
-    const region = facts.header.region(given.size_bytes).?; // the key was made of it
+    const named = facts.named orelse return error.NoAudioKey;
     return .{
-        .audio_key = key,
+        .audio_key = named.key,
         .root = given.root,
         .path = given.path,
-        .size_bytes = given.size_bytes,
+        .size_bytes = facts.file_bytes,
         .mtime_ms = given.mtime_ms,
         .container = facts.container,
         .encoding = facts.encoding(),
@@ -249,8 +251,8 @@ pub fn fileRow(facts: *const Facts, given: GivenFile) error{NoAudioKey}!library.
         .depth_bits = facts.header.bits() orelse 0,
         .bitrate_kbps = facts.bitrate_kbps,
         .frames = facts.header.frames(),
-        .region_offset = region.offset,
-        .region_bytes = region.len,
+        .region_offset = named.region.offset,
+        .region_bytes = named.region.len,
         .analysis = .none,
         .missing = false,
     };
@@ -424,10 +426,10 @@ test "a file of each kind with every field gives a whole row, its text fit to st
         try testing.expectEqual(@as(?u16, if (mp3) 128 else null), facts.bitrate_kbps);
         try testing.expectEqual(@as(u32, if (mp3) 128 else 1_016_044), row.quality);
         if (mp3) {
-            try testing.expectEqual(@as(?ids.AudioKey, null), facts.key);
+            try testing.expect(facts.named == null);
         } else {
             const region = facts.header.region(file.items.len).?;
-            try testing.expectEqual(try audio_key.compute(source, region, &test_room.window), facts.key.?);
+            try testing.expectEqual(try audio_key.compute(source, region, &test_room.window), facts.named.?.key);
         }
         try testing.expectEqual(@as(?units.Frames, 44_100), test_marks.points.hotCue(2));
         try testing.expect(test_marks.grid == .grid);
@@ -443,7 +445,7 @@ test "a file's row is its header's facts, its key and its region, and what is gi
         try wholeOf(&file, container);
         const source: tags.Bytes = .{ .bytes = file.items };
         const facts = (try read(source, file.items.len, &test_room, null)).audio;
-        const given: GivenFile = .{ .root = .from(3), .path = "a/b", .size_bytes = file.items.len, .mtime_ms = .from(5) };
+        const given: GivenFile = .{ .root = .from(3), .path = "a/b", .mtime_ms = .from(5) };
         if (container == .mp3) {
             try testing.expectError(error.NoAudioKey, fileRow(&facts, given));
             continue;
@@ -451,7 +453,7 @@ test "a file's row is its header's facts, its key and its region, and what is gi
         const row = try fileRow(&facts, given);
         try testing.expectEqual(given.root, row.root);
         try testing.expectEqualStrings("a/b", row.path);
-        try testing.expectEqual(given.size_bytes, row.size_bytes);
+        try testing.expectEqual(file.items.len, row.size_bytes);
         try testing.expectEqual(given.mtime_ms, row.mtime_ms);
         try testing.expectEqual(container, row.container);
         try testing.expectEqual(@as(enums.Encoding, if (container == .flac) .flac else .pcm), row.encoding);
@@ -466,6 +468,18 @@ test "a file's row is its header's facts, its key and its region, and what is gi
         try testing.expect(row.analysis == .none and !row.missing);
         try testing.expectEqual(trackRow(&facts, &test_room, given_all).quality, row.quality());
     }
+}
+
+test "a file's row has its own depth and rate" {
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(gpa);
+    try fileOf(&file, .wav, "", &.{});
+    file.items[24..28].* = "\x80\xbb\x00\x00".*; // 48,000 Hz
+    file.items[34] = 24;
+    const facts = (try read(tags.Bytes{ .bytes = file.items }, file.items.len, &test_room, null)).audio;
+    const row = try fileRow(&facts, .{ .root = .from(3), .path = "", .mtime_ms = .from(5) });
+    try testing.expectEqual(@as(u8, 24), row.depth_bits);
+    try testing.expectEqual(@as(u32, 48_000), row.rate_hz);
 }
 
 test "an MP3's channels are its first frame's" {
@@ -506,7 +520,7 @@ test "tags that do not hold together refuse nothing: the audio's facts and its k
     defer file.deinit(gpa);
     try fileOf(&file, .wav, tag.items, &.{});
     const facts = (try read(tags.Bytes{ .bytes = file.items }, file.items.len, &test_room, &test_marks)).audio;
-    try testing.expect(facts.unread and facts.key != null);
+    try testing.expect(facts.unread and facts.named != null);
     try testing.expectEqualStrings("", trackRow(&facts, &test_room, given_all).title);
     try testing.expect(test_marks.points.defined == 0 and test_marks.grid == .none);
     // said by the texts' own read too, when no marks are asked for
@@ -606,7 +620,7 @@ test "a file with a header and no audio has no key" {
     defer file.deinit(gpa);
     try fileOf(&file, .wav, "", &.{});
     const facts = (try read(tags.Bytes{ .bytes = file.items[0..44] }, 44, &test_room, null)).audio;
-    try testing.expect(facts.key == null and facts.unplayable == .incomplete);
+    try testing.expect(facts.named == null and facts.unplayable == .incomplete);
 }
 
 test "a tag's edges: a tempo out of range is none, a count of the tag's own is taken where Serato has none, a text of nothing to see is none" {
@@ -645,10 +659,10 @@ test "a file no header reader takes is refused by its word; one read but not pla
     const short = file.items[0 .. file.items.len - 1000];
     const facts = (try read(tags.Bytes{ .bytes = short }, short.len, &test_room, null)).audio;
     try testing.expectEqual(@as(?Refusal, .incomplete), facts.unplayable);
-    try testing.expectEqual(try audio_key.compute(tags.Bytes{ .bytes = short }, .{ .offset = 44, .len = short.len - 44 }, &test_room.window), facts.key.?);
+    try testing.expectEqual(try audio_key.compute(tags.Bytes{ .bytes = short }, .{ .offset = 44, .len = short.len - 44 }, &test_room.window), facts.named.?.key);
 }
 
-test "a file in the page form is known for one made from another: no key, and no claim to its source's quality" {
+test "a file in the page form is known for one made from another: its key is of its own audio, and it makes no claim to its source's quality" {
     const form = audio.form;
     const layout: form.Layout = .{ .frames = 4000, .waveform = false };
     var file: std.ArrayList(u8) = .empty;
@@ -657,7 +671,10 @@ test "a file in the page form is known for one made from another: no key, and no
     try file.appendSlice(gpa, &layout.dataHead());
     try file.appendNTimes(gpa, 0, @intCast(layout.size() - file.items.len));
     const facts = (try read(tags.Bytes{ .bytes = file.items }, file.items.len, &test_room, null)).audio;
-    try testing.expect(facts.made and facts.key == null and facts.unplayable == null);
+    try testing.expect(facts.made and facts.unplayable == null);
+    const data: units.Span = .{ .offset = facts.header.audioOffset(), .len = 4000 * 6 };
+    try testing.expectEqual(data, facts.named.?.region);
+    try testing.expectEqual(try audio_key.compute(tags.Bytes{ .bytes = file.items }, data, &test_room.window), facts.named.?.key);
     try testing.expectEqual(@as(u32, 0), trackRow(&facts, &test_room, given_all).quality);
 }
 
