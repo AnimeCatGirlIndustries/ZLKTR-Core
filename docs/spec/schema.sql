@@ -27,7 +27,8 @@
 -- Fixed by `library.create` before this text runs (constants.schema):
 --   page_size=4096, encoding='UTF-8', auto_vacuum=NONE
 -- Per connection, not stored here (schema.md, Threads and files):
---   a drive:  journal_mode=PERSIST, synchronous=FULL, journal_size_limit, foreign_keys=ON
+--   a drive:  journal_mode=PERSIST, synchronous=FULL, fullfsync=ON, journal_size_limit,
+--             foreign_keys=ON
 --   local:    journal_mode=WAL, synchronous=NORMAL, foreign_keys=ON
 -- No transaction writes more than constants.schema.transaction_rows rows, and each is whole
 -- on its own: what a row names is committed in the same transaction or an earlier one.

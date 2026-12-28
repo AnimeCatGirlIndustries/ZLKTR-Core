@@ -91,15 +91,16 @@ pub const Kind = union(enum) {
 
 /// Open a drive's library at `path` (exactly that file; the caller's, needed only for the
 /// call): `journal_mode=PERSIST` with `constants.schema.drive_journal_limit_bytes`,
-/// `synchronous=FULL`, `foreign_keys=ON`, never memory-mapped, the cache and growth step
-/// the caller's. Its identity and version are checked first, and nothing is set on a file
-/// that is not a library at this version.
+/// `synchronous=FULL`, `fullfsync=ON`, `foreign_keys=ON`, never memory-mapped, the cache and
+/// growth step the caller's. Its identity and version are checked first, and nothing is
+/// written to a file that is not a library at this version.
 ///
 /// Opening writes nothing but the rollback of a hot journal, which SQLite forces; on a
 /// connection opened for reading that is `ReadOnly`.
 pub fn openDrive(path: [*:0]const u8, options: Options, drive: Drive) Error!Connection {
     const db = try openFile(path, flagsOf(options.access), options.vfs);
     errdefer sqlite.close(db);
+    try syncFully(db);
     try checkIdentity(db);
     try configureDrive(db, drive);
     return .{ .db = db };
@@ -123,6 +124,7 @@ pub fn openLocal(path: [*:0]const u8, options: Options) Error!Connection {
 pub fn create(path: [*:0]const u8, vfs: ?[*:0]const u8, kind: Kind) Error!Connection {
     const db = try openFile(path, sqlite.open_readwrite | sqlite.open_create, vfs);
     errdefer sqlite.close(db);
+    if (kind == .drive) try syncFully(db);
     if (try queryInt(db, "PRAGMA page_count") != 0) return error.NotEmpty;
     try run(db, std.fmt.comptimePrint("PRAGMA page_size = {d}", .{constants.schema.page_bytes}));
     try run(db, std.fmt.comptimePrint("PRAGMA auto_vacuum = {d}", .{constants.schema.auto_vacuum}));
@@ -197,6 +199,14 @@ fn checkIdentity(db: *sqlite.Db) Error!void {
     if (try queryInt(db, "PRAGMA user_version") != constants.schema.version) return error.UnknownSchema;
 }
 
+/// Make each sync of this connection one that reaches the drive. On macOS a plain fsync
+/// leaves the bytes in the drive's own cache, in no promised order; SQLite asks for more
+/// (`F_FULLFSYNC`) only when told to. A system without that call ignores the setting.
+/// Called before the first read, which may roll a hot journal back and sync that.
+fn syncFully(db: *sqlite.Db) Error!void {
+    try run(db, "PRAGMA fullfsync = ON");
+}
+
 fn configureDrive(db: *sqlite.Db, drive: Drive) Error!void {
     try setJournal(db, "PERSIST");
     try run(db, std.fmt.comptimePrint("PRAGMA journal_size_limit = {d}", .{constants.schema.drive_journal_limit_bytes}));
@@ -248,6 +258,7 @@ test "a drive's library made: its page size, encoding, vacuum, identity and conn
     try testing.expectEqual(@as(i64, constants.schema.version), try pragmaInt(made, "user_version"));
     try testing.expectEqual(@as(i64, constants.schema.drive_journal_limit_bytes), try pragmaInt(made, "journal_size_limit"));
     try testing.expectEqual(@as(i64, 2), try pragmaInt(made, "synchronous")); // FULL
+    try testing.expectEqual(@as(i64, 1), try pragmaInt(made, "fullfsync"));
     try testing.expectEqual(@as(i64, 1), try pragmaInt(made, "foreign_keys"));
     try testing.expectEqual(@as(i64, -256), try pragmaInt(made, "cache_size"));
     const encoding = try sqlite.prepare(made.db, "PRAGMA encoding");
@@ -279,6 +290,7 @@ test "a library made is opened again, for writing and for reading; a second crea
         const opened = try openDrive(path, .{}, test_drive);
         defer opened.close();
         try testing.expectEqual(@as(i64, 1), try queryInt(opened.db, "SELECT value FROM meta WHERE key = 'created_ms'"));
+        try testing.expectEqual(@as(i64, 1), try pragmaInt(opened, "fullfsync"));
         const mode = try sqlite.prepare(opened.db, "PRAGMA journal_mode");
         defer sqlite.finalize(mode);
         try testing.expect(try sqlite.step(mode));
