@@ -9,6 +9,7 @@
 const std = @import("std");
 const p = @import("ninep/protocol.zig");
 const codec = @import("ninep/codec.zig");
+const Text = @import("text.zig").Text;
 
 /// A hidden name: one that begins with a dot, as a drive's own folder (`.zlktr`), a Mac's
 /// `._` files and `.Trashes` do. What shows a directory to a person leaves it out, and a
@@ -83,28 +84,6 @@ pub fn stat(entry: Entry, path: u64) p.Stat {
     };
 }
 
-/// A name held in a value, at most `bytes` of it: kept past the listing it came from.
-pub fn Name(comptime bytes: usize) type {
-    return struct {
-        const Self = @This();
-
-        buf: [bytes]u8 = undefined,
-        len: std.math.IntFittingRange(0, bytes) = 0,
-
-        /// Null when the text is longer than a name holds.
-        pub fn of(text: []const u8) ?Self {
-            if (text.len > bytes) return null;
-            var out: Self = .{ .len = @intCast(text.len) };
-            @memcpy(out.buf[0..text.len], text);
-            return out;
-        }
-
-        pub fn slice(self: *const Self) []const u8 {
-            return self.buf[0..self.len];
-        }
-    };
-}
-
 /// What a `Window` holds, at compile time.
 pub const Shape = struct {
     /// The most names held.
@@ -154,7 +133,7 @@ pub fn Window(comptime shape: Shape) type {
         /// The text's end, and how much of it before that names still have.
         used: u32 = 0,
         live: u32 = 0,
-        boundary: Name(shape.name_bytes) = .{},
+        boundary: Text(shape.name_bytes) = .{},
         backwards: bool = false,
         /// Names were left out for want of room: there are more beyond the window that way.
         overflow: bool = false,
@@ -163,7 +142,7 @@ pub fn Window(comptime shape: Shape) type {
         /// from the start for the empty name. False, and nothing changed, when the boundary is
         /// longer than a name holds. The boundary may be a name this window holds.
         pub fn begin(self: *Self, boundary: []const u8, backwards: bool) bool {
-            self.boundary = Name(shape.name_bytes).of(boundary) orelse return false;
+            self.boundary = Text(shape.name_bytes).of(boundary) orelse return false;
             self.backwards = backwards;
             self.count = 0;
             self.added = 0;

@@ -6,6 +6,7 @@
 //!   constants   every number and name the library fixes, once
 //!   units       frames, the three kinds of time, musical time and tempo, colour
 //!   ids         Uid, AudioKey, Rev
+//!   text        text held in a value, at most so many bytes of it
 //!   refusal     the one closed set of refusals, by word
 //!   model       what a library holds: stored enums, rows, the waveform column
 //!   audio_key   what identifies a file's audio
@@ -36,6 +37,7 @@
 pub const constants = @import("constants.zig");
 pub const units = @import("units.zig");
 pub const ids = @import("ids.zig");
+pub const text = @import("text.zig");
 pub const refusal = @import("refusal.zig");
 pub const model = @import("model.zig");
 pub const audio_key = @import("audio_key.zig");
@@ -66,6 +68,7 @@ test {
     _ = constants;
     _ = units;
     _ = ids;
+    _ = text;
     _ = refusal;
     _ = model;
     _ = audio_key;

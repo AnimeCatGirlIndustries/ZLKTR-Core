@@ -16,7 +16,7 @@ feeds back what came of it.
 | `files/flights.zig` | `Shape`, `Id`, `Flights(Who, shape)` |
 | `files/peer.zig` | `Shape`, `Held`, `Submit`, `Result`, `Peer(Id, shape)`, `faultOf`: another device's session asked these ops ([ninep.md](ninep.md#a-session-as-a-volume)) |
 | `files/whole.zig` | `Outcome`, `Write`, `Read`, `name_most` |
-| `listing.zig` | beside `Entry`, `next`, `put`: `Name(bytes)`; `Shape` and `Window(shape)`, a folder's names [kept](#a-folder-kept-while-it-is-shown) |
+| `listing.zig` | beside `Entry`, `next`, `put`: `Shape` and `Window(shape)`, a folder's names [kept](#a-folder-kept-while-it-is-shown) |
 
 | Caller | For |
 |---|---|
@@ -44,7 +44,6 @@ to its result.
 | `Shape`, `Id` | `flights: u16`, `volumes: u8`; an entry's name, `slot: u16`, `generation: u16`, 32 bits so that it rides in a ring request's word | value |
 | `Flights(Who, shape)` | every op handed over and not yet answered: each `Flight` its asker (`Who`), its op, its volume, its deadline in the monotonic clock's nanoseconds, and the performer's own count of bytes moved, step and fault; how many are in flight in all and for each volume, and each volume's limit. `begin`, `get`, `end`, `overdue(now)`, `leaving(volume)`, `soonest` | value, placed once |
 | `whole.Write`, `whole.Read` | the machines: `init(volume, name, bytes or into)`; `next() ?Op`, the op to ask, null while one is out or at the end; `done(Done)`; `outcome`. A `Write` puts `bytes` under `name` in the volume's root by drive.md's rule: a copy (`.copy`), `.ready`, the file, then both removed, the directory synced before and after each. Where a write that did not end left both, its copy stands behind the file and none is made. A `Read` reads the copy into `into` where both are there, else the file; it writes nothing | value; the name and the bytes borrowed until it ends |
-| `listing.Name(bytes)` | a name held in a value: at most `bytes`; `of(text)`, null for a longer text; `slice()` | value |
 
 | Function | Does | Effects |
 |---|---|---|

@@ -1,6 +1,6 @@
 # browser: a page's rows, a source's state, and text held in a value
 
-Proposed. Piece A6 of the [library plan](../library-development.md#one-definition-for-each-shared-rule).
+Text is built; the rest is proposed. Piece A6 of the [library plan](../library-development.md#one-definition-for-each-shared-rule).
 One type each for text held in a value, a browser's row and page, and the state of a
 socket's drive. What the screen draws does not change by this.
 
