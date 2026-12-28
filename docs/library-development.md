@@ -36,46 +36,79 @@ proposed [deck transport](spec/deck-transport.md) and decision 15 from the
 | 3 | The deck's play report has no caller outside one machine test | **Answered: play counts stay.** The report is kept, and phase 6 gives it a caller and a holder | Phase 6 |
 | 4 | How a consumer builds Core's C-backed modules | Settled and built for the package: Core's `build.zig` is the one definition, each consumer takes Core as a Zig package at the commit its `build.zig.zon` names, and the package offers `zlktr_library` and `zlktr_mp3`. Open for phase 4: no consumer imports `zlktr_library`, and the package builds it with the test's SQLite flags, which leave out the write-ahead log and threads, while Desktop's local library needs both. Recommended: the package takes a program's own SQLite options from the consumer and keeps the shared flags fixed | Phase 4's linking |
 | 5 | C9: the Arrow track store is the catalogue of tracks, and where it lies | The catalogue: every track of a library is a row there, and SQLite keeps the playlists, the points and the history beside it. A file of its own under `.zlktr`, not an entry of a pack, so any Arrow reader opens it by path. How the two files change together, and how a deck pages it, is [below](#the-track-store-beside-sqlite) | Phase 4 |
-| 6 | C1 and C6: the tables of version 1 and the two-part version | Version 1 holds tracks and their files, points, grids, playlists and the history of plays. Tags, notes and filter views come after as additions. The owner chooses among those features, and the tables follow without a sitting. The version is in two parts, settled: a reader opens its own major at any minor, and a minor only adds | Phase 4 |
+| 6 | C1 and C6: the tables of version 1 and the two-part version | Version 1 holds tracks and their files, points, grids, playlists and the history of plays. Tags, notes and filter views come after as additions. The owner chooses among those features, and the tables follow from the choice, which would take the place of C1's sitting. Beside them: devices, sessions, the store's name, the pending edits. The version is in two parts, C6: a reader opens its own major at any minor, and a minor only adds | Phase 4 |
 | 7 | C5: an MP3's audio region | As [audio](spec/audio.md) proposes, with vectors | Phase 4: an MP3's row |
 | 8 | Whether a deck ever creates a library. One recorded answer says a deck scan may. The plan's C7 answers not in the first build, and its C11 says a deck never writes the store | Not in the first build | Phase 5 |
 | 9 | Whether a drive prepared for the stock program is read | No. The stock program's behaviour and formats are not a requirement. A collection reaches a drive through Desktop's import alone | Phase 3 |
-| 10 | What a deck writes to a drive. C11 forbids every deck write to the store. A commit on a drive measured near 200 ms, worst near 2 s, with stalls of 1 to 6 s | The store stays read-only on a deck. Plays, and later cues and a kept prepare playlist, go to [the drive's log](#the-drives-log), written by the deck beside the store and folded in by Desktop. A write to it is a request to the deck's shuttle | Phase 5 |
+| 10 | What a deck writes to a drive. C11 forbids every deck write to the store. A commit on a drive measured near 200 ms, worst near 2 s, with stalls of 1 to 6 s | The store stays read-only on a deck. Plays go to [the drive's log](#the-drives-log), written by the deck beside the store and folded in by Desktop, in place of the deck's own writes to the database and to a file's tags. A write to it is a request to the deck's shuttle | Phase 5 |
 | 11 | Filesystems | exFAT alone: one filesystem to test, read and written by macOS | Phase 5 |
 | 12 | AAC in QuickTime: 3,478 of the 43,669 files of one private collection, 8%, a reading the repository cannot repeat. Core's header knows PCM, FLAC and MP3 | A phase after phase 5, which the [order](#order-of-work) does not yet number, unless the owner wants it sooner: the desktop can convert it before any of the library is built ([below](#aac-converted-by-the-desktop)). Until then such a file is listed and refused by name | That later phase |
-| 13 | The drive's one folder. Decided: every setting and the library live in the one dot folder on the drive, settings a file there, none on the unit. Settings are specified by the proposed settings store (Core `topic/ui-plan`, `docs/spec/settings-store.md`). The file is `deck.conf` today (`constants.drive.settings_file`); its new name comes with that work | `.zlktr/settings.conf` and `.zlktr/drive.conf`, both text in Core's line form, beside the database, the packs, `incoming/` and decision 10's log. `drive.conf` holds the drive's uid, the layout's version and the name and build of what prepared it. A desktop writes it. A folder without it is not a library. A deck makes the folder for settings alone and never makes `drive.conf`, the database or a pack. A newer layout: the library is refused and the drive is browsed by folder | Phase 5 |
-| 14 | The list a deck's next and previous track come from, and the prepare playlists. Decided in outline: the view the track was loaded from, in its order; two prepare playlists that a track, an album, a playlist or a selection is added to and that are rearranged; a wrap at a list's end that a playlist may set for itself. The library owns the list's value, a prepare playlist's rows, storage and screen | One Core interface: a list (a folder, a library view with its sort and what narrowed it, a playlist, a prepare playlist) and an entry's own number give the entry after and before, "end" or "changed". A prepare playlist is a playlist row of its own kind, shown and edited on Desktop with the rest. On a deck it holds copied sources up to a fixed capacity, in memory, and what a deck adds or reorders goes to the log of decision 10, never the store. The wrap is a playlist column Desktop writes. Proposed for Desktop's server, which converts ahead: each prepare playlist's revision number and its entries in order, each a path under the shared folder, read again when the revision is another | The folder's order in phase 2. The rest in phases 4 and 5 |
+| 13 | The drive's one folder. Decided: every setting and the library live in the one dot folder on the drive, settings a file there, none on the unit. Settings are specified by the proposed settings store (Core `topic/ui-plan`, `docs/spec/settings-store.md`). The file is `deck.conf` today (`constants.drive.settings_file`); its new name comes with that work | `.zlktr/settings.conf` and `.zlktr/drive.conf`, both text in Core's line form, beside the database, the packs, `incoming/`, the track store and decision 10's log. `drive.conf` holds the drive's uid, the layout's version and the name and build of what prepared it. A desktop writes it. A folder without it is not a library. A deck makes the folder for settings alone and never makes `drive.conf`, the database or a pack. A newer layout: the library is refused and the drive is browsed by folder | Phase 5 |
+| 14 | The list a deck's next and previous track come from, and the prepare playlists. Decided in outline: the view the track was loaded from, in its order; two prepare playlists that a track, an album, a playlist or a selection is added to and that are rearranged; a wrap at a list's end that a playlist may set for itself. The library owns the list's value, a prepare playlist's rows, storage and screen | One Core interface: a list (a folder, a library view with its sort and what narrowed it, a playlist, a prepare playlist) and an entry's own number give the entry after and before, "end" or "changed". A prepare playlist is a playlist row of its own kind, shown and edited on Desktop with the rest. On a deck it holds copied sources up to a fixed capacity, in memory, and what a deck adds or reorders never goes to the store; whether it is kept, and where, is open. The wrap is a playlist column Desktop writes. Proposed for Desktop's server, which converts ahead: each prepare playlist's revision number and its entries in order, each a path under the shared folder, read again when the revision is another | The folder's order in phase 2. The rest in phases 4 and 5 |
 | 15 | Audio in the deck's page form ([audio form](spec/audio-form.md), a WAV of 44,100 Hz, stereo, 24 bits, known by its own header and the conversion's mark in it, with no field in any record). A deck takes such a file's bytes as pages from a desktop or from a drive; a WAV without the mark is decoded. A served or stored file in that form is derived: its audio key cannot be made again from it, and its file version changes when the source's tags are written | The library's row is keyed by the source's audio key and says the stored form. Path and version name a file, never a count: the library resolves a `played` line to a row when it receives it and counts against the row, so a tag edit, a rename or a converter's release moves no play count. A row is the authority for its marks' rate and frames; a served file whose own mark differs loads and plays with the row's marks not applied, the deck says so, and the play is still reported. The library calls playable what a deck plays from a drive. Whether a rate a deck refuses is converted is open in the audio form; this document recommends one answer: the desktop converts it, preparing a drive converts the same from its first build, and one converter in Core does both. [Drive](spec/drive.md) says where a stored file of this form lies, its name and that it may be remade | Phase 5 |
 
 ## The track store beside SQLite
 
-Proposed, for decisions 5 and 6. Desktop alone writes both.
+Proposed, for decisions 5 and 6. Desktop alone writes both. Nothing here is built or measured
+except where it says so.
 
 | | |
 |---|---|
-| A change to both | each writing of the store is a new file, its generation in its name, written and synced first. One SQLite transaction then names it and makes every change that goes with it, and the file before is removed after. A pull at any point leaves the old pair or the new one |
-| Edits between writings | none are laid over the store in version 1: a reader reads a track in one place. Desktop writes the store again a short while after the last edit. At 17 MB for 43,669 tracks that is nothing on a Mac's disk; on a stick it is to be measured before this is fixed. Past what a stick bears, the edits are rows of SQLite laid over the store, and that table must be in version 1 |
-| A row of SQLite whose track is not in the store | shown as missing, never an error |
-| A page on a deck | the columns a list shows, and the order it is sorted by, are read whole into memory once after the drive is mounted, and every page is then memory. A text is two reads at new places and a sort scatters its rows, so 12 rows of two texts read cold are up to 48 reads; at the 20 to 30 ms of the [reading below](#measurements-to-reuse) that is about 1 s, against the 58 ms of phase 5. That limit is from SQLite, whose index keeps a page together |
-| Its memory | bounded at compile time; 8 MiB proposed, not measured. For 43,669 tracks two texts of about 25 bytes, their offsets and one order come to about 2.7 MB, about 0.13 s at 19.5 MiB/s. A library that does not fit is paged from the drive, slower, and the deck says so |
-| Before the store's form is fixed | one page read cold, and the columns read whole, timed in the deck's program on the unit |
+| An edit | committed to SQLite at once, in a table of pending edits (the track's uid, the field, the value), so a crash loses none. Desktop reads them over the store. A deck does not: it reads a track in one place and sees an edit when the store is next written |
+| When the store is written | a constant time after the last edit, no later than a longer one after the first, and before Desktop lets a drive go. 17 MB is nothing on a Mac's disk; on a stick it is to be measured, and both times follow from that |
+| How | a new file, its generation in its name and greater than that of any store there, named or not. It is written and synced, then its directory. One transaction names it and deletes the pending edits it holds. When that commit is on the disk the file before is removed |
+| "On the disk" | on macOS `F_FULLFSYNC`, for the files and for SQLite. A drive's connection asks for it (`fullfsync=ON` with `synchronous=FULL`). The local library is `synchronous=NORMAL`, whose commit may be lost with the power, so the commit that names a store is made at `FULL` with the same call. macOS answers the call on an exFAT disk image; no stick is tried |
+| Tracks added and removed | an added track is in the store before a playlist, point or play names it; a removed one leaves those first. These go in batches under the [cap on a transaction](spec/tables.md), each whole on its own. The pending edits are deleted by one statement and are no rows that sync asks for, so the cap does not hold for them |
+| What a pull leaves | the store that is named, whole, and perhaps one file no row names. Desktop removes such a file at its next open for writing; a deck ignores it |
+| The named store is absent, short or not of its generation | the library is refused by name and the drive is browsed by folder. A deck checks the length and the header, not the hash, which would read the whole file; Desktop checks the hash |
+| A row whose track is not in the store | shown as missing, never an error |
+| Counts | the plays and each track's count are SQLite's, kept in one transaction. The store's column is a copy from its last writing, so a play forces no writing |
+| A page on a deck | the columns a list shows, those that hide a row, the uids and the order in use are read whole into memory once after the mount, by the shuttle behind its urgent reads and in pieces. Pages are then memory. Another sort reads its order, about 175 KB; a column not held is read at the page |
+| Why | worked out, not measured: a text is two reads and a sort scatters its rows, so 12 rows of two texts read cold are up to 48 reads, 1.0 to 1.4 s at the 20 to 30 ms of the [readings below](#measurements-to-reuse). Phase 5's limit is 58 ms |
+| Its memory | its own, for each drive, fixed at compile time and never taken from where tracks are loaded. 8 MiB a drive proposed. For 43,669 tracks with texts of 25 bytes, the length in the made-up rows, it comes to about 3.2 MB, 0.16 s at 19.5 MiB/s on an idle drive. Real texts are longer. A library that does not fit is paged from the drive, slower, and the deck says so |
+| Before the form is fixed | a page read cold and the columns read whole, timed in the deck's program on the unit |
 
 ## The drive's log
 
-Proposed, for decision 10. What a deck adds to a drive that has a library: plays first; cues and
-a kept prepare playlist later, if the owner has them. It is not called a journal, which is the
-name of SQLite's own file in the same folder. A deck writes it nowhere on a drive with no library.
+Proposed, for decision 10. What a deck adds to a drive that has a library: plays. Cues and a
+prepare playlist would be further kinds, if they are kept on a drive at all. It is not called a
+journal, which is the name of SQLite's own file in the same folder.
+
+It changes how an answer of the owner's is carried out, and needs the owner's word:
+[C17](library-plan.md#answered) has a controller update the count of what it plays, and the plan
+has it write its drive's database and the file's own tag. Here a deck writes one entry, shows the
+count with that entry added, and Desktop brings the count into the database and the file's tag
+when it next holds the drive. A track played from a desktop's library is counted there at once,
+as answered.
 
 | | |
 |---|---|
-| An entry | its length, kind, a uid of its own and a check over it. One that is cut short or fails its check is ignored with whatever follows it, so a pull during an append loses what was being added and nothing before it. The next entry is written over that tail, never after it, or it would be ignored too |
-| Its track | by the row's uid, or its audio key; never by path and version |
-| Written | appended by the deck's shuttle after its urgent reads, entries gathered, one sync an append: the sync is what stalls a drive |
-| Its greatest size | a constant, not chosen. At it the deck adds no more, says so once on the drive's row, and goes on playing |
-| Folded in | by Desktop, in one SQLite transaction, and the log is emptied after. Cut between the two, the same uids are folded again and change nothing. A play that also came over the network has the same uid and counts once |
-| A kind Desktop does not know | kept: the log is not emptied while it holds one, so an older Desktop loses nothing of a newer deck's |
-| Preparing a drive | folds its log first. A library is never written over a log not folded in |
-| A cue, when they come | says which version of the points it was made on, so that one also edited on Desktop is seen. What is done then is settled with cues |
+| The file | made by Desktop with the library, at its full size, its header holding a number new each time it is made. A deck never makes it or grows it, so an append changes no directory entry and takes no space. 4 MiB proposed. A drive with no library has none |
+| An append | begins on a 4 KiB block of its own, so bytes already synced are not written again; one sync. Entries that wait are gathered into it. The shuttle writes it, after its urgent reads |
+| An entry | its length, kind, a uid and a check. The check takes in the entry before it, and the first takes in the header's number, so an older entry left on the drive never reads as the next one |
+| Its end | the first entry that is cut short or fails its check. A pull loses what was being added; the next append is written there. Damage in the middle cannot be told from a pull and loses what follows it |
+| A read that fails | is not an end: the deck adds nothing to that log until the drive is mounted anew, and says so. The same after a failed sync, as [drive.md](spec/drive.md) has it |
+| Full, or a drive that is read-only | the deck adds no more, says so once on the drive's row, and goes on playing |
+| A play | two entries under the play's own uid: one when it counts, one when it ends, with its times, its session and its track. A deck switched off with a track loaded keeps the first |
+| Its track | by the row's uid, with the audio key where there is one; never by path and version |
+| Folded in | by Desktop into the drive's database, in batches under the cap, and by [sync](spec/sync.md) from there into its own. A play's uid is unique in its table, so a fold cut short is done again and changes nothing, and a play that also came over the network counts once. A kind whose rows hold no such uid needs a rule of its own before it is added |
+| Emptied | after the last batch: the file is replaced by the drive's [sequence for a file written whole](spec/drive.md), with a new number and only the entries that could not be folded: a kind that Desktop does not know, a track it does not find. A pull leaves the old log or the new one |
+| Preparing a drive again | folds and syncs first, and carries the entries that were kept into the new log |
+| A database left in the middle of a commit | SQLite must roll it back before it can be read, which is a write. A deck asks its shuttle for that one repair; on a read-only drive the library is refused, as [schema.md](spec/schema.md) has it |
+
+A sync stalled a drive for 1 to 6 s in the [readings](spec/schema.md), so an append can hold up a
+load that begins behind it. How long is to be measured in phase 5.
+
+If decisions 5, 6 and 10 are taken as proposed, these change with them. Until then they say
+what was agreed before:
+
+| Document | Says now |
+|---|---|
+| [tables.md](spec/tables.md) | a deck writes plays, sessions, points and grid edits as rows; the `asset`, `file` and `track` tables |
+| [drive.md](spec/drive.md), [container.md](spec/container.md) | the deck writes the database, fills packs and writes a play count into a file's tags. Neither lists the store's file or the log, which are further exceptions to "a file is written whole" by the one sequence |
+| [sync.md](spec/sync.md), [tree.md](spec/tree.md) | a deck appends plays, or a batch sent to it, to the library on its stick |
+| [schema.md](spec/schema.md) | a deck's scan may create a library; the deck's rule for writing play rows |
+| [library-plan.md](library-plan.md) | C12's reason, that a deck writes points; the deck's write path to the database and then the tag; the library thread's writes |
 
 ## AAC converted by the desktop
 
@@ -85,23 +118,24 @@ an MP3 or a FLAC, so a deck needs no decoder. It waits for no other phase.
 | Needed | |
 |---|---|
 | A decoder on the desktop | the Mac's own (AudioToolbox), a C interface called from `dt:platforms/macos`. No third-party code. Core takes it as a type beside the MP3 decoder's, begun with the file's configuration bytes and given a packet at a time: unlike an MP3's frame, an AAC packet does not say where it begins or ends. A program with none passes a type that says so and serves the file as it is |
-| The header in Core | the QuickTime container read for the rate, the channels, the configuration, the place of each packet and the count of frames, without the encoder's delay and padding. The served size must be exact before a sample is made. The packets' tables are about 4 bytes a packet, some 600 KB for an hour, and may lie at the file's end: read in pieces, every offset and count checked |
-| Which files | AAC-LC at first. HE-AAC, which states half the rate it decodes to, and ALAC, which lies in the same container, are refused by name until decided for |
+| The header in Core | the QuickTime container read for the rate, the channels, the configuration with a packet's length in frames (1,024 or 960), the place of each packet, and the count of frames without the encoder's delay and padding: from the edit list, else from `iTunSMPB`, and with neither the file is served as it is, as an MP3 with no count is. The served size must be exact before a sample is made. The packets' tables are about 4 bytes a packet, some 600 KB for an hour, and may lie at the file's end: read in pieces, every offset and count checked |
+| Which files | AAC-LC at first. ALAC, which lies in the same container, and HE-AAC are refused by name until decided for. HE-AAC may be stated in the configuration or be seen only in the packets, where the header reads as AAC-LC at half the rate. The converter looks for it in the first packets, or it would serve such a file without its upper half |
 | The tags in Core | the container's own text, its picture, and Serato's objects where they lie in it, written into the served file as they are for the other formats |
-| An audio key | over the packets as they lie in the source, never over decoded samples; defined with vectors before a library holds such a row, as decision 7 is for an MP3 |
-| The decoder's own version | it is the system's and may change with it, so one source may give other samples after an update. The conversion's mark takes the decoder's version in, or the audio form says that such a change is not seen. Tests compare within a tolerance |
+| An audio key | over the packets as they lie in the source, never over decoded samples; defined with vectors before a library holds such a row, as decision 7 is for an MP3. Packets may lie in several places, and a key today is over one unbroken region, so both the [definition](spec/audio-key.md) and the row's columns may need to change |
+| The decoder's own version | it is the system's and may change with it, so one source may give other samples after an update. The [mark](spec/audio-form.md) has a converter's version already, a constant of the build; whether it covers the system's decoder, or such a change is stated as not seen, is open. A new field would be a new mark, which decks in use refuse. Tests compare within a tolerance |
 
 Read on 2026-12-28 on an M1 with the Mac's own tools, one generated stereo file of 420 s at
 44,100 Hz and 256 kbit/s: the file states 18,522,137 frames, 2,112 of delay and 935 of padding;
 that many frames were decoded; a click written at frame 200,000 was decoded at frame 200,000;
 all of it took 0.4 s. The delay was in the encoder's `iTunSMPB` text. Not looked at: the decoder
 fed one packet at a time, a file by another encoder, one that states no delay, and where Serato's
-points lie against the decoded frames. An error there moves every cue, so real files are compared before this is offered.
+points lie against the decoded frames. An error there moves every cue, so real files are compared
+before this is offered.
 
 | Still refused by a deck | |
 |---|---|
 | An AAC file on a drive, put there by hand or on a drive prepared without conversion | the deck decodes none |
-| A protected file, HE-AAC and ALAC, a mono one, a rate no deck takes | on a drive and from a desktop alike |
+| A protected file, HE-AAC and ALAC, a mono one | on a drive and from a desktop alike. The deck names the kind where the first page of the file says it, and reads no more to find out. A rate no deck takes follows decision 15 |
 
 A drive prepared by the desktop may hold the converted file in place of the source: 264,600
 bytes a second, so 79 MB for five minutes against about 10 MB at 256 kbit/s. For 3,478 tracks of
@@ -191,6 +225,7 @@ phase, that closes the row.
 
 | Defect | Repair |
 |---|---|
+| Who writes a drive's database, and which files a drive holds: [the list](#the-drives-log) | Change with decisions 5, 6 and 10 |
 | Store, container and schema disagree on the catalogue, stored sort keys, signed numbers, the detail chunk's rows, where an edited grid lives, and `list_track`'s key | Settle with decisions 5 and 6 |
 
 ## Order of work
@@ -207,7 +242,7 @@ worktrees. Phase 3 needs phase 1's identity, version and path pieces.
 | 2. Prune and browse | Built: a listing kept across pages, a bad name skipped and counted, a folder's fault shown, a file's version and length checked at a refill. Left: the prune table. A drive's state shown. An order for rows. The [defects](#defects-found) marked 2: the drive counters read or removed, and Desktop's listing bounded | Every name in the prune table is gone or has a caller, and every held name has its phase. A page turn costs one page's reads. A file replaced during play is refused by name |
 | 3. Import and Desktop's files | Core: import as a pure function from header, tags, markers and audio key to a row, with a test tying each row field to a schema column. A scan's reconciliation with no I/O. Desktop: several roots, a cancellable scan, a bounded channel to the owner, a published window of sorted rows held in memory, a root change that keeps other connections | A generated directory of 50,000 files scans, cancels and restarts while a controller lists and reads. Proposed limit: no served read or listing takes longer than 1 s during the scan, against the deck's 10 s peer deadline. Past the limit the scan yields to serving. A stale result cannot fill a removed root. Track text is on Desktop's screen |
 | 4. Storage | After decisions 5 to 7, decision 4's SQLite options and the list's storage in decision 14. Consumers link `zlktr_library`. The store's reader, then its writer, with vectors from a second implementation and refusals for a truncated footer and a false offset. Schema version 1. Statements with their query plans tested. The service with `submit`, `turn` and `take` | Desktop writes a library that reopens. The deck's 32-bit build reads it in the ARM tests |
-| 5. A prepared drive | A path's bytes round-tripped between macOS and the deck's exFAT first. Desktop writes `.zlktr` on a drive. The deck opens it on a library thread and pages tracks by a sort. Track text on the deck's screen | A drive made on Desktop browses and loads on the unit. Proposed limits, twice the [earlier readings](#measurements-to-reuse): open within 36 ms cold, a page of 12 rows within 58 ms cold and 0.62 ms warm. A write to the drive's log is the shuttle's, after its urgent reads, and delays no load. Past a limit the phase is open and the page's shape or the schema is revisited |
+| 5. A prepared drive | A path's bytes round-tripped between macOS and the deck's exFAT first. Desktop writes `.zlktr` on a drive. The deck opens it on a library thread and pages tracks by a sort. Track text on the deck's screen | A drive made on Desktop browses and loads on the unit. Proposed limits, twice the [earlier readings](#measurements-to-reuse): open within 36 ms cold, a page of 12 rows within 58 ms cold and 0.62 ms warm. A write to the drive's log is the shuttle's, after its urgent reads; the longest it holds up a load is measured, and no playing deck runs out. Past a limit the phase is open and the page's shape or the schema is revisited |
 | 6. The library over 9P | The tree's library nodes. A `ctl` holder on Desktop and the tag writer. A play meter on the deck. A deck reading a peer's store by ranges | A play heard for 30 s is counted once across a retry and a restart of the link. The play report has a caller |
 
 ## Dependencies on other work

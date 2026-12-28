@@ -89,9 +89,9 @@ Measured: an Arrow file of 62 such columns and 43,669 made-up tracks is 16.9 MiB
 |---|---|
 | Its place | a file of its own under `.zlktr`, its generation in its name. **To confirm with the owner**: "in our container" may have meant an entry of a pack ([container.md](container.md)) |
 | Named by | one row of the database: the file's name and hash |
-| Replaced | the new store written as a new file and synced, then the row that names it committed, with every change to the database that goes with it, then the old file removed. The old one is whole until then, so a reader sees one or the other, and a pull leaves the old |
-| Written whole | a store is never changed in place, and an edit is seen by a reader at the next writing ([library development](../library-development.md#the-track-store-beside-sqlite)) |
-| By whom | the desktop alone. A deck writes neither the store nor the database: what it adds goes to [the drive's log](../library-development.md#the-drives-log) |
+| Replaced | the new store written as a new file and synced, its directory with it, then the row that names it committed, then the old file removed: the order, and what a pull leaves, are in [library development](../library-development.md#the-track-store-beside-sqlite) |
+| Written whole | a store is never changed in place. An edit between two writings is a row of the database that the desktop alone reads over the store; a deck sees it at the next writing |
+| By whom | the desktop alone. What a deck adds is proposed to go to [the drive's log](../library-development.md#the-drives-log) |
 
 ## How it is checked
 
@@ -109,6 +109,6 @@ Measured: an Arrow file of 62 such columns and 43,669 made-up tracks is 16.9 MiB
 | Nothing is built or measured on the unit: the open's cost, a page's reads on a stick and over 9P |
 | A writer here: its order of buffers, its padding, and whether it writes the stream's end marker and the schema message before the batch as pyarrow does, are to state from Arrow's format document, not from one file's reading |
 | Text columns hold what the tags gave; a column repeated across tracks (an artist, a genre) is stored once a track. Arrow's dictionary would shrink it and is left out for a deck's sake |
-| The edits' rows, and what else the database keeps, wait on the schema's sitting |
+| The pending edits' table, and what else the database keeps, wait on decision 6 |
 | Whether the orders belong in the store or beside it: they are made again from the columns, and a store rewritten for one rating rewrites ten orders |
 | Arrow's 32-bit text offsets cap a text column at 2 GiB: far past any library |
