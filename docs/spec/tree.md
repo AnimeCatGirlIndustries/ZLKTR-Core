@@ -4,8 +4,8 @@ The device API uses a 9P2000 file tree. See the [codec](ninep.md), [model](model
 
 **Proposed, but for three nodes.** Built: `device` on the desktop and on the deck, and
 `lib/<library uid>/audio/<root>/<path>` on the desktop, read only (`<root>` with
-the desktop's next change: until then it serves one folder, at `audio/` itself). Core parses and writes `ctl`'s
-`played` line ([ctl.md](ctl.md)) and no device serves `ctl`. Every other node, the three
+the desktop's next change: until then it serves one folder, at `audio/` itself). Core parses
+and writes `ctl`'s `played` line ([ctl.md](ctl.md)) and no device serves `ctl`. Every other node, the three
 kinds of file as a rule for them, and the deck's rules below describe what is to be built:
 read each present tense here as the proposal.
 
@@ -102,9 +102,9 @@ another added later may take it: the same path is then another file. So who hold
 turns the name into the root's uid as it takes a path, and a store keeps the root's uid and the path
 below it, as a `file` row does ([tables.md](tables.md)). Who holds a path of another device's
 keeps it with the file's version, and a file found there at another version is said to be changed,
-never taken for the one that was meant. Open: a holder that writes a tag into the file moves its
-version too, so a track with a row in the library is to be known by the row's uid, and the path with
-its version is the rule for a file without one.
+never taken for the one that was meant. That is the rule for a file without
+a row in its library: a track with one is known by its row, since a tag its holder writes into the
+file moves the version too.
 
 ### `ctl`
 
