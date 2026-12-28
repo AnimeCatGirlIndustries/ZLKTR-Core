@@ -534,8 +534,8 @@ pub const Reach = struct {
 | One reason | the first cause stands: a connect given up is `late`, not also `no_answer`, so a log says one line. Which rule ended it is all it says: what the link said of its end (no code shown, a code not confirmed) is the caller's to keep |
 | The session's end and the socket's are two | a session told to end is `ending` until the caller hears that it has. Only `leaving` may be closed; `closed` in any other state is a defect, asserted |
 | No socket could be made | `begin`, `connected(false)` and `closed`, with no socket at all: the next try waits as after any other |
-| After `stop` | nothing is `ready` again |
-| `wake` | the deadline while it is reached; the end of the wait while it is not over; else null, so a caller with nobody to reach is not woken again and again. A state that waits on the caller's own work (`cancelling`, `ending`, `leaving`) has no time: the caller sees to it that it looks again |
+| `stop` | nothing is `ready` after it. A caller that is done with a session ends it so too, and one whose own task is cancelled says `stop` before what the cancelled call gave, so the reason is `stopped` |
+| `wake` | the deadline while it is reached; the end of the wait while it is not over; else null, so a caller with nobody to reach is not woken again and again. While `idle`, null means `ready` at that same `now`, or stopped: a caller about to sleep asks both with one `now`, after any `closed`, or a wait that ended between the two is lost and its next try with it. A state that waits on the caller's own work (`cancelling`, `ending`, `leaving`) has no time: the caller sees to it that it looks again |
 | Which peer, and the times | the caller's |
 
 The deck will give `net.open_within_ms` and `net.reconnect_ms`, 5 s each, as today. It
@@ -546,8 +546,9 @@ with nothing playing from the peer. The defect this closes, read in the code and
 reproduced: a connect that succeeds as its deadline cancels it is attached, and the
 opening then has no deadline.
 
-Desktop will give 5 s for the opening, a choice: the unit read 14 ms and 65 ms for the two
-over Wi-Fi, and a person has typed the code before the connect. It makes each connection
+Desktop will give 5 s for the two, a choice: over Wi-Fi the unit's two runs took 13.8 and
+6.9 ms to connect and 54.5 and 64.9 ms to open ([readings](../ninep-plan.md#readings)), and
+a person has typed the code before the connect. It makes each connection
 once, so its wait is 0.
 
 A request's own limit stays outside, in each program. The deck has one an op. Desktop's
@@ -684,7 +685,8 @@ build runs the same tests ([design.md](../design.md#builds)). The server machine
 `Reach`, beside the code: each row of its table; the deadline just before and at it, for the
 connect and for the opening; a connect that succeeds, and a session that opens, after it was
 given up; each asked once; the first reason kept; a stop in every state, and nothing ready
-after it; the wait; and the time to wake at in every state, none with nobody to reach.
+after it; the wait; the time to wake at in every state, none with nobody to reach, and
+`ready` or a time at every one; and a second connection of one value.
 
 `Pairs`, beside the code: a code shown as its digits for its minute and gone at its end; a
 try spent, and the last ending it; a judging accepted, its key kept by uid, and replaced by

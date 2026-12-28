@@ -75,7 +75,7 @@ pub const Reach = struct {
     /// A connection to `peer` begins: the caller connects its socket. Only when `ready`.
     pub fn begin(self: *Reach, peer: ?Uid, now: MonoNs, times: Times) void {
         std.debug.assert(self.ready(now));
-        self.* = .{ .state = .connecting, .peer = peer, .times = times, .by = .from(now.value() +| times.open_ns) };
+        self.* = .{ .state = .connecting, .peer = peer, .times = times, .by = now.after(times.open_ns) };
     }
 
     /// The connect's result. `open`: the caller begins the session's opening. `close`: it
@@ -146,12 +146,15 @@ pub const Reach = struct {
         std.debug.assert(self.state == .leaving);
         self.state = .idle;
         self.peer = null;
-        self.again = .from(now.value() +| self.times.again_ns);
+        self.again = now.after(self.times.again_ns);
         return self.why;
     }
 
-    /// The next time this value is worth asking again, or null when no time changes it: the
-    /// deadline while it is reached, the end of the wait while it is not over.
+    /// The next time this value is worth asking again: the deadline while it is reached,
+    /// the end of the wait while it is not over. Null while idle means `ready` at this same
+    /// `now`, or stopped. So a caller about to sleep asks `ready` and this with one `now`,
+    /// after any `closed`: asked with a later one, a wait that ended between the two is
+    /// lost, and nothing wakes the caller for its next try.
     pub fn wake(self: *const Reach, now: MonoNs) ?MonoNs {
         return switch (self.state) {
             .connecting, .opening => self.by,
@@ -288,9 +291,13 @@ test "a stop gives up what is held once, keeps an earlier reason, and nothing is
         var r = reached(state);
         try testing.expectEqual(asked, r.stop());
         try testing.expectEqual(GiveUp.nothing, r.stop());
+        // what was given up may have succeeded meanwhile: it is not used
         switch (r.state) {
-            .cancelling => _ = r.connected(false),
-            .ending => r.ended(),
+            .cancelling => try testing.expectEqual(.close, r.connected(true)),
+            .ending => {
+                if (state == .opening) try testing.expectEqual(.nothing, r.opened(theirs));
+                r.ended();
+            },
             else => {},
         }
         try testing.expectEqual(why, r.closed(at(200)));
@@ -313,4 +320,31 @@ test "the time to wake at: the deadline while it is reached, the wait's end unti
     try testing.expectEqual(at(230), r.wake(at(229)).?);
     try testing.expect(r.ready(at(230)));
     try testing.expectEqual(@as(?MonoNs, null), r.wake(at(230)));
+}
+
+test "while no connection is held, one time asked of both either is ready or says when it will be" {
+    var r = reached(.leaving);
+    _ = r.closed(at(200));
+    for ([_]u64{ 200, 229, 230, 231 }) |ns| {
+        try testing.expect(r.ready(at(ns)) != (r.wake(at(ns)) != null));
+    }
+    // no wait at all: ready at the time it was closed
+    var once: Reach = .{};
+    once.begin(theirs, at(100), .{ .open_ns = 50, .again_ns = 0 });
+    _ = once.connected(false);
+    _ = once.closed(at(110));
+    try testing.expect(once.ready(at(110)));
+}
+
+test "a second connection of one value has its own peer, deadline and reason" {
+    var r = reached(.cancelling);
+    _ = r.connected(false);
+    try testing.expectEqual(Why.late, r.closed(at(160)));
+    r.begin(other, at(190), limits);
+    try testing.expectEqual(at(240), r.wake(at(190)).?);
+    try testing.expectEqual(GiveUp.nothing, r.due(at(239)));
+    try testing.expectEqual(.open, r.connected(true));
+    try testing.expectEqual(.present, r.opened(other));
+    r.ended();
+    try testing.expectEqual(Why.ended, r.closed(at(300)));
 }
