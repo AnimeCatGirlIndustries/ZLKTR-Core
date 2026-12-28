@@ -3,7 +3,7 @@
 The device API uses a 9P2000 file tree. See the [codec](ninep.md), [model](model.md) and [device state](device-state.md).
 
 **Proposed, but for three nodes.** Built: `device` on the desktop and on the deck, and
-`lib/<library uid>/audio/<path>` on the desktop, read only. Core parses and writes `ctl`'s
+`lib/<library uid>/audio/<root>/<path>` on the desktop, read only. Core parses and writes `ctl`'s
 `played` line ([ctl.md](ctl.md)) and no device serves `ctl`. Every other node, the three
 kinds of file as a rule for them, and the deck's rules below describe what is to be built:
 read each present tense here as the proposal.
@@ -69,7 +69,8 @@ Checked with the disk subsystem, which owns the disk thread.
       query              request  rows, a track, lists, sessions, plays, matches (below)
       changes            request  write "since <rev>"; read the rows written after it
       apply              request  write a batch of rows; read what conflicted and the rev taken up to
-      audio/<path>       bytes    the library's audio files, by their path in it; read only.
+      audio/<root>/<path>  bytes  the library's audio files, by their root's name and their
+                                  path below it (A path to an audio file, below); read only.
                                   As they are, or converted to a deck's page form under
                                   the same name (audio-form.md)
       analysis/<hh>/<key>.anl  bytes   analysis files, until the container decision (O10)
@@ -79,6 +80,27 @@ Checked with the disk subsystem, which owns the disk thread.
 An attach names the device's tree, or a library's uid as text for that library's directory
 ([ninep.md](ninep.md#the-server-machine)). Nothing outside a library's roots can be named,
 and nothing in the tree is the host's own file system.
+
+### A path to an audio file
+
+`lib/<library>/audio/<root>/<path>`. The desktop serves its library so: a library there has
+several roots, the folders a person added.
+
+| Part | Is |
+|---|---|
+| `<library>` | the library's uid, drawn once and kept with it: another computer that is given the library serves it by the same |
+| `<root>` | the root's name, its folder in the listing of `audio/`: given when the root is added and kept, so neither a restart, a disk's return nor another root's coming or going changes it. A name by `files.op.isName`, not hidden, valid UTF-8, that no other root of the library has. A library of one root has the folder too: without it a second root would change every path |
+| `<path>` | the file's path below the root, as the file system gives it, `/` between names |
+
+The whole of it, `<root>/<path>`, is held to `constants.files.path_bytes`. A file whose path is longer
+is not served and is never served cut.
+
+The path is a name for the wire, not what a file is. A root removed leaves its name free, and
+another added later may take it: the same path is then another file. So who holds the library
+turns the name into the root's uid as it takes a path, and a store keeps the root's uid and the path
+below it, as a `file` row does ([tables.md](tables.md)). Who holds a path of another device's
+keeps it with the file's version, and a file found there at another version is said to be changed,
+never taken for the one that was meant.
 
 ### `ctl`
 
@@ -159,7 +181,7 @@ pub const Step = union(enum) { place: Place, below, no_such_file, not_a_director
 pub fn qid(place: Place) Qid;                    // the same in every program; version 0
 pub fn opensToRead(mode: u8) bool;
 pub const Audio = struct { library: Uid, path: []const u8 };
-pub fn parseAudio(path) ?Audio;                  // lib/<library>/audio/<path>
+pub fn parseAudio(path) ?Audio;                  // lib/<library>/audio/<path>, its root's name first
 ```
 
 `step` asks in this order. From `device` any name is `not_a_directory`, `..` too. `..` is the
