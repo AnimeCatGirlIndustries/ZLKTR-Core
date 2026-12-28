@@ -53,7 +53,7 @@ pub const Browser = extern struct {
         browser.* = .{ .listing = browser.listing };
     }
 
-    /// A page from its holder. A new one, or one whose rows are others, is met at its first row.
+    /// A page from its holder. A new one, or one whose count differs, is met at its first row.
     pub fn heard(browser: *Browser, listing: Listing) void {
         std.debug.assert(listing.count <= rows_most);
         if (listing.generation != browser.listing.generation) browser.* = .{};

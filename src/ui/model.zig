@@ -621,20 +621,26 @@ test "a load or an opening of a row scrolled out of sight only brings it back; t
     files.opens = 0b1;
     const f5: Input = .happened(.from(3), .key, .{ .key = .f5, .edge = .down });
     const enter: Input = .happened(.from(3), .key, .{ .key = .enter, .edge = .down });
-    for ([_]struct { u8, Effect.What, Input }{ .{ 2, .load, f5 }, .{ 0, .enter, enter }, .{ 0, .enter, touch(3, .press, open) } }) |case| {
-        const row, const what, const input = case;
+    // a row, the turn that leaves it above or below those shown, and the first row shown once it is back
+    for ([_]struct { u8, i32, u8, Effect.What, Input }{
+        .{ 2, 100, 2, .load, f5 },
+        .{ 20, -100, 20 - targets.browser_rows_fit + 1, .load, f5 },
+        .{ 0, 100, 0, .enter, enter },
+        .{ 0, 100, 0, .enter, touch(3, .press, open) },
+    }) |case| {
+        const row, const turned, const first, const what, const input = case;
         var model = browsing(files);
         for (0..row) |_| _ = pressed(&model, .down, .down);
-        _ = given(&model, &.happened(.from(2), .wheel, 100), 5);
+        _ = given(&model, &.happened(.from(2), .wheel, turned), 5);
         try testing.expect(given(&model, &input, 5).changed);
-        try testing.expectEqual(row, model.browser.scroll);
+        try testing.expectEqual(first, model.browser.scroll);
         var effects: Effects = .{};
         _ = step(TestScene, &model, &input, 5, &effects);
         try testing.expectEqualSlices(Effect, &.{.asked(what, .{ .generation = files.generation, .row = row })}, effects.slice());
     }
 }
 
-test "a wheel does nothing while a page is asked for; a page whose rows are others is met at its first" {
+test "a wheel does nothing while a page is asked for or not ready; a page whose count differs is met at its first row" {
     var model = browsing(folder);
     _ = given(&model, &.happened(.from(1), .wheel, 1), 5);
     var effects: Effects = .{};
@@ -643,6 +649,10 @@ test "a wheel does nothing while a page is asked for; a page whose rows are othe
     try testing.expect(!given(&model, &.happened(.from(3), .wheel, 1), 5).changed);
     try testing.expect(refused(&model));
     try testing.expectEqual(constants.ui.wheel_rows, model.browser.scroll);
+    var reading = folder;
+    reading.ready = false;
+    var unread = browsing(reading);
+    try testing.expect(!given(&unread, &.happened(.from(1), .wheel, 1), 5).changed);
     var less = folder;
     less.count = 5;
     try testing.expect(listed(&model, less));
