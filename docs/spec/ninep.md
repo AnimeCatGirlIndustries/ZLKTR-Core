@@ -477,6 +477,84 @@ end's buffers, its late answer nothing; the socket's end forgetting the rest; by
 are no message ending either side; a late request flushed, and late again ending the
 session.
 
+### Proposed: reaching a peer
+
+Not built. `src/ninep/reach.zig`: one outgoing connection's life as a value, from the
+connect to the socket's close. The deck keeps these rules as fields of its disk thread
+(`xz:threads/Disk.zig`: `reach`, `connected`, `told`). Desktop
+(`dt:src/app/net/Outward.zig`) has only the check of who answered, and no time limit: a
+device that takes the connection and says nothing is waited on for ever, and a pairing so
+held refuses every later one. Both use this value once it is built. No I/O, no clock, no
+log: the caller gives each time, does what it is told and says what came of it.
+
+```zig
+pub const Times = struct {
+    open_ns: u64,   // the connect and the opening, together
+    again_ns: u64,  // from the socket's close to the next try
+};
+pub const Why = enum { no_answer, late, stopped, another, ended };
+pub const State = enum { idle, connecting, cancelling, opening, present, leaving };
+
+pub const Reach = struct {
+    pub fn ready(self: *const Reach, now: MonoNs) bool;          // idle, and the wait is over
+    pub fn begin(self: *Reach, peer: ?Uid, now: MonoNs, times: Times) void;
+    pub fn connected(self: *Reach, ok: bool) enum { open, close };
+    pub fn opened(self: *Reach, server: Uid) enum { present, end };
+    pub fn ended(self: *Reach) void;                             // the session is over, whoever ended it
+    pub fn due(self: *Reach, now: MonoNs) enum { nothing, cancel, end };
+    pub fn stop(self: *Reach) enum { nothing, cancel, end };
+    pub fn closed(self: *Reach, now: MonoNs) Why;                // the socket is closed
+    pub fn wake(self: *const Reach) ?MonoNs;                     // when `due` or `ready` next changes
+};
+```
+
+| State | Event | Next, and what the caller does |
+|---|---|---|
+| `idle` | `begin` | `connecting`: connects its socket. `peer` is the uid that must answer, or null for a pairing, whose peer is not known yet |
+| `connecting` | `connected(true)` | `opening`: begins the session's opening |
+| `connecting` | `connected(false)` | `leaving`, `no_answer`: closes the socket |
+| `connecting` | the time is out, or `stop` | `cancelling`, `late` or `stopped`: cancels the connect |
+| `cancelling` | `connected`, whatever its result | `leaving`: closes the socket. A connect that succeeds as it is cancelled is a failed one |
+| `opening` | `opened` by the peer asked for, or by any with none named | `present` |
+| `opening` | `opened` by another | `leaving`, `another`: ends the session before any file is asked for |
+| `opening` | the time is out, or `stop` | `leaving`, `late` or `stopped`: ends the session |
+| `opening`, `present` | `ended` | `leaving`, `ended` |
+| `present` | `stop` | `leaving`, `stopped`: ends the session |
+| `leaving` | `opened`, `ended`, the time out, `stop` | `leaving`, its reason kept. `opened` says `end` |
+| `leaving` | `closed` | `idle`, not `ready` until `again_ns` later. Gives the reason, once |
+
+| Rule | |
+|---|---|
+| The time covers both | the connect and the opening share `open_ns`. A session that is `present` has none here |
+| Given up once | `due` and `stop` tell the caller to cancel or end one time; asked again they say `nothing` |
+| One reason | the first cause stands: a connect given up is `late`, not also `no_answer`, so a log says one line |
+| The socket is the caller's | `leaving` lasts until nothing of the socket is in flight and it is closed. What that takes is the ring's or the task's |
+| The times are the caller's | the deck gives `net.open_within_ms` and `net.reconnect_ms`, 5 s each, as today. Desktop gives 5 s for the opening, a choice: the unit read 14 ms and 65 ms for the two over Wi-Fi, and a person has typed the code before the connect. It makes each connection once, so its wait is 0 |
+| Which peer | the caller's choice, before `begin` |
+
+The deck's defect it closes, read in the code and not reproduced: a connect that succeeds
+as its deadline cancels it is attached, and the opening then has no deadline.
+
+A request's own limit stays outside it, in each program. The deck has one an op. Desktop's
+is on silence, 10 s, a choice: what a deck gives an answer.
+
+| Desktop's silence | |
+|---|---|
+| Counted | from the last byte moved either way while something is due: a send the far end does not take counts, and a slow answer that keeps arriving does not. Never on a whole file, which may rightly take long |
+| Given per request, and may be none | a read of `events` waits by design, and a `commit` [has no deadline](tree.md) |
+| When it is out | with one connection a request, the connection is closed and a person is told. A connection that is held says `late(token)`, which flushes, and the second time ends the session, as [the client machine](#the-client-machine) has it |
+
+Open, and not part of this: trying the next desktop when the first does not answer or
+refuses the key; noticing a peer that went away while nothing is asked of it. Both change
+what the deck does and are decided apart from the move.
+
+To be checked by host tests: each row of the first table; the deadline and then a connect
+that succeeds; just before the deadline and at it; an opening that ends just after it was
+given up; each reason said once; `wake` in each state. On the deck, a far end that takes
+the connection and says nothing. On Desktop the same, one that opens the session and then
+stops answering, and a second pairing taken after the first was given up, each with a
+short limit of the test's own.
+
 ## The seal
 
 [`src/ninep/seal.zig`](../../src/ninep/seal.zig): one whole 9P message as a sealed record,
