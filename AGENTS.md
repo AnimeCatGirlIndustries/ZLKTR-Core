@@ -14,7 +14,8 @@ with independent clones. Keep edits in the active worktree.
   Treat changes to either as format decisions requiring explicit approval.
 - Keep source and tests independent of private data and machine paths. Exclude
   credentials, device identifiers, captures, firmware and vendor documents.
-- Run `zig fmt --check src build.zig` and `zig build`. For deck paths run the
+- Run `zig fmt --check src build.zig`, `zig build test -j2` and, before a push, the check for every
+  target by the umbrella's `tools/test core-check`, not `zig build` by hand. For deck paths run the
   [ARM tests](README.md#building-and-testing). Update affected specs and open
   checks with the change.
 - Land and push verified work without a separate approval round. Push the Core
