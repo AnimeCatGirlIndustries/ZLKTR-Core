@@ -196,7 +196,7 @@ pub const Model = extern struct {
             // with the browser closed a load opens it, so that a file can be chosen
             .load_first, .load_second => if (model.over != .browser) {
                 model.put(.browser);
-            } else browser.load(@intFromBool(asked.action == .load_second), effects),
+            } else browser.load(@intFromBool(asked.action == .load_second), S.targets.browser_rows_fit, effects),
             .tab_next, .tab_previous => if (model.over == .menu) {
                 const by: i32 = if (asked.action == .tab_next) 1 else -1;
                 model.tab = @intCast(std.math.clamp(@as(i32, model.tab) + by, 0, S.layout.menu_tabs - 1));
@@ -206,7 +206,7 @@ pub const Model = extern struct {
                 .previous => browser.move(-@as(i32, asked.value), S.targets.browser_rows_fit),
                 .page_next => browser.turn(.next, effects),
                 .page_previous => browser.turn(.previous, effects),
-                .activate => browser.open(effects),
+                .activate => browser.open(S.targets.browser_rows_fit, effects),
                 else => {},
             },
         }
@@ -220,7 +220,7 @@ pub const Model = extern struct {
             .browser_row_end => browser.end(target.index, effects),
             .browser_button => switch (@as(S.targets.BrowserPart, @fromBackingInt(@intCast(target.index)))) {
                 .close => model.put(.none),
-                .open => browser.open(effects),
+                .open => browser.open(S.targets.browser_rows_fit, effects),
                 .up => browser.turn(.up, effects),
                 .previous => browser.turn(.previous, effects),
                 .next => browser.turn(.next, effects),
@@ -613,6 +613,40 @@ test "a wheel scrolls the browser's page, held at its ends, and moves neither th
     try testing.expect(!given(&short, &.happened(.from(1), .wheel, 1), 5).changed);
     model.over = .menu;
     try testing.expect(!given(&model, &.happened(.from(4), .wheel, 1), 5).changed);
+}
+
+test "a load or an opening of a row scrolled out of sight only brings it back; the next one acts" {
+    const open: Target = .{ .kind = .browser_button, .index = @backingInt(targets.BrowserPart.open) };
+    var files = folder;
+    files.opens = 0b1;
+    const f5: Input = .happened(.from(3), .key, .{ .key = .f5, .edge = .down });
+    const enter: Input = .happened(.from(3), .key, .{ .key = .enter, .edge = .down });
+    for ([_]struct { u8, Effect.What, Input }{ .{ 2, .load, f5 }, .{ 0, .enter, enter }, .{ 0, .enter, touch(3, .press, open) } }) |case| {
+        const row, const what, const input = case;
+        var model = browsing(files);
+        for (0..row) |_| _ = pressed(&model, .down, .down);
+        _ = given(&model, &.happened(.from(2), .wheel, 100), 5);
+        try testing.expect(given(&model, &input, 5).changed);
+        try testing.expectEqual(row, model.browser.scroll);
+        var effects: Effects = .{};
+        _ = step(TestScene, &model, &input, 5, &effects);
+        try testing.expectEqualSlices(Effect, &.{.asked(what, .{ .generation = files.generation, .row = row })}, effects.slice());
+    }
+}
+
+test "a wheel does nothing while a page is asked for; a page whose rows are others is met at its first" {
+    var model = browsing(folder);
+    _ = given(&model, &.happened(.from(1), .wheel, 1), 5);
+    var effects: Effects = .{};
+    _ = step(TestScene, &model, &touch(2, .press, .{ .kind = .browser_button, .index = @backingInt(targets.BrowserPart.next) }), 5, &effects);
+    try testing.expectEqual(@as(usize, 1), effects.count);
+    try testing.expect(!given(&model, &.happened(.from(3), .wheel, 1), 5).changed);
+    try testing.expect(refused(&model));
+    try testing.expectEqual(constants.ui.wheel_rows, model.browser.scroll);
+    var less = folder;
+    less.count = 5;
+    try testing.expect(listed(&model, less));
+    try testing.expectEqual(0, model.browser.scroll);
 }
 
 test "a wheel keeps a cursor that is shown" {

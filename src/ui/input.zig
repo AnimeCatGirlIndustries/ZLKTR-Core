@@ -23,7 +23,7 @@ pub const Input = extern struct {
         text: u32,
         motion: Motion,
         button: Clicked,
-        /// Notches, up and away from the hand positive.
+        /// Notches, positive towards a list's end: a wheel turned towards the hand.
         wheel: i32,
         place: Place,
         touch: Touch,

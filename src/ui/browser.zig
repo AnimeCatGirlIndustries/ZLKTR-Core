@@ -53,12 +53,13 @@ pub const Browser = extern struct {
         browser.* = .{ .listing = browser.listing };
     }
 
-    /// A page from its holder. A new one is met at its first row.
+    /// A page from its holder. A new one, or one whose rows are others, is met at its first row.
     pub fn heard(browser: *Browser, listing: Listing) void {
         std.debug.assert(listing.count <= rows_most);
         if (listing.generation != browser.listing.generation) browser.* = .{};
+        const count = browser.listing.count;
         browser.listing = listing;
-        if (!listing.ready or browser.selected >= listing.count) {
+        if (!listing.ready or listing.count != count) {
             browser.selected = 0;
             browser.scroll = 0;
         }
@@ -74,13 +75,28 @@ pub const Browser = extern struct {
     pub fn move(browser: *Browser, by: i32, fit: u8) void {
         const from = browser.chosen() orelse return;
         browser.selected = @intCast(std.math.clamp(@as(i32, from) +| by, 0, browser.listing.count - 1));
+        browser.find(fit);
+    }
+
+    /// The page scrolled so that the choice is in sight.
+    fn find(browser: *Browser, fit: u8) void {
         if (browser.selected < browser.scroll) browser.scroll = browser.selected;
         if (browser.selected - browser.scroll >= fit) browser.scroll = browser.selected - fit + 1;
+    }
+
+    /// The row chosen, to be acted on: only one in sight. One a wheel has left out of sight is
+    /// brought back to be seen, and the next press acts.
+    fn meant(browser: *Browser, fit: u8) ?u8 {
+        const row = browser.chosen() orelse return null;
+        const scroll = browser.scroll;
+        browser.find(fit);
+        return if (browser.scroll == scroll) row else null;
     }
 
     /// The page scrolled by `by` rows, held at its ends. The choice stays, in sight or not;
     /// the next move along the page brings the page back to it.
     pub fn slide(browser: *Browser, by: i32, fit: u8) void {
+        if (browser.chosen() == null) return;
         browser.scroll = @intCast(std.math.clamp(@as(i32, browser.scroll) +| by, 0, browser.listing.count -| fit));
     }
 
@@ -99,8 +115,8 @@ pub const Browser = extern struct {
     }
 
     /// The chosen row opened, where it can be entered.
-    pub fn open(browser: *Browser, effects: *Effects) void {
-        const row = browser.chosen() orelse return;
+    pub fn open(browser: *Browser, fit: u8, effects: *Effects) void {
+        const row = browser.meant(fit) orelse return;
         if (Listing.has(browser.listing.opens, row)) browser.ask(.enter, effects);
     }
 
@@ -118,8 +134,8 @@ pub const Browser = extern struct {
     }
 
     /// The chosen file into a deck: nothing on a folder or among the sources.
-    pub fn load(browser: *const Browser, deck: u8, effects: *Effects) void {
-        const row = browser.chosen() orelse return;
+    pub fn load(browser: *Browser, deck: u8, fit: u8, effects: *Effects) void {
+        const row = browser.meant(fit) orelse return;
         if (!browser.listing.inside or Listing.has(browser.listing.opens, row)) return;
         effects.add(.asked(.load, .{ .generation = browser.listing.generation, .row = row, .deck = deck }));
     }
