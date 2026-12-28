@@ -38,6 +38,14 @@ pub const View = struct {
     ended_at: MonoNs = .from(0),
     /// The last client that paired.
     paired: ?Uid = null,
+
+    /// The code as its ASCII digits, while it is shown: what a line of text says of it.
+    pub fn text(self: *const View) ?cpace.Code {
+        const digits = self.code orelse return null;
+        var ascii: cpace.Code = undefined;
+        for (&ascii, digits) |*c, d| c.* = '0' + d;
+        return ascii;
+    }
 };
 
 /// A device's pairing, with `keys` session keys kept.
@@ -153,11 +161,6 @@ pub fn Pairs(comptime keys: u8) type {
             return self.shown != null;
         }
 
-        /// The code shown, as its ASCII digits, for a device that prints it.
-        pub fn code(self: *const Self) ?cpace.Code {
-            return if (self.shown) |s| s.code else null;
-        }
-
         fn end(self: *Self, why: Ended, now: MonoNs) void {
             self.shown = null;
             self.view.code = null;
@@ -184,7 +187,7 @@ test "a code asked for is shown as its digits for its minute with its tries; its
     p.pair(123_456, secs(10));
     const shown = p.take().?;
     try testing.expectEqual([6]u8{ 1, 2, 3, 4, 5, 6 }, shown.code.?);
-    try testing.expectEqualStrings("123456", &p.code().?);
+    try testing.expectEqualStrings("123456", &shown.text().?);
     try testing.expectEqual(10 * sec + constants.ninep.pairing.code_life_ns, shown.until.value());
     try testing.expectEqual(constants.ninep.pairing.code_tries, shown.tries);
     p.settle(secs(69));
@@ -195,7 +198,7 @@ test "a code asked for is shown as its digits for its minute with its tries; its
     try testing.expectEqual(Ended.expired, gone.ended.?);
     try testing.expectEqual(70 * sec, gone.ended_at.value());
     try testing.expect(!p.showing());
-    try testing.expectEqual(@as(?cpace.Code, null), p.code());
+    try testing.expectEqual(@as(?cpace.Code, null), gone.text());
 }
 
 test "a try spent is said; the last spent ends the code, said refused" {

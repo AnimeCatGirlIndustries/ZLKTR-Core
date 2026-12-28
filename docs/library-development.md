@@ -8,7 +8,7 @@ what to delete, what to consolidate and the order of the remaining work.
 
 Read at Core `548fe48`, XZ `0444bc7` and Desktop `df693eb`. The rows about
 building and linking Core were read again at Core `025115b`, XZ `ab79a3c` and
-Desktop `00b4533`. The prune table, the rows of piece A1, the lost device event
+Desktop `00b4533`. The prune table, the lost device event
 and the documentation defects were read again at Core `99a7424`, Desktop
 `0f7f399` and XZ's prune, on `d465719`. Findings come from reading source, and
 [what the unit gives](#what-the-unit-gives) from the board's documents and

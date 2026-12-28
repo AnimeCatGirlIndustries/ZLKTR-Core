@@ -148,12 +148,13 @@ that program's, and a client whose key gave way pairs again.
 | `keyFor(client) ?Key` | a copy of the key kept for that uid |
 | `forServer(uid, client, now, random: [48]u8) server.Pairing` | what the server machine asks for one client: this device's uid, a copy of the code shown, a copy of the client's key. Nothing in it points into the table. It settles the code first, so one that no longer stands at `now` is ended and never given |
 | `cancel(now)` | a person at the device ended the code shown: ended `cancelled`. With none shown, nothing |
-| `showing() bool`, `code() ?Code` | whether a code is shown, and its six ASCII digits for a device that prints it |
+| `showing() bool` | whether a code is shown |
 | `take() ?View` | the view, once for each change since it was last taken |
 
 `View` is a value: `code` (the six digits as values 0 to 9, while shown), `until` (when it
 stops standing), `tries` (wrong responses still allowed), `ended` (`paired`, `expired`,
-`refused`, `cancelled`) with `ended_at`, and `paired` (the last client's uid). A device's
+`refused`, `cancelled`) with `ended_at`, and `paired` (the last client's uid). Its `text()`
+is the code as six ASCII digits, while shown. A device's
 own additions (the deck's name of the paired peer, from discovery) are its own, beside it.
 
 A code is shown only when a person asks for one at the device, on the deck and on the desktop
@@ -598,8 +599,8 @@ build runs the same tests ([design.md](../design.md#builds)). The server machine
 try spent, and the last ending it; a judging accepted, its key kept by uid, and replaced by
 the same client; two connections' judgings of one code each applied, the first acceptance
 alone standing; a judging that does not stand against a code cancelled, replaced or past
-its minute; a full table giving up the key kept longest ago; a code cancelled; and what the
-server machine is given, a copy. The code itself (`pairing.zig`): judgings by several
+its minute; a full table giving up the key kept longest ago; a code cancelled; what the
+server machine is given, a copy; and a code out of time or tries ended and not given. The code itself (`pairing.zig`): judgings by several
 connections applied one at a time with no try lost and one acceptance; a judging not
 applied to another code or past the minute. The server machine, two connections of one
 host: two wrong responses cost two tries, of two right ones the first is accepted and the
