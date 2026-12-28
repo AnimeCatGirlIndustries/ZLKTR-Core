@@ -1,8 +1,8 @@
 # Library development: pruning, refactoring and order of work
 
 A library is not yet built in any program. Core can create and open a SQLite
-file and check its version. Desktop serves one folder, the files a deck plays
-converted to its page form. The deck browses folders. What is built is in
+file and check its version. Desktop serves the folders a person adds, the
+files a deck plays converted to its page form. The deck browses folders. What is built is in
 [plan.md](plan.md) and each consumer's development page. This document states
 what to delete, what to consolidate and the order of the remaining work.
 

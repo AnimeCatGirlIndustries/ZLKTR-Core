@@ -3,8 +3,7 @@
 The device API uses a 9P2000 file tree. See the [codec](ninep.md), [model](model.md) and [device state](device-state.md).
 
 **Proposed, but for three nodes.** Built: `device` on the desktop and on the deck, and
-`lib/<library uid>/audio/<root>/<path>` on the desktop, read only (`<root>` with
-the desktop's next change: until then it serves one folder, at `audio/` itself). Core parses
+`lib/<library uid>/audio/<root>/<path>` on the desktop, read only. Core parses
 and writes `ctl`'s `played` line ([ctl.md](ctl.md)) and no device serves `ctl`. Every other node, the three
 kinds of file as a rule for them, and the deck's rules below describe what is to be built:
 read each present tense here as the proposal.
