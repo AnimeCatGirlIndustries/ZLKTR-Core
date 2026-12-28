@@ -90,7 +90,8 @@ under `src/`. `face.zig` reads the BDF at compile time into the glyphs and a pag
 ## What stays in zlktr-xz
 
 `threads/screen_model.zig` (what the program's state says: a deck's view from its report and
-lane, the menu's words, a browser page from its navigator), `control/menu.zig` (the menu's
+lane, the menu's words), `disk/browser.zig` (the navigator, whose view hands out the
+[page](browser.md#a-row-and-a-page) the scene draws), `control/menu.zig` (the menu's
 tabs and rows and what a touch acts on), the draw thread, the display, `config.zig`'s values
 (given as `Layout`) and the board.
 

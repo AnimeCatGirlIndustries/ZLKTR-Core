@@ -194,14 +194,10 @@ Hold these. Each waits for a named phase and is removed there if it gains no cal
 
 Every row was duplicated at the revisions above. A row says where part of it
 is closed since, and leaves the table when all of it is. The third column is
-the one definition. The last column names the piece of phase 1, or the later
-phase, that closes the row.
+the one definition. The last column names the phase that closes the row.
 
 | Concept | Definitions today | One definition | Closed by |
 |---|---|---|---|
-| Fixed-size text | Until the deck's pin follows, three types in the deck | [`text.Text`](spec/browser.md#text-held-in-a-value), which replaced `listing.Name` | A6 |
-| A browser's row | The deck's `browser.Row` and `View`, copied to the page the scene draws | One row type that a listing and a library page both fill: [`browser.Row`](spec/browser.md#a-row-and-a-page) | A6 |
-| A drive's state in words | The deck's INFO table and the browser's kinds, which show five states as empty | One table from one enum: [`browser.Standing`](spec/browser.md#a-sources-state) | A6 |
 | The settings file | Core's codec on the deck. Desktop's parser ignores a bad line where Core's refuses | Core's codec | Phase 3, with Desktop's roots |
 | Audio facts | `audio.Header` cannot fill `model.library.File`: no channel count, bitrate or container | Import, phase 3 | Phase 3 |
 
@@ -220,7 +216,6 @@ phase, that closes the row.
 | 48 random bytes are drawn for every 9P message | `xz:threads/Net.zig` | The deck's thread work |
 | `Files.put` asserts its queue has room | `xz:files/Files.zig` | The deck's thread work |
 | A peer that stalls holds a lane for 10 s, and one that goes away while nothing is asked of it is not noticed: no keepalive | `xz:threads/Disk.zig` | Open, apart from phase 1: a shorter deadline for a read waits for [a wired run](ninep-plan.md#gaps-and-risks), and noticing the other is open in [reaching a peer](spec/ninep.md#reaching-a-peer) |
-| A qid's path is a hash of the path | `dt:src/app/net/Serve.zig` | 1 |
 | Blocking file and network calls on the owner's task | `dt:src/app/App.zig` | 3 |
 
 ## Documentation defects
@@ -234,13 +229,12 @@ phase, that closes the row.
 
 Each Core piece lands on a Core branch. Each consumer adopts it and deletes
 its copy in the change that advances Core in its `build.zig.zon`. Test both consumers before
-moving the umbrella pins. Phases 1 and 2 can run together in separate
-worktrees. Phase 3 needs phase 1's identity, version and path pieces.
+moving the umbrella pins. Phase 3 stands on phase 1's identity, version and path pieces.
 
 | Phase | Work | Done when |
 |---|---|---|
 | 0. Documents | Left: the [defect above](#documentation-defects), which waits for decisions 5 and 6. No source change | Every cited label resolves. Build state is in one document a repository |
-| 1. Consolidation | Left: piece A6, as the [table](#one-definition-for-each-shared-rule) labels it. A1 to A5, a uid's text, a file's version, [the served tree's places](spec/tree.md#the-fixed-places-defined-once), [reaching a peer](spec/ninep.md#reaching-a-peer), [a session as a volume](spec/ninep.md#a-session-as-a-volume) with its test against Desktop's real server, [what a server keeps of pairing](spec/ninep.md#what-a-server-keeps) and [why a drive is refused](spec/model.md#a-sockets-drive-and-the-mappings), are done. The navigator [stays in the deck](spec/browser.md#the-navigator) until a second program calls it | Every row labelled A6 has one definition and the copies are deleted |
+| 1. Consolidation | Done. A1 to A5, A6 ([text held in a value, a browser's row and page, a drive's states](spec/browser.md)), a uid's text, a file's version, [the served tree's places](spec/tree.md#the-fixed-places-defined-once), [reaching a peer](spec/ninep.md#reaching-a-peer), [a session as a volume](spec/ninep.md#a-session-as-a-volume) with its test against Desktop's real server, [what a server keeps of pairing](spec/ninep.md#what-a-server-keeps) and [why a drive is refused](spec/model.md#a-sockets-drive-and-the-mappings). The navigator [stays in the deck](spec/browser.md#the-navigator) until a second program calls it | Each of these has one definition and the copies are deleted. Met: what the [table](#one-definition-for-each-shared-rule) still has is phase 3's |
 | 2. Prune and browse | Built: a listing kept across pages, a bad name skipped and counted, a folder's fault shown, a file's version and length checked at a refill, a device a deck cannot look at said in its log, Desktop's listing made a piece at a time. Left: the prune table. A drive's state shown. An order for rows | Every name in the prune table is gone or has a caller, and every held name has its phase. A page turn costs one page's reads. A file replaced during play is refused by name |
 | 3. Import and Desktop's files | Core: import as a pure function from header, tags, markers and audio key to a row, with a test tying each row field to a schema column. A scan's reconciliation with no I/O. Desktop: several roots, a cancellable scan, a bounded channel to the owner, a published window of sorted rows held in memory, a root change that keeps other connections | A generated directory of 50,000 files scans, cancels and restarts while a controller lists and reads. Proposed limit: no served read or listing takes longer than 1 s during the scan, against the deck's 10 s peer deadline. Past the limit the scan yields to serving. A stale result cannot fill a removed root. Track text is on Desktop's screen |
 | 4. Storage | After decisions 5 to 7, decision 4's SQLite options and the list's storage in decision 14. Consumers link `zlktr_library`. The store's reader, then its writer, with vectors from a second implementation and refusals for a truncated footer and a false offset. Schema version 1. Statements with their query plans tested. The service with `submit`, `turn` and `take` | Desktop writes a library that reopens. The deck's 32-bit build reads it in the ARM tests |

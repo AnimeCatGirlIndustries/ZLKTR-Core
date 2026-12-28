@@ -134,6 +134,6 @@ if they are most of it; it changes `list`'s contract and is not proposed here.
 
 | Side | Has |
 |---|---|
-| The deck, `disk/browser.zig` | the window, the count of names passed over, the state with its fault |
-| The deck, `threads/screen_model.zig`, and `scene.browser` | the fault, the count passed over, the first row's index and the folder's total. The words for each fault are in one place in the scene, each saying what a person can do where there is something to do |
+| The deck, `disk/browser.zig` | the window, and the [page](browser.md#a-row-and-a-page) made of it: the state with its fault, the count passed over, the first row's index and the folder's total |
+| `scene.browser` | the page, as it draws it. The words for each fault are in one place in the scene, each saying what a person can do where there is something to do |
 | Desktop | nothing today. It takes the window where it comes to show a drive's folders |

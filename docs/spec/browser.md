@@ -1,11 +1,10 @@
 # browser: a page's rows, a source's state, and text held in a value
 
-Built here. Desktop holds its text by it, and the deck does from its next pin; the deck then
-takes the row, the page and the states next, and Desktop's window, a sorted table, has no use
-for them. Piece A6 of the [library
-plan](../library-development.md#one-definition-for-each-shared-rule). One type each for text
-held in a value, a browser's row and page, and the state of a socket's drive. What the screen
-draws does not change by this.
+Built, and used by the deck, whose copies are deleted. Desktop holds its text by it; its
+window, a sorted table, has no use for a row, a page or a drive's states. Piece A6 of the
+[library plan](../library-development.md#order-of-work). One type each for text held in a
+value, a browser's row and page, and the state of a socket's drive. What the screen draws did
+not change by this.
 
 ## Before
 
@@ -72,7 +71,7 @@ the first page that shows them, not before.
 
 Rules:
 
-- The deck's `Present` becomes each socket's `Standing` and whether the desktop is reached. A
+- The deck's navigator is told each socket's `Standing` and whether the desktop is reached. A
   source may be entered when it is `present` or reached. While the disk thread is stopping, a
   present drive is given as `leaving`, so that it cannot be entered, as today.
 - The deck's view keeps `place`, the source its folder is of, which LOAD and REFRESH read.
@@ -112,12 +111,15 @@ The order of a folder's rows is the owner's to choose ([decision
 14](../library-development.md#decisions-that-gate-the-work)). This changes no order: rows
 stand as `listing.Window` gives them, by their bytes.
 
-## Order of work, and tests
+## What was built, and its tests
 
-| Step | Lands | Shown by |
+| Step | Landed | Shown by |
 |---|---|---|
 | 1 | Core: `text`, `listing.Name` deleted. Then the deck and Desktop, each deleting its own | Core: at the limit and one past it, `of` and `cut`; a cut within a character of two, three and four bytes; two of one text equal by `std.meta.eql`, one of them made over a longer one. Deck: a version longer than is kept is cut at a character's end, which fails today; an empty device name is refused. Desktop: its `State` tests as they are |
 | 2 | Core: `browser`, and the scene drawing from it. Then the deck, its mapping deleted | Core: the scene's draw lists for its present pages are the same before and after; every `Standing` has a word; `opens` for each `What`. Deck: INFO's eight lines unchanged; the first page's words unchanged for each state; a drive going from checking to present leaves a press on another row good until it is present, and the row's standing is published; another drive checked, come or ejected while a folder is shown publishes nothing and leaves the generation as it was. Areas `drive`, `files`, `display`. The same change brings scene.md (the page, what the scene takes, what stays in the deck) and files.md (who has the fault and the counts) up to date |
 
-Nothing stored or sent changes. Not known until measured: what a longer published view costs a
+Held by no test: that the disk thread gives its drives as stopping when it is asked to stop.
+What is then given is tested; the call would show in a machine test whose settings write is
+slow, as a drive stays `present` until that write ends. Nothing stored or sent changes. Not
+known until measured: what a longer published view costs a
 turn on the unit (at most two bytes a row more than now).

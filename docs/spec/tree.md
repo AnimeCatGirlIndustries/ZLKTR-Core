@@ -190,7 +190,7 @@ client attached to.
 
 | What a client is answered | |
 |---|---|
-| A qid's `path` | a place's number and 1. A file's under `audio/` has its top bit set, so none equals a place's. Two files' may be equal, as they are hashes |
+| A qid's `path` | a place's number and 1. A file's under `audio/` has its top bit set, so none equals a place's. Two files' may be equal, as they are hashes of their paths: no client of ours tells files apart by it, but by their paths |
 | A walk past `device` | `not_a_directory` for the first name, a short walk for a later one, `..` too: 9P walks from a directory alone |
 | `..` at the root a client attached to | stays there |
 | An open's mode | reading, or executing, which reads the file and no more. Any other is refused `read_only`, one that also asks to empty the file or to remove it at its close too |

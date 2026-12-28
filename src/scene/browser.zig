@@ -36,10 +36,10 @@ pub fn Of(comptime N: type) type {
             .close = "CLOSE",
         });
 
-        /// What a row is, at its right end: a folder or a file; a present drive's `EJECT`, which is a target; an ejected one's
-        /// `EJECTED` (it may be pulled); whether the desktop is reached. The five other states
-        /// of a drive are drawn as an empty socket until their words are chosen
-        /// (docs/spec/browser.md): here alone.
+        /// What a row is, at its right end: a folder or a file; a present drive's `EJECT`,
+        /// which is a target; an ejected one's `EJECTED` (it may be pulled); whether the
+        /// desktop is reached. The five other states of a drive are drawn as an empty socket
+        /// until their words are chosen (docs/spec/browser.md): here alone.
         fn said(what: What) []const u8 {
             return switch (what) {
                 .folder => "DIR",
@@ -55,6 +55,7 @@ pub fn Of(comptime N: type) type {
 
         /// Every word a row's end may have: what each thing a row can be is said by.
         const end_words = every: {
+            std.debug.assert(@typeInfo(What).@"union".field_names.len == 4);
             const standings = std.enums.values(Standing);
             var all: [4 + standings.len][]const u8 = undefined;
             all[0..4].* = .{ said(.folder), said(.file), said(.{ .desktop = true }), said(.{ .desktop = false }) };
