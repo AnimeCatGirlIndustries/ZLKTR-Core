@@ -27,8 +27,9 @@ pub const Room = struct {
     window: [audio_key.window_bytes]u8 = undefined,
     marks: model.marks.Room = .{},
 
-    /// Every field at its longest: no text is cut for want of room.
-    const texts_bytes = std.enums.values(tags.Field).len * constants.tags.text_bytes;
+    /// Every field at its longest, so that no text is cut or lost for want of room: a text as
+    /// UTF-8 is at most twice the bytes read of it.
+    const texts_bytes = std.enums.values(tags.Field).len * 2 * constants.tags.text_bytes;
 };
 
 /// What a file says of itself. A value with no pointer in it; its texts lie in the `Room` it
@@ -37,13 +38,14 @@ pub const Facts = struct {
     header: audio.Header,
     container: enums.Container,
     /// The file's audio by name. Null where there is none: an MP3, whose region is not defined
-    /// (docs/spec/audio-key.md, Gaps), and a file `made` from another.
+    /// (docs/spec/audio-key.md, Gaps), a file `made` from another, and one with no byte of audio,
+    /// which would share its key with every other such file.
     key: ?ids.AudioKey,
     /// The file is in a deck's page form, made from another file: a key of its audio would name
     /// the copy, and its depth says nothing of the source's.
     made: bool,
-    /// Why no deck plays it, though its header is read: a rate none takes, more audio than the
-    /// file holds, a track too long. Null when nothing is known against it.
+    /// Why no deck plays it, though its header is read (`form_file.refusalOf`). Null when its
+    /// header says nothing against it: a FLAC or an MP3 cut short may not be known for one.
     unplayable: ?Refusal,
     texts: tags.Texts,
     /// The file's tags did not hold together. What could be read is here.
@@ -85,6 +87,8 @@ pub fn read(source: anytype, file_bytes: u64, room: *Room, marks: ?*Marks) error
         error.ReadFailed => error.ReadFailed,
         else => |fault| .{ .refused = audio.refusal(fault) },
     };
+    // no place in such a file is a time, nor a time a place
+    if (header.rate() == 0) return .{ .refused = .unsupported_rate };
 
     var facts: Facts = .{
         .header = header,
@@ -102,7 +106,7 @@ pub fn read(source: anytype, file_bytes: u64, room: *Room, marks: ?*Marks) error
         .bitrate_kbps = bitrateOf(header, file_bytes),
     };
 
-    if (!facts.made) if (header.region(file_bytes)) |region| {
+    if (!facts.made) if (header.region(file_bytes)) |region| if (region.len != 0) {
         facts.key = audio_key.compute(source, region, &room.window) catch return error.ReadFailed;
     };
 
@@ -130,7 +134,8 @@ pub fn read(source: anytype, file_bytes: u64, room: *Room, marks: ?*Marks) error
     return .{ .audio = facts };
 }
 
-/// An MP3's mean bit rate: its bytes from the first frame to the file's end over its length.
+/// An MP3's mean bit rate: its bytes from the first frame to the file's end over its length, and
+/// no more than an MP3 can have, as tags at its end are among those bytes.
 fn bitrateOf(header: audio.Header, file_bytes: u64) ?u16 {
     const info = switch (header) {
         .mp3 => |info| info,
@@ -138,8 +143,10 @@ fn bitrateOf(header: audio.Header, file_bytes: u64) ?u16 {
     };
     const bits = @as(u128, file_bytes -| info.audio_offset) * 8 * info.rate;
     const per = @as(u128, info.frames) * 1000;
-    return @intCast(@min((bits + per / 2) / per, std.math.maxInt(u16)));
+    return @intCast(@min((bits + per / 2) / per, mp3_kbps_most));
 }
+
+const mp3_kbps_most = 320;
 
 /// A text made fit to store, in its place: a control character is a space; a byte-order mark, a
 /// zero-width space and a soft hyphen, which nobody sees and every order would trip on, are
@@ -233,10 +240,6 @@ const gpa = testing.allocator;
 const markers = "\x01\x01AQFDVUUAAAAAEQACAAAD6ADMAAAAAERyb3AAAA"; // hot cue 2 at one second, "Drop"
 const beat_grid = "\x01\x00\x00\x00\x00\x01\x3f\x00\x00\x00\x42\xf0\x00\x00\x00"; // half a second in, 120 beats a minute
 
-fn id3Of(out: *std.ArrayList(u8), frames: []const u8) !void {
-    try build.tag(out, frames);
-}
-
 /// Every field a row takes.
 fn allFrames(out: *std.ArrayList(u8)) !void {
     try build.frame(out, "TIT2", "\x00 A title\x09");
@@ -266,7 +269,7 @@ fn fileOf(out: *std.ArrayList(u8), container: enums.Container, id3: []const u8, 
             try out.appendSlice(gpa, "RIFF\x00\x00\x00\x00WAVE");
             try build.chunk(out, "fmt ", "\x01\x00\x02\x00\x44\xac\x00\x00\x10\xb1\x02\x00\x04\x00\x10\x00", .little);
             std.mem.writeInt(u32, &word, frames_each * 4, .little);
-            try out.appendSlice(gpa, "data" ++ "");
+            try out.appendSlice(gpa, "data");
             try out.appendSlice(gpa, &word);
             try out.appendNTimes(gpa, 1, frames_each * 4);
             if (id3.len != 0) try build.chunk(out, "id3 ", id3, .little);
@@ -314,7 +317,7 @@ fn wholeOf(out: *std.ArrayList(u8), container: enums.Container) !void {
     try allFrames(&frames);
     var tag: std.ArrayList(u8) = .empty;
     defer tag.deinit(gpa);
-    try id3Of(&tag, frames.items);
+    try build.tag(&tag, frames.items);
     var points: std.ArrayList(u8) = .empty;
     defer points.deinit(gpa);
     try build.flacComment(&points, "SERATO_MARKERS_V2", "Serato Markers2", markers);
@@ -393,7 +396,8 @@ test "a file of each kind with every field gives a whole row, its text fit to st
             try testing.expectEqual(try audio_key.compute(source, region, &test_room.window), facts.key.?);
         }
         try testing.expectEqual(@as(?units.Frames, 44_100), test_marks.points.hotCue(2));
-        try testing.expect(test_marks.grid == .grid or test_marks.grid == .tempo);
+        try testing.expect(test_marks.grid == .grid);
+        try testing.expectEqual(@as(u32, 0), facts.marks_left_out);
     }
 }
 
@@ -417,7 +421,7 @@ test "a file with no tags gives a row of its audio alone; no marks are looked fo
 test "tags that do not hold together refuse nothing: the audio's facts and its key stand" {
     var tag: std.ArrayList(u8) = .empty;
     defer tag.deinit(gpa);
-    try id3Of(&tag, "TIT2\x00\x7f\xff\xff\x00\x00\x00A title");
+    try build.tag(&tag, "TIT2\x00\x7f\xff\xff\x00\x00\x00A title");
     var file: std.ArrayList(u8) = .empty;
     defer file.deinit(gpa);
     try fileOf(&file, .wav, tag.items, &.{});
@@ -425,6 +429,104 @@ test "tags that do not hold together refuse nothing: the audio's facts and its k
     try testing.expect(facts.unread and facts.key != null);
     try testing.expectEqualStrings("", trackRow(&facts, &test_room, given_all).title);
     try testing.expect(test_marks.points.defined == 0 and test_marks.grid == .none);
+    // said by the texts' own read too, when no marks are asked for
+    try testing.expect((try read(tags.Bytes{ .bytes = file.items }, file.items.len, &test_room, null)).audio.unread);
+}
+
+/// A WAV with a tag of `frames`.
+fn taggedOf(out: *std.ArrayList(u8), frames: []const u8) !void {
+    var tag: std.ArrayList(u8) = .empty;
+    defer tag.deinit(gpa);
+    try build.tag(&tag, frames);
+    try fileOf(out, .wav, tag.items, &.{});
+}
+
+test "what Serato's objects say of themselves is said: one that does not hold together, and points with no place" {
+    var frames: std.ArrayList(u8) = .empty;
+    defer frames.deinit(gpa);
+    try build.geob(&frames, "Serato Markers2", "\x07\x07");
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(gpa);
+    try taggedOf(&file, frames.items);
+    try testing.expect((try read(tags.Bytes{ .bytes = file.items }, file.items.len, &test_room, &test_marks)).audio.unread);
+
+    // the cue at one second, in a file that is shorter
+    frames.clearRetainingCapacity();
+    file.clearRetainingCapacity();
+    try build.geob(&frames, "Serato Markers2", markers);
+    try taggedOf(&file, frames.items);
+    file.items[24..28].* = "\x00\x77\x01\x00".*; // 96,000 Hz: the cue is past the 88,200 frames
+    const facts = (try read(tags.Bytes{ .bytes = file.items }, file.items.len, &test_room, &test_marks)).audio;
+    try testing.expectEqual(@as(u32, 1), facts.marks_left_out);
+}
+
+test "marks are the file's own: at its rate, and none left from the file before" {
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(gpa);
+    try wholeOf(&file, .wav);
+    file.items[24..28].* = "\x80\xbb\x00\x00".*; // 48,000 Hz
+    const facts = (try read(tags.Bytes{ .bytes = file.items }, file.items.len, &test_room, &test_marks)).audio;
+    try testing.expectEqual(@as(?units.Frames, 48_000), test_marks.points.hotCue(2));
+    try testing.expectEqual(@as(?u32, 48_000), trackRow(&facts, &test_room, given_all).rate_hz);
+    file.clearRetainingCapacity();
+    try fileOf(&file, .wav, "", &.{});
+    _ = try read(tags.Bytes{ .bytes = file.items }, file.items.len, &test_room, &test_marks);
+    try testing.expect(test_marks.points.defined == 0 and test_marks.grid == .none);
+}
+
+test "a rate of 0 is refused, whether or not marks are asked for" {
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(gpa);
+    try wholeOf(&file, .wav);
+    file.items[24..28].* = @splat(0);
+    for ([_]?*Marks{ null, &test_marks }) |marks| {
+        try testing.expectEqual(Read{ .refused = .unsupported_rate }, try read(tags.Bytes{ .bytes = file.items }, file.items.len, &test_room, marks));
+    }
+}
+
+test "every text at its longest is there whole, the last as the first" {
+    var frames: std.ArrayList(u8) = .empty;
+    defer frames.deinit(gpa);
+    // é in ISO-8859-1, a byte read and two written
+    const long = "\x00" ++ &@as([constants.tags.text_bytes - 1]u8, @splat(0xE9));
+    for ([_]*const [4]u8{ "TALB", "TCON", "TPUB", "TPE4", "TYER", "TKEY", "TPE1", "TIT2" }) |id| try build.frame(&frames, id, long);
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(gpa);
+    try taggedOf(&file, frames.items);
+    const facts = (try read(tags.Bytes{ .bytes = file.items }, file.items.len, &test_room, null)).audio;
+    const row = trackRow(&facts, &test_room, given_all);
+    for ([_][]const u8{ row.album, row.genre, row.label, row.remixer, row.artist, row.title }) |text| {
+        try testing.expectEqual(@as(usize, 2 * (long.len - 1)), text.len);
+    }
+}
+
+test "a rating is its stars; a depth and a rate are the file's in its quality; a bit rate is one an MP3 can have" {
+    var frames: std.ArrayList(u8) = .empty;
+    defer frames.deinit(gpa);
+    try build.frame(&frames, "POPM", "someone\x00\x80");
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(gpa);
+    try taggedOf(&file, frames.items);
+    file.items[24..28].* = "\x80\xbb\x00\x00".*;
+    file.items[34] = 24;
+    const facts = (try read(tags.Bytes{ .bytes = file.items }, file.items.len, &test_room, null)).audio;
+    const row = trackRow(&facts, &test_room, given_all);
+    try testing.expectEqual(enums.Rating.three, row.rating);
+    try testing.expectEqual(@as(u32, 1_024_048), row.quality);
+
+    file.clearRetainingCapacity();
+    try fileOf(&file, .mp3, "", &.{});
+    file.items[36 + 11] = 1; // one frame, by the encoder's tag
+    const odd = (try read(tags.Bytes{ .bytes = file.items }, file.items.len, &test_room, null)).audio;
+    try testing.expectEqual(@as(?u16, 320), odd.bitrate_kbps);
+}
+
+test "a file with a header and no audio has no key" {
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(gpa);
+    try fileOf(&file, .wav, "", &.{});
+    const facts = (try read(tags.Bytes{ .bytes = file.items[0..44] }, 44, &test_room, null)).audio;
+    try testing.expect(facts.key == null and facts.unplayable == .incomplete);
 }
 
 test "a tag's edges: a tempo out of range is none, a count of the tag's own is taken where Serato has none, a text of nothing to see is none" {
@@ -435,7 +537,7 @@ test "a tag's edges: a tempo out of range is none, a count of the tag's own is t
     try build.frame(&frames, "TIT2", "\x03 \xe2\x80\x8b\xc2\x85 ");
     var tag: std.ArrayList(u8) = .empty;
     defer tag.deinit(gpa);
-    try id3Of(&tag, frames.items);
+    try build.tag(&tag, frames.items);
     var file: std.ArrayList(u8) = .empty;
     defer file.deinit(gpa);
     try fileOf(&file, .aiff, tag.items, &.{});

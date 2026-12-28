@@ -1,17 +1,16 @@
 # import: a file's facts, its rows, and what a scan found
 
-`read`, `trackRow` and `isAudioName` are **built**; the rest is **proposed**. Agreed by the
-desktop. Phase 3 of the [library plan](../library-development.md#order-of-work). For the desktop's scan
+`read`, `trackRow` and `isAudioName` are **built**; the rest is **proposed**. The first two
+are agreed by the desktop. Phase 3 of the [library plan](../library-development.md#order-of-work). For the desktop's scan
 (`zlktr-desktop`, `docs/spec/library.md`), which walks folders, opens files and holds the
 results. Core opens nothing, waits for nothing and allocates nothing.
 
-Three pieces, in `src/import.zig`:
+In `src/import.zig`:
 
 | Piece | From | To |
 |---|---|---|
 | `read` | one open file | its facts, a value |
 | `trackRow`, `fileRow` | facts, and what only the caller knows | the rows of `model.library` |
-| `look`, `settle`, `Moves` | what was known, what a scan found | new, changed, unchanged, moved, missing |
 
 ## Reading a file
 
@@ -26,22 +25,25 @@ pub const Read = union(enum) { audio: Facts, refused: Refusal };
 | To stop a scan | the source answers `ReadFailed` once the scan is cancelled. `read` then returns at once, having kept nothing. So a scan stops between any two reads, and the caller, who knows that it cancelled, tells that from a file that could not be read |
 | Largest step | one `readAt` of 64 KiB, the audio key's window. Between two reads there is at most that much to hash |
 | Memory | `Room`, fixed and the caller's, one a scan: the key's window, the texts' buffer and the marks' working room. `Facts` holds no pointer; its texts lie in `room` until the next `read` |
-| Bytes of one file | about 200 KiB for a file longer than that: three windows for the key, a few KiB of headers and tags. Held by a test: at most 8 KiB over the windows for a tag with every field. A tag made to be hard to read costs more, bounded by `constants.tags`; its worst case is not counted |
+| Bytes of one file | about 200 KiB for a file longer than that: three windows for the key, a few KiB of headers and tags. Held by a test: at most 8 KiB over the windows for a tag with every field. A tag made to be hard to read costs more, bounded by `constants.tags` |
 | The audio key | part of it, and it does not need the whole file: at most three windows ([audio-key.md](audio-key.md)) |
 
-A first scan of 50,000 files thus reads about 10 GB in some 20 reads a file. By arithmetic, not
-measured: minutes on a solid-state disk; hours on a spinning one at 10 ms a seek; about ten
-minutes for the bytes alone on a USB flash drive at the 19.5 MiB/s
-[measured](../library-development.md#what-the-unit-gives).
+A file takes about 50 to 60 reads without marks and about 100 to 160 with them (counted on a file a
+container with a full tag). All but the key's are short and most lie beside the one before, so a
+source over a slow medium keeps a buffer. A FLAC, a WAV or an AIFF is read at four or five places
+apart. A first scan of 50,000 of them reads about 10 GB. By arithmetic, not measured: minutes on a
+solid-state disk; over an hour where a read at a new place takes 20 to 30 ms, as on the flash
+drive [measured](../library-development.md#what-the-unit-gives); less for an MP3, which has no key.
+A tag made to be hard has cost 135,688 reads and 34.6 MB in one file, a stop possible between any two.
 
 | `Facts` | |
 |---|---|
 | `header` | `audio.Header`: rate, frames, bits, where the audio lies |
 | `container` | which kind of file; `encoding()` how its audio is held |
-| `key` | the audio key. Null for an MP3, whose region is [not defined](#what-waits), and for a file in the deck's page form |
+| `key` | the audio key. Null for an MP3, whose region is [not defined](#what-waits), for a file in the deck's page form, and for one with no byte of audio, which would share its key with every other such file |
 | `made` | the file is in the deck's [page form](audio-form.md): made from another file, so its key would name the copy, and its row's `quality` is 0 |
-| `unplayable` | why no deck plays a file whose header is read (`form_file.refusalOf`, the rule its conversion goes by): a rate none takes, more audio than the file holds, too long. A list shows it as it shows a refusal |
-| `bitrate_kbps` | an MP3's mean: its bytes from the first frame to the file's end over its length |
+| `unplayable` | why no deck plays a file whose header is read (`form_file.refusalOf`, the rule its conversion goes by): a rate none takes, a WAV or an AIFF with less audio than it says, too few frames or too many. A list shows it as it shows a refusal. Null is no promise: a FLAC or an MP3 cut short is known for one only when it is played |
+| `bitrate_kbps` | an MP3's mean: its bytes from the first frame to the file's end over its length, and at most 320. A large tag at its end raises it, and one cut short lowers it |
 | `texts` | `tags.Texts`, made fit to store (below); `Facts.text(room, field)` gives one |
 | `unread` | the tags, or Serato's objects in them, did not hold together |
 | `marks_left_out` | entries of Serato's markers with no place in the model |
@@ -54,8 +56,8 @@ a track. Null looks for none. The desktop gives null until there is a store to p
 |---|---|
 | No tags | `audio`, with no text |
 | Bad tags | `audio`, `unread` set, never a refusal: the audio plays. A tag broken anywhere gives no text at all, as `tags.texts` has it |
-| A header no deck takes: mono, 8 or 32 bits, floating point, an MP3 with no encoder's tag, an `.m4a`, no audio file at all | `refused`, with `audio.refusal`'s word. The scan lists it by its name with that word |
-| Shorter than its header says | `audio`; the region, and so the key, is of what is there |
+| A header no deck takes: a WAV, an AIFF or a FLAC in mono, 8 or 32 bits, floating point, a rate of 0, an MP3 with no encoder's tag, an `.m4a`, no audio file at all | `refused`, with `audio.refusal`'s word. The scan lists it by its name with that word |
+| Shorter than its header says | `audio`; the key is of what is there |
 | A read that fails | `ReadFailed`. The scan says so of that file, keeps what it knew of it and goes on |
 
 `isAudioName(name)` says whether a name's extension is worth opening: `wav`, `wave`, `aif`,
@@ -109,31 +111,36 @@ table, and every column is a field or stands in a list in the test that says who
 A file's name across scans is its root's uid and its path, as bytes. Its version is its size and
 modification time, to the millisecond as the system gives it.
 
-```zig
-pub const Known = struct { size_bytes: u64, mtime_ms: WallMs, key: ?AudioKey };
-pub fn look(known: ?Known, size_bytes: u64, mtime_ms: WallMs) enum { unchanged, read };
-pub fn settle(known: ?Known, key: ?AudioKey) enum { new, retagged, replaced };
-```
+While the desktop holds its table in memory, these rules are all there is, and they are the
+desktop's to apply:
 
-| Step | |
+| | |
 |---|---|
-| 1. For each file walked, in any order | the caller finds what it knew of that path and asks `look`. `unchanged` is not opened |
-| 2. After a `read` | `settle`. `new`: the path was not known. `retagged`: the same key, so the track, its points and its counts stay and its texts are taken again. `replaced`: another key, so another track. Without a key on both sides it is `replaced`: nothing shows that the audio is the same |
-| 3. When the walk has ended whole | what was known and not walked is gone from its path. `Moves` pairs it with what is `new` by key: a pair is one file that moved, and keeps its track. What is left over is missing |
-
-`Moves` is a merge of two lists sorted by key, given to it a piece at a time, so neither is held
-whole on its account. Two with one key pair in the order of their paths. A file still at its old path
-never pairs: a copy is a second file.
-
-| Rule | |
-|---|---|
-| A refused file is `Known` too, with no key | so `look` calls it unchanged and it is not opened at every scan. A program that reads more kinds than the last reads it again |
-| Only a whole walk makes a file missing | not one cancelled, nor a root that is away. A folder that could not be read keeps everything known below it as it was |
-| `missing` is a mark | a missing file's row, its points and its plays are kept |
-| A result for a root that is gone | is the caller's to drop: each scan has a number of the caller's, sent with each result, and one whose number does not stand is dropped. Core keeps no scan |
+| A file at a known path with the version known | is not opened. One refused is known too |
+| Any other | is read, and what was known of that path is replaced |
+| A read that fails | leaves what was known of the file, and says so |
+| A known path that a whole walk did not meet | leaves the table. Not so for a walk cancelled, a root that is away, or what lies below a folder that could not be read |
+| A result for a root that is gone | is dropped: each scan has a number of the caller's, sent with each result. Core keeps no scan |
 | A file changed with its size and time as they were | is not seen. A scan asked to read everything again finds it |
 
-Before there is a store, `Known` is the desktop's table in memory, and a restart scans anew.
+### With a store
+
+Proposed, for phase 4. **A track is its audio, not its path.** A file belongs to the track whose
+audio has its key, as two libraries' tracks are matched already ([sync.md](sync.md#matching)).
+Nothing pairs a file gone with a file come, so nothing depends on when, or in what order, a scan
+met them.
+
+| What happened | Follows |
+|---|---|
+| Moved, renamed, two names swapped, taken to another root, or met in a scan that was cancelled | the key's track, with its points, plays and lists |
+| Retagged | the same key, so the same track. Its texts are taken again |
+| Other audio under the old name | the file is that audio's track's. The old track has no file |
+| No file of a track is left | the track is missing: a mark, with all it has kept. A file with its key brings it back, at any path |
+| Two files with one key | one track. It plays from the first of them by root and path, and from the other when that one goes. So a copied file shows once: a choice the owner should see before it is stored |
+| A file with no key | is known by its path alone, and moved is another track. So it is for every MP3 until C5 is answered |
+| A known file now refused | is listed as refused, and its track has no file |
+| A refused file that is gone | is forgotten |
+| A program that reads more than the last | each row says which version of the reader made it. An older one is read again: a file once refused, an MP3 once its key is defined |
 
 ## What waits
 
@@ -144,7 +151,7 @@ Built now is only what holds under every answer.
 | 28, how the track list is stored | nothing. A row's values are the same in columns or in a table |
 | 29, what the first library holds | nothing. Tags, notes and self-filling playlists are not in a file |
 | 34, AAC | with (b), the header reads an `.m4a`, and its key's region and its tags are defined. Until then it is refused. No type here changes: `Container` and `Encoding` have its cases |
-| [C5](../library-plan.md#decisions), which bytes of an MP3 its key is made of | **not among the numbered questions, and it holds up the most.** Until it is answered an MP3 has no key, so no `File` row; retagged it is `replaced`, and moved it is missing and new. In the one collection counted, 23,280 of 43,669 files are MP3. In memory that costs nothing, as nothing is stored. Once stored it would lose a track's points and plays at a retag, so it is answered before phase 4. [Proposed](audio.md#open): the first frame to the file's end, less the tags at the end |
+| [C5](../library-plan.md#decisions), which bytes of an MP3 its key is made of | **not among the numbered questions, and it holds up the most.** Until it is answered an MP3 has no key, so no `File` row, and moved it is another track. In the one collection counted, 23,280 of 43,669 files are MP3. In memory that costs nothing, as nothing is stored. Once stored it would lose a track's points and plays at a move, so it is answered before phase 4. [Proposed](audio.md#open): the first frame to the file's end, less the tags at the end |
 | O7, the musical key's cases | `Track.key` is null until then |
 
 ## Tests
@@ -157,14 +164,13 @@ All over files made in the test by `tags.build` and the header vectors. No file 
 | Each value read | the readers' own vectors, made apart from the Zig code; here, that each reaches its field |
 | A cancelled scan | a source that fails at its nth read, for every n: `ReadFailed`, and nothing asked after it |
 | The bytes and the largest read | a source that counts, over a file a container |
-| Move, copy, retag, replace, missing | a made-up tree changed at random and scanned; the result against a plain model that holds everything |
-| `Moves` in pieces | every way of cutting its lists gives the same pairs |
+| With a store: a track kept through every change above | a made-up tree changed at random and scanned, scans cancelled among them; each track's file against a plain model that knows what was moved |
 
 ## Order of work
 
 1. `read` and `trackRow`: done. The desktop's scan and table can be built on them.
-2. `look`, `settle` and `Moves`.
-3. `fileRow`, the header's addition and the schema's test.
+2. `fileRow`, the header's addition and the schema's test.
+3. With the store, phase 4: which track a file is.
 
 ## Not in this piece
 
