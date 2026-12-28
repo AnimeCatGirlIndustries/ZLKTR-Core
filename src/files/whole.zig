@@ -189,7 +189,8 @@ pub const Read = struct {
     into: []u8,
     step: Step = .look,
     /// Reading the copy, not the file: once read, that a write did not end. The caller writes
-    /// the same bytes again, which finishes it.
+    /// the same bytes again, which finishes it; not where they fill `into`, for the copy may
+    /// be longer and would be cut short.
     copied: bool = false,
     file: ?File = null,
     got: usize = 0,

@@ -37,7 +37,8 @@ and a half-written copy by there being no `.ready`. A `.ready` with no copy says
 file is whole. Every program that reads such a file reads it so, a computer's included: the
 copy where both are there, not the file. Reading writes nothing, so a full drive or a
 read-only one is read as any other. A program that may write the drive and has read the copy
-then writes the same bytes again, which finishes the save the pull cut. Until it has, a
+then writes the same bytes again, which finishes the save the pull cut; not a copy longer
+than it has room for, which it would cut short. Until it has, a
 `deck.conf` edited by hand is passed over for the copy.
 
 The sync between the file's removal and its making again keeps the space let go from being
