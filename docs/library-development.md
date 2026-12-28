@@ -221,7 +221,7 @@ phase, that closes the row.
 | A random source that fails is retried without bound, holding a core | `xz:threads/Net.zig`, `Disk.zig` | The deck's thread work |
 | 48 random bytes are drawn for every 9P message | `xz:threads/Net.zig` | The deck's thread work |
 | `Files.put` asserts its queue has room | `xz:files/Files.zig` | The deck's thread work |
-| A peer that stalls holds a lane for 10 s, and one that goes away while nothing is asked of it is not noticed: no keepalive | `xz:threads/Disk.zig` | Open, apart from phase 1 ([reaching a peer](spec/ninep.md#reaching-a-peer)) |
+| A peer that stalls holds a lane for 10 s, and one that goes away while nothing is asked of it is not noticed: no keepalive | `xz:threads/Disk.zig` | Open, apart from phase 1: a shorter deadline for a read waits for [a wired run](ninep-plan.md#gaps-and-risks), and noticing the other is open in [reaching a peer](spec/ninep.md#reaching-a-peer) |
 | A qid's path is a hash of the path | `dt:src/app/net/Serve.zig` | 1 |
 | Blocking file and network calls on the owner's task | `dt:src/app/App.zig` | 3 |
 
