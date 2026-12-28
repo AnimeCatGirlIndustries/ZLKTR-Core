@@ -107,8 +107,6 @@ pub const Op = union(enum) {
     sync: File,
     /// The file is let go, whatever the result.
     close: File,
-    /// `from` takes the name `to`, over whatever has it.
-    rename: struct { volume: Volume, from: Path, to: Path },
     remove: struct { volume: Volume, path: Path },
 };
 
@@ -132,7 +130,7 @@ pub const Done = union(enum) {
     listed: u32,
     /// Every byte asked was written.
     wrote,
-    /// A sync, a close, a rename or a removal done.
+    /// A sync, a close or a removal done.
     ok,
     failed: Fault,
 };

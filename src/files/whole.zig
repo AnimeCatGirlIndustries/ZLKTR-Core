@@ -409,7 +409,7 @@ const Drive = struct {
                 self.seen[i] = null;
                 return .ok;
             },
-            .rename, .list => return .{ .failed = .refused },
+            .list => return .{ .failed = .refused },
         }
     }
 

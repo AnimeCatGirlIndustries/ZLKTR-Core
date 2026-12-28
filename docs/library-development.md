@@ -76,7 +76,6 @@ Hold these. Each waits for a named phase and is removed there if it gains no cal
 | `model.library` rows, the stored enums, `audio_key.compute`, `sortkey`, `Play.counts`, the `constants.drive` names but the settings file's two | Phase 3 gives them a caller |
 | Unused SQLite wrappers (`bindInt`, `bindText`, `bindBlob`, `columnBlob`, `reset`) | Phase 4 statements |
 | `Device` fields `tree_version`, `schema_version`, `batch_rows`, `changes_rows`, `write_ahead_ms`, zero in every program | Phase 6. Removing them changes a record on the wire and needs approval as a format change |
-| `xz:` `browser.View.fault` | Phase 2: built, with `listing.Window` in the deck, and not landed. Its time on the unit is open ([files](spec/files.md#a-folder-kept-while-it-is-shown)) |
 | The deck's play report: `Request.played`, `Disk.counted`, `Loader.played`, `net/plays.zig` and the write access in `Files.submitPeer` | Phase 6. Kept by decision 3 |
 | Refusal numbers with no user, the gap at 130, and 162, which `core:refusal.zig` keeps for `batch_too_large` | Never renumbered. Release 162 if phase 4 gives it no user |
 
@@ -117,8 +116,6 @@ phase, that closes the row.
 
 | Defect | Where | Phase |
 |---|---|---|
-| A page turn lists the whole directory again, one `statx` an entry. A load from the same drive waits behind it | `xz:disk/browser.zig` | 2, built, not landed |
-| One name that fails the name rule fails the whole folder | `xz:disk/browser.zig` | 2, built, not landed |
 | The drive counters `swept`, `passed_over` and `overlooked` are counted and never read | `xz:threads/Disk.zig`, `xz:disk/volume.zig` | 2 |
 | A random source that fails is retried without bound, holding a core | `xz:threads/Net.zig`, `Disk.zig` | The deck's thread work |
 | 48 random bytes are drawn for every 9P message | `xz:threads/Net.zig` | The deck's thread work |

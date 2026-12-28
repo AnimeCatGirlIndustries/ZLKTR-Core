@@ -18,7 +18,7 @@
 //!   rt          what threads share without waiting: the ring, the published value
 //!   ninep       9P2000 between devices: the codec over whole messages
 //!   ctl         a device's ctl: the commands another device writes to it, parsed and written
-//!   listing     a directory's entries as values, whatever holds the directory; a page of them
+//!   listing     a directory's entries as values, whatever holds the directory; a folder's names kept
 //!   files       an act on a file as a value, what is in flight, a file written whole
 //!   mdns        bounded DNS messages for local discovery, with no socket or clock
 //!   discovery   one device's side of discovery: its records announced, the others' kept

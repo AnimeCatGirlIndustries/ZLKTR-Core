@@ -76,7 +76,7 @@ pub fn put(into: []u8, entry: Entry) Error!?usize {
     return wrote.len;
 }
 
-/// A name held in a value, at most `bytes` of it: a page's row, kept past its listing.
+/// A name held in a value, at most `bytes` of it: kept past the listing it came from.
 pub fn Name(comptime bytes: usize) type {
     return struct {
         const Self = @This();
@@ -94,75 +94,6 @@ pub fn Name(comptime bytes: usize) type {
 
         pub fn slice(self: *const Self) []const u8 {
             return self.buf[0..self.len];
-        }
-    };
-}
-
-/// A page of a directory being taken: the `rows` entries nearest a boundary name, after it
-/// or before it, in name order, from a listing's entries in any order. What it is handed it
-/// keeps: what is not shown (a name beginning `.`) is its caller's to leave out.
-/// docs/spec/files.md.
-pub fn Page(comptime rows: u8, comptime name_bytes: usize) type {
-    comptime std.debug.assert(rows != 0);
-    return struct {
-        const Self = @This();
-
-        pub const Row = struct { name: Name(name_bytes), directory: bool, bytes: u64 };
-
-        row: [rows]Row = undefined,
-        count: u8 = 0,
-        /// The name the page is after, or before; the empty name for the directory's start.
-        boundary: Name(name_bytes) = .{},
-        backwards: bool = false,
-        /// An entry was left out for want of room: there is more beyond the page that way.
-        overflow: bool = false,
-
-        /// A page of the entries after `boundary`, or before it when `backwards`; from the
-        /// start for the empty name. Null when the boundary is longer than a name holds.
-        pub fn begin(boundary: []const u8, backwards: bool) ?Self {
-            return .{ .boundary = Name(name_bytes).of(boundary) orelse return null, .backwards = backwards };
-        }
-
-        /// One entry of the listing: passed over when it lies at or beyond the boundary the
-        /// wrong way, when the page holds it already, or when its name is longer than a name
-        /// holds (false); else kept in name order, the page holding its `rows` nearest the
-        /// boundary.
-        pub fn take(self: *Self, entry: Entry) bool {
-            const name = Name(name_bytes).of(entry.name) orelse return false;
-            const order = std.mem.order(u8, entry.name, self.boundary.slice());
-            if (if (self.backwards) order != .lt else order != .gt) return true;
-            var place: usize = 0;
-            while (place < self.count and std.mem.order(u8, self.row[place].name.slice(), entry.name) == .lt) : (place += 1) {}
-            if (place < self.count and std.mem.eql(u8, self.row[place].name.slice(), entry.name)) return true;
-            if (self.count == rows) {
-                self.overflow = true;
-                if (self.backwards) {
-                    // kept nearest the boundary: the first gives way
-                    if (place == 0) return true;
-                    std.mem.copyForwards(Row, self.row[0 .. self.count - 1], self.row[1..self.count]);
-                    place -= 1;
-                } else if (place == self.count) return true;
-                self.count -= 1;
-            }
-            std.mem.copyBackwards(Row, self.row[place + 1 .. self.count + 1], self.row[place..self.count]);
-            self.row[place] = .{ .name = name, .directory = entry.directory, .bytes = entry.bytes };
-            self.count += 1;
-            return true;
-        }
-
-        pub fn rowsSlice(self: *const Self) []const Row {
-            return self.row[0..self.count];
-        }
-
-        /// Whether entries lie before the page: a page after a name has the name and what is
-        /// before it; a page before a name, those left out for want of room.
-        pub fn before(self: *const Self) bool {
-            return if (self.backwards) self.overflow else self.boundary.len != 0;
-        }
-
-        /// Whether entries lie after the page.
-        pub fn after(self: *const Self) bool {
-            return if (self.backwards) self.boundary.len != 0 else self.overflow;
         }
     };
 }
@@ -410,62 +341,6 @@ test "entries written are the entries read, in order; one that does not fit is n
     try testing.expectError(error.Malformed, next(listing[0 .. len - 3], &at));
 }
 
-/// A page of three rows, names of at most eight bytes.
-const Small = Page(3, 8);
-
-fn fileNamed(name: []const u8) Entry {
-    return .{ .name = name, .directory = false, .bytes = 1, .version = 1 };
-}
-
-fn names(page: *const Small, out: *[3][]const u8) []const []const u8 {
-    for (page.rowsSlice(), 0..) |*row, i| out[i] = row.name.slice();
-    return out[0..page.count];
-}
-
-test "a page is in name order whatever the listing's order, its rows the nearest the start; a name held twice is held once" {
-    var page = Small.begin("", false).?;
-    for ([_][]const u8{ "e", "b", "d", "a", "b", "c" }) |n| try testing.expect(page.take(fileNamed(n)));
-    var out: [3][]const u8 = undefined;
-    try testing.expectEqualDeep(&[_][]const u8{ "a", "b", "c" }, names(&page, &out));
-    // from the start: nothing before it; entries left out after it
-    try testing.expect(!page.before());
-    try testing.expect(page.after());
-}
-
-test "a page after a name holds the next rows; before a name, the rows just before it; each says what lies beyond" {
-    const all = [_][]const u8{ "d", "a", "f", "c", "e", "b", "g" };
-    var out: [3][]const u8 = undefined;
-    var after = Small.begin("c", false).?;
-    for (all) |n| _ = after.take(fileNamed(n));
-    try testing.expectEqualDeep(&[_][]const u8{ "d", "e", "f" }, names(&after, &out));
-    try testing.expect(after.before() and after.after());
-    var before = Small.begin("e", true).?;
-    for (all) |n| _ = before.take(fileNamed(n));
-    try testing.expectEqualDeep(&[_][]const u8{ "b", "c", "d" }, names(&before, &out));
-    try testing.expect(before.before() and before.after());
-    // the last page after a name: nothing after it
-    var last = Small.begin("e", false).?;
-    for (all) |n| _ = last.take(fileNamed(n));
-    try testing.expectEqualDeep(&[_][]const u8{ "f", "g" }, names(&last, &out));
-    try testing.expect(last.before() and !last.after());
-    // the first page before a name: nothing before it
-    var first = Small.begin("c", true).?;
-    for (all) |n| _ = first.take(fileNamed(n));
-    try testing.expectEqualDeep(&[_][]const u8{ "a", "b" }, names(&first, &out));
-    try testing.expect(!first.before() and first.after());
-}
-
-test "a page keeps a row's kind and length; a name longer than it holds is passed over, as is a boundary too long" {
-    var page = Small.begin("", false).?;
-    try testing.expect(page.take(.{ .name = "folder", .directory = true, .bytes = 0, .version = 1 }));
-    try testing.expect(page.take(.{ .name = "tone.wav", .directory = false, .bytes = 4096, .version = 1 }));
-    try testing.expect(!page.take(fileNamed("too long a name")));
-    try testing.expectEqual(@as(u8, 2), page.count);
-    try testing.expect(page.row[0].directory);
-    try testing.expectEqual(@as(u64, 4096), page.row[1].bytes);
-    try testing.expectEqual(@as(?Small, null), Small.begin("too long a name", false));
-}
-
 test "a hidden name begins with a dot; an empty name and a dot elsewhere are not hidden" {
     try std.testing.expect(hidden(".zlktr"));
     try std.testing.expect(hidden("._Track.wav"));
@@ -476,9 +351,51 @@ test "a hidden name begins with a dot; an empty name and a dot elsewhere are not
     try std.testing.expect(!hidden("a."));
 }
 
+/// The page a listing gives, worked out plainly: the names after a boundary or before it, each
+/// once, in order, and the `rows` of them nearest it. What a window's rows are held to.
+fn Plain(comptime rows: usize) type {
+    return struct {
+        const Self = @This();
+
+        held: [91]Entry = undefined,
+        there: usize = 0,
+        first: usize = 0,
+        boundary: []const u8,
+        backwards: bool,
+
+        fn of(listed: []const Entry, boundary: []const u8, backwards: bool) Self {
+            var self: Self = .{ .boundary = boundary, .backwards = backwards };
+            next: for (listed) |entry| {
+                if (std.mem.order(u8, entry.name, boundary) != @as(std.math.Order, if (backwards) .lt else .gt)) continue;
+                for (self.held[0..self.there]) |one| if (std.mem.eql(u8, one.name, entry.name)) continue :next;
+                self.held[self.there] = entry;
+                self.there += 1;
+            }
+            std.mem.sort(Entry, self.held[0..self.there], {}, struct {
+                fn less(_: void, a: Entry, b: Entry) bool {
+                    return std.mem.order(u8, a.name, b.name) == .lt;
+                }
+            }.less);
+            if (backwards) self.first = self.there -| rows;
+            return self;
+        }
+
+        fn page(self: *const Self) []const Entry {
+            return self.held[self.first..@min(self.first + rows, self.there)];
+        }
+
+        fn before(self: *const Self) bool {
+            return if (self.backwards) self.first != 0 else self.boundary.len != 0;
+        }
+
+        fn after(self: *const Self) bool {
+            return if (self.backwards) self.boundary.len != 0 else self.there > rows;
+        }
+    };
+}
+
 test "a window's rows are the pages a listing gives, forwards and back, whatever the order, under and over both its limits" {
     const rows = 5;
-    const P = Page(rows, 24);
     // the limit met first: neither, the names held, their text
     inline for (.{ .{ 200, 4096 }, .{ 16, 4096 }, .{ 200, 160 } }) |limit| {
         const W = Window(.{ .entries = limit[0], .text = limit[1], .batch = 7, .slack = 48, .name_bytes = 24 });
@@ -497,7 +414,7 @@ test "a window's rows are the pages a listing gives, forwards and back, whatever
             if (folder != 0) entries[folder] = entries[folder / 2];
 
             var window: W = .{};
-            var page = P.begin("", false).?;
+            var boundary: []const u8 = "";
             var first: usize = 0;
             var back = false;
             var listings: usize = 0;
@@ -506,7 +423,8 @@ test "a window's rows are the pages a listing gives, forwards and back, whatever
             var again = true;
             while (true) : (turns += 1) {
                 random.shuffle(Entry, entries[0..listed]);
-                for (entries[0..listed]) |entry| try testing.expect(page.take(entry));
+                const plain: Plain(rows) = .of(entries[0..listed], boundary, back);
+                const page = plain.page();
                 if (again) {
                     listings += 1;
                     for (entries[0..listed], 0..) |entry, i| {
@@ -518,26 +436,26 @@ test "a window's rows are the pages a listing gives, forwards and back, whatever
                     again = false;
                 }
                 const count = @min(rows, window.count - first);
-                try testing.expectEqual(@as(usize, page.count), count);
-                for (page.rowsSlice(), first..) |*want, i| {
-                    try testing.expectEqualStrings(want.name.slice(), window.row(i).name);
+                try testing.expectEqual(page.len, count);
+                for (page, first..) |want, i| {
+                    try testing.expectEqualStrings(want.name, window.row(i).name);
                     try testing.expectEqual(want.directory, window.row(i).directory);
                 }
-                try testing.expectEqual(page.before(), window.before(first));
-                try testing.expectEqual(page.after(), window.after(first + count));
+                try testing.expectEqual(plain.before(), window.before(first));
+                try testing.expectEqual(plain.after(), window.after(first + count));
                 if (window.whole()) try testing.expectEqual(folder, window.count);
 
                 // on to the folder's end, then back to its start
-                if (!back and !page.after()) back = true;
-                if (back and !page.before()) break;
+                if (!back and !plain.after()) back = true;
+                if (back and !plain.before()) break;
                 if (back) {
-                    page = P.begin(page.row[0].name.slice(), true).?;
+                    boundary = page[0].name;
                     if (first >= rows) first -= rows else {
                         again = true;
                         try testing.expect(window.begin(window.row(first).name, true));
                     }
                 } else {
-                    page = P.begin(page.row[page.count - 1].name.slice(), false).?;
+                    boundary = page[page.len - 1].name;
                     // a page that the window's end would cut short is listed for
                     if (first + 2 * rows <= window.count or (first + rows < window.count and window.whole())) first += rows else {
                         again = true;
@@ -593,23 +511,11 @@ test "a window holds the names nearest its boundary with none missing, whatever 
             window.merge();
 
             // what there is to hold: each name's first coming, in order
-            var want: [40]Entry = undefined;
-            var there: usize = 0;
-            next: for (given) |entry| {
-                const order = std.mem.order(u8, entry.name, boundary);
-                if (if (backwards) order != .lt else order != .gt) continue;
-                for (want[0..there]) |one| if (std.mem.eql(u8, one.name, entry.name)) continue :next;
-                want[there] = entry;
-                there += 1;
-            }
-            std.mem.sort(Entry, want[0..there], {}, struct {
-                fn less(_: void, a: Entry, b: Entry) bool {
-                    return std.mem.order(u8, a.name, b.name) == .lt;
-                }
-            }.less);
-            try testing.expect(window.count <= there and (there == 0 or window.count != 0));
-            try testing.expectEqual(window.count != there, window.overflow);
-            const from = if (backwards) there - window.count else 0;
+            const plain: Plain(1) = .of(given, boundary, backwards);
+            const want = plain.held[0..plain.there];
+            try testing.expect(window.count <= want.len and (want.len == 0 or window.count != 0));
+            try testing.expectEqual(window.count != want.len, window.overflow);
+            const from = if (backwards) want.len - window.count else 0;
             for (want[from..][0..window.count], 0..) |entry, i| {
                 try testing.expectEqualStrings(entry.name, window.row(i).name);
                 try testing.expectEqual(entry.directory, window.row(i).directory);
