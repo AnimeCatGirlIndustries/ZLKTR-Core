@@ -17,6 +17,7 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | The rows of a library, the stored enums, refusals, waveforms | [spec/model.md](spec/model.md) |
 | What identifies a file's audio | [spec/audio-key.md](spec/audio-key.md) |
 | An audio file's tags: where they are, Serato's objects in them | [spec/tags.md](spec/tags.md) |
+| A file's facts as a library's rows, and what a scan found (proposed) | [spec/import.md](spec/import.md) |
 | Serato's beat grid and cues and loops, decoded | [spec/serato.md](spec/serato.md) |
 | A deck's model: its state, what it is sent, an event applied, a block's step and what a block leaves; its cues and its loops, the plan across the projects (proposed) | [spec/deck.md](spec/deck.md) |
 | Reverse, censor, instant start, search, track search, the tracks in memory and the prepare playlists (proposed) | [spec/deck-transport.md](spec/deck-transport.md) |
