@@ -240,7 +240,7 @@ rating is thousands of index entries.
 | `AssetKind`'s cases and numbers, which the `asset` table's `kind` holds, come with the container's code ([container.md](container.md), proposed, Q1 to Q7 with the owner). How a library knows an asset's bytes are gone is the container's check (`Entry.check`) |
 | `file` and `tag` have a `rev` and no index on it, so "what changed since" in them is a scan; `library`'s `rev` means something else |
 | A row whose sorted column is NULL (no tempo, key, added time or play) is in no range of `column > ?`: the browser's statements must read those rows in a range of their own (`column IS NULL AND id > ?`), first or last |
-| What a scan needs of `file`, `track`, `track_file`, `point` and `root` is proposed in [import.md](import.md#the-tables), with one new table: a file gone has no row, a track keeps its audio's key, and what a person set is told from what a file said. Not in [schema.sql](schema.sql) until it is agreed |
+| What a scan needs of `file`, `track`, `track_file`, `point` and `root` is proposed in [import.md](import.md#the-tables), with one new table: a file gone has no row, a track keeps its audio's key, and what a person set is told from what a file said. With it a transaction's order is track before file or beside it, `region_offset` and `region_bytes` of a converted file are not what its key was made of, and `quality` is not taken from one. Not in [schema.sql](schema.sql) until it is agreed |
 | `model.library.File` has no field yet for the artwork |
 | Artwork: the jog's form is [drive.md](drive.md#a-tracks-artwork-for-a-decks-jog); larger art for the desktop is not placed |
 | How the desktop proposes variation groups, and whether a file's tags say clean or explicit |

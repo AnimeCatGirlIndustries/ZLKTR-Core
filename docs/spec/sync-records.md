@@ -94,3 +94,4 @@ Neither is `no_audio`, which is a library that holds no audio at all. Both go in
 |---|
 | Assets cross as bytes through a writable node of their own, never in `apply`, each commit carrying every asset written since the last, up to a cap: agreed by the desktop and Library/Disk, and waiting on the container (O10) |
 | The tables' enum and each table's row record are written with the codec |
+| A `file` row's key is given as its audio key, which two copies share; its root and path are what name it, if such rows cross at all |

@@ -113,6 +113,9 @@ are written to the library the track is in, by the device that holds it.
 |---|
 | Nothing here is measured: a 9P read's round trip on the unit, a sync of 1,000 tracks, the merge's cost on the deck |
 | The merge rules are the desktop's proposal (O8) |
+| What a person set against what a file said ([import.md](import.md#what-is-a-persons), proposed). The rules above do not know the two apart, and must before a library that has both is synced: `edited` and `origin` cross with their row; a person's value wins over a file's, on whichever side; a file's fact read in one library does not replace one another library took from a newer file of the track; and a point or grid a person cleared is kept as long as its track, not until every peer has it, or the next reading of the file brings it back |
+| Two libraries' `file_plays` for one track: where one read from a file what the other has as plays, neither adding them nor taking the higher is right ([C16](../library-plan.md#decisions)) |
+| A row sent whose track the receiver does not have, as one it has [forgotten](import.md#when-a-track-is-forgotten): the sender includes the track with any row that names it, or the receiver asks for it |
 | Deleting from a drive: when a track removed from the local library is removed from a drive, and whether its file goes with it |
 | The conflict list: where the desktop keeps the losing side's values |
 | Discovery and multicast announcements have a shared draft, [discovery.md](discovery.md); O35 remains open. Sync uses TCP/9P, not multicast |

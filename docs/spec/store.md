@@ -111,6 +111,6 @@ Measured: an Arrow file of 62 such columns and 43,669 made-up tracks is 16.9 MiB
 | Nothing is built or measured on the unit: the open's cost, a page's reads on a stick and over 9P |
 | A writer here: its order of buffers, its padding, and whether it writes the stream's end marker and the schema message before the batch as pyarrow does, are to state from Arrow's format document, not from one file's reading |
 | Text columns hold what the tags gave; a column repeated across tracks (an artist, a genre) is stored once a track. Arrow's dictionary would shrink it and is left out for a deck's sake |
-| The pending edits' table, and what else the database keeps, wait on decision 6 |
+| The pending rows' table ([import.md](import.md#beside-a-store-of-columns)), and what else the database keeps, wait on decision 6 |
 | Whether the orders belong in the store or beside it: they are made again from the columns, and a store rewritten for one rating rewrites ten orders |
 | Arrow's 32-bit text offsets cap a text column at 2 GiB: far past any library |

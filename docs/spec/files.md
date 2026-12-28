@@ -138,7 +138,7 @@ then tracks, each as a person reads them.
 | Numbers | by their size: `2 Song`, `10 Song`. `1.5` counts as 15, as the key drops a period |
 | Accented letters | as the letter without the accent, in every language: `é` with `e`, `ö` with `o`, `å` with `a`, `ø` with `o`, `ł` with `l`; `ß` as `ss`, `æ` as `ae`. `Emile` and `Émile` stand together, `Emile` first by its bytes. One written as a letter and a separate accent, as some disks store it, is in the same place |
 | Other scripts | after Latin: Greek, Cyrillic, kana (both kinds together), then Chinese characters and Hangul by their numbers in Unicode |
-| Signs a name begins with | passed over: `(Old) Set` is under O, `_new` under N. A name of signs alone stands by them |
+| Punctuation a name begins with | passed over: `(Old) Set` is under O, `_new` under N, `#1` with the numbers. A name of nothing else stands by it. A symbol is not punctuation: `$`, `+`, `=` and `~` stay, by their numbers in Unicode, `$` before the digits and `~` after `z` |
 | Long names | two alike in 64 bytes of key stand by their bytes, so there `10` is before `2` |
 
 | What it asks of the window | |

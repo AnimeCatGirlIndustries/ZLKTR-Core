@@ -154,7 +154,7 @@ rows with paths of 60 bytes are 9.4 MiB with their indexes, `track_file` 2.3 MiB
 
 ```sql
 CREATE TABLE file (
-    id            INTEGER PRIMARY KEY,       -- the order its files were found in: a track's first is the lowest
+    id            INTEGER PRIMARY KEY,       -- the order its files were found in
     root          INTEGER NOT NULL REFERENCES root (id),
     path          TEXT    NOT NULL,
     size_bytes    INTEGER NOT NULL,
@@ -195,17 +195,21 @@ CREATE INDEX track_file_rev       ON track_file (rev);
 
 -- What a file in the page form was made from: its own audio key, and its source's.
 CREATE TABLE converted (
-    audio_key  INTEGER PRIMARY KEY,
-    source_key INTEGER NOT NULL
-);
+    audio_key      INTEGER NOT NULL,
+    source_key     INTEGER NOT NULL,
+    source_version INTEGER NOT NULL,         -- the source's when it was made, as the mark has it
+    PRIMARY KEY (audio_key, source_key)
+) WITHOUT ROWID;
 
--- three columns more in `track`
+-- five columns more in `track`
     edited     INTEGER NOT NULL DEFAULT 0,   -- one bit a TrackField: a person set it, so no file changes it
     file_plays INTEGER NOT NULL DEFAULT 0,   -- plays its files' tags told of, beyond the rows of `play`
     artwork    INTEGER,                      -- from `file`: the picture is taken with the texts
+    facts_bytes INTEGER,                     -- the size and the time of the file its texts and points
+    facts_ms   INTEGER,                      -- were taken from. This library's own: never sent by sync
 
 -- one column more in `point`, and the same in `grid` (S3)
-    origin     INTEGER NOT NULL DEFAULT 0 CHECK (origin IN (0, 1)), -- Origin: a file's tags; a person
+    origin     INTEGER NOT NULL CHECK (origin IN (0, 1)), -- Origin: a file's tags; a person. No default, so no writer leaves it out
 ```
 
 | | Why |
@@ -216,8 +220,8 @@ CREATE TABLE converted (
 | `file.content_hash` | null in a new row, and when a file is read again at another version, until something works it out |
 | `track_file.file` goes | it named a row that a move takes away. `model.library.Stem` holds the key already |
 | `root.volume` | the volume's id; null for a drive's own root, as now; `''` for a volume that has none, so that `UNIQUE (volume, path)` still holds |
-| `TrackField`, stored numbers | title 0, artist 1, album 2, genre 3, label 4, remixer 5, comment 6, year 7, tempo 8, key 9, gain 10, colour 11, rating 12, content 13, variation 14 (all its columns), artwork 15. **A stored form: the owner's approval is needed with the schema's** |
-| `FileForm`, `Origin`, stored numbers | the same |
+| `TrackField`, stored numbers | title 0, artist 1, album 2, genre 3, label 4, remixer 5, comment 6, year 7, tempo 8, key 9, gain 10, colour 11, rating 12, content 13, variation 14 (all its columns), artwork 15. `producer`, which [store.md](store.md) lists and the schema has no column for, would be 16. **A stored form: the owner's approval is needed with the schema's** |
+| `FileForm`, `Origin`, and `Refusal`, whose numbers are only sent today | stored numbers too, and the same approval |
 | In the code | `model.library.File` has null where the table may, no `missing` and no `analysis`; `fileRow` takes a `Read` and refuses nothing; the test that ties types to tables covers `Stem` too |
 
 A file with no byte of audio whose header names no fault, a FLAC of a header alone, gets `incomplete`:
@@ -225,50 +229,53 @@ A file with no byte of audio whose header names no fault, a FLAC of a header alo
 
 #### What a scan does with a file
 
-One transaction a file, or a few files, under the [cap](tables.md#changes-and-their-writers). A row
-that would not change is not written, so its `rev` stays and sync has nothing to send.
+One transaction a file, or a few files, under the [cap](tables.md#changes-and-their-writers), with
+all it changes of the track in it. A row that would not change is not written, so its `rev` stays and
+sync has nothing to send.
 
 | | Step |
 |---|---|
 | 1 | A path known at its version and with this `reader` is met, and nothing else is done |
-| 2 | Else it is read. A read that fails leaves its row. One whose header is refused, or with no byte of audio, gets a row with its word and is no track's: steps 3 to 6 are not for it. One with a key and a `refusal` is a track's, which does not play from it |
+| 2 | Else it is read. A read that fails has [failed](#when-a-file-is-gone), and so has one of a file whose size or time is another after it than before: what is known of the path stays. One whose header is refused, or with no byte of audio, gets a row with its word and is no track's: steps 3 to 6 are not for it. One with a key and a `refusal` is a track's, which does not play from it |
 | 3 | Its key: its own, or for a file in the page form [its source's](#a-file-in-the-page-form) |
 | 4 | The track with that key at stem 0 and that count of frames, a deleted one among them. None: a new track, with a new uid and the time now |
 | 5 | The file's row. The same audio at the same path keeps its `id`; other audio there is a new row, last in order |
-| 6 | If it is the [first](#two-files-of-one-track) of its track: the texts, the rating, the picture, the points and the grid, but for [what is a person's](#what-is-a-persons). Its count of plays, first or not |
-| 7 | A track whose first file is now another: that file's `reader` is set to 0, so it is read again, at once or by the next scan that finds it |
+| 6 | Its facts, that is the texts, the rating, the picture, the points and the grid, but for [what is a person's](#what-is-a-persons): taken when the track is new, or when this path held the track's audio at the version its facts are of (`facts_bytes`, `facts_ms`), which are then this file's. Its count of plays, always |
+| 7 | At the end of a [whole scan](#when-a-track-is-forgotten): a track with files, none of them at the version its facts are of, takes the facts of its first, by `id`, read again for it. Not a track whose files are all [copies](#a-file-in-the-page-form) of a source that is known |
+
+Tags that do not hold together (`Facts.unread`) give a new track no text, and change nothing of one
+that is there.
 
 | What happened | Follows |
 |---|---|
-| Moved, renamed, two names swapped, or taken to another root | only `file` rows change. The key's track has its points, plays and lists. A moved file met before its old folder was finished is read twice, by step 7 |
-| Retagged | the same key, so the same track, and its texts by step 6 |
+| Moved, renamed, two names swapped, or taken to another root | only `file` rows change. The key's track has its points, plays and lists. The file has its size and time still, so the track's facts are of it still, copies or none |
+| Retagged | the same key, so the same track, and its facts by step 6. Retagged and moved between two scans, by step 7 |
 | Other audio under the old name | the file is that audio's track's. The old track has one file fewer |
 | A track's state | worked out from its files, never stored or sent by sync: it plays; or it does not, by its files' `refusal`; or the roots of all that could play are away; or it is missing, with no file at all. A file with its key brings a missing one back, at any path |
 | A key that is a deleted track's | the file is that track's and makes no new one. A person brings it back. So its row stays while a file has its key, longer than [sync.md](sync.md) keeps a deletion now |
 
 #### Two files of one track
 
-Shown once. The files stand in the order they were found (`file.id`), so a copy added later changes
-nothing that is shown.
+Shown once. A copy found later changes nothing that is shown.
 
 | | From |
 |---|---|
-| What it plays from | the first whose root is present and which has no `refusal` |
-| Texts, rating, picture, points, grid | the first, present or not, so an unplugged disk changes none. A copy's own cue points are therefore not shown while the first is there |
+| Facts | the file they were taken from, present or not, so an unplugged disk changes none. A copy's own cue points are not shown while that one is there |
+| When that one goes | the track keeps what it had until step 7. Before a whole scan nobody knows that it did not just move |
+| What it plays from | the first whose root is present and which has no `refusal`: the one its facts are of, then by `id`, the order they were found in |
 | Count of plays | the highest any of them told, as a count only rises ([C16](../library-plan.md#decisions)) |
-| When the first goes | the next is first, and is read by step 7. Until it has been, the track keeps what it had |
+| Two of one size and one time | count as one file for step 6: a retag of either is taken |
 
 #### What is a person's
 
 | | Recorded | A file read again |
 |---|---|---|
 | A track's field | its bit in `track.edited`, set when a person sets the field, to nothing as well | sets only the fields whose bit is clear |
-| A point, a grid | `origin`. A file's point that a person moves, names or clears is theirs from then on; cleared, it is their row with `deleted` set | replaces the file's own and leaves theirs. A file's point the file no longer has is deleted; one in a slot of theirs is not taken |
+| A point, a grid | `origin`. A file's point that a person moves, names or clears is theirs from then on; cleared, it is their row with `deleted` set, kept as long as its track | replaces the file's own and leaves theirs. A file's point the file no longer has is deleted; one in a slot of theirs is not taken |
 | Plays | rows of `play`. What files told of is `file_plays`, and `play_count` is the two together | when its tag says `n`, more than `play_count`: `file_plays` rises by the difference. Fewer, or as many: nothing. So a count this library wrote into the file is not counted again |
 
-Left to sync: two libraries' `file_plays` for one track. Where one has read from a file what the other
-has as plays, neither adding them nor taking the higher is right; [C16](../library-plan.md#decisions)
-is the owner's.
+What this asks of sync is in [sync.md's gaps](sync.md#gaps): without it a file's fact read by one
+library could overwrite a person's in another.
 
 #### When a file is gone
 
@@ -278,42 +285,48 @@ that scan does not. A root that is away, or a folder that could not be read, mak
 
 | A root | Is present when |
 |---|---|
-| On a volume with an id | the volume at its path has the id its row holds, so an empty mount point is a root that is away |
-| A drive's own | its library is open |
-| On a volume with none, as some network shares are | this scan has met a file at a path and version its rows hold, which an empty mount point does not have. Until it has, nothing there is gone, so what is gone is settled when its walk ends. Where every file was changed at once nothing is, until the next scan |
+| On a volume with an id | the volume at its path has the id its row holds, so an empty mount point is a root that is away. Asked again after each folder's listing, before a row of it goes: a disk pulled in the middle of a scan leaves an empty folder that reads well |
+| A drive's own | its library is open, asked again in the same way |
+| On a volume with none, as some network shares are | this scan has met a file at a path and version its rows held before the scan, which an empty mount point does not have. Until it has, nothing there is gone, so what is gone is settled when its walk ends. Where every file was changed at once nothing is, until the next scan. One whose rows are none has nothing to be gone, and is present when it opens |
 
-A root the person removes loses its files' rows at once.
+A folder on another volume than its root's is not walked into, and that is said: a person who wants
+it adds it as a root, with an id of its own to be away by. A root the person removes loses its files'
+rows at once.
 
 #### When a track is forgotten
 
-At the end of a scan that found every root of the library present and read each to its end with no
-folder failing, a track goes, with its `track_file` rows, points and grid, when it is not deleted, has
-no file, and holds **nothing of a person's**: no bit in `edited`; no point or grid of `origin` 1, one
-cleared among them; no row of `play`; no place in a playlist, one taken out but still kept for sync
-among them. A filter view's rows are not a person's, and go first. Any other track with no file is
-kept, as missing.
+A **whole scan** found every root of the library present and read each to its end, with no folder and
+no file failing. At its end a track goes, with its `track_file` rows, points and grid, when it is not
+deleted, has no file, and holds **nothing of a person's**: no bit in `edited`; no point or grid of
+`origin` 1, one cleared among them; no row of `play`; no place in a playlist, one taken out but still
+kept for sync among them. A filter view's rows are not a person's, and go first. Any other track with
+no file is kept, as missing.
 
 | | |
 |---|---|
-| Why a whole scan | a file moved to a root not yet read would come back as a new track |
+| Why a whole scan | a file moved to a root not yet read, or to a place where its read failed, would come back as a new track. So a library with a disk that is seldom plugged in forgets only in a scan made with it there, and its dead entries wait until then |
 | Why at all | a file scanned while it is copied has another key each time, and would leave a track each time |
+| A prepared drive | not before its [log](../library-development.md#the-drives-log) was read to its end and folded in: a play in it keeps its track |
 | Sync | is not told: the rows are removed, not marked `deleted`. A track a drive still has comes back only if something of it changes there |
 | A folder the person removes | they are told first how many tracks have no other file and that those with nothing of theirs will be forgotten; going on is their leave. Refused, the folder stays |
-| What is lost | its uid and when it was added. A file moved, during the scan, from a root not yet read to one already read can lose these too, as it is met in neither |
+| What is lost | its uid and when it was added. A file moved during the scan, from a folder not yet read to one already read, can lose these too, as it is met in neither |
 
 #### A file in the page form
 
 Known by its [mark](audio-form.md). Its own key names the copy, so what it was made from is kept in
 `converted`, by whoever made it: after the file is whole it is read (`read`), and its `converted` row
-is committed before or with its `file` row.
+is committed before or with its `file` row. Two sources with the same samples, a WAV and a FLAC of it,
+make copies of one key, so a copy's key may have two rows.
 
 | | |
 |---|---|
 | Its row | `form` 1. `audio_key` is its source's by `converted`, else its own; `rate_hz` and `frames` its source's, by the mark; the rest as the file lies |
+| A file as it is, put on a drive | the desktop writes `facts_bytes` and `facts_ms` of the file as it lies there with the track's row, so the first scan takes nothing again |
+| Of two sources | the one whose version the mark names (`source_version`). Where both have it, the first whose track has no other file here, by `source_key`. The two have the same samples, and what tells them apart is lost then |
+| Its facts | with a `converted` row, a track that is there takes none of it, count and `quality` among them: a copy's texts may be cut, and it carries no rating and no count ([audio-form.md](audio-form.md)). The track's row came with it from the desktop |
 | A scan of the drive | at the known version, step 1: nothing. Moved or renamed on the drive, it is read, its own key is in `converted`, and it is its source's track again |
-| `track.quality` | not taken from a file of `form` 1 where the track has one; 0 for a new track |
-| With no `converted` row, found in some folder | it is its own source, as [audio-form.md](audio-form.md#what-this-changes-elsewhere) has it. On a computer that has the source too, those are two tracks |
-| When its row goes | with the track of its source. A copy made again by a later converter has another key, and its row beside it |
+| With no `converted` row, found in some folder | it is its own source, as [audio-form.md](audio-form.md#what-this-changes-elsewhere) has it, of `quality` 0. On a computer that has the source too, those are two tracks |
+| When its `file` row goes | its `converted` row stays, two keys and a version, so a copy put back is known. A copy made again by a later converter may have another key, and its row beside it |
 
 #### Stem sets
 
@@ -333,8 +346,11 @@ what a scan knows, are written as it goes, and hold files that are no track's.
 | Who reads which | a deck, the store alone. The desktop finds a path in `file`, by the key; the copy is for a deck |
 | `track_file` | not a table while every track is stem 0 alone: the key and `analysis` are the store's columns |
 | `point`, `grid` | SQLite's, with `origin`; `track` there is the track's uid |
-| A field set by a person | a pending edit, its field by `TrackField`'s number; its bit is set as the store is written |
-| A track added or forgotten | in the order [library development](../library-development.md#the-track-store-beside-sqlite) has: added before a point names it; forgotten, its points first. A crash between leaves it with no file, and the next whole scan finds it again |
+| A track changed since the store was written | `track_pending`: `track`'s columns, `edited` and all, its key and `analysis`, with the change's number and whether the track is gone; one row a track, whole, as it now stands. Written in the transaction that writes the `file` row, the point or the play that goes with it, by a scan and by a person's edit alike. So a crash before the store is written loses no track and no retag, though step 1 passes the file over from then on |
+| Every rule above | reads a track as it stands: its pending row, else the store's |
+| The store written | takes in the pending rows up to the number it began with, and the commit that names it removes those not changed since. A point may name a track that is only pending |
+| A track forgotten | its points, its grid and a pending row that says it is gone, in one transaction |
+| A first scan | is all pending rows, so a store is written every some thousand of them; how many is measured |
 | A file moved by hand on a prepared drive | a deck finds nothing at the store's path and refuses that track by name, until the desktop has read the drive |
 
 #### What another answer changes
@@ -346,6 +362,7 @@ what a scan knows, are written as it goes, and hold files that are no track's.
 | 28, the track list: (b), packed in our container | the store's place alone. (c), all in the database: the tables as above, and nothing [beside them](#beside-a-store-of-columns) |
 | 29, what the first library holds: (b), all of it | a tag or a note on a track is a person's too, and keeps it |
 | 34, AAC: (b), before prepared drives | a key over an `.m4a`'s packets, which lie in several places: `region_offset` and `region_bytes` do not hold them. To be defined before such a row is stored |
+| 32 and 34a, what a deck writes: (b), into the library, or its own count | nothing in the tables. A play or a cue a deck wrote is a row, a person's, and there is no log to fold before a track is forgotten |
 | 53, 50 | nothing |
 | Two copies shown as two rows (not yet a numbered question) | the most: a track is then a file, `track_file` names a file again, and a move has to be told from a copy by pairing a file gone with one come. This section would be written again |
 
@@ -377,13 +394,14 @@ With a store, over a made-up tree in memory and a database in memory. Each is a 
 | | |
 |---|---|
 | Which track | "a file moved, renamed, swapped with another or taken to another root is the same track", for each kind of file; "other audio under a known name is another track, and the first keeps its points"; "a file of a deleted track makes no new one" |
-| Two files | "a copy found later changes nothing shown"; "when a track's first file goes the next is read, and until then nothing changes"; "a track plays from the first file that is present and not refused" |
-| A person's | "a retag changes each field but those a person set", over every `TrackField`; "a file's points are replaced and a person's stay, a cleared one too"; "a count told by a file is taken once, and one this library wrote there is not counted again" |
-| Gone | "a file is gone only when its folder was read to its end", with the scan stopped after every read in turn; "a root away, an empty mount point and a folder that fails make nothing gone"; "a volume with no id makes nothing gone until a known file is met" |
-| Forgotten | "a track with no file is forgotten only after a whole scan", with each root in turn away, failing or unread; "each thing of a person's keeps a track", one test a kind; "a track forgotten sends nothing to sync" |
-| The page form | "a converted file moved on its drive is its source's track, and its quality stays"; "one with no row for its source is its own" |
+| Two files | "a copy found later changes nothing shown"; "the file a track's facts are of, renamed, is still that one", with the copy met before it and after, and both in the folder renamed; "when it goes the next is read at the end of a whole scan, and until then nothing changes"; "a track plays from the first file that is present and not refused" |
+| A person's | "a retag changes each field but those a person set", over every `TrackField`; "a file's points are replaced and a person's stay, a cleared one too"; "a count told by a file is taken once, and one this library wrote there is not counted again"; "tags that do not hold together change nothing of a track that is there" |
+| Gone | "a file is gone only when its folder was read to its end", with the scan stopped after every read in turn; "a root away, an empty mount point and a folder that fails make nothing gone"; "a volume pulled after any listing makes nothing gone"; "a volume with no id makes nothing gone until a file known before the scan is met"; "a folder on another volume is not walked into" |
+| Forgotten | "a track with no file is forgotten only after a whole scan", with each root in turn away, failing or unread, and with one file's read failing or the file changed while it is read; "a drive's log not folded in forgets nothing"; "each thing of a person's keeps a track", one test a kind; "a track forgotten sends nothing to sync" |
+| The page form | "a converted file moved on its drive, or read by a newer reader, is its source's track and changes nothing of it"; "of two sources with the same samples, each copy moved is its own source's"; "one with no row for its source is its own" |
 | Rows | "a refused file has a row with its word and is not opened again"; "a row of an older reader is read again"; "a scan that finds nothing changed writes nothing": the library's `rev` as it was |
 | The tables | the searches for a key's track, a track's files and a root's paths scan nothing; the one for tracks to forget reads each track once; each `CHECK` refuses; the types tied to the tables |
+| A crash | "stopped after any write, the next scan ends as one never stopped", with the tables as they are, and with a store of columns beside them |
 | All of it together | "whatever is done to a tree, every track is where a plain model says": changed at random and scanned, with scans stopped, roots away and folders failing, the seed printed |
 
 ## Order of work

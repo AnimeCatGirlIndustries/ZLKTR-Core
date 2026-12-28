@@ -19,7 +19,7 @@ C9 determines whether the track store replaces the corresponding SQLite tables o
 
 | Reading | Is | This plan takes it |
 |---|---|---|
-| The catalogue as columns | the rows that describe tracks (what `file`, `track` and `track_file` hold) leave SQLite for a store laid out a column at a time: every title together, every tempo together. SQLite keeps what changes as a set plays and what a DJ arranges: lists and their rows, which name tracks by uid; sessions and plays; devices; filters | yes: "a la polars" is a frame of rows by columns, "playlists just have the references" puts tracks outside the database, and it answers what was asked, a library a controller can browse without holding it |
+| The catalogue as columns | the rows that describe tracks (what `track` and `track_file` hold, and of each track's file its place) leave SQLite for a store laid out a column at a time: every title together, every tempo together. SQLite keeps what changes as a set plays and what a DJ arranges: lists and their rows, which name tracks by uid; sessions and plays; devices; filters | yes: "a la polars" is a frame of rows by columns, "playlists just have the references" puts tracks outside the database, and it answers what was asked, a library a controller can browse without holding it |
 | A file of columns a track | each track's analysis (waveforms, grid) as its own columnar file | no: that is the container's packs under another name, and one file a track is what [spec/container.md](spec/container.md) weighed and refused for exFAT's directories |
 
 The proposal, on the first reading. Its form is undesigned; this is the shape to argue with.
