@@ -271,12 +271,13 @@ for the prepare playlists.
 
 A deck's byte path is built (`zlktr-xz` 86edbd9, `src/deck/disk/Loader.zig`, its files.md,
 "A file already in the page form"): the present loader, the whole track front to back, a
-streamed track's refills read from their own pages' bytes. Not built there: the mark compared
-at a later open with the mark of the pages held (a refill's open compares the version and
-the size alone, so a converter's release that leaves both as they were is not seen); the mark compared with a library's row,
-since no deck reads a library yet; the waveform's chunk taken, the deck making its own from the pages;
-and ranges by need. Tested from a desktop alone, on the emulator: a page-form file on a
-drive takes the same code and has no case of its own. Not run on the unit.
+streamed track's refills read from their own pages' bytes. Not built there: the mark
+compared at a later open with the mark of the pages held (a refill's open compares the
+version and the size alone, so a converter's release that leaves both as they were is not
+seen); the mark compared with a library's row, since no deck reads a library yet; the
+waveform's chunk taken, the deck making its own from the pages; and ranges by need. Tested
+from a desktop alone, on the emulator: a page-form file on a drive takes the same code and
+has no case of its own. Not run on the unit.
 
 ## The desktop's side
 
