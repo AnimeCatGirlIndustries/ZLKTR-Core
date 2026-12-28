@@ -5,7 +5,8 @@ reading side ([audio.md](audio.md)): a WAV's or an AIFF's frames unpacked, a FLA
 decoded, an MP3's frames decoded by the vendored minimp3. Each is handed bytes its caller
 holds and the facts `audio.parse` gave, and writes the frames into the caller's memory.
 The deck's loader decodes a file this way as it arrives through its load window, a page's
-frames at a time; the desktop decodes the same files the same way to make a library's
+frames at a time, but for one in the page form ([audio-form.md](audio-form.md)), whose bytes
+it stores; the desktop decodes the same files the same way to make a library's
 waveforms ([waveform.md](waveform.md)) and to play a preview.
 
 | File | Holds |
@@ -17,7 +18,7 @@ waveforms ([waveform.md](waveform.md)) and to play a preview.
 | Caller | For |
 |---|---|
 | `audio/decoding.zig` (`Decoding`), below | `pcm.unpack` for a run's frames out of the window; `flac.decode` and the MP3 decoder's `frame` a frame at a time, each from the byte the last ended at, and again from a resume point |
-| `zlktr-xz`, `src/deck/disk/Loader.zig`, from the change that adopts this | `Decoding` for a page's frames as a file arrives through its load window, a frame a call with its clock looked at between calls |
+| `zlktr-xz`, `src/deck/disk/Loader.zig`, from the change that adopts this | `Decoding` for a page's frames as a file not in the page form arrives through its load window, a frame a call with its clock looked at between calls |
 | `audio/converting.zig`, the desktop's converter | `Decoding` over a file front to back, with no bound a call ([audio-form.md](audio-form.md)) |
 | `zlktr-xz`, `tests/encoded/` | the loader's decoding over the reference encoders' files: stays there, as a check of the program's path |
 | the desktop | the same three over a file read front to back, for its waveforms; and from a resume point for a preview |

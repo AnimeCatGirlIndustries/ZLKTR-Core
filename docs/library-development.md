@@ -27,7 +27,7 @@ nothing but the folder's order in decision 14, and one [documentation
 defect](#documentation-defects) that waits for decisions 5 and 6. Decisions 9 to
 13 are the library's reach beyond its own store. Decision 14 comes from the
 proposed [deck transport](spec/deck-transport.md) and decision 15 from the
-proposed [audio form](spec/audio-form.md).
+[audio form](spec/audio-form.md).
 
 | | Decision | Recommended | Gates |
 |---|---|---|---|
@@ -118,7 +118,6 @@ phase, that closes the row.
 | Defect | Where | Phase |
 |---|---|---|
 | A page turn lists the whole directory again, one `statx` an entry. A load from the same drive waits behind it | `xz:disk/browser.zig` | 2, built, not landed |
-| A refill reopens a file by path and never compares the version first seen. A file replaced during play goes undetected | `xz:disk/Loader.zig` | 2 |
 | One name that fails the name rule fails the whole folder | `xz:disk/browser.zig` | 2, built, not landed |
 | The drive counters `swept`, `passed_over` and `overlooked` are counted and never read | `xz:threads/Disk.zig`, `xz:disk/volume.zig` | 2 |
 | A random source that fails is retried without bound, holding a core | `xz:threads/Net.zig`, `Disk.zig` | The deck's thread work |
