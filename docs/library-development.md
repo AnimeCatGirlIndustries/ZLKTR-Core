@@ -199,7 +199,7 @@ phase, that closes the row.
 
 | Concept | Definitions today | One definition | Closed by |
 |---|---|---|---|
-| A session as a volume | The peer half of `xz:files/Files.zig`, bound to the ring. Desktop has no copy: `dt:src/app/net/Remote.zig` moves bytes and waits | [`files.peer`](spec/ninep.md#a-session-as-a-volume), proposed | A5 |
+| A session as a volume | The peer half of `xz:files/Files.zig`, bound to the ring. Desktop has no copy: `dt:src/app/net/Remote.zig` moves bytes and waits | [`files.peer`](spec/ninep.md#a-session-as-a-volume) in Core. Left: the deck using it, and the test against Desktop's server | A5 |
 | Refusals and faults | `xz:disk/volume.zig` has its own `Refusal`. Fault mappings in the deck and in Desktop | `core.Refusal` and one mapping | A5 |
 | Fixed-size text | `listing.Name`, three types in the deck, `State.Text` in Desktop | `listing.Name` | A6 |
 | A browser's row | `listing.Window.Row` copied to the deck's `browser.Row`, then to `scene.browser.Row` | One row type that a listing and a library page both fill | A6 |

@@ -14,6 +14,7 @@ feeds back what came of it.
 | `src/files.zig` | the map: one line a file |
 | `files/op.zig` | `Volume`, `File`, `Path`, `root`, `name_bytes`, `path_bytes`, `isName`, `wellFormed`, `versionOf`, `Access`, `Op`, `list_least`, `Opened`, `Done`, `Fault` |
 | `files/flights.zig` | `Shape`, `Id`, `Flights(Who, shape)` |
+| `files/peer.zig` | `Shape`, `Held`, `Submit`, `Result`, `Peer(Id, shape)`, `faultOf`: another device's session asked these ops ([ninep.md](ninep.md#a-session-as-a-volume)) |
 | `files/whole.zig` | `Outcome`, `Write`, `Read`, `name_most` |
 | `listing.zig` | beside `Entry`, `next`, `put`: `Name(bytes)`; `Shape` and `Window(shape)`, a folder's names [kept](#a-folder-kept-while-it-is-shown) |
 
@@ -67,7 +68,7 @@ beginning `.`, a Mac's `._name` files among them) is the caller's to leave out b
 
 | Rule ([design.md](../design.md)) | Here |
 |---|---|
-| std only, no I/O, no allocation | they import `std` and this library's `listing`; the machines name ops and are told results |
+| std only, no I/O, no allocation | they import `std` and this library's `listing`, `peer` its 9P link too; the machines name ops and are told results |
 | A machine's numbers as compile-time parameters | `Flights`' and a window's shapes and a name's bytes are compile-time; the deck's are its `config` |
 | Only what a second program needs | the desktop writes a stick by the same rule (`whole`), so it needs the machines and the vocabulary they speak; `Flights` is the table any performer of those ops keeps; the window is where a drive's folders are shown |
 

@@ -55,7 +55,7 @@ src/
   ctl.zig            a device's ctl commands, parsed and written: played
   listing.zig        a directory's entries as values, in 9P's stat form; a folder's names kept
   files.zig          the index of files/
-  files/             an act on a file as a value: op.zig, flights.zig, whole.zig
+  files/             an act on a file as a value: op.zig, flights.zig, peer.zig, whole.zig
   mdns.zig           owned DNS messages, caller-placed decoding and bounded encoding
   discovery.zig      one device's side of discovery on an interface, both address families
   sinc.zig           the index of sinc/

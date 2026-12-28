@@ -561,36 +561,37 @@ and are decided apart from the move.
 
 ### A session as a volume
 
-Proposed; not built. Another device's session answers the ops a drive does
-([`files.op`](files.md)), so what reads a file does not know which it is on. The rules are
-in the deck's file layer today, between its ring and its drives (`xz:files/Files.zig`:
-`submitPeer`, `peerDone`, `refusal`, `lateOnPeer`, `flushesOverdue`, `peerEnded`). They touch
-no ring and no socket, and are tested only through both. They become `src/files/peer.zig`.
+[`src/files/peer.zig`](../../src/files/peer.zig): another device's session answers the ops a
+drive does ([`files.op`](files.md)), so what reads a file does not know which it is on. No
+I/O, no clock, no log.
 
-Desktop has no copy of them. `dt:src/app/net/Remote.zig` moves a stream's bytes and waits, and
-asks the link's own requests, one at a time. It stays as it is: Desktop needs what the ops do
-not say, a `stat` and a refusal's own word (`busy`), and neither is added to them for it.
+No program uses it yet. The deck keeps these rules in its file layer, between its ring and
+its drives (`xz:files/Files.zig`: `submitPeer`, `peerDone`, `refusal`, `lateOnPeer`,
+`flushesOverdue`, `peerEnded`). Desktop has no copy of them: `dt:src/app/net/Remote.zig` moves
+a stream's bytes and waits, and asks the link's own requests, one at a time. It stays as it
+is: Desktop needs what the ops do not say, a `stat` and a refusal's own word (`busy`), and
+neither is added to them for it.
 
 ```zig
 /// `Id` names an op of the caller's.
 pub fn Peer(comptime Id: type, comptime shape: Shape) type {
-    pub const Link = link.Client(...);
-    /// A file as its session names it, kept in the caller's table: it stays where it is
-    /// while an op on it is in flight.
-    pub const Held = struct { file: client.File, directory: bool, next: u64 = 0 };
-    pub const Submit = union(enum) { flying, full, refused: op.Fault };
-    pub const Result = union(enum) {
-        opened: struct { held: Held, bytes: u64, version: u32 },
-        read: u32, listed: u32, wrote, ok, failed: op.Fault,
-    };
     pub const Event = union(enum) {
         none, opened: Uid, done: struct { id: Id, result: Result }, ended: link.Ended,
     };
-    link: Link,
-    pub fn submit(self: *Self, id: Id, asked: op.Op, held: ?*Held) Submit;
+    link: Link,                       // its `pending`, `sent`, `space`, `arrived`, `closed`
+    pub fn begin(self: *Self, ours: Uid, proof: opening.Proof, random: [32]u8, asked: u32) void;
+    pub fn submit(self: *Self, id: Id, asked: op.Op, held: ?Held) Submit;
     pub fn late(self: *Self, id: Id, now: MonoNs) void;
     pub fn overdue(self: *Self, now: MonoNs) void;
+    pub fn wake(self: *const Self) ?MonoNs;
     pub fn next(self: *Self) Event;
+}
+/// A file as its session names it, a value in the caller's table of files.
+pub const Held = struct { file: client.File, directory: bool, next: u64 = 0 };
+pub const Submit = union(enum) { flying, full, refused: op.Fault };
+pub const Result = union(enum) {
+    opened: struct { held: Held, bytes: u64, version: u32 },
+    read: u32, listed: struct { bytes: u32, next: u64 }, wrote, ok, failed: op.Fault,
 };
 ```
 
@@ -600,23 +601,31 @@ pub fn Peer(comptime Id: type, comptime shape: Shape) type {
 | After it has ended | `submit` says `refused`, `gone`, from the end on, whether or not `ended` has been taken: a caller told `full` would ask for ever |
 | What a peer is never asked | a file made, emptied, synced or removed, or a device opened: `read_only`, with nothing sent |
 | A path, a length, a kind | a path that is not `wellFormed`, no bytes, or a list's buffer under `list_least` is `refused`. A read or a write of a directory, or a list of a file, is `not_a_file` |
-| An open of the other kind than asked | `not_a_file`, and the session is told to let the file go |
-| A list | the directory's entries, whole, from where its last ended: `next` moves by what came |
+| An open of the other kind than asked | `not_a_file`, and the far end is told to let the file go |
+| A list | the directory's entries, whole, from the `Held`'s `next`. The result has the `next` the caller stores |
+| A list after one given up | at the directory's start it may be asked again once the flush is answered, and is `refused` before. Past it, `refused` until the directory is opened again: the session reads a directory on from where it was or from its start, and from its start it would give the first entries twice |
+| A close with an op of that file in flight | `full`: the client would give the op up with no result |
 | A write | `wrote` for every byte. A count short of it is `failing` |
-| A refusal | one mapping: `no_such_file` is `not_found`, `not_a_directory` is `not_a_file`, `read_only` itself, `busy` is `failing`, any other `refused` |
-| `late(id)` | that op fails `late`: `next` gives it at once, and the caller may ask again without waiting for the flush. Its request is flushed after, and the flush has `flush_within_ns` |
-| A flush past its time | ends the session |
-| The session's end | every op in flight fails `gone`, each given by `next` before `ended`. The flushes awaited go in the same step: the next session's tokens begin again, and one left behind would end it |
+| A refusal | one mapping, `faultOf`: `no_such_file` is `not_found`, `not_a_directory` is `not_a_file`, `read_only` itself, `busy` is `failing`, any other `refused` |
+| `late(id)` | that op fails `late` at the next `next`, before a byte has moved, and from the call on nothing it borrowed is read or written. Its request is flushed after, and the flush has `flush_within_ns`. For an id not in flight, or late already, nothing |
+| A flush past its time | ends the session, at `overdue`. Each has its request's own slot, so none is dropped however many are given up: a later one in the slot means that the one before was answered |
+| `wake` | the soonest flush's time, or null; null after the end. A caller with nothing else to wait for wakes by it |
+| The session's end | every op in flight fails `gone`, each given by `next` before `ended`; one already given up stays `late`, once. The flushes go in the same step: the next session's tokens begin again, and one left behind would end it |
 | `ended` and the socket | `ended` is given once, last. Nothing in flight on the socket is not enough to close it: the caller has taken `ended` first |
+
+| The caller's | |
+|---|---|
+| Results | after each `late`, `overdue`, and the link's `closed`, `sent` and `arrived`, it takes `next` until `none`, before it submits anything else. What waits is never more than `requests` results and an end |
+| A `Held` | is let go before the next session begins: that one's names begin again, and an old one could name a new file |
 
 | Stays the deck's | |
 |---|---|
 | The ring | the sends and receives, the socket's shutdown, `quiet` |
 | The tables | which op flies on which volume and its deadline, a drive's and a peer's alike, and the files' table, whose entries hold a `Held` |
 
-The deck loses those functions and `tokens` and `flushing`; its system tests stay as they
-are, and are the check that nothing it does has changed. Two tests become possible with no
-ring: each rule above, in Core; and in Desktop, this piece against its real server.
+When the deck uses it, it loses those functions and `tokens` and `flushing`. Its system tests
+stay as they are, and are the check that nothing it does has changed. In Desktop, a test runs
+this piece against its real server.
 
 ## The seal
 
