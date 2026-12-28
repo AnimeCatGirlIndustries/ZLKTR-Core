@@ -1,10 +1,13 @@
 //! The interface's state and the one function that changes it (docs/spec/ui.md, "The
-//! model"). So far the cursor and what is under it, the panel over the decks, and which
-//! devices are there; `step` passes over the inputs whose state is not built.
+//! model"). So far the cursor and what is under it, the panel over the decks, the file
+//! browser, and which devices are there; `step` passes over the inputs whose state is not built.
 const std = @import("std");
 const constants = @import("../constants.zig");
 const units = @import("../units.zig");
+const Browser = @import("browser.zig").Browser;
+const Effects = @import("effect.zig").Effects;
 const Input = @import("input.zig").Input;
+const Listing = @import("browser.zig").Listing;
 const keys = @import("keys.zig");
 const Showing = @import("target.zig").Showing;
 const Target = @import("target.zig").Target;
@@ -78,6 +81,7 @@ pub const Model = extern struct {
     hot: Target = .{},
     /// The panel over the decks: one at a time.
     over: Showing.Over = .none,
+    browser: Browser = .{},
     devices: Devices = .{},
     _: [2]u8 = @splat(0),
 
@@ -86,12 +90,42 @@ pub const Model = extern struct {
     }
 
     /// What an action does, whether a control or a key asked it.
-    fn act(model: *Model, action: keys.Action) void {
-        switch (action) {
+    fn act(model: *Model, comptime S: type, asked: Input.Asked, effects: *Effects) void {
+        const browser = &model.browser;
+        switch (asked.action) {
             .menu => model.over = if (model.over == .menu) .none else .menu,
             .browser => model.over = if (model.over == .browser) .none else .browser,
             .back => model.over = .none,
-            else => {},
+            // with the browser closed a load opens it, so that a file can be chosen
+            .load_first, .load_second => if (model.over != .browser) {
+                model.over = .browser;
+            } else browser.load(@intFromBool(asked.action == .load_second), effects),
+            else => if (model.over == .browser) switch (asked.action) {
+                .next => browser.move(asked.value, S.targets.browser_rows_fit),
+                .previous => browser.move(-@as(i32, asked.value), S.targets.browser_rows_fit),
+                .page_next => browser.turn(.next, effects),
+                .page_previous => browser.turn(.previous, effects),
+                .activate => browser.open(effects),
+                else => {},
+            },
+        }
+    }
+
+    /// What a press on a target does, however it was reached.
+    fn press(model: *Model, comptime S: type, target: Target, effects: *Effects) void {
+        const browser = &model.browser;
+        switch (target.kind) {
+            .browser_row => browser.choose(target.index),
+            .browser_row_end => browser.end(target.index, effects),
+            .browser_button => switch (@as(S.targets.BrowserPart, @fromBackingInt(@intCast(target.index)))) {
+                .close => model.over = .none,
+                .open => browser.open(effects),
+                .up => browser.turn(.up, effects),
+                .previous => browser.turn(.previous, effects),
+                .next => browser.turn(.next, effects),
+                .refresh => browser.turn(.refresh, effects),
+            },
+            .none, .opener, .part, .panel, .pairing, .menu_tab, .menu_row => {},
         }
     }
 };
@@ -106,19 +140,27 @@ pub const Stepped = struct {
 
 /// The model after one input. `S` is the scene at the target's layout, whose targets say
 /// what is where; `speed` is the setting `pointer.speed`.
-pub fn step(comptime S: type, model: *Model, input: *const Input, speed: u8) Stepped {
+pub fn step(comptime S: type, model: *Model, input: *const Input, speed: u8, effects: *Effects) Stepped {
     const view: View = .{ .width = S.layout.panel_width, .height = S.layout.panel_height };
     const cursor = &model.cursor;
     const was = seen(model);
     switch (input.what) {
-        .action => model.act(input.of.action.action),
+        .action => model.act(S, input.of.action, effects),
         .key => {
             const of = input.of.key;
-            if (of.edge != .up) if (keys.asked(of.key, of.with, of.edge == .repeat)) |action| model.act(action);
+            if (of.edge != .up) if (keys.asked(of.key, of.with, of.edge == .repeat)) |action| model.act(S, .{ .action = action }, effects);
         },
         .motion => cursor.move(input.at, input.of.motion, speed, view),
         .place => cursor.put(input.at, input.of.place, view),
-        .touch => cursor.hide(),
+        .touch => {
+            cursor.hide();
+            const touched = input.of.touch;
+            if (touched.phase == .press) model.press(S, S.targets.at(touched.place.x, touched.place.y, model.showing()), effects);
+        },
+        .button => if (cursor.live and input.of.button.button == .primary and input.of.button.down) {
+            const on = cursor.place();
+            model.press(S, S.targets.at(on.x, on.y, model.showing()), effects);
+        },
         .device => switch (input.of.device.kind) {
             .keyboard => model.devices.keyboard = input.of.device.present,
             .pointer => {
@@ -129,7 +171,7 @@ pub fn step(comptime S: type, model: *Model, input: *const Input, speed: u8) Ste
         .tick => if (cursor.hides()) |at| {
             if (input.at.value() >= at.value()) cursor.hide();
         },
-        .text, .button, .wheel => {},
+        .text, .wheel => {},
     }
     // a panel opened or closed under a pointer at rest changes what is under it too
     const place = cursor.place();
@@ -137,18 +179,41 @@ pub fn step(comptime S: type, model: *Model, input: *const Input, speed: u8) Ste
     return .{ .changed = !std.meta.eql(was, seen(model)), .tick_at = cursor.hides() };
 }
 
+/// A page from the listing's holder, when its generation or its state moved. Whether the
+/// model changed.
+pub fn listed(model: *Model, listing: Listing) bool {
+    const was = seen(model);
+    model.browser.heard(listing);
+    return !std.meta.eql(was, seen(model));
+}
+
+/// The holder could not take what was asked of it: it may be asked again. Whether the model
+/// changed.
+pub fn refused(model: *Model) bool {
+    defer model.browser.pending = false;
+    return model.browser.pending;
+}
+
 /// All of a model that a reader sees: not when the cursor moved, nor its parts of a pixel.
-const Seen = struct { place: Input.Place, shown: bool, hot: Target, over: Showing.Over, devices: Devices };
+const Seen = struct { place: Input.Place, shown: bool, hot: Target, over: Showing.Over, browser: Browser, devices: Devices };
 fn seen(model: *const Model) Seen {
-    return .{ .place = model.cursor.place(), .shown = model.cursor.shown, .hot = model.hot, .over = model.over, .devices = model.devices };
+    return .{ .place = model.cursor.place(), .shown = model.cursor.shown, .hot = model.hot, .over = model.over, .browser = model.browser, .devices = model.devices };
 }
 
 const testing = std.testing;
 const TestScene = @import("../scene.zig").TestScene;
+
+/// A step whose effects are none, checked.
+fn given(model: *Model, input: *const Input, speed: u8) Stepped {
+    var effects: Effects = .{};
+    const stepped = step(TestScene, model, input, speed, &effects);
+    std.debug.assert(effects.count == 0);
+    return stepped;
+}
 const hide_ns = constants.ui.cursor_hide_ms * constants.time.ns_per_ms;
 
 fn moved(model: *Model, at: u64, dx: i32, dy: i32, speed: u8) Stepped {
-    return step(TestScene, model, &.happened(.from(at), .motion, .{ .dx = dx, .dy = dy }), speed);
+    return given(model, &.happened(.from(at), .motion, .{ .dx = dx, .dy = dy }), speed);
 }
 
 test "motion moves the cursor by its speed, shows it, and is held to the view" {
@@ -179,10 +244,10 @@ test "the cursor is hidden a while after its last motion, and the tick asked for
     const later = moved(&model, 500, -100, -100, 5);
     try testing.expectEqual(hide_ns + 500, later.tick_at.?.value());
     // a tick from before that motion comes early: nothing changes and it is asked for again
-    const early = step(TestScene, &model, &.happened(.from(hide_ns + 10), .tick, 0), 5);
+    const early = given(&model, &.happened(.from(hide_ns + 10), .tick, 0), 5);
     try testing.expect(!early.changed and model.cursor.shown);
     try testing.expectEqual(hide_ns + 500, early.tick_at.?.value());
-    const due = step(TestScene, &model, &.happened(.from(hide_ns + 500), .tick, 0), 5);
+    const due = given(&model, &.happened(.from(hide_ns + 500), .tick, 0), 5);
     try testing.expect(due.changed and !model.cursor.shown);
     try testing.expectEqual(null, due.tick_at);
 }
@@ -190,7 +255,7 @@ test "the cursor is hidden a while after its last motion, and the tick asked for
 test "a touch hides the cursor and leaves its place; the next motion goes on from there" {
     var model: Model = .{};
     _ = moved(&model, 1, 100, 100, 5);
-    const touched = step(TestScene, &model, &.happened(.from(2), .touch, .{ .place = .{ .x = 5, .y = 5 }, .phase = .press }), 5);
+    const touched = given(&model, &.happened(.from(2), .touch, .{ .place = .{ .x = 5, .y = 5 }, .phase = .press }), 5);
     try testing.expect(touched.changed and !model.cursor.shown and touched.tick_at == null);
     _ = moved(&model, 3, 1, 0, 5);
     try testing.expectEqual(Input.Place{ .x = 101, .y = 100 }, model.cursor.place());
@@ -198,7 +263,7 @@ test "a touch hides the cursor and leaves its place; the next motion goes on fro
 
 test "a place from a window system is kept, held to the view, and the scene draws no cursor" {
     var model: Model = .{};
-    const put = step(TestScene, &model, &.happened(.from(1), .place, .{ .x = 900, .y = -4 }), 5);
+    const put = given(&model, &.happened(.from(1), .place, .{ .x = 900, .y = -4 }), 5);
     try testing.expect(put.changed and !model.cursor.shown and put.tick_at == null);
     try testing.expectEqual(Input.Place{ .x = 799, .y = 0 }, model.cursor.place());
 }
@@ -206,18 +271,18 @@ test "a place from a window system is kept, held to the view, and the scene draw
 test "a device is there or gone; a pointing device pulled takes the cursor with it" {
     var model: Model = .{};
     const here = Input.happened(.from(1), .device, .{ .kind = .pointer, .present = true });
-    try testing.expect(step(TestScene, &model, &here, 5).changed);
+    try testing.expect(given(&model, &here, 5).changed);
     // the same again changes nothing
-    try testing.expect(!step(TestScene, &model, &here, 5).changed);
-    _ = step(TestScene, &model, &.happened(.from(2), .device, .{ .kind = .keyboard, .present = true }), 5);
+    try testing.expect(!given(&model, &here, 5).changed);
+    _ = given(&model, &.happened(.from(2), .device, .{ .kind = .keyboard, .present = true }), 5);
     _ = moved(&model, 3, 1, 1, 5);
-    const gone = step(TestScene, &model, &.happened(.from(4), .device, .{ .kind = .pointer, .present = false }), 5);
+    const gone = given(&model, &.happened(.from(4), .device, .{ .kind = .pointer, .present = false }), 5);
     try testing.expect(gone.changed and gone.tick_at == null and !model.cursor.shown);
     try testing.expectEqual(Devices{ .keyboard = true, .pointer = false }, model.devices);
 }
 
 fn pressed(model: *Model, key: keys.Key, edge: Input.Edge) Stepped {
-    return step(TestScene, model, &.happened(.from(1), .key, .{ .key = key, .edge = edge }), 5);
+    return given(model, &.happened(.from(1), .key, .{ .key = key, .edge = edge }), 5);
 }
 
 test "a key and a control's own action open and close a panel alike; one panel at a time; back closes it" {
@@ -228,7 +293,7 @@ test "a key and a control's own action open and close a panel alike; one panel a
         .{ .f1, .menu, .menu }, .{ .escape, .back, .none },
     }) |row| {
         try testing.expect(pressed(&by_key, row[0], .down).changed);
-        _ = step(TestScene, &by_control, &.happened(.from(1), .action, .{ .action = row[1] }), 5);
+        _ = given(&by_control, &.happened(.from(1), .action, .{ .action = row[1] }), 5);
         try testing.expectEqual(row[2], by_key.over);
         try testing.expectEqual(by_key, by_control);
     }
@@ -247,16 +312,121 @@ test "a held key opens a panel once, and its release does nothing" {
 test "what is under the pointer is marked, follows a panel opened beneath it, and goes with the pointer" {
     var model: Model = .{};
     const row = TestScene.targets.rowBox(3);
-    _ = step(TestScene, &model, &.happened(.from(1), .place, .{ .x = row.x + 9, .y = row.y + 9 }), 5);
+    _ = given(&model, &.happened(.from(1), .place, .{ .x = row.x + 9, .y = row.y + 9 }), 5);
     try testing.expectEqual(Target{}, model.hot);
     // the pointer is still; the menu comes up under it
     _ = pressed(&model, .f1, .down);
     try testing.expectEqual(Target{ .kind = .menu_row, .index = 3 }, model.hot);
-    _ = step(TestScene, &model, &.happened(.from(2), .touch, .{ .place = .{ .x = 1, .y = 1 }, .phase = .press }), 5);
+    _ = given(&model, &.happened(.from(2), .touch, .{ .place = .{ .x = 1, .y = 1 }, .phase = .press }), 5);
     try testing.expectEqual(Target{}, model.hot);
     // a cursor that is hidden for want of use marks nothing either
     try testing.expect(moved(&model, 3, 0, 0, 5).changed);
     try testing.expectEqual(Target.Kind.menu_row, model.hot.kind);
-    _ = step(TestScene, &model, &.happened(.from(3 + hide_ns), .tick, 0), 5);
+    _ = given(&model, &.happened(.from(3 + hide_ns), .tick, 0), 5);
     try testing.expectEqual(Target{}, model.hot);
+}
+
+const Effect = @import("effect.zig").Effect;
+const targets = TestScene.targets;
+
+/// The middle of a target's place.
+fn middle(target: Target) Input.Place {
+    const b = targets.boxOf(target).?;
+    return .{ .x = @intCast(b.x + @as(i32, b.w / 2)), .y = @intCast(b.y + @as(i32, b.h / 2)) };
+}
+
+/// The browser over the decks on a page of ten rows, the first two folders.
+fn browsing(listing: Listing) Model {
+    var model: Model = .{ .over = .browser };
+    _ = listed(&model, listing);
+    return model;
+}
+const folder: Listing = .{ .generation = 4, .count = 30, .opens = 0b11, .ready = true, .inside = true, .up = true, .after = true };
+const sources: Listing = .{ .generation = 2, .count = 3, .opens = 0b111, .ejects = 0b10, .ready = true };
+
+test "a touch and a click on one target leave the same model and effects" {
+    const row_end: Target = .{ .kind = .browser_row_end, .index = 1 };
+    var on: [std.enums.values(targets.BrowserPart).len + 3]Target = undefined;
+    for (std.enums.values(targets.BrowserPart), on[0..std.enums.values(targets.BrowserPart).len]) |part, *each| each.* = .{ .kind = .browser_button, .index = @backingInt(part) };
+    on[on.len - 3 ..].* = .{ row_end, .{ .kind = .browser_row, .index = 2 }, .{ .kind = .opener, .deck = 1 } };
+    var did: usize = 0;
+    for ([_]Listing{ folder, sources }) |listing| for (on) |target| {
+        var by_touch = browsing(listing);
+        var by_click = browsing(listing);
+        _ = given(&by_click, &.happened(.from(1), .place, middle(target)), 5);
+        try testing.expectEqual(target, by_click.hot);
+        var touched: Effects = .{};
+        var clicked: Effects = .{};
+        _ = step(TestScene, &by_touch, &.happened(.from(2), .touch, .{ .place = middle(target), .phase = .press }), 5, &touched);
+        _ = step(TestScene, &by_click, &.happened(.from(2), .button, .{ .button = .primary, .down = true }), 5, &clicked);
+        try testing.expectEqual(by_touch.browser, by_click.browser);
+        try testing.expectEqual(by_touch.over, by_click.over);
+        try testing.expectEqualSlices(Effect, touched.slice(), clicked.slice());
+        did += touched.count;
+    };
+    // open, up, next and refresh in the folder; open and an eject among the sources
+    try testing.expectEqual(@as(usize, 6), did);
+}
+
+test "only a press of the first button presses, and only while the pointer is in use" {
+    const close: Target = .{ .kind = .browser_button, .index = @backingInt(targets.BrowserPart.close) };
+    var model = browsing(folder);
+    // no pointer has been moved: the button has no place
+    _ = given(&model, &.happened(.from(1), .button, .{ .button = .primary, .down = true }), 5);
+    _ = given(&model, &.happened(.from(1), .place, middle(close)), 5);
+    _ = given(&model, &.happened(.from(2), .button, .{ .button = .secondary, .down = true }), 5);
+    _ = given(&model, &.happened(.from(2), .button, .{ .button = .primary, .down = false }), 5);
+    _ = given(&model, &.happened(.from(2), .touch, .{ .place = middle(close), .phase = .release }), 5);
+    try testing.expectEqual(Showing.Over.browser, model.over);
+    _ = given(&model, &.happened(.from(3), .touch, .{ .place = middle(close), .phase = .press }), 5);
+    try testing.expectEqual(Showing.Over.none, model.over);
+}
+
+test "the arrows choose a row, held at the page's ends and kept in sight" {
+    var model = browsing(folder);
+    try testing.expect(!pressed(&model, .up, .down).changed);
+    for (0..targets.browser_rows_fit) |_| _ = pressed(&model, .down, .repeat);
+    try testing.expectEqual(targets.browser_rows_fit, model.browser.selected);
+    try testing.expectEqual(@as(u8, 1), model.browser.scroll);
+    _ = given(&model, &.happened(.from(1), .action, .{ .action = .next, .value = std.math.maxInt(i16) }), 5);
+    try testing.expectEqual(@as(u8, 29), model.browser.selected);
+    _ = given(&model, &.happened(.from(1), .action, .{ .action = .next, .value = std.math.minInt(i16) }), 5);
+    try testing.expectEqual(@as(u8, 0), model.browser.selected);
+    try testing.expectEqual(@as(u8, 0), model.browser.scroll);
+}
+
+test "a page is asked for once until one comes or the asking is refused; a new page is met at its first row" {
+    var model = browsing(folder);
+    _ = pressed(&model, .down, .down);
+    var effects: Effects = .{};
+    const enter: Input = .happened(.from(1), .key, .{ .key = .enter });
+    _ = step(TestScene, &model, &enter, 5, &effects);
+    try testing.expectEqualSlices(Effect, &.{.asked(.enter, .{ .generation = 4, .row = 1 })}, effects.slice());
+    // asked: neither again nor another, and no row is chosen on the page about to go
+    try testing.expect(!given(&model, &enter, 5).changed);
+    _ = given(&model, &.happened(.from(1), .key, .{ .key = .page_down }), 5);
+    try testing.expect(!pressed(&model, .down, .down).changed);
+    try testing.expect(refused(&model) and !refused(&model));
+    _ = step(TestScene, &model, &enter, 5, &effects);
+    try testing.expectEqual(@as(usize, 2), effects.count);
+    var next = folder;
+    next.generation = 5;
+    try testing.expect(listed(&model, next));
+    try testing.expect(!model.browser.pending and model.browser.selected == 0);
+    // the same page said again changes nothing
+    try testing.expect(!listed(&model, next));
+}
+
+test "a load takes the file chosen into its deck, opens a closed browser, and takes no folder and no source" {
+    var model: Model = .{};
+    _ = pressed(&model, .f5, .down);
+    try testing.expectEqual(Showing.Over.browser, model.over);
+    _ = listed(&model, sources);
+    _ = pressed(&model, .f5, .down);
+    _ = listed(&model, folder);
+    _ = pressed(&model, .f5, .down);
+    _ = given(&model, &.happened(.from(1), .action, .{ .action = .next, .value = 2 }), 5);
+    var effects: Effects = .{};
+    _ = step(TestScene, &model, &.happened(.from(1), .key, .{ .key = .f6 }), 5, &effects);
+    try testing.expectEqualSlices(Effect, &.{.asked(.load, .{ .generation = 4, .row = 2, .deck = 1 })}, effects.slice());
 }

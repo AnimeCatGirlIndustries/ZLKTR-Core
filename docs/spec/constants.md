@@ -39,7 +39,7 @@ name on a drive. The values are not repeated here: the file is the one place.
 | `ninep` | the dialect, the message sizes, the service name, the default port | [tree.md](tree.md); the deck's streaming plan |
 | `mdns` | DNS wire limits and bits, multicast endpoint, copied TXT and receive bounds | [mdns.md](mdns.md); [discovery.md](discovery.md) |
 | `time` | conversions between units of time | |
-| `ui` | an input's size, a cursor's parts of a pixel and how long it is shown | [ui.md](ui.md) |
+| `ui` | an input's size, the most effects of one, a cursor's parts of a pixel and how long it is shown | [ui.md](ui.md) |
 | `rt` | the "never published" generation, the widest atomic | Runtime/Supervisor |
 
 ## A provisional constant

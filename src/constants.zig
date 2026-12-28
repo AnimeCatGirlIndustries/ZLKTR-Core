@@ -373,6 +373,8 @@ pub const ui = struct {
     /// The parts of a pixel a cursor's place is kept in, and `pointer.speed` counts in: at
     /// a speed of this many, one count of a pointing device's motion is a pixel.
     pub const cursor_parts = 5;
+    /// The most effects one input leaves.
+    pub const effects_most = 16;
     /// How long after its last motion the cursor is hidden, in ms. PROVISIONAL: a guess.
     pub const cursor_hide_ms = 3_000;
 };

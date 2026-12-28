@@ -1,6 +1,6 @@
 # ui: the interface's state, what it is sent and what it shows
 
-**Proposed; of this the keys and their table (`src/ui/keys.zig`) the inputs that carry no deck's value (`src/ui/input.zig`), the targets (`src/ui/target.zig`), and of the model the cursor, `hot`, the panel and the devices, with their part of the step (`src/ui/model.zig`), are in code.** One model of everything on a screen that is not a
+**Proposed; of this the keys and their table (`src/ui/keys.zig`) the inputs that carry no deck's value (`src/ui/input.zig`), the targets (`src/ui/target.zig`), of the model the cursor, `hot`, the panel, the browser (`src/ui/browser.zig`) and the devices, with their part of the step (`src/ui/model.zig`), and the effects to the listing's holder (`src/ui/effect.zig`), are in code. Nothing uses them yet.** One model of everything on a screen that is not a
 deck's own state, one function that changes it, and the projections that show it. A
 controller and a desktop run the same model with the same inputs; a target supplies its
 devices and its display. What exists today and what moves is in
@@ -67,7 +67,7 @@ borrowed for the call:
 
 | Input | Carries | Published by |
 |---|---|---|
-| `listing` | a page's generation, count, state and what it offers; never its rows | the listing's holder |
+| `listing` | a page's generation, count, whether it can be chosen from, and what it offers: which rows open or eject, a bit a row, and whether there is a page above, before and after; never its rows. Handed in by `ui.listed`, whose answer is whether the model changed | the listing's holder |
 | `pairing` | the pairing's standing | the network's holder |
 | `store` | the settings store's state and, when a primary drive brought a file, its values and the primary's generation ([settings-store.md](settings-store.md)) | the store's keeper |
 
@@ -142,7 +142,7 @@ rows of the same table, added when the deck's vocabulary is in Core.
 |---|---|
 | `panel` | what is over the decks: none, the menu, the browser, the pairing box |
 | `menu` | its tab, scroll and the last tab shown |
-| `browser` | the page's generation, the selection, the scroll and what is pending. Never the rows: they stay the listing's |
+| `browser` | the page's facts (`ui.Listing`), the selection, the scroll and whether something asked is pending. Never the rows: they stay the listing's |
 | `focus` | the target a key acts on: a `Target` of the panel on top ([scene.md](scene.md), `targets`), and whether a row's number is being changed |
 | `hot` | the target under the pointer while one is in use, or none: found again after every input, so a panel opened under a pointer at rest is marked |
 | `cursor` | its place in the view in fifths of a pixel (`constants.ui.cursor_parts`), so that slow motion adds up; whether it is shown; and when it last moved |
@@ -221,15 +221,15 @@ a mark at the field's end put it up or down, and the field losing the focus take
 
 ## Effects
 
-A fixed list, `constants.ui.effects_most` an input (proposed 16), checked at compile time
-against the most any input makes. An effect that does not fit is counted and never written
+A fixed list, `constants.ui.effects_most` an input (16; the most any input makes today is
+one). An effect that does not fit is counted and never written
 past.
 
 | Effect | To |
 |---|---|
 | `deck` | a deck's ring: a control, a load, a row |
 | `set` | the target: a device row to act on (a brightness, the pointer's speed) |
-| `browse`, `load`, `eject`, `search` | the listing's holder. `search` carries the field's text at `enter`; a query as it is typed is not sent |
+| a page asked for (`up`, `previous`, `next`, `refresh`, `enter`), `load`, `eject`, `search` | the listing's holder. Each names the page's generation and the row, so a page gone since names no other file. After a page is asked for nothing more is asked or chosen until a page of another generation comes, or `ui.refused` says that the asking could not be taken. `search` carries the field's text at `enter`; a query as it is typed is not sent |
 | `pair` | the network's holder |
 | `standby` | the target |
 | `tick_at` | the caller: when the model next needs the time (the cursor's hiding, an overlay's end). Said by every step beside its effects, in place of the last one said. None, and the caller needs no timer |
