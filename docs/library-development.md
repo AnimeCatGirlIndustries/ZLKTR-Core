@@ -199,7 +199,7 @@ phase, that closes the row.
 
 | Concept | Definitions today | One definition | Closed by |
 |---|---|---|---|
-| Refusals and faults | `xz:disk/volume.zig` has its own `Refusal`. Fault mappings in the deck and in Desktop | `core.Refusal` and one mapping | A5 |
+| Refusals and faults | `xz:disk/volume.zig` has its own `Refusal`. Fault mappings in the deck and in Desktop. A far end's refusal as a file op's fault has its one mapping, `files.peer.faultOf` | `core.Refusal` and one mapping | A5 |
 | Fixed-size text | `listing.Name`, three types in the deck, `State.Text` in Desktop | `listing.Name` | A6 |
 | A browser's row | `listing.Window.Row` copied to the deck's `browser.Row`, then to `scene.browser.Row` | One row type that a listing and a library page both fill | A6 |
 | A drive's state in words | The deck's INFO table and the browser's kinds, which show five states as empty | One table from one enum | A6 |

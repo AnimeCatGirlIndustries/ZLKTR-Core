@@ -20,7 +20,7 @@ feeds back what came of it.
 
 | Caller | For |
 |---|---|
-| `zlktr-xz`, `src/deck/files/Files.zig` (the ring) and every thread that asks a file | `Op` and `Done` asked and answered on the ring; `Flights` its table, a volume's ops held to a count, a leaving volume's found, the overdue given up |
+| `zlktr-xz`, `src/deck/files/Files.zig` (the ring) and every thread that asks a file | `Op` and `Done` asked and answered on the ring; `Flights` its table, a volume's ops held to a count, a leaving volume's found, the overdue given up; `files.peer` for a desktop's files beside the drives' |
 | `zlktr-xz`, `src/deck/disk/preferences.zig` | `whole.Write` and `whole.Read` for `deck.conf` |
 | `zlktr-xz`, `src/deck/disk/browser.zig` | `listing.Window` for the names of the folder shown, its pages read from there: the navigator's machine, its sources, its generation and the choice it hands the loader stay the deck's |
 | the desktop | `whole.Write` and `whole.Read` for what it writes to a stick (drive.md's rule: "every writer follows it, a desktop writing a drive included"), run on its own I/O through `Op` and `Done`; `listing.Window` where it comes to show a drive's folders |
@@ -75,8 +75,8 @@ beginning `.`, a Mac's `._name` files among them) is the caller's to leave out b
 ## What stays in the program
 
 `zlktr-xz` keeps its ring and what performs every op (`files/Files.zig`, a drive's ops on the
-kernel and a peer's over core's 9P link), a drive's listing written into `listing`'s form
-(`files/dir.zig`, its helper thread), which volume is which (`disk/io.zig`), the navigator's
+kernel and a peer's through `files.peer`, its socket on the ring), a drive's listing written
+into `listing`'s form (`files/dir.zig`, its helper thread), which volume is which (`disk/io.zig`), the navigator's
 machine (its sources, its generation, its epoch, the choice handed to the loader, the hidden
 names), and the view the screen draws.
 
