@@ -559,6 +559,63 @@ Open: trying the next desktop when the first does not answer or refuses the key,
 noticing a peer that went away while nothing is asked of it. Both change what the deck does
 and are decided apart from the move.
 
+### A session as a volume
+
+Proposed; not built. Another device's session answers the ops a drive does
+([`files.op`](files.md)), so what reads a file does not know which it is on. The rules are
+in the deck's file layer today, between its ring and its drives (`xz:files/Files.zig`:
+`submitPeer`, `peerDone`, `refusal`, `lateOnPeer`, `flushesOverdue`, `peerEnded`). They touch
+no ring and no socket, and are tested only through both. They become `src/files/peer.zig`.
+
+Desktop has no copy of them. `dt:src/app/net/Remote.zig` moves a stream's bytes and waits, and
+asks the link's own requests, one at a time. It stays as it is.
+
+```zig
+/// `Id` names an op of the caller's.
+pub fn Peer(comptime Id: type, comptime shape: Shape) type {
+    pub const Link = link.Client(...);
+    /// A file as its session names it, kept in the caller's table: it stays where it is
+    /// while an op on it is in flight.
+    pub const Held = struct { file: client.File, directory: bool, next: u64 = 0 };
+    pub const Submit = union(enum) { flying, full, refused: op.Fault };
+    pub const Result = union(enum) {
+        opened: struct { held: Held, bytes: u64, version: u32 },
+        read: u32, listed: u32, wrote, ok, failed: op.Fault,
+    };
+    pub const Event = union(enum) {
+        none, opened: Uid, done: struct { id: Id, result: Result }, ended: link.Ended,
+    };
+    link: Link,
+    pub fn submit(self: *Self, id: Id, asked: op.Op, held: ?*Held) Submit;
+    pub fn late(self: *Self, id: Id, now: MonoNs) void;
+    pub fn overdue(self: *Self, now: MonoNs) void;
+    pub fn next(self: *Self) Event;
+};
+```
+
+| Rule | |
+|---|---|
+| Before the session is open | `submit` says `full`: nothing is kept, ask again |
+| What a peer is never asked | a file made, emptied, synced or removed, or a device opened: `read_only`, with nothing sent |
+| A path, a length, a kind | a path that is not `wellFormed`, no bytes, or a list's buffer under `list_least` is `refused`. A read or a write of a directory, or a list of a file, is `not_a_file` |
+| An open of the other kind than asked | `not_a_file`, and the session is told to let the file go |
+| A list | the directory's entries, whole, from where its last ended: `next` moves by what came |
+| A write | `wrote` for every byte. A count short of it is `failing` |
+| A refusal | one mapping: `no_such_file` is `not_found`, `not_a_directory` is `not_a_file`, `read_only` itself, `busy` is `failing`, any other `refused` |
+| `late(id)` | that op fails `late`: `next` gives it at once, and the caller may ask again without waiting for the flush. Its request is flushed after, and the flush has `flush_within_ns` |
+| A flush past its time | ends the session |
+| The session's end | every op in flight fails `gone`, each given by `next` before `ended`. The flushes awaited go in the same step: the next session's tokens begin again, and one left behind would end it |
+| `ended` and the socket | `ended` is given once, last. Nothing in flight on the socket is not enough to close it: the caller has taken `ended` first |
+
+| Stays the deck's | |
+|---|---|
+| The ring | the sends and receives, the socket's shutdown, `quiet` |
+| The tables | which op flies on which volume and its deadline, a drive's and a peer's alike, and the files' table, whose entries hold a `Held` |
+
+The deck loses those functions and `tokens` and `flushing`; its system tests stay as they
+are, and are the check that nothing it does has changed. Two tests become possible with no
+ring: each rule above, in Core; and in Desktop, this piece against its real server.
+
 ## The seal
 
 [`src/ninep/seal.zig`](../../src/ninep/seal.zig): one whole 9P message as a sealed record,
