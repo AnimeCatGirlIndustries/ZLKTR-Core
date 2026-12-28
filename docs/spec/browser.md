@@ -1,8 +1,8 @@
 # browser: a page's rows, a source's state, and text held in a value
 
 Built, and used by the deck, whose copies are deleted. Desktop holds its text by it; its
-window, a sorted table, has no use for a row, a page or a drive's states. Piece A6 of the
-[library plan](../library-development.md#order-of-work). One type each for text held in a
+window, a sorted table, has no use for a row, a page or a drive's states. Part of phase 1
+of the [library plan](../library-development.md#order-of-work). One type each for text held in a
 value, a browser's row and page, and the state of a socket's drive. What the screen draws did
 not change by this.
 
@@ -73,16 +73,16 @@ Rules:
 
 - The deck's navigator is told each socket's `Standing` and whether the desktop is reached. A
   source may be entered when it is `present` or reached. While the disk thread is stopping, a
-  present drive is given as `leaving`, so that it cannot be entered, as today.
+  present drive is given as `leaving`, so that it cannot be entered.
 - The deck's view keeps `place`, the source its folder is of, which LOAD and REFRESH read.
   LOAD and OPEN are by the row and the generation, as now. A touch on a present drive's sign
   to eject it reads that row's `Standing`.
 - On the first page, the generation moves when a source comes to be entered or ejected, or
-  stops being either, as today. Any other change of standing changes its row under the same
+  stops being either. Any other change of standing changes its row under the same
   generation and is published. Otherwise a drive being checked in one socket would void a
   press on the other's row.
 - In a folder, no source's standing moves the generation or is published but the entered
-  source's own leaving, which shows the first page, as today. A stick plugged into the other
+  source's own leaving, which shows the first page. A stick plugged into the other
   socket never voids a LOAD or moves the row chosen.
 - What is drawn for `checking`, `refused`, `mounting`, `leaving` and `stuck` stays `EMPTY`, at
   one place in the scene (`scene/browser.zig`, `said`), until the owner has chosen the
@@ -115,7 +115,7 @@ stand as `listing.Window` gives them, by their bytes.
 
 | Step | Landed | Shown by |
 |---|---|---|
-| 1 | Core: `text`, `listing.Name` deleted. Then the deck and Desktop, each deleting its own | Core: at the limit and one past it, `of` and `cut`; a cut within a character of two, three and four bytes; two of one text equal by `std.meta.eql`, one of them made over a longer one. Deck: a version longer than is kept is cut at a character's end, which fails today; an empty device name is refused. Desktop: its `State` tests as they are |
+| 1 | Core: `text`, `listing.Name` deleted. Then the deck and Desktop, each deleting its own | Core: at the limit and one past it, `of` and `cut`; a cut within a character of two, three and four bytes; two of one text equal by `std.meta.eql`, one of them made over a longer one. Deck: a version longer than is kept is cut at a character's end, which failed before; an empty device name is refused. Desktop: its `State` tests as they are |
 | 2 | Core: `browser`, and the scene drawing from it. Then the deck, its mapping deleted | Core: the scene's draw lists for its present pages are the same before and after; every `Standing` has a word; `opens` for each `What`. Deck: INFO's eight lines unchanged; the first page's words unchanged for each state; a drive going from checking to present leaves a press on another row good until it is present, and the row's standing is published; another drive checked, come or ejected while a folder is shown publishes nothing and leaves the generation as it was. Areas `drive`, `files`, `display`. The same change brings scene.md (the page, what the scene takes, what stays in the deck) and files.md (who has the fault and the counts) up to date |
 
 Held by no test: that the disk thread gives its drives as stopping when it is asked to stop.

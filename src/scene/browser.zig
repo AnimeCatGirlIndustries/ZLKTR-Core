@@ -55,11 +55,15 @@ pub fn Of(comptime N: type) type {
 
         /// Every word a row's end may have: what each thing a row can be is said by.
         const end_words = every: {
-            std.debug.assert(@typeInfo(What).@"union".field_names.len == 4);
-            const standings = std.enums.values(Standing);
-            var all: [4 + standings.len][]const u8 = undefined;
-            all[0..4].* = .{ said(.folder), said(.file), said(.{ .desktop = true }), said(.{ .desktop = false }) };
-            for (standings, all[4..]) |standing, *word| word.* = said(.{ .drive = standing });
+            var all: []const []const u8 = &.{};
+            for (std.enums.values(std.meta.Tag(What))) |what| switch (what) {
+                .folder => all = all ++ .{said(.folder)},
+                .file => all = all ++ .{said(.file)},
+                .drive => for (std.enums.values(Standing)) |standing| {
+                    all = all ++ .{said(.{ .drive = standing })};
+                },
+                .desktop => all = all ++ .{ said(.{ .desktop = true }), said(.{ .desktop = false }) },
+            };
             break :every all;
         };
 
@@ -114,9 +118,9 @@ pub fn Of(comptime N: type) type {
         }
 
         comptime {
-            std.debug.assert(longest(&end_words) * face.advance <= screen.browser_row_end);
+            std.debug.assert(longest(end_words) * face.advance <= screen.browser_row_end);
             const messages = fault_words.values ++ [_][]const u8{ reading, empty, none_shown };
-            std.debug.assert(longest(&messages) <= name_chars + longest(&end_words));
+            std.debug.assert(longest(&messages) <= name_chars + longest(end_words));
             std.debug.assert(beside_most + 2 < where_chars);
         }
 
@@ -125,7 +129,7 @@ pub fn Of(comptime N: type) type {
             /// it in the same width; each row's cell, name, end and what it is; the chosen row's
             /// mark.
             pub const commands = 1 + 2 * button_words.values.len + 2 + 4 * targets.browser_rows_fit + 1;
-            pub const glyphs = total(&button_words.values) + where_chars + targets.browser_rows_fit * (name_chars + longest(&end_words));
+            pub const glyphs = total(&button_words.values) + where_chars + targets.browser_rows_fit * (name_chars + longest(end_words));
         };
 
         pub fn build(list: *List, shown: Shown) void {

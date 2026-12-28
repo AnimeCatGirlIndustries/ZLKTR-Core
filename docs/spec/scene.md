@@ -21,7 +21,7 @@ a model it makes, to develop the screen there and verify it last on the emulator
 
 | Caller | For |
 |---|---|
-| `zlktr-xz`, `src/deck/threads/Draw.zig` | a frame each refresh, from the model its `threads/screen_model.zig` makes of what the threads publish |
+| `zlktr-xz`, `src/deck/threads/Draw.zig` | a frame each refresh, from the model its `threads/screen_model.zig` makes of what the threads publish, and the browser's page as the navigator publishes it |
 | `zlktr-xz`, `src/deck/control/` | `targets` to hit-test a touch, `overlay_times` for the overlay's state |
 | the desktop | the same frames from a model it makes, drawn by its own display |
 

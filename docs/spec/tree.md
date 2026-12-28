@@ -205,8 +205,10 @@ drive, where nothing asks for it.
 Core's tests hold each of these but the three that are the program's. A walk that ends short is
 held by the desktop's tests and the deck's; where a folder read from the disk goes on from, by the
 desktop's; that a file's qid has its top bit set, by no test. That no client of ours asks for an
-open or a directory's read refused here is read from both clients. A test of each against the
-other's server is [phase 1's](../library-development.md).
+open or a directory's read refused here is read from both clients. The
+deck's client is tested against the desktop's real server, in the desktop's tests. The
+desktop's client against the deck's server is not, and is open: [phase
+6](../library-development.md#order-of-work) has it.
 
 ## Sending files to a library
 
