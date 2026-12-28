@@ -213,7 +213,7 @@ One table, with one writer, of every track in memory:
 | Field | Is |
 |---|---|
 | handle | the one identity of a resident track: what a deck is given, what a block reads by, what every message names |
-| source | the volume, the path, the version ([files.md](files.md), `versionOf`), the length and the whole modification time the file was opened with; every later read compares the last three and refuses by name on a change. An open does not give the whole time yet |
+| source | the volume, the path, the version ([files.md](files.md), `versionOf`), the length and, of a file on a drive, the whole modification time the file was opened with (another device's stat has seconds alone); every later read compares what is held after the path and refuses by name on a change. An open does not give a drive's whole time yet |
 | role | for a deck: current, before, after; or none |
 | frames, rate | the track's length, in the arena's rate |
 | ranges | which frames are in memory |

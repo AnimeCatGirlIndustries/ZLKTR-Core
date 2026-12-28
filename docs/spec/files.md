@@ -59,8 +59,9 @@ What a version does not show:
 | Case | What follows |
 |---|---|
 | A file written twice within a second, or given its old time back | it keeps its version. Comparing the length beside it, which an open and a listing both give, finds the change where the length is another |
-| A file of the same length written within that second | nothing here finds it: `Opened` does not carry the whole time (exFAT keeps it to 10 ms). To be added when the residents need it ([deck-transport.md](deck-transport.md), `source`) |
-| Files written by a device whose clock starts at 1970 | on exFAT each is stamped with its earliest time, 1 January 1980, so they have one version. A version names no file: the library's scan, not built, is to compare a row's path, length and version with the file's |
+| A file of the same length written within that second | nothing here finds it. On a drive the whole time would (exFAT keeps it to 10 ms), which `Opened` does not carry: to be added when the residents need it ([deck-transport.md](deck-transport.md), `source`). On another device it stays unseen, since 9P carries seconds |
+| A file of the same length given its old time back | no time finds it |
+| Files written by a device whose clock starts at 1970 | on exFAT each is stamped with its earliest time, 1 January 1980, so they have one version. A version names no file: the library's scan, not built, is to compare a row's path, length and time (`mtime_ms`) with the file's. A row's version is `versionOf` of that time in seconds, rounded down |
 
 A page keeps whatever its caller hands it: what is not shown (the deck passes over a name
 beginning `.`, a Mac's `._name` files among them) is the caller's to leave out before `take`.

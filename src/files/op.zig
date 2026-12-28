@@ -120,7 +120,7 @@ pub const Opened = struct {
     /// The file's length.
     bytes: u64,
     /// The file's version (`versionOf`; another device's, its qid's). Another one, or
-    /// another length, is a file changed since.
+    /// another length, is taken as a file changed since.
     version: u32,
 };
 
