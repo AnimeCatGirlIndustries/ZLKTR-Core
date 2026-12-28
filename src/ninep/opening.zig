@@ -228,14 +228,6 @@ pub const Opening = struct {
         }
     }
 
-    /// Whether the server has taken the `Tauth` and its challenge is not yet received. A
-    /// code's text is first read when the challenge is received, so a caller whose serving
-    /// device shows its code only at the `Tauth` may write the text the proof points to
-    /// while this is true, before it hands the next message over.
-    pub fn challenged(self: *const Opening) bool {
-        return self.result == null and self.stage == .challenge;
-    }
-
     /// The connection's keys once the confirmation has checked, for the link to seal with
     /// from the next message on (the attach); null before, and after a failure.
     pub fn sealing(self: *const Opening) ?cpace.Keys {

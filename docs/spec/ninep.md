@@ -435,7 +435,6 @@ pub fn submit(self: *Self, request: client.Request) client.Submit;
 pub fn forget(self: *Self, token: client.Token) void;
 pub fn late(self: *Self, token: client.Token) void;
 pub fn closed(self: *Self) void;
-pub fn challenged(self: *const Self) bool;
 pub fn next(self: *Self) Event;           // none, opened, done, ended (said once)
 
 // Server
@@ -458,7 +457,6 @@ pub fn peek(self: *Self) ?[]const u8;
 | A reply on its way out and no buffers free | what arrives waits in the socket (`space` is empty): nothing is dropped, queued or grown |
 | A message taken is a view | until `space` is next asked for; what is left moves to the buffer's start once a receive, not once a message |
 | One message a `step` | the server hands the machine one message a call and says `answered`, so a host sets its time and random bytes fresh for each; the caller asks again until `idle` |
-| A code shown only at the `Tauth` | `Client.challenged` is true once the server has taken the `Tauth` and until its challenge is handed over: the text a proof's code points to may be written then (`Opening.challenged`) |
 | `peek` | the server's next whole message, not yet handed over: a view, for a caller that says what a connection does. Under the seal it is the opened message, never the record; `*Self`, since a record is opened in place the first time it is looked at |
 | Sealed | once a connection's pairing or resume has checked, every message both ways crosses in a record ([the seal](#the-seal)): from the attach on. A caller never sees a record: it hands over and is given messages, and its own `prefix` and `suffix` stay as they were, since the link adds the record's 4 and 16 bytes to the capacities it gives its machines. Its buffers and frame limit are `msize + 20`. No unsealed mode exists |
 | When each side seals | the client from the first message after the opening has checked the confirmation (`Opening.sealing`), while its phase is still the opening's, since the attach and the auth fid's clunk are the opening's messages. The server from the message after it answered the confirmation's read (`server.sealing`), between two steps; that reply itself crosses in the clear, since the client checks it before it seals |

@@ -44,9 +44,17 @@ pub const name_bytes = constants.files.name_bytes;
 /// The longest path, from a volume's root (`constants.files`).
 pub const path_bytes = constants.files.path_bytes;
 
+/// Whether `text` is one name of a path: not empty, not `.` or `..`, no `/` or zero byte in
+/// it, and at most `name_bytes`. What takes one name asks this, as a listing's entry or a
+/// walk's; `wellFormed` takes many, and the root.
+pub fn isName(text: []const u8) bool {
+    if (text.len == 0 or text.len > name_bytes) return false;
+    if (std.mem.eql(u8, text, ".") or std.mem.eql(u8, text, "..")) return false;
+    return std.mem.indexOfAny(u8, text, "/\x00") == null;
+}
+
 /// Whether a path is one this program asks of a volume: the root, or at most `path_bytes`
-/// of names of which none is empty (so no `/` at either end and none doubled), none is `.`
-/// or `..`, none holds a zero byte and none is too long. So a path cannot be absolute and
+/// of names (`isName`), so no `/` at either end and none doubled. So a path cannot be absolute and
 /// cannot climb out of its volume's root, on a drive and on another device alike. The one
 /// rule: this library's 9P client and a `ctl` line's path are held to it, each adding only
 /// what its wire asks (docs/spec/ninep.md, A path; docs/spec/ctl.md).
@@ -54,11 +62,7 @@ pub fn wellFormed(path: []const u8) bool {
     if (path.len == 0) return true;
     if (path.len > path_bytes) return false;
     var names = std.mem.splitScalar(u8, path, '/');
-    while (names.next()) |name| {
-        if (name.len == 0 or name.len > name_bytes) return false;
-        if (std.mem.eql(u8, name, ".") or std.mem.eql(u8, name, "..")) return false;
-        if (std.mem.indexOfScalar(u8, name, 0) != null) return false;
-    }
+    while (names.next()) |name| if (!isName(name)) return false;
     return true;
 }
 
@@ -161,11 +165,18 @@ test "a path is names under the volume's root, and nothing that leaves it" {
     }
 }
 
+test "one name is no path of two and not the root, though either is a path" {
+    for ([_][]const u8{ "tone.wav", ".hidden", "a..b", "..." }) |good| try testing.expect(isName(good));
+    for ([_][]const u8{ "", ".", "..", "a/b", "/", "a/", "a\x00b" }) |bad| try testing.expect(!isName(bad));
+    try testing.expect(wellFormed("") and wellFormed("a/b"));
+    try testing.expect(!wellFormed("a\x00b"));
+}
+
 test "a name is at most what exFAT holds" {
     const longest: [name_bytes]u8 = @splat('n');
-    try testing.expect(wellFormed(&longest));
+    try testing.expect(wellFormed(&longest) and isName(&longest));
     const longer: [name_bytes + 1]u8 = @splat('n');
-    try testing.expect(!wellFormed(&longer));
+    try testing.expect(!wellFormed(&longer) and !isName(&longer));
     try testing.expect(wellFormed("d/" ++ longest));
 }
 

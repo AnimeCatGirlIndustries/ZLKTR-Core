@@ -67,7 +67,6 @@ Delete in the change that proves no caller, with the owning tests.
 
 | Where | Remove | Reason |
 |---|---|---|
-| `core:ninep/link.zig`, `opening.zig` | `Client.challenged`, and `Opening.challenged`, which it alone reads, with their test, its rig's `shows_at_auth` and their two places in [ninep.md](spec/ninep.md) | The test alone calls it. Desktop's hook at the challenge, the one caller, is removed |
 | `dt:tools/check-discovery.py` | Run it on a network or remove it | Run on 2026-12-27 where the process may send no multicast: no packet was seen, so none is checked. It needs a session macOS lets onto the local network |
 
 Hold these. Each waits for a named phase and is removed there if it gains no caller.
@@ -92,7 +91,7 @@ phase, that closes the row.
 |---|---|---|---|
 | A uid as 16 hex digits | Core, the deck and Desktop's Zig use the one pair. Left: the Mac window's Swift writes its own (`Device.uidText`, `dt:platforms/macos/App/Sections.swift`) | `ids.Uid.text` and `parse`, handed over the C boundary | A1 |
 | A file's version | `u64` nanoseconds at a drive's open, `u32` seconds in a listing and in `ctl.Played`, truncated again by the loader, seconds clamped in Desktop's qid | One function from times and size to one width | A2 |
-| A path and a name | Core has the one rule and both caps (a name 765 bytes, a path 4,096), and the deck's navigator, its plays and Desktop's server use them. Left: the path on another device that Desktop's `list` and `fetch` take, held to 1,024 bytes (`dt:src/app/State.zig`, `Path`), so a file another device serves under a longer one cannot be named there. The headless shell's line (2,048 bytes) and an event's text (506) bound it too. The shared folder's own path is the computer's, which this rule does not cover. That a single name holds no `/` is checked beside the rule in the deck and in Desktop | `files.op.wellFormed`, `constants.files` | A1 |
+| A path and a name | Core has the rules and both caps (a name 765 bytes, a path 4,096), and the deck's navigator, its plays, Desktop's server and its `list` and `fetch` use the path's. The shared folder's own path is the computer's, which this rule does not cover. Left: the deck's navigator and Desktop's server take `files.op.isName` for the check each has beside `wellFormed` | `files.op.isName`, `files.op.wellFormed`, `constants.files` | A1 |
 | The keys a server keeps | 4 in the deck's configuration (`xz:config.zig`), 4 in Desktop's server and 4 in its test host | A value in `constants.ninep`, or [ninep.md](spec/ninep.md) saying that it is each program's own | A1 |
 | The served tree's names | `lib`, `audio`, `device` built in Desktop, parsed in the deck's loader, copied in each test host | Constants with one builder and parser | A3 |
 | The root and `device` nodes | The deck, Desktop and Desktop's test host. The fixed qid path and the open-mode rule differ between them | A host of fixed nodes in Core, embedded by each program | A3 |

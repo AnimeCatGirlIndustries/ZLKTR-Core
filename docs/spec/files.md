@@ -12,7 +12,7 @@ feeds back what came of it.
 | File | Holds |
 |---|---|
 | `src/files.zig` | the map: one line a file |
-| `files/op.zig` | `Volume`, `File`, `Path`, `root`, `name_bytes`, `path_bytes`, `wellFormed`, `Access`, `Op`, `list_least`, `Opened`, `Done`, `Fault` |
+| `files/op.zig` | `Volume`, `File`, `Path`, `root`, `name_bytes`, `path_bytes`, `isName`, `wellFormed`, `Access`, `Op`, `list_least`, `Opened`, `Done`, `Fault` |
 | `files/flights.zig` | `Shape`, `Id`, `Flights(Who, shape)` |
 | `files/whole.zig` | `Outcome`, `Write`, `Read`, `name_most` |
 | `listing.zig` | beside `Entry`, `next`, `put`: `Name(bytes)`, `Page(rows, name_bytes)` and its `Row`, a page of entries; `Shape` and `Window(shape)`, a folder's names [kept](#a-folder-kept-while-it-is-shown) |
@@ -49,6 +49,7 @@ to its result.
 
 | Function | Does | Effects |
 |---|---|---|
+| `isName(text) bool` | whether a text is one name of a path: not empty, `.` or `..`, no `/` or zero byte in it, at most `name_bytes`. For what takes one name: a listing's entry, a walk's | none |
 | `wellFormed(path) bool` | the rule in the table above: so a path cannot be absolute or climb out of its volume, on a drive and on another device alike | none |
 | `Page.take` | as above: the page's work for one entry, a pass over at most `rows` held names | changes only the page |
 
