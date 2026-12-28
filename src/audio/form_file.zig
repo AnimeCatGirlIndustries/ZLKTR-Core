@@ -10,6 +10,7 @@
 const std = @import("std");
 const constants = @import("../constants.zig");
 const model = @import("../model.zig");
+const units = @import("../units.zig");
 const Refusal = @import("../refusal.zig").Refusal;
 const converting = @import("converting.zig");
 const decoding = @import("decoding.zig");
@@ -47,7 +48,8 @@ pub const Planned = union(enum) {
     /// It is converted.
     convert: Plan,
     /// It is in the form already, by its mark, its `data`'s head and its size: its own bytes
-    /// are what a reader wants.
+    /// are what a reader wants. The mark may be an older converter's (`converter`): whether
+    /// such a file is made again from its source is its owner's choice.
     in_form: form.Mark,
     /// It is not converted, and why.
     as_it_is: Refusal,
@@ -68,8 +70,11 @@ pub fn planOf(source: anytype, file_bytes: u64, version: u32, room: *Room) error
         .mp3 => |info| if (info.frames / info.rate > (file_bytes -| info.audio_offset) / mp3_second_bytes) return .{ .as_it_is = .incomplete },
         .flac => {},
     }
-    if (header.frames() == 0) return .{ .as_it_is = .empty };
-    const frames = converting.framesOf(header) orelse return .{ .as_it_is = .too_long };
+    const frames = converting.framesOf(header) orelse {
+        // none of its own, or so few that none is left at the form's rate
+        const none = units.framesAt(header.frames(), header.rate(), constants.audio_form.rate_hz) == 0;
+        return .{ .as_it_is = if (none) .empty else .too_long };
+    };
     const tag = try form_tags.write(source, file_bytes, &room.texts, &room.tag);
     var pictures: form_tags.Pictures = .{};
     while (try pictures.next(source, file_bytes)) |_| {}
@@ -158,8 +163,9 @@ pub fn Writing(comptime Mp3: type) type {
             read_failed,
             /// A frame of it does not decode (`converting.decoding.failed`).
             undecodable,
-            /// It is not the file the plan was of, by its header, its tags or its pictures.
-            /// One changed in its audio alone is its owner's to find, by its size and time.
+            /// It is not the file the plan was of: another header, or tags or pictures of
+            /// another size. Any other change is its owner's to find, by the source's size
+            /// and time after `done`.
             changed,
         };
 
@@ -518,6 +524,8 @@ test "a source not converted says why, by the shared refusals" {
         .{ .rate = 64_000, .why = .unsupported_rate },
         .{ .cut = 5, .why = .incomplete },
         .{ .frames = 0, .why = .empty },
+        // a frame that is less than half a frame at the form's rate
+        .{ .rate = 96_000, .frames = 1, .why = .empty },
     }) |case| {
         source.clearRetainingCapacity();
         try wavOf(&source, case.rate, case.frames, "");
@@ -528,7 +536,7 @@ test "a source not converted says why, by the shared refusals" {
     try testing.expectEqual(Refusal.unknown_format, (try planOf(Bytes{ .bytes = text }, text.len, 1, &plan_room)).as_it_is);
 }
 
-test "a writing fails by name: a read that fails at any place, a source cut short, one whose header, tags or pictures are others than planned" {
+test "a writing fails by name: a read that fails at any place, a source cut short, one of another header than planned, or of tags or pictures of another size" {
     const a = testing.allocator;
     var tag: std.ArrayList(u8) = .empty;
     defer tag.deinit(a);

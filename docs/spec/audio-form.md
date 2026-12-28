@@ -250,10 +250,10 @@ bytes at an offset, and works in memory it is handed.
 
 | Name | Is |
 |---|---|
-| `planOf(source, file_bytes, version, room)` | what becomes of a source, from its header, tags and pictures alone: `convert`, a `Plan`; `in_form`, the mark of a file in the form already whose size and `data`'s head bear it out, whose own bytes are what a reader wants; `as_it_is`, the refusal it is by the shared set. Not converted: what `audio.parse` refuses, a rate not in `constants.audio.file_rates_hz`, a header that counts more audio than its file holds, a file too long for the form or for the conversion |
+| `planOf(source, file_bytes, version, room)` | what becomes of a source, from its header, tags and pictures alone: `convert`, a `Plan`; `in_form`, the mark of a file in the form already whose size and `data`'s head bear it out, whose own bytes are what a reader wants (its mark may be an older converter's: whether it is made again from its source is its owner's choice, by `mark.converter`); `as_it_is`, the refusal it is by the shared set. Not converted: what `audio.parse` refuses, a rate not in `constants.audio.file_rates_hz`, a header that counts more audio than its file holds, a file too long for the form or for the conversion |
 | `Plan` | the header, the layout, the mark's words of the source (its version is the caller's to give) and the source's size. `size()`, the written file's, before a sample is made; `rows()`, the detail rows a writing is handed room for: 1,440,000 bytes for an hour |
 | `Writing(Mp3)` | one file's writing, a value of fixed size, about 5 MB: `begin(plan, rows)`, then `step(source)` until it says `done`. A step gives a `piece`: the file's next bytes and their place, strictly in order, so a writer to a drive never leaves a hole; they stay as they are until the next step. The detail rows wait in the caller's memory until the audio is written, and are one piece of it; every other is at most what lies before the first sample. The same source, plan and converter give the same bytes |
-| `failed` | `ended_early`, `read_failed`, `undecodable`, `changed` (another header, tags or pictures than planned). What was written is then dropped. A source changed in its audio alone is its owner's to find, by its size and time after the last step. A writing left at any step holds nothing |
+| `failed` | `ended_early`, `read_failed`, `undecodable`, `changed` (another header than planned, or tags or pictures of another size). What was written is then dropped. Any other change of the source is its owner's to find, by its size and time after `done`. A writing left at any step holds nothing |
 | `overview()`, `detail()` | the waveform, after `done`, for an owner that keeps it |
 
 Tested there: the pieces joined against the reader's side of the form (the mark, `data`'s
@@ -261,8 +261,8 @@ head, `Wave.check`, the texts, the pictures) and against the conversion's own au
 and overview, at 44,100, 48,000 and 96,000 Hz, with tags and pictures of odd size and of
 even, a picture longer than a piece, one of a byte, and none; a file written is itself
 `in_form`, and is not once cut or its `data`'s head another; each refusal; each read of a
-whole writing failing in turn; a source cut short; another length, other tags, other
-pictures. Its sources there are WAVs: the desktop's tests write a FLAC, an AIFF and an MP3
+whole writing failing in turn; a source cut short; another length, tags and
+pictures of another size. Its sources there are WAVs: the desktop's tests write a FLAC, an AIFF and an MP3
 by it.
 
 The desktop serves converted files and holds them (`zlktr-desktop`, `src/app/net/Converted.zig`,
