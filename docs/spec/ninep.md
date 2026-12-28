@@ -532,7 +532,7 @@ pub fn hidden(name: []const u8) bool;                        // a name that begi
 A hidden name is one that begins with a dot. It is the rule for what shows a directory to a
 person, which leaves such a name out, and for a `ctl` line's path, which may not hold one;
 the file layer still opens it, as it must for a drive's own folder. `hidden` is the rule's
-one statement in code. In Core the `ctl` path uses it; leaving such names out of a page is
+one statement in code. In Core the `ctl` path uses it; leaving such names out of a window is
 its caller's ([files.md](files.md)).
 
 | Rule | |

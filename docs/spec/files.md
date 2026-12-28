@@ -68,7 +68,7 @@ beginning `.`, a Mac's `._name` files among them) is the caller's to leave out b
 | Rule ([design.md](../design.md)) | Here |
 |---|---|
 | std only, no I/O, no allocation | they import `std` and this library's `listing`; the machines name ops and are told results |
-| A machine's numbers as compile-time parameters | `Flights`' shape, a window's and a name's bytes are compile-time; the deck's are its `config` |
+| A machine's numbers as compile-time parameters | `Flights`' and a window's shapes and a name's bytes are compile-time; the deck's are its `config` |
 | Only what a second program needs | the desktop writes a stick by the same rule (`whole`), so it needs the machines and the vocabulary they speak; `Flights` is the table any performer of those ops keeps; the window is where a drive's folders are shown |
 
 ## What stays in the program

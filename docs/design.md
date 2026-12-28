@@ -53,7 +53,7 @@ src/
   ninep.zig          the index of ninep/
   ninep/             9P2000: protocol.zig, codec.zig, header.zig, pairing.zig, pairs.zig, server.zig, client.zig, opening.zig, link.zig, seal.zig
   ctl.zig            a device's ctl commands, parsed and written: played
-  listing.zig        a directory's entries as values, in 9P's stat form; a page of them
+  listing.zig        a directory's entries as values, in 9P's stat form; a folder's names kept
   files.zig          the index of files/
   files/             an act on a file as a value: op.zig, flights.zig, whole.zig
   mdns.zig           owned DNS messages, caller-placed decoding and bounded encoding
