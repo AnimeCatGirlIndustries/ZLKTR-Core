@@ -43,9 +43,9 @@ pub const Facts = struct {
     /// MP3, whose region is not defined (docs/spec/audio-key.md, Gaps), and a file with no byte of
     /// audio, which would share its key with every other such file.
     named: ?struct { key: ids.AudioKey, region: units.Span },
-    /// The file is in a deck's page form, made from another file: its depth says nothing of the
-    /// source's, and its key names this copy.
-    made: bool,
+    /// The mark of a file in a deck's page form, made from another file: null for any other. Its
+    /// depth says nothing of the source's, and its key names this copy.
+    made: ?audio.form.Mark,
     /// Why no deck plays it, though its header is read (`form_file.refusalOf`). Null when its
     /// header says nothing against it: a FLAC or an MP3 cut short may not be known for one.
     unplayable: ?Refusal,
@@ -59,6 +59,16 @@ pub const Facts = struct {
     /// A text of the file's, fit to store and to show; null when it has none.
     pub fn text(self: *const Facts, room: *const Room, field: tags.Field) ?[]const u8 {
         return self.texts.get(&room.texts, field);
+    }
+
+    /// Frames a second, and how many, as a row holds them: a file `made` from another has its
+    /// source's, by its mark, which every place in the track is counted in.
+    pub fn rate(self: *const Facts) u32 {
+        return if (self.made) |mark| mark.source_rate else self.header.rate();
+    }
+
+    pub fn frames(self: *const Facts) u64 {
+        return if (self.made) |mark| mark.source_frames else self.header.frames();
     }
 
     pub fn encoding(self: *const Facts) enums.Encoding {
@@ -101,7 +111,7 @@ pub fn read(source: anytype, file_bytes: u64, room: *Room, marks: ?*Marks) error
             .mp3 => .mp3,
         },
         .named = null,
-        .made = try form_file.markOf(source, file_bytes) != null,
+        .made = try form_file.markOf(source, file_bytes),
         .unplayable = form_file.refusalOf(header, file_bytes),
         .texts = .{},
         .unread = false,
@@ -127,7 +137,7 @@ pub fn read(source: anytype, file_bytes: u64, room: *Room, marks: ?*Marks) error
         var where: tags.Where = .{};
         switch (where.step(source, file_bytes)) {
             .at => |place| {
-                const said = try model.marks.read(source, place, header.rate(), header.frames(), &room.marks, out);
+                const said = try model.marks.read(source, place, facts.rate(), facts.frames(), &room.marks, out);
                 facts.marks_left_out = said.left_out;
                 facts.unread = facts.unread or said.unread;
             },
@@ -207,13 +217,13 @@ pub fn trackRow(facts: *const Facts, room: *const Room, given: Given) library.Tr
         .tempo_micro_bpm = if (t.tempo) |tempo| if (units.inRange(tempo)) tempo else null else null,
         .key = null,
         .gain_mdb = null,
-        .frames = facts.header.frames(),
-        .rate_hz = facts.header.rate(),
+        .frames = facts.frames(),
+        .rate_hz = facts.rate(),
         .colour = null,
         .rating = if (t.rating) |stars| enums.fromStored(enums.Rating, stars) orelse .unrated else .unrated,
         .added_ms = given.added_ms,
         .content = .unknown,
-        .quality = if (facts.made) 0 else library.qualityOf(facts.encoding(), facts.header.bits() orelse 0, facts.header.rate(), facts.bitrate_kbps),
+        .quality = if (facts.made != null) 0 else library.qualityOf(facts.encoding(), facts.header.bits() orelse 0, facts.header.rate(), facts.bitrate_kbps),
         .variation_group = null,
         .variation_kind = .original,
         .variation_label = null,
@@ -246,11 +256,11 @@ pub fn fileRow(facts: *const Facts, given: GivenFile) error{NoAudioKey}!library.
         .mtime_ms = given.mtime_ms,
         .container = facts.container,
         .encoding = facts.encoding(),
-        .rate_hz = facts.header.rate(),
+        .rate_hz = facts.rate(),
         .channels = facts.header.channels(),
         .depth_bits = facts.header.bits() orelse 0,
         .bitrate_kbps = facts.bitrate_kbps,
-        .frames = facts.header.frames(),
+        .frames = facts.frames(),
         .region_offset = named.region.offset,
         .region_bytes = named.region.len,
         .analysis = .none,
@@ -401,7 +411,7 @@ test "a file of each kind with every field gives a whole row, its text fit to st
         const source: tags.Bytes = .{ .bytes = file.items };
         const facts = (try read(source, file.items.len, &test_room, &test_marks)).audio;
         try testing.expectEqual(container, facts.container);
-        try testing.expect(!facts.made and !facts.unread and facts.unplayable == null);
+        try testing.expect(facts.made == null and !facts.unread and facts.unplayable == null);
         try testing.expectEqualStrings("Abm", facts.text(&test_room, .key).?);
 
         const row = trackRow(&facts, &test_room, given_all);
@@ -662,20 +672,36 @@ test "a file no header reader takes is refused by its word; one read but not pla
     try testing.expectEqual(try audio_key.compute(tags.Bytes{ .bytes = short }, .{ .offset = 44, .len = short.len - 44 }, &test_room.window), facts.named.?.key);
 }
 
-test "a file in the page form is known for one made from another: its key is of its own audio, and it makes no claim to its source's quality" {
+test "a file in the page form is known for one made from another: its rate and frames are its source's, its key is of its own audio, its track's quality none" {
     const form = audio.form;
-    const layout: form.Layout = .{ .frames = 4000, .waveform = false };
+    // two seconds at 48,000 Hz, with a hot cue at one
+    const from = 2 * 48_000;
+    var frames: std.ArrayList(u8) = .empty;
+    defer frames.deinit(gpa);
+    try build.geob(&frames, "Serato Markers2", markers);
+    var tag: std.ArrayList(u8) = .empty;
+    defer tag.deinit(gpa);
+    try build.tag(&tag, frames.items);
+    const layout: form.Layout = .{ .frames = frames_each, .tags = @intCast(tag.items.len), .waveform = false };
     var file: std.ArrayList(u8) = .empty;
     defer file.deinit(gpa);
-    try file.appendSlice(gpa, &layout.head(.{ .converter = 1, .version = 1, .rate = 44_100, .frames = 4000 }));
+    try file.appendSlice(gpa, &layout.head(.{ .converter = 1, .version = 1, .rate = 48_000, .frames = from }));
+    try build.chunk(&file, "id3 ", tag.items, .little);
     try file.appendSlice(gpa, &layout.dataHead());
     try file.appendNTimes(gpa, 0, @intCast(layout.size() - file.items.len));
-    const facts = (try read(tags.Bytes{ .bytes = file.items }, file.items.len, &test_room, null)).audio;
-    try testing.expect(facts.made and facts.unplayable == null);
-    const data: units.Span = .{ .offset = facts.header.audioOffset(), .len = 4000 * 6 };
+    const facts = (try read(tags.Bytes{ .bytes = file.items }, file.items.len, &test_room, &test_marks)).audio;
+    try testing.expect(facts.made != null and facts.unplayable == null);
+    const data: units.Span = .{ .offset = facts.header.audioOffset(), .len = frames_each * 6 };
     try testing.expectEqual(data, facts.named.?.region);
     try testing.expectEqual(try audio_key.compute(tags.Bytes{ .bytes = file.items }, data, &test_room.window), facts.named.?.key);
-    try testing.expectEqual(@as(u32, 0), trackRow(&facts, &test_room, given_all).quality);
+    const track = trackRow(&facts, &test_room, given_all);
+    const row = try fileRow(&facts, .{ .root = .from(3), .path = "", .mtime_ms = .from(5) });
+    try testing.expectEqual(@as(u32, 0), track.quality);
+    try testing.expectEqual(@as(?u32, 48_000), track.rate_hz);
+    try testing.expectEqual(@as(?units.Frames, from), track.frames);
+    try testing.expectEqual(@as(u32, 48_000), row.rate_hz);
+    try testing.expectEqual(@as(units.Frames, from), row.frames);
+    try testing.expectEqual(@as(?units.Frames, 48_000), test_marks.points.hotCue(2));
 }
 
 test "a read stopped at any of its reads fails at once and asks for nothing more" {

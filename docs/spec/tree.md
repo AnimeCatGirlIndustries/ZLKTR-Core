@@ -90,7 +90,7 @@ One command a line; the write succeeds or fails with the refusal's word.
 | `unload <deck>` | takes the item off |
 | `preview <deck> <library> <track> <frame>` | plays it on the deck's utility lane; refused `heard` on a deck that is heard |
 | `eject <library>` | asked of a library: its decks unloaded, writes flushed, unmounted; succeeds when it may be pulled |
-| `scan <library>` | a job: walk the roots, index what is new, mark what is missing |
+| `scan <library>` | a job: walk the roots, index what is new, find what is gone ([import.md](import.md#what-a-scan-found)) |
 | `commit <library> <name> <hash>` | a file in `incoming/` is whole: verified, synced, moved into place (below). The one way to commit |
 | `cancel <job>` | |
 | `clock <ms>` | the wall time now, from a device that has a clock: the deck has none, and dates its running session from this |

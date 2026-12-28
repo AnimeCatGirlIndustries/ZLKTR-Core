@@ -174,8 +174,8 @@ reason for anything here.
 
 ## Prune
 
-Nothing is left to remove. Desktop's script that looked for a packet on a network is gone, never run where one
-could be seen; that no test shows a packet leaving is in Desktop's `docs/spec/net.md`.
+Nothing is left to remove. Desktop's script that looked for a packet on a network is gone, with no recorded run
+that saw one; that no test shows a packet leaving is in Desktop's `docs/spec/net.md`.
 
 Hold these. Each waits for a named phase and is removed there if it gains no caller.
 

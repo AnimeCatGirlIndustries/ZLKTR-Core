@@ -42,7 +42,7 @@ A tag made to be hard has cost 135,688 reads and 34.6 MB in one file, a stop pos
 | `container` | which kind of file; `encoding()` how its audio is held |
 | `file_bytes` | the length it was read as |
 | `named` | the audio key and the region it was made of. Null for an MP3, whose region is [not defined](#what-waits), and for a file with no byte of audio, which would share its key with every other such file |
-| `made` | the file is in the deck's [page form](audio-form.md): made from another file, so its key names this copy ([audio-form.md](audio-form.md#what-a-deck-does-with-it), Identity) and its row's `quality` is 0 |
+| `made` | the mark of a file in the deck's [page form](audio-form.md), made from another file. `rate()` and `frames()` are then its source's, by the mark, in both rows and for its marks' places ([agreed](audio-form.md#what-this-changes-elsewhere)). Its key names this copy, and its track's `quality` is 0. Null for any other file |
 | `unplayable` | why no deck plays a file whose header is read (`form_file.refusalOf`, the rule its conversion goes by): a rate none takes, a WAV or an AIFF with less audio than it says, too few frames or too many. A list shows it as it shows a refusal. Null is no promise: a FLAC or an MP3 cut short is known for one only when it is played |
 | `bitrate_kbps` | an MP3's mean: its bytes from the first frame to the file's end over its length, and at most 320. A large tag at its end raises it, and one cut short lowers it |
 | `texts` | `tags.Texts`, made fit to store (below); `Facts.text(room, field)` gives one |
@@ -82,7 +82,8 @@ before the next `read` with it.
 | `title` to `comment` | the tag's text, made fit to store (below). A file with no title has an empty one: a list shows the file's name in its place and sorts by it |
 | `year`, `rating` | the tag's |
 | `tempo_micro_bpm` | the tag's, when in range (`units.inRange`), else null |
-| `frames`, `rate_hz`, `quality` | the header's; `quality` by `File.quality`'s rule |
+| `frames`, `rate_hz` | `Facts.frames()`, `Facts.rate()` |
+| `quality` | by `File.quality`'s rule from the header; 0 for a file `made` |
 | `play_count` | Serato's count in the file, else the tag's own, else 0 ([C15](../library-plan.md#answered)) |
 | `added_ms`, `uid` | given |
 | `key` | null: its stored cases are [undecided](../open.md) (O7). The text stays in `Facts` to be shown |
@@ -91,7 +92,7 @@ before the next `read` with it.
 
 | `File` | From |
 |---|---|
-| `container`, `encoding`, `rate_hz`, `channels`, `depth_bits`, `frames` | the header; for an MP3 `depth_bits` 0, and `channels` its first frame's |
+| `container`, `encoding`, `rate_hz`, `channels`, `depth_bits`, `frames` | the header, but for the rate and frames of a file `made`; for an MP3 `depth_bits` 0, and `channels` its first frame's |
 | `bitrate_kbps` | `Facts.bitrate_kbps`, null for all but an MP3 |
 | `region_offset`, `region_bytes` | `Facts.named`: what the key was made of |
 | `audio_key`, `size_bytes` | `Facts` |
@@ -147,8 +148,8 @@ store of columns, it needs the same facts there, and more than one file a track.
 | | Change |
 |---|---|
 | `track_file` | `audio_key`, indexed, in place of `file` and its reference. `model.library.Stem` holds it so already. A track then keeps its audio's name whatever becomes of its files |
-| `file` | a row is a file that is there. One that is [gone](#when-a-file-is-gone) loses its row, so `missing` goes |
-| `file` | `refusal`: why no deck plays it, null for one that plays. For a file whose header is refused, `audio_key` and the header's columns are null. It is then not opened at every scan, and is listed with its word. A file with a key may have one too (`Facts.unplayable`) |
+| `file` | a row is a file that is there. One that is [gone](#when-a-file-is-gone) loses its row, so `missing` goes. A file that moved is a new row, whose `artwork` and `analysis` are found again by its key |
+| `file` | `refusal`: why no deck plays it, null for one that plays. For a file whose header is refused, `audio_key` and the header's columns are null; for one with no byte of audio the key alone, and its `refusal` is `incomplete`. It is then not opened at every scan, and is listed with its word. A file with a key may have one too (`Facts.unplayable`) |
 | `file` | `reader`, the version of the reader that made the row, in place of the scanner's version in `meta`. A row of an older one is read again |
 
 `model.library.File`, `fileRow` and the test that ties them to the table change with it.
@@ -156,11 +157,11 @@ store of columns, it needs the same facts there, and more than one file a track.
 | What happened | Follows |
 |---|---|
 | Moved, renamed, two names swapped, or taken to another root | only `file` rows change. The key's track has its points, plays and lists |
-| Two files of one track | shown once: a choice the owner should see before it is stored. It plays from the first, by root's uid and path, whose root is present. Its texts are those of the first, present or not, so a disk unplugged changes no text; when that file goes, the next is read again |
+| Two files of one track | shown once: a choice the owner should see before it is stored. It plays from the first, by root's uid and path, whose root is present and which has no `refusal`. Its texts are those of the first, present or not, so a disk unplugged changes no text; when that file goes, the next is read again |
 | Retagged | the same key, so the same track. Its texts are taken again if they are that file's |
 | Other audio under the old name | the row takes the new key, and the file is that audio's track's |
-| A track's state | worked out from its files, never stored or sent by sync: it plays; its files' roots are all away; or it is missing, with no file at all. A missing one keeps all it has, and a file with its key brings it back, at any path |
-| A key that is a deleted track's | the file is that track's, and makes no new one. A person brings it back |
+| A track's state | worked out from its files, never stored or sent by sync: it plays; or it does not, by its files' `refusal`; or the roots of all that could play are away; or it is missing, with no file at all. A missing one keeps all it has, and a file with its key brings it back, at any path |
+| A key that is a deleted track's | the file is that track's, and makes no new one. A person brings it back. So its row stays while a file has its key, longer than [sync.md](sync.md) keeps a deletion now |
 
 #### When a file is gone
 
@@ -168,7 +169,7 @@ Only when its folder was read to its end and it was not in it, or when a folder 
 one below it was not in that. So a folder finished before a scan was stopped counts, and the rest of
 that scan does not. A root that is away, or a folder that could not be read, makes nothing gone. A
 root is present when its volume's id is the one its row holds, so an empty mount point is a root that
-is away, not an empty one. A root the person removes loses its files' rows at once.
+is away, not an empty one. A drive's own root, which has no id there, is present while its library is open. A root the person removes loses its files' rows at once.
 
 #### Open with a store
 
@@ -178,11 +179,13 @@ is away, not an empty one. A root the person removes loses its files' rows at on
 | What is a person's | a row does not say whether a point, a rating or a count came from the file's tags or from a person. The store must, for that question and for edits kept against a retag |
 | Points, rating and count of two copies whose tags differ | the texts' rule would make them the first copy's, but a person's edits must stay. Waits for the line above |
 | Stem sets | how a set is made and undone; what becomes of a track whose file joins a set; a file in two sets; stems of equal length and all silent, which share one key |
-| A file in the page form | found among a library's files, it is its own source, as [audio-form.md](audio-form.md#what-a-deck-does-with-it) has it. On a drive the desktop prepared, its row is to carry the source's key and say the stored form (decision 15). Where that is kept, and how a scan of the drive leaves it as it was, is not said |
+| A file in the page form | found among a library's files, it is its own source, as [audio-form.md](audio-form.md#what-a-deck-does-with-it) has it. On a drive the desktop prepared, its row is to carry the source's key and say the stored form (decision 15). Where that is kept, and how a scan of the drive leaves it as it was, is not said. Nor does a file's row say that it was made from another, so `File.quality` ranks it as the lossless file it lies as, where its track's `quality` is 0 |
+| A volume with no id, as some network shares are | how it is told from an empty mount point |
 
 ## What waits
 
-Built now is only what holds under every answer.
+Built now is only what holds under every answer, but for `File` and `fileRow`, which change if the
+proposal above is taken.
 
 | Question | Changes here |
 |---|---|
