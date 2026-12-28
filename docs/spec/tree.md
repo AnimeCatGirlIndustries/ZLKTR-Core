@@ -138,35 +138,57 @@ answers.
 
 ```zig
 pub const names = struct { device = "device", lib = "lib", audio = "audio" };
+/// Grows at its end alone, so a place keeps its qid's number.
 pub const Place = enum(u8) { root, device, lib, library, audio };
 
 /// What a program serves of them. The deck: `device` alone. A desktop: all.
 pub const Tree = struct {
-    device_bytes: u32,          // the `device` record's length now
     lib: bool,                  // whether `lib/` is there
     library: ?[Uid.text_bytes]u8, // the one library served now; none while nothing is shared
 
     pub fn step(tree, at: Place, name, root: Place) Step;  // one name walked, `..` too
-    pub fn stat(tree, place: Place) Stat;                  // its name, qid, mode and length
-    pub fn entries(tree, place: Place, into) []const u8;   // a directory's, but `audio`'s
+    /// Its name, qid, mode and length. The name is copied into `text`; null when it does
+    /// not fit, or for a library when none is served. `device_bytes` is the `device`
+    /// record's length now.
+    pub fn stat(tree, place: Place, device_bytes: u32, text: []u8) ?Stat;
+    /// A directory's read, but `audio`'s: whole entries put at the start of `into`, and
+    /// how many bytes. 0 is the end alone. Keeps nothing between two reads.
+    pub fn read(tree, place: Place, device_bytes: u32, offset: u64, into: []u8) error{Malformed}!usize;
 };
 pub const Step = union(enum) { place: Place, below, no_such_file, not_a_directory };
-pub fn qid(place: Place) Qid;                    // the same in every program
+pub fn qid(place: Place) Qid;                    // the same in every program; version 0
 pub fn opensToRead(mode: u8) bool;
-pub fn audioPath(buffer, library: Uid, path) ?[]const u8;       // lib/<library>/audio/<path>
-pub fn parseAudio(path) ?struct { library: Uid, path: []const u8 };
+pub fn parseAudio(path) ?struct { library: Uid, path: []const u8 }; // lib/<library>/audio/<path>
 ```
 
-`below` is a name under `audio/`, which is the program's own to look up. One library is served
-at a time today; a second one makes `library` a list, and nothing else here changes.
+`step` asks in this order. From `device` any name is `not_a_directory`, `..` too. `..` is the
+place above, or the same place at the root attached to; below the top of `audio/` it is the
+program's, which knows the folder it is in. Then a name that is not `files.op.isName`, or is
+hidden, is `no_such_file`, below `audio/` too. So `below` is a name under `audio/` that may be
+looked up, and looking it up is the program's own.
+
+`read` takes an offset where an entry starts, or the end; any other is `Malformed`, as is an
+`into` with no room for the next entry. It writes the listing into a buffer of its own, whose size
+is a constant beside it, from the longest names the places can have.
+
+`parseAudio` is null unless the library is sixteen hexadecimal digits in lower case, as a uid is
+written, and something follows `audio/`. So a path has one spelling, and the uid written back is
+the directory's name. Its `path` is a view of the text it was given, and it copies nothing.
+
+A version of 0 is these five places' alone. A place added later whose content changes has its own
+(a prepare playlist's would be its revision). One library is served at a time, whatever number of
+folders it is made of. A second one is not designed here: a place would have to say which library
+it is in, and with it `qid`, `step` and the root a client attached to.
 
 | Where they differ | Today | One rule |
 |---|---|---|
-| A qid's `path` | the deck and the desktop's test host count from 0, the desktop from 1. No client compares them across devices | a place's number and 1, as the desktop's. A file's under `audio/` has its top bit set, so no two are equal |
+| A qid's `path` | the deck and the test hosts count from 0, the desktop from 1. No client compares them across devices | a place's number and 1, as the desktop's. A file's under `audio/` has its top bit set, so no file's equals a place's. Two files' still can, as they are hashes |
 | A walk past `device` | `device/..` is the root on the deck and on the desktop's test host. The desktop refuses a walk that begins there and ends one that comes there short | as the desktop: `not_a_directory` for the first name, a short walk for a later one. 9P walks from a directory alone |
-| `..` at the root a client attached to | stays there, in all | the same |
-| An open's mode | the deck looks at the lowest two bits, so it takes an open that also asks to empty the file or to remove it at its close; the desktop takes reading and executing alone | the desktop's: anything but those two is refused `read_only` |
-| A directory's read | the deck answers an entry that does not fit with nothing, which says the end | refused `malformed`, as the desktop's folders are: an empty answer is the end alone |
+| `..` at the root a client attached to | stays there in both programs and the desktop's test host; the deck's two test hosts know no `..` | stays there |
+| An open's mode | the deck looks at the lowest two bits, so it takes an open that also asks to empty the file or to remove it at its close, and refuses one to execute; the desktop takes reading and executing alone. The desktop's test host is as the deck, and the deck's two take any | the desktop's: anything but those two is refused `read_only`. So the deck begins to take an open to execute, which reads the file and no more |
+| A directory's read with no room for the next entry | the deck, the desktop's fixed places and its test host answer nothing, which says the end; the deck's machine host cuts the listing short | refused `malformed`, as the desktop's folders are: an empty answer is the end alone |
+| A directory's read from inside an entry, or from past the end | from inside one, the deck gives the rest of its bytes and the desktop reads a length out of them, neither of which is an entry; from past the end both say the end | refused `malformed`. Core's client asks for neither: it refuses any offset but 0 and its last read's end |
+| A library's digits in a path | the deck asks for sixteen characters, digits or not | sixteen digits in lower case, as the desktop serves them |
 
 A listing's entry as sent is one function too. `listing.put` writes 0 for the qid's path and for
 both times, so the desktop writes its own. `listing.stat(entry, path)` gives the stat, its times
@@ -178,12 +200,13 @@ listing of a drive passes 0 for the path, since nothing asks for it.
 | The deck, `net/tree.zig` | `qid`, `statOf`'s fixed parts, `walk`'s names, `open`'s mode, the root's read |
 | The deck, `disk/Loader.zig` and `disk/browser.zig` | the path taken apart for a play, by `parseAudio`; the name of the root a peer is browsed from |
 | The desktop, `net/Serve.zig` | `fixedQid`, `fixedName`, `fixedStat`, `fixedListing`, `step` above `audio/`, `statFrom` |
-| The desktop's test controller, the deck's two peers in tests | their fixed names and stats. Each keeps the nodes a case needs that no program serves |
+| The desktop's test controller, the deck's machine host in tests | their fixed names, stats and reads. Each keeps the nodes a case needs that no program serves |
+| The deck's `peer_test.zig` | the root's stat alone: its other nodes are the case's own |
 
-Order: Core with its tests, the walk's and the mode's cases named above among them; then the
+Order: Core with its tests, a case for each row of the first table among them; then the
 desktop; then the deck, with its next change. A client sees no change but the refusals in the
-table, and none of ours asks for what they refuse. That is read from both clients, and a test
-of each against the other's server is phase 1's own.
+table and the deck's open to execute, and none of ours asks for any of them. That is read from
+both clients, and a test of each against the other's server is phase 1's own.
 
 ## Sending files to a library
 
