@@ -103,8 +103,9 @@ pub const Mark = struct {
         return m.source_rate != 0 and units.framesAt(m.source_frames, m.source_rate, c.rate_hz) == m.frames;
     }
 
+    /// The mark's body, of a mark `decode` takes: its source gives its frames.
     pub fn encode(m: Mark) [bytes]u8 {
-        std.debug.assert(m.within());
+        std.debug.assert(m.within() and m.sourceGives());
         var out: [bytes]u8 = @splat(0);
         out[0] = c.mark_layout;
         std.mem.writeInt(u32, out[4..8], m.converter, .little);
