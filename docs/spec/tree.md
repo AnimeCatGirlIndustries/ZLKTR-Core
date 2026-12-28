@@ -100,11 +100,12 @@ served and is never served cut.
 The path is a name for the wire, not what a file is. A root removed leaves its name free, and
 another added later may take it: the same path is then another file. So who holds the library
 turns the name into the root's uid as it takes a path, and a store keeps the root's uid and the path
-below it, as a `file` row does ([tables.md](tables.md)). Who holds a path of another device's
-keeps it with the file's version, and a file found there at another version is said to be changed,
-never taken for the one that was meant. That is the rule for a file without
-a row in its library: a track with one is known by its row, since a tag its holder writes into the
-file moves the version too.
+below it, as a `file` row does ([tables.md](tables.md)).
+
+Who holds a path of another device's keeps it with the file's version. For a file without a row in the
+library, one found there at another version is said to be changed, never taken for the one that was
+meant. A track with a row is known by its row, not by its path: what writes a tag into its file, a
+play count among them, moves the version and leaves it the same track. Proposed, with the rows.
 
 ### `ctl`
 
