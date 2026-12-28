@@ -76,9 +76,10 @@ journal, which is the name of SQLite's own file in the same folder.
 
 It changes how an answer of the owner's is carried out, and needs the owner's word:
 [C17](library-plan.md#answered) has a controller update the count of what it plays, and the plan
-has it write its drive's database and the file's own tag. Here a deck adds the play to the log and shows the count with it added, and Desktop brings the
-count into the database when it next holds the drive. A track played from a desktop's library
-is counted in that library at once, as answered.
+has it write its drive's database and the file's own tag. Here a deck adds the play to the log and
+shows the count with it added, and Desktop brings the count into the database when it next holds
+the drive. A track played from a desktop's library is counted in that library at once, as
+answered.
 
 The file's own tag is a matter of its own, however the deck keeps its plays. Writing a tag moves
 the file's version. A deck compares it whenever it opens a file again to refill a long track, one
@@ -86,23 +87,25 @@ past about 17 minutes, and reads no more of a file that changed, so the track go
 it holds is played. A play counts at 30 s, so a tag written then does this in the middle of that
 play, and nothing tells the desktop when the play ends. So the tag is written later than the count:
 
-- by Desktop alone, and never while a deck is connected to it;
+- by Desktop alone, and never while a deck is connected to it. A desktop that always has a deck
+  connected never writes one;
 - never into a file in the [page form](spec/audio-form.md), whose length is part of its mark. Its
   count is the library's, and the tag goes to the source, where Desktop has it.
 
 | | |
 |---|---|
-| The file | made by Desktop with the library, at its full size, with a number new each time in its name and its header, and named by a row of the database as the store is. A deck never makes it or grows it, so an append changes no directory entry and takes no space. A drive with no library has none |
+| The file | made by Desktop with the library, at its full size, with a number new each time in its name and its header, and named by a row of the database with its number and length. It is written in place, so the row holds no hash. A deck never makes it or grows it, so an append changes no directory entry and takes no space. A drive with no library has none |
 | Its size | 16 MiB proposed: 4,096 appends, about 2,000 plays if none are gathered. It is what a drive holds between two visits to Desktop |
 | An append | begins at the next 4 KiB block after the last good entry, so bytes already synced are not written again; one sync. Entries that wait are gathered into it. The shuttle writes it, after its urgent reads, and only while every playing track that is still being read has more audio in memory than the longest stall allowed for. Entries that wait are lost if the power goes |
 | An entry | its length, kind, a uid and a check. The check takes in the entry before it, and the first takes in the header's number, so an older entry left on the drive never reads as the next one |
 | Its end | after an entry the next is directly behind it or, failing that, at the start of the next block. The log ends where neither passes the check that follows from the last good entry. A pull loses what was being added. Damage in the middle cannot be told from a pull and loses what follows it |
+| Read by a deck | to its end once after a mount, by the shuttle behind its urgent reads and in pieces, to find where to append and the plays to add to the counts shown. A full log is about 0.8 s at 19.5 MiB/s, worked out. A play that counts before that is done waits |
 | A read that fails | is not an end: the deck adds nothing to that log until the drive is mounted anew, and says so. The same after a failed sync, as [drive.md](spec/drive.md) has it. Desktop never empties a log it could not read to its end |
 | Full, or a drive that is read-only | the deck adds no more, says so once on the drive's row, and goes on playing |
 | A play | two entries under the play's own uid. One when it counts, with its track, its session and its times so far; one when it ends, with the end. A deck switched off with a track loaded keeps the first. A load that never counts is not logged |
 | Its track | by the row's uid, with the audio key where there is one; never by path and version |
 | Folded in | by Desktop into the drive's database, in batches under the cap, and by [sync](spec/sync.md) from there into its own. A play is inserted, and counted, only if its uid is not there; its second entry fills in the end. So a fold cut short is done again and changes nothing, and a play that also came over the network counts once. A kind whose rows hold no such uid needs a rule of its own before it is added |
-| Emptied | after the last batch, as a store is replaced: a new log written and synced with its directory, one commit that names it, the old one removed. A pull leaves the old log or the new one, and a file no row names is ignored by a deck and removed by Desktop. The new one holds what could not be folded: a kind that Desktop does not know, a track it does not find. Those stay until a Desktop can fold them or the owner drops them. With no room for a second log the old one stays and is folded again |
+| Emptied | after the last batch, as a store is replaced: a new log written and synced with its directory, one commit that names it, the old one removed. Where a store is written after a fold, one commit names both, or a deck would show those plays twice or not at all. A pull leaves the old log or the new one, and a file no row names is ignored by a deck and removed by Desktop. The new one holds what could not be folded: a kind that Desktop does not know, a track it does not find. Those stay until a Desktop can fold them or the owner drops them. With no room for a second log the old one stays and is folded again |
 | Preparing a drive again | folds and syncs first, and carries the entries that were kept into the new log |
 | A database left in the middle of a commit | SQLite must roll it back before it can be read, which is a write. A deck makes that one repair on the helper that makes its blocking mount calls, ordered by its shuttle: before anything else is read from the drive and never while it plays from it. On a read-only drive the library is refused, as [schema.md](spec/schema.md) has it |
 
