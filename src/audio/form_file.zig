@@ -113,8 +113,9 @@ pub fn Writing(comptime Mp3: type) type {
     return struct {
         const Self = @This();
 
-        /// The bytes of a source held while it is converted: far more than a chunk needs of
-        /// any file converted, so a chunk that still waits with this much held never comes.
+        /// The bytes of a source held while it is converted: far more than the frames of a
+        /// chunk take in any file, so a source whose chunk still waits with this much held is
+        /// given up.
         const window_bytes = 4 * 1024 * 1024;
 
         /// A step's own bytes: the most before the first sample, a chunk of the audio, or as
@@ -161,7 +162,8 @@ pub fn Writing(comptime Mp3: type) type {
             ended_early,
             /// Its bytes could not be read.
             read_failed,
-            /// A frame of it does not decode (`converting.decoding.failed`).
+            /// A frame of it does not decode (`converting.decoding.failed`), or a chunk's
+            /// frames lie further apart than the window holds.
             undecodable,
             /// It is not the file the plan was of: another header, or tags or pictures of
             /// another size. Any other change is its owner's to find, by the source's size
@@ -352,7 +354,7 @@ const NoMp3 = struct {
 /// Too large for a stack.
 var writing: Writing(NoMp3) = .{};
 var plan_room: Room = .{};
-var rows_room: [1024]Column = undefined;
+var rows_room: [4096]Column = undefined;
 
 /// A 16-bit stereo WAV of `frames` frames at `rate`, its left a sawtooth, its right the
 /// left's negative at half the size, and after its audio the tag `tag`, when it has bytes.
@@ -370,6 +372,14 @@ fn wavOf(list: *std.ArrayList(u8), rate: u32, frames: u32, tag: []const u8) !voi
         try list.appendSlice(a, &std.mem.toBytes(std.mem.nativeToLittle(i16, right)));
     }
     if (tag.len != 0) try build.chunk(list, "id3 ", tag, .little);
+}
+
+/// A FLAC's head, 48,000 Hz, 16 bits, stereo, that counts `frames` frames in blocks of 4,096.
+fn flacOf(list: *std.ArrayList(u8), frames: u64) !void {
+    const a = testing.allocator;
+    try list.appendSlice(a, "fLaC\x80\x00\x00\x22\x10\x00\x10\x00\x00\x00\x00\x00\x00\x00");
+    try list.appendSlice(a, &std.mem.toBytes(std.mem.nativeToBig(u64, @as(u64, 48_000) << 44 | 1 << 41 | 15 << 36 | frames)));
+    try list.appendNTimes(a, 0, 16);
 }
 
 /// A tag of a title, `title`, and of two pictures, the second `picture`.
@@ -425,12 +435,14 @@ const Failing = struct {
 test "the pieces joined are the file: its head and tags, its audio as the conversion makes it, its waveform, its pictures, each where the layout says" {
     const a = testing.allocator;
     // a picture of more than a piece, whose tag then ends at an odd byte or an even one, as
-    // does the title's; the track shorter than a chunk, and of many
+    // does the title's; the track shorter than a chunk, of many, and of more bytes than the
+    // window holds
     for ([_]struct { rate: u32, frames: u32, title: []const u8, picture: usize }{
         .{ .rate = 48_000, .frames = 30_001, .title = "odd", .picture = 100_001 },
         .{ .rate = 44_100, .frames = 30_001, .title = "even", .picture = 100_002 },
         .{ .rate = 96_000, .frames = 77, .title = "short", .picture = 1 },
         .{ .rate = 48_000, .frames = 9_000, .title = "", .picture = 0 },
+        .{ .rate = 44_100, .frames = 1_100_000, .title = "long", .picture = 5 },
     }) |case| {
         errdefer std.debug.print("{d} frames at {d} Hz\n", .{ case.frames, case.rate });
         const picture = try a.alloc(u8, case.picture);
@@ -512,6 +524,9 @@ test "the pieces joined are the file: its head and tags, its audio as the conver
         try testing.expect(try planOf(Bytes{ .bytes = file[0 .. file.len - 2] }, file.len - 2, 9, &plan_room) != .in_form);
         file[@intCast(mark.dataHeadAt())] = 'D';
         try testing.expect(try planOf(read, file.len, 9, &plan_room) != .in_form);
+        file[@intCast(mark.dataHeadAt())] = 'd';
+        try out.appendSlice(a, "\x00\x00");
+        try testing.expect(try planOf(Bytes{ .bytes = out.items }, out.items.len, 9, &plan_room) != .in_form);
     }
 }
 
@@ -532,11 +547,23 @@ test "a source not converted says why, by the shared refusals" {
         const bytes = source.items[0 .. source.items.len - case.cut];
         try testing.expectEqual(case.why, (try planOf(Bytes{ .bytes = bytes }, bytes.len, 1, &plan_room)).as_it_is);
     }
+    // more frames than the form counts, in a file of a header alone
+    source.clearRetainingCapacity();
+    try flacOf(&source, 1 << 32);
+    try testing.expectEqual(Refusal.too_long, (try planOf(Bytes{ .bytes = source.items }, source.items.len, 1, &plan_room)).as_it_is);
+    // an MP3 whose encoder counts seven hours of frames in two frames' bytes
+    source.clearRetainingCapacity();
+    var frame: [417]u8 = .{ 0xFF, 0xFB, 0x90, 0x00 } ++ @as([413]u8, @splat(0));
+    frame[36..48].* = "Xing\x00\x00\x00\x01\x00\x0f\x42\x40".*;
+    try source.appendSlice(a, &frame);
+    @memset(frame[36..48], 0);
+    try source.appendSlice(a, &frame);
+    try testing.expectEqual(Refusal.incomplete, (try planOf(Bytes{ .bytes = source.items }, source.items.len, 1, &plan_room)).as_it_is);
     const text = "words, and no audio at all";
     try testing.expectEqual(Refusal.unknown_format, (try planOf(Bytes{ .bytes = text }, text.len, 1, &plan_room)).as_it_is);
 }
 
-test "a writing fails by name: a read that fails at any place, a source cut short, one of another header than planned, or of tags or pictures of another size" {
+test "a writing fails by name: a read that fails at any place, a source cut short, one of another header than planned, or of tags or pictures of another size, one that does not decode" {
     const a = testing.allocator;
     var tag: std.ArrayList(u8) = .empty;
     defer tag.deinit(a);
@@ -567,7 +594,8 @@ test "a writing fails by name: a read that fails at any place, a source cut shor
         fn of(p: Plan, bytes: []const u8) @TypeOf(writing).Failed {
             writing.begin(p, &rows_room);
             while (true) switch (writing.step(Bytes{ .bytes = bytes })) {
-                .piece => {},
+                // whatever the source became, nothing is given past the planned size
+                .piece => |piece| std.debug.assert(piece.at + piece.bytes.len <= p.size()),
                 .done => unreachable,
                 .failed => |why| return why,
             };
@@ -586,6 +614,22 @@ test "a writing fails by name: a read that fails at any place, a source cut shor
     try wavOf(&other, 48_000, 9_001, "");
     try testing.expectEqual(.changed, ends(bare_plan, other.items));
     try testing.expectEqual(.changed, ends(plan, bare.items));
+    // the same title, and a picture grown past the room planned for it
+    var grown_tag: std.ArrayList(u8) = .empty;
+    defer grown_tag.deinit(a);
+    try tagOf(&grown_tag, "a title", &@as([5000]u8, @splat(0xD8)));
+    var grown: std.ArrayList(u8) = .empty;
+    defer grown.deinit(a);
+    try wavOf(&grown, 48_000, 9_000, grown_tag.items);
+    var grown_plan = plan;
+    grown_plan.file_bytes = grown.items.len;
+    try testing.expectEqual(.changed, ends(grown_plan, grown.items));
+    // frames that are none
+    var flac: std.ArrayList(u8) = .empty;
+    defer flac.deinit(a);
+    try flacOf(&flac, 9_000);
+    try flac.appendNTimes(a, 0, 20_000);
+    try testing.expectEqual(.undecodable, ends((try planOf(Bytes{ .bytes = flac.items }, flac.items.len, 1, &plan_room)).convert, flac.items));
     const at = std.mem.indexOf(u8, source.items, "image/jpeg").?;
     source.items[at] = 0;
     try testing.expectEqual(.changed, ends(plan, source.items));

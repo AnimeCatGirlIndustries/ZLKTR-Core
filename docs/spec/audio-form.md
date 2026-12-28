@@ -250,19 +250,19 @@ bytes at an offset, and works in memory it is handed.
 
 | Name | Is |
 |---|---|
-| `planOf(source, file_bytes, version, room)` | what becomes of a source, from its header, tags and pictures alone: `convert`, a `Plan`; `in_form`, the mark of a file in the form already whose size and `data`'s head bear it out, whose own bytes are what a reader wants (its mark may be an older converter's: whether it is made again from its source is its owner's choice, by `mark.converter`); `as_it_is`, the refusal it is by the shared set. Not converted: what `audio.parse` refuses, a rate not in `constants.audio.file_rates_hz`, a header that counts more audio than its file holds, a file too long for the form or for the conversion |
+| `planOf(source, file_bytes, version, room)` | what becomes of a source, from its header, tags and pictures alone: `convert`, a `Plan`; `in_form`, the mark of a file in the form already whose size and `data`'s head bear it out, whose own bytes are what a reader wants (its mark may be an older converter's: whether it is made again from its source is its owner's choice, by `mark.converter`); `as_it_is`, the refusal it is by the shared set. Not converted: what `audio.parse` refuses, a rate not in `constants.audio.file_rates_hz`, a header that counts more audio than its file holds (a FLAC's count is held to nothing: its frames have no least size), a file with no frame at the form's rate, a file too long for the form or for the conversion |
 | `Plan` | the header, the layout, the mark's words of the source (its version is the caller's to give) and the source's size. `size()`, the written file's, before a sample is made; `rows()`, the detail rows a writing is handed room for: 1,440,000 bytes for an hour |
 | `Writing(Mp3)` | one file's writing, a value of fixed size, about 5 MB: `begin(plan, rows)`, then `step(source)` until it says `done`. A step gives a `piece`: the file's next bytes and their place, strictly in order, so a writer to a drive never leaves a hole; they stay as they are until the next step. The detail rows wait in the caller's memory until the audio is written, and are one piece of it; every other is at most what lies before the first sample. The same source, plan and converter give the same bytes |
-| `failed` | `ended_early`, `read_failed`, `undecodable`, `changed` (another header than planned, or tags or pictures of another size). What was written is then dropped. Any other change of the source is its owner's to find, by its size and time after `done`. A writing left at any step holds nothing |
+| `failed` | `ended_early`, `read_failed`, `undecodable` (a frame that does not decode, or a chunk's frames further apart than the 4 MiB held), `changed` (another header than planned, or tags or pictures of another size). What was written is then dropped. Any other change of the source is its owner's to find, by its size and time after `done`. A writing left at any step holds nothing |
 | `overview()`, `detail()` | the waveform, after `done`, for an owner that keeps it |
 
 Tested there: the pieces joined against the reader's side of the form (the mark, `data`'s
 head, `Wave.check`, the texts, the pictures) and against the conversion's own audio, rows
 and overview, at 44,100, 48,000 and 96,000 Hz, with tags and pictures of odd size and of
-even, a picture longer than a piece, one of a byte, and none; a file written is itself
-`in_form`, and is not once cut or its `data`'s head another; each refusal; each read of a
+even, a picture longer than a piece, one of a byte, and none, and from a source
+longer than what is held of it; a file written is itself `in_form`, and is not once cut, grown or its `data`'s head another; each refusal; each read of a
 whole writing failing in turn; a source cut short; another length, tags and
-pictures of another size. Its sources there are WAVs: the desktop's tests write a FLAC, an AIFF and an MP3
+pictures of another size, a picture grown past its planned room; frames that do not decode. Its sources there are WAVs: the desktop's tests write a FLAC, an AIFF and an MP3
 by it.
 
 The desktop serves converted files and holds them (`zlktr-desktop`, `src/app/net/Converted.zig`,
@@ -296,6 +296,12 @@ needs neither conversion nor the resampler; [tree.md](tree.md) says `audio/<path
 library's files as they are, or converted to the page form under the same name; and
 `zlktr-desktop`'s net.md, library.md and plan. Still to change:
 
+- A file in the form already, put among a library's own files, is served as it is, so its
+  mark is of the source it was first made of: that source's version, rate and frames, not
+  its own file's. Proposed to the library: the row made of such a file takes the rate and the
+  frames from the mark, so that row and mark are equal as a deck requires; the mark's version
+  is then compared with no row's and no qid's. Until then a deck plays it by its mark and
+  does not apply the row's marks.
 - `zlktr-xz`, files.md: "The desktop needs neither conversion nor the resampler for its
   library"; and the loader gains the byte path and its refusals.
 - [ninep.md](ninep.md), a listing's `version` ("another when the file's contents are"):
