@@ -84,9 +84,8 @@ names), and the view the screen draws.
 - `Access.device` is the deck's (a stick's first sector, under the kernel's directory of
   nodes): the desktop never asks it. It stays in the one vocabulary so that the deck's ring
   has one `Op`.
-- The navigator's view (`zlktr-xz`'s `browser.View`: its sources, its path, its state) stays
-  the deck's: whether the screen takes a core type for it is the screen model's question
-  (`zlktr-xz`'s screen.md, "Portability"), not this plan's.
+- The navigator stays the deck's. The page it shows and its rows are proposed as types of this
+  library, which the scene draws ([browser.md](browser.md#a-row-and-a-page)).
 
 ## A folder kept while it is shown
 

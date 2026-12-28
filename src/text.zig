@@ -3,8 +3,9 @@
 const std = @import("std");
 
 /// Text of at most `most` bytes. The bytes past `len` are zero, so two of the same text are
-/// equal field by field (`std.meta.eql`).
+/// equal field by field (`std.meta.eql`). `most` is no more than `len` counts, 65,535.
 pub fn Text(comptime most: usize) type {
+    comptime std.debug.assert(most <= std.math.maxInt(u16));
     return struct {
         const Self = @This();
         pub const max = most;

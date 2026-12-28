@@ -31,6 +31,7 @@ src/
   constants.zig      every number and name the library fixes
   units.zig          Frames; MonoNs, WallMs, SessionMs; Beats, BeatFrames, MicroBpm; Colour; Span
   ids.zig            Uid, AudioKey, Rev
+  text.zig           text held in a value, at most so many bytes of it
   refusal.zig        the one closed set of refusals
   model.zig          the index of model/
   model/             what a library holds: enums.zig, library.zig, waveform.zig, grid.zig, marks.zig, points.zig, device.zig
