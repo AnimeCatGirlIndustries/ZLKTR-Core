@@ -33,9 +33,9 @@ What the screen draws does not change by this.
 
 Not replaced: Desktop's `State.words`, which ends what it cuts in a mark; the navigator's
 `Path`, which ends in a zero for the kernel and is made only well formed; `mdns.Name`, a name
-in its wire form; a name inside a wire record or `discovery.Peer`, whose layout is its own; a
-buffer with its length beside it in the deck's `net/outgoing.zig` and `os/net.zig` and in
-Desktop's `State.Event` and `Serve.zig`, each written in place and never handed on as a value.
+in its wire form; a name inside a wire record or `discovery.Peer`, whose layout is its own. Left as they are by this piece, and open to it later: the names held by the deck's
+`Outgoing` and `os.net.Interface` and by Desktop's `State.Event` and `Serve`, each a buffer
+and a length in a larger value.
 
 ## A source's state
 
