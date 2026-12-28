@@ -232,7 +232,7 @@ pub const Picture = struct {
 /// hold together, from the frame that does not. A value: it holds no pointer.
 ///
 /// A writer walks them twice with the same source: once for `chunkBytes`, which a file's
-/// size needs, and once to write, `tagHead` and then each picture's `head` and bytes. A
+/// size needs, and once to write, `picturesTagHead` and then each picture's `head` and bytes. A
 /// walk that failed (`error.ReadFailed`) is not gone on with: it is begun again from a new
 /// value, since what it had passed when the read failed is not given again.
 pub const Pictures = struct {
@@ -311,15 +311,13 @@ pub const Pictures = struct {
     pub fn chunkBytes(self: *const Pictures) u32 {
         return if (self.body == 0) 0 else tag_head + self.body;
     }
-
-    /// The first bytes of the chunk's body, after a walk that gave a picture.
-    pub fn tagHead(self: *const Pictures) [tag_head]u8 {
-        std.debug.assert(self.body != 0);
-        return form_tags.tagHead(self.body);
-    }
 };
 
-const form_tags = @This();
+/// The first bytes of the pictures' chunk's body, `chunk_bytes` whole as a walk counted it
+/// (`Pictures.chunkBytes`), for a file with a picture.
+pub fn picturesTagHead(chunk_bytes: u32) [tag_head]u8 {
+    return tagHead(chunk_bytes - tag_head);
+}
 
 const testing = std.testing;
 const form = @import("form.zig");
@@ -444,7 +442,7 @@ fn served(source: []const u8, out: *std.ArrayList(u8)) !void {
     try out.appendNTimes(a, 0, 4 * form.frame_bytes);
     if (count.chunkBytes() != 0) {
         try out.appendSlice(a, &layout.picturesHead());
-        try out.appendSlice(a, &count.tagHead());
+        try out.appendSlice(a, &picturesTagHead(count.chunkBytes()));
         var walk: Pictures = .{};
         var head: [Picture.head_most]u8 = undefined;
         while (try walk.next(from, source.len)) |p| {
@@ -683,7 +681,7 @@ test "pictures passed over: one with no bytes, one past the file's end, a frame 
     try testing.expectEqualSlices(u8, "APIC\x00\x00\x00\x10\x00\x00" ++ "\x00image/gif\x00\x12\x00", only.head(&head));
     try testing.expectEqual(@as(u64, 26), only.frameBytes());
     try testing.expectEqual(@as(u32, 36), walk.chunkBytes());
-    try testing.expectEqualSlices(u8, "ID3\x04\x00\x00\x00\x00\x00\x1a", &walk.tagHead());
+    try testing.expectEqualSlices(u8, "ID3\x04\x00\x00\x00\x00\x00\x1a", &picturesTagHead(walk.chunkBytes()));
 
     // the file cut short of the picture's last byte: no picture
     var short: Pictures = .{};

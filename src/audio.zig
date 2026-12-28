@@ -18,6 +18,7 @@
 //!   decoding a file's frames for a run of them, from a window of its bytes: unpacked or decoded in order
 //!   converting a file converted to a deck's page form front to back, its waveform beside it
 //!   form_tags the tags and the pictures a page-form file carries, written from its source's
+//!   form_file a page-form file planned and written from its source, front to back
 pub const header = @import("audio/header.zig");
 pub const pcm = @import("audio/pcm.zig");
 pub const chunks = @import("audio/chunks.zig");
@@ -33,6 +34,7 @@ pub const form = @import("audio/form.zig");
 pub const decoding = @import("audio/decoding.zig");
 pub const converting = @import("audio/converting.zig");
 pub const form_tags = @import("audio/form_tags.zig");
+pub const form_file = @import("audio/form_file.zig");
 
 pub const Header = header.Header;
 pub const Error = header.Error;
@@ -55,4 +57,5 @@ test {
     _ = decoding;
     _ = converting;
     _ = form_tags;
+    _ = form_file;
 }

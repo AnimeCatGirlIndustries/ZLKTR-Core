@@ -39,7 +39,8 @@ src/
   audio.zig          the index of audio/
   audio/             a file's header: header.zig, pcm.zig, chunks.zig, wav.zig, aiff.zig, flac.zig, mp3.zig, picture.zig;
                      its samples: sample.zig, decoding.zig, convert.zig, waveform.zig;
-                     the form a file is served in: form.zig, form_tags.zig, converting.zig
+                     the form a file is served in: form.zig, form_tags.zig, converting.zig,
+                     form_file.zig
   mp3.zig            MP3 frames decoded by the vendored minimp3: its own module, `zlktr_mp3`, linking C
   serato.zig         Serato's beat grid and cues, decoded
   record.zig         the model's values in a fixed layout, for the tree and for sync
