@@ -1,6 +1,6 @@
 # browser: a page's rows, a source's state, and text held in a value
 
-Proposed, not in code. Piece A6 of the [library plan](../library-development.md#one-definition-for-each-shared-rule).
+Proposed. Piece A6 of the [library plan](../library-development.md#one-definition-for-each-shared-rule).
 One type each for text held in a value, a browser's row and page, and the state of a
 socket's drive. What the screen draws does not change by this.
 
@@ -19,7 +19,7 @@ socket's drive. What the screen draws does not change by this.
 
 | | |
 |---|---|
-| `bytes`, `len` | `most` bytes, those past `len` zero: a published value has no byte unset, and two of the same text are equal byte for byte |
+| `bytes`, `len`, `max` | `most` bytes, those past `len` zero, so two of the same text are equal field by field; `len` a `u16`; `max` is `most`. Not equal as raw memory: for an odd `most` the last byte of the value is padding, which nothing sets |
 | `of(text)` | null when it is longer than `most`: for a name that is used as a name |
 | `cut(text)` | as much as fits, cut at a character's end: for text that is only shown |
 | `slice()` | the text |
@@ -28,9 +28,9 @@ socket's drive. What the screen draws does not change by this.
 |---|---|
 | `listing.Name(n)`, `State.Text(n)` | `Text(n)` |
 | `info.Text`, `lane.Name` | `Text(64)`, made by `cut` |
-| `volume.Name` | keeps its type for the plug and its two comparisons, and holds a `Text(31)` |
+| `volume.Name` | keeps its type for the plug and its two comparisons, still refuses an empty text, and holds a `Text(31)` |
 
-Not replaced: the navigator's `Path`, which ends in a zero for the kernel and is made only
+Not replaced: Desktop's `State.words`, which ends what it cuts in a mark; the navigator's `Path`, which ends in a zero for the kernel and is made only
 well formed; `mdns.Name`, a name in its wire form; a name inside a wire record or
 `discovery.Peer`, whose layout is its own.
 
@@ -51,7 +51,7 @@ each. INFO writes that word, then the device's name, and for `refused` the
 | `Row.opens()` | a folder, a present drive, a reached desktop |
 | `browser.State` | `reading`, `ready`, `failed: files.Fault` |
 | `browser.Stands` | `first`, `total` |
-| `browser.Page` | `scene.browser.Page`'s fields, its rows a slice of `Row` |
+| `browser.Page` | `scene.browser.Page`'s fields, its rows a slice of `Row`: at most 32, which the controls' model counts on |
 
 The scene draws a `Page` and keeps the words and marks. The deck's view holds its rows as an
 array of `Row` and hands out a `Page` over itself; `screen_model.browserPage` and `kind`,
@@ -71,23 +71,27 @@ Rules:
   a touch on a present drive's sign to eject it, which reads that row's `Standing`.
 - A page's generation moves when a source comes to be entered or ejected, or stops being
   either, as today. Any other change of standing changes the row under the same generation
-  and is published. Otherwise a drive being checked in one socket would void a press on the
+  and is published, on the first page alone: a drive checked while a folder is shown changes
+  no row. Otherwise a drive being checked in one socket would void a press on the
   other's row.
 - What is drawn for `checking`, `refused`, `mounting`, `leaving` and `stuck` stays `EMPTY`,
-  at one place in the scene, until the owner has chosen the browser's words and signs. That
-  choice then changes the scene alone.
+  at one place in the scene, until the owner has chosen the browser's words and signs. Words
+  for those five then change the scene alone. Signs for how a present drive takes its
+  settings (write-protected, full, failed) need the deck's `saving` on a present drive's row,
+  published by the rule above; it is added with the code that draws them.
 
 ## The navigator
 
-The plan has A6 move the deck's navigator (`xz:src/deck/disk/browser.zig`) to Core. This
-proposes that it stays until a second program calls it: Core takes
+The deck's navigator (`xz:src/deck/disk/browser.zig`) stays in the deck until a second
+program calls it: Core takes
 [only what a second program needs](files.md#what-the-rules-ask-and-how-it-meets-them), and
-Desktop has no browser. Of what it uses, the deck's own are its sockets, its sources' names
+Desktop has no use planned for it: its window scrolls a sorted table, and it looks at a
+paired deck by `list` and `fetch`. Of what it uses, the deck's own are its sockets, its sources' names
 and volumes, and its sizes, so nothing here makes a later move harder. A page of the library
 is another maker of the same `Page`, not a user of the navigator.
 
-It moves when a second program is to walk folders by it: Desktop browsing a drive or a paired
-deck, say. That program's change then moves it, with its tests, and gives it its sources and
+It moves when a second program is to walk folders by it. The one candidate is the deck's
+screen drawn on the Mac, which is not designed. That program's change then moves it, with its tests, and gives it its sources and
 sizes at compile time.
 
 ## Left to others
@@ -99,8 +103,8 @@ document). This changes no order: rows stand as `listing.Window` gives them, by 
 
 | Step | Lands | Shown by |
 |---|---|---|
-| 1 | Core: `text`, `listing.Name` deleted. Then the deck and Desktop, each deleting its own | Core: at the limit and one past it, `of` and `cut`; a cut within a character of two, three and four bytes; two of one text equal as bytes. Deck: a version longer than is kept is cut at a character's end, which fails today. Desktop: its `State` tests as they are |
-| 2 | Core: `browser`, and the scene drawing from it. Then the deck, its mapping deleted | Core: the scene's draw lists for its present pages are the same before and after; every `Standing` has a word; `opens` for each `What`. Deck: INFO's eight lines unchanged; the first page's words unchanged for each state; a drive going from checking to present leaves a press on another row good until it is present, and the row's standing is published. Areas `drive`, `files`, `display` |
+| 1 | Core: `text`, `listing.Name` deleted. Then the deck and Desktop, each deleting its own | Core: at the limit and one past it, `of` and `cut`; a cut within a character of two, three and four bytes; two of one text equal by `std.meta.eql`, one of them made over a longer one. Deck: a version longer than is kept is cut at a character's end, which fails today; an empty device name is refused. Desktop: its `State` tests as they are |
+| 2 | Core: `browser`, and the scene drawing from it. Then the deck, its mapping deleted | Core: the scene's draw lists for its present pages are the same before and after; every `Standing` has a word; `opens` for each `What`. Deck: INFO's eight lines unchanged; the first page's words unchanged for each state; a drive going from checking to present leaves a press on another row good until it is present, and the row's standing is published; one checked while a folder is shown publishes nothing. Areas `drive`, `files`, `display` |
 
 Nothing stored or sent changes. Not known until measured: what a longer published view costs
 a turn on the unit (at most two bytes a row more than now).
