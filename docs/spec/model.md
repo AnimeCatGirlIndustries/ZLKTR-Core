@@ -123,6 +123,44 @@ Left out on purpose: the deck's lane-shaped refusals (`no_such_lane`, `lane_in_u
 `no_path`), which change when a load names a deck and an item. Sets that are reasons and
 not refusals of a request stay their own: a grid's `Why`, a settings file's.
 
+### A socket's drive, and the mappings (proposed)
+
+Not in code. It closes "Refusals and faults" in
+[library-development.md](../library-development.md#one-definition-for-each-shared-rule).
+
+**One set.** Why what is in a deck's socket is not a drive is a `Refusal`, in the library's
+group. The deck's own enum (`xz:disk/volume.zig`, `Refusal`) goes, and its
+`State.refused.why` is this one.
+
+| The deck's today | Here | Said when |
+|---|---|---|
+| `not_exfat` | `not_exfat` (131) | its first sector is not exFAT's: another file system, an encrypted volume, nothing |
+| `unreadable` | `unreadable` (133) | its first sector could not be read |
+| `not_mounted` | `not_mounted`, **new, 139** | it holds exFAT and could not be mounted |
+
+No number that is there moves. A device that does not know the new word takes it as any word
+it does not know (`fromWord` gives null).
+
+**The screen and the log say what they say today.** INFO's row prints a refusal as a deck's
+band does, its word in capitals with the parts spaced: `NOT EXFAT`, `UNREADABLE`, `NOT
+MOUNTED`, the three texts it has now, by the band's own function (`scene/decks.zig`, made public) in place of a table. The
+disk thread's line prints the tag, which keeps its name. What is lost is the compiler's word
+that a drive is refused for one of three reasons only; the machine's tests hold each
+transition to its reason.
+
+**Each step has one mapping, where its input is known.**
+
+| From | To | Where | |
+|---|---|---|---|
+| a kernel's error | a file op's `Fault` | `xz:files/Files.zig`, `fault` | stays: Linux's numbers are the deck's |
+| a far end's `Refusal` | a `Fault` | `files.peer.faultOf` | done |
+| a file's format error | a `Refusal` | `audio.refusal` | done |
+| a `Fault` | the `Refusal` of a load | `xz:disk/Loader.zig`, at the step that failed | stays: `open_failed`, `read_failed` or `no_stick` says which step, and a `Fault` alone does not know it |
+| Desktop's own system errors | a `Refusal` | `dt:src/app/net/Serve.zig`, at the act that failed | stays: Desktop makes no `Fault`, so it has no copy of a mapping |
+
+One gap beside them: a load whose file does not open is refused `open_failed`, and the fault
+is dropped. The loader's log says it, as it does a failed read's. The screen's word stays.
+
 ## The filter grammar
 
 A filter view's text ([tables.md](tables.md#lists-and-filter-views)). One grammar, one
