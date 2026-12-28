@@ -64,17 +64,8 @@ pub const Planned = union(enum) {
 pub fn planOf(source: anytype, file_bytes: u64, version: u32, room: *Room) error{ReadFailed}!Planned {
     if (try markOf(source, file_bytes)) |mark| return .{ .in_form = mark };
     const header = header_file.parse(source) catch |e| return if (e == error.ReadFailed) error.ReadFailed else .{ .as_it_is = header_file.refusal(e) };
-    if (std.mem.indexOfScalar(u32, &constants.audio.file_rates_hz, header.rate()) == null) return .{ .as_it_is = .unsupported_rate };
-    switch (header) {
-        .pcm => |info| if (info.audio_bytes > file_bytes -| info.audio_offset) return .{ .as_it_is = .incomplete },
-        .mp3 => |info| if (info.frames / info.rate > (file_bytes -| info.audio_offset) / mp3_second_bytes) return .{ .as_it_is = .incomplete },
-        .flac => {},
-    }
-    const frames = converting.framesOf(header) orelse {
-        // none of its own, or so few that none is left at the form's rate
-        const none = units.framesAt(header.frames(), header.rate(), constants.audio_form.rate_hz) == 0;
-        return .{ .as_it_is = if (none) .empty else .too_long };
-    };
+    if (refusalOf(header, file_bytes)) |why| return .{ .as_it_is = why };
+    const frames = converting.framesOf(header).?;
     const tag = try form_tags.write(source, file_bytes, &room.texts, &room.tag);
     var pictures: form_tags.Pictures = .{};
     while (try pictures.next(source, file_bytes)) |_| {}
@@ -88,6 +79,20 @@ pub fn planOf(source: anytype, file_bytes: u64, version: u32, room: *Room) error
     } };
 }
 
+/// Why a file whose header is read is neither converted nor played by a deck; null when its
+/// header says nothing against it.
+pub fn refusalOf(header: Header, file_bytes: u64) ?Refusal {
+    if (std.mem.indexOfScalar(u32, &constants.audio.file_rates_hz, header.rate()) == null) return .unsupported_rate;
+    switch (header) {
+        .pcm => |info| if (info.audio_bytes > file_bytes -| info.audio_offset) return .incomplete,
+        .mp3 => |info| if (info.frames / info.rate > (file_bytes -| info.audio_offset) / mp3_second_bytes) return .incomplete,
+        .flac => {},
+    }
+    if (converting.framesOf(header) != null) return null;
+    // none of its own, or so few that none is left at the form's rate
+    return if (units.framesAt(header.frames(), header.rate(), constants.audio_form.rate_hz) == 0) .empty else .too_long;
+}
+
 /// What `planOf` works in.
 pub const Room = struct {
     texts: [form_tags.texts_bytes]u8 = undefined,
@@ -96,7 +101,7 @@ pub const Room = struct {
 
 /// The mark of a source in the form already and whole; null for any other, one whose mark
 /// is not true of it among them, which is read as the plain WAV it also is.
-fn markOf(source: anytype, file_bytes: u64) error{ReadFailed}!?form.Mark {
+pub fn markOf(source: anytype, file_bytes: u64) error{ReadFailed}!?form.Mark {
     var head: [form.head_bytes]u8 = undefined;
     if (try source.readAt(0, &head) != head.len) return null;
     const mark = (form.markOf(&head) catch return null) orelse return null;

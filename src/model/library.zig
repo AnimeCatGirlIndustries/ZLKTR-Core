@@ -64,14 +64,19 @@ pub const File = struct {
     /// `track.quality` of this file: higher is better, and any lossless file is above
     /// any lossy one.
     pub fn quality(self: *const File) u32 {
-        return switch (self.encoding) {
-            .pcm, .flac, .alac => constants.schema.quality_lossless_base +
-                @as(u32, self.depth_bits) * constants.schema.quality_depth_weight +
-                self.rate_hz / 1000,
-            .mp3, .aac => self.bitrate_kbps orelse 0,
-        };
+        return qualityOf(self.encoding, self.depth_bits, self.rate_hz, self.bitrate_kbps);
     }
 };
+
+/// `File.quality`, of a file with no row.
+pub fn qualityOf(encoding: enums.Encoding, depth_bits: u8, rate_hz: u32, bitrate_kbps: ?u16) u32 {
+    return switch (encoding) {
+        .pcm, .flac, .alac => constants.schema.quality_lossless_base +
+            @as(u32, depth_bits) * constants.schema.quality_depth_weight +
+            rate_hz / 1000,
+        .mp3, .aac => bitrate_kbps orelse 0,
+    };
+}
 
 pub const Track = struct {
     uid: Uid,

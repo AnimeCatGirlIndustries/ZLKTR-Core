@@ -30,6 +30,7 @@
 //!   jog         a turntable's platter read from a jog, and the platter's state machine
 //!   deck        a deck's model: its state, what it is sent, an event applied, a block's step
 //!   sortkey     text folded so that bytes order it; a typed prefix as ranges of keys
+//!   import      a music file's facts and the library's row made of them
 //!   control     what a deck's controls mean: catch-up, a key held, a tempo slider, vinyl times
 //!
 //! Rules that hold for everything here (docs/design.md, Rules): no I/O, no clock, no
@@ -54,6 +55,7 @@ pub const ctl = @import("ctl.zig");
 pub const listing = @import("listing.zig");
 pub const browser = @import("browser.zig");
 pub const files = @import("files.zig");
+pub const import = @import("import.zig");
 pub const mdns = @import("mdns.zig");
 pub const discovery = @import("discovery.zig");
 pub const sinc = @import("sinc.zig");
@@ -77,6 +79,7 @@ test {
     _ = tags;
     _ = audio;
     _ = serato;
+    _ = import;
     _ = config_file;
     _ = settings;
     _ = record;
