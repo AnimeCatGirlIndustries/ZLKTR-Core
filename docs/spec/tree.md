@@ -202,10 +202,11 @@ times the entry's version, which is the file's time in seconds. The desktop send
 path's number; `listing.put` writes it with 0 for the path, as in the deck's own listing of a
 drive, where nothing asks for it.
 
-Core's tests hold each of these but the two that are the program's. A walk that ends short is held
-by the desktop's tests and the deck's; that a file's qid has its top bit set, by no test. That no
-client of ours asks for an open or a directory's read refused here is read from both clients. A test of each against the other's server is
-[phase 1's](../library-development.md).
+Core's tests hold each of these but the three that are the program's. A walk that ends short is
+held by the desktop's tests and the deck's; where a folder read from the disk goes on from, by the
+desktop's; that a file's qid has its top bit set, by no test. That no client of ours asks for an
+open or a directory's read refused here is read from both clients. A test of each against the
+other's server is [phase 1's](../library-development.md).
 
 ## Sending files to a library
 
