@@ -109,7 +109,8 @@ change then moves it, with its tests, and gives it its sources and sizes at comp
 
 The order of a folder's rows is the owner's to choose ([decision
 14](../library-development.md#decisions-that-gate-the-work)). This changes no order: rows
-stand as `listing.Window` gives them, by their bytes.
+stand as `listing.Window` gives them, by their bytes. What is proposed is in
+[files.md](files.md#the-order-of-a-folders-rows-proposed).
 
 ## What was built, and its tests
 

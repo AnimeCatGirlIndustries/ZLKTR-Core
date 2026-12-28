@@ -118,8 +118,45 @@ listing for each window, never for each page. Going back over that edge lists ag
 | The view's state | `reading`, `ready`, or `failed` with its `Fault`, one value, so a failure is never shown without its reason. The words are the screen's |
 | Where the page stands | the first row's index and the folder's `total`, both only where the window is whole: "33 to 64 of 900", and a scroll mark's place. A folder larger than the window has neither, since what lies before it is not counted |
 | The folder's ends | not here. Going to the first and the last name comes with the keys that ask it (the deck's proposed HOME and END), and brings `begin` a start from the folder's end, which a folder larger than the window needs for its last names |
-| The order | one function, by bytes as today, until the folder's order is decided ([library development](../library-development.md#decisions-that-gate-the-work), decision 14). A window taken under one order is never read under another |
+| The order | one function, by bytes as today, until the owner chooses; [proposed](#the-order-of-a-folders-rows-proposed). A window taken under one order is never read under another |
 | Work a turn | one listing buffer (16 KiB, about 150 short names): the names ordered among themselves, each found its place by at most 13 compares, and the window's index, 32 KiB, moved once, or twice when names are let go at its front. At most once in a buffer the text is full: one merge more, and the text closed up, 4,096 numbers sorted and 256 KiB moved. So at most five moves of the index and one of the text. On a deck it runs on the disk thread, beside the loader's pages, which are held to `turn_budget_us`, 5 ms; nothing holds this to a time. While it runs, a load, a refill and the waveform after a jump wait; the audio is another thread's, from pages in memory. How long it takes on the unit is open, and to be read there with a full window: too long is answered by a smaller window or the closing up spread over turns. On an Apple M1 the longest buffer, the text closed up in it, was 0.4 ms (names of 60 bytes, 2026-12-27), which says nothing of the unit |
+
+### The order of a folder's rows, proposed
+
+**Waits for the owner, question 53; not built.** Written for the recommended answer: folders first,
+then tracks, each as a person reads them.
+
+| Compared in turn | |
+|---|---|
+| 1. Kind | a folder before a file |
+| 2. The name's [sort key](sort-key.md) | as bytes, 64 at most, made with no article dropped: a list of folders shows names, so `The Wall` is under T here, though a library's list has the title under W. A file's key is made of its name without its last extension, so `Song.wav` is before `Song 2.wav`; a folder's of its whole name |
+| 3. The name | its bytes, so that no two rows are equal and a page's edge is one place |
+
+| Settled by the key | |
+|---|---|
+| Capitals | with small letters: `apple`, `Zebra` |
+| Numbers | by their size: `2 Song`, `10 Song`. `1.5` counts as 15, as the key drops a period |
+| Accented letters | as the letter without the accent, in every language: `é` with `e`, `ö` with `o`, `å` with `a`, `ø` with `o`, `ł` with `l`; `ß` as `ss`, `æ` as `ae`. `Emile` and `Émile` stand together, `Emile` first by its bytes. One written as a letter and a separate accent, as some disks store it, is in the same place |
+| Other scripts | after Latin: Greek, Cyrillic, kana (both kinds together), then Chinese characters and Hangul by their numbers in Unicode |
+| Signs a name begins with | passed over: `(Old) Set` is under O, `_new` under N. A name of signs alone stands by them |
+| Long names | two alike in 64 bytes of key stand by their bytes, so there `10` is before `2` |
+
+| What it asks of the window | |
+|---|---|
+| The boundary | a name and whether it is a folder; the deck keeps both for a page's edge |
+| Memory | each name's key is kept beside it, as making one again at each of 13 compares would not fit a turn. 4,096 names of 64 bytes then take 512 KiB of text, not 256: the shape is the deck's to choose, by a reading on the unit |
+| A name that is not UTF-8 | has no key, and is no name here already |
+| Next and previous track | by the same function, so they go as the screen shows |
+| Who orders | whoever shows the folder. A desktop's listing comes in any order, so nothing on the wire changes, nor on a drive |
+
+Tests: each line above as a pair of names in order; a folder of every kind of name in random order,
+its pages equal to those of a plain sort by the three rules, forwards and back, under and over the
+window's limits; a page's edge that is a folder, and one that is a file of the same name.
+
+With (b), folders and tracks mixed, the first rule goes and the boundary stays a name. With (c)
+nothing changes.
+
+### How the window is checked
 
 Checked by: every page of a generated folder read from a window equal
 to the same page of its names sorted, whatever the listing's order, for folders under, at and over
