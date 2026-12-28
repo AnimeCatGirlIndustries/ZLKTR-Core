@@ -45,12 +45,14 @@ every deck's. A value is a `u32` whatever its kind.
 ## A program whose values are text
 
 `Lines` is the form without a table: each line that is neither blank nor a comment, with its
-number, as a key and a value or as `not_a_setting`. There `#` begins a comment at a line's
-start only, and a value runs to the line's end with any `#` in it, since a folder's name may
-hold one (`/Music/C# sets`). `Codec` reads through it and cuts the comment from each value.
-A value cannot hold a line's end, nor begin or end with a space, a tab or a carriage return.
-The desktop's own file is read by it (`zlktr-desktop`, `docs/spec/app.md`): its keys, its
-size check and what a wrong line does there are the desktop's.
+number, as a key and a value or as `not_a_setting`. A `#` at a line's start makes it a
+comment. A line with no `=`, or with a `#` before its first one, is `not_a_setting`. After
+the `=` a value runs to the line's end with any `#` in it, since a folder's name may hold one
+(`/Music/C# sets`). `Codec` reads through it and cuts the comment from each value.
+A value cannot hold a line's end, begin with a space or a tab, or end with a space, a tab or
+a carriage return: a program refuses such a text before it writes it. The size check, the
+keys and what a wrong line does are the program's. It is for the desktop's own file, which
+the desktop still reads with its own parser.
 
 ## How it is checked
 

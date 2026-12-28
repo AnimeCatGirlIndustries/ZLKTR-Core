@@ -54,8 +54,9 @@ pub const Lines = struct {
     number: usize = 0,
 
     pub const Line = union(enum) {
-        /// Both trimmed. The value runs to the line's end, `#` included: whether one begins a
-        /// comment there is the reader's (`uncommented`). A key holds none.
+        /// The line is trimmed of spaces, tabs and carriage returns, each part of spaces and
+        /// tabs. The value runs to the line's end, `#` included: whether one begins a comment
+        /// there is the reader's (`uncommented`). A key holds none.
         setting: struct { key: []const u8, value: []const u8 },
         /// No `=`, or none before a `#`.
         not_a_setting,
