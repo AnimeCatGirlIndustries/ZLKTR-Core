@@ -42,6 +42,11 @@ case short_colour drive refused 3 wrong_value
 | palette.label = 12345
 case hash_is_a_comment drive refused 1 wrong_value
 | palette.label = #123456
+case hash_before_the_equals drive refused 1 not_a_setting
+| palette.label # a colour = 123456
+case equals_in_the_comment drive loaded 1
+| palette.label = 123456 # = 654321
+expect palette.label all 123456
 case given_twice drive refused 3 given_twice
 | palette.label = 111111
 | palette.background = 222222

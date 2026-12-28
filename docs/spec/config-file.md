@@ -12,7 +12,7 @@ compile-time parameter; this is the file's form alone.
 |---|---|
 | A line | `group.key = value`, spaces around either side passed over; the setting by its name in the table, the value as the table reads its kind |
 | A deck's own | a setting of `.deck` scope given to one deck as `deckN.group.key` (N from 1); without the prefix it is given to every deck |
-| Comments | `#` begins one, to the line's end; blank lines and Windows' line ends are passed over |
+| Comments | `#` begins one, to the line's end, wherever it stands; before the `=` it leaves no setting. Blank lines and Windows' line ends are passed over |
 | What is not named | keeps its value from the base: the program's defaults, or the system's configuration under a drive's |
 | A wrong line | refuses the whole file, naming its line (from 1) and why; the values are then the base's: half a configuration is nobody's choice |
 | Who may set what | the system's own file (`Source.system`) may set any setting; a drive's (`Source.drive`) a user's only |
@@ -42,9 +42,19 @@ longest text `formatValue` writes, which is the buffer it is given; and `Values`
 struct with `v: [rows.len][decks]u32` and `set(row, ?deck, value)`, a null deck setting
 every deck's. A value is a `u32` whatever its kind.
 
+## A program whose values are text
+
+`Lines` is the form without a table: each line that is neither blank nor a comment, with its
+number, as a key and a value or as `not_a_setting`. There `#` begins a comment at a line's
+start only, and a value runs to the line's end with any `#` in it, since a folder's name may
+hold one (`/Music/C# sets`). `Codec` reads through it and cuts the comment from each value.
+A value cannot hold a line's end, nor begin or end with a space, a tab or a carriage return.
+The desktop's own file is read by it (`zlktr-desktop`, `docs/spec/app.md`): its keys, its
+size check and what a wrong line does there are the desktop's.
+
 ## How it is checked
 
-[`src/testdata/config_file.txt`](../../src/testdata/config_file.txt): fifteen files and
+[`src/testdata/config_file.txt`](../../src/testdata/config_file.txt): seventeen files and
 what reading each gives, written by hand for the small table its header names (two decks;
 two colours for the machine, a gain a deck, a system setting). The test reads every case,
 checks the result and every value, and writes each drive's back to a file that reads the

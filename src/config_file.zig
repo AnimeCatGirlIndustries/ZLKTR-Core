@@ -9,6 +9,9 @@
 //! without the prefix. A setting the file does not name keeps its value from the base, so
 //! a file may set a few. A file with a line that is wrong is refused whole: half a
 //! configuration is nobody's choice.
+//!
+//! `Lines` is the form without a table, for a program whose values are text (the desktop's
+//! own file): a line's key, and its value as it stands, any `#` in it.
 const std = @import("std");
 const drive = @import("constants.zig").drive;
 
@@ -43,6 +46,43 @@ pub const Result = union(enum) {
 /// user's only.
 pub const Source = enum { system, drive };
 
+/// The file's lines that are neither blank nor a comment, in order. Checks no size: whoever
+/// reads the file has its limit.
+pub const Lines = struct {
+    rest: std.mem.SplitIterator(u8, .scalar),
+    /// The line last given, counted from 1.
+    number: usize = 0,
+
+    pub const Line = union(enum) {
+        /// Both trimmed. The value runs to the line's end, `#` included: whether one begins a
+        /// comment there is the reader's (`uncommented`). A key holds none.
+        setting: struct { key: []const u8, value: []const u8 },
+        /// No `=`, or none before a `#`.
+        not_a_setting,
+    };
+
+    pub fn init(bytes: []const u8) Lines {
+        return .{ .rest = std.mem.splitScalar(u8, bytes, '\n') };
+    }
+
+    pub fn next(self: *Lines) ?Line {
+        while (self.rest.next()) |raw| {
+            self.number += 1;
+            const line = std.mem.trim(u8, raw, " \t\r");
+            if (line.len == 0 or line[0] == '#') continue;
+            const equals = std.mem.indexOfAny(u8, line, "=#") orelse return .not_a_setting;
+            if (line[equals] == '#') return .not_a_setting;
+            return .{ .setting = .{ .key = std.mem.trim(u8, line[0..equals], " \t"), .value = std.mem.trim(u8, line[equals + 1 ..], " \t") } };
+        }
+        return null;
+    }
+
+    /// A value up to its comment, for a kind whose text holds no `#`.
+    pub fn uncommented(value: []const u8) []const u8 {
+        return std.mem.trimEnd(u8, value[0 .. std.mem.indexOfScalar(u8, value, '#') orelse value.len], " \t\r");
+    }
+};
+
 /// The codec over a program's table of settings. `Table` gives:
 ///
 ///   decks         how many decks a setting of `.deck` scope has a value for, at most 8
@@ -68,17 +108,12 @@ pub fn Codec(comptime Table: type) type {
             // which values a line has given: a bit a deck, a row
             var given: [Table.rows.len]u8 = @splat(0);
             var set: usize = 0;
-            var number: usize = 0;
-            var lines = std.mem.splitScalar(u8, bytes, '\n');
-            while (lines.next()) |raw| {
-                number += 1;
-                const uncommented = raw[0 .. std.mem.indexOfScalar(u8, raw, '#') orelse raw.len];
-                const line = std.mem.trim(u8, uncommented, " \t\r");
-                if (line.len == 0) continue;
+            var lines: Lines = .init(bytes);
+            while (lines.next()) |line| {
                 const why: Why = why: {
-                    const equals = std.mem.indexOfScalar(u8, line, '=') orelse break :why .not_a_setting;
-                    var key = std.mem.trim(u8, line[0..equals], " \t");
-                    const text = std.mem.trim(u8, line[equals + 1 ..], " \t");
+                    if (line == .not_a_setting) break :why .not_a_setting;
+                    var key = line.setting.key;
+                    const text = Lines.uncommented(line.setting.value);
                     // `deckN.` in front names one deck
                     var deck: ?usize = null;
                     if (std.mem.startsWith(u8, key, "deck")) {
@@ -103,7 +138,7 @@ pub fn Codec(comptime Table: type) type {
                     continue;
                 };
                 out.* = base.*;
-                return .{ .refused = .{ .line = number, .why = why } };
+                return .{ .refused = .{ .line = lines.number, .why = why } };
             }
             return .{ .loaded = set };
         }
@@ -271,7 +306,31 @@ test "every configuration vector reads to its stated result and values, and writ
             c.expect_count += 1;
         }
     }
-    try testing.expectEqual(@as(usize, 15), count);
+    try testing.expectEqual(@as(usize, 17), count);
+}
+
+test "a line's value runs to its end, `#` and `=` in it; its key holds neither" {
+    var lines: Lines = .init("# a comment\n\n root.a7 =  /Music/C# sets, #1 = best \t\r\n  # another = comment\nempty =\n= keyless\nno setting\nnot # one = either\nlast=x");
+    const wanted = [_]struct { usize, ?[2][]const u8 }{
+        .{ 3, .{ "root.a7", "/Music/C# sets, #1 = best" } },
+        .{ 5, .{ "empty", "" } },
+        .{ 6, .{ "", "keyless" } },
+        .{ 7, null },
+        .{ 8, null },
+        .{ 9, .{ "last", "x" } },
+    };
+    for (wanted) |want| {
+        const line = lines.next().?;
+        try testing.expectEqual(want[0], lines.number);
+        const pair = want[1] orelse {
+            try testing.expect(line == .not_a_setting);
+            continue;
+        };
+        try testing.expectEqualStrings(pair[0], line.setting.key);
+        try testing.expectEqualStrings(pair[1], line.setting.value);
+    }
+    try testing.expectEqual(@as(?Lines.Line, null), lines.next());
+    try testing.expectEqualStrings("ff8800", Lines.uncommented("ff8800   # orange"));
 }
 
 test "a file longer than the longest taken is refused whole" {
