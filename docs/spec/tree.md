@@ -128,13 +128,10 @@ thread, bounded as every query there is; one that would starve a playing deck fa
 
 ## The fixed places, defined once
 
-Piece A3 of [library development](../library-development.md#one-definition-for-each-shared-rule).
-Built and tested in Core; **not yet taken by the desktop or the deck**. Until they take it each
-writes these for itself, as do the hosts in three tests, and they differ (below, "Today").
-
-[`src/ninep/tree.zig`](../../src/ninep/tree.zig): the places every tree is made of, as values. No I/O, no lock, no
-allocation, and no host: each program keeps its own nodes, its files below `audio/` and when it
-answers.
+[`src/ninep/tree.zig`](../../src/ninep/tree.zig): the places every tree is made of, as values. No
+I/O, no lock, no allocation, and no host: each program keeps its own nodes, its files below
+`audio/` and when it answers. The deck and the desktop serve them so, and so do the hosts of
+their tests.
 
 ```zig
 pub const names = struct { ... };               // root "/", device "device", lib "lib", audio "audio"
@@ -189,33 +186,24 @@ library is served at a time, whatever number of folders it is made of. A second 
 here: a place would have to say which library it is in, and with it `qid`, `step` and the root a
 client attached to.
 
-| Where they differ | Today | One rule |
-|---|---|---|
-| A qid's `path` | the deck and the test hosts count from 0, the desktop from 1. No client compares them across devices | a place's number and 1, as the desktop's. A file's under `audio/` has its top bit set, so no file's equals a place's. Two files' still can, as they are hashes |
-| A walk past `device` | `device/..` is the root on the deck and on the desktop's test host. The desktop refuses a walk that begins there and ends one that comes there short | as the desktop: `not_a_directory` for the first name, a short walk for a later one. 9P walks from a directory alone |
-| `..` at the root a client attached to | stays there in both programs and the desktop's test host; the deck's two test hosts know no `..` | stays there |
-| An open's mode | the deck looks at the lowest two bits, so it takes an open that also asks to empty the file or to remove it at its close, and refuses one to execute; the desktop takes reading and executing alone. The desktop's test host is as the deck, and the deck's two take any | the desktop's: anything but those two is refused `read_only`. So the deck begins to take an open to execute, which reads the file and no more |
-| A directory's read with no room for the next entry | the deck, the desktop's fixed places and its test host answer nothing, which says the end; the deck's machine host cuts the listing short | refused `malformed`, as the desktop's folders are: an empty answer is the end alone |
-| A directory's read from inside an entry, or from past the end | from inside one, the deck gives the rest of its bytes and the desktop's fixed places read a length out of them, neither of which is an entry; from past the end both say the end. The desktop's folders refuse both; the deck's machine host says the end at any offset but 0 | refused `malformed`. Core's client asks for neither: it refuses any offset but 0 and its last read's end |
-| A library's digits in a path | the deck asks for sixteen characters, and writes a play's line when they are digits of either case | sixteen digits in lower case, as the desktop serves them. A play from a directory named in capitals has no line then, and the deck's test that it has one goes. No server of ours names one so |
+| What a client is answered | |
+|---|---|
+| A qid's `path` | a place's number and 1. A file's under `audio/` has its top bit set, and so have a test host's own nodes, so none equals a place's. Two files' may be equal, as they are hashes |
+| A walk past `device` | `not_a_directory` for the first name, a short walk for a later one, `..` too: 9P walks from a directory alone |
+| `..` at the root a client attached to | stays there |
+| An open's mode | reading, or executing, which reads the file and no more. Any other is refused `read_only`, one that also asks to empty the file or to remove it at its close too |
+| A directory's read | whole entries, and nothing at the end alone. With no room for the next entry, or from an offset that is neither an entry's start nor the end, it is refused `malformed`. Core's client asks for no such offset |
+| A library's digits in a path | sixteen in lower case. A deck reports no play from a directory named otherwise |
 
 A listing's entry as sent is one function too. `listing.stat(entry, path)` gives the stat, its
-times the entry's version, which is the file's time in seconds. `listing.put` writes it with 0 for
-the path, as in the deck's own listing of a drive, where nothing asks for it. The desktop still
-writes its own.
+times the entry's version, which is the file's time in seconds. The desktop sends it with its
+path's number; `listing.put` writes it with 0 for the path, as in the deck's own listing of a
+drive, where nothing asks for it.
 
-| Taken by | What goes there |
-|---|---|
-| The deck, `net/tree.zig` | `qid`, `statOf`'s fixed parts, `walk`'s names, `open`'s mode, the root's read |
-| The deck, `disk/Loader.zig` and `disk/browser.zig` | the path taken apart for a play, by `parseAudio`; the name of the root a peer is browsed from |
-| The desktop, `net/Serve.zig` | `fixedQid`, `fixedName`, `fixedStat`, `fixedListing`, `step` above `audio/`, `statFrom` |
-| The desktop's test controller, the deck's machine host in tests | their fixed names, stats and reads. Each keeps the nodes a case needs that no program serves, their qids' paths with the top bit set, as a file's. The deck's `peer_test.zig` takes nothing: it has a root and nodes of its own |
-
-Core's tests hold a case for each row of the first table, but the two that are the program's: a
-walk that ends short, and the qid of a file under `audio/`. Next the desktop, whose calls of
-`codec.wholeStats` change with its pin, then the deck, with its next change. A client sees no change but the refusals in the
-table and the deck's open to execute, and none of ours asks for any of them. That is read from
-both clients, and a test of each against the other's server is phase 1's own.
+Core's tests hold each of these but the two that are the program's. A walk that ends short is held
+by the desktop's tests and the deck's; that a file's qid has its top bit set, by no test. That no
+client of ours meets a refusal here is read from both clients. A test of each against the other's server is
+[phase 1's](../library-development.md).
 
 ## Sending files to a library
 

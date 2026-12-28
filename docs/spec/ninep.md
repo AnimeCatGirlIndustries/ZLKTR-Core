@@ -539,7 +539,7 @@ its caller's ([files.md](files.md)).
 
 | Rule | |
 |---|---|
-| An entry is whole or absent | a server gives whole entries that fit (`codec.wholeStats`), and nothing at the end alone. With no room for the next entry, or from an offset that is neither an entry's start nor the end, the read is `malformed`. The deck and the desktop still answer some of these otherwise ([tree.md](tree.md#the-fixed-places-defined-once)). `put` writes one or none |
+| An entry is whole or absent | a server gives whole entries that fit (`codec.wholeStats`), and nothing at the end alone. With no room for the next entry, or from an offset that is neither an entry's start nor the end, the read is `malformed`. `put` writes one or none |
 | No order | a directory has none of its own: whoever wants one looks at every entry |
 | A name 9P's text cannot carry | is no entry: `put` says `Malformed`, and a lister passes it over |
 | `version` | the file's version: its time in seconds (`files.op.versionOf`), a qid's version |

@@ -320,8 +320,6 @@ files.md. Still to change:
   source's version in its qid already, and a deck cannot tell one served as it is. On a
   deck's own drive a listing and an open both give `files.op.versionOf`
   ([files.md](files.md)), so a row's version may be compared there.
-- `zlktr-xz`, files.md: "The desktop needs neither conversion nor the resampler for its
-  library".
 - [ninep.md](ninep.md), a listing's `version`, the source's time: the served bytes also
   change with the converter, which the version does not show; the conversion's mark does.
 - [deck-transport.md](deck-transport.md), the residents' `source`: its version compared on
