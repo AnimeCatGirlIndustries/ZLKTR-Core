@@ -289,7 +289,7 @@ Since O47:
 | | Question | Recommended |
 |---|---|---|
 | C9 | Which reading of your columnar store: the catalogue of tracks as columns with SQLite keeping lists, history and filters; or a columnar file for each track's own data | the first, as [above](#o47-a-tracks-row-as-columns) |
-| C11 | Who writes the store: the desktop alone, whole, with edits between writings as rows of SQLite laid over it | yes: a deck never writes it, and never makes a library (C7) |
+| C11 | Who writes the store: the desktop alone, whole | yes: a deck never writes it, and never makes a library (C7). Edits between writings are not laid over it in version 1 ([library development](library-development.md#the-track-store-beside-sqlite)) |
 | C12 | Points and a DJ's grid: rows of SQLite, since a deck writes them as a set plays; or columns too | SQLite: they are what a deck edits |
 
 

@@ -87,11 +87,11 @@ Measured: an Arrow file of 62 such columns and 43,669 made-up tracks is 16.9 MiB
 
 | | |
 |---|---|
-| In the container | read here as an entry of a pack ([container.md](container.md)), a kind of its own, its body the Arrow file's bytes whole. **To confirm with the owner**: he may have meant a file of its own under `.zlktr` |
-| Named by | one row of the database: the entry's place and hash |
-| Replaced | as any asset is: the new store written past a pack's live end and synced, then the row that names it committed. The old one is whole until then, so a reader sees one or the other, and a pull leaves the old |
-| Written whole | a store is never changed in place. A track's field changed between two writings is a row of the database (the track's uid, the field, the value), laid over the store by a reader and folded in at the next writing |
-| By whom | the device working with the library ([library-plan.md](../library-plan.md#a-tracks-state-written-in-one-place)). A deck in its first build writes the rows and never the store: 17 MiB written whole is not a write for a set |
+| Its place | a file of its own under `.zlktr`, its generation in its name. **To confirm with the owner**: "in our container" may have meant an entry of a pack ([container.md](container.md)) |
+| Named by | one row of the database: the file's name and hash |
+| Replaced | the new store written as a new file and synced, then the row that names it committed, with every change to the database that goes with it, then the old file removed. The old one is whole until then, so a reader sees one or the other, and a pull leaves the old |
+| Written whole | a store is never changed in place, and an edit is seen by a reader at the next writing ([library development](../library-development.md#the-track-store-beside-sqlite)) |
+| By whom | the desktop alone. A deck writes neither the store nor the database: what it adds goes to [the drive's log](../library-development.md#the-drives-log) |
 
 ## How it is checked
 

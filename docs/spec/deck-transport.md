@@ -281,7 +281,7 @@ reads through a filesystem; a drive on each jack with no external hub.
 Proposed: the shuttle owns every write on those links as well, since a
 write waits behind the same reads and "when no load reads the drive" does
 not come while a current track fills and neighbours preload. A write is one
-request: a settings file's save, later the play journal. Its place in the
+request: a settings file's save, later an entry in the drive's log. Its place in the
 order is after the frames a playing deck is about to reach and a place just
 jumped to, and before the cue points' ranges, a neighbour's ranges and a
 current track's fill; once its own longest wait is up (5,000 ms for a
