@@ -274,10 +274,16 @@ pub fn Of(comptime N: type) type {
         /// Whether the code's box is up at `t_ns`: while a code stands, and for `pairing_said_ns`
         /// after one ended at `ended_ns` (null when none has). The scene draws it then, and the
         /// controller gives it the touches on it then; CANCEL is live only while a code stands.
+        /// An end later than `t_ns` counts as just come: the two times may be two threads'.
         pub fn pairingUp(standing: bool, ended_ns: ?u64, t_ns: u64) bool {
             if (standing) return true;
             const ended = ended_ns orelse return false;
-            return t_ns -% ended < pairing_said_ns;
+            return t_ns -| ended < pairing_said_ns;
+        }
+
+        /// When the box goes by itself, while it is up for a code that ended.
+        pub fn pairingGoes(standing: bool, ended_ns: ?u64, t_ns: u64) ?u64 {
+            return if (!standing and pairingUp(standing, ended_ns, t_ns)) ended_ns.? + pairing_said_ns else null;
         }
 
         /// What is at a place, from what is drawn last down: the flanks' blocks and the decks'
@@ -475,10 +481,16 @@ pub fn Of(comptime N: type) type {
             try testing.expect(pairingUp(true, null, t));
             try testing.expect(!pairingUp(false, null, t));
             try testing.expect(pairingUp(false, t, t));
+            try testing.expect(pairingUp(false, t, t - 1));
             try testing.expect(pairingUp(false, t, t + pairing_said_ns - 1));
             try testing.expect(!pairingUp(false, t, t + pairing_said_ns));
             // a new code stands whatever ended before it
             try testing.expect(pairingUp(true, t - 60 * std.time.ns_per_s, t));
+            // it goes by itself only after an end, and once
+            for ([_]u64{ t - 1, t, t + pairing_said_ns - 1 }) |at_ns| try testing.expectEqual(t + pairing_said_ns, pairingGoes(false, t, at_ns));
+            try testing.expectEqual(null, pairingGoes(false, t, t + pairing_said_ns));
+            try testing.expectEqual(null, pairingGoes(true, t, t));
+            try testing.expectEqual(null, pairingGoes(false, null, t));
         }
     };
 }

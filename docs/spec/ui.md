@@ -11,7 +11,7 @@ devices and its display. What exists today and what moves is in
 | Rule | |
 |---|---|
 | One state | `ui.Model` holds the interface's state and nothing holds a copy that it changes. A deck's state stays the deck's ([deck.md](deck.md)): the model may say which deck a screen shows, never what that deck is |
-| One writer | `ui.step` is the only code that changes a `Model`, called by one thread a program: a controller's controls thread, a desktop's owner task |
+| One writer | `ui.step`, with `ui.listed`, `ui.paired`, `ui.adjusted` and `ui.refused` for what the caller hands in by name, is the only code that changes a `Model`, called by one thread a program: a controller's controls thread, a desktop's owner task |
 | Fed by messages | something that happened reaches the step as a `ui.Input` from a ring or a device, in the order it happened. Something that stands (a page, the pairing, a drive's settings) is read from the value its one holder publishes when that value's generation moved, and handed to the step as an input. Nothing else is looked at |
 | Says, never does | `step` is pure: it reads no clock, device or file. What must be done leaves as `ui.Effect`s, which the caller carries out |
 | Shown from the model | a screen, a light and a cursor are functions of the model and of what the decks publish. No display and no native control keeps interface state |
@@ -58,6 +58,7 @@ An input that crosses a ring or a language boundary is a tag and integers, `cons
 | `touch` | a place on the panel and a phase (`press`, `move`, `release`) | a touch panel, after its own settling |
 | `device` | a kind (`keyboard`, `pointer`), present or gone | the target's device watch |
 | `row` | a row a deck changed itself, with its deck and value (QUANTIZE, TEMPO RANGE) | that deck's messages to its controls |
+| `adjusted` | a deck whose brake, start or lift its own control changed: its panel opens or stays up (`ui.adjusted`) | the caller, from that control |
 | `refused` | a press a deck's state refused, with the deck and the deck's reason ([deck.md](deck.md)), which the model shows on that deck's panel for `constants.ui.refusal_ms` (proposed 1,000) | the caller |
 | `tick` | the time | the caller, only while the model says something is due |
 
@@ -230,10 +231,10 @@ past.
 
 | Effect | To |
 |---|---|
-| `deck` | a deck's ring: a control, a load, a row |
+| `deck` | a deck's ring: a control, a load, a row, a part of its panel (`part`) |
 | `set` | the target: a device row to act on (a brightness, the pointer's speed) |
 | a page asked for (`up`, `previous`, `next`, `refresh`, `enter`), `load`, `eject`, `search` | the listing's holder. Each names the page's generation and the row, so a page gone since names no other file. After a page is asked for nothing more is asked or chosen until a page of another generation comes, or `ui.refused` says that the asking could not be taken. The holder answers every page asked for with a new generation, also where it finds nothing to do, but for one that names an older generation than its own: that is already answered, and it does nothing with it. `ui.refused` is the caller's, for a ring that was full. The browser put up again starts at the page's first row and may ask, whatever was left unanswered. `search` carries the field's text at `enter`; a query as it is typed is not sent |
-| `pair` | the network's holder |
+| `pair`, `cancel` (the code that stands) | the network's holder |
 | `standby` | the target |
 | `tick_at` | the caller: when the model next needs the time (the cursor's hiding, a deck's panel becoming whole or beginning to go, the pairing box's end). Said by every step beside its effects, in place of the last one said. The frames between, while a panel grows or goes, are the drawing's. None, and the caller needs no timer |
 
@@ -247,8 +248,8 @@ saved, and looks again at its own next deadline.
 The caller is the thread that runs the step: a controller's controls thread, a desktop's
 owner task. On a desktop every effect but `set` and `standby` is carried out inside the
 library; no effect crosses the bridge to be routed back. An effect that cannot be carried
-out (a ring full) comes back through `ui.refused` when it is a page asked for. A load, an eject or a deck's that met a full ring is counted by the caller and the press is lost: nothing in the model shows it as done, so the model never shows what was not
-done.
+out (a ring full) comes back through `ui.refused` when it is a page asked for. A load, an eject, a cancel or a deck's that met a full ring is counted by the caller and the press is lost: nothing in the model shows it as done, so the model never shows what was not
+done. A code whose cancel was lost stands, its box up, and CANCEL can be pressed again.
 
 ## Shown
 
@@ -278,7 +279,7 @@ another `Values`, not the settings in force.
 | A pointing device | its node is read whenever it has events, so the kernel's queue does not fill. Motion is summed by the caller and sent as one `motion` no more often than once in `constants.ui.motion_ms` (proposed 16, a panel refresh); a button or the wheel is sent at once, after the motion summed before it. So a device's 1,000 reports a second are at most 63 motion steps and publications a second |
 | Other sources | read to a stated most of events a wake |
 | Publication | once a wake, only when the model changed |
-| A frame | built when the display's frame event comes and what would be drawn differs from the last frame: the model's generation moved, a deck's view differs or the deck is moving, a waveform changed, or a blink's edge is due. Otherwise nothing is built or painted |
+| A frame | built when the display's frame event comes and what would be drawn differs from the last frame: the model's generation moved, how far a deck's panel has grown or whether the pairing box is up differs at the frame's time, a deck's view differs or the deck is moving, a waveform changed, or a blink's edge is due. Otherwise nothing is built or painted |
 | Overload | an input ring full: the source's levels are sent afresh when there is room, and the loss counted. Never a block |
 | Atomics | none of its own: the model crosses in `rt.Published`, whose generation is 32 bits ([realtime.md](realtime.md)) |
 

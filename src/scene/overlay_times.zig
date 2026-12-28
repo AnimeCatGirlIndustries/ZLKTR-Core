@@ -37,6 +37,13 @@ pub fn Of(comptime N: type) type {
                 return self.grown(t_ns) == pop_ns;
             }
 
+            /// When `whole` next changes after `t_ns`, with no other adjustment.
+            pub fn turns(self: Times, t_ns: u64) ?u64 {
+                if (self.adjusted_ns == 0) return null;
+                for ([_]u64{ self.shown_ns + pop_ns, self.adjusted_ns + hide_ns + 1 }) |turn| if (turn > t_ns) return turn;
+                return null;
+            }
+
             /// The times after an adjustment at `t_ns`. One that comes once the shrink has begun
             /// starts a grow from where the panel is: from nothing if it had gone.
             pub fn adjust(self: Times, t_ns: u64) Times {
@@ -72,6 +79,20 @@ pub fn Of(comptime N: type) type {
             try testing.expectEqual(@as(u64, 100 * ms), once.grown(t0 + 1_550 * ms));
             try testing.expectEqual(@as(u64, 0), once.grown(t0 + 1_650 * ms));
             try testing.expectEqual(@as(u64, 0), once.grown(t0 + 60_000 * ms));
+        }
+
+        test "each turn is where the panel becomes whole or stops being so, and there are no others" {
+            try testing.expectEqual(null, (Times{}).turns(t0));
+            // shown, and adjusted again while it grew
+            const times = (Times{}).adjust(t0).adjust(t0 + 40 * ms);
+            var t = t0;
+            for ([_]bool{ true, false }) |whole| {
+                const turn = times.turns(t).?;
+                try testing.expectEqual(!whole, times.whole(turn - 1));
+                try testing.expectEqual(whole, times.whole(turn));
+                t = turn;
+            }
+            try testing.expectEqual(null, times.turns(t));
         }
 
         test "adjusted while up, it stays: still growing, or whole, it keeps when it was shown" {

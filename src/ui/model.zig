@@ -101,11 +101,7 @@ pub const Panel = extern struct {
 
     /// When it next becomes whole or stops being so: its parts can be pressed between.
     fn turns(panel: Panel, comptime S: type, at: units.MonoNs) ?units.MonoNs {
-        if (panel.adjusted.value() == 0) return null;
-        for ([_]units.MonoNs{ panel.shown.after(S.overlay_times.pop_ns), panel.adjusted.after(S.overlay_times.hide_ns + 1) }) |turn| {
-            if (turn.value() > at.value()) return turn;
-        }
-        return null;
+        return .from(panel.times(S).turns(at.value()) orelse return null);
     }
 };
 
@@ -118,12 +114,16 @@ pub const Pairing = extern struct {
     _: [6]u8 = @splat(0),
 
     fn up(pairing: Pairing, comptime S: type, at: units.MonoNs) bool {
-        return S.targets.pairingUp(pairing.standing, if (pairing.ended) pairing.ended_at.value() else null, at.value());
+        return S.targets.pairingUp(pairing.standing, pairing.end(), at.value());
     }
 
     /// When it goes, while it is up for a code that ended.
     fn goes(pairing: Pairing, comptime S: type, at: units.MonoNs) ?units.MonoNs {
-        return if (!pairing.standing and pairing.up(S, at)) pairing.ended_at.after(S.targets.pairing_said_ns) else null;
+        return .from(S.targets.pairingGoes(pairing.standing, pairing.end(), at.value()) orelse return null);
+    }
+
+    fn end(pairing: Pairing) ?u64 {
+        return if (pairing.ended) pairing.ended_at.value() else null;
     }
 };
 
@@ -234,7 +234,9 @@ comptime {
 
 /// What an input left to its caller.
 pub const Stepped = struct {
-    /// What a reader of the model would see differs: publish it.
+    /// The model's value differs, but for the cursor's own bookkeeping: publish it. What the
+    /// time alone changes (a panel's growing, the pairing box's end) is not in it: the drawing
+    /// finds that from the same model.
     changed: bool,
     /// Send a `tick` at this time; none, and no timer is needed. It replaces the last one.
     tick_at: ?units.MonoNs,
@@ -472,6 +474,45 @@ fn browsing(listing: Listing) Model {
 const folder: Listing = .{ .generation = 4, .count = 30, .opens = 0b11, .ready = true, .inside = true, .up = true, .after = true };
 const sources: Listing = .{ .generation = 2, .count = 3, .opens = 0b111, .ejects = 0b10, .ready = true };
 
+/// A place where a target is what is found, with this over the decks.
+fn spot(target: Target, showing: Showing) Input.Place {
+    const b = targets.boxOf(target).?;
+    var y = b.y;
+    while (y < b.y + @as(i32, b.h)) : (y += 1) {
+        var x = b.x;
+        while (x < b.x + @as(i32, b.w)) : (x += 1) {
+            if (std.meta.eql(target, targets.at(x, y, showing))) return .{ .x = @intCast(x), .y = @intCast(y) };
+        }
+    }
+    unreachable;
+}
+
+/// A touch and a click at a place leave the same; how many effects each had.
+fn same(from: Model, at: units.MonoNs, place: Input.Place, target: Target) !usize {
+    var by_touch = from;
+    var by_click = from;
+    _ = given(&by_click, &.happened(at, .place, place), 5);
+    try testing.expectEqual(target, by_click.hot);
+    var touched: Effects = .{};
+    var clicked: Effects = .{};
+    const then = at.after(1);
+    _ = step(TestScene, &by_touch, &.happened(then, .touch, .{ .place = place, .phase = .press }), 5, &touched);
+    _ = step(TestScene, &by_click, &.happened(then, .button, .{ .button = .primary, .down = true }), 5, &clicked);
+    try testing.expectEqual(by_touch.browser, by_click.browser);
+    try testing.expectEqual(by_touch.over, by_click.over);
+    try testing.expectEqual(by_touch.panels, by_click.panels);
+    try testing.expectEqualSlices(Effect, touched.slice(), clicked.slice());
+    // a deck's own places open its panel or keep it up; nothing else does
+    for (from.panels, by_touch.panels, 0..) |was, is, deck| {
+        const its = target.deck == deck and switch (target.kind) {
+            .opener, .part, .panel => true,
+            else => false,
+        };
+        try testing.expectEqual(if (its) then else was.adjusted, is.adjusted);
+    }
+    return touched.count;
+}
+
 test "a touch and a click on one target leave the same model and effects" {
     const row_end: Target = .{ .kind = .browser_row_end, .index = 1 };
     var on: [std.enums.values(targets.BrowserPart).len + 3]Target = undefined;
@@ -479,21 +520,27 @@ test "a touch and a click on one target leave the same model and effects" {
     on[on.len - 3 ..].* = .{ row_end, .{ .kind = .browser_row, .index = 2 }, .{ .kind = .opener, .deck = 1 } };
     var did: usize = 0;
     for ([_]Listing{ folder, sources }) |listing| for (on) |target| {
-        var by_touch = browsing(listing);
-        var by_click = browsing(listing);
-        _ = given(&by_click, &.happened(.from(1), .place, middle(target)), 5);
-        try testing.expectEqual(target, by_click.hot);
-        var touched: Effects = .{};
-        var clicked: Effects = .{};
-        _ = step(TestScene, &by_touch, &.happened(.from(2), .touch, .{ .place = middle(target), .phase = .press }), 5, &touched);
-        _ = step(TestScene, &by_click, &.happened(.from(2), .button, .{ .button = .primary, .down = true }), 5, &clicked);
-        try testing.expectEqual(by_touch.browser, by_click.browser);
-        try testing.expectEqual(by_touch.over, by_click.over);
-        try testing.expectEqualSlices(Effect, touched.slice(), clicked.slice());
-        did += touched.count;
+        did += try same(browsing(listing), .from(1), middle(target), target);
     };
     // open, up, next and refresh in the folder; open and an eject among the sources
     try testing.expectEqual(@as(usize, 6), did);
+
+    // the panels whole and a code standing, over the browser
+    var model = browsing(folder);
+    const t = 10 * hide_ns;
+    for (0..Model.decks) |deck| _ = adjusted(TestScene, &model, @intCast(deck), .from(t));
+    _ = paired(TestScene, &model, .{ .standing = true }, .from(t));
+    const at: units.MonoNs = .from(t + pop_ns);
+    did = 0;
+    for ([_]Target{
+        .{ .kind = .part, .deck = 0, .index = @backingInt(targets.Part.half) },
+        .{ .kind = .part, .deck = 1, .index = @backingInt(targets.Part.lock) },
+        .{ .kind = .panel, .deck = 1 },
+        .{ .kind = .pairing, .index = @backingInt(targets.PairingPart.box) },
+        .{ .kind = .pairing, .index = @backingInt(targets.PairingPart.cancel) },
+    }) |target| did += try same(model, at, spot(target, model.showing(TestScene, at)), target);
+    // the two parts and CANCEL: the panel's and the box's own places ask nothing
+    try testing.expectEqual(@as(usize, 3), did);
 }
 
 test "only a press of the first button presses, and only while the pointer is in use" {
@@ -637,12 +684,24 @@ test "a deck's block opens its panel, whose parts are pressed only while it is w
     const lock: Target = .{ .kind = .part, .deck = 1, .index = @backingInt(targets.Part.lock) };
     var model = browsing(folder);
     const t = 10 * hide_ns;
+    // a place on the panel with a row of the browser beneath it
+    const beneath, const row = place: for (1..targets.browser_rows_fit) |n| {
+        const b = targets.boxOf(.{ .kind = .browser_row, .index = @intCast(n) }).?;
+        var x = b.x;
+        while (x < b.x + @as(i32, b.w)) : (x += 1) {
+            const found = targets.at(x, b.y + 1, .{ .over = .browser, .panels = 0b10 });
+            if (found.deck == 1 and found.kind != .opener) break :place .{ Input.Place{ .x = @intCast(x), .y = @intCast(b.y + 1) }, @as(u8, @intCast(n)) };
+        }
+    } else unreachable;
     const opened = given(&model, &touch(t, .press, .{ .kind = .opener, .deck = 1 }), 5);
     try testing.expect(opened.changed);
     try testing.expectEqual(t + pop_ns, opened.tick_at.?.value());
     try testing.expectEqual(Panel{}, model.panels[0]);
-    // still growing: what is under the place is the browser's
-    _ = given(&model, &touch(t + pop_ns - 1, .press, lock), 5);
+    // still growing: what is under the place is the browser's, and is pressed
+    const growing: Input = .happened(.from(t + pop_ns - 1), .touch, .{ .place = beneath, .phase = .press });
+    try testing.expect(model.browser.selected != row);
+    _ = given(&model, &growing, 5);
+    try testing.expectEqual(row, model.browser.selected);
     try testing.expectEqual(t, model.panels[1].adjusted.value());
     // whole: the part is pressed, the panel kept up, and nothing beneath is touched
     const before = model.browser;
@@ -656,6 +715,24 @@ test "a deck's block opens its panel, whose parts are pressed only while it is w
     _ = given(&model, &touch(at + 5, .move, lock), 5);
     _ = given(&model, &touch(at + 9, .release, lock), 5);
     try testing.expectEqual(at + 5, model.panels[1].adjusted.value());
+    // a finger moving onto the other deck's block opens its panel
+    _ = given(&model, &touch(at + 10, .move, .{ .kind = .opener, .deck = 0 }), 5);
+    try testing.expectEqual(at + 10, model.panels[0].adjusted.value());
+}
+
+test "the time asked for is the earliest of the cursor's, the panels' and the box's" {
+    var model: Model = .{};
+    const t = 10 * hide_ns;
+    _ = moved(&model, t, 1, 1, 5);
+    _ = adjusted(TestScene, &model, 1, .from(t + 1));
+    var last = paired(TestScene, &model, .{ .ended = true, .ended_at = .from(t + 2) }, .from(t + 2));
+    var due = [_]u64{ t + 1 + pop_ns, t + 1 + stay_ns + 1, t + hide_ns, t + 2 + targets.pairing_said_ns };
+    std.mem.sort(u64, &due, {}, std.sort.asc(u64));
+    for (due) |each| {
+        try testing.expectEqual(each, last.tick_at.?.value());
+        last = given(&model, &.happened(last.tick_at.?, .tick, 0), 5);
+    }
+    try testing.expectEqual(null, last.tick_at);
 }
 
 test "a pointer at rest marks a panel's part from when it is whole until it goes" {
@@ -682,10 +759,14 @@ test "the pairing box takes a press before the browser; CANCEL ends the code tha
     var effects: Effects = .{};
     _ = step(TestScene, &model, &touch(t, .press, cancel), 5, &effects);
     try testing.expectEqualSlices(Effect, &.{.asked(.cancel, .{})}, effects.slice());
+    // off CANCEL the box takes the press and asks nothing
+    _ = given(&model, &touch(t, .press, .{ .kind = .pairing, .index = @backingInt(targets.PairingPart.box) }), 5);
     // ended: the box says why, and its CANCEL has nothing to end
     const before = model.browser;
     const ended = paired(TestScene, &model, .{ .ended = true, .ended_at = .from(t) }, .from(t));
     try testing.expectEqual(t + targets.pairing_said_ns, ended.tick_at.?.value());
+    // an input taken just before the end was: the box is up, and its going is still said
+    try testing.expectEqual(ended.tick_at, given(&model, &touch(t - 1, .press, cancel), 5).tick_at);
     _ = given(&model, &touch(t + 1, .press, cancel), 5);
     _ = given(&model, &touch(t + 1, .press, .{ .kind = .pairing, .index = @backingInt(targets.PairingPart.box) }), 5);
     try testing.expectEqual(before, model.browser);
