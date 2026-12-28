@@ -78,6 +78,12 @@ pub const Browser = extern struct {
         if (browser.selected - browser.scroll >= fit) browser.scroll = browser.selected - fit + 1;
     }
 
+    /// The page scrolled by `by` rows, held at its ends. The choice stays, in sight or not;
+    /// the next move along the page brings the page back to it.
+    pub fn slide(browser: *Browser, by: i32, fit: u8) void {
+        browser.scroll = @intCast(std.math.clamp(@as(i32, browser.scroll) +| by, 0, browser.listing.count -| fit));
+    }
+
     /// The row shown `n` from the top chosen.
     pub fn choose(browser: *Browser, n: u8) void {
         const row = browser.scroll +| n;

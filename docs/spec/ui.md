@@ -1,6 +1,6 @@
 # ui: the interface's state, what it is sent and what it shows
 
-**Proposed; of this the keys and their table (`src/ui/keys.zig`), the inputs that carry no deck's value (`src/ui/input.zig`), the targets (`src/ui/target.zig`), of the model the cursor, `hot`, the panel, the browser (`src/ui/browser.zig`), the decks' panels, the pairing box and the devices, with their part of the step (`src/ui/model.zig`), and the effects to the listing's, a deck's and the network's holders (`src/ui/effect.zig`) are in code. Nothing uses them yet.** One model of everything on a screen that is not a
+**Proposed; of this the keys and their table (`src/ui/keys.zig`), the inputs that carry no deck's value (`src/ui/input.zig`), the targets (`src/ui/target.zig`), of the model the cursor, `hot`, the panel, the menu's tab, the browser (`src/ui/browser.zig`), the decks' panels, the pairing box and the devices, with their part of the step (`src/ui/model.zig`), and the effects to the listing's, a deck's and the network's holders (`src/ui/effect.zig`) are in code. Nothing uses them yet.** One model of everything on a screen that is not a
 deck's own state, one function that changes it, and the projections that show it. A
 controller and a desktop run the same model with the same inputs; a target supplies its
 devices and its display. What exists today and what moves is in
@@ -53,7 +53,7 @@ An input that crosses a ring or a language boundary is a tag and integers, `cons
 | `text` | one Unicode scalar | a keyboard's key that makes a character, after its `key`. A platform that composes (dead keys, an input method) sends each committed scalar in order; composition is the platform's and never the model's |
 | `motion` | `dx`, `dy` in the device's counts, summed since the last | a pointing device |
 | `button` | which (`primary`, `secondary`, `middle`), down or up | a pointing device |
-| `wheel` | notches, signed | a pointing device |
+| `wheel` | notches, positive towards a list's end | a pointing device |
 | `place` | a pointer at a place in the view | a target whose window system owns the cursor; it sends this and never `motion` |
 | `touch` | a place on the panel and a phase (`press`, `move`, `release`) | a touch panel, after its own settling |
 | `device` | a kind (`keyboard`, `pointer`), present or gone | the target's device watch |
@@ -142,7 +142,8 @@ rows of the same table, added when the deck's vocabulary is in Core.
 | Field | Is |
 |---|---|
 | `over` | what is over the decks: none, the menu or the browser, one at a time, so closing one shows the decks. The pairing box lies over either and is a flag of its own |
-| `menu` | its tab, scroll and the last tab shown |
+| `tab` | the menu's tab, by its number: the one shown, and the one it opens on. `tab_next` and `tab_previous` stop at the last and the first |
+| `menu` | how far the tab shown is scrolled |
 | `browser` | the page's facts (`ui.Listing`), the selection, the scroll and whether something asked is pending. Never the rows: they stay the listing's |
 | `focus` | the target a key acts on: a `Target` of the panel on top ([scene.md](scene.md), `targets`), and whether a row's number is being changed |
 | `hot` | the target under the pointer while one is in use, or none: found again after every input, so a panel opened under a pointer at rest is marked |
@@ -183,7 +184,7 @@ So one function says what a target does, however it was reached.
 | A click with the cursor hidden | shows the cursor where it is and presses nothing: nobody saw what it was on. A target whose window system owns the cursor sends the `place` before each `button`, so there a click always acts |
 | A row of the browser | a touch or a click chooses it; `activate` and OPEN open the one chosen. It is the one target where `activate` differs from the other two |
 | A press or a click | activates the target and gives it the focus, but for an on-screen key, which never takes the focus from its text field |
-| A wheel | scrolls the list under the cursor; the focus does not move |
+| A wheel | scrolls the list on top, the one list a screen shows, wherever the cursor is: `constants.ui.wheel_rows` (3, a guess) a notch, held at its ends. The row chosen and the focus stay, in sight or not, and the next move brings the list back to them. It keeps a cursor that is shown and does not bring back a hidden one |
 | Focus's order | within a panel, by the targets' places: `next` and `previous` go along a list, an arrow to the nearest target that way, each stopping at an edge. A list scrolls to keep the focus in sight |
 | Focus shown | a mark on the focused target, drawn only after a key or a controller's control moved it, never for touch alone. `hot` is a fainter mark, drawn while the cursor is shown |
 | A panel opened | takes the focus at its first target, or the one it last held |

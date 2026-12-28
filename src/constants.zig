@@ -379,6 +379,8 @@ pub const ui = struct {
     pub const effects_most = 16;
     /// How long after its last motion or press the cursor is hidden, in ms. PROVISIONAL: a guess.
     pub const cursor_hide_ms = 3_000;
+    /// The rows of a list a wheel's notch scrolls. PROVISIONAL: a guess.
+    pub const wheel_rows = 3;
 };
 
 /// The primitives between threads.

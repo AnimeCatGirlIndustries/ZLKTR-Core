@@ -1,7 +1,7 @@
 //! The interface's state and the one function that changes it (docs/spec/ui.md, "The
-//! model"). So far the cursor and what is under it, the panel over the decks, the file
-//! browser, the decks' panels, the pairing box, and which devices are there; `step` passes
-//! over the inputs whose state is not built.
+//! model"). So far the cursor and what is under it, the panel over the decks, the menu's
+//! tab, the file browser, the decks' panels, the pairing box, and which devices are there;
+//! `step` passes over the inputs whose state is not built.
 const std = @import("std");
 const constants = @import("../constants.zig");
 const units = @import("../units.zig");
@@ -139,7 +139,9 @@ pub const Model = extern struct {
     over: Showing.Over = .none,
     browser: Browser = .{},
     devices: Devices = .{},
-    _: [2]u8 = @splat(0),
+    /// The menu's tab, by its number: the one shown, and the one it opens on.
+    tab: u8 = 0,
+    _: u8 = 0,
     /// Each deck's, by the deck's number.
     panels: [decks]Panel = @splat(.{}),
     pairing: Pairing = .{},
@@ -195,6 +197,10 @@ pub const Model = extern struct {
             .load_first, .load_second => if (model.over != .browser) {
                 model.put(.browser);
             } else browser.load(@intFromBool(asked.action == .load_second), effects),
+            .tab_next, .tab_previous => if (model.over == .menu) {
+                const by: i32 = if (asked.action == .tab_next) 1 else -1;
+                model.tab = @intCast(std.math.clamp(@as(i32, model.tab) + by, 0, S.layout.menu_tabs - 1));
+            },
             else => if (model.over == .browser) switch (asked.action) {
                 .next => browser.move(asked.value, S.targets.browser_rows_fit),
                 .previous => browser.move(-@as(i32, asked.value), S.targets.browser_rows_fit),
@@ -222,7 +228,8 @@ pub const Model = extern struct {
             },
             .part => effects.add(.asked(.part, .{ .deck = target.deck, .row = target.index })),
             .pairing => if (@as(S.targets.PairingPart, @fromBackingInt(target.index)) == .cancel and model.pairing.standing) effects.add(.asked(.cancel, .{})),
-            .none, .opener, .panel, .menu_tab, .menu_row => {},
+            .menu_tab => model.tab = target.index,
+            .none, .opener, .panel, .menu_row => {},
         }
     }
 };
@@ -282,7 +289,11 @@ pub fn step(comptime S: type, model: *Model, input: *const Input, speed: u8, eff
         .tick => if (cursor.hides()) |at| {
             if (input.at.value() >= at.value()) cursor.hide();
         },
-        .text, .wheel => {},
+        .wheel => {
+            if (cursor.live) cursor.moved = input.at;
+            if (model.over == .browser) model.browser.slide(input.of.wheel *| constants.ui.wheel_rows, S.targets.browser_rows_fit);
+        },
+        .text => {},
     }
     return after(S, model, was, input.at);
 }
@@ -325,9 +336,9 @@ pub fn refused(model: *Model) bool {
 
 /// All of a model that a reader sees: not when the cursor moved, nor its parts of a pixel,
 /// nor whether it is live, which `hot` shows.
-const Seen = struct { place: Input.Place, shown: bool, hot: Target, over: Showing.Over, browser: Browser, devices: Devices, panels: [Model.decks]Panel, pairing: Pairing };
+const Seen = struct { place: Input.Place, shown: bool, hot: Target, over: Showing.Over, tab: u8, browser: Browser, devices: Devices, panels: [Model.decks]Panel, pairing: Pairing };
 fn seen(model: *const Model) Seen {
-    return .{ .place = model.cursor.place(), .shown = model.cursor.shown, .hot = model.hot, .over = model.over, .browser = model.browser, .devices = model.devices, .panels = model.panels, .pairing = model.pairing };
+    return .{ .place = model.cursor.place(), .shown = model.cursor.shown, .hot = model.hot, .over = model.over, .tab = model.tab, .browser = model.browser, .devices = model.devices, .panels = model.panels, .pairing = model.pairing };
 }
 
 const testing = std.testing;
@@ -500,6 +511,7 @@ fn same(from: Model, at: units.MonoNs, place: Input.Place, target: Target) !usiz
     _ = step(TestScene, &by_click, &.happened(then, .button, .{ .button = .primary, .down = true }), 5, &clicked);
     try testing.expectEqual(by_touch.browser, by_click.browser);
     try testing.expectEqual(by_touch.over, by_click.over);
+    try testing.expectEqual(by_touch.tab, by_click.tab);
     try testing.expectEqual(by_touch.panels, by_click.panels);
     try testing.expectEqualSlices(Effect, touched.slice(), clicked.slice());
     // a deck's own places open its panel or keep it up; nothing else does
@@ -524,6 +536,12 @@ test "a touch and a click on one target leave the same model and effects" {
     };
     // open, up, next and refresh in the folder; open and an eject among the sources
     try testing.expectEqual(@as(usize, 6), did);
+
+    // the menu's tabs, which ask nothing
+    for (0..TestScene.layout.menu_tabs) |i| {
+        const tab: Target = .{ .kind = .menu_tab, .index = @intCast(i) };
+        try testing.expectEqual(@as(usize, 0), try same(.{ .over = .menu }, .from(1), middle(tab), tab));
+    }
 
     // the panels whole and a code standing, over the browser
     var model = browsing(folder);
@@ -555,6 +573,53 @@ test "only a press of the first button presses, and only while the pointer is in
     try testing.expectEqual(Showing.Over.browser, model.over);
     _ = given(&model, &.happened(.from(3), .touch, .{ .place = middle(close), .phase = .press }), 5);
     try testing.expectEqual(Showing.Over.none, model.over);
+}
+
+test "the menu's tab is chosen by a press or stepped by a key, held at the first and the last, and kept while it is closed" {
+    const last: u8 = TestScene.layout.menu_tabs - 1;
+    var model: Model = .{};
+    // closed, a tab's key does nothing
+    try testing.expect(!pressed(&model, .tab, .down).changed);
+    _ = pressed(&model, .f1, .down);
+    try testing.expect(given(&model, &touch(1, .press, .{ .kind = .menu_tab, .index = last - 1 }), 5).changed);
+    try testing.expectEqual(last - 1, model.tab);
+    try testing.expect(pressed(&model, .tab, .down).changed);
+    try testing.expect(!pressed(&model, .tab, .down).changed);
+    _ = pressed(&model, .f1, .down);
+    _ = pressed(&model, .f1, .down);
+    try testing.expectEqual(last, model.tab);
+    const back: Input = .happened(.from(1), .key, .{ .key = .tab, .edge = .down, .with = .{ .shift = true } });
+    for (0..last) |_| try testing.expect(given(&model, &back, 5).changed);
+    try testing.expect(!given(&model, &back, 5).changed);
+    try testing.expectEqual(0, model.tab);
+}
+
+test "a wheel scrolls the browser's page, held at its ends, and moves neither the choice nor a hidden cursor" {
+    var model = browsing(folder);
+    try testing.expect(given(&model, &.happened(.from(1), .wheel, 1), 5).changed);
+    try testing.expectEqual(constants.ui.wheel_rows, model.browser.scroll);
+    try testing.expectEqual(0, model.browser.selected);
+    try testing.expect(!model.cursor.shown);
+    _ = given(&model, &.happened(.from(2), .wheel, std.math.maxInt(i32)), 5);
+    try testing.expectEqual(folder.count - targets.browser_rows_fit, model.browser.scroll);
+    // the choice is out of sight: the next move along the page brings the page back to it
+    _ = pressed(&model, .down, .down);
+    try testing.expectEqual(1, model.browser.selected);
+    try testing.expectEqual(1, model.browser.scroll);
+    _ = given(&model, &.happened(.from(3), .wheel, std.math.minInt(i32)), 5);
+    try testing.expectEqual(0, model.browser.scroll);
+    // a page that fits does not scroll, and nothing does with the browser closed
+    var short = browsing(sources);
+    try testing.expect(!given(&short, &.happened(.from(1), .wheel, 1), 5).changed);
+    model.over = .menu;
+    try testing.expect(!given(&model, &.happened(.from(4), .wheel, 1), 5).changed);
+}
+
+test "a wheel keeps a cursor that is shown" {
+    var model: Model = .{};
+    const t = 10 * hide_ns;
+    _ = moved(&model, t, 1, 1, 5);
+    try testing.expectEqual(t + 5 + hide_ns, given(&model, &.happened(.from(t + 5), .wheel, 1), 5).tick_at.?.value());
 }
 
 test "the arrows choose a row, held at the page's ends and kept in sight" {
