@@ -1,6 +1,6 @@
 # ui: the interface's state, what it is sent and what it shows
 
-**Proposed; of this the keys and their table (`src/ui/keys.zig`), the inputs that carry no deck's value (`src/ui/input.zig`), the targets (`src/ui/target.zig`), of the model the cursor, `hot`, the panel, the browser (`src/ui/browser.zig`) and the devices, with their part of the step (`src/ui/model.zig`), and the effects to the listing's holder (`src/ui/effect.zig`) are in code. Nothing uses them yet, and nothing may until the deck panels and the pairing box are in the model: a press on either would reach what is beneath.** One model of everything on a screen that is not a
+**Proposed; of this the keys and their table (`src/ui/keys.zig`), the inputs that carry no deck's value (`src/ui/input.zig`), the targets (`src/ui/target.zig`), of the model the cursor, `hot`, the panel, the browser (`src/ui/browser.zig`), the decks' panels, the pairing box and the devices, with their part of the step (`src/ui/model.zig`), and the effects to the listing's, a deck's and the network's holders (`src/ui/effect.zig`) are in code. Nothing uses them yet.** One model of everything on a screen that is not a
 deck's own state, one function that changes it, and the projections that show it. A
 controller and a desktop run the same model with the same inputs; a target supplies its
 devices and its display. What exists today and what moves is in
@@ -68,7 +68,7 @@ borrowed for the call:
 | Input | Carries | Published by |
 |---|---|---|
 | `listing` | a page's generation, count, whether it can be chosen from, and what it offers: which rows open or eject, a bit a row, and whether there is a page above, before and after; never its rows. Handed in by `ui.listed`, whose answer is whether the model changed | the listing's holder |
-| `pairing` | the pairing's standing | the network's holder |
+| `pairing` | the pairing's standing: whether a code stands, and when the last one ended (`ui.paired`) | the network's holder |
 | `store` | the settings store's state and, when a primary drive brought a file, its values and the primary's generation ([settings-store.md](settings-store.md)) | the store's keeper |
 
 | Rule | |
@@ -149,7 +149,8 @@ rows of the same table, added when the deck's vocabulary is in Core.
 | `text` | the text field in use: which, its bytes (at most `constants.ui.text_most`, proposed 64), its length and the caret |
 | `keyboard` | whether the on-screen keyboard is up, and its page (letters, figures) |
 | `devices` | whether a keyboard is present and whether a pointer is |
-| `overlay` | each deck's brake, start and lift panel: shown, and when it last changed |
+| `panels` | each deck's brake, start and lift panel: when it last began to grow, and when it was last adjusted. `scene.overlay_times` reads both, so the model and the drawing agree on when it is whole. Opened or kept up by a press or a finger moving on its opener or on the whole panel, by a click there, and by the deck's own control (`ui.adjusted`). Its parts are pressed only while it is whole; until then a place on it is what is beneath. A part's press is an effect: what it changes, and whether the panel is locked, is the deck's |
+| `pairing` | whether a code stands, and when the last one ended. The box is up while one does and `pairing_said_ns` after, and takes every press on it. CANCEL is an effect only while a code stands |
 | `settings` | the settings in force, `Settings.Values`: the one copy, and the generation of the primary drive they were last read from |
 | `store` | the store's state, for the menu's header |
 | `now` | the time of the last input, so nothing reads a clock |
@@ -234,7 +235,7 @@ past.
 | a page asked for (`up`, `previous`, `next`, `refresh`, `enter`), `load`, `eject`, `search` | the listing's holder. Each names the page's generation and the row, so a page gone since names no other file. After a page is asked for nothing more is asked or chosen until a page of another generation comes, or `ui.refused` says that the asking could not be taken. The holder answers every page asked for with a new generation, also where it finds nothing to do, but for one that names an older generation than its own: that is already answered, and it does nothing with it. `ui.refused` is the caller's, for a ring that was full. The browser put up again starts at the page's first row and may ask, whatever was left unanswered. `search` carries the field's text at `enter`; a query as it is typed is not sent |
 | `pair` | the network's holder |
 | `standby` | the target |
-| `tick_at` | the caller: when the model next needs the time (the cursor's hiding, an overlay's end). Said by every step beside its effects, in place of the last one said. None, and the caller needs no timer |
+| `tick_at` | the caller: when the model next needs the time (the cursor's hiding, a deck's panel becoming whole or beginning to go, the pairing box's end). Said by every step beside its effects, in place of the last one said. The frames between, while a panel grows or goes, are the drawing's. None, and the caller needs no timer |
 
 The settings store's keeper is sent no value: it reads the published model's `settings`
 and writes them by its own rule. The model counts its settings' changes apart from its own

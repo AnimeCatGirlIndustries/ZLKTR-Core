@@ -8,15 +8,29 @@ pub const Effect = extern struct {
     _: [3]u8 = @splat(0),
     of: Choice,
 
-    /// Of the listing's holder: a page asked for, the row chosen entered, its stick ejected
-    /// or its file loaded.
-    pub const What = enum(u8) { up, previous, next, refresh, enter, eject, load };
+    pub const What = enum(u8) {
+        /// Of the listing's holder: a page asked for, the row chosen entered, its stick
+        /// ejected or its file loaded.
+        up,
+        previous,
+        next,
+        refresh,
+        enter,
+        eject,
+        load,
+        /// Of a deck: a part of its brake, start and lift panel pressed. What that changes,
+        /// and whether the panel is locked, is the deck's.
+        part,
+        /// Of the network's holder: the pairing code that stands ended.
+        cancel,
+    };
 
     /// A row of the page that was seen, so that a page gone since names no other file.
     pub const Choice = extern struct {
-        generation: u32,
-        row: u8,
-        /// The deck a load is for, by its number; 0 for the rest.
+        generation: u32 = 0,
+        /// The row, or the part of a deck's panel by its number.
+        row: u8 = 0,
+        /// The deck a load or a part is for, by its number; 0 for the rest.
         deck: u8 = 0,
         _: [2]u8 = @splat(0),
     };

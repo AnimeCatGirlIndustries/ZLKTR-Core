@@ -6,6 +6,9 @@ pub const Model = model.Model;
 pub const step = model.step;
 pub const listed = model.listed;
 pub const refused = model.refused;
+pub const adjusted = model.adjusted;
+pub const paired = model.paired;
+pub const Pairing = model.Pairing;
 pub const Listing = @import("ui/browser.zig").Listing;
 /// The most rows a `Listing` says anything of.
 pub const rows_most = @import("ui/browser.zig").rows_most;

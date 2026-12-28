@@ -1,6 +1,7 @@
 //! The interface's state and the one function that changes it (docs/spec/ui.md, "The
 //! model"). So far the cursor and what is under it, the panel over the decks, the file
-//! browser, and which devices are there; `step` passes over the inputs whose state is not built.
+//! browser, the decks' panels, the pairing box, and which devices are there; `step` passes
+//! over the inputs whose state is not built.
 const std = @import("std");
 const constants = @import("../constants.zig");
 const units = @import("../units.zig");
@@ -82,6 +83,50 @@ pub const Cursor = extern struct {
     }
 };
 
+/// A deck's brake, start and lift panel in time, as `scene.overlay_times` reads it: when it
+/// last began to grow, and when it was last adjusted; 0 is never.
+pub const Panel = extern struct {
+    shown: units.MonoNs = .from(0),
+    adjusted: units.MonoNs = .from(0),
+
+    fn times(panel: Panel, comptime S: type) S.overlay_times.Times {
+        return .{ .shown_ns = panel.shown.value(), .adjusted_ns = panel.adjusted.value() };
+    }
+
+    /// Opened, or kept up.
+    fn adjust(panel: *Panel, comptime S: type, at: units.MonoNs) void {
+        const now = panel.times(S).adjust(at.value());
+        panel.* = .{ .shown = .from(now.shown_ns), .adjusted = .from(now.adjusted_ns) };
+    }
+
+    /// When it next becomes whole or stops being so: its parts can be pressed between.
+    fn turns(panel: Panel, comptime S: type, at: units.MonoNs) ?units.MonoNs {
+        if (panel.adjusted.value() == 0) return null;
+        for ([_]units.MonoNs{ panel.shown.after(S.overlay_times.pop_ns), panel.adjusted.after(S.overlay_times.hide_ns + 1) }) |turn| {
+            if (turn.value() > at.value()) return turn;
+        }
+        return null;
+    }
+};
+
+/// What the pairing box is up for: a code that stands, or for a while one that ended.
+pub const Pairing = extern struct {
+    /// When the last code ended; read only when `ended`.
+    ended_at: units.MonoNs = .from(0),
+    standing: bool = false,
+    ended: bool = false,
+    _: [6]u8 = @splat(0),
+
+    fn up(pairing: Pairing, comptime S: type, at: units.MonoNs) bool {
+        return S.targets.pairingUp(pairing.standing, if (pairing.ended) pairing.ended_at.value() else null, at.value());
+    }
+
+    /// When it goes, while it is up for a code that ended.
+    fn goes(pairing: Pairing, comptime S: type, at: units.MonoNs) ?units.MonoNs {
+        return if (!pairing.standing and pairing.up(S, at)) pairing.ended_at.after(S.targets.pairing_said_ns) else null;
+    }
+};
+
 /// Whether at least one device of a kind is there.
 pub const Devices = extern struct { keyboard: bool = false, pointer: bool = false };
 
@@ -95,9 +140,43 @@ pub const Model = extern struct {
     browser: Browser = .{},
     devices: Devices = .{},
     _: [2]u8 = @splat(0),
+    /// Each deck's, by the deck's number.
+    panels: [decks]Panel = @splat(.{}),
+    pairing: Pairing = .{},
 
-    pub fn showing(model: *const Model) Showing {
-        return .{ .over = model.over };
+    pub const decks = 2;
+
+    /// What is over the decks at a time.
+    pub fn showing(model: *const Model, comptime S: type, at: units.MonoNs) Showing {
+        comptime std.debug.assert(S.deck_count == decks);
+        var is: Showing = .{ .over = model.over, .pairing = model.pairing.up(S, at) };
+        for (model.panels, 0..) |panel, deck| {
+            if (panel.times(S).whole(at.value())) is.panels |= @as(u8, 1) << @intCast(deck);
+        }
+        return is;
+    }
+
+    /// What is at a place at a time.
+    fn on(model: *const Model, comptime S: type, at: units.MonoNs, place: Input.Place) Target {
+        return S.targets.at(place.x, place.y, model.showing(S, at));
+    }
+
+    /// A deck's panel or its opener touched: the panel opened, or kept up.
+    fn keep(model: *Model, comptime S: type, at: units.MonoNs, target: Target) void {
+        switch (target.kind) {
+            .opener, .part, .panel => model.panels[target.deck].adjust(S, at),
+            else => {},
+        }
+    }
+
+    /// When what is shown next changes by itself.
+    fn due(model: *const Model, comptime S: type, at: units.MonoNs) ?units.MonoNs {
+        var next: ?units.MonoNs = null;
+        for ([_]?units.MonoNs{ model.cursor.hides(), model.pairing.goes(S, at), model.panels[0].turns(S, at), model.panels[1].turns(S, at) }) |each| {
+            const turn = each orelse continue;
+            if (next == null or turn.value() < next.?.value()) next = turn;
+        }
+        return next;
     }
 
     fn put(model: *Model, over: Showing.Over) void {
@@ -141,13 +220,15 @@ pub const Model = extern struct {
                 .next => browser.turn(.next, effects),
                 .refresh => browser.turn(.refresh, effects),
             },
-            .none, .opener, .part, .panel, .pairing, .menu_tab, .menu_row => {},
+            .part => effects.add(.asked(.part, .{ .deck = target.deck, .row = target.index })),
+            .pairing => if (@as(S.targets.PairingPart, @fromBackingInt(target.index)) == .cancel and model.pairing.standing) effects.add(.asked(.cancel, .{})),
+            .none, .opener, .panel, .menu_tab, .menu_row => {},
         }
     }
 };
 
 comptime {
-    for (.{ Cursor, Devices, Model }) |T| @import("layout.zig").whole(T);
+    for (.{ Cursor, Devices, Panel, Pairing, Model }) |T| @import("layout.zig").whole(T);
     std.debug.assert(@sizeOf(Model) <= constants.ui.model_most_bytes);
 }
 
@@ -178,11 +259,16 @@ pub fn step(comptime S: type, model: *Model, input: *const Input, speed: u8, eff
         .touch => {
             cursor.hide();
             const touched = input.of.touch;
-            if (touched.phase == .press) model.press(S, S.targets.at(touched.place.x, touched.place.y, model.showing()), effects);
+            if (touched.phase != .release) {
+                const target = model.on(S, input.at, touched.place);
+                model.keep(S, input.at, target);
+                if (touched.phase == .press) model.press(S, target, effects);
+            }
         },
         .button => if (input.of.button.down and cursor.clicked(input.at) and input.of.button.button == .primary) {
-            const on = cursor.place();
-            model.press(S, S.targets.at(on.x, on.y, model.showing()), effects);
+            const target = model.on(S, input.at, cursor.place());
+            model.keep(S, input.at, target);
+            model.press(S, target, effects);
         },
         .device => switch (input.of.device.kind) {
             .keyboard => model.devices.keyboard = input.of.device.present,
@@ -196,10 +282,28 @@ pub fn step(comptime S: type, model: *Model, input: *const Input, speed: u8, eff
         },
         .text, .wheel => {},
     }
-    // a panel opened or closed under a pointer at rest changes what is under it too
-    const place = cursor.place();
-    model.hot = if (cursor.live) S.targets.at(place.x, place.y, model.showing()) else .{};
-    return .{ .changed = !std.meta.eql(was, seen(model)), .tick_at = cursor.hides() };
+    return after(S, model, was, input.at);
+}
+
+/// A deck's brake, start or lift changed by its own control at a time: its panel shows it.
+pub fn adjusted(comptime S: type, model: *Model, deck: u8, at: units.MonoNs) Stepped {
+    const was = seen(model);
+    model.panels[deck].adjust(S, at);
+    return after(S, model, was, at);
+}
+
+/// The pairing's standing from the network's holder, at a time.
+pub fn paired(comptime S: type, model: *Model, pairing: Pairing, at: units.MonoNs) Stepped {
+    const was = seen(model);
+    model.pairing = pairing;
+    return after(S, model, was, at);
+}
+
+/// What a change at a time leaves its caller. A panel opened or closed under a pointer at
+/// rest changes what is under it too.
+fn after(comptime S: type, model: *Model, was: Seen, at: units.MonoNs) Stepped {
+    model.hot = if (model.cursor.live) model.on(S, at, model.cursor.place()) else .{};
+    return .{ .changed = !std.meta.eql(was, seen(model)), .tick_at = model.due(S, at) };
 }
 
 /// A page from the listing's holder, when its generation or its state moved. Whether the
@@ -219,9 +323,9 @@ pub fn refused(model: *Model) bool {
 
 /// All of a model that a reader sees: not when the cursor moved, nor its parts of a pixel,
 /// nor whether it is live, which `hot` shows.
-const Seen = struct { place: Input.Place, shown: bool, hot: Target, over: Showing.Over, browser: Browser, devices: Devices };
+const Seen = struct { place: Input.Place, shown: bool, hot: Target, over: Showing.Over, browser: Browser, devices: Devices, panels: [Model.decks]Panel, pairing: Pairing };
 fn seen(model: *const Model) Seen {
-    return .{ .place = model.cursor.place(), .shown = model.cursor.shown, .hot = model.hot, .over = model.over, .browser = model.browser, .devices = model.devices };
+    return .{ .place = model.cursor.place(), .shown = model.cursor.shown, .hot = model.hot, .over = model.over, .browser = model.browser, .devices = model.devices, .panels = model.panels, .pairing = model.pairing };
 }
 
 const testing = std.testing;
@@ -520,4 +624,72 @@ test "clicks alone keep the cursor shown; once hidden, the first only shows it a
     try testing.expect(woken.changed and model.cursor.shown and woken.tick_at.?.value() == 4 * hide_ns);
     _ = step(TestScene, &model, &click(3 * hide_ns + 1), 5, &effects);
     try testing.expectEqualSlices(Effect, &.{.asked(.next, .{ .generation = 4, .row = 0 })}, effects.slice());
+}
+
+const pop_ns = TestScene.overlay_times.pop_ns;
+const stay_ns = TestScene.overlay_times.hide_ns;
+
+fn touch(at: u64, phase: Input.Phase, target: Target) Input {
+    return .happened(.from(at), .touch, .{ .place = middle(target), .phase = phase });
+}
+
+test "a deck's block opens its panel, whose parts are pressed only while it is whole; the browser is beneath until then" {
+    const lock: Target = .{ .kind = .part, .deck = 1, .index = @backingInt(targets.Part.lock) };
+    var model = browsing(folder);
+    const t = 10 * hide_ns;
+    const opened = given(&model, &touch(t, .press, .{ .kind = .opener, .deck = 1 }), 5);
+    try testing.expect(opened.changed);
+    try testing.expectEqual(t + pop_ns, opened.tick_at.?.value());
+    try testing.expectEqual(Panel{}, model.panels[0]);
+    // still growing: what is under the place is the browser's
+    _ = given(&model, &touch(t + pop_ns - 1, .press, lock), 5);
+    try testing.expectEqual(t, model.panels[1].adjusted.value());
+    // whole: the part is pressed, the panel kept up, and nothing beneath is touched
+    const before = model.browser;
+    var effects: Effects = .{};
+    const at = t + pop_ns;
+    const whole = step(TestScene, &model, &touch(at, .press, lock), 5, &effects);
+    try testing.expectEqualSlices(Effect, &.{.asked(.part, .{ .deck = 1, .row = lock.index })}, effects.slice());
+    try testing.expectEqual(before, model.browser);
+    try testing.expectEqual(at + stay_ns + 1, whole.tick_at.?.value());
+    // a finger moving on it keeps it up and presses nothing; one lifted does neither
+    _ = given(&model, &touch(at + 5, .move, lock), 5);
+    _ = given(&model, &touch(at + 9, .release, lock), 5);
+    try testing.expectEqual(at + 5, model.panels[1].adjusted.value());
+}
+
+test "a pointer at rest marks a panel's part from when it is whole until it goes" {
+    const half: Target = .{ .kind = .part, .deck = 0, .index = @backingInt(targets.Part.half) };
+    var model: Model = .{};
+    _ = given(&model, &.happened(.from(1), .place, middle(half)), 5);
+    const t = 1_000;
+    const turned = adjusted(TestScene, &model, 0, .from(t));
+    try testing.expectEqual(Target{}, model.hot);
+    const whole = given(&model, &.happened(turned.tick_at.?, .tick, 0), 5);
+    try testing.expect(whole.changed);
+    try testing.expectEqual(half, model.hot);
+    const gone = given(&model, &.happened(whole.tick_at.?, .tick, 0), 5);
+    try testing.expect(gone.changed and gone.tick_at == null);
+    try testing.expectEqual(Target{}, model.hot);
+}
+
+test "the pairing box takes a press before the browser; CANCEL ends the code that stands; an ended code's box goes by itself" {
+    const cancel: Target = .{ .kind = .pairing, .index = @backingInt(targets.PairingPart.cancel) };
+    var model = browsing(folder);
+    const t = 10 * hide_ns;
+    const standing = paired(TestScene, &model, .{ .standing = true }, .from(t));
+    try testing.expect(standing.changed and standing.tick_at == null);
+    var effects: Effects = .{};
+    _ = step(TestScene, &model, &touch(t, .press, cancel), 5, &effects);
+    try testing.expectEqualSlices(Effect, &.{.asked(.cancel, .{})}, effects.slice());
+    // ended: the box says why, and its CANCEL has nothing to end
+    const before = model.browser;
+    const ended = paired(TestScene, &model, .{ .ended = true, .ended_at = .from(t) }, .from(t));
+    try testing.expectEqual(t + targets.pairing_said_ns, ended.tick_at.?.value());
+    _ = given(&model, &touch(t + 1, .press, cancel), 5);
+    _ = given(&model, &touch(t + 1, .press, .{ .kind = .pairing, .index = @backingInt(targets.PairingPart.box) }), 5);
+    try testing.expectEqual(before, model.browser);
+    // gone: the same place is the browser's
+    try testing.expect(!model.showing(TestScene, ended.tick_at.?).pairing);
+    try testing.expectEqual(null, given(&model, &.happened(ended.tick_at.?, .tick, 0), 5).tick_at);
 }
