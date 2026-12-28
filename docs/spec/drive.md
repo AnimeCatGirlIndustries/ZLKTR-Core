@@ -44,20 +44,21 @@ rule above only ever does that: each of its names is shorter than the one before
 
 | Step | What |
 |---|---|
-| 1 | The room is known: the file's whole size (`form_file.Plan.size()` for a converted one) against the drive's free space. Too little is refused before anything is written |
+| 1 | The room is known: the file's whole size (`form_file.Plan.size()` for a converted one) against the drive's free space. Too little is refused before anything is written. So is a path that has a file already: this adds files and replaces none, and the check comes before the note, since a note is leave to remove what is at its path |
 | 2 | A note is written whole into `.zlktr/incoming/`, by the rule above: the path the file is to have, one line, under a name of 16 hex digits. Its directory is synced |
-| 3 | The path's directories are made where they are missing. A file already at the path is refused: this adds files, and replaces none |
+| 3 | The path's directories are made where they are missing |
 | 4 | The file is written at its own path, front to back, in pieces (`form_file.Writing` gives them so), then synced and closed, and its directory synced |
 | 5 | The note is removed and `incoming/` synced. The file is then the drive's |
 
 | After a pull, or a write that failed | |
 |---|---|
-| A note is there | whoever writes to the drive next, before it adds anything, removes the file at the note's path, then the note. The file was new, so nothing its owner had is lost. A path the rule for one refuses (`files.op.wellFormed`), or one that names a directory, removes nothing but the note |
+| A note is there | whoever writes to the drive next, before it adds anything, removes the file at the note's path, then the note. The path had no file when the note was written, so nothing its owner had is lost, unless another program put a file there since. A path the rule for one refuses (`files.op.wellFormed`), or one that names a directory, removes nothing but the note |
 | The file is whole and its note was not yet removed | it is removed too and is made again. Rare, and simpler than proving that it is whole |
 | A program that knows nothing of notes, or a drive that is read-only | may show the unfinished file. A deck refuses one in the page form by its size against its mark ([audio-form.md](audio-form.md)); another kind is refused where its header counts more audio than there is |
 
 Open:
 
+- A file another computer puts at a note's path between the pull and the repair would be removed. The note could hold the file's size too, or the path be one only this program makes.
 - `Op` has no act that makes a directory, and none that says a drive's free space.
 - Whether a file sent over 9P takes this too: the holder has the path only at `commit`
   today ([tree.md](tree.md#sending-files-to-a-library)).
