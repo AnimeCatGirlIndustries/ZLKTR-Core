@@ -40,6 +40,14 @@ pub const Header = union(enum) {
         };
     }
 
+    /// Channels as the file holds them: an MP3 may have one, every other kind taken has two.
+    pub fn channels(header: Header) u8 {
+        return switch (header) {
+            .pcm, .flac => 2,
+            .mp3 => |info| info.channels,
+        };
+    }
+
     /// Where the audio begins in the file: the first sample, the first frame.
     pub fn audioOffset(header: Header) u64 {
         return switch (header) {
@@ -118,8 +126,10 @@ test "the accessors read each kind alike" {
     try testing.expectEqual(@as(u32, 48_000), p.rate());
     try testing.expectEqual(@as(?u8, 24), p.bits());
     try testing.expectEqual(@as(u64, 44), p.audioOffset());
-    const m: Header = .{ .mp3 = .{ .audio_offset = 417, .frames = 1, .rate = 44_100, .skip = 529 } };
+    const m: Header = .{ .mp3 = .{ .audio_offset = 417, .frames = 1, .rate = 44_100, .skip = 529, .channels = 1 } };
     try testing.expectEqual(@as(?u8, null), m.bits());
+    try testing.expectEqual(@as(u8, 2), p.channels());
+    try testing.expectEqual(@as(u8, 1), m.channels());
     try testing.expectEqual(@as(?Span, null), m.region(1 << 20));
 }
 

@@ -7,7 +7,7 @@ What is built is in [plan.md](plan.md). The Arrow catalogue and library operatio
 | Proposals | the track store as an Arrow file ([spec/store.md](spec/store.md)); the write path of a track's state, database first and then the file's tag as a whole count ([below](#a-tracks-state-written-in-one-place)), agreed with the 9P session's `played`; the service's ops as the desktop drafted them and the deck read them ([below](#the-services-ops-as-first-drafted)) |
 | Constraints | the [answered decisions](#answered) C4, C10, C14, C15 and C17, and the play rule (heard 30 s in total, once: [ninep-plan.md](ninep-plan.md#what-counts-as-a-play)) |
 | Open decisions | **C9** whether the store is the catalogue of tracks, and whether "in our container" means an entry of a pack or a file of its own under `.zlktr` (store.md marks both): these gate the store's reader and writer. **C1** the schema's sitting, now over what SQLite keeps beside the store, and **C6** the version's two parts, before any drive is written. **C2** the container's Q1 to Q7 with the detail extent agreed with the deck (K2). **C5** an MP3's audio region: no MP3 has an audio key until it is defined. **C7**, **C8**, **C16**, **C18** |
-| Next, once C9 is answered | the store's reader in `zlktr_core` (core asked: every offset and length from Arrow's footer checked against the entry, no count from the file driving a loop past a constant, vectors for a truncated footer and a lying offset; `unsupported_store` the next free number in its group); its writer; vectors by pyarrow, `uv run --with pyarrow`; then import, a scan's reconciliation and the tag writer, in the phases of [library development](library-development.md#order-of-work) |
+| Next, once C9 is answered | the store's reader in `zlktr_core` (core asked: every offset and length from Arrow's footer checked against the entry, no count from the file driving a loop past a constant, vectors for a truncated footer and a lying offset; `unsupported_store` the next free number in its group); its writer; vectors by pyarrow, `uv run --with pyarrow`; then the rows a scan keeps ([import.md](spec/import.md#with-a-store)) and the tag writer, in the phases of [library development](library-development.md#order-of-work) |
 | Kept, not merged | prototype `library-wip`: statements, browse and write batch over the tables as first proposed, synchronous. Much of it is moot if C9 is taken as proposed; its internals may serve the lists and history. Refusal 162 is held for its `batch_too_large` (core's `refusal.zig` says so); `create`'s signature change in it was never told to a consumer |
 | Readings | where Serato keeps a play count, and `tags.texts` run over 3,320 real files: stated whole, with the date, the tools and every number, in [spec/tags.md](spec/tags.md#what-a-library-serato-made-shows). The database's sizes and the Arrow file's are in [Measured](#measured) |
 
@@ -47,7 +47,7 @@ What it changes here, if taken:
 | The schema | `file`, `track`, `track_file`, `asset` and `row_waveform` are not tables; twelve indexes go. S1, S2, S6, S7, S9, S11 and S12 dissolve; S4's version of two parts now covers two files; S3's `grid` table, the points and the lists stay, naming a track by its uid |
 | The layers | the store's codec joins layer 1 and its reads layer 2, with no SQLite: `page`, `find` and most of `track` become reads of columns, which a deck's disk thread makes itself. The service and its owner (option A) are then for lists and history alone, and browsing waits on no library thread |
 | Sync | "what changed since" for tracks is the edits' rows and, once a store holds them, a rev for each track in it; sync's merge is still the desktop's |
-| Import | its output is a row of columns, not a row of a table; a scan's reconciliation and the tags' reading are as they were |
+| Import | its output is a row of columns, not a row of a table; which track a file is, is [import.md](spec/import.md#with-a-store)'s; the tags' reading is as it was |
 | What is lost | a join in SQL between a list and its tracks' fields, so a playlist sorted by anything but its own order is the reader's work (already unbounded on a deck); one transaction over both, so the store is written first and SQLite names the store it goes with, as a pack's entry and its row |
 
 ### The store as an Arrow file
@@ -228,7 +228,7 @@ With the deck's line to read before any is.
 | `track` | a track's uid | the row whole, its files, points and grid | both | yes, by the tables' caps |
 | `lists` | a parent list or the top; a cursor; a count up to a cap | capped copies of list rows | both | yes |
 | `overviews` | up to a screen of tracks | each one's overview, in one op | both | yes |
-| `files` | a root; a cursor by path; a count up to a cap | each file row's path, size, modified time and audio key | a scan's reconciliation | yes |
+| `files` | a root; a cursor by path; a count up to a cap | each file row's path, size, modified time and audio key | a scan | yes |
 | `write` | a batch of rows | the rev it made, and the tables and lists it touched | both | yes, by the batch's cap |
 | `changed` | a rev | the library's rev now, and the tables and lists touched since | both | yes |
 | `seek` | a view; a sort; a row's ordinal | the cursor at that ordinal | a window's scroll bar | **no**: walks the index |

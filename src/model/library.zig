@@ -58,6 +58,9 @@ pub const File = struct {
     depth_bits: u8,
     bitrate_kbps: ?u16,
     frames: Frames,
+    /// The audio region, which the key was made of: where it begins in the file, and its bytes.
+    region_offset: u64,
+    region_bytes: u64,
     analysis: enums.Analysis,
     missing: bool,
 
@@ -265,6 +268,8 @@ fn fileOf(encoding: enums.Encoding, depth: u8, rate: u32, kbps: ?u16) File {
         .depth_bits = depth,
         .bitrate_kbps = kbps,
         .frames = 0,
+        .region_offset = 0,
+        .region_bytes = 0,
         .analysis = .none,
         .missing = false,
     };

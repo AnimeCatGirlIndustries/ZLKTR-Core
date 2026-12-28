@@ -35,6 +35,8 @@ pub const Info = struct {
     rate: u32,
     /// Decoded samples to pass over at the start: the encoder's delay and the decoder's.
     skip: u32,
+    /// 1 or 2, by its first frame.
+    channels: u8,
 };
 
 /// The longest a frame is: MPEG-1 at 320 kbit/s and 32,000 Hz, padded.
@@ -115,7 +117,7 @@ pub fn parse(source: anytype) Error!Info {
     }
     const total = @as(u64, count) * header.samples;
     if (total <= delay + padding) return error.Empty;
-    return .{ .audio_offset = offset + header.bytes, .frames = total - delay - padding, .rate = header.rate, .skip = delay + constants.audio.mp3_decoder_delay };
+    return .{ .audio_offset = offset + header.bytes, .frames = total - delay - padding, .rate = header.rate, .skip = delay + constants.audio.mp3_decoder_delay, .channels = if (first[3] >> 6 == 3) 1 else 2 };
 }
 
 test "a frame's header: each version's samples, rate and length; a reserved or other layer is none" {

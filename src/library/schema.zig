@@ -377,6 +377,49 @@ fn withSchema() !*sqlite.Db {
     return db;
 }
 
+/// Each field of `Row` is a column of `table`, null where the column may be, and each column is
+/// a field or one of `others`, which something else fills.
+fn expectColumns(db: *sqlite.Db, comptime Row: type, comptime table: []const u8, others: []const []const u8) !void {
+    const statement = try sqlite.prepare(db, "SELECT name, \"notnull\" FROM pragma_table_info('" ++ table ++ "')");
+    defer sqlite.finalize(statement);
+    var fields: usize = 0;
+    var left: usize = 0;
+    while (try sqlite.step(statement)) {
+        const name = sqlite.columnText(statement, 0);
+        errdefer std.debug.print("{s}.{s}\n", .{ table, name });
+        const optional: ?bool = inline for (@typeInfo(Row).@"struct".field_names, @typeInfo(Row).@"struct".field_types) |field, T| {
+            if (std.mem.eql(u8, field, name)) break @typeInfo(T) == .optional;
+        } else null;
+        const other = for (others) |o| {
+            if (std.mem.eql(u8, o, name)) break true;
+        } else false;
+        try testing.expect((optional != null) != other);
+        if (optional) |may| {
+            try testing.expectEqual(sqlite.columnInt(statement, 1) == 0, may);
+            fields += 1;
+        } else left += 1;
+    }
+    try testing.expectEqual(@typeInfo(Row).@"struct".field_names.len, fields);
+    try testing.expectEqual(others.len, left);
+}
+
+test "a row's type and its table are one: each field a column, each column a field or filled by another" {
+    const db = try withSchema();
+    defer sqlite.close(db);
+    const rows = core.model.library;
+    // the store's own: its row id, its change counter, its tombstone
+    try expectColumns(db, rows.File, "file", &.{
+        "id", "rev",
+        "content_hash", // a transfer or a verify
+        "artwork", // the picture's entry
+    });
+    try expectColumns(db, rows.Track, "track", &.{
+        "id", "rev", "deleted",
+        "title_key", "artist_key", "album_key", "genre_key", // sort keys, made as the text is written
+    });
+    try expectColumns(db, rows.Point, "point", &.{ "track", "rev", "deleted" });
+}
+
 /// Fails the test when the plan of `query` scans a table or an index, or builds a temporary
 /// B-tree, or does not search as `search` says: an index and the range it seeks, as
 /// SQLite's plan writes them. schema.md, Bounded work.

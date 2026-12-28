@@ -1,7 +1,7 @@
 # import: a file's facts, its rows, and what a scan found
 
-`read`, `trackRow` and `isAudioName` are **built**; the rest is **proposed**. The first two
-are agreed by the desktop. Phase 3 of the [library plan](../library-development.md#order-of-work). For the desktop's scan
+**Built**, but for [what a store does](#with-a-store), which is **proposed**. `read` and
+`trackRow` are agreed by the desktop. Phase 3 of the [library plan](../library-development.md#order-of-work). For the desktop's scan
 (`zlktr-desktop`, `docs/spec/library.md`), which walks folders, opens files and holds the
 results. Core opens nothing, waits for nothing and allocates nothing.
 
@@ -71,8 +71,9 @@ pub fn trackRow(facts: *const Facts, room: *const Room, given: Given) library.Tr
 pub fn fileRow(facts: *const Facts, given: GivenFile) error{NoAudioKey}!library.File
 ```
 
-Pure. `Given` is what a file does not say: for a track its uid and when it was added. The caller
-makes uids; Core has no random source. A row is a view: its texts are slices of `room`, to be copied
+Pure. `Given` is what a file does not say: for a track its uid and when it was added, for a file its
+root, its path, and the size and time it was read under. The caller makes uids; Core has no random
+source. A file's row holds the path it was given, not a copy. A row is a view: its texts are slices of `room`, to be copied
 before the next `read` with it.
 
 | `Track` | From |
@@ -89,9 +90,9 @@ before the next `read` with it.
 
 | `File` | From |
 |---|---|
-| `container`, `encoding`, `rate_hz`, `channels`, `depth_bits`, `frames` | the header; for an MP3 `depth_bits` 0. The header gains an MP3's channels, which it reads and does not keep |
+| `container`, `encoding`, `rate_hz`, `channels`, `depth_bits`, `frames` | the header; for an MP3 `depth_bits` 0, and `channels` its first frame's |
 | `bitrate_kbps` | `Facts.bitrate_kbps`, null for all but an MP3 |
-| `region_offset`, `region_bytes` | new fields, `audio.Header.region` |
+| `region_offset`, `region_bytes` | `audio.Header.region`: what the key was made of |
 | `audio_key`, `path`, `size_bytes`, `mtime_ms`, `root` | the key; given |
 | `analysis`, `missing` | none; false |
 
@@ -102,14 +103,17 @@ Made fit to store: `texts` gives valid UTF-8. A control character becomes a spac
 a zero-width space and a soft hyphen are dropped; spaces at either end go. The text only gets
 shorter, so `read` does it in `Room`, once. It is for the row and is never written back to a file.
 
-A test ties the types to the schema: every field of `File`, `Track` and `Point` is a column of its
-table, and every column is a field or stands in a list in the test that says who fills it (`id`,
-`rev`, `deleted`, the sort keys, `content_hash`, `artwork`).
+A test in `src/library/schema.zig` ties the types to the schema: every field of `File`, `Track` and
+`Point` is a column of its table, null where the column may be, and every column is a field or stands
+in the test's list of those filled by others (`id`, `rev`, `deleted`, the sort keys, `content_hash`,
+`artwork`, a point's `track`).
 
 ## What a scan found
 
 A file's name across scans is its root's uid and its path, as bytes. Its version is its size and
-modification time, to the millisecond as the system gives it.
+modification time, to the millisecond as the system gives it, **taken before it is read**. Taken
+after, a file that grew during the read would be kept with its new version and its old facts, and
+never read again.
 
 While the desktop holds its table in memory, these rules are all there is, and they are the
 desktop's to apply:
@@ -125,22 +129,44 @@ desktop's to apply:
 
 ### With a store
 
-Proposed, for phase 4. **A track is its audio, not its path.** A file belongs to the track whose
-audio has its key, as two libraries' tracks are matched already ([sync.md](sync.md#matching)).
-Nothing pairs a file gone with a file come, so nothing depends on when, or in what order, a scan
-met them.
+Proposed, for phase 4. **A track is its audio, not its path.** Nothing pairs a file gone with a file
+come, so nothing depends on when, or in what order, a scan met them.
+
+The [schema](schema.sql) as proposed cannot hold this. `track_file` names a file's row, and a file's
+row is one a path: once a path holds other audio, the key of what lay there is nowhere. These changes
+to it go to the decision on version 1's tables
+([decision 6](../library-development.md#decisions-that-gate-the-work)):
+
+| Table | Change | Why |
+|---|---|---|
+| `track_file` | `audio_key` in place of `file` | a track keeps its audio's name whatever becomes of the files. `model.library.Stem` holds it so already. Its files are those of that key, by `file_audio_key` |
+| `file` | `audio_key`, and the columns a header gives, may be null; `refused`, null or a refusal's number | a refused file is known by its path and version, so it is not opened at every scan, and is listed with its word |
+| `file` | `reader`, the version of the reader that made the row | below |
+
+A file joins a track by the rule that joins two libraries' ([sync.md](sync.md#matching)): the same key
+and the same count of frames.
+
+| A file's key | Follows |
+|---|---|
+| is a track's stem 0 | it is that track's |
+| is only another stem of a set | it is that stem, and no track of its own |
+| is no track's | a new track, with its marks |
+| is none: the page form, or no audio | a row, and no track. A file in the page form is a copy, and its source is the track; where a desktop puts one on a drive it writes the source's key itself ([decision 15](../library-development.md#decisions-that-gate-the-work)). Every MP3 has a key first, or phase 4 does not begin |
 
 | What happened | Follows |
 |---|---|
-| Moved, renamed, two names swapped, taken to another root, or met in a scan that was cancelled | the key's track, with its points, plays and lists |
-| Retagged | the same key, so the same track. Its texts are taken again |
-| Other audio under the old name | the file is that audio's track's. The old track has no file |
-| No file of a track is left | the track is missing: a mark, with all it has kept. A file with its key brings it back, at any path |
-| Two files with one key | one track. It plays from the first of them by root and path, and from the other when that one goes. So a copied file shows once: a choice the owner should see before it is stored |
-| A file with no key | is known by its path alone, and moved is another track. So it is for every MP3 until C5 is answered |
-| A known file now refused | is listed as refused, and its track has no file |
+| Moved, renamed, two names swapped, taken to another root, or met in a scan that was cancelled | only `file` rows change. The key's track has its points, plays and lists |
+| Two files with one key | one track. So a copied file shows once: a choice the owner should see before it is stored |
+| Which of them is played | the first by root and path that is present: its root is there, and the file is not `missing` |
+| Whose texts it has | those of the first by root and path that is not `missing`, whether or not its root is away, so a disk unplugged changes no text. When that file goes, the next is read again |
+| Retagged | the same key, so the same track. Its texts are taken again if they are that file's |
+| Other audio under the old name | the row takes the new key, and the file is that audio's track's |
+| No file has a stem's key | that stem is missing. A track with none of its stems is missing: a mark, with all it has kept. A file with the key brings it back, at any path |
+| A file is gone, here and above | only when its folder was read to its end and it was not in it, or the folder above was and this one was not in it. A root that is away, a folder that could not be read and a scan that was stopped make no file `missing` and forget nothing |
+| A missing track that holds nothing of a person's: no point, play, list, rating or edit of theirs | the owner's choice, question 55: forgotten [recommended], or kept. A file scanned while it is copied, or saved again by an editor, has another key each time and would leave one behind each time |
+| A known file now refused | its row says so and has no key |
 | A refused file that is gone | is forgotten |
-| A program that reads more than the last | each row says which version of the reader made it. An older one is read again: a file once refused, an MP3 once its key is defined |
+| A program that reads more than the last | an older `reader`'s row is read again: a file once refused |
 
 ## What waits
 
@@ -150,8 +176,9 @@ Built now is only what holds under every answer.
 |---|---|
 | 28, how the track list is stored | nothing. A row's values are the same in columns or in a table |
 | 29, what the first library holds | nothing. Tags, notes and self-filling playlists are not in a file |
+| 55, a missing track with nothing of a person's | nothing until there is a store |
 | 34, AAC | with (b), the header reads an `.m4a`, and its key's region and its tags are defined. Until then it is refused. No type here changes: `Container` and `Encoding` have its cases |
-| [C5](../library-plan.md#decisions), which bytes of an MP3 its key is made of | **not among the numbered questions, and it holds up the most.** Until it is answered an MP3 has no key, so no `File` row, and moved it is another track. In the one collection counted, 23,280 of 43,669 files are MP3. In memory that costs nothing, as nothing is stored. Once stored it would lose a track's points and plays at a move, so it is answered before phase 4. [Proposed](audio.md#open): the first frame to the file's end, less the tags at the end |
+| 54 ([C5](../library-plan.md#decisions)), which bytes of an MP3 its key is made of | **it holds up the most.** Until it is answered an MP3 has no key, so no `File` row, and moved it is another track. In the one collection counted, 23,280 of 43,669 files are MP3. In memory that costs nothing, as nothing is stored. Once stored it would lose a track's points and plays at a move, so it is answered before phase 4. [Proposed](audio.md#open): the first frame to the file's end, less the tags at the end |
 | O7, the musical key's cases | `Track.key` is null until then |
 
 ## Tests
@@ -164,12 +191,12 @@ All over files made in the test by `tags.build` and the header vectors. No file 
 | Each value read | the readers' own vectors, made apart from the Zig code; here, that each reaches its field |
 | A cancelled scan | a source that fails at its nth read, for every n: `ReadFailed`, and nothing asked after it |
 | The bytes and the largest read | a source that counts, over a file a container |
-| With a store: a track kept through every change above | a made-up tree changed at random and scanned, scans cancelled among them; each track's file against a plain model that knows what was moved |
+| With a store: a track kept through every change above, and nothing forgotten that a whole reading did not show gone | a made-up tree changed at random and scanned, with scans cancelled, roots away and folders that cannot be read among them; each track's file against a plain model that knows what was moved |
 
 ## Order of work
 
 1. `read` and `trackRow`: done. The desktop's scan and table can be built on them.
-2. `fileRow`, the header's addition and the schema's test.
+2. `fileRow`, an MP3's channels and the schema's test: done. Nothing calls `fileRow` before the store does.
 3. With the store, phase 4: which track a file is.
 
 ## Not in this piece

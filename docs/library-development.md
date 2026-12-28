@@ -8,7 +8,7 @@ what to delete, what to consolidate and the order of the remaining work.
 
 Read at Core `548fe48`, XZ `0444bc7` and Desktop `df693eb`. The rows about
 building and linking Core were read again at Core `025115b`, XZ `ab79a3c` and
-Desktop `00b4533`. The prune table, the lost device event
+Desktop `00b4533`. The lost device event
 and the documentation defects were read again at Core `99a7424`, Desktop
 `0f7f399` and XZ's prune, on `d465719`. Findings come from reading source, and
 [what the unit gives](#what-the-unit-gives) from the board's documents and
@@ -174,17 +174,12 @@ reason for anything here.
 
 ## Prune
 
-Delete in the change that proves no caller, with the owning tests.
-
-| Where | Remove | Reason |
-|---|---|---|
-| `dt:tools/check-discovery.py` | Run it on a network or remove it | Run on 2026-12-27 where the process may send no multicast: no packet was seen, so none is checked. It needs a session macOS lets onto the local network |
-
-Hold these. Each waits for a named phase and is removed there if it gains no caller.
+Nothing is left to remove. Hold these. Each waits for a named phase and is removed there if it gains no caller.
 
 | Held | Until |
 |---|---|
-| `model.library` rows, the stored enums, `audio_key.compute`, `sortkey`, `Play.counts`, the `constants.drive` names but the settings file's two | Phase 3 gives them a caller |
+| `model.library` rows but `Track`, the stored enums, `import.fileRow`, `Play.counts`, the `constants.drive` names but the settings file's two | Phases 4 to 6 |
+| `sortkey` | Phase 3: Desktop's sorted rows |
 | Unused SQLite wrappers (`bindInt`, `bindText`, `bindBlob`, `columnBlob`, `reset`) | Phase 4 statements |
 | `Device` fields `tree_version`, `schema_version`, `batch_rows`, `changes_rows`, `write_ahead_ms`, zero in every program | Phase 6. Removing them changes a record on the wire and needs approval as a format change |
 | The deck's play report: `Request.played`, `Disk.counted`, `Loader.played`, `net/plays.zig` and an open to write in `files.peer` | Phase 6. Kept by decision 3 |
@@ -199,7 +194,6 @@ the one definition. The last column names the phase that closes the row.
 | Concept | Definitions today | One definition | Closed by |
 |---|---|---|---|
 | The settings file | Core's codec on the deck. Desktop's parser ignores a bad line where Core's refuses | Core's codec | Phase 3, with Desktop's roots |
-| Audio facts | `audio.Header` cannot fill `model.library.File`: no channel count, bitrate or container | Import, phase 3 | Phase 3 |
 
 ## Two paths to one result
 
@@ -235,11 +229,11 @@ moving the umbrella pins. Phase 3 stands on phase 1's identity, version and path
 |---|---|---|
 | 0. Documents | Left: the [defect above](#documentation-defects), which waits for decisions 5 and 6. No source change | Every cited label resolves. Build state is in one document a repository |
 | 1. Consolidation | Done: [text held in a value, a browser's row and page, a drive's states](spec/browser.md), a uid's text, a file's version, [the served tree's places](spec/tree.md#the-fixed-places-defined-once), [reaching a peer](spec/ninep.md#reaching-a-peer), [a session as a volume](spec/ninep.md#a-session-as-a-volume) with its test against Desktop's real server, [what a server keeps of pairing](spec/ninep.md#what-a-server-keeps) and [why a drive is refused](spec/model.md#a-sockets-drive-and-the-mappings). The navigator [stays in the deck](spec/browser.md#the-navigator) until a second program calls it | Each of these has one definition and the copies are deleted. Met, but for the few names in larger values that [browser.md](spec/browser.md#text-held-in-a-value) leaves as they are: what the [table](#one-definition-for-each-shared-rule) still has is phase 3's |
-| 2. Prune and browse | Built: a listing kept across pages, a bad name skipped and counted, a folder's fault shown, a file's version and length checked at a refill, a device a deck cannot look at said in its log, Desktop's listing made a piece at a time. Left: the prune table. A drive's state shown. An order for rows | Every name in the prune table is gone or has a caller, and every held name has its phase. A page turn costs one page's reads. A file replaced during play is refused by name |
+| 2. Prune and browse | Built: a listing kept across pages, a bad name skipped and counted, a folder's fault shown, a file's version and length checked at a refill, a device a deck cannot look at said in its log, Desktop's listing made a piece at a time. Left: a drive's state shown. An order for rows | Every [held name](#prune) has its phase. A page turn costs one page's reads. A file replaced during play is refused by name |
 | 3. Import and Desktop's files | Core: import as a pure function from header, tags, markers and audio key to a row, with a test tying each row field to a schema column ([import.md](spec/import.md)). Desktop: several roots, a cancellable scan, a bounded channel to the owner, a published window of sorted rows held in memory, a root change that keeps other connections | A generated directory of 50,000 files scans, cancels and restarts while a controller lists and reads. Proposed limit: no served read or listing takes longer than 1 s during the scan, against the deck's 10 s peer deadline. Past the limit the scan yields to serving. A stale result cannot fill a removed root. Track text is on Desktop's screen |
 | 4. Storage | After decisions 5 to 7, decision 4's SQLite options and the list's storage in decision 14. Consumers link `zlktr_library`. The store's reader, then its writer, with vectors from a second implementation and refusals for a truncated footer and a false offset. Schema version 1. Statements with their query plans tested. The service with `submit`, `turn` and `take` | Desktop writes a library that reopens. The deck's 32-bit build reads it in the ARM tests |
 | 5. A prepared drive | A path's bytes round-tripped between macOS and the deck's exFAT first. Desktop writes `.zlktr` on a drive. The deck opens it on a library thread and pages tracks by a sort. Track text on the deck's screen | A drive made on Desktop browses and loads on the unit. Proposed limits, twice the [earlier readings](#measurements-to-reuse): open within 36 ms cold, a page of 12 rows within 58 ms cold and 0.62 ms warm. A write to the drive's log is the shuttle's, after its urgent reads; the longest it holds up a load is measured, and no playing deck runs out. Past a limit the phase is open and the page's shape or the schema is revisited |
-| 6. The library over 9P | The tree's library nodes. A `ctl` holder on Desktop and the tag writer. A play meter on the deck. A deck reading a peer's store by ranges. Desktop's client tested against the deck's real server | A play heard for 30 s is counted once across a retry and a restart of the link. The play report has a caller |
+| 6. The library over 9P | The tree's library nodes. A `ctl` holder on Desktop and the tag writer. A play meter on the deck. A deck reading a peer's store by ranges. Desktop's client tested against the deck's real server, all of it that stands by then | A play heard for 30 s is counted once across a retry and a restart of the link. The play report has a caller |
 
 ## Dependencies on other work
 
