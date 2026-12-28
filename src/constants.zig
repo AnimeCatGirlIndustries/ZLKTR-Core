@@ -377,7 +377,7 @@ pub const ui = struct {
     pub const model_most_bytes = 1024;
     /// The most effects one input leaves.
     pub const effects_most = 16;
-    /// How long after its last motion the cursor is hidden, in ms. PROVISIONAL: a guess.
+    /// How long after its last motion or press the cursor is hidden, in ms. PROVISIONAL: a guess.
     pub const cursor_hide_ms = 3_000;
 };
 

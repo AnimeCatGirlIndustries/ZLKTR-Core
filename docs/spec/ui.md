@@ -1,6 +1,6 @@
 # ui: the interface's state, what it is sent and what it shows
 
-**Proposed; of this the keys and their table (`src/ui/keys.zig`) the inputs that carry no deck's value (`src/ui/input.zig`), the targets (`src/ui/target.zig`), of the model the cursor, `hot`, the panel, the browser (`src/ui/browser.zig`) and the devices, with their part of the step (`src/ui/model.zig`), and the effects to the listing's holder (`src/ui/effect.zig`) are in code. Nothing uses them yet, and nothing may until the deck panels and the pairing box are in the model: a press on either would reach what is beneath.** One model of everything on a screen that is not a
+**Proposed; of this the keys and their table (`src/ui/keys.zig`), the inputs that carry no deck's value (`src/ui/input.zig`), the targets (`src/ui/target.zig`), of the model the cursor, `hot`, the panel, the browser (`src/ui/browser.zig`) and the devices, with their part of the step (`src/ui/model.zig`), and the effects to the listing's holder (`src/ui/effect.zig`) are in code. Nothing uses them yet, and nothing may until the deck panels and the pairing box are in the model: a press on either would reach what is beneath.** One model of everything on a screen that is not a
 deck's own state, one function that changes it, and the projections that show it. A
 controller and a desktop run the same model with the same inputs; a target supplies its
 devices and its display. What exists today and what moves is in
@@ -179,7 +179,7 @@ So one function says what a target does, however it was reached.
 | The cursor | moves by `motion`: `speed` fifths of a pixel a count, where `speed` is `pointer.speed`, so 5 is a pixel a count; clamped to the panel. Shown from its first motion; hidden `constants.ui.cursor_hide_ms` (3,000, a guess) after its last motion or press, at any touch, and when the last pointing device goes. Drawn only on a target with no cursor of its own: where `place` is the input the model holds the place and the scene draws none |
 | Hover | sets `hot` and nothing else: the focus stays where it is, no panel opens, no value changes |
 | A click with the cursor hidden | shows the cursor where it is and presses nothing: nobody saw what it was on. A target whose window system owns the cursor sends the `place` before each `button`, so there a click always acts |
-| A row of the browser | a touch or a click chooses it; `activate` and OPEN open the one chosen. It is the one target where the three differ |
+| A row of the browser | a touch or a click chooses it; `activate` and OPEN open the one chosen. It is the one target where `activate` differs from the other two |
 | A press or a click | activates the target and gives it the focus, but for an on-screen key, which never takes the focus from its text field |
 | A wheel | scrolls the list under the cursor; the focus does not move |
 | Focus's order | within a panel, by the targets' places: `next` and `previous` go along a list, an arrow to the nearest target that way, each stopping at an edge. A list scrolls to keep the focus in sight |
@@ -231,7 +231,7 @@ past.
 |---|---|
 | `deck` | a deck's ring: a control, a load, a row |
 | `set` | the target: a device row to act on (a brightness, the pointer's speed) |
-| a page asked for (`up`, `previous`, `next`, `refresh`, `enter`), `load`, `eject`, `search` | the listing's holder. Each names the page's generation and the row, so a page gone since names no other file. After a page is asked for nothing more is asked or chosen until a page of another generation comes, or `ui.refused` says that the asking could not be taken. The holder answers every page asked for with one of the two, also where it finds nothing to do. The browser put up again starts at the page's first row and may ask, whatever was left unanswered. `search` carries the field's text at `enter`; a query as it is typed is not sent |
+| a page asked for (`up`, `previous`, `next`, `refresh`, `enter`), `load`, `eject`, `search` | the listing's holder. Each names the page's generation and the row, so a page gone since names no other file. After a page is asked for nothing more is asked or chosen until a page of another generation comes, or `ui.refused` says that the asking could not be taken. The holder answers every page asked for with a new generation, also where it finds nothing to do, but for one that names an older generation than its own: that is already answered, and it does nothing with it. `ui.refused` is the caller's, for a ring that was full. The browser put up again starts at the page's first row and may ask, whatever was left unanswered. `search` carries the field's text at `enter`; a query as it is typed is not sent |
 | `pair` | the network's holder |
 | `standby` | the target |
 | `tick_at` | the caller: when the model next needs the time (the cursor's hiding, an overlay's end). Said by every step beside its effects, in place of the last one said. None, and the caller needs no timer |
@@ -246,7 +246,7 @@ saved, and looks again at its own next deadline.
 The caller is the thread that runs the step: a controller's controls thread, a desktop's
 owner task. On a desktop every effect but `set` and `standby` is carried out inside the
 library; no effect crosses the bridge to be routed back. An effect that cannot be carried
-out (a ring full) comes back through `ui.refused` (a page asked for) or, for a deck's, a `refused` input, so the model never shows what was not
+out (a ring full) comes back through `ui.refused` when it is a page asked for. A load, an eject or a deck's that met a full ring is counted by the caller and the press is lost: nothing in the model shows it as done, so the model never shows what was not
 done.
 
 ## Shown
@@ -293,7 +293,7 @@ on that one clock, and a test gives the times it likes: no check of this module 
 | Check | Where |
 |---|---|
 | each input's row above as a case of `step`, with the model and effects it leaves | Core's tests, a host and the 32-bit target |
-| a touch, a click and `activate` on one target leave the same model and effects | Core's tests |
+| a touch, a click and, but for a browser's row, `activate` on one target leave the same model and effects | Core's tests |
 | the most effects an input makes fits the list; the model and an input fit their bounds; each C declaration matches its type | compile time |
 | the same inputs give the same model on a controller and a desktop | one recorded sequence replayed by both programs' tests |
 | the frame for a model is the same list every time | the scene's tests |

@@ -17,7 +17,7 @@ pub const View = struct { width: u15, height: u15 };
 
 /// The cursor a pointing device moves.
 pub const Cursor = extern struct {
-    /// When it last moved.
+    /// When it last moved or a button of its device was pressed.
     moved: units.MonoNs = .from(0),
     /// Its place in parts of a pixel (`constants.ui.cursor_parts`), so that a slow motion
     /// at a low speed adds up and is not rounded away.
