@@ -6,6 +6,7 @@ const std = @import("std");
 const core = @import("../root.zig");
 const draw = core.draw;
 const Fault = core.files.Fault;
+const limits = core.constants.browser;
 const Page = core.browser.Page;
 const Row = core.browser.Row;
 const Standing = core.browser.Standing;
@@ -35,32 +36,31 @@ pub fn Of(comptime N: type) type {
             .close = "CLOSE",
         });
 
-        /// What a row is, said at its right end.
-        const what_words = struct {
-            const folder = "DIR";
-            const file = "FILE";
-            const eject = "EJECT";
-            const reached = "PRESENT";
-            const unreached = "NO SERVER";
-            const all = [_][]const u8{ folder, file, eject, reached, unreached, Standing.ejected.word(), Standing.absent.word() };
-        };
-
-        /// A folder or a file; a present drive's `EJECT`, which is a target; an ejected one's
+        /// What a row is, at its right end: a folder or a file; a present drive's `EJECT`, which is a target; an ejected one's
         /// `EJECTED` (it may be pulled); whether the desktop is reached. The five other states
         /// of a drive are drawn as an empty socket until their words are chosen
         /// (docs/spec/browser.md): here alone.
         fn said(what: What) []const u8 {
             return switch (what) {
-                .folder => what_words.folder,
-                .file => what_words.file,
+                .folder => "DIR",
+                .file => "FILE",
                 .drive => |standing| switch (standing) {
-                    .present => what_words.eject,
+                    .present => "EJECT",
                     .ejected => standing.word(),
                     .absent, .checking, .refused, .mounting, .leaving, .stuck => Standing.absent.word(),
                 },
-                .desktop => |is| if (is) what_words.reached else what_words.unreached,
+                .desktop => |is| if (is) "PRESENT" else "NO SERVER",
             };
         }
+
+        /// Every word a row's end may have: what each thing a row can be is said by.
+        const end_words = every: {
+            const standings = std.enums.values(Standing);
+            var all: [4 + standings.len][]const u8 = undefined;
+            all[0..4].* = .{ said(.folder), said(.file), said(.{ .desktop = true }), said(.{ .desktop = false }) };
+            for (standings, all[4..]) |standing, *word| word.* = said(.{ .drive = standing });
+            break :every all;
+        };
 
         fn ejects(what: What) bool {
             return what == .drive and what.drive == .present;
@@ -113,9 +113,9 @@ pub fn Of(comptime N: type) type {
         }
 
         comptime {
-            std.debug.assert(longest(&what_words.all) * face.advance <= screen.browser_row_end);
+            std.debug.assert(longest(&end_words) * face.advance <= screen.browser_row_end);
             const messages = fault_words.values ++ [_][]const u8{ reading, empty, none_shown };
-            std.debug.assert(longest(&messages) <= name_chars + longest(&what_words.all));
+            std.debug.assert(longest(&messages) <= name_chars + longest(&end_words));
             std.debug.assert(beside_most + 2 < where_chars);
         }
 
@@ -124,11 +124,12 @@ pub fn Of(comptime N: type) type {
             /// it in the same width; each row's cell, name, end and what it is; the chosen row's
             /// mark.
             pub const commands = 1 + 2 * button_words.values.len + 2 + 4 * targets.browser_rows_fit + 1;
-            pub const glyphs = total(&button_words.values) + where_chars + targets.browser_rows_fit * (name_chars + longest(&what_words.all));
+            pub const glyphs = total(&button_words.values) + where_chars + targets.browser_rows_fit * (name_chars + longest(&end_words));
         };
 
         pub fn build(list: *List, shown: Shown) void {
             const page = shown.page;
+            std.debug.assert(page.rows.len <= limits.rows_most);
             list.fill(cell.rect(targets.menu), palette.panel, whole);
             for (std.enums.values(targets.BrowserPart)) |part| {
                 const r = cell.rect(targets.browserButton(part));
@@ -216,24 +217,39 @@ pub fn Of(comptime N: type) type {
             try std.testing.expect(eject_cell);
         }
 
-        test "a present drive says EJECT and an ejected one EJECTED; every other state is drawn as an empty socket" {
-            for (std.enums.values(Standing)) |standing| {
-                const line = switch (standing) {
-                    .present => "EJECT",
-                    .ejected => "EJECTED",
-                    else => "EMPTY",
-                };
+        test "each thing a row can be has its word, and a present drive's EJECT alone a cell of its own in the label's ink" {
+            const Case = struct { What, []const u8 };
+            const cases = [_]Case{
+                .{ .folder, "DIR" },                  .{ .file, "FILE" },
+                .{ .{ .desktop = true }, "PRESENT" }, .{ .{ .desktop = false }, "NO SERVER" },
+                .{ .{ .drive = .present }, "EJECT" }, .{ .{ .drive = .ejected }, "EJECTED" },
+                .{ .{ .drive = .absent }, "EMPTY" },  .{ .{ .drive = .checking }, "EMPTY" },
+                .{ .{ .drive = .refused }, "EMPTY" }, .{ .{ .drive = .mounting }, "EMPTY" },
+                .{ .{ .drive = .leaving }, "EMPTY" }, .{ .{ .drive = .stuck }, "EMPTY" },
+            };
+            try std.testing.expectEqual(end_words.len, cases.len);
+            const end = cell.rect(targets.browserRowEnd(0));
+            for (cases) |case| {
                 var list: List = .empty;
-                build(&list, .{ .selection = .{}, .page = &.{ .rows = &.{.{ .name = .cut("USB 1"), .what = .{ .drive = standing } }} } });
-                try std.testing.expect(found(&list, line) != null);
+                build(&list, .{ .selection = .{}, .page = &.{ .rows = &.{.{ .name = .cut("a"), .what = case[0] }} } });
+                const at = found(&list, case[1]) orelse return error.TestUnexpectedResult;
+                var own_cell = false;
+                var ink: ?draw.Ink = null;
+                for (list.items()) |item| {
+                    if (item.op == .fill and std.meta.eql(item.rect, end)) own_cell = item.ink == palette.panel;
+                    if (item.op == .glyphs and std.meta.eql(item.rect, at)) ink = item.ink;
+                }
+                const ejecting = std.meta.eql(case[0], What{ .drive = .present });
+                try std.testing.expectEqual(ejecting, own_cell);
+                try std.testing.expectEqual(if (ejecting) palette.label else palette.dim, ink.?);
             }
         }
 
         test "a full navigator and both deck overlays fit; a stale page has no highlighted row" {
             const frame = N.screen;
             const overlays = N.overlay;
-            const long: [64]u8 = @splat('W');
-            var rows: [32]Row = undefined;
+            const long: [limits.name_bytes]u8 = @splat('W');
+            var rows: [limits.rows_most]Row = undefined;
             for (&rows) |*row| row.* = .{ .name = .cut(&long), .what = .file };
             const deep: [200]u8 = @splat('W');
             const most = std.math.maxInt(u16);
@@ -282,7 +298,7 @@ pub fn Of(comptime N: type) type {
 
         test "where the page stands and how many names are not shown end the path's line, which is cut short of them; neither while a request is pending" {
             const deep: [200]u8 = @splat('W');
-            var rows: [32]Row = undefined;
+            var rows: [limits.rows_most]Row = undefined;
             for (&rows) |*row| row.* = .{ .name = .cut("a.wav"), .what = .file };
             var page: Page = .{ .path = &deep, .rows = &rows, .stands = .{ .first = 32, .total = 900 } };
             var list: List = .empty;
@@ -311,7 +327,7 @@ pub fn Of(comptime N: type) type {
         }
 
         test "the chosen row has the mark along its foot; a long name stops a cell short of the row's end" {
-            const long: [64]u8 = @splat('W');
+            const long: [limits.name_bytes]u8 = @splat('W');
             const rows = [_]Row{ .{ .name = .cut(&long), .what = .file }, .{ .name = .cut(&long), .what = .file } };
             var list: List = .empty;
             build(&list, .{ .selection = .{ .generation = 2, .selected = 1 }, .page = &.{ .generation = 2, .path = "DESKTOP", .rows = &rows } });

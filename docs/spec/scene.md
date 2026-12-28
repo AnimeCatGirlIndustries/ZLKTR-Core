@@ -52,7 +52,7 @@ program:
 | `blink_frames` | the screen's one blink, counted in panel refreshes |
 | `overlay_hide_ns`, `overlay_pop_ns`, `pairing_said_ns` | spans, in nanoseconds, never a bare count of milliseconds |
 
-The model's parts, in the scene's own types:
+The model's parts, in the scene's own types or this library's:
 
 | Part | Is |
 |---|---|
@@ -62,11 +62,10 @@ The model's parts, in the scene's own types:
 | A browser page | this library's `browser.Page` ([browser.md](browser.md#a-row-and-a-page)) |
 | The pairing, `pairing.Pairing` | core's `ninep.pairs` view, and the last desktop's name, at most `discovery.name_most` |
 
-Of this library the scene takes `control.vinyl`, `Refusal`, `browser` (a page, its rows,
-a socket's drive), `files.Fault`, `ninep.pairs`' view,
-`discovery.name_most`, `model.grid` (a deck's beats and its tempo) and `model.points`' count
-of stored loops, and those suffice: nothing of a program is reached (checked by the
-screen line).
+Of this library the scene takes `control.vinyl`, `Refusal`, `browser` (a page, its rows, a
+socket's drive), `files.Fault`, `ninep.pairs`' view, `discovery.name_most`, `model.grid` (a
+deck's beats and its tempo) and `model.points`' count of stored loops, and those suffice:
+nothing of a program is reached (checked by the screen line).
 
 ## The face
 

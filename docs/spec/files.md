@@ -77,7 +77,7 @@ beginning `.`, a Mac's `._name` files among them) is the caller's to leave out b
 kernel and a peer's through `files.peer`, its socket on the ring), a drive's listing written
 into `listing`'s form (`files/dir.zig`, its helper thread), which volume is which (`disk/io.zig`), the navigator's
 machine (its sources, its generation, its epoch, the choice handed to the loader, the hidden
-names), and the view the screen draws.
+names), and the view its page is made over.
 
 ## Open
 

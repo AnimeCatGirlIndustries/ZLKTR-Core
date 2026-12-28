@@ -1,10 +1,11 @@
 # browser: a page's rows, a source's state, and text held in a value
 
-Built here. The deck and Desktop hold their text by it; the deck takes the row, the page and
-the states next, and Desktop's window, a sorted table, has no use for them. Piece A6 of the
-[library plan](../library-development.md#one-definition-for-each-shared-rule). One type each
-for text held in a value, a browser's row and page, and the state of a socket's drive. What
-the screen draws does not change by this.
+Built here. Desktop holds its text by it, and the deck does from its next pin; the deck then
+takes the row, the page and the states next, and Desktop's window, a sorted table, has no use
+for them. Piece A6 of the [library
+plan](../library-development.md#one-definition-for-each-shared-rule). One type each for text
+held in a value, a browser's row and page, and the state of a socket's drive. What the screen
+draws does not change by this.
 
 ## Before
 
