@@ -130,8 +130,10 @@ thread, bounded as every query there is; one that would starve a playing deck fa
 
 [`src/ninep/tree.zig`](../../src/ninep/tree.zig): the places every tree is made of, as values. No
 I/O, no lock, no allocation, and no host: each program keeps its own nodes, its files below
-`audio/` and when it answers. The deck and the desktop serve them so, and so do the hosts of
-their tests.
+`audio/` and when it answers. The deck and the desktop serve them so, and so do two hosts of their
+tests: the desktop's controller (`zlktr-desktop`'s `src/app/net/testing.zig`) and the deck's
+desktop in its machine tests (`zlktr-xz`'s `tests/machine/drive/desktop.zig`). The host of the
+deck's `tests/system/deck/peer_test.zig` has a root and nodes of its own and takes nothing here.
 
 ```zig
 pub const names = struct { ... };               // root "/", device "device", lib "lib", audio "audio"
@@ -188,11 +190,11 @@ client attached to.
 
 | What a client is answered | |
 |---|---|
-| A qid's `path` | a place's number and 1. A file's under `audio/` has its top bit set, and so have a test host's own nodes, so none equals a place's. Two files' may be equal, as they are hashes |
+| A qid's `path` | a place's number and 1. A file's under `audio/` has its top bit set, so none equals a place's. Two files' may be equal, as they are hashes |
 | A walk past `device` | `not_a_directory` for the first name, a short walk for a later one, `..` too: 9P walks from a directory alone |
 | `..` at the root a client attached to | stays there |
 | An open's mode | reading, or executing, which reads the file and no more. Any other is refused `read_only`, one that also asks to empty the file or to remove it at its close too |
-| A directory's read | whole entries, and nothing at the end alone. With no room for the next entry, or from an offset that is neither an entry's start nor the end, it is refused `malformed`. Core's client asks for no such offset |
+| A directory's read | whole entries, and nothing at the end alone. With no room for the next entry, or from an offset that is neither an entry's start nor the end, it is refused `malformed`. A folder read from the disk as it is asked, as the desktop's `audio/` and those below it, is read from 0 or from where its last read ended alone, and any other offset is refused `malformed`, an earlier entry's start too. Core's client asks for no other |
 | A library's digits in a path | sixteen in lower case. A deck reports no play from a directory named otherwise |
 
 A listing's entry as sent is one function too. `listing.stat(entry, path)` gives the stat, its
@@ -202,7 +204,7 @@ drive, where nothing asks for it.
 
 Core's tests hold each of these but the two that are the program's. A walk that ends short is held
 by the desktop's tests and the deck's; that a file's qid has its top bit set, by no test. That no
-client of ours meets a refusal here is read from both clients. A test of each against the other's server is
+client of ours asks for an open or a directory's read refused here is read from both clients. A test of each against the other's server is
 [phase 1's](../library-development.md).
 
 ## Sending files to a library
