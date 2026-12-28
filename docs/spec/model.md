@@ -136,13 +136,10 @@ Why what is in a deck's socket is not a drive is a `Refusal` too, in the library
 A screen writes a refusal by `capitals`: its word in capitals with the parts spaced, `NOT
 MOUNTED`. A buffer of `max_word_bytes` holds any of them whole.
 
-Not in the deck yet: `xz:disk/volume.zig` has an enum of the same three words, and INFO a
-table of the same three texts. Both go, the texts and the log's line staying as they are. The
-deck's log also drops the `Fault` of a file that did not open and of a first sector not read;
-it is to say both.
+The deck says a socket's by it: its state in `xz:disk/volume.zig`, INFO's row, and the log.
 
-An error becomes a refusal where its input is known. No two of these map one set to another
-twice:
+An error becomes a refusal where its input is known. No step is mapped in two
+places:
 
 | From | To | Where |
 |---|---|---|
@@ -151,9 +148,9 @@ twice:
 | an audio header's error | a `Refusal` | `audio.refusal`. The deck's loader says `incomplete` itself for a header longer than its load window |
 | a page form's mark that is not right | `unsupported_encoding` or `incomplete` | `xz:disk/Loader.zig`, `formOf` |
 | a library's error | a `Refusal` | `library.refusal` |
-| a `Fault` in a load | `open_failed` or `read_failed` | `xz:disk/Loader.zig`: the word is the step that failed, which a `Fault` alone does not know |
-| a `Fault` on a socket's first sector | `unreadable` | `xz:threads/Disk.zig` |
-| a mount that failed | `not_mounted` | `xz:disk/volume.zig`; the mounter's log has the kernel's error |
+| a `Fault` in a load | `open_failed` or `read_failed` | `xz:disk/Loader.zig`: the word is the step that failed, which a `Fault` alone does not know. The log has the `Fault` |
+| a `Fault` on a socket's first sector | `unreadable` | `xz:threads/Disk.zig`; its log has the `Fault` |
+| a mount that failed | `not_mounted` | `xz:disk/volume.zig`; the mounter's log has the kernel's error, or that the root did not open |
 | Desktop's system errors | a `Refusal` | `dt:src/app/net/Serve.zig`, at the act that failed. Desktop makes no `Fault` |
 
 A load's `no_stick` comes of no error: its drive or its desktop is not there.
