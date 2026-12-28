@@ -23,7 +23,7 @@ a pull; nothing allocates on a stick while its lanes play
 | `incoming/` | as [drive.md](drive.md#what-a-drive-holds) states; unchanged | |
 
 Flat: no `analysis/` and no subdirectory of packs. A mount reads `.zlktr/` once (it already
-does, for `incoming/` and the `.part`/`.new` repair) and opens each file by name from that
+does, for `incoming/` and the repair of a file written whole) and opens each file by name from that
 one listing.
 
 | Choice | Weighed | So |
@@ -140,7 +140,7 @@ A pack is the second exception to "a file is written whole"
 | The entry is written, the pack synced, and only then the row committed (inserted, or updated to the new offset, length, version and hash) | the row is the one moment the asset exists; a row never names an unsynced entry |
 | A pull before the commit leaves bytes past the live end that no row names; the next write overwrites them. No repair is needed | |
 | Writing into a pack never changes its size: a pack is grown ahead by `pack_grow_bytes` of zeros, written whole (never by `ftruncate` or `fallocate`, so the file's valid data length follows the written bytes), with its directory entry synced, and only when no load is reading that drive (a deck plays a track from memory once loaded; what a write delays is a load. A deck that later streams from a drive also keeps its `write_ahead_ms` resident first) | a deck's write during a set allocates no cluster and touches no directory entry, the cost the write rule bounds |
-| A new pack is made by the drive's sequence (`.part`, `.new`, rename over, each synced) with its header and its first grown step | a pack exists whole or not at all |
+| A new pack is made by the drive's sequence for a file written whole ([drive.md](drive.md)) with its header and its first grown step | a pack exists whole or not at all |
 | Replacing an asset is writing its new entry and pointing the row at it. The old entry becomes dead space; it is never written over in place | the old bytes stay valid until the commit, so a reader sees one or the other |
 | Dead space is reclaimed only by the desktop, by **compaction**, and only on a drive mounted on the desktop, never over 9P while the drive is in a deck (a pack is up to a GiB through a deck's disk thread): a pack's live entries copied into a new pack written whole; the rows moved to it in batches under D21's cap, each batch committed on its own, readers taking either location as valid since the old pack is untouched until it is deleted; the old pack deleted only after the last batch commits. A cut compaction leaves an unnamed new pack, deleted at the next open. Compaction, and the drive preparation it belongs to, leaves grown free space in the newest pack (`constants.drive.pack_reserve`, to measure) before the drive goes back to a deck, so a deck's fills during a set have room (from the desktop's review) | compaction rewrites up to a GiB: a desktop's work, never a deck's. A deck never compacts, and never deletes a pack |
 | A pack no row names after a compaction or a crash is deleted by the desktop at its next open of the drive; a deck ignores it | |
@@ -181,7 +181,7 @@ the desktop replaces them (flagged peaks only).
 |---|
 | Nothing is measured: an entry's read and write on the unit's stick, a grow step beside playing lanes, a pull during an append. The ms figures are arithmetic from 4 ms a page |
 | ~~The modified-time cost~~ measured on the deck's kernel (Linux 7.3 exFAT, the emulator, `zlktr-xz`'s files session, 2026-11-29, by the block layer's count of sectors written): a 4 KiB write inside a grown pack, then `fsync` or `fdatasync`, wrote 8 sectors, its own 4 KiB, and nothing more at `syncfs`; no directory entry was written and the modified time did not move, with the deck's mount and with `lazytime` alike. `lazytime` is not needed. One sector at the unmount, thought to be the volume's dirty flag (inferred). Not measured: the same on a real stick on the unit, and the grow step's own cost |
-| The `.part`/`.new` repair is still `deck.conf`'s alone ([drive.md](drive.md#gaps)); a pack's names join it once the mount's one listing of `.zlktr/` is specified |
+| The repair of a file written whole is still `deck.conf`'s alone ([drive.md](drive.md#gaps)); a pack's names join it once the mount's one listing of `.zlktr/` is specified |
 | The assets table is in [schema.sql](schema.sql) with `part`, the whole entry's length and the body's XxHash64 as an integer, as this spec has them. The pack header's `library` field and the rounding of the live end are this spec's alone, not the table's |
 | Glyph blocks (the deck's container plan) and a synthesis layer's transients are not kinds yet; each comes as a new `AssetKind` with its layout |
 | Larger artwork for the desktop's screens has no kind |

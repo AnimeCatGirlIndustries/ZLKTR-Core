@@ -17,12 +17,37 @@ Proposed layout. Core defines the names in `constants.drive`. The consumer owns 
 
 | Rule | |
 |---|---|
-| A file is written whole | the deck's sequence, built in the deck for `deck.conf` and tested on a host only: written into a part file beside its place, suffix `.part`; synced and closed; renamed to a staged name, suffix `.new`, and the directory synced; the staged file renamed over the file, and the directory synced. A file under the staged name is always whole. exFAT's rename over a file is two changes, so a pull between them can leave the staged name and no file: a mount, before it reads the file, removes its part file and gives a staged file the file's name. Every writer follows it, a desktop writing a drive included. The database is the exception, being SQLite's |
+| A file is written whole | the sequence, `files.whole` in Core: the bytes written into a copy beside the file, suffix `.new`, and synced; an empty file, suffix `.ready`, made to say that the copy is whole; the file removed, made again, written and synced; `.ready` removed; the copy removed. The directory is synced before the first of these and after each. After a pull, a mount that finds `.ready` writes the file again from the copy, and with none removes the copy: the file was not yet begun, or is whole. Nothing is renamed ([why](#a-tracks-file-added-to-a-drive-proposed)). Every writer follows it for a small file it replaces, a desktop writing a drive included. The database is the exception, being SQLite's |
 | A drive is exFAT | what the deck mounts. A drive it cannot mount is refused `not_exfat`, an encrypted one among them ([model.md](model.md#refusals)) |
 | A name is bytes | compared as bytes, never normalised, until the deck's kernel is shown to return what macOS wrote ([open.md](../open.md), O26) |
 | One library a drive | each with its own key ([device-keys.md](device-keys.md#a-librarys-key)); a deck with two drives has two libraries |
 | What a Mac leaves | macOS writing to exFAT leaves an AppleDouble `._<name>` beside what it writes, and `.DS_Store`, `.Trashes`, `.fseventsd` and `.Spotlight-V100` at the root, so `.zlktr/` collects `._library.db` and the like whenever a Mac touches it. Inside `.zlktr/`, a deck's open, its `incoming/` cleanup and any repair at mount ignore every name beginning `._` and the name `.DS_Store`: never read as ours, never a reason to refuse the drive, never counted. The desktop suppresses them where macOS allows and marks the drive not to be indexed, but a Finder copy by hand still makes them (the desktop, 2026-11-29) |
 | A drive read-only or full | plays; nothing is written, and nothing goes to a deck's own storage instead |
+
+What a pull leaves of a file being written whole, and what is read back:
+
+| Pulled | On the drive | Read back |
+|---|---|---|
+| before `.ready` is there | the file as it was; the copy absent, half written or whole | the file: what it was before this save. The copy is removed |
+| from `.ready` until it is removed | the copy whole; the file as it was, gone, half written or whole | the copy: the new bytes. The file is written again from it |
+| after `.ready` is removed | the file whole; the copy whole or gone | the file: the new bytes. The copy is removed |
+
+So a half-written file is known by the `.ready` beside it, never by its contents, and a
+half-written copy by there being none. The bytes from before the save or those of the save
+are always had, never the defaults, but on a drive that had no such file before.
+The sync between the file's removal and its making again keeps the space let go from being
+taken by the new file while the old name may still be on the drive, two names for the same bytes.
+
+| A drive written before this rule | |
+|---|---|
+| `deck.conf` alone | read as it is |
+| Two files named `deck.conf`, which a pull in the renames of the earlier sequence could leave | the one the file system finds first is read; which one that is cannot be told, and each is whole: the settings before or after that save. The next save leaves one |
+| A `.new` with no `.ready` | removed. It was the new settings of a save cut short: with `deck.conf` there, that is read; with none, the earlier sequence was pulled between its last two changes and these settings are lost |
+
+Written so: `deck.conf`, by the deck (`xz:src/deck/disk/preferences.zig`), its only writer and
+reader today. The desktop writes nothing to a drive yet. To be written so when built: `settings.conf`,
+`drive.conf`, a note of a file being added (below), a pack's first bytes. Not so: the database, which is
+SQLite's, and audio (below).
 
 ## A track's file added to a drive (proposed)
 
@@ -33,41 +58,46 @@ a device that holds one and is sent a file. It would replace writing under
 Why not a rename between directories. By the deck's kernel source (`fs/exfat/namei.c`,
 `exfat_move_file`; read, not reproduced), a move writes the new name's entries and then
 marks the old name's deleted, in two directories' sectors, with nothing that orders the
-two on the drive. A pull between them can leave both names, each pointing at the same
+two on the drive. macOS does the same (measured on an exFAT disk image, by its
+directory's entries after a sync). A pull between them can leave both names, each pointing at the same
 clusters. Removing the one in `incoming/` at the next mount then frees the clusters of the
 file in place, and a later write goes over its audio. Nothing a program can ask of the
 file system tells it that two names share clusters.
 
-A rename within one directory to a name that takes no more entries changes the entries
-where they are, so it leaves no second name for the same clusters. The `.part` and `.new`
-rule above only ever does that: each of its names is shorter than the one before.
+A rename within one directory is no safer: the deck's kernel changes the entries where they
+are when the new name takes no more of them, and macOS writes new ones there too. A
+rename over a file takes the old file's entries away after the new name is written, so a
+pull can also leave two files of one name. So nothing of ours is renamed on a drive.
 
 | Step | What |
 |---|---|
 | 1 | The room is known: the file's whole size (`form_file.Plan.size()` for a converted one) against the drive's free space. Too little is refused before anything is written. So is a path that has a file already: this adds files and replaces none, and the check comes before the note, since a note is leave to remove what is at its path |
-| 2 | A note is written whole into `.zlktr/incoming/`, by the rule above: the path the file is to have, one line, under a name of 16 hex digits. Its directory is synced |
+| 2 | A note is written whole into `.zlktr/incoming/`, by the rule above: the path the file is to have, the size it is to have and its first 84 bytes (a page-form file's head and mark, known before it is written), under a name of 16 hex digits |
 | 3 | The path's directories are made where they are missing |
-| 4 | The file is written at its own path, front to back, in pieces (`form_file.Writing` gives them so), then synced and closed, and its directory synced |
+| 4 | The file is written at its own path, front to back, in pieces (`form_file.Writing` gives them so), and synced after the first piece, so that what is there after a pull is known for ours; at the end synced and closed, and its directory synced |
 | 5 | The note is removed and `incoming/` synced. The file is then the drive's |
 
 | After a pull, or a write that failed | |
 |---|---|
-| A note is there | whoever writes to the drive next, before it adds anything, removes the file at the note's path, then the note. The path had no file when the note was written, so nothing its owner had is lost, unless another program put a file there since. A path the rule for one refuses (`files.op.wellFormed`), or one that names a directory, removes nothing but the note |
+| A note is there | whoever writes to the drive next, before it adds anything, looks at the note's path. A file there that is empty, or is no larger than the noted size and begins with the noted bytes, is removed; any other is another program's, put there since, and stays. The note is then removed. A path the rule for one refuses (`files.op.wellFormed`), or one that names a directory, removes nothing but the note |
 | The file is whole and its note was not yet removed | it is removed too and is made again. Rare, and simpler than proving that it is whole |
 | A program that knows nothing of notes, or a drive that is read-only | may show the unfinished file. A deck refuses one in the page form by its size against its mark ([audio-form.md](audio-form.md)); another kind is refused where its header counts more audio than there is |
 
 Open:
 
-- A file another computer puts at a note's path between the pull and the repair would be removed. The note could hold the file's size too, or the path be one only this program makes.
+- On macOS a sync that reaches the drive is `F_FULLFSYNC`, for a file and for a directory; both
+  succeeded on an exFAT disk image, and neither is tried on a stick.
+- The form of the note.
 - `Op` has no act that makes a directory, and none that says a drive's free space.
 - Whether a file sent over 9P takes this too: the holder has the path only at `commit`
   today ([tree.md](tree.md#sending-files-to-a-library)).
-- What macOS does at a pull in the middle of a write to exFAT is not known. The steps rely on no
-  order but a sync's.
+- The order in which either system's writes reach a stick is not measured. The steps rely on
+  no order but a sync's.
 - A file made again from a changed source: removed and added, or written under another name
   and the row moved to it. For the library's phase.
-- To reproduce on the emulator: the two names after a cut between the sectors of a move,
-  and the audio lost after one is removed.
+- To reproduce on the deck's kernel: a directory's two sectors, one as before a move and one
+  as after it, put on the drive by hand, then mounted; and the audio lost after one name is
+  removed.
 
 ## A track's artwork for a deck's jog
 
@@ -87,7 +117,7 @@ the container plan; no graphics core draws it.
 
 | Gap |
 |---|
-| The `.part`/`.new` repair is built for `deck.conf` alone and walks nothing: how a mount finds stray part or staged files elsewhere on a drive is not specified, nor a desktop's repair of a drive pulled from a deck. Unproven on the unit: the write path beside playing lanes, a pull during a write |
+| The repair is built for `deck.conf` alone and walks nothing: how a mount finds copies elsewhere on a drive is not specified, nor a desktop's repair of a drive pulled from a deck. Tested on a host against a model of a drive that keeps any part of what the last sync left waiting. Unproven on the unit: the write path beside playing lanes, a pull during a write, and what the syncs cost |
 | Whether the deck makes directories for a pushed file's path |
 | With no artwork asset, embedded art already in the jog's form is read from the file when a track is selected (a load reads no tags; selection may). The cost on the unit of finding embedded art in a file is not measured |
 | `deck.conf` lies at the drive's root, as the deck built it, against the rule that everything of ours is in `.zlktr/`. Decided: settings are a file in the folder (`../library-development.md`, decision 13). Not built |

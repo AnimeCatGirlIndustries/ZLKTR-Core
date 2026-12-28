@@ -42,7 +42,7 @@ to its result.
 | `Fault` | `gone`, the volume left; `late`, given up at its deadline; `not_found`; `not_a_file`; `no_space`; `read_only`; `refused`; `failing` | value |
 | `Shape`, `Id` | `flights: u16`, `volumes: u8`; an entry's name, `slot: u16`, `generation: u16`, 32 bits so that it rides in a ring request's word | value |
 | `Flights(Who, shape)` | every op handed over and not yet answered: each `Flight` its asker (`Who`), its op, its volume, its deadline in the monotonic clock's nanoseconds, and the performer's own count of bytes moved, step and fault; how many are in flight in all and for each volume, and each volume's limit. `begin`, `get`, `end`, `overdue(now)`, `leaving(volume)`, `soonest` | value, placed once |
-| `whole.Write`, `whole.Read` | the machines: `init(volume, name, bytes or into)`; `next() ?Op`, the op to ask, null while one is out or at the end; `done(Done)`; `outcome`. A `Write` puts `bytes` under `name` in the volume's root by drive.md's rule (`.part`, synced and closed; renamed to `.new`, the directory synced; renamed over the file, the directory synced); a `Read` first removes a part file and gives a staged file the file's name, then reads it whole into `into` | value; the name and the bytes borrowed until it ends |
+| `whole.Write`, `whole.Read` | the machines: `init(volume, name, bytes or into)`; `next() ?Op`, the op to ask, null while one is out or at the end; `done(Done)`; `outcome`. A `Write` puts `bytes` under `name` in the volume's root by drive.md's rule: a copy (`.new`), `.ready`, the file, then both removed, the directory synced before and after each. Where a write that failed left a `.ready`, its copy stands behind the file and none is made. A `Read` with a `.ready` there reads the copy into `into` and writes the file from it; with none it removes a copy, then reads the file whole into `into` | value; the name and the bytes borrowed until it ends |
 | `listing.Name(bytes)` | a name held in a value: at most `bytes`; `of(text)`, null for a longer text; `slice()` | value |
 | `Page(...).Row` | `name: Name(name_bytes)`, `directory: bool`, `bytes: u64` | value |
 | `listing.Page(rows, name_bytes)` | a page of a directory being taken: `begin(boundary, backwards) ?Page`, the entries after a name, or before it, or from the start (`""`), null for a boundary longer than a name holds; `take(entry) bool`, an entry from a listing in any order: one before or at the boundary is passed over, one already held is passed over, else it goes in name order and the page keeps its `rows` nearest the boundary; false for a name longer than a name holds, which is passed over; then `count`, `rowsSlice()`, and `before()` and `after()`, whether entries lie beyond the page either way | value |
@@ -88,7 +88,7 @@ adopts this.
 |---|---|
 | a path's rule; the ops' and results' forms | `files/op.zig` |
 | the table: begun, got, ended, a stale id reaching nothing, a volume's count and limit, the overdue, a leaving volume's flights, the soonest deadline | `files/Flights.zig` |
-| a file written whole and read back, every step, a fault at each, a part file and a staged file found at a read | `disk/whole.zig` |
+| a file written whole and read back: cut before every op with any part of the directory's waiting changes on the drive, the repair cut too; a fault at every op, then a read or another write; one file of the name left and nothing waiting | `disk/whole.zig` |
 | a page: in name order whatever the listing's order, bounded to its nearest rows, after and before a name, a name held twice passed over, `before` and `after` | `disk/browser.zig`'s page tests, moved to the page; its machine's tests stay |
 
 ## Open
@@ -103,8 +103,8 @@ adopts this.
 ## A folder kept while it is shown
 
 `listing.Window` replaces `listing.Page`, so there is one path for a small folder and a
-large one. The deck's use of it is built and not yet measured on the unit; `Page` leaves
-when the deck's change has landed.
+large one. The deck's use of it is built and not landed, and its time on the unit is not
+measured (Work a turn, below); `Page` leaves when the deck's change has landed.
 
 `listing.Window(shape)`: the names nearest a boundary, as `Page` keeps them, but as many as
 its memory holds, and read by the page from there.
@@ -135,9 +135,9 @@ listing for each window, never for each page. Going back over that edge lists ag
 | Where the page stands | the first row's index and the folder's `total`, both only where the window is whole: "33 to 64 of 900", and a scroll mark's place. A folder larger than the window has neither, since what lies before it is not counted |
 | The folder's ends | not here. Going to the first and the last name comes with the keys that ask it (the deck's proposed HOME and END), and brings `begin` a start from the folder's end, which a folder larger than the window needs for its last names |
 | The order | one function, by bytes as today, until the folder's order is decided ([library development](../library-development.md#decisions-that-gate-the-work), decision 14). A window taken under one order is never read under another |
-| Work a turn | one listing buffer (16 KiB, about 150 short names): the names ordered among themselves, each found its place by at most 13 compares, and the window's index, 32 KiB, moved once, or twice when names are let go at its front. At most once in a buffer the text is full: one merge more, and the text closed up, 4,096 numbers sorted and 256 KiB moved. So at most five moves of the index and one of the text. The disk thread's turn is the loader's too, within `turn_budget_us`, 5 ms: read on the unit before the deck takes this. On an Apple M1 the longest buffer, the text closed up in it, was 0.4 ms (names of 60 bytes, 2026-12-27), which says nothing of the unit |
+| Work a turn | one listing buffer (16 KiB, about 150 short names): the names ordered among themselves, each found its place by at most 13 compares, and the window's index, 32 KiB, moved once, or twice when names are let go at its front. At most once in a buffer the text is full: one merge more, and the text closed up, 4,096 numbers sorted and 256 KiB moved. So at most five moves of the index and one of the text. On a deck it runs on the disk thread, beside the loader's pages, which are held to `turn_budget_us`, 5 ms; nothing holds this to a time. While it runs, a load, a refill and the waveform after a jump wait; the audio is another thread's, from pages in memory. How long it takes on the unit is open, and to be read there with a full window: too long is answered by a smaller window or the closing up spread over turns. On an Apple M1 the longest buffer, the text closed up in it, was 0.4 ms (names of 60 bytes, 2026-12-27), which says nothing of the unit |
 
-Checked by, before it is adopted: every page of a generated folder read from a window equal
+Checked by: every page of a generated folder read from a window equal
 to the same page by `Page`, whatever the listing's order, for folders under, at and over
 both limits, forwards and back; the count of listings asked for each walk; names that are
 no names among good ones; a file gone between the listing and its LOAD.
