@@ -92,8 +92,8 @@ pub const Kind = union(enum) {
 /// Open a drive's library at `path` (exactly that file; the caller's, needed only for the
 /// call): `journal_mode=PERSIST` with `constants.schema.drive_journal_limit_bytes`,
 /// `synchronous=FULL`, `fullfsync=ON`, `foreign_keys=ON`, never memory-mapped, the cache and
-/// growth step the caller's. Its identity and version are checked first, and nothing is
-/// written to a file that is not a library at this version.
+/// growth step the caller's. Its identity and version are checked before any
+/// setting that writes to the file.
 ///
 /// Opening writes nothing but the rollback of a hot journal, which SQLite forces; on a
 /// connection opened for reading that is `ReadOnly`.
@@ -199,10 +199,11 @@ fn checkIdentity(db: *sqlite.Db) Error!void {
     if (try queryInt(db, "PRAGMA user_version") != constants.schema.version) return error.UnknownSchema;
 }
 
-/// Make each sync of this connection one that reaches the drive. On macOS a plain fsync
-/// leaves the bytes in the drive's own cache, in no promised order; SQLite asks for more
-/// (`F_FULLFSYNC`) only when told to. A system without that call ignores the setting.
-/// Called before the first read, which may roll a hot journal back and sync that.
+/// Have a commit's syncs, of the journal and of the database, reach the drive. On macOS a
+/// plain fsync leaves the bytes in the drive's own cache, in no promised order; SQLite asks
+/// for more (`F_FULLFSYNC`) only when told to. A system without that call ignores the
+/// setting. Called before the first read, which may roll a hot journal back into the
+/// database and sync it. The syncs SQLite makes plain whatever is set: docs/spec/schema.md.
 fn syncFully(db: *sqlite.Db) Error!void {
     try run(db, "PRAGMA fullfsync = ON");
 }
@@ -300,6 +301,7 @@ test "a library made is opened again, for writing and for reading; a second crea
         const reading = try openDrive(path, .{ .access = .read_only }, test_drive);
         defer reading.close();
         try testing.expect(sqlite.readOnly(reading.db));
+        try testing.expectEqual(@as(i64, 1), try pragmaInt(reading, "fullfsync"));
         try testing.expectEqual(error.ReadOnly, run(reading.db, "INSERT INTO meta (key, value) VALUES ('x', 2)"));
     }
 }
