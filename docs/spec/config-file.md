@@ -51,8 +51,8 @@ the `=` a value runs to the line's end with any `#` in it, since a folder's name
 (`/Music/C# sets`). `Codec` reads through it and cuts the comment from each value.
 A value cannot hold a line's end, begin with a space or a tab, or end with a space, a tab or
 a carriage return: a program refuses such a text before it writes it. The size check, the
-keys and what a wrong line does are the program's. It is for the desktop's own file, which
-the desktop still reads with its own parser.
+keys and what a wrong line does are the program's. It is for the desktop's own file,
+`desktop.conf`.
 
 ## How it is checked
 

@@ -118,8 +118,7 @@ stand as `listing.Window` gives them, by their bytes.
 | 1 | Core: `text`, `listing.Name` deleted. Then the deck and Desktop, each deleting its own | Core: at the limit and one past it, `of` and `cut`; a cut within a character of two, three and four bytes; two of one text equal by `std.meta.eql`, one of them made over a longer one. Deck: a version longer than is kept is cut at a character's end, which failed before; an empty device name is refused. Desktop: its `State` tests as they are |
 | 2 | Core: `browser`, and the scene drawing from it. Then the deck, its mapping deleted | Core: the scene's draw lists for its present pages are the same before and after; every `Standing` has a word; `opens` for each `What`. Deck: INFO's eight lines unchanged; the first page's words unchanged for each state; a drive going from checking to present leaves a press on another row good until it is present, and the row's standing is published; another drive checked, come or ejected while a folder is shown publishes nothing and leaves the generation as it was. Areas `drive`, `files`, `display`. The same change brings scene.md (the page, what the scene takes, what stays in the deck) and files.md (who has the fault and the counts) up to date |
 
-Held by no test: that the disk thread gives its drives as stopping when it is asked to stop.
-What is then given is tested; the call would show in a machine test whose settings write is
-slow, as a drive stays `present` until that write ends. Nothing stored or sent changes. Not
-known until measured: what a longer published view costs a
-turn on the unit (at most two bytes a row more than now).
+That the disk thread gives its drives as stopping when it is asked to stop is held by a case of
+the deck's `drive` area, whose settings write is slow: a drive stays `present` until that write
+ends. Nothing stored or sent changes. Not known until measured: what a longer published view
+costs a turn on the unit (at most two bytes a row more than now).

@@ -190,20 +190,15 @@ Hold these. Each waits for a named phase and is removed there if it gains no cal
 
 ## One definition for each shared rule
 
-Every row was duplicated at the revisions above. A row says where part of it
-is closed since, and leaves the table when all of it is. The third column is
-the one definition. The last column names the phase that closes the row.
-
-| Concept | Definitions today | One definition | Closed by |
-|---|---|---|---|
-| The settings file | Core's codec on the deck. Desktop's parser ignores a bad line where Core's refuses | Core's codec | Phase 3, with Desktop's roots |
+Every rule found written twice at the revisions above has one definition now. The last two were
+the audio's facts ([import.md](spec/import.md)) and the settings file's form
+([config-file.md](spec/config-file.md)), which Desktop reads by since `db48182`.
 
 ## Two paths to one result
 
 | Path | Today | One path |
 |---|---|---|
 | A desktop for a test | Four hand-built hosts: Desktop's test controller, the deck's system peer test, its machine peer test and the rig in `xz:net/tree.zig`. Their trees differ. Desktop's real server is met by [`files.peer`](spec/ninep.md#a-session-as-a-volume) in one test of Desktop's | Core's host of fixed nodes |
-| Validating a setting | `Store.parse` and `Command.parse` check the same fields separately in Desktop | One |
 
 ## Defects found
 
@@ -231,7 +226,7 @@ moving the umbrella pins. Phase 3 stands on phase 1's identity, version and path
 | Phase | Work | Done when |
 |---|---|---|
 | 0. Documents | Left: the [defect above](#documentation-defects), which waits for decisions 5 and 6. No source change | Every cited label resolves. Build state is in one document a repository |
-| 1. Consolidation | Done: [text held in a value, a browser's row and page, a drive's states](spec/browser.md), a uid's text, a file's version, [the served tree's places](spec/tree.md#the-fixed-places-defined-once), [reaching a peer](spec/ninep.md#reaching-a-peer), [a session as a volume](spec/ninep.md#a-session-as-a-volume) with its test against Desktop's real server, [what a server keeps of pairing](spec/ninep.md#what-a-server-keeps) and [why a drive is refused](spec/model.md#a-sockets-drive-and-the-mappings). The navigator [stays in the deck](spec/browser.md#the-navigator) until a second program calls it | Each of these has one definition and the copies are deleted. Met, but for the few names in larger values that [browser.md](spec/browser.md#text-held-in-a-value) leaves as they are: what the [table](#one-definition-for-each-shared-rule) still has is phase 3's |
+| 1. Consolidation | Done: [text held in a value, a browser's row and page, a drive's states](spec/browser.md), a uid's text, a file's version, [the served tree's places](spec/tree.md#the-fixed-places-defined-once), [reaching a peer](spec/ninep.md#reaching-a-peer), [a session as a volume](spec/ninep.md#a-session-as-a-volume) with its test against Desktop's real server, [what a server keeps of pairing](spec/ninep.md#what-a-server-keeps) and [why a drive is refused](spec/model.md#a-sockets-drive-and-the-mappings). The navigator [stays in the deck](spec/browser.md#the-navigator) until a second program calls it | Each of these has one definition and the copies are deleted. Met, but for the few names in larger values that [browser.md](spec/browser.md#text-held-in-a-value) leaves as they are |
 | 2. Prune and browse | Built: a listing kept across pages, a bad name skipped and counted, a folder's fault shown, a file's version and length checked at a refill, a device a deck cannot look at said in its log, Desktop's listing made a piece at a time. Left: a drive's state shown. An order for rows | Every [held name](#prune) has its phase. A page turn costs one page's reads. A file replaced during play is refused by name |
 | 3. Import and Desktop's files | Core: import as a pure function from header, tags, markers and audio key to a row, with a test tying each row field to a schema column ([import.md](spec/import.md)). Desktop: several roots, a cancellable scan, a bounded channel to the owner, a published window of sorted rows held in memory, a root change that keeps other connections | A generated directory of 50,000 files scans, cancels and restarts while a controller lists and reads. Proposed limit: no served read or listing takes longer than 1 s during the scan, against the deck's 10 s peer deadline. Past the limit the scan yields to serving. A stale result cannot fill a removed root. Track text is on Desktop's screen |
 | 4. Storage | After decisions 5 to 7, decision 4's SQLite options and the list's storage in decision 14. Consumers link `zlktr_library`. The store's reader, then its writer, with vectors from a second implementation and refusals for a truncated footer and a false offset. Schema version 1. Statements with their query plans tested. The service with `submit`, `turn` and `take` | Desktop writes a library that reopens. The deck's 32-bit build reads it in the ARM tests |
