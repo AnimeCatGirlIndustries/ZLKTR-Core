@@ -569,8 +569,8 @@ No program uses it yet. The deck keeps these rules in its file layer, between it
 its drives (`xz:files/Files.zig`: `submitPeer`, `peerDone`, `refusal`, `lateOnPeer`,
 `flushesOverdue`, `peerEnded`). Desktop has no copy of them: `dt:src/app/net/Remote.zig` moves
 a stream's bytes and waits, and asks the link's own requests, one at a time. It stays as it
-is: Desktop needs what the ops do not say, a `stat` and a refusal's own word (`busy`), and
-neither is added to them for it.
+is: what it reports is the refusal's own word, which the ops' faults do not carry, and the
+word is not added to them for it.
 
 ```zig
 /// `Id` names an op of the caller's.
@@ -597,7 +597,7 @@ pub const Result = union(enum) {
 
 | Rule | |
 |---|---|
-| Before the session is open | `submit` says `full`: nothing is kept, ask again |
+| Before the session is open | `submit` says `full` to what it would otherwise ask: nothing is kept, ask again. What it would refuse it refuses, open or not, but for a path that is not text, which the session finds once open |
 | After it has ended | `submit` says `refused`, `gone`, from the end on, whether or not `ended` has been taken: a caller told `full` would ask for ever |
 | What a peer is never asked | a file made, emptied, synced or removed, or a device opened: `read_only`, with nothing sent |
 | A path, a length, a kind | a path that is not `wellFormed`, no bytes, or a list's buffer under `list_least` is `refused`. A read or a write of a directory, or a list of a file, is `not_a_file` |
@@ -608,7 +608,7 @@ pub const Result = union(enum) {
 | A write | `wrote` for every byte. A count short of it is `failing` |
 | A refusal | one mapping, `faultOf`: `no_such_file` is `not_found`, `not_a_directory` is `not_a_file`, `read_only` itself, `busy` is `failing`, any other `refused` |
 | `late(id)` | that op fails `late` at the next `next`, before a byte has moved, and from the call on nothing it borrowed is read or written. Its request is flushed after, and the flush has `flush_within_ns`. For an id not in flight, or late already, nothing |
-| A flush past its time | ends the session, at `overdue`. Each has its request's own slot, so none is dropped however many are given up: a later one in the slot means that the one before was answered |
+| A flush past its time | ends the session, at `overdue`. Each has its request's own slot, so none is dropped however many are given up: a later one in the slot means that the one before was answered. An op given up after the session's end has none: it is `late`, and nothing is awaited |
 | `wake` | the soonest flush's time, or null; null after the end. A caller with nothing else to wait for wakes by it |
 | The session's end | every op in flight fails `gone`, each given by `next` before `ended`; one already given up stays `late`, once. The flushes go in the same step: the next session's tokens begin again, and one left behind would end it |
 | `ended` and the socket | `ended` is given once, last. Nothing in flight on the socket is not enough to close it: the caller has taken `ended` first |
@@ -617,6 +617,7 @@ pub const Result = union(enum) {
 |---|---|
 | Results | after each `late`, `overdue`, and the link's `closed`, `sent` and `arrived`, it takes `next` until `none`, before it submits anything else. What waits is never more than `requests` results and an end |
 | A `Held` | is let go before the next session begins: that one's names begin again, and an old one could name a new file |
+| A close | frees the file's entry whatever its answer, `refused` with `gone` too; only `full` keeps it, to be asked again |
 
 | Stays the deck's | |
 |---|---|
@@ -624,8 +625,8 @@ pub const Result = union(enum) {
 | The tables | which op flies on which volume and its deadline, a drive's and a peer's alike, and the files' table, whose entries hold a `Held` |
 
 When the deck uses it, it loses those functions and `tokens` and `flushing`. Its system tests
-stay as they are, and are the check that nothing it does has changed. In Desktop, a test runs
-this piece against its real server.
+stay as they are, and are the check that nothing it does has changed. In Desktop, a test is
+to run this piece against its real server.
 
 ## The seal
 

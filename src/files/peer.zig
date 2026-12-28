@@ -114,21 +114,23 @@ pub fn Peer(comptime Id: type, comptime shape: Shape) type {
         pub fn submit(self: *Self, id: Id, asked: op.Op, held: ?Held) Submit {
             if (self.link.phase == .ended) return .{ .refused = .gone };
             const what: Asked, const request: client.Request = switch (asked) {
-                // the client holds the path to `op.wellFormed`
-                .open => |o| .{
-                    .{ .open = .{ .directory = o.access == .directory } },
-                    .{
-                        .open = .{
-                            .path = o.path,
-                            .access = switch (o.access) {
-                                .read, .directory => .read,
-                                // a file that is there, a device's `ctl`
-                                .write => .write,
-                                // nothing is made or emptied on another device
-                                .write_new, .device => return .{ .refused = .read_only },
+                .open => |o| open: {
+                    if (!op.wellFormed(o.path)) return .{ .refused = .refused };
+                    break :open .{
+                        .{ .open = .{ .directory = o.access == .directory } },
+                        .{
+                            .open = .{
+                                .path = o.path,
+                                .access = switch (o.access) {
+                                    .read, .directory => .read,
+                                    // a file that is there, a device's `ctl`
+                                    .write => .write,
+                                    // nothing is made or emptied on another device
+                                    .write_new, .device => return .{ .refused = .read_only },
+                                },
                             },
                         },
-                    },
+                    };
                 },
                 .read => |r| read: {
                     if (held.?.directory) return .{ .refused = .not_a_file };
@@ -172,6 +174,9 @@ pub fn Peer(comptime Id: type, comptime shape: Shape) type {
         pub fn late(self: *Self, id: Id, now: MonoNs) void {
             for (&self.flights) |*f| if (f.*) |*flight| if (!flight.late and std.meta.eql(flight.id, id)) {
                 flight.late = true;
+                // the session is over, its end still being taken: there is no flush to await, and
+                // the next session's tokens begin again
+                if (self.link.phase == .ended) return;
                 self.link.late(flight.token);
                 self.flushes[flight.token.slot] = .{ .token = flight.token, .by = now.after(shape.flush_within_ns) };
                 return;
@@ -390,6 +395,20 @@ const Rig = struct {
         self.near.begin(our_uid, .{ .session = &key }, @splat(0x22), small);
         self.run();
         try testing.expectEqual(their_uid, (try self.said()).opened);
+    }
+
+    /// The next session's reads all come, though any flush of the one before is past its time.
+    /// They fill the slots, so the token of one left over would be a live request's.
+    fn nextSessionKeepsNothing(self: *Rig) !void {
+        try self.begin();
+        const tone = try self.open("tone", .read);
+        var into: [4][8]u8 = undefined;
+        for (&into, 0..) |*b, i| try testing.expectEqual(Submit.flying, self.near.submit(@intCast(i), readOf(0, b), tone));
+        self.near.overdue(.from(1_000_000));
+        self.run();
+        try testing.expectEqual(into.len, self.count);
+        for (self.events[0..into.len]) |e| try testing.expectEqual(Result{ .read = 8 }, e.done.result);
+        self.count = 0;
     }
 
     fn destroy(self: *Rig) void {
@@ -669,13 +688,25 @@ test "the session's end: each op in flight fails gone, one given up stays late, 
     try testing.expectEqual(Submit{ .refused = .gone }, rig.near.submit(9, close, tone));
     try testing.expectEqual(@as(?MonoNs, null), rig.near.wake());
 
-    // the old flush's time is past: the next session goes on
-    try rig.begin();
-    const next = try rig.open("tone", .read);
-    try testing.expectEqual(Submit.flying, rig.near.submit(1, readOf(0, &into[0]), next));
-    rig.near.overdue(.from(1_000_000));
-    rig.run();
-    try testing.expectEqual(Result{ .read = 8 }, (try rig.said()).done.result);
+    try rig.nextSessionKeepsNothing();
+}
+
+test "an op given up while the session's end is being taken fails late, and leaves the next session no flush" {
+    const rig = try Rig.make();
+    defer rig.destroy();
+    const tone = try rig.open("tone", .read);
+    var into: [2][8]u8 = undefined;
+    for (&into, 0..) |*b, i| try testing.expectEqual(Submit.flying, rig.near.submit(@intCast(i), readOf(0, b), tone));
+    rig.lose();
+    rig.near.link.closed();
+    try testing.expectEqual(TestPeer.Event{ .done = .{ .id = 0, .result = .{ .failed = .gone } } }, rig.near.next());
+    // whoever asked for the first wants the other no more
+    rig.near.late(1, .from(1000));
+    try testing.expectEqual(TestPeer.Event{ .done = .{ .id = 1, .result = .{ .failed = .late } } }, rig.near.next());
+    try testing.expectEqual(TestPeer.Event{ .ended = .{ .session = .closed } }, rig.near.next());
+    try testing.expectEqual(@as(?MonoNs, null), rig.near.wake());
+
+    try rig.nextSessionKeepsNothing();
 }
 
 test "full keeps nothing: before the session is open, with every request in flight, and a close while an op of its file is" {
@@ -685,6 +716,12 @@ test "full keeps nothing: before the session is open, with every request in flig
     early.begin(our_uid, .{ .session = &key }, @splat(0x22), small);
     const open: op.Op = .{ .open = .{ .volume = volume, .path = "tone", .access = .read } };
     try testing.expectEqual(Submit.full, early.submit(1, open, null));
+    // what would never be asked is said so, open or not
+    for ([_]op.Op{
+        .{ .open = .{ .volume = volume, .path = "../tone", .access = .read } },
+        .{ .open = .{ .volume = volume, .path = "../tone", .access = .write_new } },
+    }) |never| try testing.expectEqual(Submit{ .refused = .refused }, early.submit(1, never, null));
+    try testing.expectEqual(Submit{ .refused = .read_only }, early.submit(1, .{ .open = .{ .volume = volume, .path = "tone", .access = .write_new } }, null));
     // the opening given up: its end alone
     early.link.closed();
     try testing.expect(early.next() == .ended);
