@@ -44,7 +44,7 @@ What it changes here, if taken:
 
 | | |
 |---|---|
-| The schema | `file`, `track`, `track_file`, `asset` and `row_waveform` are not tables; twelve indexes go. S1, S2, S6, S7, S9, S11 and S12 dissolve; S4's version of two parts now covers two files; S3's `grid` table, the points and the lists stay, naming a track by its uid |
+| The schema | `track`, `track_file`, `asset` and `row_waveform` are not tables; `file` stays, as what a scan knows ([import.md](spec/import.md#beside-a-store-of-columns)); twelve indexes go. S1, S2, S7 and S11 dissolve; S5, S6, S9 and S12 stay with `file`; S4's version of two parts now covers two files; S3's `grid` table, the points and the lists stay, naming a track by its uid |
 | The layers | the store's codec joins layer 1 and its reads layer 2, with no SQLite: `page`, `find` and most of `track` become reads of columns, which a deck's disk thread makes itself. The service and its owner (option A) are then for lists and history alone, and browsing waits on no library thread |
 | Sync | "what changed since" for tracks is the edits' rows and, once a store holds them, a rev for each track in it; sync's merge is still the desktop's |
 | Import | its output is a row of columns, not a row of a table; which track a file is, is [import.md](spec/import.md#with-a-store)'s; the tags' reading is as it was |

@@ -2,8 +2,10 @@
 
 **Proposed.** See [library decisions](../library-plan.md) C9 for placement and catalogue scope.
 
-It takes the place of the `file`, `track`, `track_file` and `asset` tables of
-[tables.md](tables.md) and of their indexes. What SQLite keeps is the plan's to say.
+It takes the place of the `track`, `track_file` and `asset` tables of [tables.md](tables.md) and of
+their indexes. `file` stays a table, the desktop's, as it holds what a scan knows, files of no track
+among it; a row here has a copy of the place of the file its track plays from
+([import.md](import.md#beside-a-store-of-columns)). What else SQLite keeps is the plan's to say.
 
 ## What it is
 
@@ -75,7 +77,7 @@ pub fn open(source: anytype, file: Span, scratch: []u8, out: *Store) Error!void
 
 | Columns | Are |
 |---|---|
-| A track's and its file's fields | as the tables had them: `uid`, `audio_key`, `path`, the text fields and `producer`, tempo, key, rating, the counts, the flags |
+| A track's fields, and of the file it plays from | `uid`, `audio_key`, `path`, the text fields and `producer`, tempo, key, rating, the counts, the flags; and what [import.md](import.md#beside-a-store-of-columns) adds: `edited`, `file_plays`, the file's root, `form` and `refusal` |
 | `deleted`, `content`, `variation_rank` | a byte or two a track: read whole into memory by a browser (44 KB each at the sized library) and judged as a page is walked, in place of the indexes that covered them |
 | The assets' places | for each of a track's overview, detail and grid: a pack, an offset, a length. The `asset` table goes |
 | The orders | one column a sort: the tracks' numbers in that order. A typed prefix is a binary search of an order, folding each title it lands on; no sort key is stored |
