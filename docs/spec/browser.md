@@ -86,6 +86,15 @@ Desktop has no browser. Of what it uses, the deck's own are its sockets, its sou
 and volumes, and its sizes, so nothing here makes a later move harder. A page of the library
 is another maker of the same `Page`, not a user of the navigator.
 
+It moves when a second program is to walk folders by it: Desktop browsing a drive or a paired
+deck, say. That program's change then moves it, with its tests, and gives it its sources and
+sizes at compile time.
+
+## Left to others
+
+The order of a folder's rows is the owner's to choose (question 53 of the project's status
+document). This changes no order: rows stand as `listing.Window` gives them, by their bytes.
+
 ## Order of work, and tests
 
 | Step | Lands | Shown by |
