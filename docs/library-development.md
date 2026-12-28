@@ -35,17 +35,47 @@ proposed [deck transport](spec/deck-transport.md) and decision 15 from the
 | 2 | Start consolidation before the catalogue layout is chosen | Settled: yes. None of it depends on storage | Phase 1 |
 | 3 | The deck's play report has no caller outside one machine test | **Answered: play counts stay.** The report is kept, and phase 6 gives it a caller and a holder | Phase 6 |
 | 4 | How a consumer builds Core's C-backed modules | Settled and built for the package: Core's `build.zig` is the one definition, each consumer takes Core as a Zig package at the commit its `build.zig.zon` names, and the package offers `zlktr_library` and `zlktr_mp3`. Open for phase 4: no consumer imports `zlktr_library`, and the package builds it with the test's SQLite flags, which leave out the write-ahead log and threads, while Desktop's local library needs both. Recommended: the package takes a program's own SQLite options from the consumer and keeps the shared flags fixed | Phase 4's linking |
-| 5 | C9: the Arrow track store is the catalogue of tracks, and where it lies | The catalogue. A file of its own under `.zlktr`, so any Arrow reader opens it by path | Phase 4 |
-| 6 | C1 and C6: the tables of version 1 and the two-part version | A sitting per table group. Two-part version before any drive is written | Phase 4 |
+| 5 | C9: the Arrow track store is the catalogue of tracks, and where it lies | The catalogue: every track of a library is a row there, and SQLite keeps the playlists, the points and the history beside it. A file of its own under `.zlktr`, not an entry of a pack, so any Arrow reader opens it by path | Phase 4 |
+| 6 | C1 and C6: the tables of version 1 and the two-part version | Version 1 holds tracks and their files, points, grids, playlists and the history of plays. Tags, notes and filter views come after as additions. The owner chooses among those features, and the tables follow without a sitting. The version is in two parts, settled: a reader opens its own major at any minor, and a minor only adds | Phase 4 |
 | 7 | C5: an MP3's audio region | As [audio](spec/audio.md) proposes, with vectors | Phase 4: an MP3's row |
 | 8 | Whether a deck ever creates a library. One recorded answer says a deck scan may. The plan's C7 answers not in the first build, and its C11 says a deck never writes the store | Not in the first build | Phase 5 |
 | 9 | Whether a drive prepared for the stock program is read | No. The stock program's behaviour and formats are not a requirement. A collection reaches a drive through Desktop's import alone | Phase 3 |
 | 10 | What a deck writes to a drive. C11 forbids every deck write to the store. A commit on a drive measured near 200 ms, worst near 2 s, with stalls of 1 to 6 s | The store stays read-only on a deck. Plays, and later cues and a kept prepare playlist, go to a deck-written journal beside the store that Desktop folds in, appended on the library thread | Phase 5 |
 | 11 | Filesystems | exFAT alone: one filesystem to test, read and written by macOS | Phase 5 |
-| 12 | AAC in QuickTime: 3,478 of the 43,669 files of one private collection, 8%, a reading the repository cannot repeat. Core's header knows PCM, FLAC and MP3 | A phase after phase 5, which the [order](#order-of-work) does not yet number. Until then such a file is listed and refused by name | That later phase |
+| 12 | AAC in QuickTime: 3,478 of the 43,669 files of one private collection, 8%, a reading the repository cannot repeat. Core's header knows PCM, FLAC and MP3 | A phase after phase 5, which the [order](#order-of-work) does not yet number, unless the owner wants it sooner: the desktop can convert it before any of the library is built ([below](#aac-converted-by-the-desktop)). Until then such a file is listed and refused by name | That later phase |
 | 13 | The drive's one folder. Decided: every setting and the library live in the one dot folder on the drive, settings a file there, none on the unit. Settings are specified by the proposed settings store (Core `topic/ui-plan`, `docs/spec/settings-store.md`). The file is `deck.conf` today (`constants.drive.settings_file`); its new name comes with that work | `.zlktr/settings.conf` and `.zlktr/drive.conf`, both text in Core's line form, beside the database, the packs, `incoming/` and decision 10's journal. `drive.conf` holds the drive's uid, the layout's version and the name and build of what prepared it. A desktop writes it. A folder without it is not a library. A deck makes the folder for settings alone and never makes `drive.conf`, the database or a pack. A newer layout: the library is refused and the drive is browsed by folder | Phase 5 |
 | 14 | The list a deck's next and previous track come from, and the prepare playlists. Decided in outline: the view the track was loaded from, in its order; two prepare playlists that a track, an album, a playlist or a selection is added to and that are rearranged; a wrap at a list's end that a playlist may set for itself. The library owns the list's value, a prepare playlist's rows, storage and screen | One Core interface: a list (a folder, a library view with its sort and what narrowed it, a playlist, a prepare playlist) and an entry's own number give the entry after and before, "end" or "changed". A prepare playlist is a playlist row of its own kind, shown and edited on Desktop with the rest. On a deck it holds copied sources up to a fixed capacity, in memory, and what a deck adds or reorders goes to the journal of decision 10, never the store. The wrap is a playlist column Desktop writes. Proposed for Desktop's server, which converts ahead: each prepare playlist's revision number and its entries in order, each a path under the shared folder, read again when the revision is another | The folder's order in phase 2. The rest in phases 4 and 5 |
 | 15 | Audio in the deck's page form ([audio form](spec/audio-form.md), a WAV of 44,100 Hz, stereo, 24 bits, known by its own header and the conversion's mark in it, with no field in any record). A deck takes such a file's bytes as pages from a desktop or from a drive; a WAV without the mark is decoded. A served or stored file in that form is derived: its audio key cannot be made again from it, and its file version changes when the source's tags are written | The library's row is keyed by the source's audio key and says the stored form. Path and version name a file, never a count: the library resolves a `played` line to a row when it receives it and counts against the row, so a tag edit, a rename or a converter's release moves no play count. A row is the authority for its marks' rate and frames; a served file whose own mark differs loads and plays with the row's marks not applied, the deck says so, and the play is still reported. The library calls playable what a deck plays from a drive. Whether a rate a deck refuses is converted is open in the audio form; this document recommends one answer: the desktop converts it, preparing a drive converts the same from its first build, and one converter in Core does both. [Drive](spec/drive.md) says where a stored file of this form lies, its name and that it may be remade | Phase 5 |
+
+## AAC converted by the desktop
+
+Proposed, for decision 12. The desktop serves an AAC file in the deck's page form, as it does
+an MP3 or a FLAC, so a deck needs no decoder. It waits for no other phase.
+
+| Needed | |
+|---|---|
+| A decoder on the desktop | the Mac's own (AudioToolbox), called from `dt:platforms/macos`, behind the interface Core's MP3 decoder has. No third-party code. A desktop that is not a Mac has none and serves the file as it is |
+| The header in Core | the QuickTime container read for the rate, the channels, the place of each packet and the count of frames, without the encoder's delay and padding. The served size must be exact before a sample is made |
+| The tags in Core | the container's own text, its picture, and Serato's objects where they lie in it, written into the served file as they are for the other formats |
+| An audio key | its region defined with vectors, before a library holds such a row, as decision 7 is for an MP3 |
+
+Read on 2026-12-28 on an M1 with the Mac's own tools, one generated stereo file of 420 s at
+44,100 Hz and 256 kbit/s: the file states 18,522,137 frames, 2,112 of delay and 935 of padding;
+that many frames were decoded; a click written at frame 200,000 was decoded at frame 200,000;
+all of it took 0.4 s. The delay was in the encoder's `iTunSMPB` text. Not looked at: a file by
+another encoder, one that states no delay, and where Serato's points lie against the decoded
+frames. An error there moves every cue, so real files are compared before this is offered.
+
+| Still refused by a deck | |
+|---|---|
+| An AAC file on a drive, put there by hand or on a drive prepared without conversion | the deck decodes none |
+| A protected file, a mono one, a rate no deck takes | on a drive and from a desktop alike |
+
+A drive prepared by the desktop may hold the converted file in place of the source: 264,600
+bytes a second, so 79 MB for five minutes against about 10 MB at 256 kbit/s. For 3,478 tracks of
+five minutes, a length assumed, that is 276 GB. Preparing a drive therefore converts AAC for the
+tracks put on it and never for a whole collection unasked. A decoder on the deck would avoid the
+size; none has been looked at.
 
 ## What the unit gives
 
