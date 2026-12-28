@@ -112,7 +112,7 @@ a program refuses a track longer than that at its load.
 
 ### How it is checked
 
-`zig fmt --check`, `zig build` (every target) and the deck's 32-bit tests here, at
+`zig fmt --check`, the check for every target and the deck's 32-bit tests here, at
 `zlktr-xz`'s numbers as values and a load named in 32 bits as it names one.
 
 | | |
