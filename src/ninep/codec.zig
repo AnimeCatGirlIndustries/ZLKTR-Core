@@ -181,18 +181,28 @@ pub fn decodeStat(bytes: []const u8) DecodeError!struct { stat: p.Stat, len: usi
 
 /// What a read of a directory gives from `offset`: the longest run of whole stat entries of
 /// `listing` that fits in `room`. `offset` is where an earlier read ended (or 0), as 9P
-/// asks of a directory's read; an entry is given whole or not at all. Empty at the end, and
-/// for an entry larger than `room`. `listing` is entries as `encodeStat` wrote them.
-pub fn wholeStats(listing: []const u8, offset: u64, room: usize) []const u8 {
-    if (offset >= listing.len) return listing[listing.len..];
-    const from: usize = @intCast(offset);
+/// asks of a directory's read; an entry is given whole or not at all. Empty at the end
+/// alone: `Malformed` for an offset that is neither an entry's start nor the end, and when
+/// the next entry is larger than `room`. `listing` is entries as `encodeStat` wrote them.
+pub fn wholeStats(listing: []const u8, offset: u64, room: usize) error{Malformed}![]const u8 {
+    var from: usize = 0;
+    while (from < offset) from += try entryLen(listing[from..]);
+    if (from != offset) return error.Malformed;
     var end = from;
-    while (listing.len - end >= 2) {
-        const n = 2 + @as(usize, std.mem.readInt(u16, listing[end..][0..2], .little));
-        if (n > listing.len - end or end + n - from > room) break;
+    while (end < listing.len) {
+        const n = try entryLen(listing[end..]);
+        if (n > room - (end - from)) break;
         end += n;
     }
+    if (end == from and from != listing.len) return error.Malformed;
     return listing[from..end];
+}
+
+/// The bytes of the entry `bytes` begins with, by its own size.
+fn entryLen(bytes: []const u8) error{Malformed}!usize {
+    if (bytes.len < 2) return error.Malformed;
+    const n = 2 + @as(usize, std.mem.readInt(u16, bytes[0..2], .little));
+    return if (n > bytes.len) error.Malformed else n;
 }
 
 /// A cursor over a message's bytes. Every read is checked against the end.
@@ -575,12 +585,27 @@ test "a directory's read gives whole entries that fit, from where the last ended
     const stat: p.Stat = .{ .type = 0, .dev = 0, .qid = .{ .type = p.qid_type.file, .version = 3, .path = 9 }, .mode = 0o444, .atime = 0, .mtime = 0, .length = 1234, .name = "a.wav", .uid = "", .gid = "", .muid = "" };
     const one = (try encodeStat(&listing, stat)).len;
     const two = one + (try encodeStat(listing[one..], stat)).len;
-    try std.testing.expectEqual(two, wholeStats(listing[0..two], 0, 4096).len);
+    try std.testing.expectEqual(two, (try wholeStats(listing[0..two], 0, 4096)).len);
     // room for one and most of the next: one
-    try std.testing.expectEqual(one, wholeStats(listing[0..two], 0, two - 1).len);
-    try std.testing.expectEqual(one, wholeStats(listing[0..two], one, 4096).len);
-    // no room for one, and the end
-    try std.testing.expectEqual(@as(usize, 0), wholeStats(listing[0..two], 0, one - 1).len);
-    try std.testing.expectEqual(@as(usize, 0), wholeStats(listing[0..two], two, 4096).len);
-    try std.testing.expectEqual(@as(usize, 0), wholeStats(listing[0..two], 1 << 40, 4096).len);
+    try std.testing.expectEqual(one, (try wholeStats(listing[0..two], 0, two - 1)).len);
+    try std.testing.expectEqualSlices(u8, listing[one..two], try wholeStats(listing[0..two], one, 4096));
+    // the end, whatever the room, and a directory with nothing in it
+    try std.testing.expectEqual(@as(usize, 0), (try wholeStats(listing[0..two], two, 0)).len);
+    try std.testing.expectEqual(@as(usize, 0), (try wholeStats(listing[0..0], 0, 4096)).len);
+}
+
+test "a directory's read with no room for the next entry, from inside one or from past the end is malformed: nothing is the end alone" {
+    var listing: [256]u8 = undefined;
+    const stat: p.Stat = .{ .type = 0, .dev = 0, .qid = .{ .type = p.qid_type.file, .version = 3, .path = 9 }, .mode = 0o444, .atime = 0, .mtime = 0, .length = 1234, .name = "a.wav", .uid = "", .gid = "", .muid = "" };
+    const one = (try encodeStat(&listing, stat)).len;
+    const two = one + (try encodeStat(listing[one..], stat)).len;
+    for ([_]struct { offset: u64, room: usize }{
+        .{ .offset = 0, .room = one - 1 },
+        .{ .offset = one, .room = 0 },
+        .{ .offset = 1, .room = 4096 },
+        .{ .offset = one - 1, .room = 4096 },
+        .{ .offset = two - 1, .room = 4096 },
+        .{ .offset = two + 1, .room = 4096 },
+        .{ .offset = 1 << 40, .room = 4096 },
+    }) |case| try std.testing.expectError(error.Malformed, wholeStats(listing[0..two], case.offset, case.room));
 }

@@ -56,24 +56,31 @@ pub fn next(listing: []const u8, at: *usize) Error!?Entry {
 /// UTF-8). When no entry is written, what `into` holds from its start is not an entry: the
 /// caller counts only the bytes returned.
 pub fn put(into: []u8, entry: Entry) Error!?usize {
-    const stat: p.Stat = .{
+    const wrote = codec.encodeStat(into, stat(entry, 0)) catch |e| return switch (e) {
+        error.NoSpace => null,
+        else => error.Malformed,
+    };
+    return wrote.len;
+}
+
+/// An entry as 9P sends it: to be read, never written. `path` is its qid's, which tells one
+/// file of a device from another; `put` gives 0, where nothing asks for it. The name is
+/// `entry`'s own.
+pub fn stat(entry: Entry, path: u64) p.Stat {
+    return .{
         .type = 0,
         .dev = 0,
-        .qid = .{ .type = if (entry.directory) p.qid_type.dir else p.qid_type.file, .version = entry.version, .path = 0 },
+        .qid = .{ .type = if (entry.directory) p.qid_type.dir else p.qid_type.file, .version = entry.version, .path = path },
         .mode = if (entry.directory) p.dm.dir | 0o555 else 0o444,
-        .atime = 0,
-        .mtime = 0,
+        // a version is a file's time in whole seconds (`files.op.versionOf`), as these are
+        .atime = entry.version,
+        .mtime = entry.version,
         .length = if (entry.directory) 0 else entry.bytes,
         .name = entry.name,
         .uid = "",
         .gid = "",
         .muid = "",
     };
-    const wrote = codec.encodeStat(into, stat) catch |e| return switch (e) {
-        error.NoSpace => null,
-        else => error.Malformed,
-    };
-    return wrote.len;
 }
 
 /// A name held in a value, at most `bytes` of it: kept past the listing it came from.
@@ -339,6 +346,22 @@ test "entries written are the entries read, in order; one that does not fit is n
     at = 0;
     _ = (try next(listing[0 .. len - 3], &at)).?;
     try testing.expectError(error.Malformed, next(listing[0 .. len - 3], &at));
+}
+
+test "an entry's stat carries its qid's path and its time in both of its times; put writes the same with path 0" {
+    const file: Entry = .{ .name = "a.wav", .directory = false, .bytes = 1234, .version = 77 };
+    const sent = stat(file, 9);
+    try testing.expectEqual(p.Qid{ .type = p.qid_type.file, .version = 77, .path = 9 }, sent.qid);
+    try testing.expectEqual(@as(u32, 0o444), sent.mode);
+    try testing.expectEqual([2]u32{ 77, 77 }, [2]u32{ sent.atime, sent.mtime });
+    try testing.expectEqual(@as(u64, 1234), sent.length);
+    const folder = stat(.{ .name = "a", .directory = true, .bytes = 5, .version = 77 }, 9);
+    try testing.expectEqual(p.qid_type.dir, folder.qid.type);
+    try testing.expectEqual(p.dm.dir | 0o555, folder.mode);
+    try testing.expectEqual(@as(u64, 0), folder.length);
+    var bytes: [128]u8 = undefined;
+    const wrote = (try put(&bytes, file)).?;
+    try testing.expectEqualDeep(stat(file, 0), (try codec.decodeStat(bytes[0..wrote])).stat);
 }
 
 test "a hidden name begins with a dot; an empty name and a dot elsewhere are not hidden" {

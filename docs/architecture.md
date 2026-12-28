@@ -113,6 +113,7 @@ in [spec/wire.md](spec/wire.md). Devices share files and commands over
 | Codec | `protocol.zig`, `codec.zig`, `header.zig` | a whole message to bytes and back. Decoding gives a view into the bytes, never a copy. `header.zig` reads a message's length from its first four bytes and writes an `Rread`'s header alone, so a read's data are sent from where they lie |
 | Pairing | `pairing.zig`, `pairs.zig` | proving two devices share a code a person typed, and the keys that come from it |
 | Machines | `client.zig`, `opening.zig`, `server.zig` | one connection's state on each side |
+| Tree | `tree.zig` | the places every device's tree is made of: their names, walks, stats and reads |
 | Link | `link.zig` | a connection as one value: socket bytes on one side, a machine in the middle |
 | Seal | `seal.zig` | each message encrypted and authenticated |
 

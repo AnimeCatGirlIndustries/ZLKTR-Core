@@ -128,16 +128,16 @@ thread, bounded as every query there is; one that would starve a playing deck fa
 
 ## The fixed places, defined once
 
-**Proposed**, piece A3 of [library development](../library-development.md#one-definition-for-each-shared-rule);
-not built. Every program that serves the tree writes these for itself today: the deck, the
-desktop and the hosts in three tests. They have come to differ (below).
+Piece A3 of [library development](../library-development.md#one-definition-for-each-shared-rule).
+Built and tested in Core; **not yet taken by the desktop or the deck**. Until they take it each
+writes these for itself, as do the hosts in three tests, and they differ (below, "Today").
 
-In Core, `src/ninep/tree.zig`: the places every tree is made of, as values. No I/O, no lock, no
+[`src/ninep/tree.zig`](../../src/ninep/tree.zig): the places every tree is made of, as values. No I/O, no lock, no
 allocation, and no host: each program keeps its own nodes, its files below `audio/` and when it
 answers.
 
 ```zig
-pub const names = struct { root = "/", device = "device", lib = "lib", audio = "audio" };
+pub const names = struct { ... };               // root "/", device "device", lib "lib", audio "audio"
 /// Grows at its end alone, so a place keeps its qid's number.
 pub const Place = enum(u8) { root, device, lib, library, audio };
 
@@ -159,7 +159,8 @@ pub const Tree = struct {
 pub const Step = union(enum) { place: Place, below, no_such_file, not_a_directory };
 pub fn qid(place: Place) Qid;                    // the same in every program; version 0
 pub fn opensToRead(mode: u8) bool;
-pub fn parseAudio(path) ?struct { library: Uid, path: []const u8 }; // lib/<library>/audio/<path>
+pub const Audio = struct { library: Uid, path: []const u8 };
+pub fn parseAudio(path) ?Audio;                  // lib/<library>/audio/<path>
 ```
 
 `step` asks in this order. From `device` any name is `not_a_directory`, `..` too. `..` is the
@@ -174,9 +175,8 @@ A stat's mode is `dir | 0o555`, or `0o444` for `device`; both times are 0 and th
 are empty, as every program gives them today.
 
 `read` takes an offset where an entry starts, or the end; any other is `Malformed`, as is an
-`into` with no room for the next entry. That is `codec.wholeStats`'s rule from then on, which
-`read` asks: today it answers no room and an offset past the end with nothing, and takes one inside
-an entry. Its tests and [ninep.md](ninep.md) change with it, so Core holds one rule. `read` writes the listing into a buffer of its own, whose size is a
+`into` with no room for the next entry. That is `codec.wholeStats`'s rule
+([ninep.md](ninep.md#a-directorys-entries)), which `read` asks. `read` writes the listing into a buffer of its own, whose size is a
 constant beside it, from the longest names the places can have.
 
 `parseAudio` is null unless the library is sixteen hexadecimal digits in lower case, as a uid is
@@ -199,10 +199,10 @@ client attached to.
 | A directory's read from inside an entry, or from past the end | from inside one, the deck gives the rest of its bytes and the desktop's fixed places read a length out of them, neither of which is an entry; from past the end both say the end. The desktop's folders refuse both; the deck's machine host says the end at any offset but 0 | refused `malformed`. Core's client asks for neither: it refuses any offset but 0 and its last read's end |
 | A library's digits in a path | the deck asks for sixteen characters, and writes a play's line when they are digits of either case | sixteen digits in lower case, as the desktop serves them. A play from a directory named in capitals has no line then, and the deck's test that it has one goes. No server of ours names one so |
 
-A listing's entry as sent is one function too. `listing.put` writes 0 for the qid's path and for
-both times, so the desktop writes its own. `listing.stat(entry, path)` gives the stat, its times
-the entry's version, which is the file's time in seconds; `put` writes it. The deck's own
-listing of a drive passes 0 for the path, since nothing asks for it.
+A listing's entry as sent is one function too. `listing.stat(entry, path)` gives the stat, its
+times the entry's version, which is the file's time in seconds. `listing.put` writes it with 0 for
+the path, as in the deck's own listing of a drive, where nothing asks for it. The desktop still
+writes its own.
 
 | Taken by | What goes there |
 |---|---|
@@ -211,8 +211,9 @@ listing of a drive passes 0 for the path, since nothing asks for it.
 | The desktop, `net/Serve.zig` | `fixedQid`, `fixedName`, `fixedStat`, `fixedListing`, `step` above `audio/`, `statFrom` |
 | The desktop's test controller, the deck's machine host in tests | their fixed names, stats and reads. Each keeps the nodes a case needs that no program serves, their qids' paths with the top bit set, as a file's. The deck's `peer_test.zig` takes nothing: it has a root and nodes of its own |
 
-Order: Core with its tests, a case for each row of the first table among them; then the
-desktop; then the deck, with its next change. A client sees no change but the refusals in the
+Core's tests hold a case for each row of the first table, but the two that are the program's: a
+walk that ends short, and the qid of a file under `audio/`. Next the desktop, whose calls of
+`codec.wholeStats` change with its pin, then the deck, with its next change. A client sees no change but the refusals in the
 table and the deck's open to execute, and none of ours asks for any of them. That is read from
 both clients, and a test of each against the other's server is phase 1's own.
 

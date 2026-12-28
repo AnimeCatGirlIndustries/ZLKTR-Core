@@ -527,6 +527,7 @@ pub const Entry = struct { name: []const u8, directory: bool, bytes: u64, versio
 pub fn entryBytes(name_bytes: usize) usize;                  // what a buffer holds for one more
 pub fn next(listing: []const u8, at: *usize) Error!?Entry;   // null at the end
 pub fn put(into: []u8, entry: Entry) Error!?usize;           // null when it does not fit
+pub fn stat(entry: Entry, path: u64) Stat;                   // as sent, with its qid's path
 pub fn hidden(name: []const u8) bool;                        // a name that begins with a dot
 ```
 
@@ -538,7 +539,7 @@ its caller's ([files.md](files.md)).
 
 | Rule | |
 |---|---|
-| An entry is whole or absent | a server gives whole entries that fit (`codec.wholeStats`); `put` writes one or none |
+| An entry is whole or absent | a server gives whole entries that fit (`codec.wholeStats`), and nothing at the end alone. With no room for the next entry, or from an offset that is neither an entry's start nor the end, the read is `malformed`. `put` writes one or none |
 | No order | a directory has none of its own: whoever wants one looks at every entry |
 | A name 9P's text cannot carry | is no entry: `put` says `Malformed`, and a lister passes it over |
 | `version` | the file's version: its time in seconds (`files.op.versionOf`), a qid's version |

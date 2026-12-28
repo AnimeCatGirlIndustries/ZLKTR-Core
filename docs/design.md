@@ -51,7 +51,7 @@ src/
   library.zig        the library's database: its own module, `zlktr_library`, linking SQLite
   library/           sqlite.zig, schema.zig, connection.zig
   ninep.zig          the index of ninep/
-  ninep/             9P2000: protocol.zig, codec.zig, header.zig, pairing.zig, pairs.zig, server.zig, client.zig, opening.zig, link.zig, seal.zig
+  ninep/             9P2000: protocol.zig, codec.zig, header.zig, pairing.zig, pairs.zig, server.zig, client.zig, opening.zig, tree.zig, link.zig, seal.zig
   ctl.zig            a device's ctl commands, parsed and written: played
   listing.zig        a directory's entries as values, in 9P's stat form; a folder's names kept
   files.zig          the index of files/
