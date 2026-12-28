@@ -1,10 +1,15 @@
 //! The file browser, in the same panel as settings: its first page the sources (each USB
 //! socket's drive and the desktop), then a source's folders. Rows are selected by the
-//! controller; the page is a `Page` of plain fields, which the program's side makes from
-//! what the disk thread lists (`threads/screen_model.zig`). No file is opened here.
+//! controller; the page is a `browser.Page`, which the program's side makes from what it
+//! lists. No file is opened here.
 const std = @import("std");
-const draw = @import("../root.zig").draw;
-const Fault = @import("../root.zig").files.Fault;
+const core = @import("../root.zig");
+const draw = core.draw;
+const Fault = core.files.Fault;
+const Page = core.browser.Page;
+const Row = core.browser.Row;
+const Standing = core.browser.Standing;
+const What = core.browser.What;
 
 pub fn Of(comptime N: type) type {
     return struct {
@@ -18,31 +23,6 @@ pub fn Of(comptime N: type) type {
 
         const whole = draw.cmd.whole;
 
-        /// A page of the browser, as it is drawn.
-        pub const Page = struct {
-            /// The listing's generation: a selection made in another is not marked.
-            generation: u32 = 0,
-            state: State = .ready,
-            /// Where it is, as the path line says it; null on the first page, the sources.
-            path: ?[]const u8 = null,
-            /// Whether UP, PREV and NEXT have somewhere to go.
-            up: bool = false,
-            before: bool = false,
-            after: bool = false,
-            rows: []const Row = &.{},
-            /// Where the page stands in its folder; null where the folder was not counted.
-            stands: ?Stands = null,
-            /// How many names of the folder are no names, and are not among its rows.
-            passed_over: u16 = 0,
-
-            pub const State = union(enum) { reading, ready, failed: Fault };
-            /// The first row's index in the folder, and how many names the folder has.
-            pub const Stands = struct { first: u16, total: u16 };
-        };
-
-        /// A row of a page: its name, what it is, and whether OPEN enters it.
-        pub const Row = struct { name: []const u8, kind: Kind, opens: bool = false };
-
         pub const Shown = struct { selection: targets.Browser, page: *const Page };
 
         /// Each button's word.
@@ -55,19 +35,36 @@ pub fn Of(comptime N: type) type {
             .close = "CLOSE",
         });
 
-        /// What a row is, said at its right end: a folder or a file; on the first page a present
-        /// stick's `EJECT`, an ejected one's `EJECTED` (it may be pulled), or whether the source is
-        /// there.
-        pub const Kind = enum { folder, file, eject, ejected, empty, present, no_server };
-        const kind_words: std.enums.EnumArray(Kind, []const u8) = .init(.{
-            .folder = "DIR",
-            .file = "FILE",
-            .eject = "EJECT",
-            .ejected = "EJECTED",
-            .empty = "EMPTY",
-            .present = "PRESENT",
-            .no_server = "NO SERVER",
-        });
+        /// What a row is, said at its right end.
+        const what_words = struct {
+            const folder = "DIR";
+            const file = "FILE";
+            const eject = "EJECT";
+            const reached = "PRESENT";
+            const unreached = "NO SERVER";
+            const all = [_][]const u8{ folder, file, eject, reached, unreached, Standing.ejected.word(), Standing.absent.word() };
+        };
+
+        /// A folder or a file; a present drive's `EJECT`, which is a target; an ejected one's
+        /// `EJECTED` (it may be pulled); whether the desktop is reached. The five other states
+        /// of a drive are drawn as an empty socket until their words are chosen
+        /// (docs/spec/browser.md): here alone.
+        fn said(what: What) []const u8 {
+            return switch (what) {
+                .folder => what_words.folder,
+                .file => what_words.file,
+                .drive => |standing| switch (standing) {
+                    .present => what_words.eject,
+                    .ejected => standing.word(),
+                    .absent, .checking, .refused, .mounting, .leaving, .stuck => Standing.absent.word(),
+                },
+                .desktop => |is| if (is) what_words.reached else what_words.unreached,
+            };
+        }
+
+        fn ejects(what: What) bool {
+            return what == .drive and what.drive == .present;
+        }
 
         /// What the browser says in its first row in place of the rows.
         const reading = "READING FILES";
@@ -116,9 +113,9 @@ pub fn Of(comptime N: type) type {
         }
 
         comptime {
-            std.debug.assert(longest(&kind_words.values) * face.advance <= screen.browser_row_end);
+            std.debug.assert(longest(&what_words.all) * face.advance <= screen.browser_row_end);
             const messages = fault_words.values ++ [_][]const u8{ reading, empty, none_shown };
-            std.debug.assert(longest(&messages) <= name_chars + longest(&kind_words.values));
+            std.debug.assert(longest(&messages) <= name_chars + longest(&what_words.all));
             std.debug.assert(beside_most + 2 < where_chars);
         }
 
@@ -127,7 +124,7 @@ pub fn Of(comptime N: type) type {
             /// it in the same width; each row's cell, name, end and what it is; the chosen row's
             /// mark.
             pub const commands = 1 + 2 * button_words.values.len + 2 + 4 * targets.browser_rows_fit + 1;
-            pub const glyphs = total(&button_words.values) + where_chars + targets.browser_rows_fit * (name_chars + longest(&kind_words.values));
+            pub const glyphs = total(&button_words.values) + where_chars + targets.browser_rows_fit * (name_chars + longest(&what_words.all));
         };
 
         pub fn build(list: *List, shown: Shown) void {
@@ -168,12 +165,12 @@ pub fn Of(comptime N: type) type {
                 const chosen = current and index == shown.selection.selected;
                 if (chosen) cell.mark(list, r);
                 const y = r.y + @as(i16, @intCast((r.h - face.line) / 2));
-                list.text(&face.face, r.x + face.advance, y, row.name, name_w, if (chosen) palette.chosen else palette.label, whole);
+                list.text(&face.face, r.x + face.advance, y, row.name.slice(), name_w, if (chosen) palette.chosen else palette.label, whole);
                 // a present stick's EJECT is a target: in a cell of its own, in the label's ink
-                const what = row.kind;
                 const end = cell.rect(targets.browserRowEnd(@intCast(n)));
-                if (what == .eject) list.fill(end, palette.panel, whole);
-                cell.centred(list, end, kind_words.get(what), if (what == .eject) palette.label else palette.dim);
+                const eject = ejects(row.what);
+                if (eject) list.fill(end, palette.panel, whole);
+                cell.centred(list, end, said(row.what), if (eject) palette.label else palette.dim);
             }
         }
 
@@ -186,12 +183,12 @@ pub fn Of(comptime N: type) type {
                 .up => page.up,
                 .previous => page.state == .ready and page.before,
                 .next => page.state == .ready and page.after,
-                .open => page.state == .ready and shown.selection.generation == page.generation and shown.selection.selected < page.rows.len and page.rows[shown.selection.selected].opens,
+                .open => page.state == .ready and shown.selection.generation == page.generation and shown.selection.selected < page.rows.len and page.rows[shown.selection.selected].opens(),
             };
         }
 
         /// The first page's rows, in the sources' order: two sockets and the desktop.
-        const sources = [_]Row{ .{ .name = "USB 1", .kind = .eject, .opens = true }, .{ .name = "USB 2", .kind = .empty }, .{ .name = "DESKTOP", .kind = .no_server } };
+        const sources = [_]Row{ .{ .name = .cut("USB 1"), .what = .{ .drive = .present } }, .{ .name = .cut("USB 2"), .what = .{ .drive = .absent } }, .{ .name = .cut("DESKTOP"), .what = .{ .desktop = false } } };
 
         test "OPEN enters a row that opens, in the page selected; UP and REFRESH as the page has them; only CLOSE while a request is pending" {
             const page: Page = .{ .generation = 3, .rows = &sources };
@@ -219,12 +216,25 @@ pub fn Of(comptime N: type) type {
             try std.testing.expect(eject_cell);
         }
 
+        test "a present drive says EJECT and an ejected one EJECTED; every other state is drawn as an empty socket" {
+            for (std.enums.values(Standing)) |standing| {
+                const line = switch (standing) {
+                    .present => "EJECT",
+                    .ejected => "EJECTED",
+                    else => "EMPTY",
+                };
+                var list: List = .empty;
+                build(&list, .{ .selection = .{}, .page = &.{ .rows = &.{.{ .name = .cut("USB 1"), .what = .{ .drive = standing } }} } });
+                try std.testing.expect(found(&list, line) != null);
+            }
+        }
+
         test "a full navigator and both deck overlays fit; a stale page has no highlighted row" {
             const frame = N.screen;
             const overlays = N.overlay;
             const long: [64]u8 = @splat('W');
             var rows: [32]Row = undefined;
-            for (&rows) |*row| row.* = .{ .name = &long, .kind = .file };
+            for (&rows) |*row| row.* = .{ .name = .cut(&long), .what = .file };
             const deep: [200]u8 = @splat('W');
             const most = std.math.maxInt(u16);
             const page: Page = .{ .generation = 8, .path = &deep, .rows = &rows, .stands = .{ .first = most - rows.len, .total = most }, .passed_over = most };
@@ -239,10 +249,10 @@ pub fn Of(comptime N: type) type {
             try std.testing.expectEqual(@as(u32, 0), list.dropped);
         }
 
-        /// The rectangle of the line saying `words`, or null where the frame says it nowhere.
-        fn said(list: *const List, words: []const u8) ?draw.Rect {
+        /// The rectangle of the line saying `line`, or null where the frame says it nowhere.
+        fn found(list: *const List, line: []const u8) ?draw.Rect {
             var alone: List = .empty;
-            alone.text(&face.face, 0, 0, words, std.math.maxInt(u16), palette.dim, whole);
+            alone.text(&face.face, 0, 0, line, std.math.maxInt(u16), palette.dim, whole);
             for (list.items()) |item| {
                 if (item.op != .glyphs) continue;
                 const run = item.run();
@@ -254,26 +264,26 @@ pub fn Of(comptime N: type) type {
         test "a folder not read says why; one with nothing to show says whether it is empty; each in the rows' place" {
             var list: List = .empty;
             const say = struct {
-                fn one(l: *List, page: Page, words: []const u8) !void {
+                fn one(l: *List, page: Page, line: []const u8) !void {
                     l.reset();
                     build(l, .{ .selection = .{}, .page = &page });
-                    try std.testing.expect(said(l, words) != null);
-                    try std.testing.expect(said(l, "a.wav") == null);
+                    try std.testing.expect(found(l, line) != null);
+                    try std.testing.expect(found(l, "a.wav") == null);
                 }
             }.one;
-            const rows = [_]Row{.{ .name = "a.wav", .kind = .file }};
+            const rows = [_]Row{.{ .name = .cut("a.wav"), .what = .file }};
             try say(&list, .{ .path = "USB 1/", .state = .reading, .rows = &rows }, "READING FILES");
             try say(&list, .{ .path = "USB 1/", .state = .{ .failed = .late }, .rows = &rows }, "NO ANSWER IN TIME - PRESS REFRESH TO TRY AGAIN");
             try say(&list, .{ .path = "USB 1/", .state = .{ .failed = .not_found }, .rows = &rows }, "FOLDER NOT FOUND - PRESS UP");
             try say(&list, .{ .path = "USB 1/" }, "EMPTY FOLDER");
             try say(&list, .{ .path = "USB 1/", .passed_over = 3 }, "NAMES CANNOT BE SHOWN - RENAME THEM ON A COMPUTER");
-            try std.testing.expect(said(&list, "3 NOT SHOWN") != null);
+            try std.testing.expect(found(&list, "3 NOT SHOWN") != null);
         }
 
         test "where the page stands and how many names are not shown end the path's line, which is cut short of them; neither while a request is pending" {
             const deep: [200]u8 = @splat('W');
             var rows: [32]Row = undefined;
-            for (&rows) |*row| row.* = .{ .name = "a.wav", .kind = .file };
+            for (&rows) |*row| row.* = .{ .name = .cut("a.wav"), .what = .file };
             var page: Page = .{ .path = &deep, .rows = &rows, .stands = .{ .first = 32, .total = 900 } };
             var list: List = .empty;
             const line_end = targets.menu.x + screen.menu_pad + @as(i16, where_w);
@@ -281,7 +291,7 @@ pub fn Of(comptime N: type) type {
                 page.passed_over = case[0];
                 list.reset();
                 build(&list, .{ .selection = .{}, .page = &page });
-                const at = said(&list, case[1]).?;
+                const at = found(&list, case[1]).?;
                 try std.testing.expectEqual(line_end, at.x + @as(i16, @intCast(at.w)));
                 for (list.items()) |item| {
                     if (item.op == .glyphs and item.rect.y == at.y and item.rect.x < at.x)
@@ -294,15 +304,15 @@ pub fn Of(comptime N: type) type {
             page.rows = rows[0..4];
             list.reset();
             build(&list, .{ .selection = .{}, .page = &page });
-            try std.testing.expect(said(&list, "897-900 OF 900") != null);
+            try std.testing.expect(found(&list, "897-900 OF 900") != null);
             list.reset();
             build(&list, .{ .selection = .{ .pending = true }, .page = &page });
-            try std.testing.expect(said(&list, "897-900 OF 900") == null);
+            try std.testing.expect(found(&list, "897-900 OF 900") == null);
         }
 
         test "the chosen row has the mark along its foot; a long name stops a cell short of the row's end" {
             const long: [64]u8 = @splat('W');
-            const rows = [_]Row{ .{ .name = &long, .kind = .file }, .{ .name = &long, .kind = .file } };
+            const rows = [_]Row{ .{ .name = .cut(&long), .what = .file }, .{ .name = .cut(&long), .what = .file } };
             var list: List = .empty;
             build(&list, .{ .selection = .{ .generation = 2, .selected = 1 }, .page = &.{ .generation = 2, .path = "DESKTOP", .rows = &rows } });
             const second = cell.rect(targets.browserRow(1));

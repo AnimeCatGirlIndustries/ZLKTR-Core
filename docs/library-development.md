@@ -199,9 +199,9 @@ phase, that closes the row.
 
 | Concept | Definitions today | One definition | Closed by |
 |---|---|---|---|
-| Fixed-size text | Three types in the deck, `State.Text` in Desktop | [`text.Text`](spec/browser.md#text-held-in-a-value), which replaced `listing.Name` | A6 |
-| A browser's row | `listing.Window.Row` copied to the deck's `browser.Row`, then to `scene.browser.Row` | One row type that a listing and a library page both fill: [proposed](spec/browser.md#a-row-and-a-page) | A6 |
-| A drive's state in words | The deck's INFO table and the browser's kinds, which show five states as empty | One table from one enum: [proposed](spec/browser.md#a-sources-state) | A6 |
+| Fixed-size text | Until the deck's pin follows, three types in the deck | [`text.Text`](spec/browser.md#text-held-in-a-value), which replaced `listing.Name` | A6 |
+| A browser's row | The deck's `browser.Row` and `View`, copied to the page the scene draws | One row type that a listing and a library page both fill: [`browser.Row`](spec/browser.md#a-row-and-a-page) | A6 |
+| A drive's state in words | The deck's INFO table and the browser's kinds, which show five states as empty | One table from one enum: [`browser.Standing`](spec/browser.md#a-sources-state) | A6 |
 | The settings file | Core's codec on the deck. Desktop's parser ignores a bad line where Core's refuses | Core's codec | Phase 3, with Desktop's roots |
 | Audio facts | `audio.Header` cannot fill `model.library.File`: no channel count, bitrate or container | Import, phase 3 | Phase 3 |
 

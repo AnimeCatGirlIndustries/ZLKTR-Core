@@ -54,6 +54,7 @@ src/
   ninep.zig          the index of ninep/
   ninep/             9P2000: protocol.zig, codec.zig, header.zig, pairing.zig, pairs.zig, server.zig, client.zig, opening.zig, reach.zig, tree.zig, link.zig, seal.zig
   ctl.zig            a device's ctl commands, parsed and written: played
+  browser.zig        a page of a browser: its rows, what each is, how a socket's drive stands
   listing.zig        a directory's entries as values, in 9P's stat form; a folder's names kept
   files.zig          the index of files/
   files/             an act on a file as a value: op.zig, flights.zig, peer.zig, whole.zig

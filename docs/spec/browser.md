@@ -1,9 +1,10 @@
 # browser: a page's rows, a source's state, and text held in a value
 
-Text is built here and not yet taken by the deck and Desktop; the rest is proposed. Piece A6
-of the [library plan](../library-development.md#one-definition-for-each-shared-rule). One type
-each for text held in a value, a browser's row and page, and the state of a socket's drive.
-What the screen draws does not change by this.
+Built here. The deck and Desktop hold their text by it; the deck takes the row, the page and
+the states next, and Desktop's window, a sorted table, has no use for them. Piece A6 of the
+[library plan](../library-development.md#one-definition-for-each-shared-rule). One type each
+for text held in a value, a browser's row and page, and the state of a socket's drive. What
+the screen draws does not change by this.
 
 ## Before
 
@@ -33,16 +34,17 @@ What the screen draws does not change by this.
 
 Not replaced: Desktop's `State.words`, which ends what it cuts in a mark; the navigator's
 `Path`, which ends in a zero for the kernel and is made only well formed; `mdns.Name`, a name
-in its wire form; a name inside a wire record or `discovery.Peer`, whose layout is its own. Left as they are by this piece, and open to it later: the names held by the deck's
-`Outgoing` and `os.net.Interface` and by Desktop's `State.Event` and `Serve`, each a buffer
-and a length in a larger value.
+in its wire form; a name inside a wire record or `discovery.Peer`, whose layout is its own.
+Left as they are by this piece, and open to it later: the names held by the deck's `Outgoing`
+and `os.net.Interface` and by Desktop's `State.Event` and `Serve`, each a buffer and a length
+in a larger value.
 
 ## A source's state
 
-`browser.Standing`: `absent`, `checking`, `refused`, `mounting`, `present`, `leaving`,
-`ejected`, `stuck`. The deck's `volume.State` is a union tagged by it, so a state added to one
-is added to the other or does not compile. `browser.standing_words` has the one word for each.
-INFO writes that word, then the device's name, and for `refused` the
+`browser.Standing`, in `src/browser.zig`: `absent`, `checking`, `refused`, `mounting`,
+`present`, `leaving`, `ejected`, `stuck`. The deck's `volume.State` is a union tagged by it,
+so a state added to one is added to the other or does not compile. `Standing.word()` is the
+one word for each. INFO writes that word, then the device's name, and for `refused` the
 [refusal](model.md#a-sockets-drive-and-the-mappings) after it.
 
 ## A row and a page
@@ -54,10 +56,9 @@ INFO writes that word, then the device's name, and for `refused` the
 | `Row.opens()` | a folder, a present drive, a reached desktop |
 | `browser.State` | `reading`, `ready`, `failed: files.Fault` |
 | `browser.Stands` | `first`, `total` |
-| `browser.Page` | `scene.browser.Page`'s fields, its rows a slice of `Row`: at most 32, which the controls' model counts on |
+| `browser.Page` | its generation, state, path, `up`, `before`, `after`, `stands` and `passed_over`, and its rows a slice of `Row`: at most 32, which the controls' model counts on |
 
-The 64 bytes kept of a name and the 32 rows are named once, in `constants`, when this is
-built.
+The 64 bytes kept of a name and the 32 rows are `constants.browser`'s.
 
 The scene draws a `Page` and keeps the words and marks. The deck's view holds its rows as an
 array of `Row` and hands out a `Page` over itself; `screen_model.browserPage` and `kind`,
@@ -84,10 +85,11 @@ Rules:
   source's own leaving, which shows the first page, as today. A stick plugged into the other
   socket never voids a LOAD or moves the row chosen.
 - What is drawn for `checking`, `refused`, `mounting`, `leaving` and `stuck` stays `EMPTY`, at
-  one place in the scene, until the owner has chosen the browser's words and signs. Words for
-  those five then change the scene alone. Signs for how a present drive takes its settings
-  (write-protected, full, failed) need the deck's `saving` on a present drive's row, published
-  by the rule above; it is added with the code that draws them.
+  one place in the scene (`scene/browser.zig`, `said`), until the owner has chosen the
+  browser's words and signs. Words for those five then change the scene alone. Signs for how a
+  present drive takes its settings (write-protected, full, failed) need the deck's `saving` on
+  a present drive's row, published by the rule above; it is added with the code that draws
+  them.
 
 ## The navigator
 

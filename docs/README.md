@@ -38,7 +38,7 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | How text is folded to a key that sorts | [spec/sort-key.md](spec/sort-key.md) |
 | The settings a DJ chooses, one table for every program | [spec/settings.md](spec/settings.md) |
 | What is ours on a drive; a track's artwork for a jog | [spec/drive.md](spec/drive.md) |
-| Text held in a value; a browser's row and page and a socket's drive in words (proposed) | [spec/browser.md](spec/browser.md) |
+| Text held in a value; a browser's row and page and a socket's drive in words | [spec/browser.md](spec/browser.md) |
 | The container: packs of waveforms, grids, artwork and sample indexes under `.zlktr/` (proposed) | [spec/container.md](spec/container.md) |
 | The track store: a library's tracks as an Arrow file, a column a field (proposed) | [spec/store.md](spec/store.md) |
 | A controller locked by a venue, as the wire carries it | [spec/lock.md](spec/lock.md) |

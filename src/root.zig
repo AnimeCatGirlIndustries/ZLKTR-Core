@@ -20,6 +20,7 @@
 //!   ninep       9P2000 between devices: the codec over whole messages
 //!   ctl         a device's ctl: the commands another device writes to it, parsed and written
 //!   listing     a directory's entries as values, whatever holds the directory; a folder's names kept
+//!   browser     a page of a browser: its rows, what each is, how a socket's drive stands
 //!   files       an act on a file as a value, what is in flight, a file written whole
 //!   mdns        bounded DNS messages for local discovery, with no socket or clock
 //!   discovery   one device's side of discovery: its records announced, the others' kept
@@ -51,6 +52,7 @@ pub const rt = @import("rt.zig");
 pub const ninep = @import("ninep.zig");
 pub const ctl = @import("ctl.zig");
 pub const listing = @import("listing.zig");
+pub const browser = @import("browser.zig");
 pub const files = @import("files.zig");
 pub const mdns = @import("mdns.zig");
 pub const discovery = @import("discovery.zig");
@@ -82,6 +84,7 @@ test {
     _ = ninep;
     _ = ctl;
     _ = listing;
+    _ = browser;
     _ = files;
     _ = mdns;
     _ = discovery;

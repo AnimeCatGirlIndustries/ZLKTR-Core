@@ -84,8 +84,8 @@ names), and the view the screen draws.
 - `Access.device` is the deck's (a stick's first sector, under the kernel's directory of
   nodes): the desktop never asks it. It stays in the one vocabulary so that the deck's ring
   has one `Op`.
-- The navigator stays the deck's. The page it shows and its rows are proposed as types of this
-  library, which the scene draws ([browser.md](browser.md#a-row-and-a-page)).
+- The navigator stays the deck's. The page it shows and its rows are types of this library,
+  which the scene draws ([browser.md](browser.md#a-row-and-a-page)).
 
 ## A folder kept while it is shown
 
@@ -135,5 +135,5 @@ if they are most of it; it changes `list`'s contract and is not proposed here.
 | Side | Has |
 |---|---|
 | The deck, `disk/browser.zig` | the window, the count of names passed over, the state with its fault |
-| The deck, `threads/screen_model.zig`, and `scene.browser` | the fault, the count passed over, the first row's index and the folder's total. The words for each fault are in one place beside the scene's kinds, each saying what a person can do where there is something to do |
+| The deck, `threads/screen_model.zig`, and `scene.browser` | the fault, the count passed over, the first row's index and the folder's total. The words for each fault are in one place in the scene, each saying what a person can do where there is something to do |
 | Desktop | nothing today. It takes the window where it comes to show a drive's folders |

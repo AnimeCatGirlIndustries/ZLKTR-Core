@@ -259,6 +259,14 @@ pub const drive = struct {
     pub const settings_max_bytes = 16 * 1024;
 };
 
+/// A browser's page. docs/spec/browser.md. Choices.
+pub const browser = struct {
+    /// The bytes kept of a row's name, for the screen, whose line shows fewer.
+    pub const name_bytes = 64;
+    /// The most rows of a page.
+    pub const rows_most = 32;
+};
+
 /// A path's limits, on a drive and between devices alike (files/op.zig): the longest a
 /// device asks for, sends or is asked to hold. The aim is that a path one device names
 /// another can hold; a program whose own buffer is shorter falls short of it until it takes
