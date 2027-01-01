@@ -374,6 +374,9 @@ test "a play the holder keeps saying not now to holds up no other: it goes whole
         for (p.list[0..p.count], 4..) |*play, uid| try testing.expectEqual(@as(u64, uid), play.uid);
         try testing.expectEqual(@as(u32, 2), p.dropped);
         try testing.expectEqual(@as(?u64, 3 * retry_ns), p.due());
+        // behind them all, not the next alone: two never taken would change places for ever
+        try testing.expectEqual(Outcome{ .again = not_now }, try ask(&p, 3 * retry_ns, .{ .failed = not_now }));
+        for (p.list[0..p.count], [_]u64{ 5, 6, 4 }) |*play, uid| try testing.expectEqual(uid, play.uid);
     }
 }
 
