@@ -148,7 +148,7 @@ test "a file's decoding: a call decodes no more frames than it is handed, says l
     var buf: [21 * 417]u8 = undefined;
     const file = silentMp3(&buf, 20, 576, 1000, 0);
     const window: Window = .{ .bytes = file, .file_bytes = file.len, .read_end = true };
-    const header = try core.audio.parse(window);
+    const header = try core.audio.parse(window, window.file_bytes);
     // 20 frames of 1,152, less the delay and the padding
     try testing.expectEqual(@as(u64, 20 * 1152 - 576 - 1000), header.frames());
     const run: core.audio.convert.Frames = .{ .first = 0, .count = 4096 };
@@ -190,7 +190,7 @@ test "a file with no tag, a stretch of it damaged and a tag at its end, is as lo
     @memset(&buf, 0x55);
     for (0..5) |i| _ = silentFrame(buf[i * 417 ..]);
     for (5..frames) |i| _ = silentFrame(buf[900 + i * 417 ..]);
-    const header = try core.audio.parse(Window{ .bytes = &buf, .file_bytes = buf.len, .read_end = true });
+    const header = try core.audio.parse(Window{ .bytes = &buf, .file_bytes = buf.len, .read_end = true }, buf.len);
     try testing.expectEqual(@as(u64, frames * 1152 - 529), header.frames());
     for ([_]usize{ 1, 100, 417, 1000, buf.len }) |piece| {
         decoding.begin(header);
@@ -253,7 +253,7 @@ test "a frame after a damaged stretch is made as a decoding begun there makes it
     @memset(&S.buf, 0x55);
     for (0..before) |i| loudFrame(S.buf[i * 417 ..], @intCast(i));
     for (before..before + after) |i| loudFrame(S.buf[gap + i * 417 ..], @intCast(i));
-    const header = try core.audio.parse(Window{ .bytes = &S.buf, .file_bytes = S.buf.len, .read_end = true });
+    const header = try core.audio.parse(Window{ .bytes = &S.buf, .file_bytes = S.buf.len, .read_end = true }, S.buf.len);
     try testing.expectEqual(@as(u64, (before + after) * 1152 - 529), header.frames());
 
     // what the frames after the stretch are alone: the first of them silence, its data lost
@@ -301,7 +301,7 @@ test "a file's decoding resumed at the point noted for a run gives the run's own
     @memset(&S.buf, 0x55);
     for (0..count) |i| loudFrame(S.buf[(if (i < count / 2) @as(usize, 0) else gap) + i * 417 ..], @intCast(i));
     const window: Window = .{ .bytes = &S.buf, .file_bytes = S.buf.len, .read_end = true };
-    const header = try core.audio.parse(window);
+    const header = try core.audio.parse(window, window.file_bytes);
     decoding.begin(header);
     for (0..runs) |r| {
         S.whole[r] = decoding.frames(header, window, .{ .first = @as(u32, @intCast(r)) * 4096, .count = 4096 }, 1000).ready[0..4096].*;
@@ -333,7 +333,7 @@ test "a file of MPEG-2, one channel and no tag, is decoded to the length its fra
     var buf: [10 * 208]u8 = @splat(0);
     for (0..10) |i| buf[i * 208 ..][0..4].* = .{ 0xFF, 0xF3, 0x80, 0xC0 };
     const window: Window = .{ .bytes = &buf, .file_bytes = buf.len, .read_end = true };
-    const header = try core.audio.parse(window);
+    const header = try core.audio.parse(window, window.file_bytes);
     try testing.expectEqual(@as(u64, 10 * 576 - 529), header.frames());
     decoding.begin(header);
     for (0..2) |r| try testing.expectEqual(@as(usize, 4096), decoding.frames(header, window, .{ .first = @as(u32, @intCast(r)) * 4096, .count = 4096 }, 100).ready.len);
@@ -345,7 +345,7 @@ test "a file's decoding: the frame that is the track's last makes its run ready 
     var buf: [21 * 417]u8 = undefined;
     const file = silentMp3(&buf, 20, 576, 1000, 0);
     const window: Window = .{ .bytes = file, .file_bytes = file.len, .read_end = true };
-    const header = try core.audio.parse(window);
+    const header = try core.audio.parse(window, window.file_bytes);
     decoding.begin(header);
     // the track is 21,464 frames: its last run, of 984 and then silence
     const last: core.audio.convert.Frames = .{ .first = 20_480, .count = 4096 };
@@ -368,7 +368,7 @@ test "a file's decoding in memory that held something else: begin sets all it re
     var buf: [101 * 417]u8 = undefined;
     const file = silentMp3(&buf, 100, 0, 0, 0);
     const window: Window = .{ .bytes = file, .file_bytes = file.len, .read_end = true };
-    const header = try core.audio.parse(window);
+    const header = try core.audio.parse(window, window.file_bytes);
     // odd, so an optional left as it was reads as present
     @memset(std.mem.asBytes(&decoding), 0xAB);
     // the decoder's own state as a loud file of this very header would leave it: taken for
@@ -391,7 +391,7 @@ test "a file's decoding: a frame not wholly arrived waits, and the file's last r
     var buf: [21 * 417]u8 = undefined;
     const file = silentMp3(&buf, 20, 576, 1000, 0);
     const window: Window = .{ .bytes = file, .file_bytes = file.len, .read_end = true };
-    const header = try core.audio.parse(window);
+    const header = try core.audio.parse(window, window.file_bytes);
     decoding.begin(header);
     // the tag frame and one and a half frames of audio have arrived
     const part: Window = .{ .bytes = file[0 .. 417 + 600], .file_bytes = file.len, .read_end = false };

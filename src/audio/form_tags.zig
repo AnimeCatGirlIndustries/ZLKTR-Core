@@ -465,7 +465,7 @@ test "from each container the served file's marks, grid, tempo, text and picture
         const to: Bytes = .{ .bytes = file.items };
 
         // the served file is a WAV today's reader takes, its audio where the layout says
-        _ = try header.parse(to);
+        _ = try header.parse(to, file.items.len);
 
         var one: [64]u8 = undefined;
         var other: [64]u8 = undefined;

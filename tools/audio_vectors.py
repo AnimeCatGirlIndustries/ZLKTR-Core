@@ -208,6 +208,13 @@ def headers() -> list[tuple[str, bytes, str]]:
     v.append(("wav_float", wav(400, encoding=3)[0], "unsupported_encoding"))
     v.append(("wav_mono", wav(400, channels=1)[0], "unsupported_channels"))
     v.append(("wav_8_bits", wav(400, bits=8)[0], "unsupported_depth"))
+    # a length not known when the head was written: to the file's end, its last whole frame
+    b, at = wav(0xFFFFFFFF)
+    v.append(("wav_open_ended", b + bytes(403), pcm_line(at, 403, 100, 44100, 16, "little")))
+    v.append(("wav_open_ended_with_nothing", b, "empty"))
+    # one byte less is a length, which the file does not hold
+    b, at = wav(0xFFFFFFFE)
+    v.append(("wav_longest_length_said", b, pcm_line(at, 0xFFFFFFFE, 0xFFFFFFFE // 4, 44100, 16, "little")))
     v.append(("wav_less_than_a_frame", wav(3)[0], "empty"))
     v.append(("wav_data_before_fmt", b"RIFF\x00\x00\x00\x00WAVEdata\x10\x00\x00\x00", "incomplete"))
     v.append(("wav_ends_before_data", wav(400)[0][:36], "incomplete"))
@@ -289,6 +296,11 @@ def headers() -> list[tuple[str, bytes, str]]:
     v.append(("mp3_tag_without_frames_counted", mp3(b"", xing_frame(0, flags=2), audio_frame, audio_frame, audio_frame, b"TAG" + bytes(125))[0], mp3_line(nbytes, 3 * 1152 - DECODER_DELAY, 44100, DECODER_DELAY)))
     v.append(("mp3_one_frame_alone", mp3(b"", audio_frame)[0], "not_mp3"))
     v.append(("mp3_no_audio", mp3(b"", xing_frame(1, lame=(1000, 152)))[0], "empty"))
+    # what a tagger leaves between its tag and the first frame: zeros, or a stray frame's header
+    for name, junk in (("zeros", bytes(700)), ("a_stray_header", b"\x01\x02" + frame_header() + b"\x55" * 600)):
+        front = id3v2(3, b"") + junk
+        v.append((f"mp3_id3_then_{name}", front + xing_frame(100) + audio_frame, mp3_line(len(front) + nbytes, 100 * 1152, 44100, DECODER_DELAY)))
+        v.append((f"mp3_id3_then_{name}_no_tag", front + audio_frame * 2, mp3_line(len(front), 2 * 1152 - DECODER_DELAY, 44100, DECODER_DELAY)))
     v.append(("mp3_id3_then_no_frame", id3v2(3, b"") + b"not a frame", "not_mp3"))
     v.append(("mp3_layer_2", frame_header()[:1] + b"\xfd" + frame_header()[2:] + bytes(500), "not_mp3"))
     v.append(("mp3_tag_length_not_syncsafe", b"ID3\x03\x00\x00\x00\x00\x80\x00" + bytes(20), "not_mp3"))

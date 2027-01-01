@@ -310,7 +310,7 @@ test "the picture vectors: found over part of a file and over all of it, as test
         const at_held = fields.next().?;
         const whole = fields.next().?;
         errdefer std.debug.print("vector {s}\n", .{name});
-        const header = try @import("header.zig").parse(tags.Bytes{ .bytes = file });
+        const header = try @import("header.zig").parse(tags.Bytes{ .bytes = file }, file.len);
 
         var find = Find.of(header);
         const first = find.step(Held{ .bytes = file, .held = held }, file.len, out[0..room]);
@@ -374,7 +374,7 @@ test "a WAV with a tag of marks before its audio and a tag of pictures after it:
     std.mem.writeInt(u32, file.items[4..8], @intCast(file.items.len - 8), .little);
 
     const source = tags.Bytes{ .bytes = file.items };
-    const header = try @import("header.zig").parse(source);
+    const header = try @import("header.zig").parse(source, file.items.len);
 
     // the picture: the first tag has none, so the find goes on to the one after the audio
     var out: [64]u8 = undefined;

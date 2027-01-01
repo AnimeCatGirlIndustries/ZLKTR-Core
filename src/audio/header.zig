@@ -72,12 +72,12 @@ pub const Error = wav.Error || aiff.Error || flac.Error || mp3.Error || error{
     UnknownFormat,
 };
 
-/// Read a file's header through `source` (`readAt(offset, buffer) error{ReadFailed}!usize`),
+/// Read the header of a file of `file_bytes` through `source` (`readAt(offset, buffer) error{ReadFailed}!usize`),
 /// by the container its first bytes name, an ID3v2 tag before a FLAC's passed over. Nothing is kept: a `ReadFailed` is called
 /// again when the source holds more. An MP3 whose tag does not say its length is read to its
 /// end: a caller that holds only part of a file at once asks `start` instead.
-pub fn parse(source: anytype) Error!Header {
-    switch (try start(source)) {
+pub fn parse(source: anytype, file_bytes: u64) Error!Header {
+    switch (try start(source, file_bytes)) {
         .said => |header| return header,
         .count => |found| {
             var counting = found;
@@ -93,10 +93,10 @@ pub const Start = union(enum) {
 };
 
 /// Read a file's start through `source`, as `parse`, and no frame after an MP3's first two.
-pub fn start(source: anytype) Error!Start {
+pub fn start(source: anytype, file_bytes: u64) Error!Start {
     var magic: [4]u8 = undefined;
     if (try source.readAt(0, &magic) != magic.len) return error.UnknownFormat;
-    if (std.mem.eql(u8, &magic, "RIFF")) return .{ .said = .{ .pcm = try wav.parse(source) } };
+    if (std.mem.eql(u8, &magic, "RIFF")) return .{ .said = .{ .pcm = try wav.parse(source, file_bytes) } };
     if (std.mem.eql(u8, &magic, "FORM")) return .{ .said = .{ .pcm = try aiff.parse(source) } };
     if (try flac.startOf(source) != null) return .{ .said = .{ .flac = try flac.parse(source) } };
     // an ID3v2 tag, or a frame's sync at the file's start
@@ -185,12 +185,12 @@ test "the header vectors: each file's header, or the refusal it is, as testdata/
         const name = fields.next().?;
         const bytes = try std.fmt.hexToBytes(&file, fields.next().?);
         const expected = fields.next().?;
-        const said = if (parse(Bytes{ .bytes = bytes })) |h| try written(h, &text) else |e| refusal(e).word();
+        const said = if (parse(Bytes{ .bytes = bytes }, bytes.len)) |h| try written(h, &text) else |e| refusal(e).word();
         testing.expectEqualStrings(expected, said) catch |e| {
             std.debug.print("vector {s}\n", .{name});
             return e;
         };
         count += 1;
     }
-    try testing.expectEqual(@as(usize, 61), count);
+    try testing.expectEqual(@as(usize, 68), count);
 }

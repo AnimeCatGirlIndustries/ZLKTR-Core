@@ -95,7 +95,7 @@ pub const Read = union(enum) {
 pub fn read(source: anytype, file_bytes: u64, room: *Room, marks: ?*Marks) error{ReadFailed}!Read {
     var magic: [4]u8 = @splat(0);
     _ = try source.readAt(0, &magic); // one too short is `parse`'s to refuse
-    const header = audio.parse(source) catch |err| return switch (err) {
+    const header = audio.parse(source, file_bytes) catch |err| return switch (err) {
         error.ReadFailed => error.ReadFailed,
         else => |fault| .{ .refused = audio.refusal(fault) },
     };

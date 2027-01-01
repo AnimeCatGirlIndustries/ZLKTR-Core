@@ -28,9 +28,12 @@ pub const Error = error{
 
 const format_pcm: u16 = 1;
 const format_extensible: u16 = 0xFFFE;
+/// A chunk's length that says none.
+const length_unknown = std.math.maxInt(u32);
 
-/// Read the header through `source` (`readAt(offset, buffer) error{ReadFailed}!usize`).
-pub fn parse(source: anytype) Error!pcm.Info {
+/// Read the header of a file of `file_bytes` through `source` (`readAt(offset, buffer)
+/// error{ReadFailed}!usize`).
+pub fn parse(source: anytype, file_bytes: u64) Error!pcm.Info {
     var walk = try Chunks.init(source) orelse return error.NotWav;
     if (walk.order != .little or !std.mem.eql(u8, &walk.form, "WAVE")) return error.NotWav;
     var format: ?struct { rate: u32, depth: pcm.Depth } = null;
@@ -58,9 +61,12 @@ pub fn parse(source: anytype) Error!pcm.Info {
             } };
         } else if (std.mem.eql(u8, &chunk.id, "data")) {
             const f = format orelse return error.Incomplete;
-            const frames = chunk.body.len / f.depth.frameBytes();
+            // written to a pipe, whose writer could not go back to say how long it was: the
+            // audio is the rest of the file
+            const bytes = if (chunk.body.len == length_unknown) file_bytes -| chunk.body.offset else chunk.body.len;
+            const frames = bytes / f.depth.frameBytes();
             if (frames == 0) return error.Empty;
-            return .{ .audio_offset = chunk.body.offset, .audio_bytes = chunk.body.len, .frames = frames, .rate = f.rate, .depth = f.depth, .order = .little };
+            return .{ .audio_offset = chunk.body.offset, .audio_bytes = bytes, .frames = frames, .rate = f.rate, .depth = f.depth, .order = .little };
         }
     }
     return error.Incomplete;
@@ -68,6 +74,6 @@ pub fn parse(source: anytype) Error!pcm.Info {
 
 test "a RIFF file that is not a WAVE, and a FORM file, are not WAVs" {
     const Bytes = @import("../tags.zig").Bytes;
-    try std.testing.expectError(error.NotWav, parse(Bytes{ .bytes = "RIFF\x00\x00\x00\x00AVI " }));
-    try std.testing.expectError(error.NotWav, parse(Bytes{ .bytes = "FORM\x00\x00\x00\x00WAVE" }));
+    try std.testing.expectError(error.NotWav, parse(Bytes{ .bytes = "RIFF\x00\x00\x00\x00AVI " }, 12));
+    try std.testing.expectError(error.NotWav, parse(Bytes{ .bytes = "FORM\x00\x00\x00\x00WAVE" }, 12));
 }

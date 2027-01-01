@@ -104,7 +104,7 @@ pub fn start(source: anytype) Error!Start {
     var tag: [10]u8 = undefined;
     if (try source.readAt(0, &tag) != tag.len) return error.NotMp3;
     if (std.mem.eql(u8, tag[0..3], "ID3")) {
-        offset = tags.pastTag(&tag) orelse return error.NotMp3;
+        offset = try firstFrame(source, tags.pastTag(&tag) orelse return error.NotMp3) orelse return error.NotMp3;
     }
     var first: [4]u8 = undefined;
     if (try source.readAt(offset, &first) != first.len) return error.NotMp3;
@@ -140,6 +140,27 @@ pub fn start(source: anytype) Error!Start {
     if (flags & 1 == 0) return .{ .count = count };
     const frames = std.mem.readInt(u32, xing[8..12], .big);
     return .{ .said = try infoOf(header, count.audio_offset, frames, count.padded orelse .{}) };
+}
+
+/// Where the first frame after a tag that ends at `at` is: there, or, past what some taggers
+/// leave behind theirs, the first with another of its rate after it, in
+/// `constants.audio.mp3_looked_over` bytes. Null when there is none.
+fn firstFrame(source: anytype, at: u64) error{ReadFailed}!?u64 {
+    var b: [256]u8 = undefined;
+    var from = at;
+    while (from < at + constants.audio.mp3_looked_over) {
+        const got = try source.readAt(from, &b);
+        if (got < 4) return null;
+        for (0..got - 3) |i| {
+            const header = frameHeader(b[i..][0..4]) orelse continue;
+            if (from + i == at) return at;
+            var after: [4]u8 = undefined;
+            if (try source.readAt(from + i + header.bytes, &after) != after.len) continue;
+            if (header.walk(0).of(&after) != .none) return from + i;
+        }
+        from += got - 3;
+    }
+    return null;
 }
 
 /// The encoders that write their delay and padding where LAME does: LAME, and FFmpeg's two

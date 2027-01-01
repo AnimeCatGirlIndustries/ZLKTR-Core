@@ -212,7 +212,7 @@ fn wavOf(list: *std.ArrayList(u8), file_rate: u32, frames: u32) !void {
 fn whole(file: []const u8, audio: *std.ArrayList(u8), rows: *std.ArrayList(model.waveform.Column)) !Header {
     const a = testing.allocator;
     const window: decoding.Window = .{ .bytes = file, .file_bytes = file.len, .read_end = true };
-    const header = try header_file.parse(window);
+    const header = try header_file.parse(window, window.file_bytes);
     converting.begin(header);
     var out: [chunk_bytes]u8 = undefined;
     var made_rows: [chunk_rows]model.waveform.Column = undefined;

@@ -63,7 +63,7 @@ pub const Planned = union(enum) {
 /// word alone. (A FLAC's frames have no least size to hold its count to.)
 pub fn planOf(source: anytype, file_bytes: u64, version: u32, room: *Room) error{ReadFailed}!Planned {
     if (try markOf(source, file_bytes)) |mark| return .{ .in_form = mark };
-    const header = header_file.parse(source) catch |e| return if (e == error.ReadFailed) error.ReadFailed else .{ .as_it_is = header_file.refusal(e) };
+    const header = header_file.parse(source, file_bytes) catch |e| return if (e == error.ReadFailed) error.ReadFailed else .{ .as_it_is = header_file.refusal(e) };
     if (refusalOf(header, file_bytes)) |why| return .{ .as_it_is = why };
     const frames = converting.framesOf(header).?;
     const tag = try form_tags.write(source, file_bytes, &room.texts, &room.tag);
@@ -287,7 +287,7 @@ pub fn Writing(comptime Mp3: type) type {
         fn head(self: *Self, source: anytype) ![]const u8 {
             const plan = &self.plan;
             const layout = &plan.layout;
-            const header = header_file.parse(source) catch |e| return if (e == error.ReadFailed) error.ReadFailed else error.Changed;
+            const header = header_file.parse(source, self.plan.file_bytes) catch |e| return if (e == error.ReadFailed) error.ReadFailed else error.Changed;
             if (!std.meta.eql(header, plan.header)) return error.Changed;
             const all = self.out[0..@intCast(layout.audioOffset())];
             all[0..form.head_bytes].* = layout.head(plan.source);

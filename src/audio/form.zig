@@ -564,7 +564,7 @@ test "a file of every part: today's reader finds the audio where the layout says
     try testing.expectEqual(@as(u32, @intCast(file.items.len - 8)), std.mem.readInt(u32, file.items[4..8], .little));
 
     const source: tags.Bytes = .{ .bytes = file.items };
-    const info = (try header.parse(source)).pcm;
+    const info = (try header.parse(source, file.items.len)).pcm;
     try testing.expectEqual(@as(u64, 84 + 310 + 8), info.audio_offset);
     try testing.expectEqual(l.audioOffset(), info.audio_offset);
     try testing.expectEqual(@as(u64, 1000), info.frames);
@@ -619,7 +619,7 @@ test "a file with no tags, no waveform and no picture is its head, data's head a
     try testing.expectEqual(@as(usize, 84 + 8 + 30), file.items.len);
     try testing.expectEqual(@as(u64, 92), l.audioOffset());
     try testing.expectEqual(@as(u64, 0), l.afterData());
-    try testing.expectEqual(@as(u64, 92), (try header.parse(tags.Bytes{ .bytes = file.items })).pcm.audio_offset);
+    try testing.expectEqual(@as(u64, 92), (try header.parse(tags.Bytes{ .bytes = file.items }, file.items.len)).pcm.audio_offset);
     const m = (try markOf(file.items[0..head_bytes])).?;
     try testing.expectEqual(@as(u64, 122), m.fileBytes());
     try testing.expectEqual(@as(u64, 122), m.picturesAt(false));

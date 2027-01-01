@@ -154,7 +154,7 @@ converter, a drive's preparing and a deck's reader alike.
 
 The mark's and the waveform head's sizes are `constants.audio_form`'s, with the chunks'
 names, their layouts, the rate, the tags' bound and the converter's version
-(`converter_version`, 3: another whenever a conversion of the same source makes other
+(`converter_version`, 4: another whenever a conversion of the same source makes other
 bytes), which a writer puts in the mark.
 
 Tested there: the mark's body, the whole 84-byte head and the waveform's lead against

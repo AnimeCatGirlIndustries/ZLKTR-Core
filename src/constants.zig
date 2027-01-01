@@ -27,6 +27,9 @@ pub const audio = struct {
     /// delay, which every decoder of the format has (the LAME project's figure, which
     /// minimp3's gapless reader uses).
     pub const mp3_decoder_delay = 529;
+    /// Bytes after an MP3's tag its first frame is looked for in: some taggers leave
+    /// zeros, or the end of a longer tag, behind theirs. A choice: room for both, and a bound.
+    pub const mp3_looked_over = 64 * 1024;
     /// Bits in a sample as a word: what a deck's page holds, what a deck's card takes, and
     /// what a file converted for a deck is written at. Full scale is 2^(bits - 1)
     /// (audio/sample.zig).
@@ -161,7 +164,7 @@ pub const audio_form = struct {
     /// makes of the same source are other bytes (a decoder, the conversion, the tags or
     /// the pictures carried, the waveform or its absence). A reader keeps nothing of a
     /// served file across a change of it.
-    pub const converter_version = 3;
+    pub const converter_version = 4;
 };
 
 /// The audio key: what identifies a file's audio. docs/spec/audio-key.md.
