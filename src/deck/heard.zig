@@ -100,9 +100,8 @@ const Player = struct {
     seq: u32 = 0,
     /// The frame each sample of the last block was heard at, or `silence`.
     names: [block]f32 = undefined,
-    /// The cuts said and the events refused, since either was last looked at.
-    cut: ?model.Cut = null,
-    refused: ?model.Refused = null,
+    /// The first rule an event broke, for the long run.
+    broke: ?[]const u8 = null,
 
     /// A deck with the track on it, its start and brake at once, and its jog answering.
     fn loaded() Player {
@@ -120,10 +119,11 @@ const Player = struct {
     }
 
     fn take(p: *Player, event: D.Event) void {
-        const n = D.next(p.deck, &p.marks, &p.jog, &limits, event, p.now);
+        const was = p.deck;
+        const marks = p.marks;
+        const n = D.next(was, &p.marks, &p.jog, &limits, event, p.now);
         p.deck = n.deck;
-        p.cut = n.cut orelse p.cut;
-        p.refused = n.refused orelse p.refused;
+        p.broke = p.broke orelse broken(n.deck) orelse mistaken(was, &marks, event, &n, &p.marks);
     }
 
     /// An event sent the deck.
@@ -188,7 +188,6 @@ const Player = struct {
         }
         t.after = D.after(t.before, t.stepped, .{ .at = t.walked.walked.at, .held = t.walked.held, .ended = t.walked.walked.ended });
         p.deck = t.after.deck;
-        p.cut = t.stepped.taken orelse p.cut;
         return t;
     }
 
@@ -406,7 +405,7 @@ test "heard: a censor in a loop is given back where the deck would have been in 
     try p.expect(4, 256 + 24 * block % beat, 1);
 }
 
-test "heard: a SEARCH key held plays on, then skips its way by exactly its time, and let go the deck plays on from there" {
+test "heard: a SEARCH key held plays on, then skips its way by its distance, each in its time, and let go the deck plays on from there" {
     var p: Player = .loaded();
     p.press(.{ .play = true });
     const search = description.search;
@@ -414,14 +413,16 @@ test "heard: a SEARCH key held plays on, then skips its way by exactly its time,
     for ([_]struct { sent.Search, i64 }{ .{ .forward, search.scan_forward_ms }, .{ .back, -@as(i64, search.scan_back_ms) } }) |way| {
         const by = @divTrunc(way[1] * description.rate, 1000);
         p.does(.{ .search = way[0] });
-        const most = (search.hold_ms + search.scan_heard_ms) * ms / block_ns + 3;
-        for (0..most) |_| {
+        // held its time, then heard its time, each to whole blocks
+        const time = (search.hold_ms + search.scan_heard_ms) * ms / block_ns;
+        for (0..time + 3) |n_block| {
             const names = p.hears(1);
             const from = at;
             at = names[block - 1];
             for (names, 1..) |name, n| try testing.expectEqual(names[0] + @as(f32, @floatFromInt(n - 1)), name);
             if (names[0] == from + 1) continue;
             try testing.expectEqual(from + 1 + @as(f32, @floatFromInt(by)), names[0]);
+            try testing.expect(n_block + 1 >= time);
             break;
         } else return error.TestUnexpectedResult;
         p.does(.{ .search_up = way[0] });
@@ -473,6 +474,7 @@ test "heard: a deck stopped while slip has it away is given back where its brake
         p.press(.{ .play = true });
         _ = p.hears(1);
     }
+    try testing.expect(stays.names[0] != silence);
     try testing.expectApproxEqAbs(stays.names[0], away.names[0], 1);
 }
 
@@ -628,6 +630,48 @@ fn keyOf(command: D.Command) ?model.Holds.Slot {
     };
 }
 
+/// Whether an event may put a stopped deck elsewhere, which is no cut to say.
+fn moves(event: D.Event) bool {
+    return switch (event) {
+        .marks => false,
+        // a key held its time
+        .wake => true,
+        .reply => |reply| reply.pressed.cue or reply.pressed.cue_up or reply.edges.moved != 0,
+        .command => |command| switch (command) {
+            .load, .pad, .pad_up, .pad_mode, .search_up, .loop_call, .reloop, .loop_in, .loop_out, .four_beat, .released => true,
+            else => false,
+        },
+    };
+}
+
+/// What is true of every event, by the deck before it and after: the rule broken, or null.
+fn mistaken(was: D.Deck, marks: *const model.TrackMarks, event: D.Event, n: *const D.Next, marks_now: *const model.TrackMarks) ?[]const u8 {
+    switch (event) {
+        .command => |command| if (n.refused != null) {
+            var same = was;
+            if (keyOf(command)) |slot| {
+                same.holds.slots[@backingInt(slot)] = n.deck.holds.of(slot);
+                if (command == .loop_out and !n.deck.holds.on(slot)) return "a key is down though its press is refused";
+                if (command == .search_up and n.deck.holds.on(slot)) return "a key is up though its let-go is refused";
+            }
+            if (!std.meta.eql(same, n.deck) or !std.meta.eql(marks.*, marks_now.*) or n.cut != null) return "an event refused changes nothing but its own key";
+        },
+        .wake => for ([_]model.Holds.Slot{ .loop_in, .loop_out, .four_beat, .search_forward, .search_back }) |slot| {
+            if (!was.holds.of(slot).flag and !std.meta.eql(was.holds.of(slot), n.deck.holds.of(slot))) return "a key whose time has not come is as it was after a wake";
+        },
+        .reply, .marks => {},
+    }
+    if (n.deck.track == .empty) return null;
+    const now = n.deck.track.loaded;
+    if ((now.adjusting != null) != (now.loop == .looping and n.deck.holds.adjust() != .none)) return "a loop's end is moved exactly while its key is down and the loop plays";
+    if (was.track == .empty) return null;
+    const before = was.track.loaded;
+    const moved = !std.meta.eql(now.at, before.at) or now.of != before.of;
+    if (moved and n.cut == null and (before.transport == .playing or !moves(event))) return "a playing deck is moved by an event only by a cut that is said, and a stopped one only by an event that may";
+    if (n.cut == .slip and !std.meta.eql(now.at, before.slip.?)) return "slip ends on the place underneath";
+    return null;
+}
+
 /// Every key let go and the hand taken off a platter that is still, a spin soon over.
 fn letGo(p: *Player) void {
     p.touch = false;
@@ -638,35 +682,10 @@ fn letGo(p: *Player) void {
     for ([_]D.Command{ .loop_in_up, .loop_out_up, .four_beat_up, .reverse_up, .{ .shift = false }, .{ .lift_ms = 10 } }) |up| p.does(up);
 }
 
-/// An event, and what is true of every one.
-fn sends(p: *Player, r: std.Random) ?[]const u8 {
-    // the jog's reply ends the adjustment of a loop the last block left
-    p.turn();
-    const was = p.*;
-    p.refused = null;
-    p.cut = null;
-    const event = anything(p, r);
-    p.take(event);
-    if (broken(p.deck)) |rule| return rule;
-    if (event == .command and p.refused != null) {
-        var same = was.deck;
-        if (keyOf(event.command)) |slot| same.holds.slots[@backingInt(slot)] = p.deck.holds.of(slot);
-        if (!std.meta.eql(same, p.deck) or !std.meta.eql(was.marks, p.marks) or p.cut != null) return "an event refused changes nothing but its own key";
-    }
-    if (p.deck.track == .empty) return null;
-    const now = p.deck.track.loaded;
-    if ((now.adjusting != null) != (now.loop == .looping and p.deck.holds.adjust() != .none)) return "a loop's end is moved exactly while its key is down and the loop plays";
-    if (was.deck.track == .empty) return null;
-    const before = was.deck.track.loaded;
-    if (before.transport == .playing and p.cut == null and (!std.meta.eql(now.at, before.at) or now.of != before.of)) return "a playing deck is moved by an event only by a cut that is said";
-    if (p.cut == .slip and !std.meta.eql(now.at, before.slip.?)) return "slip ends on the place underneath";
-    return null;
-}
-
-/// A block, and what is true of every one.
+/// A block, and the rule it or an event up to its end broke, or null.
 fn plays(p: *Player) ?[]const u8 {
     const t = p.plays();
-    return broken(p.deck) orelse misheard(&t, &p.names);
+    return p.broke orelse broken(p.deck) orelse misheard(&t, &p.names);
 }
 
 /// One run from a seed: the rule it broke, or null. The keys are let go at times further
@@ -675,9 +694,10 @@ fn run(seed: u64) ?[]const u8 {
     var prng: std.Random.DefaultPrng = .init(seed);
     const r = prng.random();
     var p: Player = .loaded();
+    p.does(.{ .quantize_kept = seed & 1 == 1 });
     for (0..2) |_| {
         for (0..2 * description.loop_hold_ms * ms / block_ns) |_| {
-            if (r.uintLessThan(u8, 3) == 0) if (sends(&p, r)) |rule| return rule;
+            if (r.uintLessThan(u8, 3) == 0) p.take(anything(&p, r));
             if (plays(&p)) |rule| return rule;
         }
         letGo(&p);
