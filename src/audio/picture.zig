@@ -387,7 +387,6 @@ test "a WAV with a tag of marks before its audio and a tag of pictures after it:
     // taken for it
     const chunk = (try tags.id3Chunk(source)).?;
     try testing.expectEqualSlices(u8, marks, file.items[@intCast(chunk.offset)..][0..@intCast(chunk.len)]);
-    try testing.expectEqual(@as(?u32, 120_000_000), try tags.tempo(source));
     // and as a deck finds them while the file arrives
     var where: tags.Where = .{};
     const place = where.step(source, file.items.len).at;

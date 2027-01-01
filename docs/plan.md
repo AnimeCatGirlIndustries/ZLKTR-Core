@@ -14,7 +14,7 @@ an affected consumer built with `--fork` (the umbrella's guide says how) before 
 | Library import | Text extraction (`tags.texts`), Serato's markers and sort keys (`sortkey`). `import.read` gives a track's facts from one open file ([import.md](spec/import.md)); Desktop's scan and list use it and the sort keys | What a store keeps of a scan waits for the library's questions |
 | Library identity | Audio keys for WAV, AIFF and FLAC (`audio_key.compute`), called by no program yet: the [track cache](spec/track-cache.md) is built on them | Define the MP3 audio region before generating MP3 keys. Decoding support alone cannot identify the stable byte range. |
 | 9P | [Pairing, sealed links, client and serving state machines](spec/ninep.md) | Verify cancellation, loss and reconnect across the two consumers. Check timing separately on the target. |
-| Plays | [When a load counts, its report and the holder's answer and log](spec/plays.md). No program uses them yet | The deck's meter and report, then the desktop's `ctl` and log, tested between the two real programs across a retry and a restart. |
+| Plays | [When a load counts, its report and the holder's answer and log](spec/plays.md). The deck meters and reports a play of a desktop's file, and Desktop keeps it in its log | A play from a drive is kept nowhere yet: [the drive's log](library-development.md#the-drives-log) waits for approval |
 
 ## Discovery and multicast
 

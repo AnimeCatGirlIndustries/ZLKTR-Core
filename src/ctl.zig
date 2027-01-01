@@ -29,12 +29,6 @@ pub const Played = struct {
         /// A track of the library's rows.
         track: Uid,
     };
-
-    /// The names of a file's path, in order. Each was checked by `parsePlayed`: none
-    /// empty, `.` or `..`, none beginning with a dot.
-    pub fn names(self: Played) std.mem.SplitIterator(u8, .scalar) {
-        return std.mem.splitScalar(u8, self.what.file.path, '/');
-    }
 };
 
 /// `played <library> <play> file <version> <path>`, or `played <library> <play> track <uid>`:
@@ -168,13 +162,9 @@ test "played, as the vectors written from the grammar" {
     try testing.expect(bad >= 20);
 }
 
-test "a path's names are given in order; a zero byte or bytes that are no UTF-8 are malformed" {
+test "a path is given whole; a zero byte or bytes that are no UTF-8 are malformed" {
     const got = try parsePlayed("played 579f0bfa60dbc068 0123456789abcdef file 7 Artist/Album/01.wav");
-    var names = got.names();
-    try testing.expectEqualStrings("Artist", names.next().?);
-    try testing.expectEqualStrings("Album", names.next().?);
-    try testing.expectEqualStrings("01.wav", names.next().?);
-    try testing.expectEqual(@as(?[]const u8, null), names.next());
+    try testing.expectEqualStrings("Artist/Album/01.wav", got.what.file.path);
     try testing.expectError(error.Malformed, parsePlayed("played 579f0bfa60dbc068 0123456789abcdef file 7 a\x00b.wav"));
     try testing.expectError(error.Malformed, parsePlayed("played 579f0bfa60dbc068 0123456789abcdef file 7 a\xffb.wav"));
 }

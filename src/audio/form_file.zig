@@ -200,10 +200,6 @@ pub fn Writing(comptime Mp3: type) type {
             return &self.converting.overview.columns;
         }
 
-        pub fn detail(self: *const Self) []const Column {
-            return self.rows[0..self.rows_made];
-        }
-
         /// The next piece, at most `piece_most` bytes but for the detail rows, which are one
         /// piece of the caller's own memory. The same source, plan and converter give the
         /// same bytes in all.
@@ -496,7 +492,7 @@ test "the pieces joined are the file: its head and tags, its audio as the conver
         try testing.expectEqual(mark.waveformAt(), at);
         try testing.expectEqualSlices(u8, std.mem.sliceAsBytes(&whole.overview.columns), file[@intCast(mark.overviewAt())..][0..form.Wave.overview_bytes]);
         try testing.expectEqualSlices(Column, &whole.overview.columns, writing.overview());
-        try testing.expectEqualSlices(u8, std.mem.sliceAsBytes(writing.detail()), file[@intCast(mark.rowAt(0))..][0 .. row * 4]);
+        try testing.expectEqualSlices(u8, std.mem.sliceAsBytes(writing.rows[0..writing.rows_made]), file[@intCast(mark.rowAt(0))..][0 .. row * 4]);
 
         // the tags' readers find in it what the source has
         const read: Bytes = .{ .bytes = file };

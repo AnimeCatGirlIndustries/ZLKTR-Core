@@ -68,28 +68,6 @@ pub const WallMs = enum(i64) {
     pub fn value(self: WallMs) i64 {
         return @backingInt(self);
     }
-    /// The wall time of a moment `at` into a session that began at `self`.
-    pub fn at(self: WallMs, offset: SessionMs) WallMs {
-        return from(self.value() +| @as(i64, offset.value()));
-    }
-};
-
-/// Time inside a session: milliseconds since the session began, monotonic. What a device
-/// with no wall clock writes; 49 days of it fit.
-pub const SessionMs = enum(u32) {
-    _,
-
-    pub fn from(ms: u32) SessionMs {
-        return @fromBackingInt(@intCast(ms));
-    }
-    pub fn value(self: SessionMs) u32 {
-        return @backingInt(self);
-    }
-    /// The session time at `now`, for a session that began at `began`, on one device's
-    /// monotonic clock. Held at the type's end, never wrapped.
-    pub fn of(now: MonoNs, began: MonoNs) SessionMs {
-        return from(std.math.lossyCast(u32, now.since(began) / constants.time.ns_per_ms));
-    }
 };
 
 // ---------------------------------------------------------------------------------------
@@ -250,18 +228,11 @@ test "a tempo a clock may have is within the limits" {
     try testing.expect(!inRange(19_999_999) and !inRange(999_000_001));
 }
 
-test "the kinds of time relate only where stated" {
+test "the time between two moments of one clock, none when asked backwards" {
     const began = MonoNs.from(5_000_000_000);
     const now = began.after(1_500 * constants.time.ns_per_ms);
     try testing.expectEqual(@as(u64, 1_500_000_000), now.since(began));
     try testing.expectEqual(@as(u64, 0), began.since(now));
-    const at = SessionMs.of(now, began);
-    try testing.expectEqual(@as(u32, 1_500), at.value());
-    // a session dated afterwards by a device with a clock
-    const started = WallMs.from(1_795_000_000_000);
-    try testing.expectEqual(@as(i64, 1_795_000_001_500), started.at(at).value());
-    // longer than the type holds is held at its end
-    try testing.expectEqual(@as(u32, std.math.maxInt(u32)), SessionMs.of(MonoNs.from(std.math.maxInt(u64)), MonoNs.from(0)).value());
 }
 
 test "a colour keeps its three bytes and drops the reserved one" {

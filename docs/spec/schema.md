@@ -102,9 +102,34 @@ or safely write those indexes.
 | A change of the fold means the desktop rewrites the keys. The deck never does | |
 
 The fold is this library's to specify, with test vectors, small enough for the deck
-([sort-key.md](sort-key.md)). It is built with no version and no prefix search: both are for stored
-keys, and come with them. The desktop reviews it from the DJ's side, the deck's
+([sort-key.md](sort-key.md)). It is built with no version, no list of the DJ's own articles and
+no prefix search. They are for stored keys, are proposed here, and come with them. The desktop reviews it from the DJ's side, the deck's
 database position for the deck's cost.
+
+**The articles travel with the keys.** The list of them is in the file's `meta`, beside the fold's
+version: it made the keys, so it goes where they go, and a deck folds a typed prefix as the writer
+folded the text. It is one text, its articles separated by spaces ("the die der les"), each folded
+as a text is (steps 2 to 4), so one with a period or an apostrophe loses it. At most 16 articles and
+256 bytes of text in all, to be read into a fixed field at open; a file with more is refused by name,
+as an unknown version of the fold is. Two drives made with different lists order differently. When
+the DJ changes the list the desktop rewrites a drive's keys, as for a new version of the fold; a deck
+never does.
+
+**Stored text is always valid.** A row with no key would fall out of every sorted view, so the writer
+repairs a text before it stores it: each byte that is not UTF-8 becomes U+FFFD.
+
+**A typed prefix is folded by a function of its own.** A number's key begins with its length, so a
+typed "80" must find "808 State", whose key begins `3808`, not `280`.
+
+| Rule | |
+|---|---|
+| Typed text that ends in *d* digits, leading zeros dropped | a range of keys for each length from *d* to nine: at most nine ranges. Any other typed text is one range |
+| A range | its first key and the first key past it, both bytes: the prefix's successor, carried past trailing `FF` bytes. A prefix of nothing but `FF` has none |
+| The ranges | are disjoint and in the order of their length byte, so a screen is their rows one after another. A caller reads each along the index and may stop at a screenful |
+| Where a search goes on from | the range, the key and the id |
+| Typed text whose key reaches 64 bytes | is cut as a title's is, and is one range of exactly those bytes, even where the cut falls inside a number |
+| An article at its front | is dropped as in a title, only when a space and more text follow: "the be" finds The Beatles under B; "the" alone is `the` |
+| Typed text that folds to the empty text | is one range from `FF` with no upper bound: the untitled |
 
 What the deck can carry, from the database module:
 

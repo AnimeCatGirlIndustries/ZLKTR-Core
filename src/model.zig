@@ -1,4 +1,4 @@
-//! The data model: what a library holds and what a device says of itself.
+//! The data model: what is known of a track beside its audio, and what a device says of itself.
 //! docs/spec/model.md.
 pub const waveform = @import("model/waveform.zig");
 pub const grid = @import("model/grid.zig");

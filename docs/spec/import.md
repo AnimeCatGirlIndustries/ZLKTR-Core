@@ -30,7 +30,7 @@ minutes.
 | `rate()`, `frames()` | the header's; for a file `made`, its source's |
 | `made` | the mark of a file in the deck's [page form](audio-form.md), made from another file. Null for any other file |
 | `unplayable` | why no deck plays a file whose header is read (`form_file.refusalOf`, the rule its conversion goes by): a rate none takes, a WAV or an AIFF with less audio than it says, too few frames or too many. A list shows it as it shows a refusal. Null is no promise: a FLAC or an MP3 cut short is known for one only when it is played |
-| `texts` | `tags.Texts`, made fit to show (below); `text(room, field)` gives one. `texts.broken`: the tags did not hold together |
+| `texts` | `tags.Texts`, made fit to show (below); `text(room, field)` gives one. A list shows a file with no title by the file's name, and sorts it by that. `texts.broken`: the tags did not hold together |
 | `tempo()` | the tag's, when in range (`units.inRange`), else null |
 | `rating()` | the tag's stars, 1 to 5; 0 for none |
 
@@ -167,7 +167,7 @@ CREATE TABLE converted (
 | `root.volume` | the volume's id; null for a drive's own root, as now; `''` for a volume that has none, so that `UNIQUE (volume, path)` still holds |
 | `TrackField`, stored numbers | title 0, artist 1, album 2, genre 3, label 4, remixer 5, comment 6, year 7, tempo 8, key 9, gain 10, colour 11, rating 12, content 13, variation 14 (all its columns), artwork 15. `producer`, which [store.md](store.md) lists and the schema has no column for, would be 16. **A stored form: the owner's approval is needed with the schema's** |
 | `FileForm`, `Origin`, and `Refusal`, whose numbers are only sent today | stored numbers too, and the same approval |
-| In the code | `read` gives the file's audio key, points and grid too, and types for the rows come with the tables |
+| In the code | `read` gives the file's audio key, points and grid too, and types for the rows come with the tables. A year is its text's first four digits; an MP3's `depth_bits` is 0 |
 
 A file with no byte of audio whose header names no fault, a FLAC of a header alone, gets `incomplete`:
 `form_file.refusalOf` gives none for it today.
@@ -407,7 +407,7 @@ All over files made in the test by `tags.build` and the header vectors. No file 
 | Each row of the tables above | a file a container with every field set, and one with none |
 | Each value read | the readers' own vectors, made apart from the Zig code; here, that each reaches its field |
 | A cancelled scan | a source that fails at its nth read, for every n: `ReadFailed`, and nothing asked after it |
-| The bytes and the largest read | a source that counts, over a file a container |
+| The bytes read | a source that counts, over a file a container |
 
 With a store, over a made-up tree in memory and a database in memory. Each is a test's name:
 

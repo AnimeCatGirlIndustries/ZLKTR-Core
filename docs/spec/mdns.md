@@ -66,9 +66,8 @@ interpreted. Profile validation of UID, kind, display text, endpoint and TXT
 version remains the consumer's responsibility.
 
 `id` and all received header flags are retained after validation. `isResponse()`
-and `isTruncated()` expose QR and TC. TC does not permit a physically truncated
-UDP payload to decode; it is information for the caller's response scheduler.
-The caller supplies source/destination/interface metadata and rejects socket
+exposes QR. TC stays in `flags`, where no program reads it; it does not permit a
+physically truncated UDP payload to decode. The caller supplies source/destination/interface metadata and rejects socket
 truncation before decoding. No source trust, cache, timer or socket is hidden in
 the codec.
 

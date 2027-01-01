@@ -28,23 +28,20 @@ rate is the deck's, a machine fact, and is passed in.
 
 ## Time
 
-Three kinds. None converts to another without a stated relation, so each is a type of its
+Two kinds. Neither converts to the other, so each is a type of its
 own and not an integer that can be added to another by accident.
 
 | Type | Is | Stored | Sent |
 |---|---|---|---|
 | `MonoNs` | one device's monotonic clock, nanoseconds | never | only beside what relates it to the reader's clock |
 | `WallMs` | milliseconds since the Unix epoch, UTC | yes, optional wherever a device with no clock may write | yes |
-| `SessionMs` | milliseconds since a session began, monotonic | yes: what a deck writes | yes |
 
 | Relation | Function |
 |---|---|
 | Two moments on one device | `MonoNs.since`, `MonoNs.after` |
-| A moment in a session, from one device's clock | `SessionMs.of(now, began)`: held at the type's end (49 days), never wrapped |
-| A moment in a session, dated | `WallMs.at(offset)`: the session's start, once a device with a clock has given it |
 
-There is no function from `MonoNs` to `WallMs`: a deck has no wall clock, and what dates a
-session is another device telling it the time.
+A deck has no wall clock: what dates something on it is another device telling it the time. Time inside
+a session of plays comes with sessions ([tables.md](tables.md#sessions-and-plays), proposed).
 
 ## Musical time
 

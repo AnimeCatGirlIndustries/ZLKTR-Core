@@ -34,7 +34,7 @@ PRAGMA application_id = 0x5A4C4B54;  -- "ZLKT"
 PRAGMA user_version = 1;
 
 -- One value a row: created_ms, the scanner's version, the sort key's fold version and
--- articles (sort-key.md).
+-- articles (schema.md, Sorting text).
 CREATE TABLE meta (
     key   TEXT PRIMARY KEY,
     value
@@ -74,7 +74,7 @@ CREATE TABLE root (
     UNIQUE (volume, path)
 );
 
--- One audio file. A description, never a promise of bytes (model.md, A library with no audio).
+-- One audio file. A description, never a promise of bytes (tables.md, A library with no audio).
 CREATE TABLE file (
     id            INTEGER PRIMARY KEY,
     audio_key     INTEGER NOT NULL,  -- identity of the audio, whatever the file is called (audio-key.md)
@@ -182,7 +182,7 @@ CREATE TABLE point (
     slot        INTEGER NOT NULL,  -- which hot cue or loop
     frame       INTEGER NOT NULL,
     end_frame   INTEGER,           -- a loop's end
-    swatch      INTEGER,           -- an index into the palette's swatches
+    swatch      INTEGER,           -- an index into the palette's swatches, 0 to 15
     colour      INTEGER,           -- the colour its source gave it, which a palette change re-maps from
     name        TEXT,
     deleted     INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
@@ -191,7 +191,7 @@ CREATE TABLE point (
 ) WITHOUT ROWID;
 CREATE INDEX point_rev ON point (rev);
 
--- The browser's row waveform: waveform.Row, 256 columns of 4 bytes (model.md, Waveforms).
+-- The browser's row waveform: 256 columns of 4 bytes, a column as model.md, Waveforms.
 CREATE TABLE row_waveform (
     track     INTEGER PRIMARY KEY REFERENCES track (id) ON DELETE CASCADE,
     columns   BLOB NOT NULL CHECK (length(columns) = 1024)
@@ -205,7 +205,7 @@ CREATE TABLE list (
     kind       INTEGER NOT NULL,   -- ListKind: folder, playlist, filter
     name       TEXT    NOT NULL,
     position   INTEGER NOT NULL,   -- order among its siblings
-    filter     TEXT,               -- a filter view's expression (model.md, The filter grammar); NULL otherwise
+    filter     TEXT,               -- a filter view's expression (tables.md, The filter grammar); NULL otherwise
     materialised_rev INTEGER,      -- a filter view: the library's rev its list_track rows were worked out at
     sort       INTEGER,            -- SortColumn the view opens in
     descending INTEGER NOT NULL DEFAULT 0 CHECK (descending IN (0, 1)),

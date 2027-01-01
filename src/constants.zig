@@ -172,12 +172,8 @@ pub const sort_key = struct {
     pub const max_table_bytes = 32 * 1024;
 };
 
-/// What a drive holds of ours, all under one dot directory (one database
-/// file a library, assets a table pointing to files, and a container of our own for what
-/// can be made again from the audio; the container's form is docs/open.md, O10). The container's name and
-/// form come with its spec.
+/// A drive's settings file, at its root. docs/spec/drive.md says what else is proposed for a drive.
 pub const drive = struct {
-    pub const directory = ".zlktr";
     pub const settings_file = "deck.conf";
     /// The longest settings file read. The deck's configuration plan.
     pub const settings_max_bytes = 16 * 1024;

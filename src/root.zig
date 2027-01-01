@@ -4,11 +4,11 @@
 //! This file is the map and nothing else.
 //!
 //!   constants   every number and name the library fixes, once
-//!   units       frames, the three kinds of time, musical time and tempo, colour
+//!   units       frames, the two kinds of time, musical time and tempo, colour
 //!   ids         Uid, AudioKey
 //!   text        text held in a value, at most so many bytes of it
 //!   refusal     the one closed set of refusals, by word
-//!   model       what a library holds: stored enums, rows, the waveform column
+//!   model       a track's grid, points, marks and waveform, and what a device says of itself
 //!   audio_key   what identifies a file's audio
 //!   tags        where an audio file's tags are and what they hold
 //!   audio       an audio file's header, where its audio lies, its embedded picture
@@ -30,8 +30,8 @@
 //!   scene       the screen as data: a frame's draw list from a model of plain fields
 //!   jog         a turntable's platter read from a jog, and the platter's state machine
 //!   deck        a deck's model: its state, what it is sent, an event applied, a block's step
-//!   sortkey     text folded so that bytes order it; a typed prefix as ranges of keys
-//!   import      a music file's facts and the library's row made of them
+//!   sortkey     text folded so that bytes order it
+//!   import      a music file's facts, read for a list of tracks
 //!   control     what a deck's controls mean: catch-up, a key held, a tempo slider, vinyl times
 //!
 //! Rules that hold for everything here (docs/design.md, Rules): no I/O, no clock, no

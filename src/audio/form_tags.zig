@@ -452,6 +452,12 @@ fn served(source: []const u8, out: *std.ArrayList(u8)) !void {
     try testing.expectEqual(layout.size(), out.items.len);
 }
 
+/// The tempo a deck reads of a file whole in memory.
+fn tempoIn(source: Bytes) !?units.MicroBpm {
+    var where: tags.Where = .{};
+    return tags.tempoAt(source, where.step(source, source.bytes.len).at);
+}
+
 test "from each container the served file's marks, grid, tempo, text and picture are the source's" {
     for (std.enums.values(Container)) |container| {
         errdefer std.debug.print("container {t}\n", .{container});
@@ -478,8 +484,8 @@ test "from each container the served file's marks, grid, tempo, text and picture
         // the old markers are not carried beside the new
         try testing.expectEqual(@as(?[]const u8, null), try tags.readObject(to, .markers_old, &other));
 
-        try testing.expectEqual(@as(?units.MicroBpm, 127_980_000), try tags.tempo(from));
-        try testing.expectEqual(@as(?units.MicroBpm, 127_980_000), try tags.tempo(to));
+        try testing.expectEqual(@as(?units.MicroBpm, 127_980_000), try tempoIn(from));
+        try testing.expectEqual(@as(?units.MicroBpm, 127_980_000), try tempoIn(to));
 
         var source_text: [1024]u8 = undefined;
         var served_text: [1024]u8 = undefined;
@@ -593,7 +599,7 @@ test "a source with only the old markers has them carried; one with no tags, or 
     bad.clearRetainingCapacity();
     try build.wav(&bad, "ID3\x03\x00\x80\x00\x00\x00\x39" ++ "TIT2\x00\x00\x00\x05\x00\x00\x01\xFF\x00\xFEa\x00" ++ "APIC\x00\x00\x00\x0F\x00\x00\x00image/jpeg\x00\x03\x00x" ++ "TBPM\x00\x00\x00\x04\x00\x00\x00120" ++ "\x00\x00");
     const undone = try write(Bytes{ .bytes = bad.items }, bad.items.len, &room_texts, &room_tag);
-    try testing.expectEqual(@as(?units.MicroBpm, 120_000_000), try tags.tempo(Bytes{ .bytes = undone }));
+    try testing.expectEqual(@as(?units.MicroBpm, 120_000_000), try tempoIn(Bytes{ .bytes = undone }));
     try testing.expectEqualStrings("a", (try tags.texts(Bytes{ .bytes = undone }, undone.len, &out)).get(&out, .title).?);
     var undone_pictures: Pictures = .{};
     try testing.expectEqual(@as(?Picture, null), try undone_pictures.next(Bytes{ .bytes = bad.items }, bad.items.len));
@@ -756,9 +762,9 @@ test "a text that is longer as UTF-8 than the readers' bound is cut at a charact
 test "the tempo is one number to a deck and to a row: a 2.2 tag's, and one behind a frame that is no number" {
     var out: [64]u8 = undefined;
     const old = "ID3\x02\x00\x00\x00\x00\x00\x17" ++ "TBP\x00\x00\x04\x00128" ++ "TT2\x00\x00\x07\x00A song";
-    try testing.expectEqual(@as(?units.MicroBpm, 128_000_000), try tags.tempo(Bytes{ .bytes = old }));
+    try testing.expectEqual(@as(?units.MicroBpm, 128_000_000), try tempoIn(Bytes{ .bytes = old }));
     const from_old = try write(Bytes{ .bytes = old }, old.len, &room_texts, &room_tag);
-    try testing.expectEqual(@as(?units.MicroBpm, 128_000_000), try tags.tempo(Bytes{ .bytes = from_old }));
+    try testing.expectEqual(@as(?units.MicroBpm, 128_000_000), try tempoIn(Bytes{ .bytes = from_old }));
     const read = try tags.texts(Bytes{ .bytes = from_old }, from_old.len, &out);
     try testing.expectEqual(@as(?units.MicroBpm, 128_000_000), read.tempo);
     try testing.expectEqualStrings("A song", read.get(&out, .title).?);
@@ -768,7 +774,7 @@ test "the tempo is one number to a deck and to a row: a 2.2 tag's, and one behin
     try build.frame(&frames, "TBPM", "\x00abc");
     try build.frame(&frames, "TBPM", "\x00120");
     const second = try writtenOf(frames.items);
-    try testing.expectEqual(@as(?units.MicroBpm, 120_000_000), try tags.tempo(Bytes{ .bytes = second }));
+    try testing.expectEqual(@as(?units.MicroBpm, 120_000_000), try tempoIn(Bytes{ .bytes = second }));
 }
 
 test "a FLAC's text is carried up to a zero byte; a FLAC gives no old markers" {

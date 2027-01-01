@@ -150,7 +150,7 @@ One request a conversation, as a line of text; the answer is records.
 | `plays session=<uid>` or `plays track=<uid>` | plays in order, each with its timing |
 | `match <audio key>...` | which of these the library holds, and under which `uid` |
 
-`hide` is what the DJ has switched off ([model.md](tables.md#hiding)); `q` is a prefix folded
+`hide` is what the DJ has switched off ([tables.md](tables.md#hiding)); `q` is a prefix folded
 by the sort key ([sort-key.md](sort-key.md)). On a deck a query is one request to the disk
 thread, bounded as every query there is; one that would starve a playing deck fails `busy`.
 
@@ -278,7 +278,7 @@ fails `changed` and the answer carries the row as it is.
 |---|
 | Nothing is built or measured past the connection machine: what a `rows` query costs behind a playing deck, a file written to a stick over the network while decks play |
 | Each file's record layout comes with the record codec and its vectors |
-| `batch_too_large`, `file_not_in_place` and `Twstat`'s word are not yet cases of `Refusal` |
+| `hash_mismatch`, `batch_too_large`, `file_not_in_place` and `Twstat`'s word are not yet cases of `Refusal` |
 | Whether a load from the network needs consent at the deck |
 | If the container plan stands (O10), `analysis/` becomes `asset/<kind>/<key>`, a bytes file backed by a row; a large asset never rides in an `apply` batch |
 | The controller lock's commands' grammar ([lock.md](lock.md)) |

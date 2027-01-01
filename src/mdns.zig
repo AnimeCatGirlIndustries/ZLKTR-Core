@@ -100,16 +100,6 @@ pub const Name = struct {
         if (self.len < 2) return "";
         return self.bytes[1..][0..self.bytes[0]];
     }
-
-    /// The name less its first label: a service instance's service.
-    pub fn parent(self: *const Name) Name {
-        var n: Name = .{};
-        if (self.len < 2) return self.*;
-        const skip = 1 + @as(usize, self.bytes[0]);
-        n.len = @intCast(self.len - skip);
-        @memcpy(n.bytes[0..n.len], self.bytes[skip..self.len]);
-        return n;
-    }
 };
 
 /// Owned question. class excludes the QU bit; ANY matches Internet-class records too.
@@ -800,13 +790,12 @@ test "zero writer compression capacity emits repeated names without pointers" {
     try testing.expectEqualSlices(u8, expected[0 .. one.len + body.len], w.finish());
 }
 
-test "a name's labels: an empty one, or one longer than 63, is refused; the first label and the parent" {
+test "a name's labels: an empty one, or one longer than 63, is refused; the first label" {
     try testing.expectError(error.Malformed, Name.of(&.{ "a", "", "b" }));
     const long: [64]u8 = @splat('x');
     try testing.expectError(error.Malformed, Name.of(&.{&long}));
     const n: Name = try .of(&.{ "Studio", "_zlktr", "_tcp", "local" });
     try testing.expectEqualStrings("Studio", n.first());
-    try testing.expect(n.parent().eql(&try .of(&service)));
     try testing.expect(n.eql(&try .of(&.{ "studio", "_ZLKTR", "_tcp", "LOCAL" })));
 }
 

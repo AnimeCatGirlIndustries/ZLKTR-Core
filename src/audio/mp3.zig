@@ -35,8 +35,6 @@ pub const Info = struct {
     rate: u32,
     /// Decoded samples to pass over at the start: the encoder's delay and the decoder's.
     skip: u32,
-    /// 1 or 2, by its first frame.
-    channels: u8,
 
     /// Its frames from the one at `at` on.
     pub fn walk(info: Info, at: u64) Walk {
@@ -190,7 +188,7 @@ fn infoOf(first: FrameHeader, audio_offset: u64, frames: u64, padded: Padded) er
     const total = frames * first.samples;
     const around = padded.delay + padded.padding;
     if (total <= around) return error.Empty;
-    return .{ .audio_offset = audio_offset, .frames = total - around, .rate = first.rate, .skip = padded.delay + constants.audio.mp3_decoder_delay, .channels = first.channels };
+    return .{ .audio_offset = audio_offset, .frames = total - around, .rate = first.rate, .skip = padded.delay + constants.audio.mp3_decoder_delay };
 }
 
 /// An MP3's frames one after another, found by their headers: what counts a file's and what
@@ -319,7 +317,7 @@ fn framesOf(list: *std.ArrayList(u8), rates: []const u8) !void {
 
 /// What a file of `n` frames that no tag counts is.
 fn counted(audio_offset: u64, n: u64) Info {
-    return .{ .audio_offset = audio_offset, .frames = n * 1152 - 529, .rate = 44_100, .skip = 529, .channels = 2 };
+    return .{ .audio_offset = audio_offset, .frames = n * 1152 - 529, .rate = 44_100, .skip = 529 };
 }
 
 test "an MP3 with no tag is counted by its frames, whatever their bit rates, what lies between and after them passed over" {
@@ -398,7 +396,7 @@ test "a tag that does not count its frames is a frame of no audio: the Fraunhofe
     try testing.expectEqual(counted(417, 2), try parse(Bytes{ .bytes = file.items }));
     // a delay of 0x240 and a padding of 0x3E8
     @memcpy(file.items[44..][0..24], "Lavf58.76.100" ++ @as([8]u8, @splat(0)) ++ "\x24\x03\xE8");
-    try testing.expectEqual(Info{ .audio_offset = 417, .frames = 2 * 1152 - 0x240 - 0x3E8, .rate = 44_100, .skip = 0x240 + 529, .channels = 2 }, try parse(Bytes{ .bytes = file.items }));
+    try testing.expectEqual(Info{ .audio_offset = 417, .frames = 2 * 1152 - 0x240 - 0x3E8, .rate = 44_100, .skip = 0x240 + 529 }, try parse(Bytes{ .bytes = file.items }));
     // the tag's frame and no other
     try testing.expectError(error.Empty, parse(Bytes{ .bytes = file.items[0..417] }));
 }

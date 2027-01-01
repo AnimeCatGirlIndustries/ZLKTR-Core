@@ -29,7 +29,7 @@ from the [audio form](spec/audio-form.md).
 
 | | Decision | Recommended | Gates |
 |---|---|---|---|
-| 3 | The deck's play report has no caller outside one machine test | **Answered: play counts stay.** The report is kept, and phase 6 gives it a caller and a holder | Phase 6 |
+| 3 | Play counts | **Answered: they stay.** The deck reports a play of a desktop's file and Desktop keeps it ([plays.md](spec/plays.md)) | |
 | 4 | The options a program builds SQLite with | The package takes a program's own options and keeps the shared ones fixed: Desktop's local library needs the write-ahead log and threads, and a deck's build has neither | Phase 4's linking |
 | 5 | C9: the Arrow track store is the catalogue of tracks, and where it lies | The catalogue: every track of a library is a row there, and SQLite keeps the playlists, the points, the history and what a scan knows of each file beside it. A file of its own under `.zlktr`, not an entry of a pack, so any Arrow reader opens it by path. How the two files change together, and how a deck pages it, is [below](#the-track-store-beside-sqlite) | Phase 4 |
 | 6 | C1 and C6: the tables of version 1 and the two-part version | Version 1 holds tracks and their files, points, grids, playlists and the history of plays. Tags, notes and filter views come after as additions. The owner chooses among those features, and the tables follow from the choice, which would take the place of C1's sitting. Beside them: devices, sessions, each track's count and last play, the names of the store and the log, the pending edits. What a scan needs of the tables is written out in [import](spec/import.md#the-tables), four stored enumerations among it. The version is in two parts, C6: a reader opens its own major at any minor, and a minor only adds | Phase 4 |
@@ -174,6 +174,12 @@ Every rule found written twice at the revisions above has one definition now. Th
 the audio's facts ([import.md](spec/import.md)) and the settings file's form
 ([config-file.md](spec/config-file.md)), which Desktop reads by since `db48182`.
 
+## Fields no program fills
+
+`Device` sends `tree_version`, `schema_version`, `batch_rows`, `changes_rows` and `write_ahead_ms`,
+zero in every program. They are for the library over 9P, phase 6. Taking them out changes a record on
+the wire, which needs approval as a format change.
+
 ## Two paths to one result
 
 | Path | Today | One path |
@@ -211,7 +217,7 @@ moving the umbrella pins. Phase 3 stands on phase 1's identity, version and path
 | 3. Import and Desktop's files | Core's reading of a file's facts is built ([import.md](spec/import.md)). Desktop: several roots, a cancellable scan, a bounded channel to the owner, a published window of sorted rows held in memory, a root change that keeps other connections | A generated directory of 50,000 files scans, cancels and restarts while a controller lists and reads. Proposed limit: no served read or listing takes longer than 1 s during the scan, against the deck's 10 s peer deadline. Past the limit the scan yields to serving. A stale result cannot fill a removed root. Track text is on Desktop's screen |
 | 4. Storage | After decisions 4 to 7 and the list's storage in decision 14. SQLite and a module over it ([schema.md](spec/schema.md)). The store's reader, then its writer, with vectors from a second implementation and refusals for a truncated footer and a false offset. Schema version 1. Statements with their query plans tested. The service with `submit`, `turn` and `take` | Desktop writes a library that reopens. The deck's 32-bit build reads it in the ARM tests |
 | 5. A prepared drive | A path's bytes round-tripped between macOS and the deck's exFAT first. Desktop writes `.zlktr` on a drive. The deck opens it on a library thread and pages tracks by a sort. Track text on the deck's screen | A drive made on Desktop browses and loads on the unit. Proposed limits, twice the [earlier readings](#measurements-to-reuse): open within 36 ms cold, a page of 12 rows within 58 ms cold and 0.62 ms warm. A write to the drive's log is the shuttle's, after its urgent reads; the longest it holds up a load is measured, and no playing deck runs out. Past a limit the phase is open and the page's shape or the schema is revisited |
-| 6. The library over 9P | The tree's library nodes. A `ctl` holder on Desktop and the tag writer. A play meter on the deck. A deck reading a peer's store by ranges. Desktop's client tested against the deck's real server, all of it that stands by then | A play heard for 30 s is counted once across a retry and a restart of the link. The play report has a caller |
+| 6. The library over 9P | The tree's library nodes. The tag writer. A deck reading a peer's store by ranges. Desktop's client tested against the deck's real server, all of it that stands by then | A play heard for 30 s is counted once across a retry and a restart of the link. |
 
 ## Dependencies on other work
 

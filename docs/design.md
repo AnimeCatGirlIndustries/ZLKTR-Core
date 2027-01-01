@@ -29,7 +29,7 @@ build.zig            targets and steps only
 src/
   root.zig           the map: one line a module, nothing else
   constants.zig      every number and name the library fixes
-  units.zig          Frames; MonoNs, WallMs, SessionMs; Beats, BeatFrames, MicroBpm; Colour; Span
+  units.zig          Frames; MonoNs, WallMs; Beats, BeatFrames, MicroBpm; Colour; Span
   ids.zig            Uid, AudioKey
   text.zig           text held in a value, at most so many bytes of it
   refusal.zig        the one closed set of refusals

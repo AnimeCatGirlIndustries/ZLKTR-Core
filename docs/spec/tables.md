@@ -85,13 +85,13 @@ ahead in fixed steps (`SQLITE_FCNTL_CHUNK_SIZE`) with free pages kept inside it.
 
 | Table | A row is | Notes |
 |---|---|---|
-| `meta` | one value | the scanner's version; the sort key's fold version and articles ([sort-key.md](sort-key.md)) |
-| `library` | this library (`is_self`), and each library it has synced with | a peer's row holds how far each side has the other's changes. The self row carries the library's public signing key (`sign_alg`, `sign_key`): written by the desktop that prepares the drive, never by the deck, read at mount, replaced or cleared at any time ([device-keys.md](device-keys.md#a-librarys-key)). A key the deck cannot use (too long, an algorithm it does not know) comes back from the open as no usable key, with its reason; a library with no usable key plays and browses, and what needs the key is refused `no_key` |
+| `meta` | one value | the scanner's version; the sort key's fold version and articles ([schema.md](schema.md#sorting-text-a-sort-key)) |
+| `library` | this library (`is_self`), and each library it has synced with | a peer's row holds how far each side has the other's changes. The self row carries the library's public signing key (`sign_alg`, `sign_key`): written by the desktop that prepares the drive, never by the deck, read at mount, replaced or cleared at any time ([device-keys.md](device-keys.md#a-librarys-key)). A key the deck cannot use (too long, an algorithm it does not know) comes back from the open as no usable key, with its reason; a library with no usable key plays and browses, and what needs the key is refused by name |
 | `root` | a place this library's files are | `host_ref` is what the host needs to reopen the folder (a security-scoped bookmark on macOS) and never leaves the computer |
 | `file` | one audio file | its `path` is bytes, as the file system gave them ([open.md](../open.md), O26). `region_offset` and `region_bytes` are its audio region, what its audio key was made of ([audio-key.md](audio-key.md)), so a load needs no parse of the container to find it; `artwork` names the jog's artwork by its asset's `content_hash` ([drive.md](drive.md#a-tracks-artwork-for-a-decks-jog)) |
 | `track` | what a deck loads and a row shows | `kind`: stem set or deck program (provisional, O3) |
 | `track_file` | stem *n* of a track | a plain file is stem 0 alone; a stem set has up to 8 (provisional, O3) |
-| `point` | the cue, a hot cue, a loop | at most 17: the cue, 8 hot cues and 8 loops. Two colours: `swatch`, an index into the palette, and `colour`, what the source gave, which a palette change re-maps from. Across libraries a point is (its track's `uid`, `kind`, `slot`): a cleared slot is that key's tombstone |
+| `point` | the cue, a hot cue, a loop | at most 17: the cue, 8 hot cues and 8 loops. Two colours: `swatch`, an index into the palette (0 to 15, the role `swatch_<n>`), and `colour`, what the source gave, which a palette change re-maps from. Across libraries a point is (its track's `uid`, `kind`, `slot`): a cleared slot is that key's tombstone |
 | `row_waveform` | the browser's waveform of a row, 256 columns | a column is [model.md](model.md#waveforms)'s |
 | `list`, `list_track` | the side bar's tree; a playlist's tracks | `kind` is folder, playlist or filter. A filter view is a `list` with an expression, and its matches as last worked out in `list_track` |
 | `tag`, `track_tag` | a DJ's own label on tracks | the desktop's proposal, not approved policy (O8). Two names equal under the fold's tables alone (case, accents, width: step 2 of [sort-key.md](sort-key.md#the-fold-in-order), no article dropped and no number rewritten) are one tag: the writer refuses the second. "The Warmup" and "Warmup", "Set 01" and "Set 1", are two tags. Sync joins such names rather than refusing them ([sync.md](sync.md#merge-rules)) |
@@ -149,9 +149,7 @@ given another meaning.
 | `Rotation` | cold 0, one to three 1 to 3 |
 | `OnAirBasis` | none 0, fader_up 1, direct 2 (no mixer between the deck and the outputs: a deck that plays is heard). Stored beside `heard_ms`, so that a fuller basis later does not change what an old play meant |
 | `KeyAlgorithm` | ed25519 1. A library with no key stores neither it nor a key |
-
-A browser sorts by a column and a direction: title, artist, album, genre, tempo, key, rating,
-added, play count or last played.
+| `SortColumn` | title 0, artist 1, album 2, genre 3, tempo 4, key 5, rating 6, added 7, play_count 8, last_played 9. A sort is one of these and a direction |
 
 ### Numbers
 
@@ -164,7 +162,7 @@ added, play count or last played.
 | A drive's `journal_size_limit` | 4 MiB | provisional, a guess |
 | `transaction_rows` | 256 | provisional: to measure on the unit |
 | `list_position_step` | 1,024 | how far apart positions are on insert |
-| `quality` | lossless: 1,000,000 + bits a sample * 1,000 + the rate in kHz; else its bit rate in kbit/s | any lossless file above any lossy one |
+| `quality` | lossless: 1,000,000 + bits a sample * 1,000 + the rate in kHz; else its bit rate in kbit/s, which for an MP3 is the mean from its first frame to the file's end, at most 320 | any lossless file above any lossy one |
 | A library's public key | at most 64 bytes | |
 
 ## Changes and their writers
@@ -240,7 +238,8 @@ or of `played_ms` when the basis is `none`). Played shading is a palette role an
 ## Sessions and plays
 
 **The deck has no wall clock.** A session has one wall-time anchor, `started_ms`, NULL when
-the deck wrote it, and every time inside it is a `SessionMs` ([units.md](units.md#time)). The
+the deck wrote it, and every time inside it is in milliseconds since it began, on the
+deck's own clock (`u32`, 49 days; held at its end, never wrapped). The
 anchor is filled when a clock is known: by the desktop at connect while the session still
 runs, or left NULL for a session that ended before any computer saw it, which keeps its
 order (by `rev`), its length and every play's place.
@@ -278,7 +277,7 @@ The desktop evaluates a filter live. For a drive it works the matches out when i
 drive and stores them as `list_track` rows, with the library's `rev` in
 `list.materialised_rev`: the deck shows a filter view as a playlist and evaluates nothing
 while decks play, and says so when `materialised_rev` is behind. Text search on the deck is
-by prefix along a sort key's index, for which no function is written ([sort-key.md](sort-key.md#gaps)).
+by prefix along a sort key's index, for which no function is written ([schema.md](schema.md#sorting-text-a-sort-key)).
 
 ### The filter grammar
 

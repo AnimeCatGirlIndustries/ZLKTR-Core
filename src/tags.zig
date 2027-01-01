@@ -7,7 +7,7 @@
 //! A WAV and an AIFF carry tags as one ID3v2 tag in a chunk of their own: `id3 ` or `ID3 `
 //! in a RIFF file, usually after the audio; `ID3 ` in a FORM file. An ID3v2 tag is a
 //! header and then frames, each an identifier, a length and a body. A FLAC carries them
-//! as comments, `KEY=value`, in one of its metadata blocks. `readObject` and `tempo` give
+//! as comments, `KEY=value`, in one of its metadata blocks. `readObject` and `tempoAt` give
 //! what a zlktr program reads from either. The chunks and the blocks are walked by the
 //! audio readers' walks (`audio/chunks.zig`, `audio/flac.zig`), which the picture find
 //! shares, as it shares `Frames`.
@@ -445,17 +445,12 @@ pub fn objectAt(source: anytype, place: Place, which: Serato, out: []u8) Error!?
     }
 }
 
-/// The tempo the file's tags state, as `texts` gives it: of an ID3 tag's `TBPM` (a WAV's, an
-/// AIFF's or an MP3's) or a FLAC's `BPM` comments the first that is a decimal number
+/// The tempo the tags at `place` state (`Where`), as `texts` gives it: of an ID3 tag's `TBPM` (a
+/// WAV's, an AIFF's or an MP3's) or a FLAC's `BPM` comments the first that is a decimal number
 /// (`microBpm`), as millionths of a beat a minute. Null when there is none; `Malformed` when
 /// the tags do not hold together before one. Whether it is a tempo a clock may have
 /// (`units.inRange`) is the caller's to judge, so that a tempo out of range is told from no
 /// tempo.
-pub fn tempo(source: anytype) Error!?units.MicroBpm {
-    return tempoAt(source, try placeOf(source) orelse return null);
-}
-
-/// `tempo` for tags whose place is known (`Where`).
 pub fn tempoAt(source: anytype, place: Place) Error!?units.MicroBpm {
     switch (place) {
         .flac => {
@@ -651,7 +646,7 @@ pub const Texts = struct {
     broken: bool = false,
     /// The bytes of the buffer the texts take, from its start.
     used: u32 = 0,
-    /// The tempo the tags state, as `tempo(source)` gives it; null when there is none or it
+    /// The tempo the tags state, as `tempoAt` gives it; null when there is none or it
     /// is not a decimal number. Whether it is a tempo a clock may have is the caller's to
     /// judge.
     tempo: ?units.MicroBpm = null,
@@ -1145,6 +1140,11 @@ fn wholeCharacters(bytes: []const u8) usize {
 }
 
 const testing = std.testing;
+
+/// The tempo of a file whole in memory.
+fn tempo(source: anytype) Error!?units.MicroBpm {
+    return tempoAt(source, try placeOf(source) orelse return null);
+}
 
 /// A file held in memory, for tests.
 pub const Bytes = struct {

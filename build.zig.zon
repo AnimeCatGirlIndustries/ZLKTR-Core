@@ -9,7 +9,6 @@
         "build.zig.zon",
         "LICENSE",
         "third_party",
-        "docs/spec/schema.sql",
         "src",
     },
 }

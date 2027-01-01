@@ -1,7 +1,7 @@
 # The sort key: text folded so that bytes order it
 
-**Built**, in `src/sortkey.zig` and `src/sortkey/`. Desktop orders its rows by it, and by it tells
-two paths of one folder apart. No key is stored anywhere yet; why a stored one is a key and not a
+**Built**, in `src/sortkey.zig` and `src/sortkey/`. Desktop orders its rows by it, and by it finds
+that two folders' served names would be read as one. No key is stored anywhere yet; why a stored one is a key and not a
 collation is in [schema.md](schema.md#sorting-text-a-sort-key).
 
 The key is for finding by eye, so it errs toward folding together what a DJ would type the same.
@@ -153,7 +153,7 @@ and the Python tool: all 2,304 agree.
 | Gap |
 |---|
 | `007` and `7` have one key. Accepted by the desktop |
-| No function folds a **typed** prefix. It is more than `key`: a typed "80" must find "808 State", whose key begins `3808` and not `280`, so it is a range of keys for each length the number could still grow to. It is written when a search needs it |
+| No function folds a typed prefix, and the articles are not a DJ's to choose. Both are proposed, with stored keys, in [schema.md](schema.md#sorting-text-a-sort-key) |
 | Kanji with no sort tag order by code point, which is no order a reader of Japanese or Chinese expects. Only a sort tag fixes it |
 | Letters with no canonical decomposition and no named case keep their shape (þ, ð, ħ, ŋ, ſ, ĳ, ǆ); compatibility decompositions are used only for the full-width and half-width forms. Greek Extended, the Latin letters beyond U+1EFF (U+2Cxx, U+A7xx) and Cyrillic Supplement are not tabulated |
 | Invisible format characters (a byte order mark, a zero-width space, a soft hyphen) are themselves, not dropped: a title that begins with one sorts after Latin. The scanner should not store them |

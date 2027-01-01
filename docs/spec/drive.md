@@ -1,7 +1,7 @@
 # A drive: what is ours on it
 
-Proposed layout. What is built of it is `deck.conf` and the folder's own name, which Core defines in
-`constants.drive`; no program writes the rest. The consumer owns mounting and filesystem operations.
+Proposed layout. What is built of it is `deck.conf` (`constants.drive`); no program writes the
+rest. The consumer owns mounting and filesystem operations.
 
 
 ## What a drive holds
