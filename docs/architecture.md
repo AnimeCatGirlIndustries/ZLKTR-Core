@@ -278,16 +278,16 @@ and the desktop both read and write. (Whether it should move into `.zlktr/` with
 is open: [spec/drive.md](spec/drive.md).) The two parts are kept apart.
 
 - **The table** ([src/settings.zig](../src/settings.zig)) defines each setting once: its
-  name (`group.key`), kind (integer, boolean or choice), default, scope (one value, or one
-  for each deck) and class (the user's, or the system's). A new setting is a new line.
+  name (`group.key`), kind (integer, boolean or choice), default and scope (one value, or one
+  for each deck). A new setting is a new line.
   A choice's options may change from one build to the next. Every value is 32 bits.
 - **The codec** ([src/config_file.zig](../src/config_file.zig)) reads and writes the
   file's form, `group.key = value` one per line, over whatever table it is given when the
   program is compiled. A setting for one deck is written `deck1.group.key`. A setting
-  the file does not name keeps its value from the base: the program's defaults, or the
-  system's own file under a drive's. A file with one wrong line is refused whole,
-  naming the line and the reason, because half a configuration is nobody's choice. A
-  drive's file may set only the user's settings. The file is at most 16 KiB.
+  the file does not name keeps its value from the base, the
+  program's defaults. A wrong line sets nothing and is named, with the reason; every other
+  line stands. A save keeps a person's comments where they were and turns a wrong line into
+  one. The file is at most 16 KiB; a longer one sets nothing.
 
 The test cases are hand-written files with what each should read as
 ([src/testdata/config_file.txt](../src/testdata/config_file.txt)).

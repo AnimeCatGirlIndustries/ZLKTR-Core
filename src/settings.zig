@@ -1,5 +1,5 @@
 //! The settings a DJ chooses, as one table every program uses: the rows of a drive's
-//! `deck.conf`, its names, kinds, defaults, scope and class, so the deck and the desktop
+//! `deck.conf`, its names, kinds, defaults and scope, so the deck and the desktop
 //! read and write one file the same way. docs/spec/settings.md.
 //!
 //! A row is data; a new setting is a line in `rows`. Every value is 32 bits: an integer as
@@ -17,10 +17,6 @@ pub const Scope = enum {
     /// One a deck: `deck1.group.key` sets one deck's, `group.key` every deck's.
     deck,
 };
-
-/// Whose a setting is. A user's travels on a drive and is applied on their word; the
-/// system's is the machine's own and never set by a drive's file.
-pub const Class = enum { user, system };
 
 pub const Kind = union(enum) {
     /// A whole number from `min` to `max`, a multiple of `step` above `min`.
@@ -42,7 +38,6 @@ pub const Row = struct {
     kind: Kind,
     default: u32,
     scope: Scope = .one,
-    class: Class = .user,
     /// What a screen calls it, and its unit when it has one.
     label: []const u8,
     unit: []const u8 = "",
@@ -187,20 +182,30 @@ const testing = std.testing;
 const config_file = @import("config_file.zig");
 const Codec = config_file.Codec;
 
+/// A file of one line, which is wrong and sets nothing.
+fn expectWrong(comptime C: type, why: config_file.Why, file: []const u8) !void {
+    const base = Settings(2).Values.defaults();
+    var values: Settings(2).Values = undefined;
+    var wrong: [1]config_file.Wrong = undefined;
+    try testing.expectEqual(config_file.Read{ .wrong = 1 }, try C.parse(file, &base, &values, &wrong));
+    try testing.expectEqual(config_file.Wrong{ .line = 1, .why = why }, wrong[0]);
+    try testing.expectEqualDeep(base, values);
+}
+
 test "the table's values are read from deck.conf and written back as they were" {
     const Table = Settings(2);
     const C = Codec(Table);
     const base = Table.Values.defaults();
     var values: Table.Values = undefined;
     const file = "vinyl.locked = on\ndeck2.vinyl.brake_ms = 1500\n";
-    try testing.expectEqual(config_file.Result{ .loaded = 2 }, C.parse(file, .drive, &base, &values));
+    try testing.expectEqual(config_file.Read{ .set = 2 }, try C.parse(file, &base, &values, &.{}));
     try testing.expectEqual(@as(u32, 1), values.v[Table.find("vinyl.locked").?][1]);
     try testing.expectEqual(@as(u32, 0), values.v[Table.find("vinyl.brake_ms").?][0]);
     try testing.expectEqual(@as(u32, 1500), values.v[Table.find("vinyl.brake_ms").?][1]);
     var out: [256]u8 = undefined;
-    const written = C.write(&values, &base, &out).?;
+    const written = C.write(&values, &base, "", &out).?;
     var back: Table.Values = undefined;
-    try testing.expectEqual(config_file.Result{ .loaded = 2 }, C.parse(written, .drive, &base, &back));
+    try testing.expectEqual(config_file.Read{ .set = 2 }, try C.parse(written, &base, &back, &.{}));
     try testing.expectEqualDeep(values, back);
 }
 
@@ -211,20 +216,18 @@ test "a deck's lift is set one deck at a time, and refused out of its range" {
     const row = Table.find("vinyl.lift_ms").?;
     try testing.expectEqual(@as(u32, 100), base.v[row][0]);
     var values: Table.Values = undefined;
-    try testing.expectEqual(config_file.Result{ .loaded = 1 }, C.parse("deck2.vinyl.lift_ms = 250\n", .drive, &base, &values));
+    try testing.expectEqual(config_file.Read{ .set = 1 }, try C.parse("deck2.vinyl.lift_ms = 250\n", &base, &values, &.{}));
     try testing.expectEqual([2]u32{ 100, 250 }, values.v[row]);
-    try testing.expectEqual(config_file.Result{ .refused = .{ .line = 1, .why = .wrong_value } }, C.parse("vinyl.lift_ms = 5001\n", .drive, &base, &values));
+    try expectWrong(C, .wrong_value, "vinyl.lift_ms = 5001\n");
 }
 
 test "a value a setting does not take is refused by name" {
     const Table = Settings(2);
     const C = Codec(Table);
-    const base = Table.Values.defaults();
-    var values: Table.Values = undefined;
     for ([_][]const u8{ "vinyl.brake_ms = 5001\n", "vinyl.start_ms = -1\n", "vinyl.locked = yes\n", "vinyl.brake_ms = 1.5\n" }) |file| {
-        try testing.expectEqual(config_file.Result{ .refused = .{ .line = 1, .why = .wrong_value } }, C.parse(file, .drive, &base, &values));
+        try expectWrong(C, .wrong_value, file);
     }
-    try testing.expectEqual(config_file.Result{ .refused = .{ .line = 1, .why = .unknown_setting } }, C.parse("vinyl.speed = 1\n", .drive, &base, &values));
+    try expectWrong(C, .unknown_setting, "vinyl.speed = 1\n");
 }
 
 test "a choice is written by its name, held as its place, and refuses any other word" {
@@ -234,10 +237,10 @@ test "a choice is written by its name, held as its place, and refuses any other 
     var values: Table.Values = undefined;
     const row = Table.find("jog.display").?;
     try testing.expectEqual(@as(u32, 1), base.v[row][0]); // simple
-    try testing.expectEqual(config_file.Result{ .loaded = 1 }, C.parse("jog.display = artwork\n", .drive, &base, &values));
+    try testing.expectEqual(config_file.Read{ .set = 1 }, try C.parse("jog.display = artwork\n", &base, &values, &.{}));
     try testing.expectEqual(@as(u32, 2), values.v[row][0]);
-    try testing.expectEqual(config_file.Result{ .refused = .{ .line = 1, .why = .wrong_value } }, C.parse("jog.display = Simple\n", .drive, &base, &values));
-    try testing.expectEqual(config_file.Result{ .refused = .{ .line = 1, .why = .no_such_deck } }, C.parse("deck1.jog.display = info\n", .drive, &base, &values));
+    try expectWrong(C, .wrong_value, "jog.display = Simple\n");
+    try expectWrong(C, .no_such_deck, "deck1.jog.display = info\n");
 }
 
 test "the mixer's settings: one for the machine, the unit's defaults, written by name" {
@@ -253,18 +256,17 @@ test "the mixer's settings: one for the machine, the unit's defaults, written by
     for (defaults) |d| {
         const row = Table.find(d[0]).?;
         try testing.expectEqual(Scope.one, rows[row].scope);
-        try testing.expectEqual(Class.user, rows[row].class);
         try testing.expectEqual(d[1], base.v[row][0]);
     }
     for ([_][]const u8{ "mixer.master_attenuator", "mixer.booth_attenuator" }) |name| {
         for ([_]i32{ 0, -6, -12 }, rows[Table.find(name).?].kind.choice) |db, option| try testing.expectEqual(@as(?i32, db), option.value);
     }
     var values: Table.Values = undefined;
-    try testing.expectEqual(config_file.Result{ .loaded = 3 }, C.parse("mixer.booth_attenuator = -12db\nmixer.peak_limiter = off\nmixer.master_eq = master_out_and_booth\n", .drive, &base, &values));
+    try testing.expectEqual(config_file.Read{ .set = 3 }, try C.parse("mixer.booth_attenuator = -12db\nmixer.peak_limiter = off\nmixer.master_eq = master_out_and_booth\n", &base, &values, &.{}));
     try testing.expectEqual(@as(u32, 2), values.v[Table.find("mixer.booth_attenuator").?][0]);
     try testing.expectEqual(@as(u32, 0), values.v[Table.find("mixer.peak_limiter").?][0]);
-    try testing.expectEqual(config_file.Result{ .refused = .{ .line = 1, .why = .no_such_deck } }, C.parse("deck1.mixer.eq_curve = isolator\n", .drive, &base, &values));
-    try testing.expectEqual(config_file.Result{ .refused = .{ .line = 1, .why = .wrong_value } }, C.parse("mixer.master_attenuator = -6\n", .drive, &base, &values));
+    try expectWrong(C, .no_such_deck, "deck1.mixer.eq_curve = isolator\n");
+    try expectWrong(C, .wrong_value, "mixer.master_attenuator = -6\n");
 }
 
 test "the longest value fits, and a boolean is on or off" {
@@ -285,9 +287,9 @@ test "tempo.range: a deck's own, 10 until it is written, each option its parts a
     try testing.expectEqual([2]u32{ 1, 1 }, base.v[row]);
     for ([_]i32{ 6, 10, 16, 50 }, rows[row].kind.choice) |percent, option| try testing.expectEqual(@as(?i32, percent), option.value);
     var values: Table.Values = undefined;
-    try testing.expectEqual(config_file.Result{ .loaded = 2 }, C.parse("deck1.tempo.range = 50\ndeck2.tempo.range = 6\n", .drive, &base, &values));
+    try testing.expectEqual(config_file.Read{ .set = 2 }, try C.parse("deck1.tempo.range = 50\ndeck2.tempo.range = 6\n", &base, &values, &.{}));
     try testing.expectEqual([2]u32{ 3, 0 }, values.v[row]);
-    try testing.expect(C.parse("tempo.range = 8\n", .drive, &base, &values) == .refused);
+    try expectWrong(C, .wrong_value, "tempo.range = 8\n");
 }
 
 test "quantize: one for the machine, on until it is written off" {
@@ -297,7 +299,7 @@ test "quantize: one for the machine, on until it is written off" {
     const base = Table.Values.defaults();
     try testing.expectEqual(@as(u32, 1), base.v[row][0]);
     var values: Table.Values = undefined;
-    try testing.expectEqual(config_file.Result{ .loaded = 1 }, C.parse("quantize = off\n", .drive, &base, &values));
+    try testing.expectEqual(config_file.Read{ .set = 1 }, try C.parse("quantize = off\n", &base, &values, &.{}));
     try testing.expectEqual(@as(u32, 0), values.v[row][0]);
-    try testing.expectEqual(config_file.Result{ .refused = .{ .line = 1, .why = .no_such_deck } }, C.parse("deck2.quantize = off\n", .drive, &base, &values));
+    try expectWrong(C, .no_such_deck, "deck2.quantize = off\n");
 }

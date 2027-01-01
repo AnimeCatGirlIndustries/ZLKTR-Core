@@ -7,8 +7,8 @@
 //! the table writes its kind; `#` starts a comment and blank lines are passed over. A
 //! setting that is one a deck is given to one deck as `deck1.group.key`, and to every deck
 //! without the prefix. A setting the file does not name keeps its value from the base, so
-//! a file may set a few. A file with a line that is wrong is refused whole: half a
-//! configuration is nobody's choice.
+//! a file may set a few. A wrong line sets nothing and is named; every other line stands. A
+//! save keeps what a person wrote: their comments, and a wrong line as one.
 //!
 //! `Lines` is the form without a table, for a program whose values are text (the desktop's
 //! own file): a line's key, and its value as it stands, any `#` in it.
@@ -19,62 +19,79 @@ const drive = @import("constants.zig").drive;
 pub const name = drive.settings_file;
 pub const max_bytes = drive.settings_max_bytes;
 
+/// Why a line is wrong.
 pub const Why = enum {
-    /// Longer than `max_bytes`.
-    too_long,
-    /// A line that is neither a comment nor `name = value`.
+    /// Neither a comment nor `name = value`.
     not_a_setting,
     unknown_setting,
     /// `deckN.` before a setting there is one of, or a deck the table does not have.
     no_such_deck,
     /// The value is not one the setting takes.
     wrong_value,
-    /// The setting was already given, for that deck, on an earlier line.
+    /// The setting was already given, for that deck, on an earlier line, which stands.
     given_twice,
-    /// A system setting, in a file that may set a user's only.
-    system_setting,
+
+    /// As a sentence after "line N".
+    pub fn words(self: Why) []const u8 {
+        return switch (self) {
+            .not_a_setting => "is no setting",
+            .unknown_setting => "names a setting this program does not have",
+            .no_such_deck => "names a deck its setting does not have",
+            .wrong_value => "has a value its setting does not take",
+            .given_twice => "gives a setting a second time",
+        };
+    }
 };
 
-pub const Result = union(enum) {
-    /// How many lines set a value.
-    loaded: usize,
-    /// The first line that is wrong, counted from 1 (0 when it is the file as a whole).
-    refused: struct { line: usize, why: Why },
-};
+/// A line that set nothing, counted from 1.
+pub const Wrong = struct { line: usize, why: Why };
 
-/// Whose file it is: the system's own configuration may set any setting, a drive's a
-/// user's only.
-pub const Source = enum { system, drive };
+/// How many lines set a value, and how many are wrong.
+pub const Read = struct { set: usize = 0, wrong: usize = 0 };
 
-/// The file's lines that are neither blank nor a comment, in order. Checks no size: whoever
-/// reads the file has its limit.
+/// The file's lines, in order; a byte-order mark before the first is passed over. Checks no
+/// size: whoever reads the file has its limit.
 pub const Lines = struct {
     rest: std.mem.SplitIterator(u8, .scalar),
     /// The line last given, counted from 1.
     number: usize = 0,
 
     pub const Line = union(enum) {
-        /// The line is trimmed of spaces, tabs and carriage returns, each part of spaces and
-        /// tabs. The value runs to the line's end, `#` included: whether one begins a comment
-        /// there is the reader's (`uncommented`). A key holds none.
+        /// Each part is trimmed of spaces and tabs. The value runs to the line's end, `#`
+        /// included: whether one begins a comment there is the reader's (`uncommented`). A
+        /// key holds none.
         setting: struct { key: []const u8, value: []const u8 },
         /// No `=`, or none before a `#`.
         not_a_setting,
+
+        /// A line as `nextText` gives it: null for a comment.
+        pub fn of(text: []const u8) ?Line {
+            if (text[0] == '#') return null;
+            const equals = std.mem.indexOfAny(u8, text, "=#") orelse return .not_a_setting;
+            if (text[equals] == '#') return .not_a_setting;
+            return .{ .setting = .{ .key = std.mem.trim(u8, text[0..equals], " \t"), .value = std.mem.trim(u8, text[equals + 1 ..], " \t") } };
+        }
     };
 
     pub fn init(bytes: []const u8) Lines {
-        return .{ .rest = std.mem.splitScalar(u8, bytes, '\n') };
+        const mark = "\u{FEFF}";
+        return .{ .rest = std.mem.splitScalar(u8, if (std.mem.startsWith(u8, bytes, mark)) bytes[mark.len..] else bytes, '\n') };
     }
 
-    pub fn next(self: *Lines) ?Line {
+    /// The next line that is not blank, a comment among them, trimmed of spaces, tabs and
+    /// carriage returns.
+    pub fn nextText(self: *Lines) ?[]const u8 {
         while (self.rest.next()) |raw| {
             self.number += 1;
-            const line = std.mem.trim(u8, raw, " \t\r");
-            if (line.len == 0 or line[0] == '#') continue;
-            const equals = std.mem.indexOfAny(u8, line, "=#") orelse return .not_a_setting;
-            if (line[equals] == '#') return .not_a_setting;
-            return .{ .setting = .{ .key = std.mem.trim(u8, line[0..equals], " \t"), .value = std.mem.trim(u8, line[equals + 1 ..], " \t") } };
+            const text = std.mem.trim(u8, raw, " \t\r");
+            if (text.len > 0) return text;
         }
+        return null;
+    }
+
+    /// The next line that is neither blank nor a comment.
+    pub fn next(self: *Lines) ?Line {
+        while (self.nextText()) |text| return Line.of(text) orelse continue;
         return null;
     }
 
@@ -87,8 +104,7 @@ pub const Lines = struct {
 /// The codec over a program's table of settings. `Table` gives:
 ///
 ///   decks         how many decks a setting of `.deck` scope has a value for, at most 8
-///   rows          the settings, each with `name`, `scope` (`.one` or `.deck`), `class`
-///                 (`.user` or `.system`) and `kind`
+///   rows          the settings, each with `name`, `scope` (`.one` or `.deck`) and `kind`
 ///   find(name)    the row of a setting by its name, or null
 ///   parseValue(kind, text) !u32 and formatValue(kind, value, buffer) []const u8
 ///   max_value_bytes  the longest text formatValue writes for any value of any row; it is
@@ -101,72 +117,124 @@ pub fn Codec(comptime Table: type) type {
     return struct {
         const Values = Table.Values;
 
-        /// Read `bytes` into `out`, which is `base` with the file's values over them. When
-        /// the file is refused `out` is `base`.
-        pub fn parse(bytes: []const u8, source: Source, base: *const Values, out: *Values) Result {
-            out.* = base.*;
-            if (bytes.len > max_bytes) return .{ .refused = .{ .line = 0, .why = .too_long } };
-            // which values a line has given: a bit a deck, a row
-            var given: [Table.rows.len]u8 = @splat(0);
-            var set: usize = 0;
-            var lines: Lines = .init(bytes);
-            while (lines.next()) |line| {
-                const why: Why = why: {
-                    if (line == .not_a_setting) break :why .not_a_setting;
-                    var key = line.setting.key;
-                    const text = Lines.uncommented(line.setting.value);
-                    // `deckN.` in front names one deck
-                    var deck: ?usize = null;
-                    if (std.mem.startsWith(u8, key, "deck")) {
-                        if (std.mem.indexOfScalar(u8, key, '.')) |dot| {
-                            if (std.fmt.parseInt(usize, key[4..dot], 10)) |n| {
-                                if (n == 0 or n > Table.decks) break :why .no_such_deck;
-                                deck = n - 1;
-                                key = key[dot + 1 ..];
-                            } else |_| {}
-                        }
+        const all: u8 = @intCast((@as(u16, 1) << @intCast(Table.decks)) - 1);
+
+        /// The most bytes the rows alone take, a line a deck each.
+        pub const rows_bytes_most = most: {
+            var n: usize = 0;
+            for (Table.rows) |row| n += @as(usize, if (row.scope == .one) 1 else Table.decks) * ("deck1.".len + row.name.len + " = ".len + Table.max_value_bytes + "\n".len);
+            break :most n;
+        };
+
+        /// Which values the lines so far have given: a bit a deck, a row.
+        const Given = struct {
+            bits: [Table.rows.len]u8 = @splat(0),
+
+            /// What a line sets. A wrong one gives nothing.
+            fn take(self: *Given, line: Lines.Line) union(enum) { set: struct { row: usize, deck: ?usize, value: u32 }, wrong: Why } {
+                if (line == .not_a_setting) return .{ .wrong = .not_a_setting };
+                var key = line.setting.key;
+                // `deckN.` in front names one deck
+                var deck: ?usize = null;
+                if (std.mem.startsWith(u8, key, "deck")) {
+                    if (std.mem.indexOfScalar(u8, key, '.')) |dot| {
+                        if (std.fmt.parseInt(usize, key[4..dot], 10)) |n| {
+                            if (n == 0 or n > Table.decks) return .{ .wrong = .no_such_deck };
+                            deck = n - 1;
+                            key = key[dot + 1 ..];
+                        } else |_| {}
                     }
-                    const row = Table.find(key) orelse break :why .unknown_setting;
-                    if (deck != null and Table.rows[row].scope == .one) break :why .no_such_deck;
-                    if (source == .drive and Table.rows[row].class == .system) break :why .system_setting;
-                    const value = Table.parseValue(Table.rows[row].kind, text) catch break :why .wrong_value;
-                    const all: u8 = @intCast((@as(u16, 1) << @intCast(Table.decks)) - 1);
-                    const bits: u8 = if (deck) |d| @as(u8, 1) << @intCast(d) else all;
-                    if (given[row] & bits != 0) break :why .given_twice;
-                    given[row] |= bits;
-                    out.set(row, deck, value);
-                    set += 1;
-                    continue;
-                };
-                out.* = base.*;
-                return .{ .refused = .{ .line = lines.number, .why = why } };
+                }
+                const row = Table.find(key) orelse return .{ .wrong = .unknown_setting };
+                if (deck != null and Table.rows[row].scope == .one) return .{ .wrong = .no_such_deck };
+                const value = Table.parseValue(Table.rows[row].kind, Lines.uncommented(line.setting.value)) catch return .{ .wrong = .wrong_value };
+                const bits: u8 = if (deck) |d| @as(u8, 1) << @intCast(d) else all;
+                if (self.bits[row] & bits != 0) return .{ .wrong = .given_twice };
+                self.bits[row] |= bits;
+                return .{ .set = .{ .row = row, .deck = deck, .value = value } };
             }
-            return .{ .loaded = set };
+        };
+
+        /// Read `bytes` into `out`, which is `base` with the file's values over them. The first
+        /// wrong lines are named in `wrong`, as many as it holds. A file longer than `max_bytes`
+        /// sets nothing.
+        pub fn parse(bytes: []const u8, base: *const Values, out: *Values, wrong: []Wrong) error{TooLong}!Read {
+            out.* = base.*;
+            if (bytes.len > max_bytes) return error.TooLong;
+            var read: Read = .{};
+            var given: Given = .{};
+            var lines: Lines = .init(bytes);
+            while (lines.next()) |line| switch (given.take(line)) {
+                .set => |s| {
+                    out.set(s.row, s.deck, s.value);
+                    read.set += 1;
+                },
+                .wrong => |why| {
+                    if (read.wrong < wrong.len) wrong[read.wrong] = .{ .line = lines.number, .why = why };
+                    read.wrong += 1;
+                },
+            };
+            return read;
         }
 
-        /// Write `values` as a drive's file: every user's setting that is not what `base`
-        /// (the system's configuration) already gives, a line each, in the table's order, a
-        /// setting that differs between decks a line a deck. The bytes written, or null when
-        /// `out` is too small.
-        pub fn write(values: *const Values, base: *const Values, out: []u8) ?[]const u8 {
-            var n: usize = 0;
-            var text: [Table.max_value_bytes]u8 = undefined;
-            for (Table.rows, 0..) |row, i| {
-                if (row.class == .system) continue;
-                const alike = for (values.v[i][1..]) |v| {
-                    if (v != values.v[i][0]) break false;
-                } else true;
-                if (row.scope == .one or alike) {
-                    if (values.v[i][0] == base.v[i][0]) continue;
-                    const line = std.fmt.bufPrint(out[n..], "{s} = {s}\n", .{ row.name, Table.formatValue(row.kind, values.v[i][0], &text) }) catch return null;
-                    n += line.len;
-                } else for (values.v[i], base.v[i], 1..) |v, from, deck| {
-                    if (v == from) continue;
-                    const line = std.fmt.bufPrint(out[n..], "deck{d}.{s} = {s}\n", .{ deck, row.name, Table.formatValue(row.kind, v, &text) }) catch return null;
-                    n += line.len;
+        /// Write `values` as the file that takes the place of `old`, whose bytes are not
+        /// `out`'s: `old`'s lines in their order, then a line for every other setting that is
+        /// not what `base` gives, in the table's order, a setting that differs between decks a
+        /// line a deck. Of `old`'s, a comment stays, a wrong line becomes one, and a right line
+        /// stays while its value stands, is written anew where it was when it does not, and
+        /// goes when the value is now `base`'s. Blank lines go. A comment or a wrong line that
+        /// would leave no room for the rows is left out.
+        ///
+        /// The bytes written, or null when `out` is too small: never with `rows_bytes_most`.
+        pub fn write(values: *const Values, base: *const Values, old: []const u8, out: []u8) ?[]const u8 {
+            var w: std.Io.Writer = .fixed(out);
+            var given: Given = .{};
+            var lines: Lines = .init(old);
+            while (lines.nextText()) |text| {
+                const line = Lines.Line.of(text) orelse {
+                    _ = keep(&w, "", text);
+                    continue;
+                };
+                switch (given.take(line)) {
+                    .wrong => _ = keep(&w, "# ", text),
+                    .set => |s| {
+                        const held = if (s.deck) |d| values.v[s.row][d..][0..1] else values.v[s.row][0..];
+                        const stands = for (held) |v| {
+                            if (v != s.value) break false;
+                        } else true;
+                        if (stands and keep(&w, "", text)) continue;
+                        rows(&w, values, base, s.row, if (s.deck) |d| @as(u8, 1) << @intCast(d) else all) catch return null;
+                    },
                 }
             }
-            return out[0..n];
+            for (given.bits, 0..) |bits, row| rows(&w, values, base, row, all & ~bits) catch return null;
+            return w.buffered();
+        }
+
+        /// A line as it stands, `before` in front, if it leaves the rows their room.
+        fn keep(w: *std.Io.Writer, before: []const u8, text: []const u8) bool {
+            if (before.len + text.len + 1 + rows_bytes_most > w.unusedCapacityLen()) return false;
+            w.print("{s}{s}\n", .{ before, text }) catch unreachable; // there is room
+            return true;
+        }
+
+        /// The lines of one setting for the decks of `bits`, where they are not the base's: one
+        /// line when it is every deck's and alike.
+        fn rows(w: *std.Io.Writer, values: *const Values, base: *const Values, at: usize, bits: u8) std.Io.Writer.Error!void {
+            const row = Table.rows[at];
+            const held = &values.v[at];
+            var text: [Table.max_value_bytes]u8 = undefined;
+            const alike = for (held[1..]) |v| {
+                if (v != held[0]) break false;
+            } else true;
+            if (bits == all and (row.scope == .one or alike)) {
+                if (std.mem.eql(u32, held, &base.v[at])) return;
+                return w.print("{s} = {s}\n", .{ row.name, Table.formatValue(row.kind, held[0], &text) });
+            }
+            for (held, base.v[at], 0..) |v, from, deck| {
+                if (v == from or bits & (@as(u8, 1) << @intCast(deck)) == 0) continue;
+                try w.print("deck{d}.{s} = {s}\n", .{ deck + 1, row.name, Table.formatValue(row.kind, v, &text) });
+            }
         }
     };
 }
@@ -182,12 +250,11 @@ const TestTable = struct {
     /// Six hexadecimal digits, or a u32 in decimal.
     pub const max_value_bytes = 10;
     pub const Kind = enum { colour, integer };
-    pub const Row = struct { name: []const u8, scope: enum { one, deck }, class: enum { user, system }, kind: Kind, default: u32 };
+    pub const Row = struct { name: []const u8, scope: enum { one, deck }, kind: Kind, default: u32 };
     pub const rows = [_]Row{
-        .{ .name = "palette.background", .scope = .one, .class = .user, .kind = .colour, .default = 0x101010 },
-        .{ .name = "palette.label", .scope = .one, .class = .user, .kind = .colour, .default = 0xFFFFFF },
-        .{ .name = "deck.gain", .scope = .deck, .class = .user, .kind = .integer, .default = 0 },
-        .{ .name = "test.system", .scope = .one, .class = .system, .kind = .integer, .default = 1 },
+        .{ .name = "palette.background", .scope = .one, .kind = .colour, .default = 0x101010 },
+        .{ .name = "palette.label", .scope = .one, .kind = .colour, .default = 0xFFFFFF },
+        .{ .name = "deck.gain", .scope = .deck, .kind = .integer, .default = 0 },
     };
     pub fn find(key: []const u8) ?usize {
         for (rows, 0..) |r, i| if (std.mem.eql(u8, r.name, key)) return i;
@@ -221,59 +288,77 @@ const TestTable = struct {
 const Test = Codec(TestTable);
 const vectors = @embedFile("testdata/config_file.txt");
 
-/// One case of the vectors: its header line's fields and the file's lines.
-const Case = struct {
-    name: []const u8,
-    source: Source,
-    result: []const u8,
-    file: [512]u8 = undefined,
-    file_len: usize = 0,
-    expects: [8][]const u8 = undefined,
-    expect_count: usize = 0,
+/// Lines of text, a few.
+const Text = struct {
+    bytes: [512]u8 = undefined,
+    len: usize = 0,
 
-    fn text(self: *const Case) []const u8 {
-        return self.file[0..self.file_len];
+    fn add(self: *Text, text: []const u8) void {
+        @memcpy(self.bytes[self.len..][0..text.len], text);
+        self.len += text.len;
+    }
+    fn slice(self: *const Text) []const u8 {
+        return self.bytes[0..self.len];
     }
 };
+
+/// One case of the vectors.
+const Case = struct {
+    name: []const u8,
+    set: usize,
+    file: Text = .{},
+    saved: Text = .{},
+    /// `NAME DECK VALUE` a line.
+    expects: Text = .{},
+    then: Text = .{},
+    wrong: [4]Wrong = undefined,
+    wrong_count: usize = 0,
+};
+
+fn apply(changes: []const u8, to: *TestTable.Values) !void {
+    var each = std.mem.tokenizeScalar(u8, changes, '\n');
+    while (each.next()) |change| {
+        var fields = std.mem.splitScalar(u8, change, ' ');
+        const row = TestTable.find(fields.next().?).?;
+        const deck = fields.next().?;
+        to.set(row, if (std.mem.eql(u8, deck, "all")) null else try std.fmt.parseInt(usize, deck, 10) - 1, try TestTable.parseValue(TestTable.rows[row].kind, fields.next().?));
+    }
+}
 
 fn check(c: *const Case) !void {
     const defaults = TestTable.Values.defaults();
     var v: TestTable.Values = undefined;
-    const r = Test.parse(c.text(), c.source, &defaults, &v);
-    var said: [64]u8 = undefined;
-    const got = switch (r) {
-        .loaded => |n| try std.fmt.bufPrint(&said, "loaded {d}", .{n}),
-        .refused => |x| try std.fmt.bufPrint(&said, "refused {d} {s}", .{ x.line, @tagName(x.why) }),
-    };
-    try testing.expectEqualStrings(c.result, got);
-    if (r == .refused) return testing.expectEqual(defaults.v, v.v);
+    var wrong: [4]Wrong = undefined;
+    const got = try Test.parse(c.file.slice(), &defaults, &v, &wrong);
+    try testing.expectEqual(Read{ .set = c.set, .wrong = c.wrong_count }, got);
+    try testing.expectEqualSlices(Wrong, c.wrong[0..c.wrong_count], wrong[0..got.wrong]);
     // every value the case names, and every other at its default
     var want = defaults;
-    for (c.expects[0..c.expect_count]) |e| {
-        var fields = std.mem.splitScalar(u8, e, ' ');
-        const row = TestTable.find(fields.next().?).?;
-        const deck_field = fields.next().?;
-        const deck: ?usize = if (std.mem.eql(u8, deck_field, "all")) null else try std.fmt.parseInt(usize, deck_field, 10) - 1;
-        want.set(row, deck, try TestTable.parseValue(TestTable.rows[row].kind, fields.next().?));
-    }
+    try apply(c.expects.slice(), &want);
     try testing.expectEqual(want.v, v.v);
-    // and what it set writes back to a file that reads the same
-    if (c.source == .drive) {
-        var out: [max_bytes]u8 = undefined;
-        var back: TestTable.Values = undefined;
-        _ = Test.parse(Test.write(&v, &defaults, &out).?, .drive, &defaults, &back);
-        try testing.expectEqual(v.v, back.v);
-    }
+    try apply(c.then.slice(), &v);
+    var out: [max_bytes]u8 = undefined;
+    const saved = Test.write(&v, &defaults, c.file.slice(), &out).?;
+    try testing.expectEqualStrings(c.saved.slice(), saved);
+    // what is saved reads back as the values held, no line of it wrong, and is saved the same
+    var back: TestTable.Values = undefined;
+    try testing.expectEqual(@as(usize, 0), (try Test.parse(saved, &defaults, &back, &.{})).wrong);
+    try testing.expectEqual(v.v, back.v);
+    var again: [max_bytes]u8 = undefined;
+    try testing.expectEqualStrings(saved, Test.write(&v, &defaults, saved, &again).?);
 }
 
-test "every configuration vector reads to its stated result and values, and writes back the same" {
+test "every configuration vector reads to its values and its wrong lines, and is saved as it says" {
     var count: usize = 0;
     var current: ?Case = null;
     var lines = std.mem.splitScalar(u8, vectors, '\n');
     while (true) {
         const next = lines.next();
-        const line = next orelse "case";
-        if (std.mem.startsWith(u8, line, "case")) {
+        const line = next orelse "case ";
+        const space = std.mem.indexOfScalar(u8, line, ' ') orelse line.len;
+        const rest = if (space < line.len) line[space + 1 ..] else "";
+        const word = line[0..space];
+        if (std.mem.eql(u8, word, "case")) {
             if (current) |*c| {
                 check(c) catch |e| {
                     std.debug.print("vector {s}\n", .{c.name});
@@ -282,32 +367,25 @@ test "every configuration vector reads to its stated result and values, and writ
                 count += 1;
             }
             if (next == null) break;
-            var fields = std.mem.splitScalar(u8, line, ' ');
-            _ = fields.next();
-            const case_name = fields.next().?;
-            const source = std.meta.stringToEnum(Source, fields.next().?).?;
-            current = .{ .name = case_name, .source = source, .result = fields.rest() };
-        } else if (std.mem.startsWith(u8, line, "| ") or std.mem.eql(u8, line, "|")) {
-            const c = &current.?;
-            var body = if (line.len > 2) line[2..] else "";
-            // `\r` at a line's end stands for a carriage return
-            const cr = std.mem.endsWith(u8, body, "\\r");
-            if (cr) body = body[0 .. body.len - 2];
-            @memcpy(c.file[c.file_len..][0..body.len], body);
-            c.file_len += body.len;
-            if (cr) {
-                c.file[c.file_len] = '\r';
-                c.file_len += 1;
-            }
-            c.file[c.file_len] = '\n';
-            c.file_len += 1;
-        } else if (std.mem.startsWith(u8, line, "expect ")) {
-            const c = &current.?;
-            c.expects[c.expect_count] = line["expect ".len..];
-            c.expect_count += 1;
+            var fields = std.mem.splitScalar(u8, rest, ' ');
+            current = .{ .name = fields.next().?, .set = try std.fmt.parseInt(usize, fields.next().?, 10) };
+            continue;
         }
+        if (word.len == 0 or word[0] == '#') continue;
+        const c = &current.?;
+        if (std.mem.eql(u8, word, "wrong")) {
+            var fields = std.mem.splitScalar(u8, rest, ' ');
+            c.wrong[c.wrong_count] = .{ .line = try std.fmt.parseInt(usize, fields.next().?, 10), .why = std.meta.stringToEnum(Why, fields.next().?).? };
+            c.wrong_count += 1;
+            continue;
+        }
+        const into = if (std.mem.eql(u8, word, "|")) &c.file else if (std.mem.eql(u8, word, ">")) &c.saved else if (std.mem.eql(u8, word, "expect")) &c.expects else if (std.mem.eql(u8, word, "then")) &c.then else return error.UnknownWord;
+        // `\r` at a line's end stands for a carriage return
+        const cr = std.mem.endsWith(u8, rest, "\\r");
+        into.add(if (cr) rest[0 .. rest.len - 2] else rest);
+        into.add(if (cr) "\r\n" else "\n");
     }
-    try testing.expectEqual(@as(usize, 17), count);
+    try testing.expectEqual(@as(usize, 24), count);
 }
 
 test "a line's value runs to its end, `#` and `=` in it; its key holds neither" {
@@ -334,27 +412,51 @@ test "a line's value runs to its end, `#` and `=` in it; its key holds neither" 
     try testing.expectEqualStrings("ff8800", Lines.uncommented("ff8800   # orange"));
 }
 
-test "a file longer than the longest taken is refused whole" {
+test "a byte-order mark before the first line is no part of it" {
     const defaults = TestTable.Values.defaults();
     var v: TestTable.Values = undefined;
-    const long = [_]u8{'#'} ++ @as([max_bytes]u8, @splat('x'));
-    try testing.expectEqual(Result{ .refused = .{ .line = 0, .why = .too_long } }, Test.parse(&long, .drive, &defaults, &v));
+    const file = "\xEF\xBB\xBFpalette.label = 123456\n";
+    try testing.expectEqual(Read{ .set = 1 }, try Test.parse(file, &defaults, &v, &.{}));
+    var out: [max_bytes]u8 = undefined;
+    try testing.expectEqualStrings("palette.label = 123456\n", Test.write(&v, &defaults, file, &out).?);
 }
 
-test "a setting that differs between decks is written a line a deck, and a buffer too small says so" {
+test "a file longer than the longest taken sets nothing, and one as long is read" {
+    const defaults = TestTable.Values.defaults();
+    var v: TestTable.Values = undefined;
+    const long = "deck.gain = 2\n".* ++ @as([max_bytes + 1 - "deck.gain = 2\n".len]u8, @splat('#'));
+    try testing.expectError(error.TooLong, Test.parse(&long, &defaults, &v, &.{}));
+    try testing.expectEqual(defaults.v, v.v);
+    try testing.expectEqual(Read{ .set = 1 }, try Test.parse(long[0..max_bytes], &defaults, &v, &.{}));
+}
+
+test "more wrong lines than there is room to name are still counted" {
+    const defaults = TestTable.Values.defaults();
+    var v: TestTable.Values = undefined;
+    var wrong: [1]Wrong = undefined;
+    try testing.expectEqual(Read{ .set = 1, .wrong = 2 }, try Test.parse("a\nb\ndeck.gain = 2\n", &defaults, &v, &wrong));
+    try testing.expectEqual(Wrong{ .line = 1, .why = .not_a_setting }, wrong[0]);
+}
+
+test "what a person wrote never takes the settings' room: a line too many is left out, and a setting whose line was is still written" {
     const defaults = TestTable.Values.defaults();
     var v = defaults;
-    v.set(2, 0, 3);
+    v.set(1, null, 0x010203);
+    v.set(2, 0, std.math.maxInt(u32));
     v.set(2, 1, 7);
-    var out: [max_bytes]u8 = undefined;
-    try testing.expectEqualStrings("deck1.deck.gain = 3\ndeck2.deck.gain = 7\n", Test.write(&v, &defaults, &out).?);
-    var small: [8]u8 = undefined;
-    try testing.expectEqual(@as(?[]const u8, null), Test.write(&v, &defaults, &small));
-    // what the system already gives is not written, nor any system setting
-    var system = defaults;
-    system.set(3, null, 80);
-    system.set(0, null, 0x000000);
-    var changed = system;
+    // of two comments only the first has room, and the label's own line has none
+    const old = "# one\n# a comment as long as this has no room beside the settings\npalette.label = 010203\n";
+    var out: [Test.rows_bytes_most + "# one\n".len]u8 = undefined;
+    try testing.expectEqualStrings("# one\npalette.label = 010203\ndeck1.deck.gain = 4294967295\ndeck2.deck.gain = 7\n", Test.write(&v, &defaults, old, &out).?);
+    // the rows alone, in a buffer with no room for them
+    try testing.expectEqual(@as(?[]const u8, null), Test.write(&v, &defaults, "", out[0..8]));
+}
+
+test "what the base already gives is not written" {
+    var base = TestTable.Values.defaults();
+    base.set(0, null, 0x000000);
+    var changed = base;
     changed.set(1, null, 0x00FF00);
-    try testing.expectEqualStrings("palette.label = 00FF00\n", Test.write(&changed, &system, &out).?);
+    var out: [max_bytes]u8 = undefined;
+    try testing.expectEqualStrings("palette.label = 00FF00\n", Test.write(&changed, &base, "", &out).?);
 }

@@ -63,9 +63,8 @@ zig fmt --check src build.zig
 ```
 
 On a machine that other work shares, `check`, `zig build` alone and the container below start as many
-compilers as it has processors. From the umbrella `tools/test core-check` runs the check in the machine's
-one build place, `tools/test core-check test-deck-container` the container's tests too; type
-`zig build test -j2` here.
+compilers as it has processors. From the umbrella `tools/test core-check` runs the check with a job cap,
+`tools/test core-check test-deck-container` the container's tests too; type `zig build test -j2` here.
 
 Origin runs the format check and `zig build` on every pushed branch and tag, on
 Linux and macOS, and the deck tests below on Linux ([workflow](.github/workflows/ci.yml)).
