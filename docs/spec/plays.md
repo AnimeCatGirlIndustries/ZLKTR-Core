@@ -22,18 +22,18 @@ The player asks the device that holds the file, which does the writing
 when two decks play one track, and doubled when an answer is lost. A play has a uid its player
 draws, by which one asked again is known.
 
-`Reports(.{ .most, .retry_ms })` holds the plays not yet answered, oldest first. Each is kept with
+`Reports(.{ .most, .retry_ms })` holds the plays not yet answered and asks them in the order they came. Each is kept with
 the device its file was read from and is asked of that device alone, in three ops: its `ctl` opened
 to write, [the line](ctl.md) written in one message, the file closed.
 
 | The holder's answer | The player |
 |---|---|
 | the whole line taken | forgets the play: it is kept there |
-| `busy`, or the op late or failed | asks again after `retry_ms` |
+| `busy`, or the op late or failed | asks again after `retry_ms`, behind the plays already waiting: one that is never taken holds up no other |
 | the session ended first | asks again, by the same uid, when that device is next reached. Not over a session opened by [a drive's access key](device-keys.md#what-it-opens) (proposed), which has no `ctl` |
 | any other refusal, or no `ctl` at all | forgets it: asking again changes nothing |
 
-With every place held the oldest gives way and is counted. Plays not yet answered are in memory
+With every place held the first in line gives way and is counted. Plays not yet answered are in memory
 alone: a restart of the player loses them.
 
 ## The holder
@@ -81,7 +81,7 @@ deck that is playing it; when and by whom it is written waits on the owner
 
 The tests beside each file, a clock and a holder made of values. The meter: time heard in parts,
 on headphones, with the deck stopped, over a stall, and across loads. The reports: each answer, a
-session ending at each op, a full list. The log: cut at every byte.
+session ending at each op, a play never taken among others, a full list. The log: cut at every byte.
 
 ## Gaps
 

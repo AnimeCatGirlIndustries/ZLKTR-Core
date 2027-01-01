@@ -67,7 +67,8 @@ pub fn Reports(comptime shape: struct { most: u8, retry_ms: u32 }) type {
     return struct {
         const Self = @This();
 
-        /// The plays not yet answered, oldest first.
+        /// The plays not yet answered, in the order they are asked: as they came, but one
+        /// whose holder said not now goes behind the rest.
         list: [most]Kept = undefined,
         count: u8 = 0,
         /// Plays that gave way to newer ones in a full list.
@@ -89,7 +90,7 @@ pub fn Reports(comptime shape: struct { most: u8, retry_ms: u32 }) type {
         text_len: usize = 0,
 
         /// A play that counted, its path copied. One whose path the grammar would refuse is
-        /// not kept: false. With every place held the oldest gives way.
+        /// not kept: false. With every place held the first in line gives way.
         pub fn add(self: *Self, play: Play) bool {
             if (!ctl.reportable(play.path)) return false;
             if (self.count == most) {
@@ -183,8 +184,13 @@ pub fn Reports(comptime shape: struct { most: u8, retry_ms: u32 }) type {
             self.file = null;
             switch (outcome) {
                 .none => unreachable,
-                .counted, .forgotten => self.forget(self.asking),
+                .counted, .forgotten => _ = self.take(self.asking),
                 .again => |why| if (why != .gone) {
+                    // behind the others, or a play never taken would hold them up for ever
+                    if (self.take(self.asking)) |play| {
+                        self.list[self.count] = play;
+                        self.count += 1;
+                    }
                     self.after_ns = now_ns + shape.retry_ms * @as(u64, std.time.ns_per_ms);
                 },
             }
@@ -201,19 +207,22 @@ pub fn Reports(comptime shape: struct { most: u8, retry_ms: u32 }) type {
             };
         }
 
-        /// The oldest play of the device reached.
+        /// The first play in line of the device reached.
         fn first(self: *const Self) ?usize {
             const holder = self.holder orelse return null;
             for (self.list[0..self.count], 0..) |*play, i| if (play.holder == holder) return i;
             return null;
         }
 
-        fn forget(self: *Self, uid: u64) void {
+        /// Takes a play out of the line; null for one that gave way meanwhile.
+        fn take(self: *Self, uid: u64) ?Kept {
             for (self.list[0..self.count], 0..) |*play, i| if (play.uid == uid) {
+                const taken = play.*;
                 std.mem.copyForwards(Kept, self.list[i .. self.count - 1], self.list[i + 1 .. self.count]);
                 self.count -= 1;
-                return;
+                return taken;
             };
+            return null;
         }
     };
 }
@@ -332,6 +341,37 @@ test "a holder that says no is not asked again; one that says not now is, after 
     p.asked();
     try testing.expectEqual(Outcome{ .forgotten = .not_found }, p.done(.{ .failed = .not_found }, 60 * sec));
     try testing.expectEqual(@as(u8, 0), p.count);
+}
+
+test "a play the holder keeps saying not now to holds up no other: it goes behind the plays waiting, and every one of them has its turn" {
+    var p: P = .{};
+    p.reached(desktop);
+    for (1..4) |i| try testing.expect(p.add(heard(desktop, i, "a.wav")));
+    var now: u64 = 0;
+    // the first is never taken; the others are, each after one wait at most
+    try testing.expectEqual(Outcome{ .again = .failing }, try ask(&p, now, .{ .failed = .failing }));
+    try testing.expectEqual(@as(u64, 1), p.asking);
+    now += retry_ns;
+    for (2..4) |i| {
+        try testing.expectEqual(Outcome.counted, try ask(&p, now, .wrote));
+        try testing.expectEqual(@as(u64, i), p.asking);
+    }
+    // alone again, it is still asked
+    try testing.expectEqual(Outcome{ .again = .late }, try ask(&p, now, .{ .failed = .late }));
+    try testing.expectEqual(@as(u64, 1), p.asking);
+    try testing.expectEqual(@as(u8, 1), p.count);
+    // a session's end is no answer: the same play is first when the device is next reached
+    try testing.expect(p.add(heard(desktop, 4, "a.wav")));
+    now += retry_ns;
+    try testing.expectEqual(Outcome{ .again = .gone }, try ask(&p, now, .{ .failed = .gone }));
+    _ = p.next(peer_files, now);
+    try testing.expectEqual(@as(u64, 1), p.asking);
+    // one that gave way while it was asked does not come back for a not now
+    p.asked();
+    for (5..7) |i| try testing.expect(p.add(heard(desktop, i, "a.wav")));
+    try testing.expectEqual(Outcome{ .again = .late }, p.done(.{ .failed = .late }, now));
+    try testing.expectEqual(@as(u8, 3), p.count);
+    for (p.list[0..p.count], 4..) |*play, uid| try testing.expectEqual(@as(u64, uid), play.uid);
 }
 
 test "a session that ends before the answer keeps the play: asked again of the same device with the same uid, with no wait" {
