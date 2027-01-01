@@ -91,6 +91,7 @@ pub const presets = std.enums.EnumArray(Preset, PresetTimes).init(.{
 });
 
 comptime {
+    for (std.enums.values(Knob)) |knob| std.debug.assert(most(knob) <= std.math.maxInt(u16));
     for (std.enums.values(Preset)) |p| {
         std.debug.assert(settings.valid(brake_row.kind, presets.get(p).brake_ms));
         std.debug.assert(settings.valid(start_row.kind, presets.get(p).start_ms));
@@ -104,13 +105,18 @@ pub const Kept = struct {
     times: Times = .{},
     locked: bool = locked_row.default != 0,
 
-    /// Deck `deck`'s kept vinyl in `values`, of a table `settings.Settings(decks)`.
+    fn held(knob: Knob, ms: u32) u16 {
+        return @intCast(@min(ms, most(knob)));
+    }
+
+    /// Deck `deck`'s kept vinyl in `values`, of a table `settings.Settings(decks)`: each time
+    /// held to its row's range.
     pub fn of(comptime Table: type, values: *const Table.Values, deck: usize) Kept {
         return .{
             .times = .{
-                .brake_ms = @intCast(values.v[comptime Table.find(names.brake_ms).?][deck]),
-                .start_ms = @intCast(values.v[comptime Table.find(names.start_ms).?][deck]),
-                .lift_ms = @intCast(values.v[comptime Table.find(names.lift_ms).?][deck]),
+                .brake_ms = held(.brake, values.v[comptime Table.find(names.brake_ms).?][deck]),
+                .start_ms = held(.start, values.v[comptime Table.find(names.start_ms).?][deck]),
+                .lift_ms = held(.lift, values.v[comptime Table.find(names.lift_ms).?][deck]),
             },
             .locked = values.v[comptime Table.find(names.locked).?][deck] != 0,
         };
@@ -209,14 +215,9 @@ pub const Vinyl = struct {
         if (!self.locked) self.knob.uncatch(self.of(self.sets));
     }
 
-    /// What a drive kept, applied, each time held to its row's range: the knob catches up
-    /// to it.
+    /// What a drive kept, applied: the knob catches up to it.
     pub fn apply(self: *Vinyl, from: Kept) void {
-        self.times = .{
-            .brake_ms = @min(from.times.brake_ms, most(.brake)),
-            .start_ms = @min(from.times.start_ms, most(.start)),
-            .lift_ms = @min(from.times.lift_ms, most(.lift)),
-        };
+        self.times = from.times;
         self.locked = from.locked;
         self.knob.uncatch(self.of(self.sets));
     }
@@ -354,7 +355,10 @@ test "a deck's vinyl is kept in the settings table's vinyl rows, one deck at a t
 
 test "a time past its row's range is held to the row's top, whether from a drive or a knob that reaches further" {
     var s: Vinyl = .{};
-    s.apply(.{ .times = .{ .brake_ms = 9_000, .start_ms = std.math.maxInt(u16), .lift_ms = 5_001 }, .locked = false });
+    const Table = settings.Settings(1);
+    var values: Table.Values = .defaults();
+    for ([_][]const u8{ names.brake_ms, names.start_ms, names.lift_ms }, [_]u32{ 9_000, std.math.maxInt(u32), 5_001 }) |name, ms| values.set(Table.find(name).?, 0, ms);
+    s.apply(.of(Table, &values, 0));
     try testing.expectEqual(Kept{ .times = .{ .brake_ms = 5_000, .start_ms = 5_000, .lift_ms = 5_000 }, .locked = false }, s.kept());
     // a knob whose top would set 6,000 ms sets the row's 5,000
     const far: catchup.Line = .{ .top = 1023, .band = 8, .most = 6_000 };

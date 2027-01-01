@@ -363,7 +363,7 @@ test "heard: a hot cue is at once, and with QUANTIZE the sample that would have 
     p.does(.{ .pad = 0 });
     p.does(.{ .pad_up = 0 });
     try p.expect(1, 512, 1);
-    p.does(.quantize);
+    p.does(.{ .quantize = true });
     p.does(.{ .pad = 0 });
     p.does(.{ .pad_up = 0 });
     // taken at the start of the block the beat falls in, the 104 frames still to go before it
@@ -663,11 +663,11 @@ fn anything(p: *Player, r: std.Random) D.Event {
             .brake_ms => .{ .brake_ms = r.uintAtMost(u16, longest_ms) * r.uintLessThan(u16, 2) },
             .start_ms => .{ .start_ms = r.uintAtMost(u16, longest_ms) * r.uintLessThan(u16, 2) },
             .lift_ms => .{ .lift_ms = r.uintAtMost(u16, longest_ms) },
-            .quantize_kept => .{ .quantize_kept = r.boolean() },
+            .quantize => .{ .quantize = r.boolean() },
             .tempo_range_kept => .{ .tempo_range_kept = r.uintLessThan(u8, control.tempo.ranges_ppm.len + 1) },
             .search => .{ .search = oneOf(r, sent.Search) },
             .search_up => .{ .search_up = oneOf(r, sent.Search) },
-            inline .tempo_reset, .loop_in, .loop_out, .reloop, .four_beat, .loop_store, .loop_delete, .slip, .quantize, .released, .loop_in_up, .loop_out_up, .four_beat_up, .tempo_range, .reverse, .reverse_up => |bare| @unionInit(Command, @tagName(bare), {}),
+            inline .tempo_reset, .loop_in, .loop_out, .reloop, .four_beat, .loop_store, .loop_delete, .slip, .released, .loop_in_up, .loop_out_up, .four_beat_up, .tempo_range, .reverse, .reverse_up => |bare| @unionInit(Command, @tagName(bare), {}),
         } },
     }
     return .wake;
@@ -814,7 +814,7 @@ fn run(seed: u64) ?[]const u8 {
     var prng: std.Random.DefaultPrng = .init(seed);
     const r = prng.random();
     var p: Player = .loaded();
-    p.does(.{ .quantize_kept = seed & 1 == 1 });
+    p.does(.{ .quantize = seed & 1 == 1 });
     for (0..2) |_| {
         for (0..2 * description.loop_hold_ms * ms / block_ns) |_| {
             if (r.uintLessThan(u8, 3) == 0) p.take(anything(&p, r));
@@ -855,7 +855,7 @@ test "heard: the track's end is the end of slip: a deck away that runs onto it s
 
 test "heard: a refused key that finds a loop just begun under a hand breaks no rule, though slip ends there" {
     var p: Player = .loaded();
-    p.does(.{ .quantize_kept = true });
+    p.does(.{ .quantize = true });
     p.press(.{ .play = true });
     _ = p.hears(4);
     p.does(.loop_in);

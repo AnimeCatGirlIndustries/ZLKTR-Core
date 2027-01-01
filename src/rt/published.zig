@@ -32,7 +32,7 @@ fn copy(to: [*]volatile u8, from: [*]const volatile u8, len: usize) void {
 /// refers to this afterwards. `T` holds no pointer to memory the writer may change or
 /// free. Placed once and not moved while any thread uses it.
 ///
-/// Threads: `publish` from one thread only; `read` and `generation` from any.
+/// Threads: `publish` from one thread only; `read`, `news` and `generation` from any.
 pub fn Published(comptime T: type) type {
     return struct {
         const Self = @This();

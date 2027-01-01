@@ -11,54 +11,19 @@ in the track, a cue point and a loop. The same model serves both consumers.
 - the desktop runs the same model for a deck of its own, replays a recording of the unit
   against a change before it reaches the unit, and edits the points a deck plays.
 
-## The plan, across the projects
-
-One plan, each project's part landed by that project's rules. A step's code follows its
-plan; a step is adopted by `zlktr-xz` in the change that takes this library's commit in its
-`build.zig.zon`, and its copy
-goes in that change.
-
-| Here | In `zlktr-xz` | Elsewhere | Shows it works |
-|---|---|---|---|
-| **The model moved** (built): `src/deck/`, the deck's state, what it is sent, `next`, `step` and what a block leaves, generic over a `Description`; the block's walk as a deck asks it, `sinc.Resampler(shape).block`. No change of behaviour | `engine/deck.zig` keeps `make` (the block from the arena) and the deck at the unit's numbers; `engine/command.zig` keeps the ring. The copy goes | the desktop may run a deck from here on | the deck's tests moved, on the host and in the 32-bit build; the unit's recorded turns replayed to the same trace byte for byte before and after; `zlktr-xz`'s `deck` and `far` areas |
-| **A track's marks**: its stored points and its grid as a deck holds them. Serato's values made the model's; the model at another rate; an MP3's tag found | the loader reads a file's tags, makes the marks in the arena's frames and publishes them a lane; the deck's thread holds them beside its deck; the pages round each point are made early and kept | | a tagged file loaded in `zlktr-xz`'s `drive` area says its points; core's vectors for each container |
-| **Hot cues** (built): eight, set, played, held and cleared | the pads and their mode keys charted into controls, the events on the deck's ring, the marks on the screen; the first machine tests that press CUE, a loop key and a pad | the emulator's far ends already pass any key's bit: no change | pure tests here; `zlktr-xz`'s `far` area pressing each key |
-| **Beat loops** (built): a loop of beats from the grid or from a tempo alone, halved and doubled; a hold's place goes round the loop that plays | 4 BEAT, the BEAT LOOP pads, LOOP IN held; `LOOP 4 BEATS` on the screen | | pure tests; the `far` area |
-| **Quantize** (built): a point set on the nearest beat, a jump taken on the beat | the QUANTIZE key and its light | | pure tests; the `far` area |
-| **Stored loops and the beat jump** (built): a loop kept in one of eight places, called and cleared; the playhead moved by beats | MEMORY, CALL and DELETE, the BEAT JUMP pads | | pure tests; the `far` area |
-| **Slip** (built): the place a deck's motor has gone on to while a hand, a loop or a held pad has the deck elsewhere, and the deck back on it when they end | the SLIP key and its level, the SLIP LOOP pads, the place underneath in the report and on the jog's display, `S` on the screen's band | | pure tests; the `far` area |
-
-Not in these steps, and why, is "Open".
-
-## The model moved
-
-Built. The code is `zlktr-xz`'s at its `956684a`, moved with no
-change of behaviour: every body as it was, the program's numbers read from a `Description`
-in place of its configuration.
+## Where it is
 
 | File | Holds |
 |---|---|
 | `src/deck.zig` | the map: `model`, `sent`; `Of`, `Description` |
-| `deck/model.zig` | `Description`; at its top `Transport`, `Key`, `Holds`, `Adjusting`, `Loop`, `Tempo`, `Settings`, `Cut`, `Refused`, `Reply`, `Outcome`; in `Of(description)` `Platter`, `Tracker`, `Load`, `Command`, `Playing`, `Track`, `Deck`, `Event`, `Next`, `Stepped`, `After`, and `stepOf`, `next`, `step`, `after` |
+| `deck/model.zig` | `Description`; at its top `Transport`, `Key`, `Holds`, `Adjusting`, `Loop`, `Tempo`, `Cut`, `Refused`, `Reply`, `Outcome`; in `Of(description)` `Platter`, `Tracker`, `Load`, `Command`, `Playing`, `Track`, `Deck`, `Event`, `Next`, `Stepped`, `After`, and `stepOf`, `next`, `step`, `after` |
 | `deck/sent.zig` | at its top `Adjust`, `Pressed`; in `Of(Loaded)` `Load`, `Command` |
-| `sinc/resample.zig` | added to `Resampler(shape)`: `begins`, `Block`, `block`, the position half of a deck's block ([sinc.md](sinc.md), "A deck's block") |
+| `sinc/resample.zig` | in `Resampler(shape)`: `begins`, `Block`, `block`, the position half of a deck's block ([sinc.md](sinc.md), "A deck's block") |
 
-### What moved, and what stays
-
-| From `zlktr-xz` | To | |
-|---|---|---|
-| `engine/deck.zig`: `Transport`, `Adjusting`, `Loop`, `Tempo`, `Settings`, `Cut`, `Refused`, `Reply` | `src/deck/model.zig`, at the file's top | as they are: they hold nothing of a program |
-| `engine/deck.zig`: `Playing`, `Track`, `Deck`, `Event`, `Next`, `Stepped`; `next`, `step`, `stepOf` and what they call | `src/deck/model.zig`, in `Of(description)` | as they are; in `step` the deck as the block begins is named `begun`, since `after` is now a function's name |
-| `engine/deck.zig`, `make`: what the deck is after its block (the place the block left, a start run off, a place past the greatest step given up, an end met) | `Of(description).after(before, stepped, outcome)` | split from the making: `make` there becomes the block made, then `after` |
-| `engine/command.zig`: `Adjust`, `Pressed` | `src/deck/sent.zig`, at the file's top | as they are. Its `Surface`, `Slider` and `TempoReset` are gone: see "One stream of events" |
-| `engine/command.zig`: `Load`, `Command` | `src/deck/sent.zig`, in `Of(Loaded)` | as they are, a load naming the program's track. What begins and ends a program's deck thread (its stream begun, its sound faded out) is no event of a deck: a program tells its thread itself |
-| `engine/block.zig`: `begins`, and the position half of `make` (the two steps held, the start moved, the walk) | `sinc.Resampler(shape).block` | so the program's block and the model's tests share one walk |
-| the tests of the model | beside the code | a block in a test is walked, not made: `Resampler.block` gives where it ends, which is all the model reads of a block |
-
-Staying in `zlktr-xz`: the block made from the arena (`engine/block.zig`, and `make` in
-`engine/deck.zig`, with what a block is reported as), the ring and the size of a command on
-it, the report and the trace, the thread, the jog's bytes, the numbers. Staying its tests:
-every test that reads a block's audio.
+A program keeps what is its own: the block made from where it holds the audio, the ring its
+commands cross and the size of one on it, the report and the trace, the thread, the jog's
+bytes, and its numbers, given as a `Description`. What begins and ends a program's deck
+thread is no event of a deck.
 
 ### The description
 
@@ -77,7 +42,7 @@ every test that reads a block's audio.
 `Of(d).Platter` is `jog.platter.Of(d.jog, d.rate)` and `Of(d).Tracker` its tracker: a program
 takes its tracker and its platter from here, or makes them from the same numbers, which is
 the same type. The platter's thresholds stay a run-time value (`jog.platter.Limits`), given
-to `next` and `step` as before.
+to `next` and `step`.
 
 ### The calls
 
@@ -196,7 +161,7 @@ the deck's and are not in it, having none yet.
 | `cue` | the cue point |
 | `loop` | `LoopView`: the loop's state by name and its ends, 0 for an end it has none of |
 | `slip` | where the motor has gone on to while slip holds the deck away, null otherwise |
-| `tempo`, `locked`, `caught` | the tempo in parts a million, its lock, whether the slider has caught it. The lock and the catch are read by a program's trace of the deck's state |
+| `tempo`, `locked`, `caught` | the tempo in parts a million, its lock, whether the slider has caught it. The lock and the catch are read by a program's trace of the deck's state; whether a screen or a jog's display shows them is open (proposed: both do) |
 | `range` | the tempo's range: its place in `control.tempo.ranges_ppm`, the settings row's value |
 | `slip_on`, `instant`, `quantize`, `shift`, `pads` | the deck's levels and what its pads do. SHIFT is read by a program's trace of the deck's state |
 | `reverse` | the deck's direction: true in reverse. A censor does not change it |
@@ -407,13 +372,12 @@ sent.
 | `slide: i32` | `Tempo.slider`, `Tempo.ppm` | Where the slider stands, in parts a million of its travel (`control.tempo.place`); every event is a new reading. The deck makes it a tempo over its range ("The tempo's range") |
 | `tempo_range` | `Tempo.range`, `Tempo.ppm` | TEMPO RANGE pressed: the next range |
 | `tempo_range_kept: u8` | `Tempo.range`, `Tempo.ppm` | Set, not gone on from: from a kept setting, or when the sender sends a deck its levels afresh. A range's place in `control.tempo.ranges_ppm` |
-| `brake_ms`, `start_ms`, `lift_ms`: `u16` | `Deck.settings` | One time changed, in ms |
+| `brake_ms`, `start_ms`, `lift_ms`: `u16` | `Deck.times` | One time changed, in ms |
 | `slip` | `Deck.slip`, or `Deck.instant` with the deck's SHIFT down | The key pressed: turned over. With SHIFT it turns instant start ([deck-transport.md](deck-transport.md), "Instant start") and leaves slip as it is |
-| `quantize` | `Deck.quantize` | The key pressed: turned over |
 | `reverse` | `Deck.reverse`, or `Holds`' `censor` | REV pressed. With `Deck.shift` up the direction is turned over; with it down a censor begins, or is refused ("Reverse", "Censor") |
 | `reverse_up` | `Holds`' `censor` | REV let go: a censor ends. Nothing with none held |
 | `search`, `search_up` (forward or back) | `Holds`' `search_forward`, `search_back` | A SEARCH key went down or came up: the deck holds and times it, and its let-go before its time is a tap ("Search") |
-| `quantize_kept: bool` | `Deck.quantize` | Set, not turned over: from a kept setting, or when the sender sends a deck its levels afresh |
+| `quantize: bool` | `Deck.quantize` | Set: by its key, from a kept setting, or when the sender sends a deck its levels afresh. One key may be for several decks, so a press says what they are to have and none is left apart by an event it lost |
 | `pad`, `pad_up`, `pad_mode` | `Deck.pads` | A pad went down or came up, or a mode's key was pressed: what a pad does is the deck's mode's ("The pads") |
 | `released` | the pad's holds, `Holds`' `pad` and `preview`, `censor` and the SEARCH keys' | Events before it were lost, a pad's let-go perhaps among them: every pad the deck took as held is let go, as its own let-go does it. CUE's hold is the jog's and stays. The sender follows it with the levels |
 
@@ -422,11 +386,11 @@ are both applied and none overtakes an event sent before it. An event is
 lost only when its sender has no room for it; what a sender does then is
 the sender's contract (for the XDJ-XZ, zlktr-xz's deck spec: the levels
 are sent afresh). Tests: "events are
-applied in the order sent" and "SLIP and QUANTIZE are the deck's" in
+applied in the order sent" and "SLIP is the deck's to turn over, and QUANTIZE is set" in
 [`deck/model.zig`](../../src/deck/model.zig).
 
-Not yet in the stream: a jog reply is still applied before the events of
-its turn, and an event has no time of its own.
+A jog's reply and a program's events are applied in the order the program gives them: it
+merges them by the time each happened.
 
 ### The tempo's range
 
@@ -470,13 +434,11 @@ bound.
 
 ### Quantize
 
-Built: the cases `quantize` and `quantize_kept`, `Deck.quantize`, `Waiting` and `Playing.waiting`, `onBeat`,
+Built: the case `quantize`, `Deck.quantize`, `Waiting` and `Playing.waiting`, `onBeat`,
 `waitFor`, `standing` and `made` in [`deck/model.zig`](../../src/deck/model.zig); the grid's part is
 `Grid.beatNear` and `Grid.beatFrom` ([model.md](model.md#a-cleared-point-and-a-loop-of-beats)).
 
-The deck's own level, turned over by the event `quantize` and set at a start by
-`quantize_kept`. It changes nothing on a
-deck whose grid has no beat's place: with a tempo alone, or no grid, every press is as
+The deck's own level, set by the event `quantize`. It changes nothing on a deck whose grid has no beat's place: with a tempo alone, or no grid, every press is as
 without it.
 
 - **A point set is on the beat.** A hot cue set, a loop's start (IN), a loop's end (OUT), a

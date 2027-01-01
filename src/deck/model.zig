@@ -661,7 +661,7 @@ pub fn Of(comptime d: Description) type {
             /// What the deck's pads do: the deck's own, chosen by its pad mode keys, kept
             /// across a load.
             pads: command.PadMode = .hot_cue,
-            /// QUANTIZE on: the deck's own, turned over by its key.
+            /// QUANTIZE on: the deck's own, set by its event.
             quantize: bool = false,
             /// SLIP on: the deck's own, turned over by its key, read when something begins to
             /// take the deck away.
@@ -1000,8 +1000,8 @@ pub fn Of(comptime d: Description) type {
                         if (deck.shift) to.instant = !deck.instant else to.slip = !deck.slip;
                         return .{ .deck = to };
                     },
-                    .quantize => {
-                        to.quantize = !deck.quantize;
+                    .quantize => |on| {
+                        to.quantize = on;
                         return .{ .deck = to };
                     },
                     .reverse => {
@@ -1023,10 +1023,6 @@ pub fn Of(comptime d: Description) type {
                     // the deck is put on its place (`slipSettle`)
                     .reverse_up => {
                         to.holds.end(.censor);
-                        return .{ .deck = to };
-                    },
-                    .quantize_kept => |on| {
-                        to.quantize = on;
                         return .{ .deck = to };
                     },
                     .released => {
@@ -2252,6 +2248,7 @@ pub fn Of(comptime d: Description) type {
             return if (motor != 0) motor < 0 else reverse;
         }
 
+        /// How a jump that waits for its beat stands (docs/spec/deck.md, "Quantize").
         const Standing = enum {
             /// A scrub takes no jump: the wait ends, and the deck stays.
             ended,
@@ -4691,7 +4688,7 @@ test "a hand turning the record of a looping deck goes round the loop with it: l
 
 /// QUANTIZE pressed on a deck with it off.
 fn quantized(deck: D.Deck) D.Deck {
-    return told(deck, .quantize);
+    return told(deck, .{ .quantize = true });
 }
 
 test "with QUANTIZE on a point set is on the grid's nearest beat: a hot cue, a loop's start and its end, a beat loop's start; a deck past an end put behind it is where it would have been in the loop; with QUANTIZE off, or no beat's place, a point is where the deck is" {
@@ -5712,7 +5709,7 @@ test "a deck's view: empty; loaded and on its cue point; CUE sounding it; playin
     v = D.view(&cued);
     try testing.expect(!v.on_cue and v.transport == .playing);
     // playing, with its levels
-    deck = told(told(told(play(deck).deck, .slip), .quantize), .{ .pad_mode = .beat_jump });
+    deck = told(told(told(play(deck).deck, .slip), .{ .quantize = true }), .{ .pad_mode = .beat_jump });
     deck = told(told(deck, .{ .shift = true }), .{ .slide = 300_000 });
     _ = renderBlocks(&deck, 3);
     v = D.view(&deck);
@@ -5806,18 +5803,17 @@ test "the loop keys are the deck's: each is down from its press to its let-go, I
     }
 }
 
-test "SLIP and QUANTIZE are the deck's: each key turns its own over, and quantize as it was kept is set" {
+test "SLIP is the deck's to turn over, and QUANTIZE is set" {
     var deck: D.Deck = .{};
     try testing.expect(!deck.slip and !deck.quantize);
     deck = told(deck, .slip);
     try testing.expect(deck.slip and !deck.quantize);
-    deck = told(deck, .quantize);
-    try testing.expect(deck.slip and deck.quantize);
-    deck = told(told(deck, .slip), .quantize);
+    for (0..2) |_| {
+        deck = told(deck, .{ .quantize = true });
+        try testing.expect(deck.slip and deck.quantize);
+    }
+    deck = told(told(deck, .slip), .{ .quantize = false });
     try testing.expect(!deck.slip and !deck.quantize);
-    deck = told(told(deck, .{ .quantize_kept = true }), .{ .quantize_kept = true });
-    try testing.expect(deck.quantize);
-    try testing.expect(!told(deck, .{ .quantize_kept = false }).quantize);
 }
 
 test "marks filled from a file's: the points not set and the grid when there is none; a point set and a grid held stay" {

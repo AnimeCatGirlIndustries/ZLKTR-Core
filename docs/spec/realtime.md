@@ -59,7 +59,7 @@ being written; a reader takes it, copies, and takes it again.
 
 | Topic | |
 |---|---|
-| Threads | `publish` from **exactly one** thread: it takes the generation and then stores it, which two writers would tear. `read` and `generation` from any number |
+| Threads | `publish` from **exactly one** thread: it takes the generation and then stores it, which two writers would tear. `read`, `news` and `generation` from any number |
 | `publish(new)` | replaces the value. Never waits |
 | `read(out) ?u32` | **one attempt**. The generation the value was read at; or null when nothing was ever published or a write was met |
 | On null | `out` may hold part of a value and is not to be used. A reader reads into a scratch value and keeps its own last one |
