@@ -112,10 +112,34 @@ wrong 1 no_such_deck
 case no_such_decks 0
 | deck3.deck.gain = 1
 | deck0.deck.gain = 1
+| deck99999999999999999999.deck.gain = 1
+| deck11.deck.gain = 1
 wrong 1 no_such_deck
 wrong 2 no_such_deck
+wrong 3 no_such_deck
+wrong 4 no_such_deck
 > # deck3.deck.gain = 1
 > # deck0.deck.gain = 1
+> # deck99999999999999999999.deck.gain = 1
+> # deck11.deck.gain = 1
+case a_deck_is_a_number 0
+| deck+1.deck.gain = 1
+| decks.deck.gain = 1
+wrong 1 unknown_setting
+wrong 2 unknown_setting
+> # deck+1.deck.gain = 1
+> # decks.deck.gain = 1
+case wrong_twice_over 1
+| palette.label = 111111
+| palette.label = orange
+wrong 2 wrong_value
+expect palette.label all 111111
+> palette.label = 111111
+> # palette.label = orange
+case windows_comment_after_a_value 1
+| palette.label = 123456 # blue\r
+expect palette.label all 123456
+> palette.label = 123456 # blue
 case every_wrong_line_is_named 1
 | loud
 | palette.label = 010203

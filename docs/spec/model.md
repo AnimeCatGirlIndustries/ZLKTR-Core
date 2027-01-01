@@ -311,7 +311,7 @@ uses it to take its file's marks around the points it has set or cleared
 
 | Thing | Where it stands |
 |---|---|
-| The settings table | the deck's; the table is still gaining rows. The file's codec is here ([config-file.md](config-file.md)), over a program's table. A setting's row is to carry: name, kind, default, scope (one, or one a deck), class (user or system), label, unit; a choice's options are data, each with an optional integer and unit |
+| The settings table | the deck's; the table is still gaining rows. The file's codec is here ([config-file.md](config-file.md)), over a program's table. A setting's row is to carry: name, kind, default, scope (one, or one a deck), label, unit; a choice's options are data, each with an optional integer and unit |
 | `Device`, `LibraryState`, `DeckState` | [device-state.md](device-state.md) |
 
 ## Gaps

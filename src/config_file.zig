@@ -64,7 +64,7 @@ pub const Lines = struct {
         /// No `=`, or none before a `#`.
         not_a_setting,
 
-        /// A line as `nextText` gives it: null for a comment.
+        /// A line as `nextText` gives it, which is never empty: null for a comment.
         pub fn of(text: []const u8) ?Line {
             if (text[0] == '#') return null;
             const equals = std.mem.indexOfAny(u8, text, "=#") orelse return .not_a_setting;
@@ -119,10 +119,13 @@ pub fn Codec(comptime Table: type) type {
 
         const all: u8 = @intCast((@as(u16, 1) << @intCast(Table.decks)) - 1);
 
-        /// The most bytes the rows alone take, a line a deck each.
+        /// The most bytes the rows alone take, one of a deck's a line a deck.
         pub const rows_bytes_most = most: {
             var n: usize = 0;
-            for (Table.rows) |row| n += @as(usize, if (row.scope == .one) 1 else Table.decks) * ("deck1.".len + row.name.len + " = ".len + Table.max_value_bytes + "\n".len);
+            for (Table.rows) |row| {
+                const line = row.name.len + " = ".len + Table.max_value_bytes + "\n".len;
+                n += if (row.scope == .one) line else Table.decks * ("deck1.".len + line);
+            }
             break :most n;
         };
 
@@ -137,12 +140,13 @@ pub fn Codec(comptime Table: type) type {
                 // `deckN.` in front names one deck
                 var deck: ?usize = null;
                 if (std.mem.startsWith(u8, key, "deck")) {
-                    if (std.mem.indexOfScalar(u8, key, '.')) |dot| {
-                        if (std.fmt.parseInt(usize, key[4..dot], 10)) |n| {
-                            if (n == 0 or n > Table.decks) return .{ .wrong = .no_such_deck };
-                            deck = n - 1;
-                            key = key[dot + 1 ..];
-                        } else |_| {}
+                    const dot = std.mem.indexOfScalar(u8, key, '.') orelse key.len;
+                    const number = key[4..dot];
+                    // `deck.` begins the name of a setting of its own group
+                    if (dot < key.len and number.len > 0 and std.mem.indexOfNone(u8, number, "0123456789") == null) {
+                        if (number.len != 1 or number[0] == '0' or number[0] - '0' > Table.decks) return .{ .wrong = .no_such_deck };
+                        deck = number[0] - '1';
+                        key = key[dot + 1 ..];
                     }
                 }
                 const row = Table.find(key) orelse return .{ .wrong = .unknown_setting };
@@ -185,9 +189,11 @@ pub fn Codec(comptime Table: type) type {
         /// goes when the value is now `base`'s. Blank lines go. A comment or a wrong line that
         /// would leave no room for the rows is left out.
         ///
-        /// The bytes written, or null when `out` is too small: never with `rows_bytes_most`.
+        /// The bytes written, never more than `max_bytes`, or null when `out` is too small:
+        /// never with `rows_bytes_most`. Of a file `parse` refused, which set nothing, `old` is
+        /// no bytes.
         pub fn write(values: *const Values, base: *const Values, old: []const u8, out: []u8) ?[]const u8 {
-            var w: std.Io.Writer = .fixed(out);
+            var w: std.Io.Writer = .fixed(out[0..@min(out.len, max_bytes)]);
             var given: Given = .{};
             var lines: Lines = .init(old);
             while (lines.nextText()) |text| {
@@ -198,7 +204,7 @@ pub fn Codec(comptime Table: type) type {
                 switch (given.take(line)) {
                     .wrong => _ = keep(&w, "# ", text),
                     .set => |s| {
-                        const held = if (s.deck) |d| values.v[s.row][d..][0..1] else values.v[s.row][0..];
+                        const held = if (s.deck) |d| values.v[s.row][d..][0..1] else values.v[s.row][0..if (Table.rows[s.row].scope == .one) 1 else Table.decks];
                         const stands = for (held) |v| {
                             if (v != s.value) break false;
                         } else true;
@@ -227,8 +233,10 @@ pub fn Codec(comptime Table: type) type {
             const alike = for (held[1..]) |v| {
                 if (v != held[0]) break false;
             } else true;
-            if (bits == all and (row.scope == .one or alike)) {
-                if (std.mem.eql(u32, held, &base.v[at])) return;
+            // one for the machine is the first deck's, whatever the rest hold
+            const differs = if (row.scope == .one) held[0] != base.v[at][0] else !std.mem.eql(u32, held, &base.v[at]);
+            if (row.scope == .one or (alike and bits == all)) {
+                if (!differs or bits == 0) return;
                 return w.print("{s} = {s}\n", .{ row.name, Table.formatValue(row.kind, held[0], &text) });
             }
             for (held, base.v[at], 0..) |v, from, deck| {
@@ -385,7 +393,7 @@ test "every configuration vector reads to its values and its wrong lines, and is
         into.add(if (cr) rest[0 .. rest.len - 2] else rest);
         into.add(if (cr) "\r\n" else "\n");
     }
-    try testing.expectEqual(@as(usize, 24), count);
+    try testing.expectEqual(@as(usize, 27), count);
 }
 
 test "a line's value runs to its end, `#` and `=` in it; its key holds neither" {
@@ -446,10 +454,50 @@ test "what a person wrote never takes the settings' room: a line too many is lef
     v.set(2, 1, 7);
     // of two comments only the first has room, and the label's own line has none
     const old = "# one\n# a comment as long as this has no room beside the settings\npalette.label = 010203\n";
+    const rows = "palette.label = 010203\ndeck1.deck.gain = 4294967295\ndeck2.deck.gain = 7\n";
     var out: [Test.rows_bytes_most + "# one\n".len]u8 = undefined;
-    try testing.expectEqualStrings("# one\npalette.label = 010203\ndeck1.deck.gain = 4294967295\ndeck2.deck.gain = 7\n", Test.write(&v, &defaults, old, &out).?);
+    try testing.expectEqualStrings("# one\n" ++ rows, Test.write(&v, &defaults, old, &out).?);
+    // a byte less and it has none; and a wrong line is two longer as the comment it becomes
+    try testing.expectEqualStrings(rows, Test.write(&v, &defaults, "# one\n", out[0 .. out.len - 1]).?);
+    try testing.expectEqualStrings("# one\n" ++ rows, Test.write(&v, &defaults, "one\n", &out).?);
+    try testing.expectEqualStrings(rows, Test.write(&v, &defaults, "one\n", out[0 .. out.len - 1]).?);
     // the rows alone, in a buffer with no room for them
     try testing.expectEqual(@as(?[]const u8, null), Test.write(&v, &defaults, "", out[0..8]));
+}
+
+test "a file is never saved longer than one that is read, though its wrong lines grow" {
+    const defaults = TestTable.Values.defaults();
+    var v = defaults;
+    v.set(2, 1, 7);
+    const old: [max_bytes]u8 = @bitCast(@as([max_bytes / 2][2]u8, @splat("x\n".*)));
+    var out: [2 * max_bytes]u8 = undefined;
+    const saved = Test.write(&v, &defaults, &old, &out).?;
+    var back: TestTable.Values = undefined;
+    try testing.expectEqual(Read{ .set = 1 }, try Test.parse(saved, &defaults, &back, &.{}));
+    try testing.expectEqual(v.v, back.v);
+}
+
+test "a setting of the machine's is its first value, whatever lies after it" {
+    const defaults = TestTable.Values.defaults();
+    var v = defaults;
+    v.v[1] = .{ 0x010203, 0x999999 };
+    var out: [max_bytes]u8 = undefined;
+    const old = "palette.label = 010203 # mine\n";
+    try testing.expectEqualStrings(old, Test.write(&v, &defaults, old, &out).?);
+    v.v[1][0] = 0xFFFFFF;
+    try testing.expectEqualStrings("", Test.write(&v, &defaults, "", &out).?);
+}
+
+test "a base that differs between decks: each deck's value is written where it is not its own base's" {
+    var base = TestTable.Values.defaults();
+    base.v[2] = .{ 0, 5 };
+    var v = base;
+    v.v[2] = .{ 0, 0 };
+    var out: [max_bytes]u8 = undefined;
+    const saved = Test.write(&v, &base, "", &out).?;
+    var back: TestTable.Values = undefined;
+    _ = try Test.parse(saved, &base, &back, &.{});
+    try testing.expectEqual(v.v, back.v);
 }
 
 test "what the base already gives is not written" {

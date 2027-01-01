@@ -11,7 +11,7 @@ compile-time parameter; this is the file's form alone.
 | Rule | |
 |---|---|
 | A line | `group.key = value`, spaces around either side passed over; the setting by its name in the table, the value as the table reads its kind |
-| A deck's own | a setting of `.deck` scope given to one deck as `deckN.group.key` (N from 1); without the prefix it is given to every deck |
+| A deck's own | a setting of `.deck` scope given to one deck as `deckN.group.key` (N one digit, from 1); without the prefix it is given to every deck |
 | Comments | `#` begins one, to the line's end, wherever it stands; before the `=` it leaves no setting. Blank lines, Windows' line ends and a byte-order mark before the first line are passed over |
 | What is not named | keeps its value from the base, the program's defaults |
 | A wrong line | sets nothing, and is named with its number (from 1) and why. Every other line stands, so one mistyped line never costs a DJ the rest |
@@ -22,9 +22,9 @@ compile-time parameter; this is the file's form alone.
 |---|---|
 | `not_a_setting` | neither a comment nor `name = value` |
 | `unknown_setting` | a name the table does not have |
-| `no_such_deck` | `deckN.` before a setting there is one of, or a deck the table does not have |
+| `no_such_deck` | `deckN.` before a setting there is one of, or with a number that is no deck the table has |
 | `wrong_value` | the value is not one the setting's kind takes |
-| `given_twice` | the setting given again, for a deck it was already given for |
+| `given_twice` | the setting given again, for a deck it was already given for. A second line whose value is wrong as well is `wrong_value` |
 
 `Codec.parse` counts the lines that set a value and the wrong ones, and names as many of
 the wrong as the caller has room for. `Why.words` is each as a sentence for a log or a
@@ -42,17 +42,22 @@ that differs between decks a line a deck.
 
 | A line of the file before | In the file saved |
 |---|---|
-| A comment | as it stands, where it stands |
-| A wrong line | where it stands, with `# ` before it: a comment from then on, so nothing a DJ meant is lost and it is not named again |
-| A right line, its value unchanged | as it stands, with the comment after it |
+| A comment | its text, where it stands |
+| A wrong line | its text, where it stands, with `# ` before it: a comment from then on, so what a DJ meant is still there to put right, and it is not named again |
+| A right line, its value unchanged | its text, with the comment after it |
 | A right line, its value changed | the setting's line or lines written anew in its place, without the comment that stood after the old value |
-| A right line, its value now the base's | goes |
+| A right line, its value now the base's | goes, and the comment after the value with it |
 | A blank line | goes |
 
-The rows always have their room: `Codec.rows_bytes_most` is the most they take, and a
-comment or a wrong line that would leave less is left out. With that much room a write
-cannot fail. A file saved and read again gives the same values and no wrong line, and is
-saved as the same bytes.
+Spaces and tabs at a line's ends and a carriage return are no part of its text. The rows
+always have their room: `Codec.rows_bytes_most` is the most they take, and a comment or a
+wrong line that would leave less than all of it is left out, which only a file within that
+much of the most can come to. With that much room a write cannot fail, and it never writes
+more than `constants.drive.settings_max_bytes`. A file saved and read again gives the same
+values and no wrong line, and is saved as the same bytes.
+
+The file it takes the place of is the caller's to hold, apart from the buffer written to.
+For a file that `parse` refused it gives no bytes: none of its lines set anything.
 
 ## What a table gives
 
@@ -78,7 +83,7 @@ the keys are the program's; why a line is wrong is `Why`. It is for the desktop'
 
 ## How it is checked
 
-[`src/testdata/config_file.txt`](../../src/testdata/config_file.txt): twenty-four files,
+[`src/testdata/config_file.txt`](../../src/testdata/config_file.txt): twenty-seven files,
 what reading each gives, and what each is saved as, some after a change, written by hand
 for the small table its header names (two decks; two colours for the machine, a gain a
 deck). The test checks every value and every wrong line, compares what is saved byte for
