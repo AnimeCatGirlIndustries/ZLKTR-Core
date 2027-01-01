@@ -279,9 +279,8 @@ is open: [spec/drive.md](spec/drive.md).) The two parts are kept apart.
 
 - **The table** ([src/settings.zig](../src/settings.zig)) defines each setting once: its
   name (`group.key`), kind (integer, boolean or choice), default, scope (one value, or one
-  for each deck) and class (the user's, or the system's). A new setting is a new line. A
-  name is never reused for another meaning. A choice's options are only ever added at the
-  end, and a test pins each one. Every value is 32 bits.
+  for each deck) and class (the user's, or the system's). A new setting is a new line.
+  A choice's options may change from one build to the next. Every value is 32 bits.
 - **The codec** ([src/config_file.zig](../src/config_file.zig)) reads and writes the
   file's form, `group.key = value` one per line, over whatever table it is given when the
   program is compiled. A setting for one deck is written `deck1.group.key`. A setting

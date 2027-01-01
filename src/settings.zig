@@ -57,7 +57,7 @@ const attenuations = [_]Option{ .{ .name = "0db", .value = 0 }, .{ .name = "-6db
 /// speed at the slider's stop. The owner's choice.
 const tempo_ranges = [_]Option{ .{ .name = "6", .value = 6 }, .{ .name = "10", .value = 10 }, .{ .name = "16", .value = 16 }, .{ .name = "50", .value = 50 } };
 
-/// Every setting. A new one is a line here, its name never reused for another meaning.
+/// Every setting. A new one is a line here.
 pub const rows = [_]Row{
     // a deck's platter: how long a stop and a start take, and whether the deck's other
     // controls are locked (`zlktr-xz`'s controller; 0 to 5 s, 0 an exact cut)
@@ -255,6 +255,9 @@ test "the mixer's settings: one for the machine, the unit's defaults, written by
         try testing.expectEqual(Scope.one, rows[row].scope);
         try testing.expectEqual(Class.user, rows[row].class);
         try testing.expectEqual(d[1], base.v[row][0]);
+    }
+    for ([_][]const u8{ "mixer.master_attenuator", "mixer.booth_attenuator" }) |name| {
+        for ([_]i32{ 0, -6, -12 }, rows[Table.find(name).?].kind.choice) |db, option| try testing.expectEqual(@as(?i32, db), option.value);
     }
     var values: Table.Values = undefined;
     try testing.expectEqual(config_file.Result{ .loaded = 3 }, C.parse("mixer.booth_attenuator = -12db\nmixer.peak_limiter = off\nmixer.master_eq = master_out_and_booth\n", .drive, &base, &values));

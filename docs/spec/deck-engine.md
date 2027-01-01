@@ -97,7 +97,7 @@ same answer and no control state is rebuilt per target.
 
 ```
 Tempo = struct {
-    range: Range,        // enum { six, ten, sixteen, wide }
+    range: u8,           // its place in control.tempo.ranges_ppm
     position: i32,       // the slider, parts a million of the range, -1e6..1e6
     ppm: i32,            // the tempo in force
     locked: bool,
@@ -109,7 +109,7 @@ Tempo = struct {
 | Step | Owner | Rule |
 |---|---|---|
 | Reading to position | Target | Its calibration and centre hold, through Core's `control.tempo` as now. The result is a share of the travel, not a tempo |
-| Position to tempo | Core | `ppm = position × range`. Ranges are Core constants: 60,000, 100,000, 160,000, 1,000,000 |
+| Position to tempo | Core | `ppm = position × range`. The ranges are the options of the settings row `tempo.range` ([settings.md](settings.md)) |
 | Range change | Core | The tempo follows the slider's position at the new range at once, unless locked or not caught. This is the stock unit's behavior |
 | Limit | Core | The widest range is the limit. The compile-time `tempo_limit_ppm` goes |
 | Reset, lock, catch | Core | As now |
