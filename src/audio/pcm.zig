@@ -23,7 +23,7 @@ pub const Info = struct {
     /// Where the first frame is in the file.
     audio_offset: u64,
     /// The bytes the file's chunk says its audio is: a WAV's `data`, an AIFF's `SSND` after
-    /// its offset. More than `frames` holds when a byte is left past the last frame, or an
+    /// its offset; for a `data` that does not say, the rest of the file. More than `frames` holds when a byte is left past the last frame, or an
     /// AIFF's `COMM` says fewer frames.
     audio_bytes: u64,
     /// Frames of audio, of the file's own rate.

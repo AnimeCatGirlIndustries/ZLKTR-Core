@@ -100,15 +100,49 @@ pub const Start = union(enum) {
 
 /// Read the start of a file through `source` (`readAt(offset, buffer) error{ReadFailed}!usize`).
 pub fn start(source: anytype) Error!Start {
-    var offset: u64 = 0;
     var tag: [10]u8 = undefined;
     if (try source.readAt(0, &tag) != tag.len) return error.NotMp3;
-    if (std.mem.eql(u8, tag[0..3], "ID3")) {
-        offset = try firstFrame(source, tags.pastTag(&tag) orelse return error.NotMp3) orelse return error.NotMp3;
+    const tagged = std.mem.eql(u8, tag[0..3], "ID3");
+    var at: u64 = if (tagged) tags.pastTag(&tag) orelse return error.NotMp3 else 0;
+    if (try headerAt(source, at)) |header| if (try startAt(source, at, header)) |found| return found;
+    if (!tagged) return error.NotMp3;
+    // some taggers leave zeros, or the end of a longer tag, behind theirs
+    const end = at + constants.audio.mp3_looked_over;
+    const header = try look(source, &at, end, null) orelse return error.NotMp3;
+    return try startAt(source, at, header) orelse error.NotMp3;
+}
+
+/// The header of the frame at `at`, or null when none is there.
+fn headerAt(source: anytype, at: u64) error{ReadFailed}!?FrameHeader {
+    var b: [4]u8 = undefined;
+    return if (try source.readAt(at, &b) == b.len) frameHeader(&b) else null;
+}
+
+/// The first frame from `at` on, before `end`, that has another of its rate after it: of
+/// `rate` where one is given. `at` moves to it, past what holds none, or as far as was looked:
+/// asked again after a `ReadFailed`, it goes on from there. Null when there is none.
+fn look(source: anytype, at: *u64, end: u64, rate: ?u32) error{ReadFailed}!?FrameHeader {
+    var b: [256]u8 = undefined;
+    while (at.* < end) {
+        const got = try source.readAt(at.*, &b);
+        if (got < 4) return null;
+        const places: usize = @intCast(@min(got - 3, end - at.*));
+        for (0..places) |i| {
+            const header = frameHeader(b[i..][0..4]) orelse continue;
+            if (rate) |r| if (header.rate != r) continue;
+            const after = try headerAt(source, at.* + i + header.bytes) orelse continue;
+            if (after.rate != header.rate) continue;
+            at.* += i;
+            return header;
+        }
+        at.* += places;
     }
-    var first: [4]u8 = undefined;
-    if (try source.readAt(offset, &first) != first.len) return error.NotMp3;
-    const header = frameHeader(&first) orelse return error.NotMp3;
+    return null;
+}
+
+/// What a file whose first frame is at `offset` says; null when that frame has neither an
+/// encoder's tag in it nor another frame after it, and so is none.
+fn startAt(source: anytype, offset: u64, header: FrameHeader) Error!?Start {
     var count: Counting = .{ .first = header, .audio_offset = offset + header.bytes, .walk = header.walk(offset + header.bytes) };
     // the encoder's tag, after the frame's header and its side information
     var xing: [8 + 4 + 4 + 100 + 4 + 36]u8 = undefined;
@@ -119,9 +153,9 @@ pub fn start(source: anytype) Error!Start {
         var vbri: [4]u8 = undefined;
         if (try source.readAt(offset + 4 + 32, &vbri) == vbri.len and std.mem.eql(u8, &vbri, "VBRI")) return .{ .count = count };
         // no tag: the first frame is audio. One frame's header alone is four bytes that many
-        // a file could begin with: another follows it, or this is no MP3
-        var next: [4]u8 = undefined;
-        if (try source.readAt(offset + header.bytes, &next) != next.len or count.walk.of(&next) == .none) return error.NotMp3;
+        // a file could begin with: another follows it, or it is no frame
+        const next = try headerAt(source, offset + header.bytes) orelse return null;
+        if (next.rate != header.rate) return null;
         count.audio_offset = offset;
         count.walk.at = offset;
         return .{ .count = count };
@@ -140,27 +174,6 @@ pub fn start(source: anytype) Error!Start {
     if (flags & 1 == 0) return .{ .count = count };
     const frames = std.mem.readInt(u32, xing[8..12], .big);
     return .{ .said = try infoOf(header, count.audio_offset, frames, count.padded orelse .{}) };
-}
-
-/// Where the first frame after a tag that ends at `at` is: there, or, past what some taggers
-/// leave behind theirs, the first with another of its rate after it, in
-/// `constants.audio.mp3_looked_over` bytes. Null when there is none.
-fn firstFrame(source: anytype, at: u64) error{ReadFailed}!?u64 {
-    var b: [256]u8 = undefined;
-    var from = at;
-    while (from < at + constants.audio.mp3_looked_over) {
-        const got = try source.readAt(from, &b);
-        if (got < 4) return null;
-        for (0..got - 3) |i| {
-            const header = frameHeader(b[i..][0..4]) orelse continue;
-            if (from + i == at) return at;
-            var after: [4]u8 = undefined;
-            if (try source.readAt(from + i + header.bytes, &after) != after.len) continue;
-            if (header.walk(0).of(&after) != .none) return from + i;
-        }
-        from += got - 3;
-    }
-    return null;
 }
 
 /// The encoders that write their delay and padding where LAME does: LAME, and FFmpeg's two
@@ -216,7 +229,11 @@ pub const Walk = struct {
                 if (try source.readAt(self.at, &b) != b.len) return null;
                 self.here = self.of(&b);
             },
-            .none => if (!try self.find(source)) return null,
+            .none => {
+                const header = try look(source, &self.at, std.math.maxInt(u64), self.rate) orelse return null;
+                self.here = .{ .bytes = header.bytes };
+                self.parted = true;
+            },
             .bytes => |bytes| {
                 // the frame's last byte, and the header after it
                 var b: [5]u8 = undefined;
@@ -240,28 +257,6 @@ pub const Walk = struct {
         const header = frameHeader(b) orelse return .none;
         return if (header.rate == self.rate) .{ .bytes = header.bytes } else .none;
     }
-
-    /// The next frame with another after it, from `at` on, which moves past what holds none:
-    /// false when the file has no more.
-    fn find(self: *Walk, source: anytype) error{ReadFailed}!bool {
-        var b: [256]u8 = undefined;
-        while (true) {
-            const got = try source.readAt(self.at, &b);
-            if (got < 4) return false;
-            for (0..got - 3) |i| {
-                const here = self.of(b[i..][0..4]);
-                if (here == .none) continue;
-                var after: [4]u8 = undefined;
-                if (try source.readAt(self.at + i + here.bytes, &after) != after.len) continue;
-                if (self.of(&after) == .none) continue;
-                self.at += i;
-                self.here = here;
-                self.parted = true;
-                return true;
-            }
-            self.at += got - 3;
-        }
-    }
 };
 
 /// An MP3's frames being counted, none of them decoded. A value.
@@ -283,7 +278,8 @@ pub const Counting = struct {
 };
 
 /// Read the whole header through `source` (`readAt(offset, buffer) error{ReadFailed}!usize`):
-/// three reads, and for a file whose tag does not say its length, one a frame to its end.
+/// the reads of its start (docs/spec/audio.md, "Limits and budgets"), and for a file whose tag
+/// does not say its length, one a frame to its end.
 pub fn parse(source: anytype) Error!Info {
     switch (try start(source)) {
         .said => |info| return info,
@@ -368,6 +364,16 @@ test "an MP3 with no tag is counted by its frames, whatever their bit rates, wha
     try testing.expectEqual(counted(0, 5), try parse(Bytes{ .bytes = file.items }));
     // the last frame cut short is not one
     try testing.expectEqual(counted(0, 4), try parse(Bytes{ .bytes = file.items[0 .. file.items.len - 1] }));
+    // two frames of another rate in a damaged stretch are not this stream's
+    file.clearRetainingCapacity();
+    try framesOf(&file, &.{ 9, 9 });
+    try file.appendSlice(testing.allocator, "\x55\x55");
+    for (0..2) |_| {
+        try file.appendSlice(testing.allocator, &.{ 0xFF, 0xFB, 0x94, 0 });
+        try file.appendNTimes(testing.allocator, 0, 384 - 4);
+    }
+    try framesOf(&file, &.{ 5, 5 });
+    try testing.expectEqual(counted(0, 4), try parse(Bytes{ .bytes = file.items }));
 }
 
 test "a first frame with no other after it, or one of another rate, is no MP3" {
@@ -392,6 +398,78 @@ test "a tag that does not count its frames is a frame of no audio: the Fraunhofe
     try testing.expectEqual(Info{ .audio_offset = 417, .frames = 2 * 1152 - 0x240 - 0x3E8, .rate = 44_100, .skip = 0x240 + 529, .channels = 2 }, try parse(Bytes{ .bytes = file.items }));
     // the tag's frame and no other
     try testing.expectError(error.Empty, parse(Bytes{ .bytes = file.items[0..417] }));
+}
+
+/// A file of an ID3v2 tag, then `between`, then three frames.
+fn behind(file: *std.ArrayList(u8), between: []const u8) !void {
+    file.clearRetainingCapacity();
+    try file.appendSlice(testing.allocator, "ID3\x04\x00\x00\x00\x00\x00\x05hello");
+    try file.appendSlice(testing.allocator, between);
+    try framesOf(file, &.{ 9, 5, 9 });
+}
+
+test "behind a tag the first frame is the first with another of its rate after it, whatever a tagger left before it, or one with an encoder's tag right at the tag's end" {
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(testing.allocator);
+    const zeros: [300]u8 = @splat(0);
+    const junk: [700]u8 = @splat(0x55);
+    // a header across the end of a look, at each of its bytes
+    for (250..260) |n| {
+        try behind(&file, zeros[0..n]);
+        try testing.expectEqual(counted(15 + n, 3), try parse(Bytes{ .bytes = file.items }));
+    }
+    for ([_][]const u8{
+        // four bytes that are a header, with no frame after them: at the tag's end and a byte on
+        "\xFF\xFB\x90\x00" ++ junk,
+        "\x00\xFF\xFB\x90\x00" ++ junk,
+        // the frame after them of another rate, 48,000 Hz
+        "\x00\xFF\xFB\x90\x00" ++ junk[0..413] ++ "\xFF\xFB\x94\x00" ++ junk,
+        // one that says more than the file has left
+        "\x00\xFF\xFB\xE0\x00",
+    }) |between| {
+        try behind(&file, between);
+        try testing.expectEqual(counted(15 + between.len, 3), try parse(Bytes{ .bytes = file.items }));
+    }
+    // an encoder's tag in a frame alone, right behind the tag
+    file.clearRetainingCapacity();
+    try file.appendSlice(testing.allocator, "ID3\x04\x00\x00\x00\x00\x00\x05hello");
+    try framesOf(&file, &.{9});
+    @memcpy(file.items[15 + 36 ..][0..12], "Xing\x00\x00\x00\x01\x00\x00\x00\x14");
+    try testing.expectEqual(@as(u64, 20 * 1152), (try parse(Bytes{ .bytes = file.items })).frames);
+}
+
+test "a first frame is looked for so far behind a tag and no further" {
+    const most = constants.audio.mp3_looked_over;
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(testing.allocator);
+    const zeros = try testing.allocator.alloc(u8, most);
+    defer testing.allocator.free(zeros);
+    @memset(zeros, 0);
+    try behind(&file, zeros[1..]);
+    try testing.expectEqual(counted(15 + most - 1, 3), try parse(Bytes{ .bytes = file.items }));
+    try behind(&file, zeros);
+    try testing.expectError(error.NotMp3, parse(Bytes{ .bytes = file.items }));
+}
+
+test "a start not yet arrived is asked for again, and never another than the whole file's" {
+    const Window = @import("decoding.zig").Window;
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(testing.allocator);
+    const junk: [500]u8 = @splat(0x55);
+    try behind(&file, "\x00\xFF\xFB\x90\x00" ++ junk);
+    const whole = try start(Bytes{ .bytes = file.items });
+    var said = false;
+    for (0..file.items.len) |arrived| {
+        const window: Window = .{ .bytes = file.items[0..arrived], .base = 0, .file_bytes = file.items.len, .read_end = false };
+        const got = start(window) catch |e| {
+            try testing.expectEqual(error.ReadFailed, e);
+            try testing.expect(!said);
+            continue;
+        };
+        said = true;
+        try testing.expectEqual(whole, got);
+    }
+    try testing.expect(said);
 }
 
 test "the encoders that write a delay and a padding as LAME does are LAME and FFmpeg's" {

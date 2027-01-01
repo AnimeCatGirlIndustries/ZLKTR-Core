@@ -531,6 +531,21 @@ test "the pieces joined are the file: its head and tags, its audio as the conver
     }
 }
 
+test "a WAV that does not say its length is converted as the one that says it, to the file's end" {
+    const a = testing.allocator;
+    var source: std.ArrayList(u8) = .empty;
+    defer source.deinit(a);
+    try wavOf(&source, 48_000, 9_000, "");
+    var files: [2]std.ArrayList(u8) = @splat(.empty);
+    defer for (&files) |*file| file.deinit(a);
+    for (&files) |*file| {
+        const from: Bytes = .{ .bytes = source.items };
+        try written((try planOf(from, source.items.len, 7, &plan_room)).convert, from, file);
+        @memset(source.items[40..44], 0xFF);
+    }
+    try testing.expectEqualSlices(u8, files[0].items, files[1].items);
+}
+
 test "a source not converted says why, by the shared refusals" {
     const a = testing.allocator;
     var source: std.ArrayList(u8) = .empty;

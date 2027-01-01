@@ -662,6 +662,13 @@ test "a file no header reader takes is refused by its word; one read but not pla
     file.items[22] = 1; // mono
     try testing.expectEqual(Read{ .refused = .unsupported_channels }, try read(tags.Bytes{ .bytes = file.items }, file.items.len, &test_room, null));
     file.items[22] = 2;
+    // a length not known when the head was written is the file's rest
+    const length = file.items[40..44].*;
+    @memset(file.items[40..44], 0xFF);
+    const open = (try read(tags.Bytes{ .bytes = file.items }, file.items.len, &test_room, null)).audio;
+    try testing.expectEqual(@as(?Refusal, null), open.unplayable);
+    try testing.expectEqual(@as(u64, file.items.len - 44), open.named.?.region.len);
+    file.items[40..44].* = length;
     // cut short: keyed by what is there, and not to be played
     const short = file.items[0 .. file.items.len - 1000];
     const facts = (try read(tags.Bytes{ .bytes = short }, short.len, &test_room, null)).audio;

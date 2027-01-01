@@ -174,6 +174,35 @@ fn written(header: Header, out: []u8) ![]const u8 {
     };
 }
 
+test "a header's reads are as many as docs/spec/audio.md says" {
+    const Counted = struct {
+        bytes: []const u8,
+        reads: *u32,
+
+        pub fn readAt(self: @This(), offset: u64, buffer: []u8) error{ReadFailed}!usize {
+            self.reads.* += 1;
+            return (Bytes{ .bytes = self.bytes }).readAt(offset, buffer);
+        }
+    };
+    const id3 = "ID3\x04\x00\x00\x00\x00\x00\x05hello";
+    const frame = "\xFF\xFB\x90\x00" ++ @as([413]u8, @splat(0));
+    const xing = "\xFF\xFB\x90\x00" ++ @as([32]u8, @splat(0)) ++ "Xing\x00\x00\x00\x01\x00\x00\x00\x14" ++ @as([369]u8, @splat(0));
+    const vbri = "\xFF\xFB\x90\x00" ++ @as([32]u8, @splat(0)) ++ "VBRI" ++ @as([377]u8, @splat(0));
+    const gap: [700]u8 = @splat(0);
+    for ([_]struct { []const u8, u32 }{
+        .{ xing ++ frame, 5 },
+        .{ vbri ++ frame, 6 },
+        .{ frame ++ frame, 7 },
+        .{ id3 ++ xing ++ frame, 6 },
+        .{ id3 ++ frame ++ frame, 8 },
+        .{ id3 ++ gap ++ xing ++ frame, 10 },
+    }) |case| {
+        var reads: u32 = 0;
+        _ = try start(Counted{ .bytes = case[0], .reads = &reads }, case[0].len);
+        try testing.expectEqual(case[1], reads);
+    }
+}
+
 test "the header vectors: each file's header, or the refusal it is, as testdata/headers.txt says" {
     var lines = std.mem.tokenizeScalar(u8, @embedFile("testdata/headers.txt"), '\n');
     var count: usize = 0;

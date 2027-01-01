@@ -77,3 +77,9 @@ test "a RIFF file that is not a WAVE, and a FORM file, are not WAVs" {
     try std.testing.expectError(error.NotWav, parse(Bytes{ .bytes = "RIFF\x00\x00\x00\x00AVI " }, 12));
     try std.testing.expectError(error.NotWav, parse(Bytes{ .bytes = "FORM\x00\x00\x00\x00WAVE" }, 12));
 }
+
+test "a length not known, in a file said to end before its audio, is no audio" {
+    const Bytes = @import("../tags.zig").Bytes;
+    const head = "RIFF\x00\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x02\x00\x44\xAC\x00\x00\x10\xB1\x02\x00\x04\x00\x10\x00data\xFF\xFF\xFF\xFF";
+    try std.testing.expectError(error.Empty, parse(Bytes{ .bytes = head }, 10));
+}
