@@ -218,8 +218,6 @@ unit and the firmware's analysis. These are argued from the program the unit shi
 | # | Where | Says | Is | Step |
 |---|---|---|---|---|
 | D2 | `core/docs/spec/scene.md:87-103` against `core/src/scene/` | the menu's meaning and the screen's model stay the controller's; the move to Core is to come | the scene is in Core; this audit's remedy moves the meaning too | 1 |
-| D4 | `core/docs/spec/model.md:41, 314` | a `browse.hide` row; the settings table "the deck's" | no such row; Core's | 1 |
-| D5 | `core/docs/spec/device-state.md:3`; `core/src/model/device.zig:17-30` | nothing in code | `model/device.zig` exists, with another shape | 1 |
 | D7 | `xz/docs/components/deck/spec/controls.md:346-350, 356, 360, 377, 595, 599` | the tick's input, the effects, `stop_within_ms`, the held loop keys, SLIP and QUANTIZE in `Said`, the files' lengths | none as the code is | 1 |
 | D10 | `xz/docs/components/deck/state-audit.md:110` | a surface proposal never built | an unlanded branch, replaced by this audit's plan | 1 |
 | D12 | `core/docs/spec/scene.md:12`, `xz/docs/components/deck/spec/screen.md:593` | "standby" | the stop's dark step, never undone | 1 |

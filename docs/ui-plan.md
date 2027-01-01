@@ -79,7 +79,7 @@ or an eye can tell. The deck's work reviews each change to a file both use.
 
 | Work | Closes | Checks |
 |---|---|---|
-| The documents brought to the code; values argued from another program argued from the hardware or said to be choices | D2, D4, D5, D7, D10, D12, X2, X3, X6 | links |
+| The documents brought to the code; values argued from another program argued from the hardware or said to be choices | D2, D7, D10, D12, X2, X3, X6 | links |
 | Counters that nothing reads published or removed; the second check and the three sequences made one | L7, Z3 to Z6 | the links' tests |
 | Bounds: the three effects lists checked at compile time; a refused load or eject told; stacks locked; ring sizes into `config.zig` | U12, U13, L11, K2, K6 | the step's tests |
 | The draw thread: liveness at the main beat; a cost a beat | R2, R6, R8, R9 | the display area |
