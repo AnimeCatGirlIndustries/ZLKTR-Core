@@ -59,7 +59,10 @@ This is one rule for every document, and some say otherwise today. They change a
 |---|---|---|
 | [import.md](import.md), [sync.md](sync.md), [deck-transport.md](deck-transport.md) | one track by the audio key and the frames | the rate as well |
 | [import.md](import.md#a-file-in-the-page-form) | a converted file's source is a row of `converted`; with no row the file is its own track | the mark names the source, and the table goes |
-| [audio-form.md](audio-form.md) | a mark of 40 bytes in a head of 84, the first sample within 65,636 bytes; two rows with two keys | 48 bytes in a head of 92, the first sample within 65,644; one track. Today's reader takes a longer mark for no mark at all, so every reader and writer of the form changes at once |
+| [audio-form.md](audio-form.md) | a mark of 40 bytes in a head of 84, the first sample within 65,636 bytes; two rows with two keys | 48 bytes in a head of 92, the first sample within 65,644; one track. Today's reader takes a longer mark for no mark at all, so every reader and writer of the form changes at once. A mark that differs drops the pages held and loads again; it is to drop them only where the source's key, rate or frames or the converter's version differ |
+| [drive.md](drive.md) | a note of a file being added holds a page-form file's first 84 bytes | 92 |
+| [audio-key.md](audio-key.md), [audio.md](audio.md) | an MP3's region is not defined | as above, if question 5 is yes |
+| [library-development.md](../library-development.md), decision 15 | the page form and its key as they are today | as here |
 
 ## 2. Which drive it is
 

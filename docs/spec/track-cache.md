@@ -9,12 +9,13 @@ stay as they are there. What a track is, which drive it is on and how much of it
 Settled by the owner on 2027-01-01: one cache for tracks of every length, keyed by the track;
 release by rules, not only when room is needed; a pulled stick's track plays on and is filled when
 the stick comes back; a long track is a window, with its cue points and loops outside it.
-An hour stays the longest track a deck takes.
 
-Still the owner's to answer, and written here as proposed
-([questions 1 to 6](library.md#questions-for-the-owner)): time mode (need 5), when a list is left
-(R3), one track from two sticks (the key), silence in a part not here, and an MP3 whose tags
-change.
+An hour stays the longest track a deck takes, as today.
+
+Still the owner's to answer, and written here as proposed ([questions 1 to
+6](library.md#questions-for-the-owner)): time mode (need 5), when a list is left (R3), one track
+from two sticks (the key), silence in a part not here, an MP3 whose tags change, and a stick
+copied whole.
 
 ## Why
 
@@ -49,8 +50,10 @@ test shows, for every kind of file, the same frames at the same places from eith
 skipped at the start, the same rate conversion, the same length.
 
 An entry also keeps the files it is known to be in, up to 4: drive or desktop, path, length and
-time. That holds while the drive or desktop stays. After it has been away, a file's key, and a
-converted file's whole mark, are checked once more before the file is used.
+time. That holds while the drive or desktop stays. After it has been away, a file's key is checked
+once more before the file is used. Of a converted file its mark is checked, for the source's key,
+rate and frames and the converter's version; the rest of the mark may differ, as it does when only
+the tags were written, and the file is read by the places its own mark gives.
 
 What is asked at a load, the first that answers:
 
@@ -60,7 +63,7 @@ What is asked at a load, the first that answers:
 | 2 | does the library's row for this file, unchanged, name the key? | no audio |
 | 3 | does a converted file's mark name its source's key? | its first 92 bytes ([the mark](library.md#what-changes-elsewhere)) |
 | 4 | has any entry audio of this length in bytes, at this rate? If not, it is a new track: the load begins at once | its header, and for an MP3 up to three short reads at its end |
-| 5 | one has: the key is made now and compared, and that entry's too if it is not made yet | three pieces of 64 KiB, about 70 to 100 ms on a stick, worked out |
+| 5 | one has: the key is made now and compared, and that entry's too if it is not made yet; one whose source has gone is taken for another track | three pieces of 64 KiB, about 70 to 100 ms on a stick, worked out |
 
 A new track's key is made as soon as the first 2 s from its start are in memory, before the rest
 is read. A track whose source goes before that has no key, and is not filled: there is nothing to
@@ -119,17 +122,17 @@ well as between them.
 | | When | Then |
 |---|---|---|
 | R1 | TRACK SEARCH back or forward has moved a deck in its list | the track it left becomes its neighbour and stays held. The neighbour that is now two away is let go: warm |
-| R2 | Nothing uses a track: no deck, and it is no neighbour | warm, while a deck still follows a list it was loaded from. So going back along a list is at once |
-| R3 | A deck has left its playlist, album or folder | that list's neighbours, and its warm tracks, are dropped at once, unless the other deck holds them or follows the same list |
-| R4 | A track is let go, and no deck follows any list it was loaded from | dropped at once |
-| R5 | A page is needed and none is free | pages go in this order: warm tracks, the one let go longest ago first; then needs 6, 5 and 4, each from its far end, and from the deck that is over its half first. Only ever for a page needed more |
+| R2 | Nothing uses a track: no deck, and it is no neighbour | warm, while a deck still follows a list it is kept for. So going back along a list is at once |
+| R3 | A deck has left its playlist, album or folder | that list's neighbours, and its warm tracks, are dropped at once, unless the other deck holds them or follows a list they are kept for |
+| R4 | A track is let go, and no deck follows any list it is kept for | dropped at once |
+| R5 | A page is needed and none is free | pages go in this order: warm tracks, the one let go longest ago first; then needs 6, 5 and 4, each from its far end, and from the deck that is over its half first. A deck within its half gives up nothing to the other deck's needs 4 to 6. Only ever for a page needed more |
 | R6 | All entries are in use | the warm track let go longest ago is dropped |
 | R7 | The unit itself is short of memory | the pages already free are given back to the system first. Only if it is still short are warm tracks dropped, the one let go longest ago first, and theirs given back. Begins under 64 MiB available, ends over 96: first values, to be measured |
 | R8 | The stick or desktop goes | what a deck plays stays. Its neighbours and warm tracks that can be had from nowhere else are dropped |
 
-One entry can be loaded from two lists, by one deck or two. It keeps both, each until no deck
-follows it. A play is reported for the file the deck loaded, whichever file the entry was filled
-from.
+An entry is kept for the lists it was loaded from or is a neighbour in, which can be two or more.
+It keeps each until no deck follows it. A play is reported for the file the deck loaded, whichever
+file the entry was filled from.
 
 In R1 and R3 a deck has moved, or left, when its own report names the new load, not when the load
 is asked for. Until then it plays from the old list, and it keeps that list if the load is
@@ -205,7 +208,7 @@ Core, pure, on a cache of a few pages:
 2. each of the five questions at a load: what answers it, and what is read; the first answers nothing for a drive that was away
 3. the next page is the soonest need's over every holder, for each pair of needs
 4. no page is given up for one needed less, and none of needs 1 to 3 is ever given up
-5. a long track beside a short one: the short one whole, the rest the long one's; a second long one takes its half back
+5. a long track beside a short one: the short one whole to its end, wherever its playhead is, the rest the long one's; a second long one takes its half back
 6. two playheads in one long track: both windows kept, a page both need held once
 7. any order of loads, jumps, pulls and returns: pages counted right, each in one entry, every need in the order above
 8. R1: along a list and back, the neighbours are always the tracks before and after; a refused load, from the list or from another, leaves them held
