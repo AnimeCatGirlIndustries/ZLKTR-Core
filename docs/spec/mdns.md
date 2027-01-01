@@ -28,9 +28,10 @@ entire class field is retained and `flush` is false: an OPT record's size field,
 for example, must not be interpreted as a cache-flush flag. `isInternet()` does
 not imply the data tag is understood or usable.
 
-The limits, group, port and bit constants are in `constants.mdns`; the familiar
-`mdns.name_most`, `label_most`, `txt_most`, `datagram_most`, `group`, `port`,
-`class_in`, `class_any`, `top_bit` and `response_flags` are aliases. The TXT copy
+The limits, the group with its port and time to live, and the bit constants are in
+`constants.mdns`. The codec names the ones its callers size a buffer or make a message by:
+`name_most`, `label_most`, `txt_most`, `datagram_most`, `class_in`, `class_any`, `top_bit`
+and `response_flags`. The TXT copy
 and receive-buffer bounds are implementation limits, not general DNS limits.
 
 ## Decoding

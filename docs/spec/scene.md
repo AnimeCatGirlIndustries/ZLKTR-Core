@@ -56,7 +56,7 @@ The model's parts, in the scene's own types or this library's:
 
 | Part | Is |
 |---|---|
-| A deck's view, `decks.DeckView` | its name, transport, tempo, waveform sources, place and length, cue, loop (its state, its ends, and the power of two of beats it is long when it is one), the hot cues set (`hot`, by number, in frames), the stored loops kept (`loops`, by number, each its two ends in frames), the track's grid (`grid`, a pointer to `model.grid.Grid` in the deck's frames, or none), what the pads send (`pads`: HOT CUE, BEAT LOOP, SLIP LOOP or BEAT JUMP, or none to say nothing of them), whether quantize is on (`quantize`) and whether slip is (`slip`), and the next track loading or its `Refusal`. A field left at its default draws nothing: a program that fills none of the last five draws what it drew before them |
+| A deck's view, `decks.DeckView` | its name, transport, tempo, waveform sources, place and length, cue, loop (the deck's own `LoopView`: its state and its ends) and the power of two of beats it is long when it is one (`loop_beats`), the hot cues set (`hot`, by number, in frames), the stored loops kept (`loops`, by number, each a `sinc.Loop`, its two ends in frames), the track's grid (`grid`, a pointer to `model.grid.Grid` in the deck's frames, or none), what the pads send (`pads`: HOT CUE, BEAT LOOP, SLIP LOOP or BEAT JUMP, or none to say nothing of them), whether quantize is on (`quantize`) and whether slip is (`slip`), and the next track loading or its `Refusal`. A field left at its default draws nothing: a program that fills none of the last five draws what it drew before them |
 | The overlay's, `overlay.PanelView` | core's `control.vinyl`, and two moments, `units.MonoNs` |
 | A menu, `menu.Shown` | the tabs' names, the tab shown, its scroll and its rows, each a label, a value or none for a heading, dim or not, touched or not |
 | A browser page | this library's `browser.Page` ([browser.md](browser.md#a-row-and-a-page)) |
@@ -64,8 +64,8 @@ The model's parts, in the scene's own types or this library's:
 
 Of this library the scene takes `control.vinyl`, `Refusal`, `browser` (a page, its rows, a
 socket's drive), `files.Fault`, `ninep.pairs`' view, `discovery.name_most`, `model.grid` (a
-deck's beats and its tempo) and `model.points`' count of stored loops, and those suffice:
-nothing of a program is reached (checked by the screen line).
+deck's beats and its tempo), `model.points`' count of stored loops, and the deck's own words
+for a loop and a pad mode (`LoopView`, `sinc.Loop`, `PadMode`), and those suffice: nothing of a program is reached (checked by the screen line).
 
 ## The face
 

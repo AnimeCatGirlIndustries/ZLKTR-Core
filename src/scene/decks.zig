@@ -10,6 +10,10 @@ const draw = @import("../root.zig").draw;
 const core = @import("../root.zig");
 /// What a deck's pads do: the deck's own pad mode.
 const PadMode = @import("../deck/sent.zig").PadMode;
+/// A deck's loop as the deck says it: none, started (its in alone), set or looping.
+const LoopView = @import("../deck/model.zig").LoopView;
+/// A stretch of the track: a stored loop's two ends.
+const Loop = @import("../sinc.zig").Loop;
 
 pub fn Of(comptime N: type) type {
     return struct {
@@ -42,13 +46,16 @@ pub fn Of(comptime N: type) type {
             /// The deck's cue point, in the arena's frames: where CUE takes it.
             cue: u32 = 0,
             /// The deck's loop: its state and ends, in the arena's frames.
-            loop: Loop = .{},
+            loop: LoopView = .{},
+            /// The power of two of beats that loop is long by the track's grid, when it is one
+            /// (`Grid.expOf`): said in beats in place of seconds.
+            loop_beats: ?i8 = null,
             /// The track's hot cues the deck holds, by their number, in the arena's frames; null
             /// for one not set.
             hot: [hot_cues]?u32 = @splat(null),
             /// The track's stored loops the deck holds, by their number, in the arena's frames;
             /// null for one not kept.
-            loops: [stored_loops]?Span = @splat(null),
+            loops: [stored_loops]?Loop = @splat(null),
             /// The track's beat grid, in the arena's frames; null with none. Read during `build`
             /// and not kept.
             grid: ?*const core.model.grid.Grid = null,
@@ -61,22 +68,6 @@ pub fn Of(comptime N: type) type {
             slip: bool = false,
             /// What the deck's lane says of the load asked of it, beside the track it holds.
             next: Next = .none,
-        };
-
-        /// A stretch of the track, in the arena's frames: a stored loop's ends.
-        pub const Span = struct { in: u32, out: u32 };
-
-        /// A deck's loop: started (its in alone), set (in and out), or looping, its ends in the
-        /// arena's frames.
-        pub const Loop = struct {
-            state: State = .none,
-            in: u32 = 0,
-            out: u32 = 0,
-            /// The power of two of beats the loop is long by the track's grid, when it is one
-            /// (core's `Grid.expOf`): said in beats in place of seconds.
-            beats: ?i8 = null,
-
-            pub const State = enum { none, started, set, looping };
         };
 
         /// A load asked of a deck's lane and not yet held: the file's name while it loads, or why it
@@ -278,7 +269,7 @@ pub fn Of(comptime N: type) type {
                     .none => if (deck.frames != 0) {
                         // while looping, the loop's length in place of the cue point
                         var buf3: [@max(cue_chars, loop_chars)]u8 = undefined;
-                        const said = if (deck.loop.state == .looping) loopText(deck.loop, buf3[0..loop_chars]) else cueText(deck.cue, buf3[0..cue_chars]);
+                        const said = if (deck.loop.state == .looping) loopText(deck.loop, deck.loop_beats, buf3[0..loop_chars]) else cueText(deck.cue, buf3[0..cue_chars]);
                         list.text(&face.face, x, third, said, text_w, palette.label, whole);
                         // at the line's right end, the deck's tempo in beats a minute: the grid's
                         // at the playhead, at the deck's tempo
@@ -446,8 +437,8 @@ pub fn Of(comptime N: type) type {
         /// A loop as LOOP and its length: in beats when it is a power of two of the grid's beats,
         /// "LOOP 4 BEATS", "LOOP 1 BEAT", "LOOP 1/2 BEAT"; else in seconds, to the hundredth,
         /// "LOOP 2.00 S". A track is an hour at most.
-        pub fn loopText(loop: Loop, out: *[loop_chars]u8) []const u8 {
-            if (loop.beats) |exp| if (exp >= core.model.grid.loop_min_exp and exp <= core.model.grid.loop_max_exp) {
+        pub fn loopText(loop: LoopView, loop_beats: ?i8, out: *[loop_chars]u8) []const u8 {
+            if (loop_beats) |exp| if (exp >= core.model.grid.loop_min_exp and exp <= core.model.grid.loop_max_exp) {
                 if (exp < 0) return std.fmt.bufPrint(out, "LOOP 1/{d} BEAT", .{@as(u32, 1) << @intCast(-exp)}) catch unreachable;
                 return std.fmt.bufPrint(out, "LOOP {d} BEAT{s}", .{ @as(u32, 1) << @intCast(exp), if (exp == 0) "" else "S" }) catch unreachable;
             };
@@ -925,22 +916,20 @@ pub fn Of(comptime N: type) type {
 
         test "a loop's length: LOOP and its seconds to the hundredth" {
             var buf: [loop_chars]u8 = undefined;
-            try testing.expectEqualStrings("LOOP 2.00 S", loopText(.{ .state = .looping, .in = 44_100, .out = 3 * 44_100 }, &buf));
-            try testing.expectEqualStrings("LOOP 0.50 S", loopText(.{ .state = .looping, .in = 0, .out = 22_050 }, &buf));
-            try testing.expectEqualStrings("LOOP 3600.00 S", loopText(.{ .state = .looping, .in = 0, .out = 60 * 60 * 44_100 }, &buf));
+            try testing.expectEqualStrings("LOOP 2.00 S", loopText(.{ .state = .looping, .in = 44_100, .out = 3 * 44_100 }, null, &buf));
+            try testing.expectEqualStrings("LOOP 0.50 S", loopText(.{ .state = .looping, .in = 0, .out = 22_050 }, null, &buf));
+            try testing.expectEqualStrings("LOOP 3600.00 S", loopText(.{ .state = .looping, .in = 0, .out = 60 * 60 * 44_100 }, null, &buf));
         }
 
         test "a loop of beats' length: LOOP and its beats, a part of a beat as a fraction; a power there is no loop of is said in seconds" {
             var buf: [loop_chars]u8 = undefined;
-            const two_seconds: Loop = .{ .state = .looping, .in = 44_100, .out = 3 * 44_100 };
+            const two_seconds: LoopView = .{ .state = .looping, .in = 44_100, .out = 3 * 44_100 };
             for ([_]struct { i8, []const u8 }{
                 .{ 2, "LOOP 4 BEATS" },   .{ 0, "LOOP 1 BEAT" },     .{ 1, "LOOP 2 BEATS" },
                 .{ -1, "LOOP 1/2 BEAT" }, .{ -6, "LOOP 1/64 BEAT" }, .{ 16, "LOOP 65536 BEATS" },
                 .{ 17, "LOOP 2.00 S" },   .{ -7, "LOOP 2.00 S" },
             }) |case| {
-                var loop = two_seconds;
-                loop.beats = case[0];
-                try testing.expectEqualStrings(case[1], loopText(loop, &buf));
+                try testing.expectEqualStrings(case[1], loopText(two_seconds, case[0], &buf));
             }
         }
 

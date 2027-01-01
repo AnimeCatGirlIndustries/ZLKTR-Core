@@ -50,7 +50,7 @@ pub fn value(line: Line, curve: Curve, reading: u16) u32 {
 
 /// Whether a control moved from `was` to `now` reached `held`: on it, or passed over it,
 /// either way. A control not read before reaches it only on it.
-pub fn reaches(held: u32, was: ?u32, now: u32) bool {
+fn reaches(held: u32, was: ?u32, now: u32) bool {
     const from = was orelse now;
     return (from <= held and held <= now) or (now <= held and held <= from);
 }

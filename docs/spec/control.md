@@ -14,7 +14,7 @@ lift settings, and the knob", "SHIFT and JOG MODE", "The TEMPO slider and TEMPO 
 | File | Holds |
 |---|---|
 | `src/control.zig` | the map: `catchup`, `hold`, `search`, `tempo`, `vinyl` |
-| `control/catchup.zig` | `Line`, `Curve`, `value`, `reaches`, `Catch`, `Turned`: an absolute control's reading as a value, its dead band and stop zones, its catch-up |
+| `control/catchup.zig` | `Line`, `Curve`, `value`, `Catch`, `Turned`: an absolute control's reading as a value, its dead band and stop zones, its catch-up |
 | `control/hold.zig` | `Hold`: up, down, or cooling until a time |
 | `control/search.zig` | `Numbers`: SEARCH's hold time and how far a tap takes a deck, one definition for every program ([deck.md](deck.md), "Search") |
 | `control/tempo.zig` | `Calibration`, `travel`, `place`, `over`, `ranges_ppm`, `range_default`, `next`: a slider's reading as where it stands in its travel, the tempo a slider there asks over a range, and the ranges a deck goes through |
@@ -40,7 +40,6 @@ Every type is a value; nothing allocates, does I/O or reads a clock. A time is a
 | `catchup.Line` | `top: u16` (its highest reading), `band: u16` (readings that are no change, and each stop zone's width), `most: u32` (the value at the top stop) | value |
 | `catchup.Curve` | `.line` or `.square`: between the stop zones the value rises with the reading, or with its square over the same range (fine near the bottom, every value still reached) | enum |
 | `catchup.value(line: Line, curve: Curve, reading: u16) u32` | within `band` of 0 it is 0; within `band` of `top`, or above, `most`; between, the curve. A reading above `top` is `top`; a `Line` with no room between its zones is all stops, never a fault | function |
-| `catchup.reaches(held: u32, was: ?u32, now: u32) bool` | moved from `was` to `now`, on `held` or over it, either way; not read before (`was` null), only on it | function |
 | `catchup.Turned` | `moved: bool` (a value moved: a hand's change), `seen: bool` (a change past the band, not a level: what shows the overlay) | value |
 | `catchup.Catch` | `reading: ?u16` (its last change's, clamped to `top`), `place: ?u32` (its place as a value on the curve of what it sets), `caught: bool` | value |
 | `Catch.turned(self: *Catch, line: Line, curve: Curve, held: *u32, reading: u16, level: bool) Turned` | a reading taken; `held` set when the control has caught it and moved it | method |

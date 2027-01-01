@@ -5,7 +5,7 @@
 //!
 //! This file is the map and nothing else.
 //!
-//!   catchup  `Line`, `Curve`, `value`, `reaches`, `Catch`, `Turned`: an absolute control and its catch-up
+//!   catchup  `Line`, `Curve`, `value`, `Catch`, `Turned`: an absolute control and its catch-up
 //!   hold     `Hold`: up, down, or cooling until a time
 //!   search   `Numbers`: SEARCH's hold time and how far a tap goes
 //!   tempo    `Calibration`, `Line`, `ppm`: a slider's reading as parts a million of the track's speed

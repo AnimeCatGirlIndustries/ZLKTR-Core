@@ -17,10 +17,6 @@ pub const label_most = c.label_bytes;
 /// This codec's receive-buffer bound; not a promise that a link carries this MTU.
 pub const datagram_most = c.datagram_bytes;
 
-/// The mDNS group and its port.
-pub const group = c.group;
-pub const port = c.port;
-
 pub const Type = enum(u16) {
     a = 1,
     ptr = 12,
@@ -588,11 +584,6 @@ test "the deck's announcement, written by our writer, is the bytes another imple
     try w.record(&.{ .name = instance, .type = .txt, .flush = true, .ttl = 4500, .data = .{ .txt = try .of(&.{ "uid=0123456789abcdef", "kind=deck", "name=DECK" }) } });
     try w.record(&.{ .name = host, .type = .a, .flush = true, .ttl = 120, .data = .{ .a = .{ 192, 0, 2, 30 } } });
     try testing.expectEqualSlices(u8, want, w.finish());
-}
-
-test "the group is 224.0.0.251, on port 5353" {
-    try testing.expectEqual([4]u8{ 224, 0, 0, 251 }, group);
-    try testing.expectEqual(@as(u16, 5353), port);
 }
 
 test "a message cut short, a name pointing at itself, a pointer forward: each refused" {
