@@ -1,5 +1,5 @@
-//! A deck's lights: what its PLAY, CUE, LOOP IN and LOOP OUT keys show, from the deck's view
-//! (`model.View`) and a clock. docs/spec/deck.md, "A deck's lights".
+//! A deck's lights: what its keys and pads show, from the deck's view (`model.View`), its hot
+//! cues and a clock. docs/spec/deck.md, "A deck's lights".
 //!
 //! The lights blink, and each blink begins when what it shows began: so they are a state,
 //! which takes each view as it is seen (`seen`), and a function of that state and the time
@@ -7,11 +7,15 @@
 //! the program's (`Times`): they are a machine's, written once in its configuration, and
 //! have no default here.
 //!
-//! SOURCES. The patterns are candidates, not authority: read from frames a stock program
-//! wrote, each state seen once or twice, and never checked against a unit's lights. The two
-//! loop patterns are our own choice (docs/spec/deck.md, "A deck's lights").
+//! SOURCES. The patterns of PLAY, CUE, LOOP IN and LOOP OUT are candidates, not authority:
+//! read from frames a stock program wrote, each state seen once or twice, and never checked
+//! against a unit's lights. So are the pad mode keys' colours, from one frame. The loop's
+//! patterns and the other lights' are our own choice (docs/spec/deck.md, "A deck's lights").
 const std = @import("std");
 const model = @import("model.zig");
+const sent = @import("sent.zig");
+
+const PadMode = sent.PadMode;
 
 /// The blinks' half periods and how long a mark shows, in milliseconds.
 pub const Times = struct {
@@ -26,17 +30,56 @@ pub const Times = struct {
     loop_in_ms: u32,
     /// How long LOOP IN blinks after a cue is set or returned to.
     marked_for_ms: u32,
-    /// LOOP IN and LOOP OUT together while the deck plays round its loop: the pattern is
-    /// our own choice, with no source.
+    /// LOOP IN, LOOP OUT and RELOOP together while the deck plays round its loop: the
+    /// pattern is our own choice, with no source.
     looping_ms: u32,
+    /// SLIP with instant start on: how often its pulse comes, and how long it lasts.
+    instant_every_ms: u32,
+    instant_for_ms: u32,
 };
 
-/// The four lights, lit or not.
+/// What a light with colours shows: each colour a share of 255 of its full light, and all
+/// three 0 for a light that is dark.
+pub const Colour = struct {
+    red: u8 = 0,
+    green: u8 = 0,
+    blue: u8 = 0,
+    /// Lit, and less than one that is not dim.
+    dim: bool = false,
+
+    pub const dark: Colour = .{};
+    pub const white: Colour = .{ .red = 255, .green = 255, .blue = 255 };
+
+    /// The colour of a pad mode's key.
+    pub fn of(mode: PadMode) Colour {
+        return switch (mode) {
+            .hot_cue => white,
+            .beat_loop => .{ .red = 255, .green = 128 },
+            .slip_loop => .{ .blue = 255 },
+            .beat_jump => .{ .red = 255 },
+        };
+    }
+};
+
+/// A deck's lights, each key's by its name.
 pub const Lights = struct {
     play: bool = false,
     cue: bool = false,
     loop_in: bool = false,
     loop_out: bool = false,
+    reloop: bool = false,
+    slip: bool = false,
+    reverse: bool = false,
+    /// Always dark: a deck has nothing yet that these four show.
+    vinyl: bool = false,
+    master: bool = false,
+    sync: bool = false,
+    master_tempo: bool = false,
+    /// Always dark: what it shows is not decided.
+    tempo_reset: bool = false,
+    /// The pad mode keys.
+    modes: std.enums.EnumArray(PadMode, Colour) = .initFill(.dark),
+    pads: [sent.pads]Colour = @splat(.dark),
 };
 
 /// What a deck's lights show: its track, whether it plays, and where it stands.
@@ -59,15 +102,22 @@ pub fn Of(comptime View: type) type {
             marked_ms: ?u64 = null,
             loop: model.LoopView.State = .none,
             loop_since_ms: u64 = 0,
+            slip_on: bool = false,
+            reverse: bool = false,
+            /// Since when instant start is on; null while it is off.
+            instant_ms: ?u64 = null,
+            pads: PadMode = .hot_cue,
+            hot: [sent.pads]bool = @splat(false),
             /// The track and the cue point of the view last seen.
             of: @FieldType(View, "of") = null,
             cue: u32 = 0,
 
-            /// The state after `view` is seen at `now_ms`; `loading` while the deck's next
-            /// track loads, which the lights show whatever the deck holds. A cue is marked
+            /// The state after `view` is seen at `now_ms`, with `hot` the hot cues set in the
+            /// track it holds; `loading` while the deck's next track loads, which the lights
+            /// of PLAY, CUE and the loop show whatever the deck holds. A cue is marked
             /// when the deck comes to stand on its cue point from playing or from elsewhere,
             /// and when the same track's cue point moves; not by a load.
-            pub fn seen(state: State, view: *const View, loading: bool, now_ms: u64) State {
+            pub fn seen(state: State, view: *const View, hot: [sent.pads]bool, loading: bool, now_ms: u64) State {
                 var out = state;
                 const lit: Lit = if (loading)
                     .loading
@@ -88,6 +138,11 @@ pub fn Of(comptime View: type) type {
                     out.loop = view.loop.state;
                     out.loop_since_ms = now_ms;
                 }
+                out.slip_on = view.slip_on;
+                out.reverse = view.reverse;
+                out.instant_ms = if (view.instant) state.instant_ms orelse now_ms else null;
+                out.pads = view.pads;
+                out.hot = if (view.of == null) @splat(false) else hot;
                 out.of = view.of;
                 out.cue = view.cue;
                 return out;
@@ -98,7 +153,11 @@ pub fn Of(comptime View: type) type {
             /// PLAY blinks and CUE is lit; playing, both are lit; stopped elsewhere both
             /// blink, each at its own time. On a deck that holds a track a cue just marked
             /// blinks LOOP IN, a loop started blinks LOOP IN, and a loop played round
-            /// blinks LOOP IN and LOOP OUT together; else LOOP OUT is lit in every state.
+            /// blinks LOOP IN, LOOP OUT and RELOOP together; else LOOP OUT is lit in every
+            /// state, and RELOOP while a loop is set. REV is lit in reverse. SLIP is lit while
+            /// it is on, and instant start turns it over for a moment at each pulse. The
+            /// chosen pad mode's key is lit and the others are dim; the HOT CUE pads are lit
+            /// where a hot cue is set, and the other modes' pads are dark.
             pub fn at(state: *const State, times: Times, now_ms: u64) Lights {
                 const in_ms = now_ms -| state.since_ms;
                 var lights: Lights = switch (state.lit) {
@@ -119,15 +178,28 @@ pub fn Of(comptime View: type) type {
                         // OUR OWN CHOICE, no source: no capture of the stock program has a
                         // loop begun or played. Both loop patterns are candidates.
                         switch (state.loop) {
-                            .none, .set => {},
+                            .none => {},
+                            .set => lights.reloop = true,
                             .started => lights.loop_in = blink(loop_ms, times.loop_in_ms),
                             .looping => {
                                 lights.loop_in = blink(loop_ms, times.looping_ms);
                                 lights.loop_out = lights.loop_in;
+                                lights.reloop = lights.loop_in;
                             },
                         }
                     },
                 }
+                lights.reverse = state.reverse;
+                const pulse = if (state.instant_ms) |since| (now_ms -| since) % times.instant_every_ms < times.instant_for_ms else false;
+                lights.slip = state.slip_on != pulse;
+                for (std.enums.values(PadMode)) |mode| {
+                    var colour: Colour = .of(mode);
+                    colour.dim = mode != state.pads;
+                    lights.modes.set(mode, colour);
+                }
+                if (state.pads == .hot_cue) for (&lights.pads, state.hot) |*pad, set| {
+                    if (set) pad.* = .of(.hot_cue);
+                };
                 return lights;
             }
         };
@@ -142,11 +214,16 @@ const TestView = struct {
     on_cue: bool = false,
     cue: u32 = 0,
     loop: model.LoopView = .{},
+    slip_on: bool = false,
+    reverse: bool = false,
+    instant: bool = false,
+    pads: PadMode = .hot_cue,
 };
+const no_hot: [sent.pads]bool = @splat(false);
 const L = Of(TestView);
 /// Times no two of which are equal, nor one a multiple of another: a rule that read the
 /// wrong one fails. They are no machine's.
-const t: Times = .{ .play_at_cue_ms = 510, .play_stopped_ms = 430, .cue_stopped_ms = 190, .loop_in_ms = 310, .marked_for_ms = 1500, .looping_ms = 570 };
+const t: Times = .{ .play_at_cue_ms = 510, .play_stopped_ms = 430, .cue_stopped_ms = 190, .loop_in_ms = 310, .marked_for_ms = 1500, .looping_ms = 570, .instant_every_ms = 1_010, .instant_for_ms = 130 };
 
 fn four(lights: Lights) [4]bool {
     return .{ lights.play, lights.cue, lights.loop_in, lights.loop_out };
@@ -154,7 +231,7 @@ fn four(lights: Lights) [4]bool {
 
 /// The state of a deck that has shown `view` from time 0.
 fn showing(view: TestView, loading: bool) L.State {
-    return (L.State{}).seen(&view, loading, 0);
+    return (L.State{}).seen(&view, no_hot, loading, 0);
 }
 
 const playing: TestView = .{ .of = 1, .transport = .playing };
@@ -191,18 +268,18 @@ test "the patterns: steady with no track and playing; PLAY lit through a load, L
 
 test "a blink begins when what it shows began, not at the clock's zero" {
     const began = 10_000;
-    const off = showing(playing, false).seen(&stopped, false, began);
+    const off = showing(playing, false).seen(&stopped, no_hot, false, began);
     try testing.expectEqual(@as(u64, began), off.since_ms);
     try testing.expect(off.at(t, began).play);
     try testing.expect(!off.at(t, began + t.play_stopped_ms).play);
     // seen again unchanged, the blink goes on from where it began
-    try testing.expectEqual(off, off.seen(&stopped, false, began + 123));
+    try testing.expectEqual(off, off.seen(&stopped, no_hot, false, began + 123));
 }
 
 test "a cue is marked when the deck comes to stand on it from playing or from elsewhere, and when the same track's cue point moves; not by another track, a load's arrival, or standing there still" {
     const marked = struct {
         fn by(from: L.State, view: TestView, loading: bool) bool {
-            return from.seen(&view, loading, 50).marked_ms != null;
+            return from.seen(&view, no_hot, loading, 50).marked_ms != null;
         }
     }.by;
     try testing.expect(marked(showing(playing, false), cued, false));
@@ -214,7 +291,7 @@ test "a cue is marked when the deck comes to stand on it from playing or from el
 }
 
 test "a cue marked blinks LOOP IN for its time, then it is steady again" {
-    const state = showing(playing, false).seen(&cued, false, 1_000);
+    const state = showing(playing, false).seen(&cued, no_hot, false, 1_000);
     try testing.expect(state.at(t, 1_000).loop_in);
     try testing.expect(!state.at(t, 1_000 + t.loop_in_ms).loop_in);
     try testing.expect(state.at(t, 1_000 + 2 * t.loop_in_ms).loop_in);
@@ -224,16 +301,16 @@ test "a cue marked blinks LOOP IN for its time, then it is steady again" {
 test "the loop's lights: a loop started blinks LOOP IN; one played round blinks LOOP IN and LOOP OUT together, from when it began; one set and not played, as with none; none of it with no track or through a load" {
     var view = playing;
     view.loop = .{ .state = .started, .in = 5 };
-    const started = showing(playing, false).seen(&view, false, 2_000);
+    const started = showing(playing, false).seen(&view, no_hot, false, 2_000);
     try testing.expectEqual([4]bool{ true, true, true, true }, four(started.at(t, 2_000)));
     try testing.expectEqual([4]bool{ true, true, false, true }, four(started.at(t, 2_000 + t.loop_in_ms)));
     view.loop = .{ .state = .looping, .in = 5, .out = 9 };
-    const looping = started.seen(&view, false, 3_000);
+    const looping = started.seen(&view, no_hot, false, 3_000);
     try testing.expectEqual([4]bool{ true, true, true, true }, four(looping.at(t, 3_000)));
     try testing.expectEqual([4]bool{ true, true, false, false }, four(looping.at(t, 3_000 + t.looping_ms)));
     try testing.expectEqual([4]bool{ true, true, true, true }, four(looping.at(t, 3_000 + 2 * t.looping_ms)));
     view.loop.state = .set;
-    const set = looping.seen(&view, false, 4_000);
+    const set = looping.seen(&view, no_hot, false, 4_000);
     try testing.expectEqual(four(showing(playing, false).at(t, 0)), four(set.at(t, 4_000 + t.looping_ms)));
     // no track, and a load: no loop is shown
     var empty: TestView = .{};
@@ -245,9 +322,9 @@ test "the loop's lights: a loop started blinks LOOP IN; one played round blinks 
 test "a loop's blink is LOOP IN's over a cue's mark: a loop started, and one played round, LOOP OUT with it" {
     var view = stopped;
     view.loop = .{ .state = .started, .in = 5 };
-    var state = showing(playing, false).seen(&view, false, 1_000);
+    var state = showing(playing, false).seen(&view, no_hot, false, 1_000);
     view.on_cue = true;
-    state = state.seen(&view, false, 1_100);
+    state = state.seen(&view, no_hot, false, 1_100);
     try testing.expectEqual(@as(?u64, 1_100), state.marked_ms);
     // the loop's blink is off where the mark's, begun 100 ms later, is lit
     try testing.expect(blink(t.loop_in_ms - 100, t.loop_in_ms));
@@ -255,13 +332,111 @@ test "a loop's blink is LOOP IN's over a cue's mark: a loop started, and one pla
     view.on_cue = false;
     view.transport = .playing;
     view.loop = .{ .state = .looping, .in = 5, .out = 9 };
-    state = state.seen(&view, false, 2_000);
+    state = state.seen(&view, no_hot, false, 2_000);
     view.on_cue = true;
     view.transport = .stopped;
-    state = state.seen(&view, false, 2_100);
+    state = state.seen(&view, no_hot, false, 2_100);
     try testing.expectEqual(@as(?u64, 2_100), state.marked_ms);
     const at = 2_100 + 2 * t.loop_in_ms;
     try testing.expect(blink(at - 2_100, t.loop_in_ms));
     try testing.expect(!blink(at - 2_000, t.looping_ms));
     try testing.expectEqual([4]bool{ false, true, false, false }, four(state.at(t, at)));
+}
+
+/// The lights of a deck that has shown `view`, its hot cues `hot`, from time 0.
+fn litAt(view: TestView, hot: [sent.pads]bool, now_ms: u64) Lights {
+    return (L.State{}).seen(&view, hot, false, 0).at(t, now_ms);
+}
+
+test "RELOOP: lit while a loop is set, blinking with LOOP IN while it is played round, dark with none, one only started, no track or through a load" {
+    var view = playing;
+    view.loop.state = .set;
+    for ([_]u64{ 0, t.looping_ms }) |ms| try testing.expect(litAt(view, no_hot, ms).reloop);
+    try testing.expect(!showing(view, true).at(t, 0).reloop);
+    view.loop.state = .looping;
+    for ([_]u64{ 0, t.looping_ms, 2 * t.looping_ms }) |ms| {
+        const lights = litAt(view, no_hot, ms);
+        try testing.expectEqual(lights.loop_in, lights.reloop);
+    }
+    try testing.expect(!litAt(view, no_hot, t.looping_ms).reloop);
+    view.of = null;
+    try testing.expect(!litAt(view, no_hot, 0).reloop);
+    view = playing;
+    try testing.expect(!litAt(view, no_hot, 0).reloop);
+    view.loop.state = .started;
+    try testing.expect(!litAt(view, no_hot, 0).reloop);
+}
+
+test "REV and SLIP are lit while each is on, on a deck with a track or none, and through a load" {
+    for ([_]TestView{ .{}, playing, stopped }) |held| for ([_]bool{ false, true }) |loading| {
+        var view = held;
+        try testing.expect(!showing(view, loading).at(t, 0).reverse);
+        try testing.expect(!showing(view, loading).at(t, 0).slip);
+        view.reverse = true;
+        try testing.expect(showing(view, loading).at(t, 0).reverse);
+        try testing.expect(!showing(view, loading).at(t, 0).slip);
+        view.reverse = false;
+        view.slip_on = true;
+        try testing.expect(!showing(view, loading).at(t, 0).reverse);
+        try testing.expect(showing(view, loading).at(t, 0).slip);
+    };
+}
+
+test "instant start pulses SLIP: a short dark in a lit light, a short light in a dark one, from when it was turned on, and none once it is off" {
+    const on_at = 5_000;
+    for ([_]bool{ false, true }) |slip_on| {
+        var view = playing;
+        view.slip_on = slip_on;
+        const before = showing(view, false);
+        view.instant = true;
+        // seen again later, the pulse still counts from when instant start came on
+        const on = before.seen(&view, no_hot, false, on_at).seen(&view, no_hot, false, on_at + 700);
+        for ([_]u64{ 0, t.instant_every_ms, 7 * t.instant_every_ms }) |pulse| {
+            try testing.expectEqual(!slip_on, on.at(t, on_at + pulse).slip);
+            try testing.expectEqual(!slip_on, on.at(t, on_at + pulse + t.instant_for_ms - 1).slip);
+            try testing.expectEqual(slip_on, on.at(t, on_at + pulse + t.instant_for_ms).slip);
+            try testing.expectEqual(slip_on, on.at(t, on_at + pulse + t.instant_every_ms - 1).slip);
+        }
+        view.instant = false;
+        try testing.expectEqual(slip_on, on.seen(&view, no_hot, false, on_at + 900).at(t, on_at + t.instant_every_ms).slip);
+    }
+}
+
+test "the pad mode keys: the chosen one lit and the others dim, each its own colour, with a track or none" {
+    for ([_]TestView{ .{}, playing }) |held| for (std.enums.values(PadMode)) |chosen| {
+        var view = held;
+        view.pads = chosen;
+        const lights = litAt(view, no_hot, 0);
+        for (std.enums.values(PadMode)) |mode| {
+            var want: Colour = .of(mode);
+            want.dim = mode != chosen;
+            try testing.expectEqual(want, lights.modes.get(mode));
+            for (std.enums.values(PadMode)) |other| if (other != mode) try testing.expect(!std.meta.eql(Colour.of(mode), Colour.of(other)));
+        }
+    };
+}
+
+test "the pads: lit where a hot cue is set in the HOT CUE mode; dark in every other mode, and with no track" {
+    var hot = no_hot;
+    hot[2] = true;
+    hot[7] = true;
+    for (litAt(playing, hot, 0).pads, 0..) |pad, n| try testing.expectEqual(if (n == 2 or n == 7) Colour.white else Colour.dark, pad);
+    for (std.enums.values(PadMode)) |mode| {
+        var view = playing;
+        view.pads = mode;
+        if (mode != .hot_cue) for (litAt(view, hot, 0).pads) |pad| try testing.expectEqual(Colour.dark, pad);
+    }
+    for (litAt(.{}, hot, 0).pads) |pad| try testing.expectEqual(Colour.dark, pad);
+}
+
+test "the lights with nothing to show are dark in every state: VINYL, MASTER, SYNC, MASTER TEMPO and TEMPO RESET" {
+    var all = playing;
+    all.slip_on = true;
+    all.reverse = true;
+    all.instant = true;
+    all.loop.state = .looping;
+    for ([_]TestView{ .{}, playing, cued, stopped, all }) |view| {
+        const lights = litAt(view, no_hot, 0);
+        for ([_]bool{ lights.vinyl, lights.master, lights.sync, lights.master_tempo, lights.tempo_reset }) |lit| try testing.expect(!lit);
+    }
 }

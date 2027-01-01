@@ -43,8 +43,7 @@ Decided. `SHIFT` is the deck's own, as it holds it.
 On the XZ, REV and SEARCH are charted in the power controller's reply and
 bound; TRACK SEARCH is charted and bound to nothing; USB 1, USB 2 and LINK
 are not charted. SEARCH and TRACK SEARCH have no light. The lights of REV and SLIP
-are in the power controller's frame, which the program does not write and
-whose places are not charted: the pulse of instant start waits on that.
+are in the power controller's frame.
 
 ## Reverse
 
@@ -88,8 +87,9 @@ from its next block, with no cut said, as when a start time of 0 is sent
 then.
 
 The SLIP light shows it by a pulse that reads the same with SLIP on or off:
-a short dark in a lit light, a short lit in a dark one (proposed: once a
-second, 100 ms). The pattern is the deck's; the target writes the light.
+a short dark in a lit light, a short lit in a dark one. The pattern is the
+deck's ([deck.md](deck.md), "A deck's lights"); the target has its times and
+writes the light.
 
 ## Travel
 
@@ -343,12 +343,12 @@ Each reviews the other's change to a file both use before it lands.
 | 2 | Holds: one registry. Built | no |
 | 3 | Reverse and censor; REV bound. Both are built in the model, and zlktr-xz sends REV: its key's bit is from analysis and is still to be seen on a unit | yes |
 | 4 | Travel; search, the tap and the large jump; SEARCH bound. The tap, the large jump and the scan at its one speed are built in the model, and zlktr-xz sends the keys; the jog's levels are not built | yes |
-| 5 | Instant start; SHIFT + SLIP. Built in the model; the SLIP light's pulse is step 10 | yes |
+| 5 | Instant start; SHIFT + SLIP. Built in the model | yes |
 | 6 | A resident track apart from a block's motion in the model; the `switched` event; the effects "track before", "track after", "marks changed", "heard" | a deck's edits outlive a switch |
 | 7 | The residents and the shuttle in the target: lanes as a pool, one identity, loads together, ranges by need | yes |
 | 8 | Track search and the list's interface; then the prepare playlists, with the library | yes |
 | 9 | Load cost: a fixed-ratio converter; a path for the record's own speed on whole frames; a file in the page form, with the conversion's mark, stored as its bytes, which is built ([audio-form.md](audio-form.md)); a waveform that comes with a file taken when it names the audio it was made from, else made once from the samples in hand and kept | no |
-| 10 | The lights of SLIP and REV, and the pulse | yes |
+| 10 | The lights of SLIP and REV, and the pulse. The rule is built; a target writes the lights | yes |
 
 Each step is measured on the unit where it touches a block's or a load's
 cost, before and after.

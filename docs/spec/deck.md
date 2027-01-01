@@ -206,7 +206,7 @@ bytes at zlktr-xz's numbers.
 
 ### A deck's lights
 
-`deck.lights.Of(View)` is what a deck's PLAY, CUE, LOOP IN and LOOP OUT keys show. The
+`deck.lights.Of(View)` is what a deck's keys and pads show. The
 lights blink, and a blink begins when what it shows began, so they are a `State` that takes
 each view as it is seen and a function of that state and a time. A program keeps one
 `State` a deck and holds no rule of its own; the blinks' half periods are the program's
@@ -214,8 +214,8 @@ each view as it is seen and a function of that state and a time. A program keeps
 
 | Call | Does |
 |---|---|
-| `State.seen(view, loading, now_ms) State` | what the lights show after this view: no track, a track loading (whatever the deck holds), on the cue point, playing, stopped elsewhere, and since when; the loop's state and since when; a cue marked when the deck comes to stand on its cue point from playing or from elsewhere, or when the same track's cue point moves, and not by a load |
-| `State.at(times, now_ms) Lights` | the four lights then, each blink lit first |
+| `State.seen(view, hot, loading, now_ms) State` | what the lights show after this view, `hot` the hot cues set in the track it holds: no track, a track loading (whatever the deck holds), on the cue point, playing, stopped elsewhere, and since when; the loop's state and since when; a cue marked when the deck comes to stand on its cue point from playing or from elsewhere, or when the same track's cue point moves, and not by a load; SLIP, reverse, instant start and since when, the pad mode |
+| `State.at(times, now_ms) Lights` | the lights then, each blink lit first: a key's lit or not; a pad's and a pad mode key's a `Colour`, each of red, green and blue a share of 255 of its full light, all 0 for dark, and whether it is dim. A program turns a share into its light's own number |
 
 | The deck | PLAY | CUE | LOOP IN | LOOP OUT | Source |
 |---|---|---|---|---|---|
@@ -228,13 +228,29 @@ each view as it is seen and a function of that state and a time. A program keeps
 | a loop started, a track held | as its state | as its state | blinks, `loop_in_ms` | on | our own choice |
 | a loop played round, a track held | as its state | as its state | blinks, `looping_ms` | with LOOP IN | our own choice |
 
-The sources, so that this table is not read as authority:
+The other lights:
+
+| Light | Shows |
+|---|---|
+| RELOOP | lit while a loop is set; blinks with LOOP IN while the loop is played round; dark with no loop, one only started, no track, or a track loading |
+| REV | lit while the deck's direction is reverse; a censor does not change it |
+| SLIP | lit while the deck's SLIP is on. Instant start turns the light over for `instant_for_ms` every `instant_every_ms`, from when it was turned on: a short dark in a lit light, a short light in a dark one |
+| HOT CUE, BEAT LOOP, SLIP LOOP, BEAT JUMP | white, orange, blue, red; the chosen pad mode's lit, the others dim |
+| the pads, in HOT CUE | white where the hot cue is set in the track held, dark where it is not, until a point has a colour (Open) |
+| the pads, in the other three modes | dark: what they show is not decided |
+| VINYL, MASTER, SYNC, MASTER TEMPO | dark: a deck has nothing yet that they show |
+| TEMPO RESET | dark: what it shows is not decided |
+
+The sources, so that neither table is read as authority:
 
 - **Captured, candidate.** Read from the frames the stock program of zlktr-xz's machine
   wrote to a jog, against the transport it showed, each state seen once or twice
   (zlktr-xz's link spec, "The patterns"). LOOP OUT was lit in every state seen.
-- **Our own choice.** No source: no capture has a loop begun or played.
-- **Never looked at on a unit.** No row here has been checked against the lights
+  The pad mode keys' four colours are from one frame of it, the chosen key's lit and the
+  others' dim.
+- **Our own choice.** The loop's rows, for which no capture has a loop begun or played, and
+  the rest of the second table.
+- **Never looked at on a unit.** No row of either has been checked against the lights
   themselves. Until one is, every row is a candidate.
 
 Core states no blink time: `Times` has no default, and a program's configuration is the
@@ -684,5 +700,5 @@ themselves it publishes from its `Marks` when one changes, not every block.
   bars.
 - **A press is taken at the turn**, 3 to 10 ms after it on the unit: a first value, as for
   the keys built today.
-- **The lights' patterns** (a key lit, off or blinking at a rate, from a deck's state) are
-  proposed for core in `zlktr-xz`'s links spec and are not this piece's.
+- **Lights with no meaning yet**: the pads in BEAT LOOP, SLIP LOOP and BEAT JUMP, VINYL,
+  MASTER, SYNC, MASTER TEMPO and TEMPO RESET ([A deck's lights](#a-decks-lights)).
