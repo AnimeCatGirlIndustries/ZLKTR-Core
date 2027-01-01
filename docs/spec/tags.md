@@ -49,8 +49,7 @@ the file.
 
 ## A track's text
 
-Built. What an import makes a track's row from:
-nothing read a title before it.
+Built. What [`import.read`](import.md) takes a file's text from.
 
 ```zig
 pub fn texts(source: anytype, file_bytes: u64, buffer: []u8) error{ReadFailed}!Texts
@@ -59,7 +58,7 @@ pub fn texts(source: anytype, file_bytes: u64, buffer: []u8) error{ReadFailed}!T
 | Topic | |
 |---|---|
 | `Field` | `title`, `artist`, `album`, `genre`, `label`, `remixer`, `comment`, `year`, `key`, `producer`. Not stored and not sent: a name in this call only |
-| `Texts` | a value: for each field, where its text lies in the caller's `buffer`; and three sets of fields: `found` (the file has text for it), `cut` (only part of it is in `buffer`), `bad` (a frame or a comment of it held bytes that are not the text their encoding says; a later one may still have filled the field). `broken`: the tags do not hold together, and what they hold after the fault is not here. `get(buffer, field)` gives the text or null; `year(buffer)` the year's first four digits as a number |
+| `Texts` | a value: for each field, where its text lies in the caller's `buffer`; and three sets of fields: `found` (the file has text for it), `cut` (only part of it is in `buffer`), `bad` (a frame or a comment of it held bytes that are not the text their encoding says; a later one may still have filled the field). `broken`: the tags do not hold together, and what they hold after the fault is not here. `get(buffer, field)` gives the text or null |
 | `buffer` | the caller's. Each field's text is written after the one before, as UTF-8. A text that does not fit is cut at a code point's boundary and marked `cut`; a deck gives a small buffer and takes the cut, a desktop a large one. A text marked cut is never the source of a write to a file's own tags (a page-form file carries it as far as it was read, to show: [audio-form.md](audio-form.md)) |
 | Where | a FLAC's comments; a WAV's or an AIFF's ID3 chunk; an ID3v2 tag at a file's first byte, which is an MP3's. `file_bytes` bounds that last tag |
 | Work | one walk of the frames (`constants.tags.max_frames`) or the comments (`max_comments`); of a field's body at most `constants.tags.text_bytes` are read, a longer one cut; no buffer on the stack over 256 bytes |

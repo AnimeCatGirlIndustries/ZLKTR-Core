@@ -52,7 +52,7 @@ caller makes them words with `audio.sample.wordOf` ([convert.md](convert.md#a-sa
 | Rule ([design.md](../design.md)) | Here |
 |---|---|
 | std only, no I/O, no allocation | `pcm` and `flac` import `std` and this library; the MP3 decoder links minimp3, compiled freestanding: what it takes of a C library (`memcpy`, `memmove`, `memset`, `memcmp`) is the Zig compiler's runtime's, and `third_party/minimp3/include/` stands in for `string.h` and `stdlib.h` |
-| C only as a module of its own | `zlktr_mp3`, as `zlktr_library`; a program takes it beside `zlktr_core` |
+| C only as a module of its own | `zlktr_mp3`; a program takes it beside `zlktr_core` |
 | A machine's numbers as compile-time parameters | none here: a FLAC frame's most samples is the format's (`constants.audio.flac_max_block`) |
 | `f32` only for samples | the MP3 decoder's output samples; every place and count is a whole number |
 

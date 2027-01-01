@@ -136,28 +136,21 @@ def clean(text):
     return out
 
 
-def articles_of(meta):
-    words = clean(meta).split(" ")
-    return [w for w in words if w]
-
-
 def numbers(s):
-    """Step 6: each run of digits as a length byte and its digits. The run's place in the
-    result and its significant digits, where s ends in one, are returned too."""
-    out, i, last = "", 0, None
+    """Step 6: each run of digits as a length byte and its digits."""
+    out, i = "", 0
     while i < len(s):
         if s[i].isascii() and s[i].isdigit():
             j = i
             while j < len(s) and s[j].isascii() and s[j].isdigit():
                 j += 1
             sig = s[i:j].lstrip("0") or "0"
-            last = (len(out), sig) if j == len(s) else None
             out += chr(ord("0") + min(len(sig), 9)) + sig
             i = j
         else:
             out += s[i]
             i += 1
-    return out, last
+    return out
 
 
 def cut(s):
@@ -170,52 +163,24 @@ def cut(s):
     return out
 
 
-def fold(text, articles):
-    """The key's bytes before the cut, and the place of a final run of digits."""
+def fold(text, the):
+    """The key's bytes before the cut; none where nothing is left."""
     if text == "":
-        return "\xff", None, True
+        return None
     s = clean(text)
     if s == "":
         if all(is_space(c) for c in text):
-            return "\xff", None, True
-        return text, None, False
-    first = s.find(" ")
-    if first > 0 and s[:first] in articles:
-        s = s[first + 1:]
-    out, last = numbers(s)
-    return out, last, False
+            return None
+        return text
+    if the and s.startswith("the "):
+        s = s[len("the "):]
+    return numbers(s)
 
 
-def key(text, articles):
-    out, _, empty = fold(text, articles)
-    return b"\xff" if empty else cut(out)
-
-
-def successor(b):
-    b = bytearray(b)
-    while b and b[-1] == 0xFF:
-        b.pop()
-    if not b:
-        return None
-    b[-1] += 1
-    return bytes(b)
-
-
-def prefix(typed, articles):
-    out, last, empty = fold(typed, articles)
-    if empty:
-        return [(b"\xff", None)]
-    whole = out.encode()
-    k = cut(out)
-    if len(whole) >= MAX_BYTES or last is None:
-        return [(k, successor(k))]
-    at, sig = last
-    head = out[:at].encode()
-    return [
-        (head + bytes([0x30 + n]) + sig.encode(), successor(head + bytes([0x30 + n]) + sig.encode()))
-        for n in range(min(len(sig), 9), 10)
-    ]
-
+def key(text, the=True):
+    """The key of a text, a leading "the" dropped or kept."""
+    out = fold(text, the)
+    return b"\xff" if out is None else cut(out)
 
 
 KEYS = [  # (name, text)
@@ -306,60 +271,24 @@ KEYS = [  # (name, text)
     ("micro", "µ-Ziq"),
 ]
 
-PREFIXES = [  # (name, typed)
-    ("typed-80", "80"),
-    ("typed-8", "8"),
-    ("typed-track-1", "Track 1"),
-    ("typed-letters", "Daft"),
-    ("typed-the-be", "the be"),
-    ("typed-the", "the"),
-    ("typed-007", "007"),
-    ("typed-ten-digits", "1234567890"),
-    ("typed-cut-in-digits", "x" * 59 + " 123456789"),
-    ("typed-empty", ""),
-    ("typed-bangs", "!!!"),
-]
-
-CUSTOM = "Die die DER les"  # a DJ's own list
-CUSTOM_KEYS = [
-    ("custom-die", "Die Toten Hosen"),
-    ("custom-les", "Les Rita Mitsouko"),
-    ("custom-the-kept", "The Prodigy"),
-]
-
-
 def hexs(b):
     return b.hex() if b else "-"
 
 
 def main():
-    english = articles_of("the")
     lines = [
         "# The sort key's vectors (docs/spec/sort-key.md). Made by tools/sortkey_vectors.py,",
         "# apart from the Zig code. Hexadecimal; - is no bytes.",
-        "#   articles <meta text>              the articles for the lines after it; at first, the",
-        "#   key <name> <text> <key>",
-        "#   prefix <name> <typed> <first>:<past> ...   a past of - is no upper bound",
-        "articles " + "the".encode().hex(),
+        "#   <articles dropped: english or none> <name> <text> <key>",
     ]
     for name, text in KEYS:
-        lines.append(f"key {name} {hexs(text.encode())} {hexs(key(text, english))}")
-    for name, typed in PREFIXES:
-        ranges = " ".join(f"{hexs(a)}:{hexs(b)}" for a, b in prefix(typed, english))
-        lines.append(f"prefix {name} {hexs(typed.encode())} {ranges}")
-    custom = articles_of(CUSTOM)
-    lines.append("articles " + CUSTOM.encode().hex())
-    for name, text in CUSTOM_KEYS:
-        lines.append(f"key {name} {hexs(text.encode())} {hexs(key(text, custom))}")
-    lines.append("articles -")
-    lines.append(f"key no-articles {hexs('The Prodigy'.encode())} {hexs(key('The Prodigy', []))}")
+        lines.append(f"english {name} {hexs(text.encode())} {hexs(key(text))}")
+    lines.append(f"none article-kept {hexs('The Prodigy'.encode())} {hexs(key('The Prodigy', False))}")
     with open(sys.argv[1], "w") as f:
         f.write("\n".join(lines) + "\n")
     # a reader's check, not part of the file
     for name, text in KEYS:
-        print(f"{name:28} {text[:40]!r:44} {key(text, english)!r}", file=sys.stderr)
-    for name, typed in PREFIXES:
-        print(f"{name:28} {prefix(typed, english)!r}", file=sys.stderr)
+        print(f"{name:28} {text[:40]!r:44} {key(text)!r}", file=sys.stderr)
 
 
 if __name__ == "__main__":

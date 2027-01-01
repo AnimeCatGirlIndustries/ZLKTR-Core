@@ -20,7 +20,7 @@ a row of the settings table, which is data.
 | Consumer | Imports | Supplies |
 |---|---|---|
 | `zlktr-xz` | deck model, controls, networking, display and audio | threads, board layout, device limits and I/O |
-| zlktr-desktop | the model, the schema, the tag readers, the audio key, the codecs; and the shared specs it once kept, the tables, sync and the tree | `std.Io`, its allocators, its own mailboxes |
+| zlktr-desktop | the model, the tag readers, the audio key, the codecs | `std.Io`, its allocators, its own mailboxes |
 
 ## Layout
 
@@ -30,11 +30,11 @@ src/
   root.zig           the map: one line a module, nothing else
   constants.zig      every number and name the library fixes
   units.zig          Frames; MonoNs, WallMs, SessionMs; Beats, BeatFrames, MicroBpm; Colour; Span
-  ids.zig            Uid, AudioKey, Rev
+  ids.zig            Uid, AudioKey
   text.zig           text held in a value, at most so many bytes of it
   refusal.zig        the one closed set of refusals
   model.zig          the index of model/
-  model/             what a library holds: enums.zig, library.zig, waveform.zig, grid.zig, marks.zig, points.zig, device.zig
+  model/             a track's and a device's data: waveform.zig, grid.zig, marks.zig, points.zig, device.zig
   audio_key.zig      what identifies a file's audio
   tags.zig           where an audio file's tags are and what they hold
   audio.zig          the index of audio/
@@ -49,8 +49,6 @@ src/
   settings.zig       the settings a DJ chooses, as one table: names, kinds, defaults, scope
   rt.zig             the index of rt/
   rt/                ring.zig, published.zig, generation.zig
-  library.zig        the library's database: its own module, `zlktr_library`, linking SQLite
-  library/           sqlite.zig, schema.zig, connection.zig
   ninep.zig          the index of ninep/
   ninep/             9P2000: protocol.zig, codec.zig, header.zig, pairing.zig, pairs.zig, server.zig, client.zig, opening.zig, reach.zig, tree.zig, link.zig, seal.zig
   ctl.zig            a device's ctl commands, parsed and written: played
@@ -78,7 +76,7 @@ src/
   control.zig        the index of control/
   control/           what a deck's controls mean: catchup.zig, hold.zig, search.zig, tempo.zig, vinyl.zig
   testdata/          vectors a module's tests embed; audio/testdata/ and ninep/testdata/ beside their own
-third_party/         vendored C: minimp3, sqlite
+third_party/         vendored C: minimp3
 tools/               what made each set of vectors, named in the vectors' header
 docs/
   spec/              one document a module, and the shared specs: the schema, sync, the tree
@@ -88,7 +86,7 @@ docs/
 |---|---|
 | `root.zig`, `model.zig` and `rt.zig` are maps only | a reader finds a thing by reading one short file |
 | A file imports `constants.zig` for a number, never another file's copy of it | one place a number |
-| A module that needs C (the schema, with SQLite) is its own module of this package | a consumer that needs only types links no C |
+| A module that needs C (the MP3 decoder) is its own module of this package | a consumer that needs only types links no C |
 | The test is beside the code, in the same file | the deck's rule; a type and what it promises are read together |
 | A spec in `docs/spec/` is named for its module | |
 
@@ -139,7 +137,7 @@ and for how long a result is valid. Three kinds:
 | Kind | Rule | Example |
 |---|---|---|
 | Value | holds no pointer; copied freely; may cross threads | `MonoNs`, `Refusal`, `waveform.Column` |
-| View | holds slices borrowed from its producer; valid until the producer says; never crosses a thread; copy to keep | `model.library.Track` |
+| View | holds slices borrowed from its producer; valid until the producer says; never crosses a thread; copy to keep | `model.device.Device` |
 | Placed | holds its own storage; placed once before its threads start, never moved or copied after | `rt.Ring`, `rt.Published` |
 
 Static memory (an enum's tag name, a constant's bytes) is valid for the program's life and
@@ -188,9 +186,9 @@ number that is one machine's (it reaches this library as a compile-time paramete
 
 | Step | Does |
 |---|---|
-| `zig build test` | the tests on this host, the library's database's among them |
+| `zig build test` | the tests on this host |
 | `zig build test-deck-container` | the deck's 32-bit tests run in an ARMv7 container (Docker), the image named by its digest |
-| `zig build deck-tests` | the deck's 32-bit test binaries, `core-test`, `library-test` and `mp3-test`, into `zig-out/deck`, to run on the unit or in an ARMv7 container |
+| `zig build deck-tests` | the deck's 32-bit test binaries, `core-test` and `mp3-test`, into `zig-out/deck`, to run on the unit or in an ARMv7 container |
 | `zig build check` | the library, and its tests, compiled for every target: the deck (`arm-linux-musleabihf`, Cortex-A9, ReleaseSafe), freestanding ARM (ReleaseSmall), WebAssembly (`wasm32-wasi`, ReleaseSmall, so that its tests compile too), macOS arm64 and x86_64, Linux x86_64, Windows x86_64 |
 
 See [build commands](../README.md#building-and-testing) for the host, cross-target and ARM checks.

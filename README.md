@@ -14,15 +14,13 @@
 Shared library for the XDJ-XZ deck and desktop applications. It says what a library, a track, a
 device and a deck are as data, and holds the code that stores, sends and shares them.
 
-The build exports three Zig modules.
+The build exports two Zig modules.
 
 - **`zlktr_core`** (`src/root.zig`): types and pure functions only. No I/O, no clock, no
   threads, no allocation of its own, no C. Every size is fixed when the program is
   compiled, and no atomic is wider than 32 bits, because the deck's processor has none.
-- **`zlktr_library`** (`src/library.zig`): the library's database, with SQLite compiled in
-  from `third_party/sqlite`. It is a module of its own because it links C.
-
-- **`zlktr_mp3`** (`src/mp3.zig`) wraps the bundled minimp3 decoder.
+- **`zlktr_mp3`** (`src/mp3.zig`): the MP3 decoder, minimp3 compiled in from
+  `third_party/minimp3`. It is a module of its own because it links C.
 
 ## Where things are
 
@@ -37,7 +35,6 @@ The build exports three Zig modules.
 | `src/model/`, `src/units.zig`, `src/ids.zig` | the data model, the units it is measured in, and identities |
 | `src/audio/`, `src/tags.zig`, `src/audio_key.zig` | reading audio files' headers and tags, and what identifies a file's audio |
 | `src/sinc/`, `src/sortkey/` | the resampler, and the sort key for text |
-| `src/library/` | the database module |
 | `src/testdata/`, `src/*/testdata/` | test vectors, made by the tools in `tools/` apart from the Zig code |
 | `tools/` | the scripts that make the vectors (run with `uv run`) |
 | `docs/` | the documentation: start at [docs/README.md](docs/README.md) |
@@ -74,7 +71,7 @@ macOS, Linux and Windows. To run the tests as the deck's 32-bit build, without t
 
 ```sh
 zig build test-deck-container   # runs them in an ARMv7 container (Docker), the image named by its digest
-zig build deck-tests    # or writes zig-out/deck/core-test, library-test and mp3-test, to run on a unit
+zig build deck-tests    # or writes zig-out/deck/core-test and mp3-test, to run on a unit
 ```
 
 Or `zig build test-deck -fqemu` where `qemu-arm` is installed.

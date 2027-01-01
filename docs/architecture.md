@@ -10,15 +10,15 @@ ZLKTR-Core is shared by the deck program on the XDJ-XZ, the desktop program, and
 page through a WebAssembly build. All three must agree on what a track, a library or a
 device is, and on how two devices talk. So that agreement lives here, written once.
 
-The library is two Zig modules.
+Core is two Zig modules.
 
 - **`zlktr_core`** ([src/root.zig](../src/root.zig)) holds types and pure functions.
   It does no I/O, reads no clock, starts no thread, keeps no global state and allocates
   nothing the caller did not hand it. Every size is fixed when the program is compiled.
   It imports only Zig's standard library, so it builds for every target, freestanding
   ARM among them.
-- **`zlktr_library`** ([src/library.zig](../src/library.zig)) is the library's database.
-  It compiles SQLite in, so it is kept apart, and `src/root.zig` never reaches it.
+- **`zlktr_mp3`** ([src/mp3.zig](../src/mp3.zig)) decodes MP3 frames. It compiles minimp3
+  in, so it is kept apart, and `src/root.zig` never reaches it.
 
 One rule shapes almost every part: **the caller owns the effects**. A socket, a file, a
 clock, a source of random bytes and a thread all belong to the program. Core's parts are
@@ -302,7 +302,7 @@ These parts are specified, but not described here:
 | Audio headers, tags, and what identifies a file's audio | [spec/audio.md](spec/audio.md), [spec/tags.md](spec/tags.md), [spec/audio-key.md](spec/audio-key.md) |
 | The resampler | [spec/sinc.md](spec/sinc.md) |
 | The sort key for text | [spec/sort-key.md](spec/sort-key.md) |
-| The library's database (its tables are a proposal, not agreed) | [spec/schema.md](spec/schema.md), [library-plan.md](library-plan.md) |
+| The library, and the track cache (proposed, not built) | [spec/library.md](spec/library.md), [spec/track-cache.md](spec/track-cache.md) |
 
 ## How it is checked
 

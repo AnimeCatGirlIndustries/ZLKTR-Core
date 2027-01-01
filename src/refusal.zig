@@ -3,12 +3,12 @@
 //!
 //! A refusal's word is its tag's name, lower case: what a log line says, and what 9P's
 //! `error` reply carries, so the two ends say one thing. Numbers are explicit, never
-//! reused and never renumbered; each group has room to grow.
+//! reused and never renumbered; each group has room to grow. A number missing from a group
+//! was a refusal's that is gone.
 const std = @import("std");
 
 pub const Refusal = enum(u16) {
     // 1..: a file and its place
-    absolute_path = 1,
     no_stick = 2,
     open_failed = 3,
     read_failed = 4,
@@ -29,55 +29,29 @@ pub const Refusal = enum(u16) {
     // 64..: a device's capacity
     out_of_memory = 64,
     busy = 65,
-    queue_full = 66,
     // 96..: an act asked of a deck
     locked = 96,
     /// The deck is heard: playing, or a cue held.
     heard = 97,
-    not_loadable = 98,
     unknown_item = 99,
     no_such_deck = 100,
     // 128..: a library
     no_such_library = 128,
-    /// The library's schema version is one this device does not know, newer or older.
-    unknown_schema = 129,
-    // 130 is not in use.
     /// Of what is in a deck's socket too, as `unreadable` and `not_mounted` are: its first
     /// sector is not exFAT's.
     not_exfat = 131,
-    /// A computer's to say: a deck cannot tell an encrypted drive from any other that is
-    /// not exFAT, and says `not_exfat`.
-    encrypted = 132,
     /// A library's file that cannot be read or is damaged; and of what is in a socket, that
     /// its first sector could not be read.
     unreadable = 133,
     read_only = 134,
-    /// The library's sort keys were made by a fold this device does not have: what was
-    /// typed cannot be folded to match them. Sorting still works.
-    unknown_fold = 135,
-    /// The library holds no audio: what needs audio (its files, a load, a preview, a scan,
-    /// a transfer into it) cannot be asked of it.
-    no_audio = 136,
-    /// The library carries no key, and what was asked needs one.
-    no_key = 137,
-    /// The file is not a library's: not an SQLite database, or one whose `application_id`
-    /// is not `constants.schema.application_id`.
-    not_a_library = 138,
     /// What is in a socket holds exFAT and could not be mounted.
     not_mounted = 139,
     // 160..: sync and transfer
-    hash_mismatch = 160,
     /// What was named is not as the asker last saw it: a row written since, or a remote
     /// file whose length or version differs from its row.
     changed = 161,
-    // 162 is kept for `batch_too_large`, which the library session's branch proposes.
-    /// This device cannot keep that play, and it is not to be asked again: it keeps no plays
-    /// for that library (a folder served with no database and no tag writer), or the file
-    /// has no room for the count and this device may not rewrite it.
-    not_kept = 163,
     // 192..: the protocol itself
     malformed = 192,
-    unknown_command = 193,
     unsupported_version = 194,
     /// The device asking has not been paired with this one.
     not_paired = 195,
@@ -117,21 +91,12 @@ pub const Refusal = enum(u16) {
     pub fn fromWord(text: []const u8) ?Refusal {
         return std.meta.stringToEnum(Refusal, text);
     }
-
-    /// The refusal a stored or sent number names; null for one that names none.
-    pub fn fromNumber(number: u16) ?Refusal {
-        return std.enums.fromInt(Refusal, number);
-    }
 };
 
 test "a refusal goes to its word and back, and an unknown word is no refusal" {
     try std.testing.expectEqualStrings("unsupported_rate", Refusal.unsupported_rate.word());
     try std.testing.expectEqual(@as(?Refusal, .locked), Refusal.fromWord("locked"));
     try std.testing.expectEqual(@as(?Refusal, null), Refusal.fromWord("no_such_word"));
-    try std.testing.expectEqual(@as(?Refusal, .hash_mismatch), Refusal.fromNumber(160));
-    try std.testing.expectEqual(@as(?Refusal, .not_kept), Refusal.fromNumber(163));
-    try std.testing.expectEqual(@as(?Refusal, null), Refusal.fromNumber(162));
-    try std.testing.expectEqual(@as(?Refusal, null), Refusal.fromNumber(0));
     try std.testing.expectEqual(@as(usize, "unsupported_encoding".len), Refusal.max_word_bytes);
 }
 
@@ -141,5 +106,4 @@ test "a refusal in capitals is its word with the parts spaced, the longest whole
     try std.testing.expectEqualStrings("UNREADABLE", Refusal.unreadable.capitals(&room));
     try std.testing.expectEqualStrings("NOT MOUNTED", Refusal.not_mounted.capitals(&room));
     try std.testing.expectEqualStrings("UNSUPPORTED ENCODING", Refusal.unsupported_encoding.capitals(&room));
-    try std.testing.expectEqual(@as(?Refusal, .not_mounted), Refusal.fromNumber(139));
 }

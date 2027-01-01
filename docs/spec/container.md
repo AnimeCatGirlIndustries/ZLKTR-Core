@@ -98,7 +98,7 @@ foreign bytes is those bytes alone.
 | # | Kind | Key, part | Body (version 1) | Bounds a reader checks |
 |---|---|---|---|---|
 | 1 | `overview` | audio key, 0 | 1,024 `waveform.Column`s, 4 bytes each, in order ([model.md](model.md#waveforms)). `flags` bit 0: peaks only, the bands zero (what a deck fills from the pages it reads) | exactly 4,096 bytes |
-| 2 | `detail` | audio key, chunk *n* | the rows `n * detail_chunk_rows` onward, `Column`s, at the file's own rate over 100 (`detailRowFrames`). `flags` bit 0: peaks only | a multiple of 4, at most `detail_chunk_rows * 4`; shorter only for the track's last chunk |
+| 2 | `detail` | audio key, chunk *n* | 1,024 rows (`detail_chunk_rows`) from row `n * 1,024` on, `Column`s, at the file's own rate over 100 (`detailRowFrames`). `flags` bit 0: peaks only | a multiple of 4, at most `detail_chunk_rows * 4`; shorter only for the track's last chunk |
 | 3 | `grid` | audio key, 0 | a record: `length` u32; `state` u8 (`GridState`); then for `tempo` a `tail` u64 (`BeatFrames`); for `grid` `count` u16, `tail` u64, `bar_beat` u32, `count` frames u64, then `count` beats u32. `none` stores nothing more: analysed and found to have no beats (a load's `Why` is never stored) | `count` 1 to `max_anchors`; `Grid.holds(file.frames)` ([model.md](model.md#the-grid)) |
 | 4 | `jog_artwork` | the artwork's hash (XxHash64 of the JPEG), 0 | the JPEG's bytes ([drive.md](drive.md#a-tracks-artwork-for-a-decks-jog)) | at most 32 KiB; the jog form's header check |
 | 5 | `sample_index` | audio key, 0 | a record: `length` u32; `count` u32; then `count` pairs of frame u64 and byte offset u64, each the first frame a compressed frame decodes and where that frame begins in the file. For MP3 and AAC; FLAC needs none | `count` at most `sample_index_max`, 2,048 (Q6); frames and offsets strictly increasing; the last offset inside `file.size_bytes` |
@@ -124,7 +124,7 @@ names, into the caller's buffer, through the reader of
 |---|---|---|
 | fewer bytes than asked, a `length` or `magic` that disagrees | `malformed` | the asset is absent: what can be made again is made again (by the desktop, or the deck as it reads) |
 | a version this build does not know | `unsupported_version` | absent; nothing is written over it |
-| the hash differs | `hash_mismatch` | absent |
+| the hash differs | a word of its own, new with the container | absent |
 
 One bound for every call: a header's fixed fields and one pass over a body of at most 32 KiB
 and a record's 8 bytes (the largest kinds); nothing loops on a count read from the drive past its kind's maximum.

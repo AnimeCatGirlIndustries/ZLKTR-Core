@@ -71,7 +71,7 @@ nothing of a program is reached (checked by the screen line).
 
 Spleen 8x16 by Frederic Cambus, BSD 2-Clause. Its BDF, cut to U+0020 to U+007E and U+00A0 to
 U+00FF (191 glyphs), and its LICENSE sit under `src/scene/face/`, with the README of the cut
-(the release, its hash, the cut's command) and each file's SHA-256, as `third_party/sqlite`'s
+(the release, its hash, the cut's command) and each file's SHA-256, as `third_party/minimp3`'s
 README is. They sit under `src/`, not `third_party/`, because this library has no build-time
 imports (`zlktr-xz` builds it from `src/root.zig` by path), and `@embedFile` reaches only
 under `src/`. `face.zig` reads the BDF at compile time into the glyphs and a page of 250 by

@@ -33,52 +33,6 @@ const targets = [_]struct { name: []const u8, query: std.Target.Query, optimize:
     .{ .name = "windows-x86_64", .optimize = .Debug, .query = .{ .cpu_arch = .x86_64, .os_tag = .windows } },
 };
 
-/// SQLite's options that change what SQL means or what a file holds: the same in every
-/// program that opens a library (docs/spec/schema.md, The SQLite build).
-pub const sqlite_shared_flags = [_][]const u8{
-    "-DSQLITE_DQS=0",
-    "-DSQLITE_LIKE_DOESNT_MATCH_BLOBS",
-    "-DSQLITE_DEFAULT_FOREIGN_KEYS=1",
-    "-DSQLITE_MAX_PAGE_SIZE=65536",
-    "-D_FILE_OFFSET_BITS=64",
-    // SQLite is tested by its authors as it is written; the compiler's checks for undefined
-    // behaviour, which the safe builds turn on for C, are not part of that
-    "-fno-sanitize=undefined",
-    "-g0",
-};
-
-/// The options this repository's own tests build SQLite with: one thread, its memory one
-/// buffer given at start, no WAL, no memory mapping, as the deck builds it. A program's own
-/// options are its; only `sqlite_shared_flags` must be the same.
-const sqlite_test_flags = [_][]const u8{
-    "-DSQLITE_THREADSAFE=0",
-    "-DSQLITE_ENABLE_MEMSYS5",
-    "-DSQLITE_DEFAULT_MEMSTATUS=0",
-    "-DSQLITE_TEMP_STORE=3",
-    "-DSQLITE_OMIT_WAL",
-    "-DSQLITE_MAX_MMAP_SIZE=0",
-    "-DSQLITE_OMIT_LOAD_EXTENSION",
-    "-DSQLITE_OMIT_SHARED_CACHE",
-    "-DSQLITE_OMIT_DEPRECATED",
-    "-DSQLITE_OMIT_AUTOINIT",
-};
-
-/// The library's database module over `core`, with SQLite compiled in.
-fn libraryModule(b: *std.Build, core: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
-    const module = b.createModule(.{
-        .root_source_file = b.path("src/library.zig"),
-        .target = target,
-        .optimize = optimize,
-        .link_libc = true,
-        .imports = &.{.{ .name = "zlktr_core", .module = core }},
-    });
-    const flags = std.mem.concat(b.allocator, []const u8, &.{ &sqlite_shared_flags, &sqlite_test_flags }) catch @panic("out of memory");
-    module.addCSourceFile(.{ .file = b.path("third_party/sqlite/sqlite3.c"), .flags = flags });
-    // the schema's copy among the specs, which a test holds to the schema's text
-    module.addAnonymousImport("spec_schema_sql", .{ .root_source_file = b.path("docs/spec/schema.sql") });
-    return module;
-}
-
 /// The MP3 decoder's module over `core`, with minimp3 compiled in, freestanding: it takes
 /// nothing of a C library but what the Zig compiler's runtime gives every target.
 fn mp3Module(b: *std.Build, core: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
@@ -104,17 +58,12 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
 
-    // The library's database, a module of its own because it links C. A consumer that
-    // builds through this file takes `b.dependency("zlktr_core", ...).module("zlktr_library")`.
-    const library = libraryModule(b, core, target, optimize);
-    b.modules.put(b.graph.arena, "zlktr_library", library) catch @panic("out of memory");
-    // The MP3 decoder, likewise: `b.dependency("zlktr_core", ...).module("zlktr_mp3")`.
+    // The MP3 decoder, a module of its own because it links C: `b.dependency("zlktr_core", ...).module("zlktr_mp3")`.
     const mp3 = mp3Module(b, core, target, optimize);
     b.modules.put(b.graph.arena, "zlktr_mp3", mp3) catch @panic("out of memory");
 
     const test_step = b.step("test", "Run the tests on this host");
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = core })).step);
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = library })).step);
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = mp3 })).step);
 
     const check = b.step("check", "Compile the library and its tests for every target");
@@ -129,12 +78,9 @@ pub fn build(b: *std.Build) void {
         // the MP3 decoder on every target, freestanding and WebAssembly among them
         const mp3_module = mp3Module(b, module, b.resolveTargetQuery(t.query), t.optimize);
         check.dependOn(&b.addLibrary(.{ .name = b.fmt("zlktr_mp3-{s}", .{t.name}), .root_module = mp3_module }).step);
-        // a freestanding target has no test runner and no C library; everywhere else the
-        // tests must compile, and the library's database with them
+        // a freestanding target has no test runner; everywhere else the tests must compile
         if (t.query.os_tag != .freestanding) {
             check.dependOn(&b.addTest(.{ .root_module = module }).step);
-            const lib_module = libraryModule(b, module, b.resolveTargetQuery(t.query), t.optimize);
-            check.dependOn(&b.addTest(.{ .root_module = lib_module }).step);
             check.dependOn(&b.addTest(.{ .root_module = mp3_module }).step);
         }
     }
@@ -165,9 +111,8 @@ pub fn build(b: *std.Build) void {
     b.step("test-deck-container", "Run the deck's 32-bit tests in an ARMv7 container (Docker)").dependOn(&deck_run.step);
     const deck_target = b.resolveTargetQuery(targets[0].query);
     const deck_core = b.createModule(.{ .root_source_file = b.path("src/root.zig"), .target = deck_target, .optimize = targets[0].optimize });
-    const deck_library = libraryModule(b, deck_core, deck_target, targets[0].optimize);
     const deck_mp3 = mp3Module(b, deck_core, deck_target, targets[0].optimize);
-    for ([_]struct { name: []const u8, module: *std.Build.Module }{ .{ .name = "core-test", .module = deck_core }, .{ .name = "library-test", .module = deck_library }, .{ .name = "mp3-test", .module = deck_mp3 } }) |t| {
+    for ([_]struct { name: []const u8, module: *std.Build.Module }{ .{ .name = "core-test", .module = deck_core }, .{ .name = "mp3-test", .module = deck_mp3 } }) |t| {
         const bin = b.addTest(.{ .name = t.name, .root_module = t.module });
         deck_bins.dependOn(&b.addInstallArtifact(bin, .{ .dest_dir = .{ .override = .{ .custom = "deck" } } }).step);
         deck_run.addArtifactArg(bin);

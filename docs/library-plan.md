@@ -1,6 +1,7 @@
 # Library design and open decisions
 
-What is built is in [plan.md](plan.md). The Arrow catalogue and library operations below are design proposals.
+Design proposals: no code stands behind any of them. What is built is in [plan.md](plan.md), and the
+questions as last put to the owner are in [library.md](spec/library.md#questions-for-the-owner).
 
 | Area | State |
 |---|---|
@@ -8,14 +9,11 @@ What is built is in [plan.md](plan.md). The Arrow catalogue and library operatio
 | Constraints | the [answered decisions](#answered) C4, C10, C14, C15 and C17, and the play rule (heard 30 s in total, once: [plays.md](spec/plays.md#when-a-load-counts)) |
 | Open decisions | **C9** whether the store is the catalogue of tracks, and whether "in our container" means an entry of a pack or a file of its own under `.zlktr` (store.md marks both): these gate the store's reader and writer. **C1** the schema's sitting, now over what SQLite keeps beside the store, and **C6** the version's two parts, before any drive is written. **C2** the container's Q1 to Q7 with the detail extent agreed with the deck (K2). **C5** an MP3's audio region: no MP3 has an audio key until it is defined. **C7**, **C8**, **C16**, **C18** |
 | Next, once C9 is answered | the store's reader in `zlktr_core` (core asked: every offset and length from Arrow's footer checked against the entry, no count from the file driving a loop past a constant, vectors for a truncated footer and a lying offset; `unsupported_store` the next free number in its group); its writer; vectors by pyarrow, `uv run --with pyarrow`; then the rows a scan keeps ([import.md](spec/import.md#with-a-store)) and the tag writer, in the phases of [library development](library-development.md#order-of-work) |
-| Kept, not merged | prototype `library-wip`: statements, browse and write batch over the tables as first proposed, synchronous. Much of it is moot if C9 is taken as proposed; its internals may serve the lists and history. Refusal 162 is held for its `batch_too_large` (core's `refusal.zig` says so); `create`'s signature change in it was never told to a consumer |
 | Readings | where Serato keeps a play count, and `tags.texts` run over 3,320 real files: stated whole, with the date, the tools and every number, in [spec/tags.md](spec/tags.md#what-a-library-serato-made-shows). The database's sizes and the Arrow file's are in [Measured](#measured) |
 
 ## O47: a track’s row as columns
 
 C9 determines whether the track store replaces the corresponding SQLite tables or accompanies them.
-
-
 
 | Reading | Is | This plan takes it |
 |---|---|---|
@@ -35,7 +33,7 @@ The proposal, on the first reading. Its form is undesigned; this is the shape to
 | Over the network | a deck reads a peer's store as it reads a peer's file: the columns of a page, at offsets, over 9P. Its small columns it may hold; the text it reads as it shows it | a reading deck's copy of a whole `library.db` and its reservation shrink to the lists and the history |
 | The format | columns of our own, laid out as Arrow lays a column (values, offsets and bytes, a validity bit where a value may be absent), with a tool here that writes an Arrow file from a store for Polars to read. Not Parquet, whose pages need a decoder and memory a deck has not | a deck reads it with no library; a person still opens it in Polars. Whether the store should itself be an Arrow file is C10 |
 
-Counted with `tools/library_size.py` from the same made-up rows, and written nowhere: the
+Counted from the same made-up rows, and written nowhere: the
 store is 17.0 MiB at 43,669 tracks (numbers 7.4, at 178 bytes a track with the assets'
 places; seven columns of text 7.9; ten sorts 1.7), against 50.5 MiB as rows of SQLite. Four
 points a track left in the database are 6.5 MiB more.
@@ -80,10 +78,10 @@ Four layers. A platform supplies the two seams and nothing else.
 
 | Layer | Holds | Links | Platform's part |
 |---|---|---|---|
-| 1. Types and codecs, in `zlktr_core` | the rows (`model.library`), the identities and keys, the sort key, the records, and new: the container's codec (`src/container.zig`: a pack's header, an entry, each kind's body) and `AssetKind` | nothing | none: bytes in, values out |
+| 1. Types and codecs, in `zlktr_core` | new: the rows. The identities and keys, the sort key, the records, and new: the container's codec (`src/container.zig`: a pack's header, an entry, each kind's body) and `AssetKind` | nothing | none: bytes in, values out |
 | 2. Sequences, in `zlktr_core` | new: what must happen in what order, as machines that say the next effect and take its result, with no I/O of their own: an entry appended, an entry read and checked, a pack grown, a pack compacted (the desktop's). The effects are four: read at an offset into the caller's buffer, write at an offset from it, sync the pack, commit the row. Whether an append or a growth may happen now is the caller's to say, never the machine's; and no machine assumes one thread carries out every effect (on a deck a pack's bytes are the disk thread's and the row's commit the library thread's) | nothing | turns each effect into its own file call or library op |
-| 3. The database, in `zlktr_library` | the schema, open and create, the fixed statements, the browse with its capped copy, the write batch; `library_admin` beside it for the desktop | SQLite | **seam 1, storage**: where SQLite's bytes go |
-| 4. The service, in `zlktr_library` | new: the database as ops handed over and results taken later. One owner; nobody else calls SQLite | | **seam 2, the owner**: which thread or task turns it |
+| 3. The database, a module of its own | the schema, open and create, the fixed statements, the browse with its capped copy, the write batch; `library_admin` beside it for the desktop | SQLite | **seam 1, storage**: where SQLite's bytes go |
+| 4. The service, in the same module | new: the database as ops handed over and results taken later. One owner; nobody else calls SQLite | | **seam 2, the owner**: which thread or task turns it |
 
 ### Seam 1: storage
 
@@ -180,8 +178,7 @@ Each is a proposal for review (C1), not a decision.
 
 ## Measured
 
-`uv run --no-project python tools/library_size.py docs/spec/schema.sql <dir>`, 2026-11-30, on
-a host: Python's SQLite 3.50.4, pages of 4,096 bytes, 43,669 tracks. Each track has a file, a
+By a script since taken out, over [schema.sql](spec/schema.sql), 2026-11-30, on a host: Python's SQLite 3.50.4, pages of 4,096 bytes, 43,669 tracks. Each track has a file, a
 row, stem 0, four points, an overview, a grid and 362 s of detail; ten tracks share an
 artwork. The rows are made up and short (a title of 8 to 40 bytes); a real library's are
 longer. Bytes are the file's growth as each part is loaded.
@@ -291,8 +288,6 @@ Since O47:
 | C9 | Which reading of your columnar store: the catalogue of tracks as columns with SQLite keeping lists, history and filters; or a columnar file for each track's own data | the first, as [above](#o47-a-tracks-row-as-columns) |
 | C11 | Who writes the store: the desktop alone, whole | yes: a deck never writes it, and never makes a library (C7). Edits between writings are rows of SQLite that the desktop alone reads over it ([library development](library-development.md#the-track-store-beside-sqlite)) |
 | C12 | Points and a DJ's grid: rows of SQLite, since a deck writes them as a set plays; or columns too | SQLite: they are what a deck edits |
-
-
 | C16 | Which wins when a file's count and the library's differ, and whether a rating is written to the file | **Partly answered**: sync is "simple dumb syncing" for now and is taken up later, so no rule of who wins is fixed. Meanwhile a count only rises is this plan's working rule, which his Serato library bears out. A rating to the file: not said |
 | C18 | What is written: the standard places, or fields of our own | not said. Source files can hold Serato's own field (`SERATO_PLAYCOUNT`) and no standard counter, so the working choice is to write the field that is there, and Serato's where Serato wrote one |
 

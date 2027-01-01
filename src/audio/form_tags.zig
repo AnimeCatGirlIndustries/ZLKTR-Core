@@ -490,7 +490,7 @@ test "from each container the served file's marks, grid, tempo, text and picture
             try testing.expectEqualStrings(want.get(&source_text, field).?, got.get(&served_text, field).?);
         }
         try testing.expectEqualStrings(title_8, got.get(&served_text, .title).?);
-        try testing.expectEqual(@as(?u16, 1999), got.year(&served_text));
+        try testing.expectEqualStrings("1999", got.get(&served_text, .year).?);
         try testing.expectEqual(@as(?units.MicroBpm, 127_980_000), got.tempo);
         try testing.expect(got.cut.eql(.empty) and got.bad.eql(.empty));
         // a rating is not carried, nor a count of plays, which the ID3 sources' popularity

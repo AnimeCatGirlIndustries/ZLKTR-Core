@@ -503,7 +503,7 @@ test "the pieces joined are the file: its head and tags, its audio as the conver
         const found = try tags.texts(read, file.len, &plan_room.texts);
         if (case.title.len == 0) {
             try testing.expectEqual(form.head_bytes + 8, mark.audio_offset);
-            try testing.expectEqual(0, mark.picturesBytes(true));
+            try testing.expectEqual(mark.fileBytes(), mark.picturesAt(true));
         } else try testing.expectEqualStrings(case.title, found.get(&plan_room.texts, .title).?);
         var ours: form_tags.Pictures = .{};
         var theirs: form_tags.Pictures = .{};

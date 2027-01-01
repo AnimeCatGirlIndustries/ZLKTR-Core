@@ -15,7 +15,6 @@
 const std = @import("std");
 const constants = @import("../constants.zig");
 const units = @import("../units.zig");
-const enums = @import("enums.zig");
 const points = @import("points.zig");
 
 const Beats = units.Beats;
@@ -168,7 +167,7 @@ pub const Anchors = struct {
     }
 };
 
-pub const Grid = union(enums.GridState) {
+pub const Grid = union(enum) {
     /// No beats: the track can neither follow nor lead.
     none: Why,
     /// A tempo and no beat's place: the track's tempo can be matched, its beats cannot.

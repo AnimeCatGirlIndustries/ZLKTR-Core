@@ -12,9 +12,6 @@ capacities and operating-system services belong to the host.
 | Library/Disk | never: open a file, a socket or a database; allocate; start a thread; keep global state; assume a wall clock; read a path as anything but bytes |
 | Timing | no clock read inside a function; no `f64` in any record; 128-bit integers allowed; sizes that cross threads asserted at compile time; a union switched over with no `else`; tests run in the 32-bit build |
 
-The [schema](spec/schema.md) defines the SQLite module boundary.
-
-
 ## Units and identities
 
 | From | Requirement |
@@ -44,7 +41,7 @@ The [schema](spec/schema.md) defines the SQLite module boundary.
 | From | Requirement |
 |---|---|
 | UI/Interaction | a track deck as a remote sees it is not one enum: `load` (empty, loading, ready, refused with a reason); `transport` (stopped, playing, held with what holds it); flags `reverse`, `wheel_held`, `slip`; position and length in frames; a stem's present, muted, level and waiting. "At start" and "at end" are positions. A deck program has its own state in the kind's union |
-| UI/Interaction | a remote command is an input to the controller beside a touch: an id the remote chose, the deck, the item, the action; answered accepted or refused. Refusals: `locked`, `heard`, `not_loadable`, `unknown_item`, `busy`, `queue_full` |
+| UI/Interaction | a remote command is an input to the controller beside a touch: an id the remote chose, the deck, the item, the action; answered accepted or refused. Refusals: `locked`, `heard`, `unknown_item`, `busy` |
 | UI/Interaction | general enough to share later: the deck's record language (`control.Record`, `Button`, `Value`, `Levels`), the controller's shape, the layout's settings types. The XZ's own: the control map, touch calibration, geometry |
 | Timing | not one clock source for the machine: each follower chooses its own clock. Clocks: global, master, link, a MIDI clock in on a port. Followers: each deck, each MIDI port out, the Link session, the mixer. A remote reader sees, for each clock, its tempo, transport and beat as of the sending (to display, not to sync by); the quantum; which deck holds master; what each follower follows; Link on and its peers; faults as levels |
 | Mixer | leave the mixer out of the shared state. "On air" a deck is optional with three values and a **stated basis**; channels are a list of their own with their own count, a deck holding an optional channel; the mixer is a follower that may not exist; "outputs up" is an optional fact of the device. Not to hard-code: a frame layout, the channel count, that deck n is channel n, that a mixer exists, that a fader has a position |

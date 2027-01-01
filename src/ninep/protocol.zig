@@ -67,7 +67,6 @@ pub const qid_type = struct {
     pub const file: u8 = 0x00;
     pub const tmp: u8 = 0x04;
     pub const auth: u8 = 0x08;
-    pub const excl: u8 = 0x20;
     pub const append: u8 = 0x40;
     pub const dir: u8 = 0x80;
 };
@@ -86,7 +85,6 @@ pub const open_mode = struct {
 pub const dm = struct {
     pub const dir: u32 = 0x8000_0000;
     pub const append: u32 = 0x4000_0000;
-    pub const excl: u32 = 0x2000_0000;
     pub const auth: u32 = 0x0800_0000;
     pub const tmp: u32 = 0x0400_0000;
 };

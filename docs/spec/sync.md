@@ -23,8 +23,8 @@ playlists and tracks put on it. Steps 1 to 3 run over what both hold.
 
 ## Changes: a counter, not a clock
 
-Every library has a change counter, `library.rev` of its own row (`Rev`,
-[units.md](units.md#identities)). A transaction that writes takes the next value and stamps
+Every library has a change counter, `library.rev` of its own row (a `u64`,
+ordered within one library only). A transaction that writes takes the next value and stamps
 it on every row it touches. A delete of a synced row sets `deleted = 1` with a new `rev`;
 the row stays until every known peer has it.
 

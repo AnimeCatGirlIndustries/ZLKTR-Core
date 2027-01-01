@@ -1,12 +1,13 @@
 # The library database: its tables
 
-Table layouts are provisional. SQLite creation, opening and version validation are implemented.
+**Proposed, and not built.** It waits for the owner's answers to
+[the library's questions](library.md#questions-for-the-owner), 9 above all. Two newer proposals
+change parts of it: [import.md](import.md#with-a-store), what a scan keeps, and
+[store.md](store.md), the tracks as a file of columns.
 
-**Version 1.** The definition is [schema.sql](schema.sql), the same text as
-`src/library/schema.zig`, which `library.create` runs; whether anything reads or writes its
-rows yet is [plan.md](../plan.md)'s. This says what the tables mean and why they have this shape. The
-types a row is read into are [model.md](model.md)'s; the module that creates, opens and
-queries the file, and what the deck holds it to, is [schema.md](schema.md).
+The definition is [schema.sql](schema.sql), version 1. This says what the tables mean and why they
+have this shape. The module that is to create, open and query the file, and what the deck holds it
+to, is [schema.md](schema.md).
 
 Reviewed once by the disk subsystem (2026-11-21): no wall clock on the deck,
 filters materialised for it, the audio key pinned, two colours a point, and which writes the
@@ -17,7 +18,7 @@ deck makes while a set plays.
 | Term | Is |
 |---|---|
 | Library | one set of audio files and the one database that describes them: a **drive** (a stick or disk, carried between computers and decks) or the **local** library of one computer |
-| A drive's database | `.zlktr/library.db` on the drive, beside what else is ours there ([drive.md](drive.md); `constants.drive`). One root: the drive. It is the library's one database: what can be made again from the audio lies in a container of our own under `.zlktr`, which the `asset` table points into (O10) |
+| A drive's database | `.zlktr/library.db` on the drive, beside what else is ours there ([drive.md](drive.md)). One root: the drive. It is the library's one database: what can be made again from the audio lies in a container of our own under `.zlktr`, which the `asset` table points into (O10) |
 | The local database | in the application's data directory (macOS: `~/Library/Application Support/zlktr/library.db`). Several roots: the folders the DJ added, on any volume |
 | Same schema | both are this schema at the same `user_version`. The desktop opens a drive's file with the deck's rules, not its own |
 
@@ -30,7 +31,20 @@ browsing, its whole `library.db` is read as a file and opened read-only
 ([wire.md](wire.md#records)); what is written to it crosses as records.
 
 `LibraryKind.remote` retains its reserved number. A `file` row is a description and never a promise of
-bytes, on every kind ([model.md](model.md#a-library-with-no-audio)).
+bytes, on every kind ([below](#a-library-with-no-audio)).
+
+### A library with no audio
+
+The server holds a library of kind `remote`: its rows and its files' checksums, and no
+file. So nothing in the model may assume that a library's audio can be read where its
+rows are:
+
+| Rule | |
+|---|---|
+| A `File` row is a description, not a promise of bytes | `audio_key` and the content hash identify it; whether its bytes are reachable is the holder's state, not the row's |
+| A track is named by library and track `uid`, never by a path | already the rule for a drive in another device |
+| What needs audio (a load, a preview, analysis, a transfer's source) is refused by a library that has none | by name |
+| What needs no audio works alike on every kind | lists, tags, sessions, plays, notes, sync of rows, matching by `audio_key` |
 
 ## Opening and writing
 
@@ -76,9 +90,9 @@ ahead in fixed steps (`SQLITE_FCNTL_CHUNK_SIZE`) with free pages kept inside it.
 | `root` | a place this library's files are | `host_ref` is what the host needs to reopen the folder (a security-scoped bookmark on macOS) and never leaves the computer |
 | `file` | one audio file | its `path` is bytes, as the file system gave them ([open.md](../open.md), O26). `region_offset` and `region_bytes` are its audio region, what its audio key was made of ([audio-key.md](audio-key.md)), so a load needs no parse of the container to find it; `artwork` names the jog's artwork by its asset's `content_hash` ([drive.md](drive.md#a-tracks-artwork-for-a-decks-jog)) |
 | `track` | what a deck loads and a row shows | `kind`: stem set or deck program (provisional, O3) |
-| `track_file` | stem *n* of a track | a plain file is stem 0 alone; a stem set has up to `constants.stems.max` |
-| `point` | the cue, a hot cue, a loop | at most the 17 `Point.valid` allows. Two colours: `swatch`, an index into the palette, and `colour`, what the source gave, which a palette change re-maps from. Across libraries a point is (its track's `uid`, `kind`, `slot`): a cleared slot is that key's tombstone |
-| `row_waveform` | the browser's 256-column waveform | [model.md](model.md#waveforms) |
+| `track_file` | stem *n* of a track | a plain file is stem 0 alone; a stem set has up to 8 (provisional, O3) |
+| `point` | the cue, a hot cue, a loop | at most 17: the cue, 8 hot cues and 8 loops. Two colours: `swatch`, an index into the palette, and `colour`, what the source gave, which a palette change re-maps from. Across libraries a point is (its track's `uid`, `kind`, `slot`): a cleared slot is that key's tombstone |
+| `row_waveform` | the browser's waveform of a row, 256 columns | a column is [model.md](model.md#waveforms)'s |
 | `list`, `list_track` | the side bar's tree; a playlist's tracks | `kind` is folder, playlist or filter. A filter view is a `list` with an expression, and its matches as last worked out in `list_track` |
 | `tag`, `track_tag` | a DJ's own label on tracks | the desktop's proposal, not approved policy (O8). Two names equal under the fold's tables alone (case, accents, width: step 2 of [sort-key.md](sort-key.md#the-fold-in-order), no article dropped and no number rewritten) are one tag: the writer refuses the second. "The Warmup" and "Warmup", "Set 01" and "Set 1", are two tags. Sync joins such names rather than refusing them ([sync.md](sync.md#merge-rules)) |
 | `device` | a controller or computer this library has met | a controller's uid is derived from its factory values ([units.md](units.md#a-controllers-uid)); no address or serial is stored |
@@ -104,7 +118,7 @@ whether a device or a library is connected now, which is state held in memory
 **A reference is named for what it refers to.** `file.root`, `track_file.track` and
 `.file`, `point.track`, `list.parent`, `list_track.list` and `.track`, `track_tag.track`
 and `.tag`, `session.device`, `play.session` and `.track` hold the referred row's `id` in
-this file. A row read into [model.md](model.md)'s types, or sent as a record, names the same
+this file. A row in memory, or sent as a record, names the same
 row by its `uid`, and a file by its `audio_key`: whoever reads it makes the join. One column
 holds a uid itself: `note.target`, since a note may arrive before what it is on.
 
@@ -112,6 +126,46 @@ That a stem set's stems are one length is the writer's rule and not a `CHECK`; t
 refuses a set that breaks it. A track that two libraries scanned independently has two
 `uid`s and one `audio_key`: sync joins them on stem 0's key and the copy adopts the source's
 `uid` ([sync.md](sync.md#matching)).
+
+## Stored numbers
+
+What a column that holds a kind holds. A number, once a drive has been written with it, is never
+given another meaning.
+
+| Enum | Cases |
+|---|---|
+| `LibraryKind` | local 0, drive 1, remote 2 (a server's: rows and checksums, no audio) |
+| `ItemKind` (provisional) | stem_set 0, deck_program 1 |
+| `Container` | wav 0, aiff 1, flac 2, mp3 3, m4a 4 |
+| `Encoding` | pcm 0, flac 1, mp3 2, aac 3, alac 4 |
+| `Analysis` | none 0, partial 1, complete 2 |
+| `PointKind` | cue 0, hot_cue 1, loop 2 |
+| `GridState` | none 0, tempo 1, grid 2 |
+| `ListKind` | folder 0, playlist 1, filter 2 |
+| `NoteTarget` | track 0, session 1, play 2, list 3 |
+| `DeviceKind` | as [`model.device`](../../src/model/device.zig) has it, the one enum of these in code |
+| `Content` | unknown 0, clean 1, explicit 2 |
+| `VariationKind` | original 0, remix 1, edit 2, instrumental 3, acapella 4, stems 5, other 6. The order is the rank's |
+| `Rotation` | cold 0, one to three 1 to 3 |
+| `OnAirBasis` | none 0, fader_up 1, direct 2 (no mixer between the deck and the outputs: a deck that plays is heard). Stored beside `heard_ms`, so that a fuller basis later does not change what an old play meant |
+| `KeyAlgorithm` | ed25519 1. A library with no key stores neither it nor a key |
+
+A browser sorts by a column and a direction: title, artist, album, genre, tempo, key, rating,
+added, play count or last played.
+
+### Numbers
+
+| Number | Value | |
+|---|---|---|
+| `application_id` | 0x5A4C4B54, "ZLKT" | SQLite's |
+| `user_version` | 1 | SQLite's; a device refuses, by name, a version it does not know |
+| Page size | 4,096 | measured best on the unit |
+| `auto_vacuum` | 0, none | provisional: a drive's free pages stay in its file, so a write while a set plays takes no space and moves no page |
+| A drive's `journal_size_limit` | 4 MiB | provisional, a guess |
+| `transaction_rows` | 256 | provisional: to measure on the unit |
+| `list_position_step` | 1,024 | how far apart positions are on insert |
+| `quality` | lossless: 1,000,000 + bits a sample * 1,000 + the rate in kHz; else its bit rate in kbit/s | any lossless file above any lossy one |
+| A library's public key | at most 64 bytes | |
 
 ## Changes and their writers
 
@@ -123,7 +177,7 @@ or a removed stem crosses as a delete. A list has changed since a peer's rev whe
 
 | Rule | |
 |---|---|
-| A transaction writes at most `constants.schema.transaction_rows` rows | in every library a deck may read and by every writer, the local library's included (D21). PROVISIONAL, to measure on the unit: it is the least `changes_rows` a device may state, so an answer that never splits a rev fits every device |
+| A transaction writes at most `transaction_rows` rows | in every library a deck may read and by every writer, the local library's included (D21). PROVISIONAL, to measure on the unit: it is the least `changes_rows` a device may state, so an answer that never splits a rev fits every device |
 | Each transaction is whole on its own | what a row names (file before track, track before point and track_file, list before list_track) is committed in the same transaction or an earlier one, so a reader stopping between any two sees nothing dangling |
 | Its writer is one `rev_writer` row | not a column on every row |
 
@@ -135,7 +189,7 @@ or a removed stem crosses as a delete. A list has changed since a peer's rev whe
 | `play_count`, `last_played_rev`, `last_played_ms` | worked out from `play` (above): the count of the track's rows with `counted = 1`, the `rev` of the latest, and its wall time where one is known. They exist so the browser sorts along an index; "last played" sorts by `last_played_rev`, which needs no clock. A sync that brings plays in works them out again |
 | `rotation` | flames, 0 to 3, as last worked out by a device with a clock (below) |
 | `content` | unknown, clean or explicit |
-| `quality` | how good the audio's encoding is (`File.quality`, from stem 0's `file` row at scan; the formula's numbers in `constants.schema`) |
+| `quality` | how good the audio's encoding is (`File.quality`, from stem 0's `file` row at scan; the formula is [below](#numbers)) |
 | `title_key`, `artist_key`, `album_key`, `genre_key` | the sort keys of the four sorted text columns, written with the text ([schema.md](schema.md#sorting-text-a-sort-key)) |
 
 ### Variations
@@ -157,7 +211,23 @@ The forms of one piece share a `variation_group`; there is no parent.
 file in it changes: a pinned member; then by kind, in the enum's order; then by `quality`,
 best first; then the older `added_ms`. Grouping is the DJ's act, on the desktop, which may
 propose groups and never groups by itself. What hiding selects is
-[model.md](model.md#hiding).
+[below](#hiding).
+
+### Hiding
+
+What the DJ has switched off in the browser, a set sent with a query.
+Nothing is deleted or changed by it. Each is a predicate along the sort's index. It is to be
+held as a setting, `browse.hide`, so that it travels with the drive: [the settings
+table](settings.md) has no such row yet, and no kind that holds a set.
+
+| Case | Hides | Predicate |
+|---|---|---|
+| `played` | tracks with a counted play in the running session | on the deck, a set held in memory for the session |
+| `variations` | every member of a variation group but the best-ranked one still showing | `variation_rank = 0` |
+| `explicit` | tracks marked explicit: "clean only" | `content <> explicit` |
+| `variations` and `explicit` | a group whose best member is explicit shows its best clean one | not explicit, and no member of its group that is not explicit has a lower rank: one short range of `track_variation` a row |
+
+### Rotation
 
 **Rotation** is how often a track has been played lately: counted plays in a window ending
 now, against three thresholds, both settings (`rotation.window_days`, `rotation.flames`).
@@ -198,9 +268,9 @@ its own tracks and nothing dangles when the other drive is absent.
 ## Lists and filter views
 
 A folder holds lists; a playlist holds `list_track` rows in an order the DJ set; a filter
-view holds an expression ([model.md](model.md#the-filter-grammar)) and shows what matches.
+view holds an expression ([below](#the-filter-grammar)) and shows what matches.
 
-`list_track.position` values are spaced `constants.schema.list_position_step` apart on
+`list_track.position` values are spaced `list_position_step` apart on
 insert, so a move writes one row; a list is renumbered only when a gap runs out, in one
 transaction.
 
@@ -208,7 +278,27 @@ The desktop evaluates a filter live. For a drive it works the matches out when i
 drive and stores them as `list_track` rows, with the library's `rev` in
 `list.materialised_rev`: the deck shows a filter view as a playlist and evaluates nothing
 while decks play, and says so when `materialised_rev` is behind. Text search on the deck is
-by prefix along a sort key's index ([sort-key.md](sort-key.md)).
+by prefix along a sort key's index, for which no function is written ([sort-key.md](sort-key.md#gaps)).
+
+### The filter grammar
+
+A filter view's text ([above](#lists-and-filter-views)). One grammar, one
+parser, in Core; not written.
+
+```
+filter  = term { ("and" | "or") term }
+term    = ["not"] ( field op value | field value ".." value | "tag" ":" name | "in" ":" list-name | "(" filter ")" )
+field   = title | artist | album | genre | label | bpm | key | rating | year | added | plays | last_played | rotation | kind
+op      = "=" | "!=" | "<" | "<=" | ">" | ">=" | "~"          # "~" is contains
+```
+
+`bpm 122..128 and rating >= 4 and not tag:warmup` parses to a tree of `Filter.Node` (a
+tagged union: `compare`, `range`, `tag`, `in_list`, `not`, `all`, `any`), which one
+function turns into a `WHERE` clause with its parameters and the index it runs along. A
+`bpm` is typed in beats a minute and read into `MicroBpm` with integer arithmetic and no
+float, as a tag's tempo is ([tags.md](tags.md)): digits, an optional point and up to six
+decimals, so `bpm 122.5..124` parses. The desktop evaluates a filter live; a deck reads its matches
+as rows ([above](#lists-and-filter-views)).
 
 ## Limits
 
@@ -220,7 +310,7 @@ by prefix along a sort key's index ([sort-key.md](sort-key.md)).
 | Row waveforms | 1 KiB a track: 45 MB at that size | |
 | Indexes on `track` | twelve | **to measure** |
 
-A test of `src/library/schema.zig` holds the plans: a screen along each of the ten sorts,
+The plans were checked by a test when the schema was written: a screen along each of the ten sorts,
 either way, from a cursor, with tombstones, explicit tracks and all but the first variation
 hidden, searches its index and neither scans nor builds a temporary B-tree; and "what changed
 since" searches the `rev` index of each table that has one. The sort indexes hold `deleted`,
@@ -237,11 +327,11 @@ rating is thousands of index entries.
 |---|
 | Not measured: the database's size at 43,669 tracks, the time to open it on the unit, a batched write's cost with twelve indexes on `track`, and hidden rows skipped along a sort's index |
 | Search by text beyond a prefix: FTS5 is the desktop's, in a file of its own ([schema.md](schema.md#what-a-drives-file-may-hold)); the deck searches by prefix |
+| The filter grammar's bounds: the longest expression, the deepest tree, and whether `~` can run along an index, which it cannot on a deck |
 | `AssetKind`'s cases and numbers, which the `asset` table's `kind` holds, come with the container's code ([container.md](container.md), proposed, Q1 to Q7 with the owner). How a library knows an asset's bytes are gone is the container's check (`Entry.check`) |
 | `file` and `tag` have a `rev` and no index on it, so "what changed since" in them is a scan; `library`'s `rev` means something else |
 | A row whose sorted column is NULL (no tempo, key, added time or play) is in no range of `column > ?`: the browser's statements must read those rows in a range of their own (`column IS NULL AND id > ?`), first or last |
 | What a scan needs of `file`, `track`, `track_file`, `point` and `root` is proposed in [import.md](import.md#the-tables), with one new table, and two more beside a store of columns: a file gone has no row, a track keeps its audio's key, and what a person set is told from what a file said. With it a transaction's order is track before file or beside it, `region_offset` and `region_bytes` of a converted file are not what its key was made of, and `quality` is not taken from one. Not in [schema.sql](schema.sql) until it is agreed |
-| `model.library.File` has no field yet for the artwork |
 | Artwork: the jog's form is [drive.md](drive.md#a-tracks-artwork-for-a-decks-jog); larger art for the desktop is not placed |
 | How the desktop proposes variation groups, and whether a file's tags say clean or explicit |
 | The signing key's cap of 64 bytes holds Ed25519 and nothing post-quantum; a larger algorithm is a schema version. A stick cannot show that its key was invalidated, so a deck with no network honours it until a desktop rewrites the stick |

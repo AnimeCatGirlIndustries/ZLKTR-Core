@@ -135,7 +135,7 @@ is that write's reply, matched by 9P's own tag. Inside a device, the thread that
 command hands the controller a token of its own choosing to match the controller's answer:
 that token is the device's, and never on the wire.
 
-The answer is either accepted, with nothing more, or refused with a `Refusal`: `locked`, `heard`, `not_loadable`, `unknown_item`, `busy`, `queue_full`, or the
+The answer is either accepted, with nothing more, or refused with a `Refusal`: `locked`, `heard`, `unknown_item`, `busy`, or the
 disk thread's own. What an accepted command changed arrives in the state: a reader acts on
 the state, never on the answer.
 

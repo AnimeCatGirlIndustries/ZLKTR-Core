@@ -597,7 +597,7 @@ test "a write is whole or failed; each refusal is one fault" {
         .{ .not_a_directory, .not_a_file },
         .{ .read_only, .read_only },
         .{ .busy, .failing },
-        .{ .not_kept, .refused },
+        .{ .unknown_item, .refused },
     }) |case| {
         rig.tree.refuses = case[0];
         try testing.expectEqual(Result{ .failed = case[1] }, try rig.do(writeOf("a line\n"), ctl));

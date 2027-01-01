@@ -170,14 +170,10 @@ pub const Mark = struct {
         return chunkBytes(Wave.bodyBytes(m.frames));
     }
 
-    /// Where the pictures' chunk is, and its bytes whole with its head and pad (0 for a
-    /// file with none), given whether `Wave.check` found the waveform at `waveformAt`.
+    /// Where the pictures' chunk is, to the file's end (`fileBytes`, where a file with none
+    /// ends too), given whether `Wave.check` found the waveform at `waveformAt`.
     pub fn picturesAt(m: Mark, waveform: bool) u64 {
         return m.waveformAt() + (if (waveform) m.waveformBytes() else 0);
-    }
-
-    pub fn picturesBytes(m: Mark, waveform: bool) u64 {
-        return m.after_data -| (if (waveform) m.waveformBytes() else 0);
     }
 
     /// Where the overview's columns are: `Wave.overview_bytes` of them.
@@ -592,7 +588,7 @@ test "a file of every part: today's reader finds the audio where the layout says
     try testing.expectEqual(@as(u8, 'd'), file.items[@intCast(m.audio_offset + m.audioBytes() - 1)]);
     try testing.expectEqual(@as(u64, 6402 + 4132), m.picturesAt(true));
     try testing.expectEqual(l.picturesAt(), m.picturesAt(true));
-    try testing.expectEqual(@as(u64, 86), m.picturesBytes(true));
+    try testing.expectEqual(@as(u64, 86), m.fileBytes() - m.picturesAt(true));
     try testing.expectEqual(l.waveformAt(), m.waveformAt());
     try Wave.check(file.items[@intCast(m.waveformAt())..][0..Wave.lead_bytes], m);
     try testing.expectEqual(@as(u8, 'o'), file.items[@intCast(m.overviewAt())]);
@@ -623,7 +619,6 @@ test "a file with no tags, no waveform and no picture is its head, data's head a
     const m = (try markOf(file.items[0..head_bytes])).?;
     try testing.expectEqual(@as(u64, 122), m.fileBytes());
     try testing.expectEqual(@as(u64, 122), m.picturesAt(false));
-    try testing.expectEqual(@as(u64, 0), m.picturesBytes(false));
 }
 
 test "the most before the first sample is 65,636 bytes, and an hour's waveform chunk 1,444,120" {
@@ -672,7 +667,6 @@ test "a file with pictures and no waveform: what follows the audio is not taken 
     try testing.expectEqual(@as(u32, 4132), m.after_data);
     try testing.expectError(error.Mismatch, Wave.check(file.items[@intCast(m.waveformAt())..][0..Wave.lead_bytes], m));
     try testing.expectEqual(@as(u64, 92 + 6000), m.picturesAt(false));
-    try testing.expectEqual(@as(u64, 4132), m.picturesBytes(false));
     try testing.expectEqualStrings("id3 ", file.items[@intCast(m.picturesAt(false))..][0..4]);
 }
 

@@ -1,6 +1,6 @@
 # zlktr-core: documentation
 
-Start with the [development guide](plan.md). The pure module owns portable state and real-time primitives. SQLite and MP3 decoding live in separate modules that link C.
+Start with the [development guide](plan.md). The pure module owns portable state and real-time primitives. MP3 decoding lives in a separate module that links C.
 
 | You want | Go to |
 |---|---|
@@ -10,14 +10,14 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | Unresolved format decisions | [open.md](open.md) |
 | The deck's review of the shared specs, and where each finding stands | [review-shared-specs.md](review-shared-specs.md) |
 | The order of work, and what is built | [plan.md](plan.md) |
-| The library: the schema, the database module, the container and how a platform supplies their I/O, as a plan with its questions | [library-plan.md](library-plan.md) |
+| The library's database and container, and how a platform would supply their I/O: a plan with its questions (proposed) | [library-plan.md](library-plan.md) |
 | The review of the data model, its state machines and its effects, here and in the deck | [review.md](review.md) |
 | Where a number is declared, and which numbers may be | [spec/constants.md](spec/constants.md) |
 | Frames, time, musical time, tempo, colour, identities | [spec/units.md](spec/units.md) |
-| The rows of a library, the stored enums, refusals, waveforms | [spec/model.md](spec/model.md) |
+| Waveforms, a track's grid and points, refusals | [spec/model.md](spec/model.md) |
 | What identifies a file's audio | [spec/audio-key.md](spec/audio-key.md) |
 | An audio file's tags: where they are, Serato's objects in them | [spec/tags.md](spec/tags.md) |
-| A file's facts as a library's rows, and what a scan found | [spec/import.md](spec/import.md) |
+| A file's facts read for a list, and what a scan found | [spec/import.md](spec/import.md) |
 | Serato's beat grid and cues and loops, decoded | [spec/serato.md](spec/serato.md) |
 | A deck's model: its state, what it is sent, an event applied, a block's step and what a block leaves; its cues and its loops, the plan across the projects (proposed) | [spec/deck.md](spec/deck.md) |
 | Reverse, censor, instant start, search, track search, the tracks in memory and the prepare playlists (proposed) | [spec/deck-transport.md](spec/deck-transport.md) |
@@ -37,8 +37,8 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | 9P between the programs: the client's design, its steps and what is measured | [ninep-plan.md](ninep-plan.md) |
 | Finding a 9P peer: multicast discovery, service announcements and remaining work | [spec/discovery.md](spec/discovery.md), [plan.md](plan.md#discovery-and-multicast) |
 | The shared mDNS codec: records, classes, sections, bounds and caller-owned storage | [spec/mdns.md](spec/mdns.md) |
-| The library database's tables, and what they mean | [spec/tables.md](spec/tables.md), [spec/schema.sql](spec/schema.sql) |
-| The database module: what the deck holds its API to | [spec/schema.md](spec/schema.md) |
+| The library database's tables, and what they mean (proposed) | [spec/tables.md](spec/tables.md), [spec/schema.sql](spec/schema.sql) |
+| The database module: what the deck holds its API to (proposed) | [spec/schema.md](spec/schema.md) |
 | How text is folded to a key that sorts | [spec/sort-key.md](spec/sort-key.md) |
 | The settings a DJ chooses, one table for every program | [spec/settings.md](spec/settings.md) |
 | What is ours on a drive; a track's artwork for a jog | [spec/drive.md](spec/drive.md) |

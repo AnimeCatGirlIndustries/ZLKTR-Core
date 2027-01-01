@@ -9,7 +9,6 @@
 const std = @import("std");
 const constants = @import("../constants.zig");
 const units = @import("../units.zig");
-const library = @import("library.zig");
 
 const Frames = units.Frames;
 
@@ -122,15 +121,6 @@ pub const Points = struct {
         }
     }
 
-    /// Put a library's point row into the set, as its shape says.
-    pub fn put(self: *Points, where: library.Point.Where, length: Frames) Error!void {
-        return switch (where) {
-            .cue => |frame| self.set(.cue, frame, length),
-            .hot_cue => |h| self.set(.{ .hot_cue = h.slot }, h.frame, length),
-            .loop => |l| self.setLoop(l.slot, l.in, l.out, length),
-        };
-    }
-
     /// What this set does not define, taken from `from`: each point not defined here that is
     /// defined there and is not one of `keep`. What is defined here stays, and a point of
     /// `keep` stays as it is, defined or not.
@@ -208,16 +198,6 @@ test "every point has a place of its own" {
     try testing.expectEqual(@as(?Frames, 1), p.cuePoint());
     for (0..hot_cues) |i| try testing.expectEqual(@as(?Frames, 10 + i), p.hotCue(i));
     for (0..loops) |i| try testing.expectEqual(@as(?Loop, .{ .in = 100 + i * 10, .out = 105 + i * 10 }), p.loopAt(i));
-}
-
-test "a library's point row goes into the set by its shape" {
-    var p: Points = .{};
-    const row: library.Point = .{ .kind = .loop, .slot = 3, .frame = 10, .end_frame = 20, .swatch = null, .colour = null, .name = null };
-    try p.put(row.where().?, 1000);
-    try testing.expectEqual(@as(?Loop, .{ .in = 10, .out = 20 }), p.loopAt(3));
-    const hot: library.Point = .{ .kind = .hot_cue, .slot = 1, .frame = 5, .end_frame = null, .swatch = null, .colour = null, .name = null };
-    try p.put(hot.where().?, 1000);
-    try testing.expectEqual(@as(?Frames, 5), p.hotCue(1));
 }
 
 test "a point cleared is not defined, its value is 0, and a set with the same points defined is the same value" {

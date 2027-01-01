@@ -1,12 +1,12 @@
 # Device keys and visit records
 
-Proposed device data. Only the signing key's algorithm and field limits are implemented here.
+Proposed device data. Nothing of it is built.
 
 ## A library's key
 
 A drive may carry its own public signing key. Its private half stays on the preparing desktop.
 
-The public key occupies the library row with its algorithm number. Enforce `constants.schema.sign_key_max_bytes` and refuse missing keys as `no_key` when a key is required.
+The public key occupies the library row with its algorithm number (Ed25519 is 1), and is at most 64 bytes. An act that needs the key is refused by name where the library has none.
 
 ## A drive's access key
 
@@ -311,9 +311,9 @@ The desktop supplies a display record over the local network.
 | Field | Is |
 |---|---|
 | `state` | a union: `pending` (asked, waiting for the visitor's word; a code shown only for a visitor with no drive), `active`, `ending`, `ended` with who ended it (`dj`, `deck`, `venue_admin`, `timeout`) |
-| `venue` | the venue's name, at most `constants.names.venue_max_bytes` |
-| `label` | the controller's label, at most `constants.names.label_max_bytes` |
-| `visitor` | the visitor's display name, at most `constants.names.label_max_bytes` |
+| `venue` | the venue's name, at most 48 bytes |
+| `label` | the controller's label, at most 32 bytes |
+| `visitor` | the visitor's display name, at most 32 bytes |
 | `left_s` | the time left, in seconds counted from the message: a deck has no clock |
 
 Names are UTF-8 in NFC, checked by the desktop before it sends and enforced by the deck.

@@ -79,8 +79,8 @@ nothing adds two tempos, so the conversions take and give the type and the 128-b
 arithmetic stays inside this file's functions. `Beats` stays an alias of `i64`: it is a
 position that the timeline, the follow stage and the grid add, subtract, reduce by the
 quantum and scale every block, and Zig already refuses to mix it with a `u64` without a
-cast. `Frames`, `MicroBpm` and `Rev` become types of their own too. Not yet done; today
-all five are aliases.
+cast. `Frames` and `MicroBpm` become types of their own too. Not yet done; today
+they are aliases.
 
 ## Colour
 
@@ -94,7 +94,6 @@ reader. It is not alpha.
 |---|---|---|
 | `Uid` | a row, the same in every library it is copied to: 64 random bits | whoever creates the row, from random bits the caller supplies. The library draws none |
 | `AudioKey` | a file's audio ([audio-key.md](audio-key.md)) | `audio_key.compute` |
-| `Rev` (`u64`) | a library's change counter | the library's one writer. Ordered within one library only |
 
 ### A controller's uid
 

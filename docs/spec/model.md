@@ -1,98 +1,7 @@
-# The model: what a library holds
+# The model: a track's data, and refusals
 
-[`src/model/`](../../src/model), [`src/refusal.zig`](../../src/refusal.zig). The tables
-these mirror, and why they have their shape, are [tables.md](tables.md) and
-[schema.sql](schema.sql); this says what the types are here.
-
-## Stored enums
-
-[`model/enums.zig`](../../src/model/enums.zig). Each has an explicit number a case. A case
-is never renumbered and a number never reused; a new case takes the next number; one test
-pins every case. A number read from a drive or a wire becomes an enum through
-`fromStored`, which gives null for one this build does not know.
-
-| Enum | Cases |
-|---|---|
-| `LibraryKind` | local, drive, remote (a server's: rows and checksums, no audio) |
-| `ItemKind` (provisional) | stem_set, deck_program |
-| `Container` | wav, aiff, flac, mp3, m4a |
-| `Encoding` | pcm, flac, mp3, aac, alac |
-| `Analysis` | none, partial, complete |
-| `PointKind` | cue, hot_cue, loop |
-| `GridState` | none, tempo, grid |
-| `ListKind` | folder, playlist, filter |
-| `NoteTarget` | track, session, play, list |
-| `DeviceKind` | desktop, xdj_xz, server. Grows by a case |
-| `Content` | unknown, clean, explicit |
-| `VariationKind` | original, remix, edit, instrumental, acapella, stems, other. The order is the rank's |
-| `Rating` | unrated, one to five |
-| `Rotation` | cold, one to three |
-| `SortColumn` | title, artist, album, genre, tempo, key, rating, added, play_count, last_played |
-| `Hide`, `Hidden` | played, variations, explicit; a set of them |
-| `KeyAlgorithm` | ed25519 (1). The algorithm of a library's public key, stored before its bytes; a library with no key stores neither |
-| `OnAir` | unknown, yes, no |
-| `OnAirBasis` | none, fader_up, direct (no mixer between the deck and the outputs: a deck that plays is heard) |
-
-A sort is a `SortColumn` and a direction: data, so a browser has no fixed list of sorts.
-
-### Hiding
-
-What the DJ has switched off in the browser: a `Hidden`, a set of `Hide`, sent with a query.
-Nothing is deleted or changed by it. Each is a predicate along the sort's index. It is to be
-held as a setting, `browse.hide`, so that it travels with the drive: [the settings
-table](settings.md) has no such row yet, and no kind that holds a set.
-
-| Case | Hides | Predicate |
-|---|---|---|
-| `played` | tracks with a counted play in the running session | on the deck, a set held in memory for the session |
-| `variations` | every member of a variation group but the best-ranked one still showing | `variation_rank = 0` |
-| `explicit` | tracks marked explicit: "clean only" | `content <> explicit` |
-| `variations` and `explicit` | a group whose best member is explicit shows its best clean one | not explicit, and no member of its group that is not explicit has a lower rank: one short range of `track_variation` a row |
-
-## Library data
-
-[`model/library.zig`](../../src/model/library.zig): `Library`, `Root`, `File`, `Track`,
-`Stem`, `Point`, `List`, `Tag`, `Session`, `Play`, `Note`. Each mirrors its table; a field
-is the column of the same name, and a reference names its row by `uid` (a file by
-`audio_key`) where the column holds the row's `id` in the file ([tables.md](tables.md#what-identifies-what)). `Listing` is one row of a browser's screen: a track and
-what is worked out as it is read.
-
-**These are views.** Every `[]const u8` in a row is borrowed from whoever produced the row
-(a record being decoded, a statement being stepped) and is valid until that producer's
-buffer is reused or its statement stepped. A row owns nothing and frees nothing; to keep
-one, copy what it points to. A row never goes in a ring or a published value: what
-crosses threads is a fixed-size value with no slice in it. Text is UTF-8 bytes; a path is
-bytes, compared as bytes.
-
-| Function | Says |
-|---|---|
-| `File.quality` | how good the encoding is: any lossless file above any lossy one |
-| `Stem.valid` | the index is one of the set's |
-| `Point.valid(length)` | the point is one of the 17, inside its track, a loop's end after its start, its swatch one of the palette's |
-
-Where a field's type says more than its column, each for a stated reason:
-
-| Field | Type | Column | Why |
-|---|---|---|---|
-| every colour | `Colour`, `0x00RRGGBB` in a u32 | `INTEGER` | Display/GPU; a colour in the settings table is to hold the same form |
-| `Play.heard_basis` | `OnAirBasis`, beside `heard_ms` | `INTEGER NOT NULL`, `none` when nothing was judged | Mixer: "heard" today is "the fader is not at the bottom" alone; the basis is stored so a fuller one later does not change what an old play meant |
-| `Stem.stem` | `u8`, checked | `INTEGER`, 0 to 7 | an odd-width field has no place in a record's layout |
-| `Track.key` | its stored number | `INTEGER` | the cases are undecided (O7) |
-| wall times | `WallMs`, session times `SessionMs` | `INTEGER` | [units.md](units.md#time) |
-| references | `Uid`, or `AudioKey` for a file | the row's `id` in the file | `id` never leaves the file ([tables.md](tables.md#what-identifies-what)) |
-
-## A library with no audio
-
-The server holds a library of kind `remote`: its rows and its files' checksums, and no
-file. So nothing in the model may assume that a library's audio can be read where its
-rows are:
-
-| Rule | |
-|---|---|
-| A `File` row is a description, not a promise of bytes | `audio_key` and the content hash identify it; whether its bytes are reachable is the holder's state, not the row's |
-| A track is named by library and track `uid`, never by a path | already the rule for a drive in another device |
-| What needs audio (a load, a preview, analysis, a transfer's source) is refused by a library that has none | by name: `no_audio` |
-| What needs no audio works alike on every kind | lists, tags, sessions, plays, notes, sync of rows, matching by `audio_key` |
+[`src/model/`](../../src/model), [`src/refusal.zig`](../../src/refusal.zig). What a library's
+rows are to hold is a proposal, and is [tables.md](tables.md)'s.
 
 ## Refusals
 
@@ -106,17 +15,15 @@ and what 9P's `error` reply carries, so the two ends say one thing.
 | A file's format | 32.. | the same |
 | A device's capacity | 64.. | the same; UI/Interaction |
 | An act asked of a deck | 96.. | UI/Interaction |
-| A library, and the drive it is on | 128.. | the desktop's `LibraryPresence` and `StickRefusal`; the deck's sockets. `unknown_schema` is one word for a version a device does not know, newer or older: a deck refuses both |
-| Sync and transfer | 160.. | [tree.md](tree.md), [sync.md](sync.md). `not_kept` (163) has no user; 162 is kept for the library session's `batch_too_large` |
+| A library, and the drive it is on | 128.. | the desktop's `LibraryPresence`; the deck's sockets |
+| Sync and transfer | 160.. | [tree.md](tree.md), [sync.md](sync.md) |
 | The protocol | 192.. | the 9P codec ([ninep.md](ninep.md)); `not_paired` is an attach with no pairing that succeeded on its connection |
 
-`no_key`, in the library's group, is an act that needs a library's key asked of a library
-that carries none. `not_a_library` is a file opened as a library that is not one: not
-SQLite's, or with another `application_id` ([schema.md](schema.md#in-code)). The server has no words here: it speaks HTTP, and its answers are its
+A case is here when a program says it. One that no program says any more is taken out, and its
+number is not used again. The server has no words here: it speaks HTTP, and its answers are its
 own.
 
-`encrypted` is a computer's to say: a deck cannot tell an encrypted drive from another
-that is not exFAT. A configuration's refusals (`not_a_setting`, `wrong_value`, a file too
+A configuration's refusals (`not_a_setting`, `wrong_value`, a file too
 long, and the rest) get a group of their own, with a word for the file's length that is
 not `too_long`, when the tree's settings file is written.
 
@@ -148,33 +55,12 @@ places:
 | a far end's `Refusal` | a `Fault` | [`files.peer.faultOf`](ninep.md#a-session-as-a-volume) |
 | an audio header's error | a `Refusal` | `audio.refusal`. The deck's loader says `incomplete` itself for a header longer than its load window |
 | a page form's mark that is not right | `unsupported_encoding` or `incomplete` | `xz:disk/Loader.zig`, `formOf` |
-| a library's error | a `Refusal` | `library.refusal` |
 | a `Fault` in a load | `open_failed` or `read_failed` | `xz:disk/Loader.zig`: the word is the step that failed, which a `Fault` alone does not know. The log has the `Fault` |
 | a `Fault` on a socket's first sector | `unreadable` | `xz:threads/Disk.zig`; its log has the `Fault` |
 | a mount that failed | `not_mounted` | `xz:disk/volume.zig`; the mounter's log has the kernel's error, or that the root did not open |
 | Desktop's system errors | a `Refusal` | `dt:src/app/net/Serve.zig`, at the act that failed. Desktop makes no `Fault` |
 
 A load's `no_stick` comes of no error: its drive or its desktop is not there.
-
-## The filter grammar
-
-A filter view's text ([tables.md](tables.md#lists-and-filter-views)). One grammar, one
-parser, here; not yet in code.
-
-```
-filter  = term { ("and" | "or") term }
-term    = ["not"] ( field op value | field value ".." value | "tag" ":" name | "in" ":" list-name | "(" filter ")" )
-field   = title | artist | album | genre | label | bpm | key | rating | year | added | plays | last_played | rotation | kind
-op      = "=" | "!=" | "<" | "<=" | ">" | ">=" | "~"          # "~" is contains
-```
-
-`bpm 122..128 and rating >= 4 and not tag:warmup` parses to a tree of `Filter.Node` (a
-tagged union: `compare`, `range`, `tag`, `in_list`, `not`, `all`, `any`), which one
-function turns into a `WHERE` clause with its parameters and the index it runs along. A
-`bpm` is typed in beats a minute and read into `MicroBpm` with integer arithmetic and no
-float, as a tag's tempo is ([tags.md](tags.md)): digits, an optional point and up to six
-decimals, so `bpm 122.5..124` parses. The desktop evaluates a filter live; a deck reads its matches
-as rows ([tables.md](tables.md#lists-and-filter-views)).
 
 ## Waveforms
 
@@ -185,17 +71,10 @@ absolute sample) and `low`, `mid`, `high` (band energies), each 0 to 255.
 | Waveform | Columns | Is |
 |---|---|---|
 | `Overview` | 1,024 | the whole track, whatever its length |
-| `Row` | 256 | one row of a browser. The desktop's view |
-| Detail | 100 rows a second of the track's own audio | a deck's scrolling picture. A row is the file's rate over 100, in frames (`detailRowFrames`): 441 at 44,100 Hz, 480 at 48,000. Stored in chunks of 1,024 rows (provisional). How many pixels a row takes is a screen's |
+| Detail | 100 rows a second of the track's own audio | a deck's scrolling picture. A row is the file's rate over 100, in frames (`detailRowFrames`): 441 at 44,100 Hz, 480 at 48,000. How many pixels a row takes is a screen's |
 
 A screen's own sizes (the strip a deck draws, the jog's ring) are that screen's:
 consumers resample.
-
-## The palette
-
-A palette is an ordered table of named roles, each a colour. The roles are data: they are to be
-settings rows a device reads ([settings.md](settings.md#gaps) has none yet), never a list here. Two things are shared, and only these: there are
-16 swatches, and a point's `swatch` *n* is the role `swatch_<n>` of the palette in force.
 
 ## The grid
 
@@ -215,8 +94,7 @@ table (`rt.Published`), no float, no next-beat search, no stated-bar flag. A gri
 
 [`model/points.zig`](../../src/model/points.zig). A track's defined points as one value: the
 cue, eight hot cues, eight loops, and a word of which are defined, 208 bytes with no
-optional in it. `set` and `setLoop` refuse what is no point by name; `put` takes a library
-row's typed shape (`Point.where()`), so a row and the set meet in one place; `clear` takes a point out ([below](#a-cleared-point-and-a-loop-of-beats)).
+optional in it. `set` and `setLoop` refuse what is no point by name; `clear` takes a point out ([below](#a-cleared-point-and-a-loop-of-beats)).
 Jumping to a point is the deck's.
 
 ### A cleared point, and a loop of beats
@@ -322,9 +200,5 @@ file: [device-state.md](device-state.md#devices-and-libraries).
 
 | Gap |
 |---|
-| The item's shape and the key: provisional ([open.md](../open.md), O3, O7) |
-| The tag tables and the sync merge rules are the desktop's proposals, not approved policys (O8) |
-| The filter grammar's parser and its bounds: the longest expression, the deepest tree, and whether `~` (contains) can run along an index, which it cannot on a deck |
-| No row has an owned, fixed-capacity form in code yet. It is designed ([schema.md](schema.md#bounded-work)): a type made from a table of caps the caller gives at compile time, with no slice in it, and it comes with the schema module |
 | The waveform's band edges are the analysis's and are not fixed |
 | A file whose rate is not a multiple of 100 has no whole number of frames a detail row; `detailRowFrames` gives null for it. The deck refuses such rates today |

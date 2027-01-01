@@ -5,7 +5,7 @@
 //!
 //!   constants   every number and name the library fixes, once
 //!   units       frames, the three kinds of time, musical time and tempo, colour
-//!   ids         Uid, AudioKey, Rev
+//!   ids         Uid, AudioKey
 //!   text        text held in a value, at most so many bytes of it
 //!   refusal     the one closed set of refusals, by word
 //!   model       what a library holds: stored enums, rows, the waveform column

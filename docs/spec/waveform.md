@@ -19,7 +19,7 @@ their three bands stay 0 until an analysis has its own plan.
 |---|---|
 | `zlktr-xz`, `src/deck/disk/Loader.zig` | `Overview(overview_columns, …)` fed each page as it is made, its `filled` published with the load beside it; `Detail` begun at a track's start, fed each page, moved with the playhead (`follow`), the rows a move gained made from the pages resident (`wants`, `chunk`) |
 | `zlktr-xz`, `src/deck/control/jog_view.zig`, `scene/`, `display/` | read the columns as now; unchanged but for the type's name |
-| the desktop's scan | `Overview(overview_columns, …)` and `Overview(row_columns, …)` over a track decoded front to back; `Detail(detail_chunk_rows, …)` begun at each stored chunk's first row, never moved |
+| a file put into a deck's page form (`audio/converting.zig`) | `Overview(overview_columns, …)` over the track as it is converted |
 
 ## Interfaces
 

@@ -673,20 +673,6 @@ pub const Texts = struct {
         return buffer[self.at[i]..][0..self.len[i]];
     }
 
-    /// The year the tags state: the first four characters of the year's text as a number
-    /// (`1999`, `2019-05-01`). Null when there is none, it was cut, or it does not begin
-    /// with four digits.
-    pub fn year(self: *const Texts, buffer: []const u8) ?u16 {
-        const said = self.get(buffer, .year) orelse return null;
-        if (said.len < 4) return null;
-        var value: u16 = 0;
-        for (said[0..4]) |c| {
-            if (!std.ascii.isDigit(c)) return null;
-            value = value * 10 + (c - '0');
-        }
-        return value;
-    }
-
     /// Take what `read` found of `field`, written at `buffer[self.used..]`.
     fn take(self: *Texts, field: Field, read: Read) void {
         if (read.bad) return self.bad.insert(field);
@@ -1650,28 +1636,6 @@ test "the text vectors: each file's fields, cut and bad, as testdata/tag_text.tx
         count += 1;
     }
     try testing.expectEqual(@as(usize, 131), count);
-}
-
-test "a year is the first four digits of the year's text" {
-    var out: std.ArrayList(u8) = .empty;
-    defer out.deinit(testing.allocator);
-    var frames: std.ArrayList(u8) = .empty;
-    defer frames.deinit(testing.allocator);
-    try build.frame(&frames, "TYER", "\x002019-05-01");
-    var tag: std.ArrayList(u8) = .empty;
-    defer tag.deinit(testing.allocator);
-    try build.tag(&tag, frames.items);
-    try build.wav(&out, tag.items);
-    var buffer: [32]u8 = undefined;
-    const found = try texts(Bytes{ .bytes = out.items }, out.items.len, &buffer);
-    try testing.expectEqualStrings("2019-05-01", found.get(&buffer, .year).?);
-    try testing.expectEqual(@as(?u16, 2019), found.year(&buffer));
-    try testing.expectEqual(@as(?[]const u8, null), found.get(&buffer, .title));
-    // cut short of four digits, or not digits, is no year
-    var small: [3]u8 = undefined;
-    const cut = try texts(Bytes{ .bytes = out.items }, out.items.len, &small);
-    try testing.expect(cut.cut.contains(.year));
-    try testing.expectEqual(@as(?u16, null), cut.year(&small));
 }
 
 test "a frame says whether its body lies as its own bytes" {

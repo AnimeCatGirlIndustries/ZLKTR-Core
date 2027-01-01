@@ -1,21 +1,13 @@
-# import: a file's facts, its rows, and what a scan found
+# import: a file's facts, and what a scan found
 
-**Built**, but for [what a store does](#with-a-store), which is **proposed**. `read` and
-`trackRow` are agreed by the desktop. Phase 3 of the [library plan](../library-development.md#order-of-work). For the desktop's scan
+**Built**, but for [what a store does](#with-a-store), which is **proposed**. For the desktop's scan
 (`zlktr-desktop`, `docs/spec/library.md`), which walks folders, opens files and holds the
 results. Core opens nothing, waits for nothing and allocates nothing.
-
-In `src/import.zig`:
-
-| Piece | From | To |
-|---|---|---|
-| `read` | one open file | its facts, a value |
-| `trackRow`, `fileRow` | facts, and what only the caller knows | the rows of `model.library` |
 
 ## Reading a file
 
 ```zig
-pub fn read(source: anytype, file_bytes: u64, room: *Room, marks: ?*Marks) error{ReadFailed}!Read
+pub fn read(source: anytype, file_bytes: u64, room: *Room) error{ReadFailed}!Read
 pub const Read = union(enum) { audio: Facts, refused: Refusal };
 ```
 
@@ -23,94 +15,40 @@ pub const Read = union(enum) { audio: Facts, refused: Refusal };
 |---|---|
 | `source` | the caller's, `readAt(offset, buffer) error{ReadFailed}!usize`, as every reader here takes. It is asked for ranges anywhere in the file. Only an MP3 whose tag does not say its length is read through, five bytes a frame ([audio.md](audio.md#an-mp3-that-does-not-say-its-length)) |
 | To stop a scan | the source answers `ReadFailed` once the scan is cancelled. `read` then returns at once, having kept nothing. So a scan stops between any two reads, and the caller, who knows that it cancelled, tells that from a file that could not be read |
-| Largest step | one `readAt` of 64 KiB, the audio key's window. Between two reads there is at most that much to hash |
-| Memory | `Room`, fixed and the caller's, one a scan: the key's window, the texts' buffer and the marks' working room. `Facts` holds no pointer; its texts lie in `room` until the next `read` |
-| Bytes of one file | about 200 KiB for a file longer than that: three windows for the key, a few KiB of headers and tags. Held by a test: at most 8 KiB over the windows for a tag with every field. A tag made to be hard to read costs more, bounded by `constants.tags` |
-| The audio key | part of it, and it does not need the whole file: at most three windows ([audio-key.md](audio-key.md)) |
+| Memory | `Room`, fixed and the caller's, one a scan: the texts' buffer. `Facts` holds no pointer; its texts lie in `room` until the next `read` |
+| Bytes of one file | a few KiB of headers and tags, none of its audio. Held by a test: at most 8 KiB for a tag with every field. A tag made to be hard to read costs more, bounded by `constants.tags` |
 
-A file takes about 50 to 60 reads without marks and about 100 to 160 with them (counted on a file a
-container with a full tag). All but the key's are short and most lie beside the one before, so a
-source over a slow medium keeps a buffer. A FLAC, a WAV or an AIFF is read at four or five places
-apart. An MP3 that does not say its length takes one short read a frame more, in the file's order:
-by arithmetic some 11,500 for five minutes. A first scan of 50,000 of them reads about 10 GB. By arithmetic, not measured: minutes on a
-solid-state disk; over an hour where a read at a new place takes 20 to 30 ms, as on the flash
-drive [measured](../library-development.md#what-the-unit-gives); less for an MP3, which has no key.
-A tag made to be hard has cost 135,688 reads and 34.6 MB in one file, a stop possible between any two.
+Its reads are short and most lie beside the one before, so a source over a slow medium keeps a
+buffer. An MP3 that does not say its
+length takes one short read a frame more, in the file's order: by arithmetic some 11,500 for five
+minutes.
 
 | `Facts` | |
 |---|---|
 | `header` | `audio.Header`: rate, frames, bits, where the audio lies |
-| `container` | which kind of file; `encoding()` how its audio is held |
-| `file_bytes` | the length it was read as |
-| `named` | the audio key and the region it was made of. Null for an MP3, whose region is [not defined](#what-waits), and for a file with no byte of audio, which would share its key with every other such file |
-| `made` | the mark of a file in the deck's [page form](audio-form.md), made from another file. `rate()` and `frames()` are then its source's, by the mark, in both rows and for its marks' places ([agreed](audio-form.md#what-this-changes-elsewhere)). Its key names this copy, and its track's `quality` is 0. Null for any other file |
+| `container` | which kind of file: `wav`, `aiff`, `flac`, `mp3` |
+| `rate()`, `frames()` | the header's; for a file `made`, its source's |
+| `made` | the mark of a file in the deck's [page form](audio-form.md), made from another file. Null for any other file |
 | `unplayable` | why no deck plays a file whose header is read (`form_file.refusalOf`, the rule its conversion goes by): a rate none takes, a WAV or an AIFF with less audio than it says, too few frames or too many. A list shows it as it shows a refusal. Null is no promise: a FLAC or an MP3 cut short is known for one only when it is played |
-| `bitrate_kbps` | an MP3's mean: its bytes from the first frame to the file's end over its length, and at most 320. A large tag at its end raises it, and one cut short lowers it |
-| `texts` | `tags.Texts`, made fit to store (below); `Facts.text(room, field)` gives one |
-| `unread` | the tags, or Serato's objects in them, did not hold together |
-| `marks_left_out` | entries of Serato's markers with no place in the model |
-
-`marks`, when it is given, receives the points and the beat grid (`model.marks.read`), about 3 KiB
-a track. Null looks for none. The desktop gives null until there is a store to put them in:
-50,000 would take 150 MB and nothing shows them.
+| `texts` | `tags.Texts`, made fit to show (below); `text(room, field)` gives one. `texts.broken`: the tags did not hold together |
+| `tempo()` | the tag's, when in range (`units.inRange`), else null |
+| `rating()` | the tag's stars, 1 to 5; 0 for none |
 
 | The file | Gives |
 |---|---|
 | No tags | `audio`, with no text |
-| Bad tags | `audio`, `unread` set, never a refusal: the audio plays. What the tags hold before the fault is given, as `tags.texts` has it |
+| Bad tags | `audio`, `texts.broken` set, never a refusal: the audio plays. What the tags hold before the fault is given, as `tags.texts` has it |
 | A header no deck takes: a WAV, an AIFF or a FLAC in mono, 8 or 32 bits, floating point, a rate of 0, an `.m4a`, no audio file at all | `refused`, with `audio.refusal`'s word. The scan lists it by its name with that word |
-| Shorter than its header says | `audio`; the key is of what is there |
+| Shorter than its header says | `audio` |
 | A read that fails | `ReadFailed`. The scan says so of that file, keeps what it knew of it and goes on |
 
 `isAudioName(name)` says whether a name's extension is worth opening: `wav`, `wave`, `aif`,
 `aiff`, `aifc`, `flac`, `mp3`, and `m4a`, so that one is listed as refused. The list is
 Core's, so that every program finds the same files.
 
-## The rows
-
-```zig
-pub fn trackRow(facts: *const Facts, room: *const Room, given: Given) library.Track
-pub fn fileRow(facts: *const Facts, given: GivenFile) error{NoAudioKey}!library.File
-```
-
-Pure. `Given` is what a file does not say: for a track its uid and when it was added, for a file its
-root, its path, and its time, taken with its size before the read. The caller makes uids; Core has no random
-source. A file's row holds the path it was given, not a copy. A row is a view: its texts are slices of `room`, to be copied
-before the next `read` with it.
-
-| `Track` | From |
-|---|---|
-| `title` to `comment` | the tag's text, made fit to store (below). A file with no title has an empty one: a list shows the file's name in its place and sorts by it |
-| `year`, `rating` | the tag's |
-| `tempo_micro_bpm` | the tag's, when in range (`units.inRange`), else null |
-| `frames`, `rate_hz` | `Facts.frames()`, `Facts.rate()` |
-| `quality` | by `File.quality`'s rule from the header; 0 for a file `made` |
-| `play_count` | Serato's count in the file, else the tag's own, else 0 ([C15](../library-plan.md#answered)) |
-| `added_ms`, `uid` | given |
-| `key` | null: its stored cases are [undecided](../open.md) (O7). The text stays in `Facts` to be shown |
-| `kind` | `stem_set`: a plain file is stem 0 alone |
-| `gain_mdb`, `colour`, `content`, the variation's, `last_played_*`, `rotation` | none: no file says them |
-
-| `File` | From |
-|---|---|
-| `container`, `encoding`, `rate_hz`, `channels`, `depth_bits`, `frames` | the header, but for the rate and frames of a file `made`; for an MP3 `depth_bits` 0, and `channels` its first frame's |
-| `bitrate_kbps` | `Facts.bitrate_kbps`, null for all but an MP3 |
-| `region_offset`, `region_bytes` | `Facts.named`: what the key was made of |
-| `audio_key`, `size_bytes` | `Facts` |
-| `path`, `mtime_ms`, `root` | given |
-| `analysis`, `missing` | none; false |
-
-`fileRow` refuses a file with no key, as the column may not be null. `trackRow` does not, so an MP3
-is listed and sorted like the rest.
-
-Made fit to store: `texts` gives valid UTF-8. A control character becomes a space; a byte-order mark,
+Made fit to show: `texts` gives valid UTF-8. A control character becomes a space; a byte-order mark,
 a zero-width space and a soft hyphen are dropped; spaces at either end go. The text only gets
-shorter, so `read` does it in `Room`, once. It is for the row and is never written back to a file.
-
-A test in `src/library/schema.zig` ties the types to the schema: every field of `File`, `Track` and
-`Point` is a column of its table, null where the column may be, and every column is a field or stands
-in the test's list of those filled by others (`id`, `rev`, `deleted`, the sort keys, `content_hash`,
-`artwork`, a point's `track`).
+shorter, so `read` does it in `Room`, once. It is never written back to a file.
 
 ## What a scan found
 
@@ -133,7 +71,8 @@ desktop's to apply:
 
 ### With a store
 
-**Proposed, for phase 4; no code before the owner answers** questions 54 and 55 below. Written for the
+**Proposed; no code before the owner answers** questions 54 and 55 below (5 and 8 of
+[library.md](library.md#questions-for-the-owner)). Written for the
 answers this plan recommends; [what another answer changes](#what-another-answer-changes) is at the
 end. The tables are given as SQLite's; where a track list stored as columns differs is
 [below](#beside-a-store-of-columns). Nothing here changes `schema.sql` until it is agreed.
@@ -224,11 +163,11 @@ CREATE TABLE converted (
 | `file.artwork` to `track`, `file.analysis` to `track_file` | a file that moves is a new row, and neither is the path's. Analysis goes with the audio; the picture is a tag's, as the title is |
 | `file.facts`, `track.facts` | which file a track's texts and points are of, whatever becomes of its name, its disk or its time. XxHash64, seed 0, of what the file gives the track: each text by `TrackField`'s number with its length, the rating, the tempo, each point, the grid, and the picture's kind, length and first 64 KiB. Not the count, which this library writes into files. The rule is fixed with vectors as the [audio key](audio-key.md)'s is |
 | `file.content_hash` | null in a new row, and when a file is read again at another version, until something works it out |
-| `track_file.file` goes | it named a row that a move takes away. `model.library.Stem` holds the key already |
+| `track_file.file` goes | it named a row that a move takes away |
 | `root.volume` | the volume's id; null for a drive's own root, as now; `''` for a volume that has none, so that `UNIQUE (volume, path)` still holds |
 | `TrackField`, stored numbers | title 0, artist 1, album 2, genre 3, label 4, remixer 5, comment 6, year 7, tempo 8, key 9, gain 10, colour 11, rating 12, content 13, variation 14 (all its columns), artwork 15. `producer`, which [store.md](store.md) lists and the schema has no column for, would be 16. **A stored form: the owner's approval is needed with the schema's** |
 | `FileForm`, `Origin`, and `Refusal`, whose numbers are only sent today | stored numbers too, and the same approval |
-| In the code | `model.library.File` has null where the table may, no `missing` and no `analysis`; `fileRow` takes a `Read` and refuses nothing; the test that ties types to tables covers `Stem` too |
+| In the code | `read` gives the file's audio key, points and grid too, and types for the rows come with the tables |
 
 A file with no byte of audio whose header names no fault, a FLAC of a header alone, gets `incomplete`:
 `form_file.refusalOf` gives none for it today.
@@ -249,7 +188,7 @@ sync has nothing to send.
 | 6 | Its facts, that is the texts, the rating, the picture, the points and the grid, but for [what is a person's](#what-is-a-persons): taken here when the track is new. Its count of plays, always |
 | 7 | What a scan found of a track that was there is [settled](#whose-facts-a-track-has) when a root's walk has ended, and at the scan's end |
 
-Tags that do not hold together (`Facts.unread`) give a new track what they hold before the fault, and change nothing of one
+Tags that do not hold together (`texts.broken`) give a new track what they hold before the fault, and change nothing of one
 that is there: the file's row keeps the `facts` it had. Writing `track.facts` alone takes no new `rev`,
 so a file touched and not changed is no edit to sync.
 
@@ -452,15 +391,12 @@ CREATE TABLE track_count (
 
 ## What waits
 
-Built now is only what holds under every answer, but for `File` and `fileRow`, which change if the
-proposal above is taken. What each answer changes of a store is [above](#what-another-answer-changes).
+What each answer changes of a store is [above](#what-another-answer-changes).
 
 | Question | Changes here |
 |---|---|
-| 28 and 29, how the track list is stored and what the first library holds | nothing built |
-| 34, AAC | with (b), the header reads an `.m4a`, and its key's region and its tags are defined. Until then it is refused. No type here changes: `Container` and `Encoding` have its cases |
-| [C5](../library-plan.md#decisions), which bytes of an MP3 its key is made of | **it holds up the most.** Until it is answered an MP3 has no key, so no `File` row, and moved it is another track. In the one collection counted, 23,280 of 43,669 files are MP3. In memory that costs nothing, as nothing is stored. Once stored it would lose a track's points and plays at a move, so it is answered before phase 4. [Proposed](audio.md#open): the first frame to the file's end, less the tags at the end |
-| O7, the musical key's cases | `Track.key` is null until then |
+| 34, AAC | with (b), the header reads an `.m4a`, and its key's region and its tags are defined. Until then it is refused |
+| [C5](../library-plan.md#decisions), which bytes of an MP3 its key is made of | **it holds up the most.** Until it is answered an MP3 has no key, and moved it is another track. In the one collection counted, 23,280 of 43,669 files are MP3. In memory that costs nothing, as nothing is stored. Once stored it would lose a track's points and plays at a move. [Proposed](library.md#1-what-makes-two-files-one-track): the first frame to the file's end, less the tags at the end |
 
 ## Tests
 
@@ -488,12 +424,6 @@ With a store, over a made-up tree in memory and a database in memory. Each is a 
 | The tables | the searches for a key's track, a track's files and a root's paths scan nothing; the one for tracks to forget reads each track once; each `CHECK` refuses; the types tied to the tables |
 | A crash | "stopped after any write, the next scan ends as one never stopped", with the tables as they are; and with a store of columns beside them, stopped before, while and after one is written, and with the newest pending row changed while it is |
 | All of it together | "whatever is done to a tree, every track is where a plain model says": changed at random and scanned, with scans stopped, roots away and folders failing, the seed printed |
-
-## Order of work
-
-1. `read` and `trackRow`: done. The desktop's scan and table can be built on them.
-2. `fileRow`, an MP3's channels and the schema's test: done. Nothing calls `fileRow` before the store does.
-3. With the store, phase 4: an MP3's region with vectors and the FLAC of a header alone; the schema's change with its types and tests; then one step of a scan as above, and what is gone and forgotten.
 
 ## Not in this piece
 

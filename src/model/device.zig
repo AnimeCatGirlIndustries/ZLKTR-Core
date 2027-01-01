@@ -12,12 +12,21 @@
 const std = @import("std");
 const record = @import("../record.zig");
 const ids = @import("../ids.zig");
-const enums = @import("enums.zig");
+
+/// A kind of device. Grows by a case: another player. Sent between devices, so a case keeps
+/// its number and a number is never used again.
+pub const DeviceKind = enum(u8) {
+    desktop = 0,
+    xdj_xz = 1,
+    /// The remote link: it syncs lists and starts and ends sessions, and holds no file,
+    /// only checksums.
+    server = 2,
+};
 
 pub const Device = struct {
     uid: ids.Uid,
     /// Null for a kind this build does not know (a newer device's): it is still listed.
-    kind: ?enums.DeviceKind,
+    kind: ?DeviceKind,
     name: []const u8,
     /// The build it runs.
     program: []const u8,
@@ -37,7 +46,7 @@ pub const Device = struct {
     pub fn encode(self: *const Device, buffer: []u8) record.EncodeError![]u8 {
         var w = try record.Writer.init(buffer);
         try w.int(u64, self.uid.value());
-        try w.enumeration(enums.DeviceKind, self.kind orelse return error.Malformed);
+        try w.enumeration(DeviceKind, self.kind orelse return error.Malformed);
         try w.text(self.name);
         try w.text(self.program);
         try w.int(u32, self.tree_version);
@@ -56,7 +65,7 @@ pub const Device = struct {
         var reader = r.reader;
         return .{ .len = r.len, .device = .{
             .uid = .from(try reader.int(u64)),
-            .kind = try reader.enumeration(enums.DeviceKind),
+            .kind = try reader.enumeration(DeviceKind),
             .name = try reader.text(),
             .program = try reader.text(),
             .tree_version = try reader.int(u32),
@@ -70,6 +79,10 @@ pub const Device = struct {
 };
 
 const testing = std.testing;
+
+test "a kind of device keeps its number" {
+    for ([_]DeviceKind{ .desktop, .xdj_xz, .server }, 0..) |kind, number| try testing.expectEqual(number, @backingInt(kind));
+}
 
 test "a device's record is as the vectors say, both ways" {
     var lines = std.mem.tokenizeScalar(u8, @embedFile("../testdata/device.txt"), '\n');
@@ -111,5 +124,5 @@ test "a newer writer's fields are passed over, and an unknown kind is still a de
     // a kind this build does not know
     var unknown = buffer;
     unknown[4 + 8] = 200;
-    try testing.expectEqual(@as(?enums.DeviceKind, null), (try Device.decode(unknown[0..bytes.len])).device.kind);
+    try testing.expectEqual(@as(?DeviceKind, null), (try Device.decode(unknown[0..bytes.len])).device.kind);
 }

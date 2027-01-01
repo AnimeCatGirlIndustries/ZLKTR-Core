@@ -17,8 +17,6 @@ pub const Column = extern struct {
 
 /// The whole track, whatever its length.
 pub const Overview = [constants.waveform.overview_columns]Column;
-/// The browser's waveform of one row.
-pub const Row = [constants.waveform.row_columns]Column;
 
 /// Frames of a file's own audio in one row of its detail waveform; null for a rate that
 /// is not a whole number of frames a row, which has no detail waveform in this format.

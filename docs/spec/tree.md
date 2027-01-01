@@ -150,7 +150,7 @@ One request a conversation, as a line of text; the answer is records.
 | `plays session=<uid>` or `plays track=<uid>` | plays in order, each with its timing |
 | `match <audio key>...` | which of these the library holds, and under which `uid` |
 
-`hide` is what the DJ has switched off ([model.md](model.md#hiding)); `q` is a prefix folded
+`hide` is what the DJ has switched off ([model.md](tables.md#hiding)); `q` is a prefix folded
 by the sort key ([sort-key.md](sort-key.md)). On a deck a query is one request to the disk
 thread, bounded as every query there is; one that would starve a playing deck fails `busy`.
 

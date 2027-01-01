@@ -1,10 +1,11 @@
-# Library development: pruning, refactoring and order of work
+# Library development: decisions and order of work
 
-A library is not yet built in any program. Core can create and open a SQLite
-file and check its version. Desktop serves the folders a person adds, the
+A library is not yet built in any program. Desktop serves the folders a person adds, the
 files a deck plays converted to its page form. The deck browses folders. What is built is in
 [plan.md](plan.md) and each consumer's development page. This document states
-what to delete, what to consolidate and the order of the remaining work.
+the decisions the work waits for and its order. [The library](spec/library.md) is the newest word
+on what it says too: what makes two files one track, which drive it is, and the questions put to the
+owner.
 
 Read at Core `548fe48`, XZ `0444bc7` and Desktop `df693eb`. The rows about
 building and linking Core were read again at Core `025115b`, XZ `ab79a3c` and
@@ -21,20 +22,15 @@ orders the work and does not restate that design.
 
 ## Decisions that gate the work
 
-The last column says what each decision gates. Decisions 1 and 2 are settled, 4
-is built but for its SQLite options and 3 is answered. Phases 0 to 2 wait for
-nothing but the folder's order in decision 14, and one [documentation
-defect](#documentation-defects) that waits for decisions 5 and 6. Decisions 9 to
-13 are the library's reach beyond its own store. Decision 14 comes from the
-proposed [deck transport](spec/deck-transport.md) and decision 15 from the
-[audio form](spec/audio-form.md).
+The last column says what each decision gates. Decision 3 is answered. Phase 2 waits for nothing
+but the folder's order in decision 14. Decisions 9 to 13 are the library's reach beyond its own
+store. Decision 14 comes from the proposed [deck transport](spec/deck-transport.md) and decision 15
+from the [audio form](spec/audio-form.md).
 
 | | Decision | Recommended | Gates |
 |---|---|---|---|
-| 1 | Restore the decision record. The documents cited questions, steps and answers they no longer defined | Settled and done in Core: the answered decisions are a table in [library-plan.md](library-plan.md#answered), restored from the text at Core `632f4e2`, and every label Core cites is defined or gone. The same is done in XZ and Desktop | Phase 0 |
-| 2 | Start consolidation before the catalogue layout is chosen | Settled: yes. None of it depends on storage | Phase 1 |
 | 3 | The deck's play report has no caller outside one machine test | **Answered: play counts stay.** The report is kept, and phase 6 gives it a caller and a holder | Phase 6 |
-| 4 | How a consumer builds Core's C-backed modules | Settled and built for the package: Core's `build.zig` is the one definition, each consumer takes Core as a Zig package at the commit its `build.zig.zon` names, and the package offers `zlktr_library` and `zlktr_mp3`. Open for phase 4: no consumer imports `zlktr_library`, and the package builds it with the test's SQLite flags, which leave out the write-ahead log and threads, while Desktop's local library needs both. Recommended: the package takes a program's own SQLite options from the consumer and keeps the shared flags fixed | Phase 4's linking |
+| 4 | The options a program builds SQLite with | The package takes a program's own options and keeps the shared ones fixed: Desktop's local library needs the write-ahead log and threads, and a deck's build has neither | Phase 4's linking |
 | 5 | C9: the Arrow track store is the catalogue of tracks, and where it lies | The catalogue: every track of a library is a row there, and SQLite keeps the playlists, the points, the history and what a scan knows of each file beside it. A file of its own under `.zlktr`, not an entry of a pack, so any Arrow reader opens it by path. How the two files change together, and how a deck pages it, is [below](#the-track-store-beside-sqlite) | Phase 4 |
 | 6 | C1 and C6: the tables of version 1 and the two-part version | Version 1 holds tracks and their files, points, grids, playlists and the history of plays. Tags, notes and filter views come after as additions. The owner chooses among those features, and the tables follow from the choice, which would take the place of C1's sitting. Beside them: devices, sessions, each track's count and last play, the names of the store and the log, the pending edits. What a scan needs of the tables is written out in [import](spec/import.md#the-tables), four stored enumerations among it. The version is in two parts, C6: a reader opens its own major at any minor, and a minor only adds | Phase 4 |
 | 7 | C5: an MP3's audio region | As [audio](spec/audio.md) proposes, with vectors | Phase 4: an MP3's row |
@@ -172,21 +168,6 @@ reason for anything here.
 | Card | The SoC's card bus goes to an unfitted debug header. There is no card socket | Drives are USB alone |
 | Filesystems | Whatever the kernel is built with. [Drive](spec/drive.md) takes exFAT | Decision 11 |
 
-## Prune
-
-Nothing is left to remove. Desktop's script that looked for a packet on a network is gone, with no recorded run
-that saw one; that no test shows a packet leaving is in Desktop's `docs/spec/net.md`.
-
-Hold these. Each waits for a named phase and is removed there if it gains no caller.
-
-| Held | Until |
-|---|---|
-| `model.library` rows but `Track`, the stored enums, `import.fileRow`, the `constants.drive` names but the settings file's two | Phases 4 to 6 |
-| `sortkey` | Phase 3: Desktop's sorted rows |
-| Unused SQLite wrappers (`bindInt`, `bindText`, `bindBlob`, `columnBlob`, `reset`) | Phase 4 statements |
-| `Device` fields `tree_version`, `schema_version`, `batch_rows`, `changes_rows`, `write_ahead_ms`, zero in every program | Phase 6. Removing them changes a record on the wire and needs approval as a format change |
-| Refusal numbers with no user, the gap at 130, and 162, which `core:refusal.zig` keeps for `batch_too_large` | Never renumbered. Release 162 if phase 4 gives it no user |
-
 ## One definition for each shared rule
 
 Every rule found written twice at the revisions above has one definition now. The last two were
@@ -226,9 +207,9 @@ moving the umbrella pins. Phase 3 stands on phase 1's identity, version and path
 |---|---|---|
 | 0. Documents | Left: the [defect above](#documentation-defects), which waits for decisions 5 and 6. No source change | Every cited label resolves. Build state is in one document a repository |
 | 1. Consolidation | Done: [text held in a value, a browser's row and page, a drive's states](spec/browser.md), a uid's text, a file's version, [the served tree's places](spec/tree.md#the-fixed-places-defined-once), [reaching a peer](spec/ninep.md#reaching-a-peer), [a session as a volume](spec/ninep.md#a-session-as-a-volume) with its test against Desktop's real server, [what a server keeps of pairing](spec/ninep.md#what-a-server-keeps) and [why a drive is refused](spec/model.md#a-sockets-drive-and-the-mappings). The navigator [stays in the deck](spec/browser.md#the-navigator) until a second program calls it | Each of these has one definition and the copies are deleted. Met, but for the few names in larger values that [browser.md](spec/browser.md#text-held-in-a-value) leaves as they are |
-| 2. Prune and browse | Built: a listing kept across pages, a bad name skipped and counted, a folder's fault shown, a file's version and length checked at a refill, a device a deck cannot look at said in its log, Desktop's listing made a piece at a time. Left: a drive's state shown. An order for rows | Every [held name](#prune) has its phase. A page turn costs one page's reads. A file replaced during play is refused by name |
-| 3. Import and Desktop's files | Core: import as a pure function from header, tags, markers and audio key to a row, with a test tying each row field to a schema column ([import.md](spec/import.md)). Desktop: several roots, a cancellable scan, a bounded channel to the owner, a published window of sorted rows held in memory, a root change that keeps other connections | A generated directory of 50,000 files scans, cancels and restarts while a controller lists and reads. Proposed limit: no served read or listing takes longer than 1 s during the scan, against the deck's 10 s peer deadline. Past the limit the scan yields to serving. A stale result cannot fill a removed root. Track text is on Desktop's screen |
-| 4. Storage | After decisions 5 to 7, decision 4's SQLite options and the list's storage in decision 14. Consumers link `zlktr_library`. The store's reader, then its writer, with vectors from a second implementation and refusals for a truncated footer and a false offset. Schema version 1. Statements with their query plans tested. The service with `submit`, `turn` and `take` | Desktop writes a library that reopens. The deck's 32-bit build reads it in the ARM tests |
+| 2. Browse | Built: a listing kept across pages, a bad name skipped and counted, a folder's fault shown, a file's version and length checked at a refill, a device a deck cannot look at said in its log, Desktop's listing made a piece at a time. Left: a drive's state shown. An order for rows | A page turn costs one page's reads. A file replaced during play is refused by name |
+| 3. Import and Desktop's files | Core's reading of a file's facts is built ([import.md](spec/import.md)). Desktop: several roots, a cancellable scan, a bounded channel to the owner, a published window of sorted rows held in memory, a root change that keeps other connections | A generated directory of 50,000 files scans, cancels and restarts while a controller lists and reads. Proposed limit: no served read or listing takes longer than 1 s during the scan, against the deck's 10 s peer deadline. Past the limit the scan yields to serving. A stale result cannot fill a removed root. Track text is on Desktop's screen |
+| 4. Storage | After decisions 4 to 7 and the list's storage in decision 14. SQLite and a module over it ([schema.md](spec/schema.md)). The store's reader, then its writer, with vectors from a second implementation and refusals for a truncated footer and a false offset. Schema version 1. Statements with their query plans tested. The service with `submit`, `turn` and `take` | Desktop writes a library that reopens. The deck's 32-bit build reads it in the ARM tests |
 | 5. A prepared drive | A path's bytes round-tripped between macOS and the deck's exFAT first. Desktop writes `.zlktr` on a drive. The deck opens it on a library thread and pages tracks by a sort. Track text on the deck's screen | A drive made on Desktop browses and loads on the unit. Proposed limits, twice the [earlier readings](#measurements-to-reuse): open within 36 ms cold, a page of 12 rows within 58 ms cold and 0.62 ms warm. A write to the drive's log is the shuttle's, after its urgent reads; the longest it holds up a load is measured, and no playing deck runs out. Past a limit the phase is open and the page's shape or the schema is revisited |
 | 6. The library over 9P | The tree's library nodes. A `ctl` holder on Desktop and the tag writer. A play meter on the deck. A deck reading a peer's store by ranges. Desktop's client tested against the deck's real server, all of it that stands by then | A play heard for 30 s is counted once across a retry and a restart of the link. The play report has a caller |
 
@@ -250,7 +231,7 @@ the copy.
 | Reading | Conditions | Limit |
 |---|---|---|
 | On the unit: a database opened in 17.9 ms cold. A screen of 12 rows in 28.7 ms cold and 0.31 ms warm. A commit of eight plays near 200 ms, worst near 2 s. The drive stalls 1 to 6 s every 25 to 30 commits. A directory read near 65 ms | 2026-11-22, an earlier schema, 43,669 generated tracks, one exFAT drive. The revision and the test's name were not recorded | One drive. No scan, no second drive |
-| On a host: the database is 246.3 MiB as proposed and 50.4 MiB without row waveforms and with one detail entry a track. The Arrow file is 16.9 MiB | 2026-11-30, `tools/library_size.py`, Python's SQLite 3.50.4 | Not the vendored SQLite. Nothing on the unit |
+| On a host: the database is 246.3 MiB as proposed and 50.4 MiB without row waveforms and with one detail entry a track. The Arrow file is 16.9 MiB | 2026-11-30, a script since taken out, Python's SQLite 3.50.4 | Nothing on the unit |
 | On the unit, raw reads of two identical flash drives, one on a jack and one behind an external hub: 64 MiB in 3,280 and 3,320 ms alone, 4,520 ms for both at once. 4 KiB at a new place 20 to 30 ms | 2026-12-24, kernel 7.3.4, read with `dd` on the unit, the deck program running with no track playing, no underrun during the reads | One run, a 10 ms clock. No filesystem, no write, no deck playing, no drive on each jack without the external hub |
 | A play count is in the file's tag and in the database of the program the collection was kept in. Where they differ the file holds more | 2026-12-04, a private collection | WAV and QuickTime not examined. Not repeatable from the repository |
 

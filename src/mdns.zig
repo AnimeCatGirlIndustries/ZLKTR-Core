@@ -236,10 +236,6 @@ pub fn Message(comptime capacity: struct { questions: u8, records: u8 }) type {
             return self.flags & top_bit != 0;
         }
 
-        pub fn isTruncated(self: *const Self) bool {
-            return self.flags & c.truncated_flag != 0;
-        }
-
         pub fn questionSlice(self: *const Self) []const Question {
             return self.questions[0..self.question_count];
         }
@@ -819,7 +815,7 @@ test "reference query preserves QU, TC, classes and all record sections; writer 
     const want = vector("sections-query", &bytes);
     var m: Small = .{};
     try m.decodeInto(want);
-    try testing.expect(!m.isResponse() and m.isTruncated());
+    try testing.expect(!m.isResponse());
     const q = m.questionSlice()[0];
     try testing.expect(q.unicast and q.isInternet());
     try testing.expectEqual(class_in, q.class);
@@ -907,10 +903,9 @@ test "unsupported opcode or rcode, trailing bytes and capacity overflow expose n
         try testing.expectEqual(@as(usize, 0), m.questionSlice().len);
         try testing.expectEqual(@as(u16, 0), m.flags);
     }
-    // These bits are ignored on receipt, except TC which the scheduler needs.
+    // These bits are ignored on receipt.
     std.mem.writeInt(u16, bytes[2..4], 0x07f0, .big);
     try m.decodeInto(query);
-    try testing.expect(m.isTruncated());
     bytes[query.len] = 0;
     try testing.expectError(error.Malformed, m.decodeInto(bytes[0 .. query.len + 1]));
     try testing.expectError(error.TooMany, m.decodeInto(&bytes));

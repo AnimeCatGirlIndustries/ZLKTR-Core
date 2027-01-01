@@ -80,13 +80,6 @@ pub const points = struct {
     pub const loops = 8;
 };
 
-/// A stem set. PROVISIONAL: the deck's deck-kinds plan ties eight to a deck's lanes, and its
-/// decisions wait on the owner (docs/open.md, O3).
-pub const stems = struct {
-    /// Stems one item may hold; a plain file is a set of one.
-    pub const max = 8;
-};
-
 /// A beat grid.
 pub const grid = struct {
     /// The most anchors a stored grid holds. A source with more is no grid: it is never
@@ -123,21 +116,9 @@ pub const waveform = struct {
     pub const column_bytes = 4;
     /// Columns of the overview: the whole track, whatever its length.
     pub const overview_columns = 1024;
-    /// Columns of the browser's row waveform, one a library row. The desktop's view.
-    pub const row_columns = 256;
     /// Rows of the detail waveform in a second of the track's own audio: a row is the
     /// file's rate over this, in frames. Time, not frames: 441 at 44,100 Hz, 480 at 48,000.
     pub const detail_rows_per_second = 100;
-    /// Rows in one stored chunk of the detail waveform. PROVISIONAL: a first figure, with
-    /// the container (docs/open.md, O10).
-    pub const detail_chunk_rows = 1024;
-};
-
-/// The palette, as far as it is shared: only the swatches a point's colour indexes.
-/// Roles beyond these are data (settings rows), never a list here.
-pub const palette = struct {
-    /// Point swatch `n` is the role `swatch_<n>` of the palette in force.
-    pub const swatches = 16;
 };
 
 /// A track in a deck's page form, as a file (audio/form.zig). docs/spec/audio-form.md.
@@ -182,68 +163,13 @@ pub const device = struct {
     pub const ethernet_address_bytes = 6;
 };
 
-/// The library's database.
-pub const schema = struct {
-    /// SQLite's `application_id`: "ZLKT".
-    pub const application_id = 0x5A4C4B54;
-    /// SQLite's `user_version`. A device refuses, by name, a version it does not know.
-    pub const version = 1;
-    /// SQLite's page size, fixed when a library is made: a deck may make one,
-    /// so it is a format fact. 4 KiB measured best on the unit by the database benchmark.
-    pub const page_bytes = 4096;
-    /// SQLite's `auto_vacuum`, fixed when a library is made: 0, none. PROVISIONAL:
-    /// a drive's free pages stay inside its file, grown ahead in steps, so a write
-    /// while a set plays allocates nothing and moves no page; the desktop compacts with
-    /// `VACUUM`. To measure on the unit.
-    pub const auto_vacuum = 0;
-    /// The rollback journal a drive's connection keeps, in bytes (`journal_size_limit`).
-    /// PROVISIONAL: the deck's open as built, a guess.
-    pub const drive_journal_limit_bytes = 4 * 1024 * 1024;
-    /// The most rows one transaction writes, in any library a deck may read, by any writer
-    /// (D21): the least `changes_rows` a device may state, so an answer that never splits a
-    /// rev stays within every device's. Each transaction is whole on its own: what a row
-    /// names is committed in the same one or an earlier one. PROVISIONAL: to measure on the
-    /// unit.
-    pub const transaction_rows = 256;
-    /// How far apart `list_track.position` values are on insert, so a move writes one row.
-    pub const list_position_step = 1024;
-    /// `track.quality` of a lossless file is `lossless_base + depth_bits * depth_weight +
-    /// rate in kHz`; of a lossy one, its bit rate in kbit/s.
-    pub const quality_lossless_base = 1_000_000;
-    pub const quality_depth_weight = 1_000;
-    /// The longest public key a library's row holds, of any `KeyAlgorithm`: it sizes the
-    /// deck's fixed field. docs/spec/device-keys.md, A library's key.
-    pub const sign_key_max_bytes = 64;
-};
-
-/// Names a person gives that a deck draws in its header: checked by the desktop before it
-/// sends one and enforced by the deck. UTF-8 in NFC. docs/spec/device-keys.md, A venue's visit.
-pub const names = struct {
-    /// A venue's name.
-    pub const venue_max_bytes = 48;
-    /// A controller's label, and a visitor's display name.
-    pub const label_max_bytes = 32;
-};
-
 /// A sort key: text folded so that a plain comparison of bytes orders it.
-/// docs/spec/schema.md, Sorting text.
+/// docs/spec/sort-key.md.
 pub const sort_key = struct {
-    /// The fold's version, written in a library's `meta` beside the keys it made. A new
-    /// table or rule is a new version, and the desktop rewrites a drive's keys for it.
-    pub const version = 1;
-    /// The longest key, in bytes; a longer one is cut at a code point's boundary. A key
-    /// is in every index entry of its column: at this length a 4 KiB page holds about
-    /// forty, and the library's index stays three levels deep.
+    /// The longest key, in bytes; a longer one is cut at a code point's boundary.
     pub const max_bytes = 64;
     /// The most constant table the fold may carry, in bytes: the deck's image is tight.
     pub const max_table_bytes = 32 * 1024;
-    /// The most articles a library's list holds, and their bytes in all, so that the list
-    /// is read into a fixed field at open. A file with more is refused by name.
-    pub const max_articles = 16;
-    pub const max_articles_bytes = 256;
-    /// The most ranges of keys one typed prefix becomes: one for each length a number it
-    /// ends in could still grow to.
-    pub const max_prefix_ranges = 9;
 };
 
 /// What a drive holds of ours, all under one dot directory (one database
@@ -252,8 +178,6 @@ pub const sort_key = struct {
 /// form come with its spec.
 pub const drive = struct {
     pub const directory = ".zlktr";
-    pub const database = "library.db";
-    pub const incoming_directory = "incoming";
     pub const settings_file = "deck.conf";
     /// The longest settings file read. The deck's configuration plan.
     pub const settings_max_bytes = 16 * 1024;
@@ -335,7 +259,6 @@ pub const mdns = struct {
     pub const class_mask: u16 = 0x7fff;
     pub const top_bit: u16 = 0x8000;
     pub const response_flags: u16 = 0x8400;
-    pub const truncated_flag: u16 = 0x0200;
     pub const unsupported_flags: u16 = 0x780f; // OPCODE and RCODE must be zero.
     pub const pointer_bits: u16 = 0xc000;
     pub const pointer_limit: u16 = 0x4000;
@@ -380,7 +303,6 @@ test "the tempo limits are a range" {
     try std.testing.expect(tempo.min_bpm > 0 and tempo.min_bpm < tempo.max_bpm);
 }
 
-test "the message sizes are a range, and a row waveform is one kibibyte" {
+test "the message sizes are a range" {
     try std.testing.expect(ninep.msize_min <= ninep.msize_asked);
-    try std.testing.expectEqual(waveform.row_columns * waveform.column_bytes, 1024);
 }

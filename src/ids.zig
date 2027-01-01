@@ -77,10 +77,6 @@ pub const AudioKey = enum(u64) {
     }
 };
 
-/// A library's change counter: a transaction that writes takes the next value and stamps
-/// it on every row it touches. Ordered within one library only.
-pub const Rev = u64;
-
 test "a controller's uid is as the vectors say" {
     var lines = std.mem.tokenizeScalar(u8, @embedFile("testdata/controller_uid.txt"), '\n');
     var cases: u32 = 0;

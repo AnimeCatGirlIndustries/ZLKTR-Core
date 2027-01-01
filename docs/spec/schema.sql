@@ -1,11 +1,8 @@
--- The library database, version 1: PROPOSED, not agreed (tables.md says why). Described in
--- tables.md; this file is the definition.
--- Moved from the desktop's docs/spec/schema.sql at b721e81. The same text,
--- byte for byte, is src/library/schema.zig's, which `library.create` runs; a test there
--- holds the two together, so a change is made to both.
+-- The library database, version 1: PROPOSED, not agreed and not built (tables.md says why).
+-- Described in tables.md; this file is the definition.
 -- One file a library (a drive's .zlktr/library.db, or the local library's), same schema
 -- on the deck and on the desktop, created by the schema module's one function (schema.md).
--- Checked with SQLite 3.54.1, the release every program builds.
+-- Checked with SQLite 3.54.1.
 --
 -- Conventions
 --   *_ms      wall time, milliseconds since the Unix epoch, UTC. Written only by a
@@ -21,16 +18,16 @@
 --   *_key     a sort key of the text column of that name: a BLOB of at most 64 bytes, made
 --             by core's one fold (sort-key.md), compared as bytes
 --   rev       the library's change counter when the row was last written (sync.md)
---   enums     integers; the cases and their numbers are src/model/enums.zig's (model.md)
+--   enums     integers; the cases and their numbers are in tables.md, Stored numbers
 --   colour    0x00RRGGBB, the top byte 0 (units.md, Colour)
 --
--- Fixed by `library.create` before this text runs (constants.schema):
+-- Fixed when a library is made, before this text runs:
 --   page_size=4096, encoding='UTF-8', auto_vacuum=NONE
 -- Per connection, not stored here (schema.md, Threads and files):
 --   a drive:  journal_mode=PERSIST, synchronous=FULL, fullfsync=ON, journal_size_limit,
 --             foreign_keys=ON
 --   local:    journal_mode=WAL, synchronous=NORMAL, foreign_keys=ON
--- No transaction writes more than constants.schema.transaction_rows rows, and each is whole
+-- No transaction writes more than transaction_rows (tables.md, Numbers) rows, and each is whole
 -- on its own: what a row names is committed in the same transaction or an earlier one.
 
 PRAGMA application_id = 0x5A4C4B54;  -- "ZLKT"
@@ -60,7 +57,7 @@ CREATE TABLE library (
     sign_alg      INTEGER,                    -- KeyAlgorithm: ed25519 = 1; a new algorithm is a new number
     sign_key      BLOB,                       -- the public key's bytes (32 for Ed25519)
     CHECK ((sign_alg IS NULL) = (sign_key IS NULL)),
-    CHECK (sign_key IS NULL OR length(sign_key) BETWEEN 1 AND 64)  -- constants.schema.sign_key_max_bytes: the deck's fixed field
+    CHECK (sign_key IS NULL OR length(sign_key) BETWEEN 1 AND 64)  -- the deck's fixed field
 );
 CREATE UNIQUE INDEX library_self ON library (is_self) WHERE is_self = 1;
 
@@ -167,7 +164,7 @@ CREATE INDEX track_rev          ON track (rev);
 -- The files of a track: stem n of a stem set. A plain file is stem 0 alone.
 CREATE TABLE track_file (
     track     INTEGER NOT NULL REFERENCES track (id) ON DELETE CASCADE,
-    stem      INTEGER NOT NULL CHECK (stem BETWEEN 0 AND 7), -- below constants.stems.max (provisional, open.md O3)
+    stem      INTEGER NOT NULL CHECK (stem BETWEEN 0 AND 7), -- provisional, open.md O3
     file      INTEGER NOT NULL REFERENCES file (id),
     name      TEXT,              -- "drums", "vocals"
     deleted   INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
@@ -223,7 +220,7 @@ CREATE INDEX list_rev    ON list (rev);
 -- Positions are spaced so a move writes one row.
 CREATE TABLE list_track (
     list      INTEGER NOT NULL REFERENCES list (id) ON DELETE CASCADE,
-    position  INTEGER NOT NULL,   -- spaced constants.schema.list_position_step apart on insert
+    position  INTEGER NOT NULL,   -- spaced list_position_step (tables.md, Numbers) apart on insert
     track     INTEGER NOT NULL REFERENCES track (id),
     added_ms  INTEGER,
     deleted   INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
