@@ -51,7 +51,7 @@ const Deck = struct {
     meter: Meter = .{},
     now: u64 = 5 * std.time.ns_per_s,
 
-    fn run(d: *Deck, load: ?u32, for_ms: u64, playing: bool, on_air: ?bool) void {
+    fn run(d: *Deck, load: ?u32, for_ms: u32, playing: bool, on_air: ?bool) void {
         for (0..for_ms / 10) |_| {
             d.now += 10 * ms;
             d.meter.tick(load, .from(d.now), playing, on_air);

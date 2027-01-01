@@ -86,4 +86,5 @@ session ending at each op, a full list. The log: cut at every byte.
 |---|
 | No program uses this yet. Next: the deck's meter and report, then the desktop's `ctl` and log |
 | A play from a drive in the deck makes nothing: who writes it there is the owner's question |
+| The desktop gives a folder a new uid each time it is added: one removed and added again has none of the plays its files had in the log, though their lines stay |
 | A deck that holds a library does not serve it, so another deck cannot report to it |
