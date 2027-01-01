@@ -38,14 +38,14 @@ caller makes them words with `audio.sample.wordOf` ([convert.md](convert.md#a-sa
 | `flac.Frame` | `first: u64`, `samples: u16`, `bytes: usize`, what a decoded frame was | value |
 | `flac.Samples` | `[2][flac_max_block]i32`: a frame's samples, each channel its own (`flac.Block` is a metadata block, `audio.md`'s) | the caller's memory, 128 KiB: never on a stack |
 | `zlktr_mp3.Decoder` | minimp3's state (its bit reservoir and overlap) and the last frame's samples, interleaved: `pcm: [2 * mp3.max_frame_samples]f32`. `init()` | value, placed and kept by the caller across frames |
-| `zlktr_mp3.Decoder.Frame` | `samples: u32`, a channel's in `pcm`, 0 for bytes passed over that held no frame; `channels: u32`, one or two; `bytes: usize`, what it took | value |
+| `zlktr_mp3.Decoder.Frame` | `samples: u32`, a channel's in `pcm`; `channels: u32`, one or two | value |
 
 | Function | Does | Effects |
 |---|---|---|
 | `pcm.unpack(info, bytes, out: [][2]i32)` | the frames `bytes` holds, at 24-bit scale, into `out`; a frame of `out` past what the bytes hold is silence (a file ended short of its header) | writes `out` |
 | `flac.frameHeader(info, bytes) FrameError!FrameHeader` | the frame header `bytes` begins with, checked: its sync, its own CRC-8, the channels, depth and block the file allows. A place that passes is a frame's start | none |
 | `flac.decode(info, bytes, out: *Samples) FrameError!Frame` | the frame `bytes` begins with, decoded into `out`: constant, verbatim, fixed and LPC subframes, Rice-coded residuals of both kinds, wasted bits, the three stereo forms, checked by its CRC-16 | writes `out` |
-| `zlktr_mp3.Decoder.frame(bytes, at_end) ?Frame` | the frame `bytes` begins with, decoded into `pcm`; null when they hold no whole frame (more is needed, or, `at_end`, there is none). A frame is given to minimp3 only when the whole of it has arrived, by `audio.mp3.frameHeader`'s length, so it never passes over bytes that are a frame still arriving. A frame found whose bit reservoir is not whole (the first after a decoding begun mid-file) is silence of its length, so frames are counted from a resume point as from the start | changes only the decoder |
+| `zlktr_mp3.Decoder.frame(bytes) Frame` | the frame that is `bytes`, whole and no more, decoded into `pcm`. Where each frame is is `audio.mp3.Walk`'s to find, which counts the length of a file that does not say its own by the same rule ([audio.md](audio.md#an-mp3-that-does-not-say-its-length)); minimp3 looks for none. A frame whose bit reservoir is not whole (the first after a decoding begun mid-file), or that does not hold together, is silence of its length, so frames are counted from a resume point as from the start | changes only the decoder |
 
 ## What the rules ask, and how it meets them
 
@@ -92,7 +92,7 @@ frames, a frame a call against all at once, a resume point noted and resumed fro
 frame failing its check, out of its place, not a frame, and bytes ending early, runs with
 everything held let go between them, and a first frame not numbered 0
 (`audio/flac.zig`); an MP3 through the decoder a frame a call, three and as many as
-there are, a frame not wholly arrived, the track's last run and the call its last frame
+there are, a file damaged and with no tag in pieces of any size, a frame not wholly arrived, the track's last run and the call its last frame
 is decoded in (`src/mp3.zig`). Not tested here: more frames held than there is room for
 (`too_many`), and the ring of resume points past its 64. A FLAC's and an MP3's samples
 through it against the reference encoders' files are `zlktr-xz`'s `tests/encoded/`.
@@ -109,9 +109,4 @@ as this build compiles it.
 |---|---|
 | a WAV's and an AIFF's frames unpacked, little and big endian, silence past the bytes | `codec/pcm.zig` |
 | a FLAC frame decoded from frames the tests write by field (every subframe kind, the stereo forms, wasted bits); a header that checks itself; a frame cut short | `codec/flac.zig` |
-| MP3 frames of silence decoded; half a frame asks for more; a frame whose reservoir is not whole is silence of its length | `codec/mp3.zig` |
-
-## Open
-
-- An MP3 with no Xing or Info tag is refused before any frame is decoded (audio.md): nothing
-  here changes that.
+| MP3 frames of silence decoded; a frame whose reservoir is not whole is silence of its length | `codec/mp3.zig` |

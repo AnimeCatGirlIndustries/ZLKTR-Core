@@ -2,7 +2,7 @@
 //! (`third_party/minimp3/`), which this file alone calls. A frame is decoded from bytes its
 //! caller holds, into this decoder's own buffer of samples. The file's header (its length,
 //! where its audio begins, the delay to pass over) is this library's `audio.mp3`, and so is
-//! a frame header's length, which says when a whole frame has arrived. docs/spec/decoders.md.
+//! where each frame is. docs/spec/decoders.md.
 //!
 //! The module `zlktr_mp3`, apart from `zlktr_core`'s root because it links C: a program
 //! takes it beside `zlktr_core`.
@@ -11,7 +11,6 @@ const core = @import("zlktr_core");
 
 const frameHeader = core.audio.mp3.frameHeader;
 const max_frame_samples = core.audio.mp3.max_frame_samples;
-const max_frame_bytes = core.audio.mp3.max_frame_bytes;
 
 /// minimp3's own two structs, as minimp3.h has them.
 const FrameInfo = extern struct {
@@ -46,41 +45,23 @@ pub const Decoder = struct {
     }
 
     pub const Frame = struct {
-        /// Samples a channel in `pcm`; 0 for bytes passed over that held no frame. A frame
-        /// found whose bit reservoir is not whole (the first frames after a decoding begins
-        /// mid-file) is silence of its length, so frames are counted as from the start.
+        /// Samples a channel in `pcm`.
         samples: u32,
         /// One channel, or two.
         channels: u32,
-        /// The bytes it took.
-        bytes: usize,
     };
 
-    /// The frame at the start of `bytes`. Null when they do not hold a whole frame: more of
-    /// the file is needed, or, `at_end` (no more of the file will come), there is none.
-    /// minimp3 passes over bytes that hold no whole frame as if they were no audio, so short
-    /// of the file's end it is given a frame only when the whole of it has arrived, and bytes
-    /// that are no frame only when enough have arrived to tell.
-    pub fn frame(self: *Decoder, bytes: []const u8, at_end: bool) ?Frame {
-        if (!at_end) {
-            if (bytes.len < 4) return null;
-            if (frameHeader(bytes[0..4])) |h| {
-                if (bytes.len < h.bytes) return null;
-            } else if (bytes.len < 2 * max_frame_bytes) return null;
-        }
-        // what minimp3 sets of it says what it found: `channels` only for a frame
+    /// The frame that is `bytes`, whole and no more, as `audio.mp3.Walk` finds it: minimp3 then
+    /// looks for none of its own. One whose bit reservoir is not whole (the first frames after
+    /// a decoding begins mid-file), or that does not hold together, is silence of its length,
+    /// so frames are counted as from the start.
+    pub fn frame(self: *Decoder, bytes: []const u8) Frame {
+        const header = frameHeader(bytes[0..4]).?;
+        std.debug.assert(bytes.len == header.bytes);
         var info = std.mem.zeroes(FrameInfo);
-        const n = mp3dec_decode_frame(&self.state, bytes.ptr, @intCast(@min(bytes.len, std.math.maxInt(c_int))), &self.pcm, &info);
-        if (info.frame_bytes <= 0) return null;
-        const channels: u32 = @intCast(@max(info.channels, 1));
-        if (n == 0 and info.channels != 0) {
-            // a frame, not made: its samples are silence
-            const offset: usize = @intCast(info.frame_offset);
-            const header = frameHeader(bytes[offset..][0..4]) orelse return .{ .samples = 0, .channels = channels, .bytes = @intCast(info.frame_bytes) };
-            @memset(self.pcm[0 .. header.samples * channels], 0);
-            return .{ .samples = header.samples, .channels = channels, .bytes = @intCast(info.frame_bytes) };
-        }
-        return .{ .samples = @intCast(n), .channels = channels, .bytes = @intCast(info.frame_bytes) };
+        const made = mp3dec_decode_frame(&self.state, bytes.ptr, @intCast(bytes.len), &self.pcm, &info);
+        if (made != header.samples) @memset(self.pcm[0 .. header.samples * header.channels], 0);
+        return .{ .samples = header.samples, .channels = header.channels };
     }
 };
 
@@ -129,28 +110,16 @@ fn silentMp3(buf: []u8, count: u32, delay: u12, padding: u12, id3: u32) []const 
     return buf[0..at];
 }
 
-test "frames decoded one after another: silence decodes to silence, 1,152 samples a channel, and bytes short of a frame ask for more" {
+test "frames decoded one after another: silence decodes to silence, 1,152 samples a channel" {
     var buf: [40 * 417 + 64]u8 = undefined;
     const file = silentMp3(&buf, 20, 576, 1000, 0);
     var d: Decoder = .{};
     d.init();
-    var at: usize = 417;
-    var decoded: u32 = 0;
-    while (at < file.len) {
-        const f = d.frame(file[at..], true) orelse break;
-        at += f.bytes;
-        decoded += f.samples;
-        for (d.pcm[0 .. 2 * f.samples]) |s| try testing.expectEqual(@as(f32, 0), s);
+    for (1..21) |i| {
+        @memset(&d.pcm, 1);
+        try testing.expectEqual(Decoder.Frame{ .samples = 1152, .channels = 2 }, d.frame(file[i * 417 ..][0..417]));
+        for (d.pcm) |s| try testing.expectEqual(@as(f32, 0), s);
     }
-    try testing.expectEqual(@as(u32, 20 * 1152), decoded);
-    // half a frame: not a whole one
-    var e: Decoder = .{};
-    e.init();
-    try testing.expectEqual(@as(?Decoder.Frame, null), e.frame(file[417..][0..200], false));
-    // and a frame and a half: the whole frame, and then a wait for the rest
-    const first = e.frame(file[417..][0..600], false).?;
-    try testing.expectEqual(@as(usize, 417), first.bytes);
-    try testing.expectEqual(@as(?Decoder.Frame, null), e.frame(file[417 + 417 ..][0..183], false));
 }
 
 test "a frame whose bit reservoir is not whole, as at a decoding begun mid-file, is silence of a frame's length" {
@@ -162,13 +131,13 @@ test "a frame whose bit reservoir is not whole, as at a decoding begun mid-file,
     var d: Decoder = .{};
     d.init();
     @memset(&d.pcm, 1);
-    const first = d.frame(&buf, true).?;
+    const first = d.frame(buf[0..417]);
     try testing.expectEqual(@as(u32, 1152), first.samples);
-    try testing.expectEqual(@as(usize, 417), first.bytes);
     for (d.pcm[0 .. 2 * first.samples]) |s| try testing.expectEqual(@as(f32, 0), s);
     // the next, whose data is its own, is made as any
-    const second = d.frame(buf[417..], true).?;
-    try testing.expectEqual(@as(u32, 1152), second.samples);
+    @memset(&d.pcm, 1);
+    try testing.expectEqual(@as(u32, 1152), d.frame(buf[417..][0..417]).samples);
+    for (d.pcm) |s| try testing.expectEqual(@as(f32, 0), s);
 }
 
 /// Too large for a stack.
@@ -212,6 +181,34 @@ test "a file's decoding: a call decodes no more frames than it is handed, says l
     try testing.expectEqual(@as(usize, 4096), decoding.frames(header, window, run, 3).ready.len);
     try testing.expectEqual(@as(u32, 5), decoding.frames_decoded);
     try testing.expectEqual(cursor, decoding.cursor);
+}
+
+test "a file with no tag, a stretch of it damaged and a tag at its end, is as long as its decoding, however it arrives" {
+    const Window = core.audio.decoding.Window;
+    const frames = 24;
+    var buf: [frames * 417 + 900 + 128]u8 = undefined;
+    @memset(&buf, 0x55);
+    for (0..5) |i| _ = silentFrame(buf[i * 417 ..]);
+    for (5..frames) |i| _ = silentFrame(buf[900 + i * 417 ..]);
+    const header = try core.audio.parse(Window{ .bytes = &buf, .file_bytes = buf.len, .read_end = true });
+    try testing.expectEqual(@as(u64, frames * 1152 - 529), header.frames());
+    for ([_]usize{ 1, 100, 417, 1000, buf.len }) |piece| {
+        decoding.begin(header);
+        var arrived: usize = 0;
+        var first: u64 = 0;
+        while (first < header.frames()) {
+            const base: usize = @intCast(@min(decoding.keepFrom(header, .{ .first = first, .count = 4096 }), arrived));
+            const window: Window = .{ .bytes = buf[base..arrived], .base = base, .file_bytes = buf.len, .read_end = arrived == buf.len };
+            switch (decoding.frames(header, window, .{ .first = first, .count = 4096 }, std.math.maxInt(u32))) {
+                .ready => first += 4096,
+                .wait => arrived = @min(arrived + piece, buf.len),
+                .later, .lost => return error.TestUnexpectedResult,
+            }
+        }
+        // the last frame it has is the one that reaches the track's end
+        try testing.expectEqual(@as(u32, frames), decoding.frames_decoded);
+        try testing.expectEqual(@as(u64, 900 + frames * 417), decoding.cursor);
+    }
 }
 
 test "a file's decoding: the frame that is the track's last makes its run ready in the same call, its silence with it" {

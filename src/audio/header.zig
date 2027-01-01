@@ -74,15 +74,36 @@ pub const Error = wav.Error || aiff.Error || flac.Error || mp3.Error || error{
 
 /// Read a file's header through `source` (`readAt(offset, buffer) error{ReadFailed}!usize`),
 /// by the container its first four bytes name. Nothing is kept: a `ReadFailed` is called
-/// again when the source holds more.
+/// again when the source holds more. An MP3 whose tag does not say its length is read to its
+/// end: a caller that holds only part of a file at once asks `start` instead.
 pub fn parse(source: anytype) Error!Header {
+    switch (try start(source)) {
+        .said => |header| return header,
+        .count => |found| {
+            var counting = found;
+            return .{ .mp3 = try counting.run(source) };
+        },
+    }
+}
+
+/// What a file's start says: its header, or that it is an MP3 whose frames are to be counted.
+pub const Start = union(enum) {
+    said: Header,
+    count: mp3.Counting,
+};
+
+/// Read a file's start through `source`, as `parse`, and no frame after an MP3's first two.
+pub fn start(source: anytype) Error!Start {
     var magic: [4]u8 = undefined;
     if (try source.readAt(0, &magic) != magic.len) return error.UnknownFormat;
-    if (std.mem.eql(u8, &magic, "RIFF")) return .{ .pcm = try wav.parse(source) };
-    if (std.mem.eql(u8, &magic, "FORM")) return .{ .pcm = try aiff.parse(source) };
-    if (std.mem.eql(u8, &magic, "fLaC")) return .{ .flac = try flac.parse(source) };
+    if (std.mem.eql(u8, &magic, "RIFF")) return .{ .said = .{ .pcm = try wav.parse(source) } };
+    if (std.mem.eql(u8, &magic, "FORM")) return .{ .said = .{ .pcm = try aiff.parse(source) } };
+    if (std.mem.eql(u8, &magic, "fLaC")) return .{ .said = .{ .flac = try flac.parse(source) } };
     // an ID3v2 tag, or a frame's sync at the file's start
-    if (std.mem.eql(u8, magic[0..3], "ID3") or (magic[0] == 0xFF and magic[1] & 0xE0 == 0xE0)) return .{ .mp3 = try mp3.parse(source) };
+    if (std.mem.eql(u8, magic[0..3], "ID3") or (magic[0] == 0xFF and magic[1] & 0xE0 == 0xE0)) return switch (try mp3.start(source)) {
+        .said => |info| .{ .said = .{ .mp3 = info } },
+        .count => |counting| .{ .count = counting },
+    };
     return error.UnknownFormat;
 }
 
@@ -126,7 +147,7 @@ test "the accessors read each kind alike" {
     try testing.expectEqual(@as(u32, 48_000), p.rate());
     try testing.expectEqual(@as(?u8, 24), p.bits());
     try testing.expectEqual(@as(u64, 44), p.audioOffset());
-    const m: Header = .{ .mp3 = .{ .audio_offset = 417, .frames = 1, .rate = 44_100, .skip = 529, .channels = 1 } };
+    const m: Header = .{ .mp3 = .{ .audio_offset = 417, .frames = 1, .rate = 44_100, .skip = 529, .channels = 1, .samples = 1152 } };
     try testing.expectEqual(@as(?u8, null), m.bits());
     try testing.expectEqual(@as(u8, 2), p.channels());
     try testing.expectEqual(@as(u8, 1), m.channels());
@@ -171,5 +192,5 @@ test "the header vectors: each file's header, or the refusal it is, as testdata/
         };
         count += 1;
     }
-    try testing.expectEqual(@as(usize, 54), count);
+    try testing.expectEqual(@as(usize, 56), count);
 }

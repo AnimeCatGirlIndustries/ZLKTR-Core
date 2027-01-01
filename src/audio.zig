@@ -9,7 +9,7 @@
 //!   wav      a RIFF/WAVE file's header
 //!   aiff     a FORM/AIFF or AIFF-C file's header
 //!   flac     a FLAC's header, and the walk over its metadata blocks
-//!   mp3      an MP3's header: its length and delay, from the encoder's tag
+//!   mp3      an MP3's header: its length and delay, from the encoder's tag or its frames counted
 //!   picture  the JPEG embedded in any of them, found as the file is read
 //!   waveform the overview and a window of detail rows, made from the frames a chunk at a time
 //!   convert  a file's frames at a player's rate, a chunk at a time through the resampler
@@ -39,6 +39,8 @@ pub const form_file = @import("audio/form_file.zig");
 pub const Header = header.Header;
 pub const Error = header.Error;
 pub const parse = header.parse;
+pub const Start = header.Start;
+pub const start = header.start;
 pub const refusal = header.refusal;
 
 test {

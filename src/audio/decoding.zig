@@ -81,7 +81,7 @@ pub const Failed = struct {
 /// the memory they are held in; used for one file at a time. `source_most` is the most of a
 /// file's frames one run asks for, a program's number. `Mp3` is the MP3 decoder,
 /// `zlktr_mp3.Decoder`, which a program takes beside this library since it links C: its
-/// `init()`, its `frame(bytes, at_end)` and the samples it leaves in `pcm`.
+/// `init()`, its `frame(bytes)` and the samples it leaves in `pcm`.
 pub fn Decoding(comptime source_most: u32, comptime Mp3: type) type {
     return struct {
         const Self = @This();
@@ -94,6 +94,8 @@ pub fn Decoding(comptime source_most: u32, comptime Mp3: type) type {
         /// A compressed file's byte its next frame begins at, and the frames decoded and still
         /// held, `decoded_count` of them from the file's frame `decoded_from`.
         cursor: u64 = 0,
+        /// An MP3's frames, from the cursor.
+        walk: mp3_header.Walk = undefined,
         decoded_from: u64 = 0,
         decoded_count: usize = 0,
         /// Every frame of it has been decoded.
@@ -103,8 +105,7 @@ pub fn Decoding(comptime source_most: u32, comptime Mp3: type) type {
         skip: u32 = 0,
         /// Samples decoded beyond full scale and held to it.
         clipped: u32 = 0,
-        /// Frames of a compressed file decoded since `begin`, bytes passed over that held
-        /// none among them; it wraps. A try that came to no frame (more of the file wanted,
+        /// Frames of a compressed file decoded since `begin`; it wraps. A try that came to no frame (more of the file wanted,
         /// its end, a frame that does not decode) is not counted. A caller that times a
         /// call knows by it whether the call decoded.
         frames_decoded: u32 = 0,
@@ -137,7 +138,10 @@ pub fn Decoding(comptime source_most: u32, comptime Mp3: type) type {
                 .mp3 => |m| m.skip,
                 .flac, .pcm => 0,
             };
-            if (header == .mp3) self.mp3.init();
+            if (header == .mp3) {
+                self.walk = header.mp3.walk(self.cursor);
+                self.mp3.init();
+            }
             self.decoded_from = 0;
             self.decoded_count = 0;
             self.decoded_end = false;
@@ -161,6 +165,7 @@ pub fn Decoding(comptime source_most: u32, comptime Mp3: type) type {
                 .flac, .mp3 => {
                     self.cursor = at.byte;
                     self.decoded_from = at.frame;
+                    if (header == .mp3) self.walk = header.mp3.walk(at.byte);
                     // a point is noted only where the start's delay has been passed over
                     self.skip = 0;
                 },
@@ -228,11 +233,11 @@ pub fn Decoding(comptime source_most: u32, comptime Mp3: type) type {
             return null;
         }
 
-        /// A frame decoded begins at the cursor and gives the track's frame `frame` first: kept,
+        /// A frame decoded begins at `byte` and gives the track's frame `frame` first: kept,
         /// the oldest given up, when both fit a point.
-        fn keep(self: *Self, frame: u64) void {
-            if (self.cursor > std.math.maxInt(u32) or frame > std.math.maxInt(u32)) return;
-            const point: Point = .{ .byte = @intCast(self.cursor), .frame = @intCast(frame) };
+        fn keep(self: *Self, byte: u64, frame: u64) void {
+            if (byte > std.math.maxInt(u32) or frame > std.math.maxInt(u32)) return;
+            const point: Point = .{ .byte = @intCast(byte), .frame = @intCast(frame) };
             if (self.recent_count < recent_most) {
                 self.recent[(@as(usize, self.recent_from) + self.recent_count) % recent_most] = point;
                 self.recent_count += 1;
@@ -291,10 +296,10 @@ pub fn Decoding(comptime source_most: u32, comptime Mp3: type) type {
             // the audio's start not arrived yet: the bytes before it are read through
             if (self.cursor > window.arrived()) return short(window);
             std.debug.assert(window.base <= self.cursor);
-            const bytes = window.bytes[@intCast(self.cursor - window.base)..];
             switch (header) {
                 .pcm => unreachable,
                 .flac => |info| {
+                    const bytes = window.bytes[@intCast(self.cursor - window.base)..];
                     const frame = flac.decode(&info, bytes, &self.block) catch |e| switch (e) {
                         error.Truncated => return short(window),
                         error.BadFrame => return self.fail(.bad_frame),
@@ -305,7 +310,7 @@ pub fn Decoding(comptime source_most: u32, comptime Mp3: type) type {
                     // file's frames begin, or at the point decoding was resumed from
                     if (frame.first != self.decoded_from + self.decoded_count) return self.fail(.out_of_place);
                     if (self.decoded_count + frame.samples > self.decoded.len) return self.fail(.too_many);
-                    self.keep(frame.first);
+                    self.keep(self.cursor, frame.first);
                     self.cursor += frame.bytes;
                     const scale: i32 = if (info.depth == .s16) 256 else 1;
                     for (self.decoded[self.decoded_count..][0..frame.samples], self.block[0][0..frame.samples], self.block[1][0..frame.samples]) |*f, on_left, on_right| {
@@ -316,16 +321,13 @@ pub fn Decoding(comptime source_most: u32, comptime Mp3: type) type {
                     return .more;
                 },
                 .mp3 => |info| {
-                    const frame = self.mp3.frame(bytes, window.read_end) orelse return short(window);
-                    // bytes passed over that held no frame
-                    if (frame.samples == 0) {
-                        self.cursor += frame.bytes;
-                        return .more;
-                    }
-                    // a frame wholly of the track begins here: a point to resume from. Bytes
-                    // passed over before the frame (minimp3 finds it past them) are its own
-                    if (self.skip == 0) self.keep(self.decoded_from + self.decoded_count);
-                    self.cursor += frame.bytes;
+                    const found = self.walk.next(window) catch null;
+                    // past the frame, or past bytes that hold none
+                    self.cursor = self.walk.at;
+                    const place = found orelse return short(window);
+                    const frame = self.mp3.frame(window.bytes[@intCast(place.at - window.base)..][0..place.bytes]);
+                    // a frame wholly of the track begins here: a point to resume from
+                    if (self.skip == 0) self.keep(place.at, self.decoded_from + self.decoded_count);
                     // the encoder's delay and the decoder's, at the start, are no part of the track
                     const skipped = @min(self.skip, frame.samples);
                     self.skip -= skipped;
@@ -373,13 +375,12 @@ fn short(window: Window) One {
 
 const testing = std.testing;
 
-/// An MP3 decoder that is never run: the tests here are of files whose samples lie as they
-/// are. The decoding of an MP3 is tested with the decoder, in `src/mp3.zig`.
-const NoMp3 = struct {
+/// A decoder for the tests of files that are no MP3, never run. The decoding of an MP3 is tested
+/// with the decoder, in `src/mp3.zig`.
+pub const NoMp3 = struct {
     pcm: [2]f32 = undefined,
-    const Frame = struct { samples: u32, channels: u32, bytes: usize };
-    fn init(_: *NoMp3) void {}
-    fn frame(_: *NoMp3, _: []const u8, _: bool) ?Frame {
+    pub fn init(_: *NoMp3) void {}
+    pub fn frame(_: *NoMp3, _: []const u8) struct { samples: u32, channels: u32 } {
         unreachable;
     }
 };

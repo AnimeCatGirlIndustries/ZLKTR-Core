@@ -346,15 +346,7 @@ const tags = @import("../tags.zig");
 const build = tags.build;
 const Bytes = tags.Bytes;
 
-/// An MP3 decoder that is never run: the files here are WAVs.
-const NoMp3 = struct {
-    pcm: [2]f32 = undefined,
-    const Decoded = struct { samples: u32, channels: u32, bytes: usize };
-    pub fn init(_: *NoMp3) void {}
-    pub fn frame(_: *NoMp3, _: []const u8, _: bool) ?Decoded {
-        unreachable;
-    }
-};
+const NoMp3 = @import("decoding.zig").NoMp3;
 
 /// Too large for a stack.
 var writing: Writing(NoMp3) = .{};

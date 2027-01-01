@@ -506,15 +506,7 @@ fn constantFrame(number: u7, samples: u16, left: i16, right: i16) [16]u8 {
 
 const decoding_file = @import("decoding.zig");
 
-/// An MP3 decoder that is never run.
-const NoMp3 = struct {
-    pcm: [2]f32 = undefined,
-    const Decoded = struct { samples: u32, channels: u32, bytes: usize };
-    pub fn init(_: *NoMp3) void {}
-    pub fn frame(_: *NoMp3, _: []const u8, _: bool) ?Decoded {
-        unreachable;
-    }
-};
+const NoMp3 = @import("decoding.zig").NoMp3;
 
 /// Too large for a stack.
 var file_decoding: decoding_file.Decoding(4096, NoMp3) = .{};
