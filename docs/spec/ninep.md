@@ -397,7 +397,7 @@ pub const Failed = union(enum) {
 | Topic | Rule |
 |---|---|
 | What it is given | this device's uid, the message size to ask, the attach's name (empty for the device's tree, a library's uid as text for its directory), the proof, and 32 random bytes for a pairing's scalar. It reads no clock and no random source. `aname` and a typed code are borrowed until the opening ends |
-| What it gives | the agreed size for `Client.init`; the server's uid and the session key, the caller's to keep in memory for a resume and never to store; the root's qid. The client is told the size and nothing of how the session was keyed |
+| What it gives | the agreed size for `Client.init`; the server's uid and the session key, the caller's to keep in memory for a resume and never to store ([a change to that is proposed](device-keys.md#pairing-keys-across-a-restart)); the root's qid. The client is told the size and nothing of how the session was keyed |
 | Order | one message at a time, each sent when the one before has answered: `send` is `idle` while a reply is awaited. The confirmation is checked before `Tattach` is sent, so nothing more goes to what never saw the code. `Tversion` goes under `NOTAG`, the rest under tag 0 |
 | Its end | `receive` gives `session` or `failed` once, and the same again to any later call; `send` is then `idle`, or `ended` for a failure that is an `End`. `closed()` is the caller's socket ended, or its deadline passed |
 | `out` | `outBytes(aname.len)` holds every message, the longest being the attach; shorter, the opening fails `short_buffer`. Messages before the attach are never sealed, so it keeps no room for the seal |
@@ -774,5 +774,5 @@ cancelled, replaced or timed out between its offer and its response.
 | An open is never flushed: a server that holds an open's step for ever holds its slot until the caller's deadline ends the session |
 | The client is tested against this library's server only; no server that is not ours is run against it |
 | The seal's cost on the deck's A9: about 1.1 ms a page, 22.5 MB/s (ninep-plan.md, Readings): a fifth of a core at sixteen lanes, on the disk thread. Zig's ChaCha20-Poly1305 does not use NEON there |
-| The keys `Pairs` keeps are in memory only: a restart of either end means pairing again. Where a key is kept across a restart, and under what protection, is not designed |
+| The keys `Pairs` keeps are in memory only: a restart of either end means pairing again. Keeping them in a file is [proposed](device-keys.md#pairing-keys-across-a-restart) |
 | A sealed session between a deck and a desktop has not crossed a real network: sealed sessions have run desktop to desktop over loopback, and the deck's threads against core's link on the emulator ([ninep-plan.md](../ninep-plan.md#readings)); a deck against the desktop's `serve` on the new core has not run |
