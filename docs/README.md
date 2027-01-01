@@ -38,7 +38,7 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | How text is folded to a key that sorts | [spec/sort-key.md](spec/sort-key.md) |
 | The settings a DJ chooses, one table for every program | [spec/settings.md](spec/settings.md) |
 | Where settings live: the file in a drive's dot folder, the primary drive, applying and saving (proposed) | [spec/settings-store.md](spec/settings-store.md) |
-| The interface's state, its inputs, the hotkeys, the cursor, focus and the on-screen keyboard (proposed) | [spec/ui.md](spec/ui.md) |
+| The interface's state and its inputs, built for the menu, the browser, the decks' panels and the pairing box; the hotkeys, the cursor, focus and the on-screen keyboard (proposed) | [spec/ui.md](spec/ui.md) |
 | The audit of the interface, settings, drawing, links and lights across the projects, and the order of work from it (proposed) | [ui-audit.md](ui-audit.md), [ui-plan.md](ui-plan.md) |
 | What is ours on a drive; a track's artwork for a jog | [spec/drive.md](spec/drive.md) |
 | Text held in a value; a browser's row and page and a socket's drive in words | [spec/browser.md](spec/browser.md) |

@@ -1,0 +1,21 @@
+//! The interface's state and what changes it, the same on every target (docs/spec/ui.md).
+pub const Action = @import("ui/input.zig").Action;
+pub const Input = @import("ui/input.zig").Input;
+const model = @import("ui/model.zig");
+pub const Model = model.Model;
+pub const step = model.step;
+pub const listed = model.listed;
+pub const refused = model.refused;
+pub const adjusted = model.adjusted;
+pub const paired = model.paired;
+pub const browsed = model.browsed;
+pub const Pairing = model.Pairing;
+pub const Listing = @import("ui/browser.zig").Listing;
+pub const Effect = @import("ui/effect.zig").Effect;
+pub const Effects = @import("ui/effect.zig").Effects;
+
+test {
+    _ = Input;
+    _ = model;
+    _ = Effects;
+}

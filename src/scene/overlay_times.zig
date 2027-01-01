@@ -1,7 +1,7 @@
-//! When a deck's brake, start and lift panel is out, from two times the controller holds:
-//! when it last began to grow, and when it was last adjusted. The controller moves them, and
-//! takes a touch on the panel only while it is whole; the scene draws the box as far as it has
-//! grown (docs/spec/scene.md).
+//! When a deck's brake, start and lift panel is out, from two times the interface's model
+//! holds (`ui.Model.panels`): when it last began to grow, and when it was last adjusted. The
+//! model's step moves them, and takes a touch on the panel's parts only while it is whole; the
+//! scene draws the box as far as it has grown (docs/spec/scene.md).
 const std = @import("std");
 
 pub fn Of(comptime N: type) type {
@@ -13,8 +13,8 @@ pub fn Of(comptime N: type) type {
         pub const pop_ns: u64 = layout.overlay_pop_ns;
 
         /// A deck's overlay in time: when it last began to grow, and when it was last adjusted (a
-        /// knob's turn, or a touch on the whole panel). Monotonic nanoseconds. The controller holds
-        /// it and moves it (`adjust`); the scene reads how far it has grown. That it hides is not
+        /// knob's turn, or a touch on the whole panel). Monotonic nanoseconds. The interface's model
+        /// holds it and moves it (`adjust`); the scene reads how far it has grown. That it hides is not
         /// held: it shrinks from `adjusted_ns + hide_ns`.
         pub const Times = struct {
             shown_ns: u64 = 0,

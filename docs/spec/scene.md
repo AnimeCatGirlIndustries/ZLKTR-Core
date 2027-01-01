@@ -15,14 +15,15 @@ a model it makes, to develop the screen there and verify it last on the emulator
 | `scene/menu.zig` | the settings menu: its tabs, named by the caller, and a tab's rows of text, scrolled |
 | `scene/browser.zig` | the file browser: its buttons, the path, a page of rows each a name, what it is and whether OPEN enters it; at the path's right, where the page stands in its folder and how many names are not shown; in the rows' place, why a folder was not read (`files.Fault`, a line for each) or that it has nothing to show |
 | `scene/pairing.zig` | the pairing code's box, its figures drawn as fills, from `ninep.pairs`' view |
-| `scene/targets.zig` | every touch target's place: the same boxes the scene draws, which the caller hit-tests |
+| `scene/targets.zig` | every touch target's place, by the same boxes the scene draws, and the target at a place (`at`), which `ui.step` asks ([ui.md](ui.md)) |
 | `scene/cell.zig`, `scene/palette.zig` | a cell's text and mark; the inks by what each is for, and their colours |
 | `scene/face.zig`, `scene/face/` | the face: Spleen 8x16, read at compile time into a `draw.Face` and its page |
 
 | Caller | For |
 |---|---|
 | `zlktr-xz`, `src/deck/threads/Draw.zig` | a frame each refresh, from the model its `threads/screen_model.zig` makes of what the threads publish, and the browser's page as the navigator publishes it |
-| `zlktr-xz`, `src/deck/control/` | `targets` to hit-test a touch, `overlay_times` for the overlay's state |
+| `ui` (`src/ui/model.zig`) | `targets.at` for the target a touch is on, `overlay_times` for when a deck's panel is whole |
+| `zlktr-xz`, `src/deck/control/step.zig` | the scene it hands `ui.step`; `targets.Browser` and `overlay_times.Times`, as it tells the screen the browser's choice and a panel's times |
 | the desktop | the same frames from a model it makes, drawn by its own display |
 
 ## Interfaces

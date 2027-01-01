@@ -1,14 +1,18 @@
 //! Where each touch target of the screen is: each deck's brake, start and lift panel and its
 //! parts, its flank block, the settings menu, the browser and the pairing box. The
-//! scene draws from it and the controller hit-tests a touch against it, so a target is where
-//! it is drawn and the panel's size is worked out once (docs/spec/scene.md). Pure data and arithmetic: nothing of drawing is imported, so the
-//! controller depends on this and not on the scene.
+//! scene draws from it and the interface's step finds what is at a place by it (`at`), so a
+//! target is where it is drawn and the panel's size is worked out once (docs/spec/scene.md).
+//! Pure data and arithmetic: nothing of drawing is imported; a target's name is the
+//! interface's (`ui/target.zig`).
 //!
 //! And the settings menu's: where its tabs and rows are, and how far each tab scrolls.
 //!
 //! Places are in the panel's pixels from its top left, which is what the scene draws in and
 //! what a touch's point is (`links.touch.Point`).
 const std = @import("std");
+const target = @import("../ui/target.zig");
+const Target = target.Target;
+const Showing = target.Showing;
 
 pub fn Of(comptime N: type) type {
     return struct {
@@ -86,17 +90,17 @@ pub fn Of(comptime N: type) type {
         /// A part of a deck's panel when whole.
         pub fn box(deck: layout.Deck, part: Part) Box {
             const p = panel(deck);
-            const at = place(part);
+            const cell = place(part);
             return .{
-                .x = p.x + @as(i16, @intCast(screen.overlay_pad + at.column * (cell_w + screen.overlay_pad))),
-                .y = p.y + @as(i16, @intCast(screen.overlay_pad + at.row * (screen.overlay_row + screen.overlay_pad))),
+                .x = p.x + @as(i16, @intCast(screen.overlay_pad + cell.column * (cell_w + screen.overlay_pad))),
+                .y = p.y + @as(i16, @intCast(screen.overlay_pad + cell.row * (screen.overlay_row + screen.overlay_pad))),
                 .w = cell_w,
                 .h = screen.overlay_row,
             };
         }
 
         /// The part a touch at x, y on a whole panel is on, of those a touch acts on: none off them.
-        pub fn hit(deck: layout.Deck, x: i32, y: i32) ?Part {
+        fn hit(deck: layout.Deck, x: i32, y: i32) ?Part {
             for (touched) |part| {
                 if (box(deck, part).holds(x, y)) return part;
             }
@@ -164,7 +168,7 @@ pub fn Of(comptime N: type) type {
         }
 
         /// The tab a touch at x, y on the open menu is on, by its place: none off them.
-        pub fn tabAt(x: i32, y: i32) ?u16 {
+        fn tabAt(x: i32, y: i32) ?u16 {
             for (0..screen.menu_tabs) |i| {
                 if (tabBox(@intCast(i)).holds(x, y)) return @intCast(i);
             }
@@ -179,7 +183,7 @@ pub fn Of(comptime N: type) type {
 
         /// The row shown a touch at x, y on the open menu is on, counted from the top: none off
         /// them.
-        pub fn rowAt(x: i32, y: i32) ?u16 {
+        fn rowAt(x: i32, y: i32) ?u16 {
             for (0..rows_fit) |n| {
                 if (rowBox(@intCast(n)).holds(x, y)) return @intCast(n);
             }
@@ -192,8 +196,8 @@ pub fn Of(comptime N: type) type {
             return rows -| rows_fit;
         }
 
-        /// A navigator's selection belongs to a published directory generation. The controller
-        /// and scene use the same scroll and places; a new generation starts at its first row.
+        /// The browser's choice as the scene draws it: the row chosen on a page of one
+        /// generation, the first row shown, and whether a page is asked for.
         pub const Browser = struct { generation: u32 = 0, selected: u8 = 0, scroll: u8 = 0, pending: bool = false };
         /// The browser's buttons, along the menu's top where the tabs are.
         pub const BrowserPart = enum { up, open, previous, next, refresh, close };
@@ -221,8 +225,8 @@ pub fn Of(comptime N: type) type {
         }
 
         /// A touch on the browser: a toolbar button, a row's right end, or the rest of a row.
-        pub const BrowserHit = union(enum) { button: BrowserPart, row: u8, row_end: u8 };
-        pub fn browserHit(x: i32, y: i32) ?BrowserHit {
+        const BrowserHit = union(enum) { button: BrowserPart, row: u8, row_end: u8 };
+        fn browserHit(x: i32, y: i32) ?BrowserHit {
             for (std.enums.values(BrowserPart)) |part| if (browserButton(part).holds(x, y)) return .{ .button = part };
             for (0..browser_rows_fit) |n| {
                 if (browserRowEnd(@intCast(n)).holds(x, y)) return .{ .row_end = @intCast(n) };
@@ -259,7 +263,7 @@ pub fn Of(comptime N: type) type {
 
         /// The part of the code's box a touch at x, y is on, while the box is up (`pairingUp`): CANCEL,
         /// the rest of the box, or null off it, when the touch goes on to what is beneath.
-        pub fn pairingHit(x: i32, y: i32) ?PairingPart {
+        fn pairingHit(x: i32, y: i32) ?PairingPart {
             if (pairingBox(.cancel).holds(x, y)) return .cancel;
             if (pairing.holds(x, y)) return .box;
             return null;
@@ -269,15 +273,82 @@ pub fn Of(comptime N: type) type {
         pub const pairing_said_ns: u64 = layout.pairing_said_ns;
 
         /// Whether the code's box is up at `t_ns`: while a code stands, and for `pairing_said_ns`
-        /// after one ended at `ended_ns` (null when none has). The scene draws it then, and the
-        /// controller gives it the touches on it then; CANCEL is live only while a code stands.
+        /// after one ended at `ended_ns` (null when none has). The scene draws it then, and a
+        /// place on it is the box's then; CANCEL is live only while a code stands.
+        /// An end later than `t_ns` counts as just come: the two times may be two threads'.
         pub fn pairingUp(standing: bool, ended_ns: ?u64, t_ns: u64) bool {
             if (standing) return true;
             const ended = ended_ns orelse return false;
-            return t_ns -% ended < pairing_said_ns;
+            return t_ns -| ended < pairing_said_ns;
+        }
+
+        /// What is at a place, from what is drawn last down: the flanks' blocks and the decks'
+        /// panels, the pairing box, then the browser or the menu. A panel and the box take a
+        /// place off their parts themselves, so it never reaches what is beneath.
+        pub fn at(x: i32, y: i32, showing: Showing) Target {
+            for (std.enums.values(layout.Deck)) |which| {
+                const deck: u8 = @backingInt(which);
+                if (opener(which).holds(x, y)) return .{ .kind = .opener, .deck = deck };
+                if (!showing.panelOf(deck) or !panel(which).holds(x, y)) continue;
+                const part = hit(which, x, y) orelse return .{ .kind = .panel, .deck = deck };
+                return .{ .kind = .part, .deck = deck, .index = @backingInt(part) };
+            }
+            if (showing.pairing) if (pairingHit(x, y)) |part| return .{ .kind = .pairing, .index = @backingInt(part) };
+            switch (showing.over) {
+                .none => {},
+                .browser => if (browserHit(x, y)) |found| return switch (found) {
+                    .button => |button| .{ .kind = .browser_button, .index = @backingInt(button) },
+                    .row => |n| .{ .kind = .browser_row, .index = n },
+                    .row_end => |n| .{ .kind = .browser_row_end, .index = n },
+                },
+                .menu => {
+                    if (tabAt(x, y)) |i| return .{ .kind = .menu_tab, .index = @intCast(i) };
+                    if (rowAt(x, y)) |n| return .{ .kind = .menu_row, .index = @intCast(n) };
+                },
+            }
+            return .{};
         }
 
         const testing = std.testing;
+
+        /// The middle of a target's place `b` is that target again.
+        fn expectFound(of: Target, b: Box, showing: Showing) !void {
+            const found = at(@as(i32, b.x) + b.w / 2, @as(i32, b.y) + b.h / 2, showing);
+            try testing.expectEqual(of, found);
+        }
+
+        test "every target is found at the middle of its own place while it is shown" {
+            for (std.enums.values(layout.Deck)) |which| {
+                const deck: u8 = @backingInt(which);
+                const whole: Showing = .{ .panels = @as(u8, 1) << @intCast(deck) };
+                try expectFound(.{ .kind = .opener, .deck = deck }, opener(which), .{});
+                for (touched) |part| try expectFound(.{ .kind = .part, .deck = deck, .index = @backingInt(part) }, box(which, part), whole);
+            }
+            for (std.enums.values(PairingPart)) |part| try expectFound(.{ .kind = .pairing, .index = @backingInt(part) }, pairingBox(part), .{ .pairing = true });
+            for (std.enums.values(BrowserPart)) |part| try expectFound(.{ .kind = .browser_button, .index = @backingInt(part) }, browserButton(part), .{ .over = .browser });
+            for (0..browser_rows_fit) |n| {
+                try expectFound(.{ .kind = .browser_row, .index = @intCast(n) }, browserRow(@intCast(n)), .{ .over = .browser });
+                try expectFound(.{ .kind = .browser_row_end, .index = @intCast(n) }, browserRowEnd(@intCast(n)), .{ .over = .browser });
+            }
+            for (0..screen.menu_tabs) |i| try expectFound(.{ .kind = .menu_tab, .index = @intCast(i) }, tabBox(@intCast(i)), .{ .over = .menu });
+            for (0..rows_fit) |n| try expectFound(.{ .kind = .menu_row, .index = @intCast(n) }, rowBox(@intCast(n)), .{ .over = .menu });
+        }
+
+        test "what is on top takes the place: a deck's panel over the pairing box, the box over the browser and the menu; what is not shown is not found" {
+            const all: Showing = .{ .panels = 1, .pairing = true, .over = .browser };
+            // under the left panel's lock, off its parts, where the panel lies over the box and the rows
+            const lock = box(.left, .lock);
+            const x = @as(i32, lock.x) + 1;
+            const y = @as(i32, pairing.y) + 4;
+            try testing.expect(panel(.left).holds(x, y) and pairing.holds(x, y));
+            try testing.expectEqual(Target{ .kind = .panel }, at(x, y, all));
+            try testing.expectEqual(Target{ .kind = .pairing, .index = @backingInt(PairingPart.box) }, at(x, y, .{ .pairing = true, .over = .browser }));
+            try testing.expectEqual(Target.Kind.menu_row, at(x, y, .{ .over = .menu }).kind);
+            try testing.expectEqual(Target{}, at(x, y, .{}));
+            // off its parts a panel still takes the place
+            const brake = box(.left, .brake);
+            try testing.expectEqual(Target{ .kind = .panel }, at(brake.x, brake.y, .{ .panels = 1, .over = .browser }));
+        }
 
         test "each deck's panel is against its outer edge, under its band, clear of the playhead's line" {
             try testing.expectEqual(Box{ .x = 120, .y = 60, .w = 264, .h = 296 }, panel(.left));
@@ -389,6 +460,7 @@ pub fn Of(comptime N: type) type {
             try testing.expect(pairingUp(true, null, t));
             try testing.expect(!pairingUp(false, null, t));
             try testing.expect(pairingUp(false, t, t));
+            try testing.expect(pairingUp(false, t, t - 1));
             try testing.expect(pairingUp(false, t, t + pairing_said_ns - 1));
             try testing.expect(!pairingUp(false, t, t + pairing_said_ns));
             // a new code stands whatever ended before it

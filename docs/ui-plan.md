@@ -1,7 +1,8 @@
 # The interface: order of work
 
-**Proposed.** Built of it: in step 6, ZLKTR-XZ's lights module as the writer of the erp
-controller's lights and the LEDs; nothing else. The work that takes the projects from
+**Proposed.** Built of it: in step 3, Core's `ui` for the menu, the browser, the decks'
+panels and the pairing box, with ZLKTR-XZ's controls step as its caller; in step 6,
+ZLKTR-XZ's lights module as the writer of the erp controller's lights and the LEDs. The work that takes the projects from
 what [the audit](ui-audit.md) found to the contracts in [spec/ui.md](spec/ui.md),
 [spec/settings-store.md](spec/settings-store.md) and ZLKTR-XZ's
 `docs/components/deck/spec/surface.md` (proposed). The base comes first: steps 1 to 3 add
@@ -108,14 +109,17 @@ Core, then ZLKTR-XZ.
 
 ### 3. The model in Core
 
-Core, then ZLKTR-XZ.
+Core, then ZLKTR-XZ. Built: `ui.Model`, `ui.Input`, `ui.Effect` and `ui.step` for the
+menu, the browser, the decks' panels and the pairing box, one function from a place to a
+target (`scene.targets.at`), and ZLKTR-XZ's step giving its controls' actions and its
+touches to them ([spec/ui.md](spec/ui.md)). Left:
 
 | Work | Closes | Checks |
 |---|---|---|
-| Core: `ui.Model`, `ui.Input`, `ui.step`, `ui.Effect`, with their C declarations; one hit function; the interface's times in `constants.ui` | U2, U3, U4, U15, I6, I7, T7, K1, K5 | Core's tests, host and 32-bit |
-| ZLKTR-XZ: the step's interface half replaced by `ui.step`; the map made the only file with bytes | U2, I6 | the far area |
+| Core: the C declarations of `ui.Model`, `ui.Input` and `ui.Effect`; the scene's moments as `MonoNs`; the pairing's said time, the blink and the overlay's times in `constants.ui` | U15, T7, K1, K5 | Core's tests, host and 32-bit |
+| ZLKTR-XZ: a deck's controls' actions made by the map, which is then the only file with bytes | I6 | the far area |
 | The controls thread as values with one turn each; the model published on change, status apart | U6, U7, U16, N7 | the display area |
-| The browser's summary to the step, its rows to the display | U5 | the drive area |
+| The browser's page read by the display alone, and its summary by the controls thread | U5 | the drive area |
 | The tick replaced by a timer to the next thing due | L5 | wakes a second on INFO |
 
 ### 4. A keyboard and a pointer
@@ -125,7 +129,7 @@ ZLKTR-XZ, on step 3.
 | Work | Closes | Checks |
 |---|---|---|
 | Devices found by capability at start and by uevent; levels read afresh after a loss | I1, I2, I4, L9, B7 | a machine case: plugged, pulled, plugged |
-| Keys and motion to `ui.Input`; the cursor and the marks drawn; `pointer.speed` | I1 | a key, a motion and a click to a picture |
+| Keys and motion to `ui.Input`; the model's focus; the cursor and the marks drawn; `pointer.speed` | I1, U4 | a key, a motion and a click to a picture |
 | Both attached while two decks play | | the unit, the decks' counters and publications a second |
 
 ### 5. Text and the on-screen keyboard

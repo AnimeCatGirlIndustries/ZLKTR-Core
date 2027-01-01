@@ -283,6 +283,18 @@ pub const time = struct {
     pub const ms_per_s = std.time.ms_per_s;
 };
 
+/// The interface's sizes and times (docs/spec/ui.md).
+pub const ui = struct {
+    /// One input: its time, its tag and twelve bytes.
+    pub const input_bytes = 24;
+    /// The most a model may take, so that its copy to each reader is a stated cost.
+    pub const model_most_bytes = 1024;
+    /// The most tabs a menu has: a model holds each one's count of rows.
+    pub const menu_tabs_most = 8;
+    /// The room for what one input leaves to be done.
+    pub const effects_most = 16;
+};
+
 /// The primitives between threads.
 pub const rt = struct {
     /// A published value's generation before anything was published. Never a generation
