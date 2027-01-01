@@ -163,8 +163,7 @@ pub fn Of(comptime Loaded: type) type {
 
 const testing = std.testing;
 
-/// A load named as zlktr-xz names one: 32 bits, a lane and its load's number.
-const Lane = packed struct(u32) { lane: u8, load: u24 };
+const Lane = @import("heard.zig").Lane;
 
 test "a load holds what the program names its track by and its length" {
     const S = Of(Lane);

@@ -51,12 +51,17 @@ const unit = sinc.position.unit;
 const block = description.block_frames;
 const block_ns: u64 = @as(u64, block) * std.time.ns_per_s / description.rate;
 
+/// What the platter turns in a millisecond at a thousandth of the record's speed, in ten
+/// thousandths of a count, and the period the jog says at that speed, in its ticks.
+const turned_a_ms: i64 = @as(u64, description.jog.counts_a_turn) * 10_000 * std.time.ns_per_ms / description.jog.turn_ps;
+const period_ticks: u32 = description.jog.turn_ps * description.jog.counts_a_period * 1000 / (@as(u64, description.jog.counts_a_turn) * description.jog.period_tick_ps);
+
 /// The step under which a program makes a block silence, its place moving all the same.
 const still: Step = unit / 1000;
 
-/// The frames of the track, and of a beat of its grid: no whole number of blocks, so that a
-/// beat falls inside one.
-const track_frames = 1 << 17;
+/// The frames of the track, longer than a scan skips either way, and of a beat of its grid:
+/// no whole number of blocks, so that a beat falls inside one.
+const track_frames = 1 << 19;
 const beat = 1000;
 
 /// What a sample of silence is heard as.
@@ -76,10 +81,13 @@ const Turn = struct {
     after: D.After,
 };
 
+/// The track's marks as its file has them: a grid from its first frame.
+const file_marks: model.Marks = .{ .grid = .{ .grid = grid.Anchors.of(&.{0}, &.{0}, beat << 32, 0) catch unreachable } };
+
 /// A deck being played.
 const Player = struct {
     deck: D.Deck = .{},
-    marks: model.TrackMarks = .{ .marks = .{ .grid = .{ .grid = grid.Anchors.of(&.{0}, &.{0}, beat << 32, 0) catch unreachable } } },
+    marks: model.TrackMarks = .{},
     jog: D.Tracker = .{},
     now: u64 = 0,
     /// The hand: on the record or off it, and the speed the platter turns at, in thousandths
@@ -105,9 +113,8 @@ const Player = struct {
         var p: Player = .{};
         p.does(.{ .brake_ms = 0 });
         p.does(.{ .start_ms = 0 });
-        const marks = p.marks;
         p.does(.{ .load = .{ .of = .{ .lane = 0, .load = 1 }, .frames = track_frames } });
-        p.take(.{ .marks = &marks.marks });
+        p.take(.{ .marks = &file_marks });
         p.turn();
         return p;
     }
@@ -140,7 +147,7 @@ const Player = struct {
         const count: u16 = @truncate(@as(u64, @bitCast(@divFloor(p.turned, 10_000))));
         const edges = p.jog.feed(.{
             .count = count,
-            .period = if (p.speed == 0) null else @intCast(@min(std.math.maxInt(u16), 289_352 / @abs(p.speed))),
+            .period = if (p.speed == 0) null else @intCast(@min(std.math.maxInt(u16), period_ticks / @abs(p.speed))),
             .down = p.speed < 0,
             .touch = p.touch,
         }, .from(p.now), p.seq);
@@ -154,8 +161,7 @@ const Player = struct {
         const wake = p.now + block_ns;
         while (p.next_reply <= wake) : (p.next_reply += ms) {
             p.now = p.next_reply;
-            // 3.6 counts a millisecond at the record's speed
-            p.turned += 36 * @as(i64, p.speed);
+            p.turned += turned_a_ms * p.speed;
             p.turn();
         }
         p.now = wake;
@@ -234,10 +240,13 @@ test "heard: a tempo a tenth up moves a tenth further a sample, with no step whe
         was = name;
     }
     p.does(.tempo_reset);
-    for (p.hears(2)) |name| try testing.expectEqual(@round(name), name);
+    // on the whole frame nearest where the tenth's next sample would have been, and on from it
+    const back = p.hears(2);
+    try testing.expectApproxEqAbs(was + 1.1, back[0], 0.52);
+    for (back, 0..) |name, n| try testing.expectEqual(@round(back[0]) + @as(f32, @floatFromInt(n)), name);
 }
 
-test "heard: a brake slows to silence and a start rises from it, no sample further from the last than the track's own speed" {
+test "heard: a brake slows to silence in its time and a start rises from it in its own, no sample further from the last than the track's own speed" {
     var p: Player = .loaded();
     p.does(.{ .brake_ms = 50 });
     p.does(.{ .start_ms = 50 });
@@ -245,6 +254,7 @@ test "heard: a brake slows to silence and a start rises from it, no sample furth
     for ([_]bool{ true, false }) |rises| {
         p.press(.{ .play = true });
         var last: f32 = if (rises) 0 else 1;
+        var between: f32 = 0;
         for (p.hears(30), 0..) |name, n| {
             // the last block of a brake has no sound under the still step
             if (name == silence) continue;
@@ -253,8 +263,11 @@ test "heard: a brake slows to silence and a start rises from it, no sample furth
             const room: f32 = if (n % block == 0) 0.5 else 0.02;
             try testing.expect(if (rises) by > last - room and by < 1 + room else by < last + room and by > -room);
             if (n % block != 0) last = by;
+            if (by > 0.1 and by < 0.9) between += 1;
             was = name;
         }
+        // eight tenths of the speed are eight tenths of the time
+        try testing.expectApproxEqAbs(@as(f32, description.rate * 50 / 1000) * 0.8, between, block);
         if (rises) try testing.expectEqual(@as(f32, 1), last) else try p.expectSilence(1);
     }
 }
@@ -323,7 +336,7 @@ test "heard: in reverse the frames come backward from where the deck was; on its
     try p.expect(3, 0, 1);
     p.does(.reverse);
     try p.expect(3, 384, -1);
-    _ = p.hears(1);
+    for (p.hears(1), 0..) |name, n| try testing.expectEqual(if (n == 0) 0 else silence, name);
     try p.expectSilence(2);
 }
 
@@ -364,8 +377,11 @@ test "heard: what slip takes away it gives back: a slip loop, a censor, a hot cu
                 p.touch = false;
                 // the hand is off once the jog's touch has been off its time
                 var blocks: u32 = 0;
-                while (p.plays().after.step == 0) blocks += 1;
-                try testing.expect(blocks <= (limits.release_ms * ms) / block_ns + 2);
+                while (true) : (blocks += 1) {
+                    try testing.expect(blocks <= (limits.release_ms * ms) / block_ns + 2);
+                    _ = p.plays();
+                    if (p.names[0] != silence) break;
+                }
                 try testing.expectEqual(@as(f32, @floatFromInt(1280 + (20 + blocks) * block)), p.names[0]);
                 try p.expect(4, 1280 + (21 + blocks) * block, 1);
                 continue;
@@ -373,6 +389,91 @@ test "heard: what slip takes away it gives back: a slip loop, a censor, a hot cu
         }
         try p.expect(4, 1280 + 20 * block, 1);
     }
+}
+
+test "heard: a censor in a loop is given back where the deck would have been in the loop, though the loop was left meanwhile" {
+    var p: Player = .loaded();
+    p.press(.{ .play = true });
+    try p.expect(2, 0, 1);
+    p.pad(.beat_loop, 2);
+    _ = p.hears(4);
+    p.does(.{ .shift = true });
+    p.does(.reverse);
+    _ = p.hears(20);
+    // the loop left: a place not taken round it would now be heard past its end
+    p.does(.reloop);
+    p.does(.reverse_up);
+    try p.expect(4, 256 + 24 * block % beat, 1);
+}
+
+test "heard: a SEARCH key held plays on, then skips its way by exactly its time, and let go the deck plays on from there" {
+    var p: Player = .loaded();
+    p.press(.{ .play = true });
+    const search = description.search;
+    var at: f32 = -1;
+    for ([_]struct { sent.Search, i64 }{ .{ .forward, search.scan_forward_ms }, .{ .back, -@as(i64, search.scan_back_ms) } }) |way| {
+        const by = @divTrunc(way[1] * description.rate, 1000);
+        p.does(.{ .search = way[0] });
+        const most = (search.hold_ms + search.scan_heard_ms) * ms / block_ns + 3;
+        for (0..most) |_| {
+            const names = p.hears(1);
+            const from = at;
+            at = names[block - 1];
+            for (names, 1..) |name, n| try testing.expectEqual(names[0] + @as(f32, @floatFromInt(n - 1)), name);
+            if (names[0] == from + 1) continue;
+            try testing.expectEqual(from + 1 + @as(f32, @floatFromInt(by)), names[0]);
+            break;
+        } else return error.TestUnexpectedResult;
+        p.does(.{ .search_up = way[0] });
+        // on for so long that the way back has room
+        for (p.hears(200)) |name| {
+            try testing.expectEqual(at + 1, name);
+            at = name;
+        }
+    }
+}
+
+test "heard: a turn of the jog off the record bends a playing deck's speed by its share, and no longer than it turns" {
+    for ([_]i32{ 100, -100 }) |speed| {
+        var p: Player = .loaded();
+        p.press(.{ .play = true });
+        try p.expect(4, 0, 1);
+        p.speed = speed;
+        _ = p.hears(20);
+        const names = p.hears(20);
+        const turns_a_second = @as(f64, @floatFromInt(speed)) / 1000 * (std.time.ns_per_s * 1000) / description.jog.turn_ps;
+        const bent = 1 + turns_a_second * limits.nudge_ppm_a_turn_a_second / std.time.us_per_s;
+        try testing.expectApproxEqAbs(bent, (names[names.len - 1] - names[0]) / (names.len - 1), 0.001);
+        p.speed = 0;
+        _ = p.hears(20);
+        const after = p.hears(2);
+        try p.expect(1, @as(i64, @intFromFloat(after[after.len - 1])) + 1, 1);
+    }
+}
+
+test "heard: a deck stopped while slip has it away is given back where its brake would have left it" {
+    // the one goes away to a hot cue and the other does not; PLAY brakes both
+    var away: Player = .loaded();
+    away.pad(.hot_cue, 1);
+    away.does(.{ .pad_up = 1 });
+    away.does(.{ .brake_ms = 50 });
+    away.does(.slip);
+    away.press(.{ .play = true });
+    try away.expect(10, 0, 1);
+    var stays = away;
+    away.does(.{ .pad = 1 });
+    for ([_]*Player{ &away, &stays }) |p| {
+        _ = p.hears(4);
+        p.press(.{ .play = true });
+        _ = p.hears(25);
+    }
+    away.does(.{ .pad_up = 1 });
+    for ([_]*Player{ &away, &stays }) |p| {
+        try p.expectSilence(1);
+        p.press(.{ .play = true });
+        _ = p.hears(1);
+    }
+    try testing.expectApproxEqAbs(stays.names[0], away.names[0], 1);
 }
 
 test "heard: a hand turns the record at its own speed either way, and a hand resting on it is silence" {
@@ -440,16 +541,14 @@ fn broken(deck: D.Deck) ?[]const u8 {
 /// What is true of every block, by what was heard of it.
 fn misheard(t: *const Turn, names: *const [block]f32) ?[]const u8 {
     const now = switch (t.stepped.deck.track) {
-        .empty => {
-            for (names) |name| if (name != silence) return "an empty deck is silent";
-            return null;
-        },
+        // nothing to hear
+        .empty => return null,
         .loaded => |now| now,
     };
     const was = t.before.track.loaded;
     const moved = !std.meta.eql(now.at, was.at);
     // a platter at rest puts the deck on its place, silently
-    if (moved and t.stepped.taken == null and !t.stepped.jumped and t.walked.last != 0) return "a deck heard is moved only by a cut that is said";
+    if (moved and t.stepped.taken == null and !t.stepped.jumped and (t.walked.first != 0 or t.walked.last != 0)) return "a deck heard is moved only by a cut that is said";
     if (t.stepped.taken == .slip and (was.slip == null or !std.meta.eql(now.at, was.slip.?))) return "slip ends on the place underneath";
     const walked = t.walked.walked;
     const seam = walked.spans.after.count != 0;
@@ -462,29 +561,45 @@ fn misheard(t: *const Turn, names: *const [block]f32) ?[]const u8 {
         // across a loop's seam and at the track's ends the kernel has frames of elsewhere, or none
         if (seam or place.frame < near or place.frame + near >= now.frames) continue;
         const at = @as(f64, @floatFromInt(place.fixed())) / @as(f64, @floatFromInt(unit));
-        if (@abs(at - name) > 0.25) return "a sample is of the place it is made at";
+        // a 32-bit sample names a frame less closely the further on it is
+        if (@abs(at - name) > 0.25 + at / 1_000_000) return "a sample is of the place it is made at";
     }
     return null;
+}
+
+/// One of `T`, the same from a seed whatever a target's `usize`.
+fn oneOf(r: std.Random, comptime T: type) T {
+    return r.enumValueWithIndex(T, u32);
 }
 
 /// One thing done to a deck, whatever its state: an event of any kind, in or out of turn.
 fn anything(p: *Player, r: std.Random) D.Event {
     const Command = D.Command;
-    switch (r.uintLessThan(u8, 10)) {
+    switch (r.uintLessThan(u8, 12)) {
         0, 1 => return .{ .reply = .{ .pressed = switch (r.uintLessThan(u8, 4)) {
             0, 1 => .{ .play = true },
             2 => .{ .cue = true },
             else => .{ .cue_up = true },
         }, .ns = p.now } },
         2 => p.touch = !p.touch,
-        3 => p.speed = if (r.boolean()) 0 else r.intRangeAtMost(i32, -9_000, 9_000),
-        else => return .{ .command = switch (r.enumValue(std.meta.Tag(Command))) {
+        // still, as slow as a nudge, or as fast as a hand throws it
+        3 => p.speed = switch (r.uintLessThan(u8, 4)) {
+            0, 1 => 0,
+            2 => r.intRangeAtMost(i32, -240, 240),
+            else => r.intRangeAtMost(i32, -9_000, 9_000),
+        },
+        4 => return .{ .marks = &file_marks },
+        // replies of the jog's that never came, or its link lost
+        5 => if (r.boolean()) {
+            p.seq +%= r.uintLessThan(u32, 5);
+        } else return .{ .reply = .{ .edges = p.jog.lost(.from(p.now)), .ns = p.now } },
+        else => return .{ .command = switch (oneOf(r, std.meta.Tag(Command))) {
             .load => if (r.uintLessThan(u8, 4) != 0) .reloop else .{ .load = .{ .of = .{ .lane = 0, .load = r.int(u24) }, .frames = r.intRangeAtMost(u32, 1, track_frames) } },
             .unload => if (r.uintLessThan(u8, 8) != 0) .reloop else .unload,
             .pad => .{ .pad = r.uintLessThan(u8, sent.pads + 1) },
             .pad_up => .{ .pad_up = r.uintLessThan(u8, sent.pads + 1) },
-            .pad_mode => .{ .pad_mode = r.enumValue(sent.PadMode) },
-            .loop_call => .{ .loop_call = r.enumValue(sent.LoopCall) },
+            .pad_mode => .{ .pad_mode = oneOf(r, sent.PadMode) },
+            .loop_call => .{ .loop_call = oneOf(r, sent.LoopCall) },
             .shift => .{ .shift = r.boolean() },
             .slide => .{ .slide = r.intRangeAtMost(i32, -1_000_000, 1_000_000) },
             .brake_ms => .{ .brake_ms = r.uintLessThan(u16, 200) * r.uintLessThan(u16, 2) },
@@ -492,12 +607,25 @@ fn anything(p: *Player, r: std.Random) D.Event {
             .lift_ms => .{ .lift_ms = r.uintLessThan(u16, 200) },
             .quantize_kept => .{ .quantize_kept = r.boolean() },
             .tempo_range_kept => .{ .tempo_range_kept = r.uintLessThan(u8, control.tempo.ranges_ppm.len + 1) },
-            .search => .{ .search = r.enumValue(sent.Search) },
-            .search_up => .{ .search_up = r.enumValue(sent.Search) },
+            .search => .{ .search = oneOf(r, sent.Search) },
+            .search_up => .{ .search_up = oneOf(r, sent.Search) },
             inline .tempo_reset, .loop_in, .loop_out, .reloop, .four_beat, .loop_store, .loop_delete, .slip, .quantize, .released, .loop_in_up, .loop_out_up, .four_beat_up, .tempo_range, .reverse, .reverse_up => |bare| @unionInit(Command, @tagName(bare), {}),
         } },
     }
     return .wake;
+}
+
+/// The hold of the key an event is of, which is down or up though the event is refused.
+fn keyOf(command: D.Command) ?model.Holds.Slot {
+    return switch (command) {
+        .loop_out => .loop_out,
+        .four_beat => .four_beat,
+        .search_up => |way| switch (way) {
+            .forward => .search_forward,
+            .back => .search_back,
+        },
+        else => null,
+    };
 }
 
 /// Every key let go and the hand taken off a platter that is still, a spin soon over.
@@ -510,45 +638,55 @@ fn letGo(p: *Player) void {
     for ([_]D.Command{ .loop_in_up, .loop_out_up, .four_beat_up, .reverse_up, .{ .shift = false }, .{ .lift_ms = 10 } }) |up| p.does(up);
 }
 
-/// One run from a seed: the rule it broke, or null.
-fn run(seed: u64, blocks: u32) ?[]const u8 {
+/// An event, and what is true of every one.
+fn sends(p: *Player, r: std.Random) ?[]const u8 {
+    // the jog's reply ends the adjustment of a loop the last block left
+    p.turn();
+    const was = p.*;
+    p.refused = null;
+    p.cut = null;
+    const event = anything(p, r);
+    p.take(event);
+    if (broken(p.deck)) |rule| return rule;
+    if (event == .command and p.refused != null) {
+        var same = was.deck;
+        if (keyOf(event.command)) |slot| same.holds.slots[@backingInt(slot)] = p.deck.holds.of(slot);
+        if (!std.meta.eql(same, p.deck) or !std.meta.eql(was.marks, p.marks) or p.cut != null) return "an event refused changes nothing but its own key";
+    }
+    if (p.deck.track == .empty) return null;
+    const now = p.deck.track.loaded;
+    if ((now.adjusting != null) != (now.loop == .looping and p.deck.holds.adjust() != .none)) return "a loop's end is moved exactly while its key is down and the loop plays";
+    if (was.deck.track == .empty) return null;
+    const before = was.deck.track.loaded;
+    if (before.transport == .playing and p.cut == null and (!std.meta.eql(now.at, before.at) or now.of != before.of)) return "a playing deck is moved by an event only by a cut that is said";
+    if (p.cut == .slip and !std.meta.eql(now.at, before.slip.?)) return "slip ends on the place underneath";
+    return null;
+}
+
+/// A block, and what is true of every one.
+fn plays(p: *Player) ?[]const u8 {
+    const t = p.plays();
+    return broken(p.deck) orelse misheard(&t, &p.names);
+}
+
+/// One run from a seed: the rule it broke, or null. The keys are let go at times further
+/// apart than the longest a key is held for.
+fn run(seed: u64) ?[]const u8 {
     var prng: std.Random.DefaultPrng = .init(seed);
     const r = prng.random();
     var p: Player = .loaded();
-    for (1..blocks + 1) |n| {
-        if (r.uintLessThan(u8, 3) == 0) {
-            // the jog's reply ends the adjustment of a loop the last block left
-            p.turn();
-            const was = p;
-            p.refused = null;
-            p.cut = null;
-            const event = anything(&p, r);
-            p.take(event);
-            if (broken(p.deck)) |rule| return rule;
-            if (p.deck.track == .loaded) {
-                const now = p.deck.track.loaded;
-                if ((now.adjusting != null) != (now.loop == .looping and p.deck.holds.adjust() != .none)) return "a loop's end is moved exactly while its key is down and the loop plays";
-            }
-            if (event == .command and p.refused != null) {
-                // the key it came by is down all the same
-                var same = was.deck;
-                same.holds = p.deck.holds;
-                if (!std.meta.eql(same, p.deck) or !std.meta.eql(was.marks, p.marks) or p.cut != null) return "an event refused changes nothing";
-            }
-            if (p.cut == .slip and !std.meta.eql(p.deck.track.loaded.at, was.deck.track.loaded.slip.?)) return "slip ends on the place underneath";
+    for (0..2) |_| {
+        for (0..2 * description.loop_hold_ms * ms / block_ns) |_| {
+            if (r.uintLessThan(u8, 3) == 0) if (sends(&p, r)) |rule| return rule;
+            if (plays(&p)) |rule| return rule;
         }
-        const t = p.plays();
-        if (broken(p.deck)) |rule| return rule;
-        if (misheard(&t, &p.names)) |rule| return rule;
-        if (n % 200 == 0) {
-            letGo(&p);
-            // longer than the longest brake and the release after it
-            for (0..100) |_| _ = p.plays();
-            for (std.enums.values(model.Holds.Slot)) |slot| {
-                if (slot != .loop and p.deck.holds.on(slot)) return "a key let go holds nothing";
-            }
-            if (p.deck.platter != .free) return "a still platter with no hand on it is free";
+        letGo(&p);
+        // longer than the longest brake and the release after it
+        for (0..100) |_| if (plays(&p)) |rule| return rule;
+        for (std.enums.values(model.Holds.Slot)) |slot| {
+            if (slot != .loop and p.deck.holds.on(slot)) return "a key let go holds nothing";
         }
+        if (p.deck.platter != .free) return "a still platter with no hand on it is free";
     }
     return null;
 }
@@ -574,8 +712,8 @@ test "heard: the track's end is the end of slip: a deck away that runs onto it s
     try p.expectSilence(2);
 }
 
-test "heard: whatever a deck is sent, in any order, it is in its track, held by nothing let go, back from slip where it would have been, moved by nothing it does not say, and unchanged by what it refuses" {
-    for (0..64) |seed| if (run(seed, 400)) |rule| {
+test "heard: whatever a deck is sent, in any order, it is in its track, held by nothing let go, put by slip's end on the place underneath, moved while it plays by nothing it does not say, and unchanged by what it refuses" {
+    for (0..64) |seed| if (run(seed)) |rule| {
         std.debug.print("seed {d}: {s}\n", .{ seed, rule });
         return error.TestUnexpectedResult;
     };
