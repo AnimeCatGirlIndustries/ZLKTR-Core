@@ -36,7 +36,7 @@ finds damage and not a forger: who can write the file can write its check.
 |---|---|
 | The file is not there | no keys, and nothing is said: a first start, or a device that never paired |
 | `n` over the most, or another length than `n` gives, mark, version or device, a byte set where zero is due, a uid twice, or a check that fails | no keys at all, none taken from the part that reads. The program runs, says so once, and the next write replaces the file, if this run may write it (below) |
-| It is there and cannot be read (no handle left, a permission, a fault of the disk) | no keys, said once. The file may be good, so it is read again before this run's first write: the keys it then gives are taken back behind those this run has kept, a peer's newer key winning. Still unreadable, it is not written over, and the write is one that failed |
+| It is there and cannot be read (no handle left, a permission, a fault of the disk) | no keys, said once. The file may be good, so this run does not write it (below), and the next start reads it |
 | More keys than the program has places for | the newest that fit |
 
 The device's uid is in it because both uids are in every resume's proof. A file carried to another
@@ -58,7 +58,7 @@ device, or one left by an identity since replaced, opens nothing and would hold 
 | When | a pairing keeps a key, whether this end served or connected, and a person forgets a device. A resume changes nothing and writes nothing |
 | What | always the whole of what `Pairs` holds at the moment of writing. Two changes close together may be one write, and an older state is never written after a newer |
 | How | whole, beside itself, synced, renamed over the file, and the directory synced. The new file is readable by its user alone before a byte of it is written |
-| Not at all | by a run whose own uid is not kept: settings that cannot be read or that hold no uid, and a first start whose save of its uid failed, give that run one of its own, and the file is the real device's. It reads none of it and never writes it. Each pairing and each device forgotten is then a write that failed |
+| Not at all | by a run whose own uid is not kept: settings that cannot be read or that hold no uid, and a first start whose save of its uid failed, give that run one of its own, and the file is the real device's. It reads none of it and never writes it. Nor by a run that could not read the file. Each pairing and each device forgotten is then a write that failed |
 | One program | a device's file has one program at a time, which holds a lock from before its read to its end. Two would each write the whole of what they hold, and bring back what the other forgot. The lock is on something never renamed or removed, a file of its own beside this one or the directory: each write puts a new file in this one's place, and a lock on the old one would stop nobody. It may cover more than this file. A second program runs as a run that may not write, and says so. A device is forgotten by the program that runs |
 | A new file left by a cut write | holds keys: the next start that may write removes it |
 | By whom | never the thread that answers the network. The pairing does not wait for it, and the two ends' writes are not one step: a power cut between leaves one end with the key, whose resume is refused, and a code pairs them again |
@@ -113,7 +113,8 @@ device comes with the file and not after it.
 - A device forgotten between its response and its attach: refused. The same with the device paired
   again before the attach, and with a pairing again and no Forget.
 - A device forgotten while this end opens a connection to it: ended once open.
-- A file that cannot be opened once: its keys are there after the next pairing's write.
+- A file that cannot be opened at a start, then a pairing and a Forget: the file is as it was, the person
+  is told of both, and the next start has its keys.
 - A Forget whose write failed, then a stop: tried again. A second program, started
   before the first has written and after: refused the lock, and does not write.
 - A write that fails, for a pairing and for a device forgotten: what the person is told, and
