@@ -24,7 +24,7 @@ Landed text this contract supersedes, removed with the code that builds it:
 | Where | Sentence |
 |---|---|
 | [drive.md](drive.md) | `deck.conf`, at the drive's root; its gap that the file lies outside `.zlktr/` |
-| [config-file.md](config-file.md) | "A wrong line refuses the whole file" for an unknown name and a choice's unknown word (kept for every other wrong line); "Who may set what" and the `system_setting` refusal; the gap on comments |
+| [config-file.md](config-file.md) | "A wrong line refuses the whole file" for an unknown name (kept for every other wrong line); "Who may set what" and the `system_setting` refusal; the gap on comments |
 | [settings.md](settings.md) | the class of a row; "A deck writes `deck.conf` a few seconds after a change" |
 | [config-file.md](config-file.md), its gap on `venue_locked` | a setting a venue has pinned ([lock.md](lock.md), deferred) was to be refused as a system row is. With the class gone it needs a refusal of its own when that work is taken up, and "the drive's word" above then excepts a pinned row |
 
@@ -89,7 +89,7 @@ made after.
 | the primary leaves, the other socket's drive present | as that drive's becoming primary: its file, if it has one, replaces the settings in force | |
 | the primary leaves, none present | kept | nothing is saved until a drive becomes primary and a change is made |
 | a change | the row's new value, in the same step | saved by the rule below |
-| a file refused (a number out of its range, a line that is no line, too long) | kept; the refusal's line and reason in the store's state | never written while that file stands: the store is `failed` until the drive leaves or the file is put right. A DJ's mistyped file is not replaced |
+| a file refused (a wrong value, a line that is no line, too long) | kept; the refusal's line and reason in the store's state | never written while that file stands: the store is `failed` until the drive leaves or the file is put right. A DJ's mistyped file is not replaced |
 | a file that cannot be read (a fault of the drive) | kept | never written; `failed`, `unreadable` |
 
 A row of a deck's scope reaches a deck as an event on its ring ([deck.md](deck.md)). How a
@@ -136,7 +136,6 @@ is on the screen and not only in a log.
 | `Row.tab`: the menu tab a row is under, and the table's order its order | the menu is made from the table ([ui.md](ui.md#the-menu)) |
 | `Class` and `Source` removed | one store; no row is a system's and no program reads a system file |
 | an unknown name is passed over and counted, the file still applied | a drive visits programs of other builds; one newer row must not cost a DJ every setting |
-| a choice's word the table does not have is passed over and counted as an unknown name is: the setting keeps its base value and the file is still applied; the line is kept until that setting is next written | options are added and taken away between builds: `tempo.range = 8` is in files written before its ranges were 6, 10, 16 and 50, and would refuse every setting beside it |
 | a line the reader did not take as a row (an unknown name, a comment, a blank) is kept as its bytes and written back, in the order read, after the table's rows | an older program's save loses nothing a newer one wrote, and a DJ's comments are kept, though after the first save they follow the rows and no longer sit beside the line they were written for. Bounded by `constants.drive.settings_max_bytes`, which the read already holds; a file whose kept lines and rows together would pass it is written without its oldest kept lines, and that is counted |
 | the line reader apart from the table's binder | `drive.conf` and a desktop's own file take the same lines with typed fields of their own (a uid, a name), which a table of 32-bit values cannot hold |
 | `Values.changed(a, b)`: the rows that differ | a holder is sent the rows that moved and no others |
@@ -168,7 +167,7 @@ output pins: each is on or off, and stays full at `dim`.
 | the primary's table above, each row a case, with two drives arriving in either order and leaving in either order | the keeper's tests, a host |
 | a change is in force in the same step and written once after the wait; twenty changes are one write; a change made before a drive became primary is not written as one made after | the keeper's tests |
 | a refused or unreadable file is never written | the keeper's tests |
-| an unknown name, and a choice's unknown word, are passed over and written back with every comment; a newer layout is read and not written | the codec's vectors |
+| an unknown name is passed over and written back with every comment; a newer layout is read and not written | the codec's vectors |
 | a pull at each step of a write leaves the old file or the new | the whole-file writer's tests, then the drive area on the emulator |
 | a save beside two playing decks starves no block, and a jump to frames not yet read waits no longer than one part and one sync | the unit, with the decks' counters |
 
