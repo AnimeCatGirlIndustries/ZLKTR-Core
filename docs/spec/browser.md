@@ -100,8 +100,8 @@ stand as `listing.Window` gives them, by their bytes. What is proposed is in
 | Where | What |
 |---|---|
 | `src/text.zig` | at the limit and one past it, `of` and `cut`; a cut within a character of two, three and four bytes; two of one text equal by `std.meta.eql`, one of them made over a longer one |
-| `src/browser.zig`, the scene's | every `Standing` has a word; `opens` for each `What`; the draw lists of the browser's pages |
-| the deck's | a version longer than is kept is cut at a character's end; an empty device name is refused; INFO's eight lines; the first page's words for each state; a drive going from checking to present leaves a press on another row good until it is present, and the row's standing is published; another drive checked, come or ejected while a folder is shown publishes nothing and leaves the generation as it was. Areas `drive`, `files`, `display` |
+| `src/browser.zig`, the scene's | every `Standing` has a word, and so has each thing a row can be; `opens` for each `What`; the draw lists of the browser's pages |
+| the deck's | a version longer than is kept is cut at a character's end; an empty device name is refused; INFO's eight lines; each row's `Standing` on the first page; a drive going from checking to present leaves a press on another row good until it is present, and the row's standing is published; another drive checked, come or ejected while a folder is shown publishes nothing and leaves the generation as it was. All pure; the emulator areas `drive`, `files` and `display` run it whole |
 
 That the disk thread gives its drives as stopping when it is asked to stop is held by a case of
 the deck's `drive` area, whose settings write is slow: a drive stays `present` until that write

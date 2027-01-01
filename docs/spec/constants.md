@@ -41,9 +41,3 @@ name on a drive. The values are not repeated here: the file is the one place.
 
 One marked `PROVISIONAL` waits on a decision in [open.md](../open.md). It is declared anyway,
 in the one place, so that the decision changes one line.
-
-## Gaps
-
-| Gap |
-|---|
-| When the deck consumes the library, the numbers its `deck/config.zig` shares with this file (hot cues, loops, anchors, the tempo range, the overview's columns) are to be taken from here and stated there no longer |

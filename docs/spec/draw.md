@@ -54,8 +54,7 @@ are the caller's.
 
 - std and core only: `model.waveform.Column` for a waveform's column, a relative import here.
 - No machine numbers: a list's sizes, a face's page and a display's limits are the caller's.
-- Builds for every target; in `zlktr-xz` it already builds for freestanding ARM,
-  ReleaseSmall.
+- Builds for every target, freestanding ARM among them.
 
 ## What stays in zlktr-xz
 

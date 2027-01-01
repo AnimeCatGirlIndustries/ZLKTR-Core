@@ -73,18 +73,17 @@ a file's frames by one path. It reads no file and no clock.
 | `frames(header, window, needs, most) Supply` | the run's frames at 24-bit scale: `ready`; `wait`, more of the file is wanted; `later`, `most` frames of a compressed file were decoded and the run wants more; `lost`, the bytes end before them or a frame does not decode (`failed`). `most` is how a caller with a deadline bounds a call: it hands in 1 and looks at its clock between calls; a caller with none hands in as many as there are; never 0. `needs` is of `source_most` frames at most. The frame that reaches the track's end makes its run ready in the same call, the silence past the end with it |
 | `frames_decoded`, `clipped`, `noted`, `failed` | frames of a compressed file decoded since `begin`, a try that came to no frame not among them (it wraps; a caller timing a call knows by it whether the call decoded); samples held to full scale; the resume point of the run last asked for; why decoding stopped |
 
-It differs from the deck's file it was in three ways beside its two parameters. The
-deadline is frames handed in, not a clock. The frame that reaches the track's end makes
-its run ready in that call, where a deadline passed used to put the silence off a call. A
-FLAC frame that is not where the last ended is refused `out_of_place` whatever is held:
-before, one met with no frame held was taken as in place, and a file whose frames skip
-then read before the frames held.
+The deadline is frames handed in, not a clock. A FLAC frame that is not where the last ended is
+refused `out_of_place` whatever is held: a file whose frames skip never reads before the frames
+held.
 
 So a FLAC whose first frame is not numbered from 0 (one cut out of a longer stream and not
 numbered again) is refused: `lost`, with `failed.why` `out_of_place` at its first frame's
 byte. A deck says it by that word.
 
-Tested: samples that lie as they are, from windows that begin anywhere, waiting, lost and
+Tested: a WAV's and an AIFF's samples unpacked, little and big endian, and silence past the bytes
+(`audio/pcm.zig`); a FLAC frame's header against its own check and cut short (`audio/flac.zig`); an
+MP3 frame whose reservoir is not whole, silence of its length (`src/mp3.zig`); samples that lie as they are, from windows that begin anywhere, waiting, lost and
 ended short (`audio/decoding.zig`); a FLAC of frames written by field, a run across
 frames, a frame a call against all at once, a resume point noted and resumed from, a
 frame failing its check, out of its place, not a frame, and bytes ending early, runs with

@@ -11,7 +11,7 @@ their three bands stay 0 until an analysis has its own plan.
 
 | File | Holds |
 |---|---|
-| `src/audio.zig` | the map: a line more, `waveform` |
+| `src/audio.zig` | the map |
 | `audio/waveform.zig` | `level`, `Overview`, `Detail`: a peak to a column's byte; the overview made a chunk at a time; a window of detail rows made a chunk at a time and moved |
 
 | Caller | For |
@@ -64,6 +64,13 @@ desktop's rows are a hundredth of a second of the file's own rate, at most 1,920
 core's value in its own `rt.Published` slot, so a reader never takes one load's columns for
 another's; when the loader feeds a page, and which pages it feeds after the window moves;
 `config.waveform.detail_rows` (1,024) and its row of the arena's rate (441).
+
+## How it is checked
+
+In `src/audio/waveform.zig`: a peak as a column's byte; an overview's chunks in order, out of order
+and across columns, a track shorter than its columns, of no frames and past 32 bits of frames; a
+detail row in one chunk and across two, chunks out of order and twice, the window moved, rows
+past the track's end, a window begun at a later row, and another rate's rows.
 
 ## Open
 

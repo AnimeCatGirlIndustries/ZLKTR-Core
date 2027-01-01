@@ -65,7 +65,7 @@ The model's parts, in the scene's own types or this library's:
 Of this library the scene takes `control.vinyl`, `Refusal`, `browser` (a page, its rows, a
 socket's drive), `files.Fault`, `ninep.pairs`' view, `discovery.name_most`, `model.grid` (a
 deck's beats and its tempo), `model.points`' count of stored loops, and the deck's own words
-for a loop and a pad mode (`LoopView`, `sinc.Loop`, `PadMode`), and those suffice: nothing of a program is reached (checked by the screen line).
+for a loop and a pad mode (`LoopView`, `sinc.Loop`, `PadMode`), and those suffice: nothing of a program is reached.
 
 ## The face
 

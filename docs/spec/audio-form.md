@@ -300,8 +300,7 @@ has no case of its own. Not run on the unit.
 
 ## What this changes elsewhere
 
-Changed with the desktop's serving: [decoders.md](decoders.md) no longer says the desktop
-needs neither conversion nor the resampler; [tree.md](tree.md) says `audio/<path>` is the
+Changed with the desktop's serving: [tree.md](tree.md) says `audio/<path>` is the
 library's files as they are, or converted to the page form under the same name; and
 `zlktr-desktop`'s net.md, library.md and plan. With the deck's byte path: `zlktr-xz`'s
 files.md. Still to change:

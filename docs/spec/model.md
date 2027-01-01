@@ -11,7 +11,7 @@ and what 9P's `error` reply carries, so the two ends say one thing.
 
 | Group | Numbers | From |
 |---|---|---|
-| A file and its place | 1.. | the deck `deck/stream/disk.zig` |
+| A file and its place | 1.. | the deck's disk thread |
 | A file's format | 32.. | the same |
 | A device's capacity | 64.. | the same; UI/Interaction |
 | An act asked of a deck | 96.. | UI/Interaction |

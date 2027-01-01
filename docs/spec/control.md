@@ -7,8 +7,8 @@ there asks over a deck's range; a deck's vinyl times
 (brake, start, lift), their lock and the presets. The deck program reads the XDJ-XZ's
 controls through these; the desktop sets the same times and shows the same presets; another
 controller is these with its own numbers. How they behave at the XDJ-XZ's controls is in
-`zlktr-xz`'s `docs/components/deck/spec/controls.md` ("The brake, start and
-lift settings, and the knob", "SHIFT and JOG MODE", "The TEMPO slider and TEMPO RESET").
+`zlktr-xz`'s `docs/components/deck/spec/controls.md`, "The controls thread's state", and what the
+screen says of the vinyl times in its `screen.md`.
 
 | File | Holds |
 |---|---|
@@ -83,8 +83,7 @@ the caller's, kept in its state and handed back each call.
 ## What stays in zlktr-xz
 
 The control map (which byte is which control), the touch screen's routing (the panel's
-geometry), the overlay's times (when it showed and was last adjusted: the screen's), the
-controls thread, the step, and every XDJ-XZ number.
+geometry), the controls thread, the step, and every XDJ-XZ number.
 
 ## How it is checked
 
@@ -114,10 +113,7 @@ Then the deck's 32-bit tests in the ARMv7 container, and `zlktr-xz`'s whole emul
 
 ## Open
 
-- A time is `u32` here, where `zlktr-xz`'s surface keeps `u16` and narrows under a compile-time check that `vinyl.most` fits (its adoption, 3401fb1). Whether core's times narrow to `u16` is left until a second program wants it.
 - Whether a preset chosen uncatches the knob (today) or lets a turn update the time is the
   owner's question in `zlktr-xz`; it changes `Vinyl.choose` alone.
 - The step's own rules (what a SHIFT, a slider, a knob mean to a deck) follow once
   `zlktr-xz`'s step takes a controller's vocabulary in place of the XDJ-XZ's map.
-- The overlay's own tests in `zlktr-xz`'s `settings.zig` (when it pops out and hides) did not
-  move: the overlay's times stay there, and a change seen is `Turned.seen` here.

@@ -26,7 +26,7 @@ capacities and operating-system services belong to the host.
 
 | From | Requirement |
 |---|---|
-| Library/Disk | one closed set of refusals for what crosses the wire, from `Refusal` in the deck's `deck/stream/disk.zig`; take the file and format refusals now and leave the lane-shaped ones, which change with the deck kinds |
+| Library/Disk | one closed set of refusals for what crosses the wire, from the deck's refusals; take the file and format refusals now and leave the lane-shaped ones, which change with the deck kinds |
 | Library/Disk | the grid's stored form is the in-memory one: anchors `{frame: u64, beat: u32}`, at most 256, a tail tempo in Q32.32, `bar_beat` with a known flag, three states |
 | Timing | for the grid as the stored form: a stated little-endian layout with no implied padding, and a version; tied to the file's rate; `Why` is a load's reason, not stored; the generation and the table stay the deck's; a source with more than 256 anchors is no grid |
 | Library/Disk | format facts: 8 stems, 8 hot cues, 8 loops, the cue, 256 anchors, the overview's 1,024 columns, a column's 4 bytes, the row waveform's 256 columns, `deck.conf`'s 16 KiB, 9P's 32 KiB minimum message, a name's 765 bytes and a path's 4,096. The deck's own: the arena's page, the detail row and chunk, lanes, decks, the engine's rate, every thread and queue size |

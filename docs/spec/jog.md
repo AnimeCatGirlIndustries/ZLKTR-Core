@@ -95,9 +95,9 @@ thread, the trace and the report. The deck's step, `next` and state are core's `
 
 The tracker's tests read a jog described in the test, and the platter's are given `Limits`
 written in the test. Most of the platter's transitions are tested through the deck's `next` and
-block step, in `src/deck/model.zig` ([deck.md](deck.md)). The replay of the unit's recorded
-traces checks a change of either: before and after it, each recording replays to the same
-blocks, unless the change is meant to change them. The deck's 32-bit tests run in the ARMv7 container, as for every piece.
+block step, in `src/deck/model.zig` ([deck.md](deck.md)). `zlktr-xz`'s `tools/jog-replay` runs a
+recorded trace through the same code, compares each block and names the first that differs; its
+controls.md, "The replay reading a recorded trace", says which traces it has been run on. The deck's 32-bit tests run in the ARMv7 container, as for every piece.
 
 ## Open
 

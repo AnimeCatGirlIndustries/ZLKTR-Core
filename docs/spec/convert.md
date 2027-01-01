@@ -10,7 +10,7 @@ session, for its playback step: one track auditioned, converted once at load, he
 
 | File | Holds |
 |---|---|
-| `src/audio.zig` | the map: a line more, `convert` |
+| `src/audio.zig` | the map |
 | `audio/convert.zig` | `Convert(target_rate, chunk_frames)`: `fits`, `Frames`, `needs`, `blocksOf`, `make` |
 | [`audio/sample.zig`](../../src/audio/sample.zig) | a sample as a 24-bit word: `full_scale`, `scale`, `highest`, `lowest`, `wordOf` |
 
@@ -60,8 +60,8 @@ length and a frame's place are `units.Frames`; a chunk's number and a count are 
 
 A chunk's samples are `f32`; a page, a device's stream and a file written for a deck hold
 24-bit words. One function makes the word, so that the deck's pages and a file a desktop
-converts for a deck are the same words from the same samples. The deck calls it today; the
-desktop's conversion is proposed and not built.
+converts for a deck are the same words from the same samples. The deck's loader and
+the page form's converter (`src/audio/converting.zig`) both call it.
 
 | | |
 |---|---|
@@ -86,6 +86,11 @@ held, and storing the page (`arena/sample.zig`, which names this module's scale 
 `wordOf` and adds none of its own). It keeps its
 list of the rates it takes (`config.arena.file_rates`, which names `constants.audio.file_rates_hz`, which a desktop converts by; each one `fits`, as this module's tests hold), the refusal of any
 other, and when the loader makes which page.
+
+Tested in `src/audio/convert.zig`: the frames a chunk needs, at the target rate and another, cut to
+the file's end; lengths and the rates `fits` refuses; a file at the target rate taken as it is, the
+same through the resampler; a 1 kHz tone from 48,000 Hz whole across the chunks' edges; a chunk
+the same whenever it is made.
 
 ## Open
 
