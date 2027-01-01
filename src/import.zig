@@ -124,13 +124,9 @@ pub fn read(source: anytype, file_bytes: u64, room: *Room, marks: ?*Marks) error
         facts.named = .{ .key = key, .region = region };
     };
 
-    if (tags.texts(source, file_bytes, &room.texts)) |found| {
-        facts.texts = found;
-        for (std.enums.values(tags.Field)) |field| fit(&facts.texts, &room.texts, field);
-    } else |err| switch (err) {
-        error.ReadFailed => return error.ReadFailed,
-        error.Malformed => facts.unread = true,
-    }
+    facts.texts = try tags.texts(source, file_bytes, &room.texts);
+    facts.unread = facts.texts.broken;
+    for (std.enums.values(tags.Field)) |field| fit(&facts.texts, &room.texts, field);
 
     if (marks) |out| {
         out.* = .{};
@@ -522,16 +518,17 @@ test "a file with no tags gives a row of its audio alone; no marks are looked fo
     }
 }
 
-test "tags that do not hold together refuse nothing: the audio's facts and its key stand" {
+test "tags that do not hold together refuse nothing: the audio's facts, its key and what the tags say before the fault stand" {
     var tag: std.ArrayList(u8) = .empty;
     defer tag.deinit(gpa);
-    try build.tag(&tag, "TIT2\x00\x7f\xff\xff\x00\x00\x00A title");
+    try build.tag(&tag, "TPE1\x00\x00\x00\x05\x00\x00\x00Name" ++ "TIT2\x00\x7f\xff\xff\x00\x00\x00A title");
     var file: std.ArrayList(u8) = .empty;
     defer file.deinit(gpa);
     try fileOf(&file, .wav, tag.items, &.{});
     const facts = (try read(tags.Bytes{ .bytes = file.items }, file.items.len, &test_room, &test_marks)).audio;
     try testing.expect(facts.unread and facts.named != null);
     try testing.expectEqualStrings("", trackRow(&facts, &test_room, given_all).title);
+    try testing.expectEqualStrings("Name", trackRow(&facts, &test_room, given_all).artist);
     try testing.expect(test_marks.points.defined == 0 and test_marks.grid == .none);
     // said by the texts' own read too, when no marks are asked for
     try testing.expect((try read(tags.Bytes{ .bytes = file.items }, file.items.len, &test_room, null)).audio.unread);

@@ -104,9 +104,7 @@ pub fn start(source: anytype) Error!Start {
     var tag: [10]u8 = undefined;
     if (try source.readAt(0, &tag) != tag.len) return error.NotMp3;
     if (std.mem.eql(u8, tag[0..3], "ID3")) {
-        // its length in four bytes of seven bits each, after its own ten; a footer of ten more
-        const size = tags.syncsafe(tag[6..10]) orelse return error.NotMp3;
-        offset = 10 + @as(u64, size) + (if (tag[5] & 0x10 != 0) @as(u64, 10) else 0);
+        offset = tags.pastTag(&tag) orelse return error.NotMp3;
     }
     var first: [4]u8 = undefined;
     if (try source.readAt(offset, &first) != first.len) return error.NotMp3;

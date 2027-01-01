@@ -57,7 +57,7 @@ a track. Null looks for none. The desktop gives null until there is a store to p
 | The file | Gives |
 |---|---|
 | No tags | `audio`, with no text |
-| Bad tags | `audio`, `unread` set, never a refusal: the audio plays. A tag broken anywhere gives no text at all, as `tags.texts` has it |
+| Bad tags | `audio`, `unread` set, never a refusal: the audio plays. What the tags hold before the fault is given, as `tags.texts` has it |
 | A header no deck takes: a WAV, an AIFF or a FLAC in mono, 8 or 32 bits, floating point, a rate of 0, an `.m4a`, no audio file at all | `refused`, with `audio.refusal`'s word. The scan lists it by its name with that word |
 | Shorter than its header says | `audio`; the key is of what is there |
 | A read that fails | `ReadFailed`. The scan says so of that file, keeps what it knew of it and goes on |
@@ -249,7 +249,7 @@ sync has nothing to send.
 | 6 | Its facts, that is the texts, the rating, the picture, the points and the grid, but for [what is a person's](#what-is-a-persons): taken here when the track is new. Its count of plays, always |
 | 7 | What a scan found of a track that was there is [settled](#whose-facts-a-track-has) when a root's walk has ended, and at the scan's end |
 
-Tags that do not hold together (`Facts.unread`) give a new track no text, and change nothing of one
+Tags that do not hold together (`Facts.unread`) give a new track what they hold before the fault, and change nothing of one
 that is there: the file's row keeps the `facts` it had. Writing `track.facts` alone takes no new `rev`,
 so a file touched and not changed is no edit to sync.
 

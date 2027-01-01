@@ -15,17 +15,35 @@ when the deck takes this one.
 An ID3v2 tag of version 2, 3 or 4 is a header and then frames, each an identifier, a length
 and a body; at most `constants.tags.max_frames` are looked at. 2.2's frame headers are six
 bytes, a three-letter identifier (given with a space after it) and a 24-bit length; the
-picture find reads 2.2's `PIC` ([audio.md](audio.md)), and `readObject` and `tempo` find
-nothing in a 2.2 tag. A tag of another version is no tag; an unsynchronised one, a compressed
-2.2 one, or a frame that runs past the tag, is `Malformed`.
+picture find reads 2.2's `PIC` ([audio.md](audio.md)), and `readObject` finds nothing in a 2.2
+tag. A tag of another version is no tag. Some taggers put an ID3v2 tag before a FLAC's `fLaC`:
+it is passed over (`flac.startOf`), and the file's tags are its comments.
+
+What a tag says before its fault is given, and a fault costs only itself:
+
+| Fault | |
+|---|---|
+| A frame's header that is no header (its identifier not capitals and digits, its length more than the tag has left), or a file that ends inside the tag | ends the walk: `Frames.broken`, `Texts.broken`. `objectAt` and `tempoAt` give what was found before it, and `Malformed` when they had not found it, since the rest may have held it |
+| A frame whose body does not hold together | passed over, and the walk goes on |
+| A 2.2 tag marked compressed (by a scheme never defined), a tag's length not seven bits a byte | nothing of the tag is read: `broken`, or `Malformed` |
+| A FLAC's comment that runs past its block | as a frame's |
+| A 2.4 frame's length written eight bits a byte, as 2.3's is | read: of the two lengths the one that leads to another frame, to padding or to the tag's end, the format's own where both do or neither. Lengths under 128 are the same either way |
+
+An unsynchronised tag is read: a zero was put after an `FF` wherever the two bytes could be
+taken for the start of a frame of audio, and is left out. 2.2 and 2.3 do it to the tag whole,
+frame headers among it, so `Frames` undoes it as it goes, and a body passed over is read.
+2.4 does it frame by frame, each saying so, or the tag for them all. `Frame.open` gives a
+frame's own bytes as a source to read, undone, and past 2.4's data length. A picture in such
+a tag or frame is not shown or carried: the pictures' readers give a picture as a span of
+the file.
 
 | Call | Gives |
 |---|---|
 | `readObject(source, which, out)` | one of Serato's objects (`Serato BeatGrid`, `Serato Markers2`; `Serato Markers_`, the markers as written before, from an ID3 tag only and read by no program here: a page-form file carries it from a source with no `Markers2`, [audio-form.md](audio-form.md)) as its bytes: from an ID3 `GEOB` frame of that description (the tag a WAV's or an AIFF's ID3 chunk, or the one at a file's first byte, which is an MP3's), or from a FLAC comment (`SERATO_BEATGRID`, `SERATO_MARKERS_V2`) whose value is base64 of a `GEOB`-like body. The same bytes from either container, for the two a FLAC keeps; the old markers from a FLAC are none |
 | `Where`, `Place`, `objectAt(source, place, which, out)`, `tempoAt(source, place)` | the same two reads for a file read as it arrives: `Where.step(source, file_bytes)` finds where the tags are (a FLAC's comments, the ID3 tag at an MP3's first byte, a WAV's or an AIFF's ID3 chunk), waiting where it stands on `error.ReadFailed` and stepped again, so a chunk after the audio is found though the source has let the file's start go; `objectAt` and `tempoAt` then read from the place. `readObject` and `tempo` are these over a file held whole |
-| `tempo(source)` | the tag's tempo as `units.MicroBpm`: ID3's `TBPM` (in a WAV's or an AIFF's chunk, or an MP3's tag), a FLAC's `BPM`, decimal text read with integers only (`microBpm`: digits, an optional point, at most six decimals). Whether it is in range (`units.inRange`) is the caller's to judge, so a tempo out of range is told from none |
-| `id3Chunk`, `Frames`, `object`, `text`, `base64` | the pieces the two are made of; `Frames` is also the picture find's walk |
-| `syncsafe` | a length written seven bits a byte: a tag's, a 2.4 frame's, and the tag the MP3 header reader passes over |
+| `tempo(source)` | the tag's tempo as `units.MicroBpm`: ID3's `TBPM` or `TBP` (in a WAV's or an AIFF's chunk, or an MP3's tag), a FLAC's `BPM`, the first that is a number, as `texts` takes it; decimal text read with integers only (`microBpm`: digits, an optional point, at most six decimals). Whether it is in range (`units.inRange`) is the caller's to judge, so a tempo out of range is told from none |
+| `id3Chunk`, `Frames`, `Frame.open`, `base64` | the pieces the two are made of; `Frames` is also the picture find's walk |
+| `syncsafe`, `pastTag` | a length written seven bits a byte: a tag's, a 2.4 frame's; and where a file goes on after an ID3v2 tag, which the MP3 and FLAC header readers pass over |
 | `build` | writers of the same containers, in a test build only (they take the testing allocator); `Bytes`, a file held in memory, for anyone |
 
 ## A track's text
@@ -34,18 +52,18 @@ Built. What an import makes a track's row from:
 nothing read a title before it.
 
 ```zig
-pub fn texts(source: anytype, file_bytes: u64, buffer: []u8) Error!Texts
+pub fn texts(source: anytype, file_bytes: u64, buffer: []u8) error{ReadFailed}!Texts
 ```
 
 | Topic | |
 |---|---|
 | `Field` | `title`, `artist`, `album`, `genre`, `label`, `remixer`, `comment`, `year`, `key`, `producer`. Not stored and not sent: a name in this call only |
-| `Texts` | a value: for each field, where its text lies in the caller's `buffer`; and three sets of fields: `found` (the file has text for it), `cut` (only part of it is in `buffer`), `bad` (a frame or a comment of it held bytes that are not the text their encoding says; a later one may still have filled the field). `get(buffer, field)` gives the text or null; `year(buffer)` the year's first four digits as a number |
+| `Texts` | a value: for each field, where its text lies in the caller's `buffer`; and three sets of fields: `found` (the file has text for it), `cut` (only part of it is in `buffer`), `bad` (a frame or a comment of it held bytes that are not the text their encoding says; a later one may still have filled the field). `broken`: the tags do not hold together, and what they hold after the fault is not here. `get(buffer, field)` gives the text or null; `year(buffer)` the year's first four digits as a number |
 | `buffer` | the caller's. Each field's text is written after the one before, as UTF-8. A text that does not fit is cut at a code point's boundary and marked `cut`; a deck gives a small buffer and takes the cut, a desktop a large one. A text marked cut is never the source of a write to a file's own tags (a page-form file carries it as far as it was read, to show: [audio-form.md](audio-form.md)) |
 | Where | a FLAC's comments; a WAV's or an AIFF's ID3 chunk; an ID3v2 tag at a file's first byte, which is an MP3's. `file_bytes` bounds that last tag |
 | Work | one walk of the frames (`constants.tags.max_frames`) or the comments (`max_comments`); of a field's body at most `constants.tags.text_bytes` are read, a longer one cut; no buffer on the stack over 256 bytes |
 | The first wins | of several frames or comments for one field, the first that holds text; an empty one is passed over, and so is one that is `bad` |
-| Errors | `ReadFailed`, the reader's; `Malformed`, a tag that does not hold together, as every call here. A field's own text being wrong is `bad`, never an error: the rest of the row is still read |
+| Errors | `ReadFailed`, the reader's, and no other. A field's own text being wrong is `bad`, a tag that does not hold together `broken`: the rest of the row is still read |
 
 | Field | ID3v2.3, 2.4 | 2.2 | A FLAC's comment, by any of these names |
 |---|---|---|---|
@@ -85,7 +103,7 @@ without regard to case.
 | It ends | at its first zero code unit, or the frame's end: of 2.4's several values the first is given |
 | `bad` | UTF-8 that is not valid; a surrogate alone; encoding 1 with no mark |
 | `COMM` | the encoding, three bytes of a language, a description ended by a zero, then the text. Only one whose description is empty is a comment: a player's own (`iTunNORM` and the like) is passed over |
-| A frame compressed, encrypted, grouped, unsynchronised or with a data length (its header's second flag byte) | passed over: `Frame` holds its two flag bytes, and `Frame.plain(version)` says whether its body lies as its own bytes. The picture find asks it too, and passes such an `APIC` or `PIC` over ([audio.md](audio.md)) |
+| A frame compressed, encrypted or grouped (its header's second flag byte) | passed over: `Frame.open` gives none. One unsynchronised or with a data length is read. `Frame.plain(version)` says whether a body lies as its own bytes: the picture find asks it, and passes over an `APIC` or `PIC` of which it is not so ([audio.md](audio.md)) |
 
 A FLAC's comment is UTF-8 already: read into `buffer` as it lies, whole, a zero in it text
 like any other, and `bad` when it is not valid.
@@ -93,7 +111,7 @@ like any other, and `bad` when it is not valid.
 A text is `cut` when the buffer has no room for all of it, a field with no room at all being
 found, cut and empty; and when it is longer than `constants.tags.text_bytes`.
 
-Vectors: `src/testdata/tag_text.txt`, 91, made by `tools/tag_text_vectors.py` apart from the
+Vectors: `src/testdata/tag_text.txt`, 119, made by `tools/tag_text_vectors.py` apart from the
 Zig code, every byte made up: each a file, the buffer's size and what `texts` gives.
 
 ## What a library Serato made shows

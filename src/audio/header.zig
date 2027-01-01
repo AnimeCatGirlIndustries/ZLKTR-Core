@@ -73,7 +73,7 @@ pub const Error = wav.Error || aiff.Error || flac.Error || mp3.Error || error{
 };
 
 /// Read a file's header through `source` (`readAt(offset, buffer) error{ReadFailed}!usize`),
-/// by the container its first four bytes name. Nothing is kept: a `ReadFailed` is called
+/// by the container its first bytes name, an ID3v2 tag before a FLAC's passed over. Nothing is kept: a `ReadFailed` is called
 /// again when the source holds more. An MP3 whose tag does not say its length is read to its
 /// end: a caller that holds only part of a file at once asks `start` instead.
 pub fn parse(source: anytype) Error!Header {
@@ -98,7 +98,7 @@ pub fn start(source: anytype) Error!Start {
     if (try source.readAt(0, &magic) != magic.len) return error.UnknownFormat;
     if (std.mem.eql(u8, &magic, "RIFF")) return .{ .said = .{ .pcm = try wav.parse(source) } };
     if (std.mem.eql(u8, &magic, "FORM")) return .{ .said = .{ .pcm = try aiff.parse(source) } };
-    if (std.mem.eql(u8, &magic, "fLaC")) return .{ .said = .{ .flac = try flac.parse(source) } };
+    if (try flac.startOf(source) != null) return .{ .said = .{ .flac = try flac.parse(source) } };
     // an ID3v2 tag, or a frame's sync at the file's start
     if (std.mem.eql(u8, magic[0..3], "ID3") or (magic[0] == 0xFF and magic[1] & 0xE0 == 0xE0)) return switch (try mp3.start(source)) {
         .said => |info| .{ .said = .{ .mp3 = info } },
@@ -192,5 +192,5 @@ test "the header vectors: each file's header, or the refusal it is, as testdata/
         };
         count += 1;
     }
-    try testing.expectEqual(@as(usize, 58), count);
+    try testing.expectEqual(@as(usize, 61), count);
 }

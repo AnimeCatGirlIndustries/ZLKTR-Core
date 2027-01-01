@@ -35,8 +35,8 @@ const Found = struct { offset: u64, len: u32, front: bool };
 /// between steps.
 pub const Find = struct {
     where: union(enum) {
-        /// The FLAC's blocks, from the next.
-        flac: flac.Blocks,
+        /// The FLAC's blocks, from the next; null before the walk has begun.
+        flac: ?flac.Blocks,
         /// The ID3v2 tag at an MP3's start.
         mp3,
         /// A WAV's or an AIFF's chunks, from the next; null before the walk has begun.
@@ -51,7 +51,7 @@ pub const Find = struct {
     /// Where to look in a file of this header.
     pub fn of(header: Header) Find {
         return .{ .where = switch (header) {
-            .flac => .{ .flac = .{} },
+            .flac => .{ .flac = null },
             .mp3 => .mp3,
             .pcm => .{ .chunks = null },
         } };
@@ -73,7 +73,14 @@ pub const Find = struct {
                 return if (got == f.len) .{ .jpeg = f.len } else .none;
             },
             .mp3 => self.end(id3(source, .{ .offset = 0, .len = file_bytes }, out.len) catch return .wait),
-            .flac => |*walk| {
+            .flac => |*begun| {
+                const walk = if (begun.*) |*w| w else {
+                    begun.* = (flac.Blocks.init(source) catch return .wait) orelse {
+                        self.end(null);
+                        continue;
+                    };
+                    continue;
+                };
                 // the walk moves on only once the block is read through
                 var w = walk.*;
                 const block = (w.next(source) catch return .wait) orelse {
@@ -177,20 +184,18 @@ fn flacPicture(source: anytype, at: u64, most: usize) error{ReadFailed}!?Found {
 }
 
 /// The ID3v2 tag in `tag`: its JPEG of at most `most` bytes, a front cover over the first,
-/// or none. A tag `tags` refuses (unsynchronised) is none; a frame whose body is not its own
-/// bytes (`tags.Frame.plain`) is passed over; a frame that does not hold together ends the
-/// walk with what was found before it.
+/// or none. A frame whose body is not its own bytes (`tags.Frame.plain`) is passed over, and
+/// so is a tag unsynchronised whole; a frame that does not hold together ends the walk with
+/// what was found before it.
 fn id3(source: anytype, tag: Span, most: usize) error{ReadFailed}!?Found {
     var walk = (tags.Frames.init(source, tag) catch |e| switch (e) {
         error.ReadFailed => return error.ReadFailed,
         error.Malformed => return null,
     }) orelse return null;
+    // no frame of it would be plain, and to walk it is to read it all
+    if (walk.undo != null) return null;
     var first: ?Found = null;
-    while (true) {
-        const frame = (walk.next(source) catch |e| switch (e) {
-            error.ReadFailed => return error.ReadFailed,
-            error.Malformed => break,
-        }) orelse break;
+    while (try walk.next(source)) |frame| {
         const picture_frame = if (walk.version == 2) std.mem.eql(u8, &frame.id, "PIC ") else std.mem.eql(u8, &frame.id, "APIC");
         // a body compressed, encrypted, grouped, unsynchronised or led by a data length
         // does not lie as its picture's bytes
@@ -317,7 +322,7 @@ test "the picture vectors: found over part of a file and over all of it, as test
         try testing.expectEqual(Result.none, fresh.step(tags.Bytes{ .bytes = file }, file.len, out[0..room]));
         count += 1;
     }
-    try testing.expectEqual(@as(usize, 18), count);
+    try testing.expectEqual(@as(usize, 19), count);
 }
 
 /// A RIFF chunk appended to `list`: its name, its size, its body and the pad byte an odd

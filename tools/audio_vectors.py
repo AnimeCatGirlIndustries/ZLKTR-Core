@@ -245,6 +245,11 @@ def headers() -> list[tuple[str, bytes, str]]:
 
     b, at = flac(block(0, streaminfo()), block(1, bytes(8), last=True))
     v.append(("flac_plain_16", b, flac_line(at, 1000, 44100, 16, 4096, 4096)))
+    # behind an ID3v2 tag, as some taggers leave it, with a footer and without
+    for name, footer in (("tag", False), ("tag_with_a_footer", True)):
+        front = id3v2(4, bytes(300), footer=footer)
+        v.append((f"flac_behind_a_{name}", front + b, flac_line(len(front) + at, 1000, 44100, 16, 4096, 4096)))
+    v.append(("flac_behind_a_tag_of_a_length_not_syncsafe", b"ID3\x04\x00\x00\x00\x00\x00\x80" + bytes(128) + b, "not_mp3"))
     b, at = flac(block(0, streaminfo(min_block=1152, max_block=4608, rate=96000, bits=24, total=5_000_000_000), last=True))
     v.append(("flac_24_past_32_bits_of_frames", b, flac_line(at, 5_000_000_000, 96000, 24, 1152, 4608)))
     b, at = flac(block(0, streaminfo(max_block=16384)), block(4, b"comments", last=False), block(1, b"", last=True))
@@ -341,6 +346,8 @@ def pictures() -> list[tuple[str, int, int, bytes, str, str]]:
     k_body, k_at = flac_picture(4, b"image/jpeg", jpeg(7, 3))
     b = head + block(6, k_body, last=True)
     whole("flac_back_cover_alone", b, f"jpeg={len(head) + 4 + k_at}+7")
+    behind = id3v2(4, bytes(40))
+    whole("flac_behind_a_tag", behind + head + block(6, k_body, last=True), f"jpeg={len(behind) + len(head) + 4 + k_at}+7")
     p_body, _ = flac_picture(3, b"image/png", jpeg(6, 4))
     j_body, j_at = flac_picture(0, b"image/jpeg", jpeg(5, 5))
     b = head + block(6, p_body) + block(6, j_body, last=True)

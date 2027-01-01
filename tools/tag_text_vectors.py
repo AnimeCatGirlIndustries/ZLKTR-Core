@@ -35,6 +35,28 @@ def id3(major: int, frames: bytes, flags: int = 0) -> bytes:
     return b"ID3" + bytes([major, 0, flags]) + syncsafe(len(body)) + body
 
 
+def unsync(b: bytes) -> bytes:
+    """Unsynchronised: a zero after every FF that a zero or a byte of three top bits follows,
+    or that ends the bytes."""
+    out = bytearray()
+    for i, c in enumerate(b):
+        out.append(c)
+        if c == 0xFF and (i + 1 == len(b) or b[i + 1] == 0 or b[i + 1] >= 0xE0):
+            out.append(0)
+    return bytes(out)
+
+
+def id3_unsync(major: int, frames: bytes) -> bytes:
+    """2.2's and 2.3's way: the tag whole is unsynchronised, its frames' lengths those before."""
+    body = unsync(frames + bytes(16))
+    return b"ID3" + bytes([major, 0, 0x80]) + syncsafe(len(body)) + body
+
+
+def frame_plain_length(fid: bytes, body: bytes) -> bytes:
+    """A 2.4 frame whose length is written as 2.3's: eight bits a byte."""
+    return fid + struct.pack(">I", len(body)) + bytes(2) + body
+
+
 def chunk(cid: bytes, body: bytes, order: str) -> bytes:
     return cid + struct.pack(order + "I", len(body)) + body + (b"\x00" if len(body) & 1 else b"")
 
@@ -139,7 +161,7 @@ def people(encoding: int, pairs: list[tuple[str, str]]) -> bytes:
     return bytes([encoding]) + zero.join(mark + s.encode(codec) for pair in pairs for s in pair)
 
 
-def given(found: list[tuple[str, str | bytes]], room: int, bad: tuple[str, ...] = (), raw_cut: tuple[str, ...] = (), numbers: dict | None = None) -> str:
+def given(found: list[tuple[str, str | bytes]], room: int, bad: tuple[str, ...] = (), raw_cut: tuple[str, ...] = (), numbers: dict | None = None, broken: bool = False) -> str:
     """`found`: each field the file has text for, in the file's order, with the text whole.
     The texts are written one after another into `room` bytes; one that does not fit is cut
     at a code point's boundary. `raw_cut`: fields whose text is longer than is read at all."""
@@ -168,6 +190,7 @@ def given(found: list[tuple[str, str | bytes]], room: int, bad: tuple[str, ...] 
     parts += [f"#{n}={numbers[n]}" for n in NUMBERS if numbers and numbers.get(n) is not None]
     parts += [f"cut:{f}" for f in FIELDS if f in cut]
     parts += [f"bad:{f}" for f in FIELDS if f in bad]
+    parts += ["broken"] if broken else []
     return ";".join(parts) if parts else "none"
 
 
@@ -228,11 +251,16 @@ def vectors() -> list[tuple[str, int, bytes, str]]:
     add("wav_23_bad_then_good", 512,
         wav(id3(3, frame(3, b"TIT2", b"\x07abc") + frame(3, b"TIT2", latin1("Good")))), given([("title", "Good")], 512, bad=("title",)))
 
-    # a frame stored in a way that is not undone is passed over
+    # a frame stored in a way that is not undone is passed over; one with a data length is read
     add("wav_23_compressed_frame_passed_over", 512,
         wav(id3(3, frame(3, b"TIT2", latin1("Squeezed"), b"\x00\x80") + frame(3, b"TIT2", latin1("Plain")))), given([("title", "Plain")], 512))
-    add("aiff_24_data_length_frame_passed_over", 512,
-        aiff(id3(4, frame(4, b"TIT2", utf8("Counted"), b"\x00\x01") + frame(4, b"TIT2", utf8("Plain")))), given([("title", "Plain")], 512))
+    add("aiff_24_data_length_frame", 512,
+        aiff(id3(4, frame(4, b"TIT2", syncsafe(8) + utf8("Counted"), b"\x00\x01") + frame(4, b"TIT2", utf8("Plain")))), given([("title", "Counted")], 512))
+    add("aiff_24_data_length_cut_short", 512,
+        aiff(id3(4, frame(4, b"TIT2", b"\x00A", b"\x00\x01") + frame(4, b"TIT2", utf8("Plain")))), given([("title", "Plain")], 512))
+    for name, flag in (("grouped", 0x40), ("compressed", 0x08), ("encrypted", 0x04)):
+        add(f"aiff_24_{name}_frame_passed_over", 512,
+            aiff(id3(4, frame(4, b"TIT2", utf8("Stored"), bytes([0, flag])) + frame(4, b"TIT2", utf8("Plain")))), given([("title", "Plain")], 512))
 
     # the caller's buffer: a text cut at a character, the next taking what room is left
     add("wav_23_cut_at_a_character", 5, wav(id3(3, frame(3, b"TIT2", latin1("abcdé f")) + frame(3, b"TPE1", latin1("X")))),
@@ -248,8 +276,62 @@ def vectors() -> list[tuple[str, int, bytes, str]]:
     add("wav_23_longer_than_is_read", 8192, wav(id3(3, frame(3, b"COMM", comm(0, b"\x00", b"a" * 5000)))),
         given([("comment", "a" * TEXT_BYTES)], 8192, raw_cut=("comment",)))
 
-    # a tag that does not hold together
-    add("wav_23_unsynchronised_tag", 512, wav(id3(3, frame(3, b"TIT2", latin1("x")), flags=0x80)), "error:malformed")
+    # an unsynchronised tag: 2.2's and 2.3's whole, its frames' lengths those before; a length of
+    # 255 is itself unsynchronised, and so is a text that ends with an FF
+    wide = [("title", "Zoë ÿ"), ("artist", "y" * 126), ("album", "ÿ"), ("genre", "House")]
+    for major, ids in ((3, ids3), (2, ids2)):
+        add(f"mp3_2{major}_unsynchronised_tag", 512,
+            mp3(id3_unsync(major, frame(major, ids["title"], utf16("Zoë ÿ")) + frame(major, ids["artist"], utf16("y" * 126))
+                           + frame(major, ids["album"], latin1("ÿ")) + frame(major, ids["genre"], latin1("House")))),
+            given(wide, 512))
+    add("wav_23_unsynchronised_with_nothing_to_undo", 512, wav(id3(3, frame(3, b"TIT2", latin1("x")), flags=0x80)), given([("title", "x")], 512))
+    # one that lies across the 256 bytes read at a time
+    long = "ÿ" * 300
+    add("wav_23_unsynchronised_across_reads", 1024, wav(id3_unsync(3, frame(3, b"TIT2", latin1(long)) + frame(3, b"TPE1", utf16(long)))),
+        given([("title", long), ("artist", long)], 1024))
+    # 2.4's: each frame by its own flag, or all by the tag's; its length that of what is stored
+    title = unsync(utf16("Zoë ÿ"))
+    add("aiff_24_unsynchronised_frame", 512, aiff(id3(4, frame(4, b"TIT2", title, b"\x00\x02") + frame(4, b"TPE1", utf8("Next")))),
+        given([("title", "Zoë ÿ"), ("artist", "Next")], 512))
+    add("aiff_24_unsynchronised_frame_with_a_data_length", 512,
+        aiff(id3(4, frame(4, b"TIT2", syncsafe(len(utf16("Zoë ÿ"))) + title, b"\x00\x03") + frame(4, b"TPE1", utf8("Next")))),
+        given([("title", "Zoë ÿ"), ("artist", "Next")], 512))
+    add("aiff_24_unsynchronised_by_the_tags_flag", 512, aiff(id3(4, frame(4, b"TIT2", title) + frame(4, b"TPE1", utf8("Next")), flags=0x80)),
+        given([("title", "Zoë ÿ"), ("artist", "Next")], 512))
+
+    # 2.4's lengths written as 2.3's: told by where the next frame is
+    add("aiff_24_plain_lengths", 1024,
+        aiff(id3(4, frame_plain_length(b"TIT2", utf8("t" * 200)) + frame_plain_length(b"TPE1", utf8("a" * 300)) + frame_plain_length(b"TALB", utf8("Album")))),
+        given([("title", "t" * 200), ("artist", "a" * 300), ("album", "Album")], 1024))
+    last = frame_plain_length(b"TIT2", utf8("t" * 299))
+    add("mp3_24_plain_length_to_the_tags_end", 512, mp3(b"ID3\x04\x00\x00" + syncsafe(len(last)) + last), given([("title", "t" * 299)], 512))
+    add("aiff_24_syncsafe_length_kept", 1024, aiff(id3(4, frame(4, b"TIT2", utf8("t" * 300)) + frame(4, b"TPE1", utf8("Next")))),
+        given([("title", "t" * 300), ("artist", "Next")], 1024))
+
+    add("aiff_24_plain_length_before_padding", 512, aiff(id3(4, frame_plain_length(b"TIT2", utf8("t" * 299)))), given([("title", "t" * 299)], 512))
+    # either length leads to a frame or to padding: the format's own; neither does: the same
+    add("aiff_24_either_length_leads_on", 1024, aiff(id3(4, frame(4, b"TIT2", utf8("t" * 299)) + frame(4, b"TPE1", utf8("Next")) + bytes(600))),
+        given([("title", "t" * 299), ("artist", "Next")], 1024))
+    add("aiff_24_neither_length_leads_on", 1024, aiff(id3(4, frame(4, b"TIT2", utf8("t" * 299)) + b"no frame at all")),
+        given([("title", "t" * 299)], 1024, broken=True))
+
+    # 2.3 has no flag for it: that bit is nothing of a frame's
+    add("wav_23_a_flag_that_is_2_4s", 512, wav(id3(3, frame(3, b"TIT2", utf16("ÿ1"), b"\x00\x02"))), given([("title", "ÿ1")], 512))
+    # the last frame ends with an FF, and the zero put in after it is one of ten bytes left
+    ended = unsync(frame(3, b"TIT2", latin1("aÿ"))) + bytes(9)
+    add("mp3_23_unsynchronised_to_the_tags_end", 512, mp3(b"ID3\x03\x00\x80" + syncsafe(len(ended)) + ended), given([("title", "aÿ")], 512))
+    add("wav_23_unsynchronised_frame_past_the_tag", 512,
+        wav(id3_unsync(3, frame(3, b"TIT2", latin1("ÿ")) + b"TPE1\x00\x00\x01\x00\x00\x00\x00abc")), given([("title", "ÿ")], 512, broken=True))
+
+    # a tag that does not hold together: what stands before is given, and it is said
+    good = frame(3, b"TIT2", latin1("Before"))
+    add("wav_23_frame_past_the_tag", 512, wav(id3(3, good + b"TPE1\x00\x01\x00\x00\x00\x00\x00abc")), given([("title", "Before")], 512, broken=True))
+    add("wav_23_frame_with_no_name", 512, wav(id3(3, good + b"a b!\x00\x00\x00\x02\x00\x00\x00x" + frame(3, b"TPE1", latin1("After")))),
+        given([("title", "Before")], 512, broken=True))
+    add("mp3_23_cut_short", 512, id3(3, good + frame(3, b"TPE1", latin1("After")))[:10 + len(good) + 14], given([("title", "Before")], 512, broken=True))
+    add("wav_22_compressed_tag", 512, wav(id3(2, frame(2, b"TT2", latin1("x")), flags=0x40)), given([], 512, broken=True))
+    add("wav_23_tag_length_not_syncsafe", 512, wav(b"ID3\x03\x00\x00\x00\x00\x00\x90" + good), given([], 512, broken=True))
+    add("wav_23_a_counter_of_none_costs_itself", 512, wav(id3(3, frame(3, b"PCNT", b"") + good)), given([("title", "Before")], 512))
 
     # no tag
     add("wav_no_tag", 512, wav(None), "none")
@@ -327,6 +409,14 @@ def vectors() -> list[tuple[str, int, bytes, str]]:
     add("wav_23_seratos_count_not_a_number", 512, wav(id3(3, frame(3, b"TXXX", txxx(0, "SERATO_PLAYCOUNT", "many")))), "none")
     add("mp3_22_seratos_count", 512, mp3(id3(2, frame(2, b"TXX", txxx(0, "SERATO_PLAYCOUNT", "3")))), given([], 512, numbers={"serato_plays": 3}))
     add("flac_seratos_count", 512, flac([b"SERATO_PLAYCOUNT=41", b"PLAYCOUNT=2", b"serato_playcount=5"]), given([], 512, numbers={"plays": 2, "serato_plays": 41}))
+    # a comment block that does not hold together, and a FLAC behind an ID3v2 tag: its comments
+    short = flac([b"TITLE=Before", b"ARTIST=After"])
+    at = short.index(b"\x0c\x00\x00\x00ARTIST")
+    add("flac_comment_past_its_block", 512, short[:at] + b"\xff" + short[at + 1 :], given([("title", "Before")], 512, broken=True))
+    front = id3(3, frame(3, b"TIT2", latin1("Front")))
+    add("flac_behind_a_tag", 512, front + flac([b"ARTIST=Mine", b"BPM=128"]), given([("artist", "Mine")], 512, numbers={"tempo": 128_000_000}))
+    footed = b"ID3\x04\x00\x10" + front[6:] + b"3DI\x04\x00\x10" + front[6:10]
+    add("flac_behind_a_tag_with_a_footer", 512, footed + flac([b"ARTIST=Mine"]), given([("artist", "Mine")], 512))
     return v
 
 
@@ -337,18 +427,19 @@ def main() -> None:
         "# Made by tools/tag_text_vectors.py, from that text and apart from the Zig code; every byte made up.",
         "# name room file(hex) expected",
         "# room: the bytes of the caller's buffer.",
-        "# expected: `none`; `error:malformed`; or, joined by `;`, in the fields' order:",
+        "# expected: `none`; or, joined by `;`, in the fields' order:",
         "#   field=hex   the field's text as it lies in the buffer, UTF-8",
         "#   #tempo=     the tempo, in millionths of a beat a minute; #rating= stars; #plays= a count;",
         "#               #serato_plays= the count Serato keeps",
         "#   cut:field   only part of it is there",
         "#   bad:field   a frame or comment of it held bytes that are not the text its encoding says",
+        "#   broken      the tag does not hold together: what it holds after that is not given",
     ]
     for name, room, file, expected in vectors():
         lines.append(f"{name} {room} {file.hex()} {expected}")
     with open(out, "w", encoding="ascii", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
-    print(f"{len(lines) - 10} vectors to {out}")
+    print(f"{len(lines) - 11} vectors to {out}")
 
 
 if __name__ == "__main__":

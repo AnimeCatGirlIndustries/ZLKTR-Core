@@ -5,10 +5,12 @@
 //!
 //! A FLAC file is the four bytes `fLaC`, metadata blocks, then frames. A block is a byte
 //! (the top bit set on the last block, the rest its kind), a 24-bit length, big endian,
-//! and its body. The stream's facts are block 0, `STREAMINFO`.
+//! and its body. The stream's facts are block 0, `STREAMINFO`. Some taggers put an ID3v2 tag
+//! before the `fLaC`: it is passed over, and is no FLAC's tags.
 const std = @import("std");
 const constants = @import("../constants.zig");
 const pcm = @import("pcm.zig");
+const tags = @import("../tags.zig");
 const Span = @import("../units.zig").Span;
 
 pub const Error = error{
@@ -55,19 +57,27 @@ pub const Block = struct {
     body: Span,
 };
 
+/// Where the file's `fLaC` is: its first byte, or the first after an ID3v2 tag. Null when the
+/// file is no FLAC.
+pub fn startOf(source: anytype) error{ReadFailed}!?u64 {
+    var head: [10]u8 = undefined;
+    const got = try source.readAt(0, &head);
+    const at = tags.pastTag(head[0..got]) orelse 0;
+    if (at == 0) return if (got >= 4 and std.mem.eql(u8, head[0..4], "fLaC")) 0 else null;
+    return if (try source.readAt(at, head[0..4]) == 4 and std.mem.eql(u8, head[0..4], "fLaC")) at else null;
+}
+
 /// Where the walk over the metadata blocks stands. A value: it holds no pointer, and a
 /// `ReadFailed` leaves it as it was.
 pub const Blocks = struct {
     /// Where the next block's header is.
-    at: u64 = 4,
+    at: u64,
     seen: u32 = 0,
     done: bool = false,
 
-    /// The walk from the first block; null when the file does not begin `fLaC`.
+    /// The walk from the first block; null when the file is no FLAC.
     pub fn init(source: anytype) error{ReadFailed}!?Blocks {
-        var magic: [4]u8 = undefined;
-        if (try source.readAt(0, &magic) != magic.len or !std.mem.eql(u8, &magic, "fLaC")) return null;
-        return .{};
+        return .{ .at = 4 + (try startOf(source) orelse return null) };
     }
 
     /// The next block; null after the last, at the file's end, or after
