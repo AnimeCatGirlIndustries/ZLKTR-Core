@@ -64,8 +64,7 @@ memory-only pairing keys; no persistence is introduced by discovery.
 Versioning proposal for review: emit `txtvers=1` first, and interpret its absence
 as this same three-field profile for existing peers. Unknown explicit versions
 would be unusable. This proposal does not add a field to either implementation
-yet. The 9P dialect, tree version and schema version continue to be negotiated
-or read through 9P; a TXT hint must not override them.
+yet. The 9P dialect is negotiated through 9P; a TXT hint must not override it.
 
 ## Sending and receiving
 
@@ -200,8 +199,9 @@ pub fn Discovery(comptime shape: Shape) type {
     return struct {
         pub fn init(announced: Announced) error{BadName}!Self;
         /// The interface's address now, null for none. A change is announced again and keeps
-        /// the peers; when the address is lost every peer is let go, and nothing is sent
-        /// until there is one. A caller that knows the link itself changed gives null first.
+        /// the peers; when the address is lost every peer is let go, the browse begins again at
+        /// the next one, and nothing is sent until then. A caller that knows the link itself
+        /// changed gives null first.
         pub fn addressIs(self: *Self, address: ?[4]u8, now_ns: u64) void;
         /// What is next and when, if anything: one wait covers sends and expiries.
         pub fn due(self: *const Self) ?Due;
@@ -241,7 +241,7 @@ pub fn nameOk(name: []const u8) bool;
 | The announcement | the PTR, SRV, TXT and A, in one datagram. A question for the host's A is answered with the same |
 | A peer | is kept from one datagram that gives the PTR, SRV and TXT and an A for the SRV's target. Heard again with nothing new but its expiry, it is no change |
 | TXT | is read as the profile says: keys without regard to ASCII case, the first of a duplicate, a `uid` of exactly 16 hexadecimal digits, a `name` that `nameOk` takes. An SRV port of 0 is no endpoint |
-| An AAAA, or any record of a type not read | is passed over, and the datagram's others are used |
+| An AAAA, or any record of a type not read | is passed over, and the datagram's others are used. A question for an AAAA alone is not answered |
 | The session key | is the program's, kept beside the peer and never in it |
 
 A peer is known from one datagram that holds its whole chain, as both programs send it. Records

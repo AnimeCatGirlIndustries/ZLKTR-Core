@@ -4,8 +4,9 @@
 //!
 //! It is given the time, the interface's address and each datagram received, and gives
 //! back the datagrams to send. No I/O, no clock, no random source, no allocation: the
-//! platform owns the socket, its join, the interface, and when each call is made. Each call is a bounded amount of work: at most one datagram decoded into
-//! storage the value holds, and a scan of the records against each other.
+//! platform owns the socket, its join, the interface, and when each call is made. Each call
+//! is a bounded amount of work: at most one datagram decoded into storage the value holds,
+//! and a scan of the records against each other.
 //!
 //! The device announces twice, a second apart, when it first has an address and whenever
 //! its address changes (RFC 6762, 8.3), and answers a question for its service, its
@@ -221,9 +222,9 @@ pub fn Discovery(comptime shape: Shape) type {
             return next;
         }
 
-        /// The datagram to send now, written into `out`, if one is due: the caller sends it
-        /// to the group, and asks again until null. An answer and an
-        /// announcement are the same records.
+        /// The datagram to send now, written into `out`, if one is due: the caller sends it to
+        /// the group, and asks again until null. An answer and an announcement are the same
+        /// records.
         pub fn send(self: *Self, now_ns: u64, out: []u8) ?[]const u8 {
             if (self.address == null) return null;
             if (self.asked or (self.announce_left > 0 and now_ns >= self.announce_ns)) {
@@ -245,8 +246,8 @@ pub fn Discovery(comptime shape: Shape) type {
             return null;
         }
 
-        /// This device's records, written into `out`: the PTR, the SRV, the TXT, and an
-        /// address record for each address it has. With `goodbye`, every time to live is 0:
+        /// This device's records, written into `out`: the PTR, the SRV, the TXT, and
+        /// its address. With `goodbye`, every time to live is 0:
         /// for the stop. `out` holds 512 bytes for any of them.
         pub fn announcement(self: *const Self, out: []u8, goodbye: bool) mdns.Error![]const u8 {
             const ttl: u32 = if (goodbye) 0 else other_ttl;
@@ -266,9 +267,8 @@ pub fn Discovery(comptime shape: Shape) type {
             return w.finish();
         }
 
-        /// A datagram heard on the group, at `now_ns`: one the platform has already
-        /// held to the interface and, where it can, to a TTL of 255. `bytes`
-        /// is read during the call. A malformed datagram changes nothing.
+        /// A datagram heard on the group, at `now_ns`: one the platform has already held to the
+        /// interface and, where it can, to a TTL of 255. `bytes` is read during the call. A malformed datagram changes nothing.
         pub fn heard(self: *Self, bytes: []const u8, now_ns: u64) void {
             self.message.decodeInto(bytes) catch return;
             const m = &self.message;
@@ -484,7 +484,7 @@ test "a question for the service is answered at the next send with the device's 
     try testing.expectEqual(Due.What.answer, d.due().?.what);
 }
 
-test "losing every address clears the peers; the same address again starts browsing and announcements again" {
+test "losing the address clears the peers; the same address again starts browsing and announcements again" {
     var d = deck();
     var out: [512]u8 = undefined;
     d.addressIs(deck_address, 0);

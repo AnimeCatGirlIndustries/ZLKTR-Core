@@ -106,9 +106,9 @@ foreign classes, OPT and maximum-length names. The generator explicitly labels
 the edge cases assembled independently with Python's DNS field layout.
 
 Tests exercise those vectors, atomic failure visibility, owned-memory lifetime,
-writer rollback and ordering, every truncation of the reference response, and every one-byte mutation of the reference query and
-response. They do not use live multicast, captured identities or the sibling
-projects to run.
+writer rollback and ordering, every truncation of the reference response, and
+every one-byte mutation of the reference query and response. They do not use
+live multicast, captured identities or the sibling projects to run.
 
 ## Gaps
 

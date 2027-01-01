@@ -59,7 +59,7 @@ src/
   files.zig          the index of files/
   files/             an act on a file as a value: op.zig, flights.zig, peer.zig, whole.zig
   mdns.zig           owned DNS messages, caller-placed decoding and bounded encoding
-  discovery.zig      one device's side of discovery on an interface, both address families
+  discovery.zig      one device's side of discovery on an interface
   sinc.zig           the index of sinc/
   sinc/              the windowed-sinc resampler: kernel.zig, window.zig, shape.zig, position.zig, reach.zig, resample.zig
   draw.zig           the index of draw/
