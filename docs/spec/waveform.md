@@ -6,7 +6,7 @@ and a window of detail rows, each a hundredth of a second, both made from a trac
 a chunk at a time, in whatever order the chunks come. The deck makes both as its loader
 makes a track's pages, and moves the window with its playhead. The desktop makes the same
 for its library: the overview and the row waveform of the analysis file, and the detail
-waveform chunk by chunk for the container ([container.md](container.md)). The columns are
+waveform chunk by chunk, to be [kept on a drive](library.md#6-what-is-kept-beside-the-database). The columns are
 `model.waveform.Column` ([model.md](model.md#waveforms)); this piece makes their `peak`, and
 their three bands stay 0 until an analysis has its own plan.
 

@@ -28,7 +28,7 @@ Every file in the tree is one of these.
 | Kind | Is used by | Example |
 |---|---|---|
 | **Value** | read it: the current value, whole, from offset 0 | `device`, `state` |
-| **Request** | open it, write one request, read the answer on the same fid, clunk. Each open is its own conversation | `query`, `changes`, `apply` |
+| **Request** | open it, write one request, read the answer on the same fid, clunk. Each open is its own conversation | `query` |
 | **Bytes** | read at an offset, write at an offset: an ordinary file | `audio/...`, `library.db` |
 
 Two files are neither: `ctl` (write a command a line) and `events` (a read waits until there
@@ -46,9 +46,8 @@ Checked with the disk subsystem, which owns the disk thread.
 |---|---|
 | The server is a thread of its own, not the disk thread: it accepts connections, runs the connection machine, reads the published tables for `state` and `events`, and hands the disk thread requests (a chunk to write, a query, a file to read) | the disk thread stays the one thing that touches a stick and the database |
 | `ctl`'s `load`, `unload` and `preview` go where the same act from the screen goes (the controller, then the disk thread), never straight to the disk thread ([device-state.md](device-state.md#a-remote-command)) | two askers would race for a lane |
-| `query` and `changes` run on the disk thread under the browser's own bound: one screen along an index a request, and a cap on rows examined | a query with much hidden must not hold the thread |
+| `query` runs on the disk thread under the browser's own bound: one screen along an index a request, and a cap on rows examined | a query with much hidden must not hold the thread |
 | A screen may come back short, with the cursor to continue from | the cap above, the deck's, **to measure** |
-| Rows written to `apply` go in batches of at most as many rows as the deck says it takes, each one commit the disk thread schedules; a larger batch fails `batch_too_large` and the sender splits it | a commit is one stretch the disk thread cannot break off |
 | `library.db` is read whole and consistent: a deck reads it between its own commits, checked by SQLite's change counter | [wire.md](wire.md#records) |
 | `clock` sets no system clock: the deck keeps the offset from its monotonic clock and dates the running session's anchor once | |
 
@@ -67,14 +66,11 @@ Checked with the disk subsystem, which owns the disk thread.
     <library uid>/
       info               value    LibraryState (device-state.md)
       library.db         bytes    the library's database, read whole for browsing; read only
-      query              request  rows, a track, lists, sessions, plays, matches (below)
-      changes            request  write "since <rev>"; read the rows written after it
-      apply              request  write a batch of rows; read what conflicted and the rev taken up to
+      query              request  rows, a track, lists, sessions, plays (below)
       audio/<root>/<path>  bytes  the library's audio files, by their root's name and their
                                   path below it (A path to an audio file, below); read only.
                                   As they are, or converted to a deck's page form under
                                   the same name (audio-form.md)
-      analysis/<hh>/<key>.anl  bytes   analysis files, until the container decision (O10)
       incoming/<name>    bytes    files being sent to this library (below)
 ```
 
@@ -124,7 +120,7 @@ One command a line; the write succeeds or fails with the refusal's word.
 | `played <library> <play> file <version> <path>`, `played <library> <play> track <uid>` | a play that counted, of a file the player read from this device: parsed by core ([ctl.md](ctl.md)), answered and kept by [plays.md](plays.md#the-holder)'s rule. One command a write |
 
 Nothing here plays, cues or moves a deck's lanes: transport stays in the DJ's hands at the
-unit. `played` reports a play that happened elsewhere; it plays nothing. A controller locked by a venue gates some of these ([lock.md](lock.md)).
+unit. `played` reports a play that happened elsewhere; it plays nothing.
 
 ### `events`
 
@@ -147,7 +143,6 @@ One request a conversation, as a line of text; the answer is records.
 | `waveforms <uid>...` | the row waveform of each |
 | `sessions [after=<cursor>]` | sessions, newest first |
 | `plays session=<uid>` or `plays track=<uid>` | plays in order, each with its timing |
-| `match <audio key>...` | which of these the library holds, and under which `uid` |
 
 `hide` is what the DJ has switched off ([tables.md](tables.md#hiding)); `q` is a prefix folded
 by the sort key ([sort-key.md](sort-key.md)). On a deck a query is one request to the disk
@@ -236,8 +231,7 @@ held by the desktop's tests and the deck's; where a folder read from the disk go
 desktop's; that a file's qid has its top bit set, by no test. That no client of ours asks for an
 open or a directory's read refused here is read from both clients. The
 deck's client is tested against the desktop's real server, in the desktop's tests. The
-desktop's client against the deck's server is not, and is open: [phase
-6](../library-development.md#order-of-work) has it.
+desktop's client against the deck's server is not, and is open.
 
 ## Sending files to a library
 
@@ -251,25 +245,10 @@ stick only through its disk thread.
 | | The hash is computed as the bytes are written, never by reading the file back |
 | 2 | `ctl`: `commit <library> <name> <hash>`, on the connection that wrote the file. The holder compares the hash, syncs, and renames the file into place; a mismatch fails `hash_mismatch` and the file is gone. `commit` answers once synced, which may take a set: the reader sets no deadline on it |
 | | A file left in `incoming/` by a dropped connection or a pulled stick is removed at the next mount |
-| 3 | The file's rows go in a batch to `apply` after the files they name are in place; a row naming a file not there fails `file_not_in_place` |
+| 3 | Only then is a row written that names it. How rows cross is not designed ([library.md](library.md#7-two-libraries-kept-alike)) |
 
 `<name>` is the path the file will have in the library. A sync interrupted restarts at the
 first file not committed. Progress is a `job` event from the holder.
-
-## Sync
-
-Between two libraries ([sync.md](sync.md)). The desktop drives it and merges; a deck never
-starts one and never merges.
-
-| File | |
-|---|---|
-| `changes` | write `since <rev>`; read the rows written after it, grouped by table, with deletes, and the library's `rev` now |
-| `apply` | write a batch already merged by the desktop; read the `rev` it was taken up to. On a deck this is appended, not merged; it answers once synced |
-| `query`: `match` | joins tracks the two libraries scanned independently |
-
-An edit is rows written to `apply`: a track's fields, its points, a list and its tracks, a
-note, a tag. Each carries the `rev` the client last saw for the row; a row changed since
-fails `changed` and the answer carries the row as it is.
 
 ## Gaps
 
@@ -277,8 +256,8 @@ fails `changed` and the answer carries the row as it is.
 |---|
 | Nothing is built or measured past the connection machine: what a `rows` query costs behind a playing deck, a file written to a stick over the network while decks play |
 | Each file's record layout comes with the record codec and its vectors |
-| `hash_mismatch`, `batch_too_large`, `file_not_in_place` and `Twstat`'s word are not yet cases of `Refusal` |
+| `hash_mismatch` and `Twstat`'s word are not yet cases of `Refusal` |
 | Whether a load from the network needs consent at the deck |
-| If the container plan stands (O10), `analysis/` becomes `asset/<kind>/<key>`, a bytes file backed by a row; a large asset never rides in an `apply` batch |
-| The controller lock's commands' grammar ([lock.md](lock.md)) |
+| How waveforms and the rest of [what is kept beside the database](library.md#6-what-is-kept-beside-the-database) are read from another device |
+| `eject` and `scan` name a library by its uid. A drive with no library is to be named by its socket, agreed with the deck and not in the commands yet |
 | `incoming/<name>`: `<name>` is the file's path in the library (`Artist/Album/file.flac`), and a `Tcreate` makes one name in one directory. Either the path is flattened to one name, or the holder makes the directories under `incoming/`: to decide with the desktop and `zlktr-xz` before the client's writing requests (found by the desktop, 2026-11-22) |

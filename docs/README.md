@@ -8,9 +8,7 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | What belongs here, the rules the code is held to, the layout, the builds | [design.md](design.md) |
 | Consumer constraints | [requirements.md](requirements.md) |
 | Unresolved format decisions | [open.md](open.md) |
-| The deck's review of the shared specs, and where each finding stands | [review-shared-specs.md](review-shared-specs.md) |
 | The order of work, and what is built | [plan.md](plan.md) |
-| The library's database and container, and how a platform would supply their I/O: a plan with its questions (proposed) | [library-plan.md](library-plan.md) |
 | The review of the data model, its state machines and its effects, here and in the deck | [review.md](review.md) |
 | Where a number is declared, and which numbers may be | [spec/constants.md](spec/constants.md) |
 | Frames, time, musical time, tempo, colour, identities | [spec/units.md](spec/units.md) |
@@ -21,7 +19,7 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | Serato's beat grid and cues and loops, decoded | [spec/serato.md](spec/serato.md) |
 | A deck's model: its state, what it is sent, an event applied, a block's step and what a block leaves; its cues and its loops, the plan across the projects (proposed) | [spec/deck.md](spec/deck.md) |
 | Reverse, censor, instant start, search, track search, the tracks in memory and the prepare playlists (proposed) | [spec/deck-transport.md](spec/deck-transport.md) |
-| The library: what makes two files one track, which drive it is, how much of it is here, lists, and the open questions (proposed) | [spec/library.md](spec/library.md) |
+| The library, the one place for it: what makes two files one track, which drive it is, how much of it is here, lists, what the owner has answered, the open questions and the order of work (proposed) | [spec/library.md](spec/library.md) |
 | The track cache: one entry a track, who holds it, what is read first and when it is released (proposed) | [spec/track-cache.md](spec/track-cache.md) |
 | Audio served already in a deck's page form: the form, what a deck and a desktop do with it (the desktop's serving and a deck's byte path built) | [spec/audio-form.md](spec/audio-form.md) |
 | A drive's `deck.conf`: the form of a configuration file | [spec/config-file.md](spec/config-file.md) |
@@ -29,8 +27,6 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | What a device says of itself to another: decks, clocks, channels | [spec/device-state.md](spec/device-state.md) |
 | Records, 9P and the device tree: the rules | [spec/wire.md](spec/wire.md) |
 | The tree a device serves: its files, `ctl`, `events`, `query`, sending files | [spec/tree.md](spec/tree.md) |
-| Sync and file transfer between two libraries | [spec/sync.md](spec/sync.md) |
-| What sync moves: `changes`, `apply`, `events` | [spec/sync-records.md](spec/sync-records.md) |
 | The 9P2000 codec, pairing and the two connection machines: what they promise | [spec/ninep.md](spec/ninep.md) |
 | A device's `ctl` commands parsed and written: `played` | [spec/ctl.md](spec/ctl.md) |
 | What counts as a play, its report to the device that holds the file, and what that device keeps | [spec/plays.md](spec/plays.md) |
@@ -43,9 +39,7 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | The settings a DJ chooses, one table for every program | [spec/settings.md](spec/settings.md) |
 | What is ours on a drive; a track's artwork for a jog | [spec/drive.md](spec/drive.md) |
 | Text held in a value; a browser's row and page and a socket's drive in words | [spec/browser.md](spec/browser.md) |
-| The container: packs of waveforms, grids, artwork and sample indexes under `.zlktr/` (proposed) | [spec/container.md](spec/container.md) |
 | The track store: a library's tracks as an Arrow file, a column a field (proposed) | [spec/store.md](spec/store.md) |
-| A controller locked by a venue, as the wire carries it | [spec/lock.md](spec/lock.md) |
 | Proposed device keys, a drive's access key, pairing keys kept in a file, and visit records | [spec/device-keys.md](spec/device-keys.md) |
 
 ## Words
@@ -65,9 +59,3 @@ Start with the [development guide](plan.md). The pure module owns portable state
 ## Rules for these documents
 
 Write each contract once and link to it. Keep open questions beside the contract.
-
-## Under review
-
-[Library development](library-development.md) states what to prune and
-consolidate, and the order of the remaining work across Core and
-both consumers. It does not define the storage format.

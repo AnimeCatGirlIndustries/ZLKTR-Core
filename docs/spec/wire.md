@@ -1,7 +1,7 @@
 # Records, 9P and the device tree
 
 **Outline; the codec is built ([ninep.md](ninep.md)), records and the tree's files are
-not.** The tree is [tree.md](tree.md) and sync [sync.md](sync.md); this says the rules the
+not.** The tree is [tree.md](tree.md); this says the rules the
 code keeps.
 
 ## Records

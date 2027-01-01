@@ -103,3 +103,39 @@ that adopts this.
   from the stream's start serve it with these same calls; that is a note, not a promise.
 - Whether the deck's block and arena move to core is the owner's to decide (the desktop's
   audio.md, Open); nothing here depends on it.
+
+## AAC converted by the desktop (proposed)
+
+Not built. When it comes, before prepared drives or after, is the owner's to say. 3,478 of the
+43,669 files of one private collection are AAC, 8%. Until then such a file is listed and refused by
+name. The desktop serves an AAC file in the deck's page form, as it does an MP3 or a FLAC, so a
+deck needs no decoder. It waits for nothing else of the library.
+
+| Needed | |
+|---|---|
+| A decoder on the desktop | the Mac's own (AudioToolbox), a C interface called from Desktop's `platforms/macos`. No third-party code. Core takes it as a type beside the MP3 decoder's, begun with the file's configuration bytes and given a packet at a time: unlike an MP3's frame, an AAC packet does not say where it begins or ends. A program with none passes a type that says so and serves the file as it is |
+| The header in Core | the QuickTime container read for the rate, the channels, the configuration with a packet's length in frames (1,024 or 960), the place of each packet, and the count of frames without the encoder's delay and padding: from an edit list that trims something, else from `iTunSMPB`, and with neither the file is served as it is, as an MP3 with no count is. The served size must be exact before a sample is made. The packets' tables are about 4 bytes a packet, some 600 KB for an hour, and may lie at the file's end: read in pieces, every offset and count checked |
+| Which files | AAC-LC at first. ALAC, which lies in the same container, and HE-AAC are refused by name until decided for. HE-AAC may be stated in the configuration or be seen only in the packets, where the header reads as AAC-LC at half the rate. The converter looks for it in the first packets, or it would serve such a file without its upper half |
+| The tags in Core | the container's own text, its picture, and Serato's objects where they lie in it, written into the served file as they are for the other formats |
+| An audio key | over the packets as they lie in the source, never over decoded samples; defined with vectors before a library holds such a row, as an [MP3's](library.md#1-what-makes-two-files-one-track) is. Packets may lie in several places, and a key today is over one unbroken region, so both the [definition](audio-key.md) and the row's columns may need to change |
+| The decoder's own version | it is the system's and may change with it, so one source may give other samples after an update. The [mark](audio-form.md) has a converter's version already, a constant of the build; whether it covers the system's decoder, or such a change is stated as not seen, is open. A new field would be a new mark, which decks in use refuse. Tests compare within a tolerance |
+
+Read on 2026-12-28 on an M1 with the Mac's own tools, one generated stereo file of 420 s at
+44,100 Hz and 256 kbit/s: the file states 18,522,137 frames, 2,112 of delay and 935 of padding;
+that many frames were decoded; a click written at frame 200,000 was decoded at frame 200,000;
+all of it took 0.4 s. The delay was in the encoder's `iTunSMPB` text. The tools' versions and the
+source's own count were not kept, so the end is not shown and the reading is to be repeated. Not
+looked at: the decoder fed one packet at a time, a file by another encoder, one that states no
+delay, and where Serato's points lie against the decoded frames. An error there moves every cue,
+so real files are compared before this is offered.
+
+| Still refused by a deck | |
+|---|---|
+| An AAC file on a drive, put there by hand or on a drive prepared without conversion | the deck decodes none |
+| A protected file, HE-AAC and ALAC, a mono one | on a drive and from a desktop alike. The deck names the kind where the first page of the file says it, and reads no more to find out. Whether the desktop converts a rate no deck takes is open in the [audio form](audio-form.md) |
+
+A drive prepared by the desktop may hold the converted file in place of the source: 264,600
+bytes a second, so 79 MB for five minutes against about 10 MB at 256 kbit/s. For 3,478 tracks of
+five minutes, a length assumed, that is 276 GB. Preparing a drive therefore converts AAC for the
+tracks put on it and never for a whole collection unasked. A decoder on the deck would avoid the
+size; none has been looked at.

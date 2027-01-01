@@ -7,7 +7,7 @@
 | Types that are stored on a drive or sent between devices, and the units they are in | anything sized by one machine: lanes, decks, a page, a queue's length, the audio rate |
 | Pure functions over those types: conversions, validation, codecs | anything that opens a file, a socket or a database, reads a clock or starts a thread |
 | The primitives two threads share a value through | the threads, their rings of the operating system (`io_uring`), their priorities and cores |
-| The one list of constants and the one set of refusals | a second definition of something a consumer still defines ([library development](library-development.md#one-definition-for-each-shared-rule)) |
+| The one list of constants and the one set of refusals | a second definition of something a consumer still defines |
 
 The test for a number: if every device must agree on it for a drive or a message to mean
 the same thing, it is a **format fact** and is declared in `src/constants.zig`. If it is

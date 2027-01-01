@@ -1,8 +1,7 @@
 # browser: a page's rows, a source's state, and text held in a value
 
 Built, and used by the deck, whose copies are deleted. Desktop holds its text by it; its
-window, a sorted table, has no use for a row, a page or a drive's states. Part of phase 1
-of the [library plan](../library-development.md#order-of-work). One type each for text held in a
+window, a sorted table, has no use for a row, a page or a drive's states. One type each for text held in a
 value, a browser's row and page, and the state of a socket's drive. What the screen draws did
 not change by this.
 
@@ -107,8 +106,7 @@ change then moves it, with its tests, and gives it its sources and sizes at comp
 
 ## Left to others
 
-The order of a folder's rows is the owner's to choose ([decision
-14](../library-development.md#decisions-that-gate-the-work)). This changes no order: rows
+The order of a folder's rows is the owner's to choose. This changes no order: rows
 stand as `listing.Window` gives them, by their bytes. What is proposed is in
 [files.md](files.md#the-order-of-a-folders-rows-proposed).
 

@@ -645,7 +645,7 @@ themselves it publishes from its `Marks` when one changes, not every block.
   the next beat the way the deck travels ([deck-transport.md](deck-transport.md), "Reverse").
 - **Where a point set on a deck is kept.** A deck's edits live in its `Marks` until the
   track is unloaded. Writing them to the library waits on the library's tables
-  ([library-plan.md](../library-plan.md#open)); writing them back into a file's tags is not proposed. Until
+  ([question 9](library.md#questions-for-the-owner)); writing them back into a file's tags is not proposed. Until
   one is built a point set on a deck is lost at the unload.
 - **A deck before its loop's start.** IN ADJUST can move a loop's start forwards past the
   deck, and nothing takes the deck with it (an end moved back past the deck sends it to the

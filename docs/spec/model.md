@@ -16,7 +16,7 @@ and what 9P's `error` reply carries, so the two ends say one thing.
 | A device's capacity | 64.. | the same; UI/Interaction |
 | An act asked of a deck | 96.. | UI/Interaction |
 | A library, and the drive it is on | 128.. | the desktop's `LibraryPresence`; the deck's sockets |
-| Sync and transfer | 160.. | [tree.md](tree.md), [sync.md](sync.md) |
+| Transfer | 160.. | [tree.md](tree.md) |
 | The protocol | 192.. | the 9P codec ([ninep.md](ninep.md)); `not_paired` is an attach with no pairing that succeeded on its connection |
 
 A case is here when a program says it. One that no program says any more is taken out, and its

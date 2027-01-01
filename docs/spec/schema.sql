@@ -17,7 +17,7 @@
 --             names the same row by its uid (by audio_key for a file): tables.md
 --   *_key     a sort key of the text column of that name: a BLOB of at most 64 bytes, made
 --             by core's one fold (sort-key.md), compared as bytes
---   rev       the library's change counter when the row was last written (sync.md)
+--   rev       the library's change counter when the row was last written (library.md, 7)
 --   enums     integers; the cases and their numbers are in tables.md, Stored numbers
 --   colour    0x00RRGGBB, the top byte 0 (units.md, Colour)
 --
@@ -316,13 +316,13 @@ CREATE INDEX note_target ON note (target_kind, target);
 CREATE INDEX note_rev    ON note (rev);
 
 -- Who wrote each transaction: one row a commit, written by whoever commits, joined by a
--- changes answer to name each row's writer (sync-records.md), and kept as tombstones are.
+-- changes answer to name each row's writer (library.md, 7), and kept as tombstones are.
 -- device is that device's row id, a reference as everywhere.
 CREATE TABLE rev_writer (rev INTEGER PRIMARY KEY, device INTEGER NOT NULL);
 
 -- Where an asset's bytes are. What can be made again from the audio (analysis, the beat
 -- grid, waveforms, the jog's artwork) lies in files under .zlktr in a container of our own,
--- whose form is container.md's (open.md, O10); a row points at one entry, whole.
+-- whose form is proposed in library.md, 6; a row points at one entry, whole.
 CREATE TABLE asset (
     id            INTEGER PRIMARY KEY,
     kind          INTEGER NOT NULL,  -- AssetKind: the grid, the jog's artwork and the rest; its cases come with the container

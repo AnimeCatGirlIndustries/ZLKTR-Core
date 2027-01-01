@@ -2,7 +2,7 @@
 
 The converter's side is built in Core and the desktop serves converted files ([the desktop's side](#the-desktops-side)); a deck stores such a file's bytes as its pages, with no decode ([what is built](#what-is-built), which also says what is not). Of the points left open
 ([below](#open-the-owners)), the order is taken, by the coordinating session on the
-owner's behalf and his to reverse (2026-12-26): the deck's byte path first in the present
+owner's behalf and the owner's to reverse (2026-12-26): the deck's byte path first in the present
 loader, then ranges by need. The load target and whether rates a deck refuses today are
 converted are the owner's and undecided. What waits on them: converting any rate a deck
 does not take today, and nothing else.
@@ -286,7 +286,7 @@ has no case of its own. Not run on the unit.
 | What it is given | a list of paths below `audio/`, each `<root>/<path>` ([tree.md](tree.md#a-path-to-an-audio-file)), in order: empty until the library supplies the prepare playlists; the on-demand path works alone meanwhile. Not built: the desktop takes no list yet |
 | What it holds | converted tracks in memory up to a setting, the largest it may hold (2 GiB until set); past it the least recently opened goes first, never one a deck has open, so with enough open at once more than the setting is held. Built |
 | A size before conversion | a stat gives the served file's exact size and does not wait for the conversion. The size is the RIFF header, every chunk with its head and pad, and the track's length times 6. The length is from the source's header: `file_frames` is the count the deck's own decode gives, for an MP3 the frames its Xing or Info tag counts, less the delay and padding LAME or FFmpeg writes after it (none where neither did), as `audio.mp3` reads them; one whose tag does not count them is read through to count them, once, in that first read. The `id3 ` chunk's size needs the source's tags read and translated, the picture chunk's the source's picture found, read once with them, and the waveform chunk's size follows from the length: the desktop reads a source's header, tags and pictures once, at the first stat, listing or open that needs its size, and keeps the size by the source's path, inode, size and modification time. The converter's version is not in what it is kept by: it cannot change while the program runs. A kept size is read again when the source's facts change, when its conversion fails, when its folder is served no longer, and when 16,384 are kept (all are then let go). Built. A header that counts more audio than its file can hold: a WAV or an AIFF whose audio bytes run past the file is served as it is, and so is an MP3 whose seconds are more than its bytes give at 8 kbit/s; an MP3 within that, and any FLAC, is given the size its header counts, and its conversion fails where the file ends |
-| The most before `data` | the `id3 ` chunk carries no picture and is bounded by the tag readers' own bounds (`constants.tags`); its body is held to 65,536 bytes, so the chunks before `data` together (the mark and `id3 `) have the largest size given with [the chunks' bytes](#the-two-chunks-bytes), and what it carries is a list: Serato's Markers2 and BeatGrid objects (Markers_ where a source has only the old one), the tempo, the key, and the text frames a browser and a deck's screen show. Not carried: Serato's Overview (the file has its own waveform chunk), Offsets_ and any other object that describes the source's bytes, which is false of the served ones, and pictures. An object is carried as far as the tag readers read it (`constants.tags.object_bytes` each; a longer one is not read from the source either), so the marks are two objects of that size at most, and with every text at the longest the readers read the whole list is 50,520 bytes: it always fits, and nothing is cut to fit. Preparing a drive writes the same chunks by the same writer (the library's plan, its phase 5) |
+| The most before `data` | the `id3 ` chunk carries no picture and is bounded by the tag readers' own bounds (`constants.tags`); its body is held to 65,536 bytes, so the chunks before `data` together (the mark and `id3 `) have the largest size given with [the chunks' bytes](#the-two-chunks-bytes), and what it carries is a list: Serato's Markers2 and BeatGrid objects (Markers_ where a source has only the old one), the tempo, the key, and the text frames a browser and a deck's screen show. Not carried: Serato's Overview (the file has its own waveform chunk), Offsets_ and any other object that describes the source's bytes, which is false of the served ones, and pictures. An object is carried as far as the tag readers read it (`constants.tags.object_bytes` each; a longer one is not read from the source either), so the marks are two objects of that size at most, and with every text at the longest the readers read the whole list is 50,520 bytes: it always fits, and nothing is cut to fit. Preparing a drive writes the same chunks by the same writer |
 | Tags | a source whose tags are not ID3 (a FLAC's comments, base64 Serato objects) is written as ID3 frames in the `id3 ` chunk ([what is built](#what-is-built), `form_tags`). Tested for each source container: the marks, the grid, the tempo and the text read from the served file are those read from the source. The served file is at its source's own path, so one path is one source |
 
 ## What it costs and what is not known
@@ -329,7 +329,7 @@ files.md. Still to change:
   page-form file's `source` there is the source's time and the mark, not the served size.
 - [units.md](units.md): a page-form file's header gives 44,100 Hz where the stored
   positions are in the source's frames; the mark carries the source's rate and frames.
-- [waveform.md](waveform.md), [container.md](container.md): the desktop becomes a caller
+- [waveform.md](waveform.md): the desktop becomes a caller
   that makes rows at the deck's rate, for the chunk.
 - [audio.md](audio.md), and `zlktr-xz`'s files.md under "Artwork": where a page-form file's
   picture is, which files.md's "A file already in the page form" says.
@@ -338,7 +338,7 @@ files.md. Still to change:
 
 ## Open, the owner's
 
-1. Taken, on the owner's behalf and his to reverse (2026-12-26): the deck's byte path
+1. Taken, on the owner's behalf and the owner's to reverse (2026-12-26): the deck's byte path
    first in the present loader (whole track, front to back), which is built; then ranges
    by need with the residents (its steps 7 and 8), which are not.
 2. The load target. The owner's figure (2026-12-25): a whole track loaded in 2 to 5 s at

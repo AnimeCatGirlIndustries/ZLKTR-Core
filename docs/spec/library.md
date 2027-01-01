@@ -1,8 +1,11 @@
 # The library (proposed)
 
-What a track is, which drive it is on, how much of it is here, and the list it came from.
-Sections 1 to 3 are specified in full, as [the track cache](track-cache.md) needs them. Section
-4 is an outline, and 5 says where the rest stands. The questions are at the end.
+What a track is, which drive it is on, how much of it is here, and the list it came from. This is
+the one place for the library as it is to be: what the owner has answered, what is asked, and the
+order of work. Sections 1 to 3 are specified in full, as [the track cache](track-cache.md) needs
+them. Section 4 is an outline, 5 says where the rest stands, and 6 and 7 hold what was agreed of
+parts that come later. How tracks are stored waits for question 9 and is proposed apart, in
+[tables.md](tables.md), [schema.md](schema.md) and [store.md](store.md).
 
 Of sections 1 to 4, only the audio key is built, for WAV, AIFF and FLAC.
 
@@ -57,12 +60,11 @@ This is one rule for every document, and some say otherwise today. They change a
 
 | | Says today | Becomes |
 |---|---|---|
-| [import.md](import.md), [sync.md](sync.md), [deck-transport.md](deck-transport.md) | one track by the audio key and the frames | the rate as well |
+| [import.md](import.md), section 7, [deck-transport.md](deck-transport.md) | one track by the audio key and the frames | the rate as well |
 | [import.md](import.md#a-file-in-the-page-form) | a converted file's source is a row of `converted`; with no row the file is its own track | the mark names the source, and the table goes |
 | [audio-form.md](audio-form.md) | a mark of 40 bytes in a head of 84, the first sample within 65,636 bytes; two rows with two keys | 48 bytes in a head of 92, the first sample within 65,644; one track. Today's reader takes a longer mark for no mark at all, so every reader and writer of the form changes at once. A mark that differs drops the pages held and loads again; it is to drop them only where the source's key, rate or frames or the converter's version differ |
 | [drive.md](drive.md) | a note of a file being added holds a page-form file's first 84 bytes | 92 |
 | [audio-key.md](audio-key.md), [audio.md](audio.md) | an MP3's region is not defined | as above, if question 5 is yes |
-| [library-development.md](../library-development.md), decision 15 | the page form and its key as they are today | as here |
 
 ## 2. Which drive it is
 
@@ -150,12 +152,88 @@ pub const Coverage = struct {
 |---|---|---|
 | Files and tracks, what a scan does | [import.md](import.md), written in full | questions 5, 7 and 8 |
 | How the track list is stored | [store.md](store.md) | 9 |
-| Tables, and what the first library holds | [tables.md](tables.md), [library-plan.md](../library-plan.md) | 9 |
+| Tables, and what the first library holds | [tables.md](tables.md#to-settle-with-question-9) | 9 |
+| Waveforms, grids and artwork kept on a drive | section 6 | 9 |
 | Cue points, loops and grids a deck changes | no spec: today a load clears them | to write |
-| Plays, and what a deck writes to a drive | [plays.md](plays.md), [the drive's log](../library-development.md#the-drives-log) | the log's approval |
+| Plays, and what a deck writes to a drive | [plays.md](plays.md), [the drive's log](drive.md#the-drives-log-proposed) | the log's approval |
+| AAC | [convert.md](convert.md#aac-converted-by-the-desktop-proposed) | the owner: when |
 | The drive's folder, and adding a track | [drive.md](drive.md) | to finish after 9 |
 | Browsing a library on the deck | [browser.md](browser.md) for folders | to write after 9 |
-| Two libraries kept alike | [sync.md](sync.md) | later |
+| Two libraries kept alike | section 7 | later |
+
+### The owner's answers
+
+| | Answer |
+|---|---|
+| Play counts | they stay |
+| A count in a file's tags | "play should be synced to the file, and seeded on import. We are going to set up a conversion tool, but that should use seratos values for instance." |
+| Who writes into an audio file | "for now we should just have each device manage the library they are working with. If the controller has a 9p drive mounted and playing files, the play count should be updated." |
+| A rating in a file's tags | "0/null is unrated. 57 one star, 114 two, etc. The ranges sound correct as well." Built ([tags.md](tags.md)) |
+| The track list's format | "we can use a vanilla arrow file in our container format" ([store.md](store.md)). Whether that is the catalogue of tracks is question 9 |
+| What is made from the audio | in a container of our own, all of it under `.zlktr`, beside one database file a library |
+| The deck's library | "the library thread should certainly be it's own thing" ([schema.md](schema.md#the-thread-that-calls-it)) |
+| Settings | every setting and the library in the drive's one dot folder, none on the unit. To be `.zlktr/settings.conf`; today `deck.conf` at the root |
+| Next and previous track | from the view the track was loaded from, in its order. Two prepare playlists. A playlist may wrap at its end |
+| Two libraries kept alike | "simple dumb syncing" for now, taken up later |
+
+Open too, for when their part comes: whether a rating is written to a file, and
+into which field a count is, where the file holds Serato's and no standard one (proposed: the field
+that is there); whether a deck ever makes a library (proposed: not at first); whether a drive
+prepared for another program is read (proposed: no, a collection reaches a drive through Desktop's
+import).
+
+## 6. What is kept beside the database
+
+Not built. What can be made again from a track's audio: its overview, its detail waveform, the
+analysed grid, the jog's artwork, an MP3's sample index. Agreed between the deck and Desktop, and to
+be specified byte by byte when it is built:
+
+| | Because |
+|---|---|
+| A few packs of bounded size under `.zlktr`, any kind in any pack. Not a file a track, nor a file a kind | exFAT finds a name by reading its directory, and a library has 43,669 tracks; detail alone is 5.9 GiB, which one file could not be tidied without writing again |
+| A pack is grown ahead in fixed steps, while no load reads the drive | a deck's write then takes no space and changes no directory. Measured on the deck's kernel in the emulator: 4 KiB written inside a grown file and synced wrote its own 4 KiB and nothing more |
+| An entry is written past every entry a row names, and synced, and then its row is committed. Nothing is written over in place | a pull leaves bytes that no row names, and the old entry or the new one |
+| An entry says what it is, its version, whose audio it is, and a hash of its body | one that does not pass is absent and made again |
+| One entry for a track's whole detail, in blocks of 4 KiB that each have a hash, over the audio key and the block's place too | a row for each block makes the database five times as large; a hash over the whole would read 144 KB to show ten seconds; and a block left by another track cannot pass |
+| A grid that a person edited is a row of the database | it cannot be made again, so losing a pack loses nothing |
+| No waveform for a row is kept | it is made from the overview |
+| Desktop makes packs, tidies and deletes them. A deck adds to space already grown, or writes nothing | tidying rewrites up to a pack |
+
+## 7. Two libraries kept alike
+
+Later, and not designed in full. What the tables are to allow, and what is proposed of the rest:
+
+| | |
+|---|---|
+| What changed | each library counts its changes, and every row has the count of its last. What a peer lacks is then one range of an index. Never a clock: a deck has none |
+| A row deleted | stays, marked, until every known peer has it |
+| The same track in both | by `uid` if it was copied from one to the other. Else by section 1's media, and the receiver takes the sender's `uid` |
+| Plays | both sides' are kept, each once by its `uid`, so counts add up |
+| Anything else | changed on one side: that side's. On both: this computer's, the drive's kept aside and shown. Not agreed by the owner |
+| A value a person set | wins over one a file gave, on either side. A point a person cleared is kept as long as its track, or the file's next reading brings it back ([import.md](import.md#what-is-a-persons)) |
+| What a file told of plays (`file_plays`) | where the other side has those as plays, neither adding nor the higher is right. Open |
+| A library's key, where its files are, its packs' rows | never cross |
+| Who does it | Desktop. A deck never joins two libraries |
+| A file sent | whole and proved by its `content_hash` before a row names it |
+
+## 8. Measured
+
+| | Conditions |
+|---|---|
+| A flash drive alone reads 19.5 MiB/s on a jack and 19.3 behind a hub; two at once 14.2 each, as both jacks share one 480 Mbit/s port. 4 KiB at a new place takes 20 to 30 ms | the unit, 2026-12-24, `dd`, the deck running with no track playing |
+| A database opens in 17.9 ms cold. 12 rows take 28.7 ms cold and 0.31 warm. Eight plays commit in near 200 ms, at worst 2 s. The drive stalls 1 to 6 s every 25 to 30 commits. A directory is read in near 65 ms | the unit, 2026-11-22, one exFAT drive, 43,669 made-up tracks, an earlier schema |
+| The database is 246.3 MiB as [schema.sql](schema.sql) has it, and 50.4 with what [tables.md](tables.md#to-settle-with-question-9) proposes. The tracks as an Arrow file are 16.9 | a host, 2026-11-30, the same count of made-up tracks with short texts |
+| 64 rows along a sort: 128 us, at worst 237 | an M1, 2026-12-03, the file cached |
+
+## 9. Order of work
+
+| | Work | Done when |
+|---|---|---|
+| 1 | [The track cache](track-cache.md), and sections 1 to 3, after questions 1 to 6 | the tests below |
+| 2 | A path's bytes carried between macOS and the deck's exFAT ([O26](../open.md)) | the same bytes come back |
+| 3 | The store, after questions 7 to 9 and the log's approval. Its reader before its writer | Desktop writes a library that opens again, and the deck's 32-bit build reads it |
+| 4 | A prepared drive: Desktop writes `.zlktr`, and the deck browses and loads by it | on the unit: open within 36 ms cold, 12 rows within 58 ms cold and 0.62 warm, and no playing deck runs out while the log is written. The limits are twice the readings above |
+| 5 | A deck browses another device's library | a play heard for 30 s is counted once across a retry and a restart of the link |
 
 ## Tests, written first
 

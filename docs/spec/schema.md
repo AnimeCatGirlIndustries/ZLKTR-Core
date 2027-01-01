@@ -22,6 +22,21 @@ Two modules and not one whose second half the deck "does not call": the boundary
 checkable, since the deck's build does not contain the code. Both are apart from the type
 layer, which links no C.
 
+## The thread that calls it
+
+The owner: "the library thread should certainly be it's own thing". So on a deck SQLite runs on a
+thread of its own, and blocking file calls are made there alone. That takes the place of the disk
+thread in the rules below, which were written before it.
+
+| | |
+|---|---|
+| A call is handed over | `submit` answers flying, full or refused; `turn` does one bounded piece, a statement's step or one commit; `take` gives a finished one's result. A caller never waits |
+| Its memory | the asker's, untouched from `submit` to the result. A fixed table of calls in flight |
+| Rows leave | as capped copies or values, never as a view into SQLite's memory |
+| The disk thread still owns a drive's life | a database is opened only on a drive it has said is mounted, and closed when it says so, before any unmount. A pulled drive is the kernel's error on a call, told as the drive gone and not tried again |
+| A write | only when the disk thread says that no load reads that drive |
+| Given up | an asker's calls can be let go; a library that closes answers what is in flight |
+
 ## Memory and start
 
 | Rule | |

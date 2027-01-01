@@ -335,4 +335,5 @@ Names are UTF-8 in NFC, checked by the desktop before it sends and enforced by t
   a file removed may still be read from the space it left. Taking access away is what ends a key.
 - A forged `not_paired` keeps a deck from using the drive's key until the drive is put in again.
 
-Visit handling and enforcement of [venue settings](lock.md) are deferred.
+Visit handling is not designed, and neither is a venue that locks a deck's settings. Pairing gives
+no right to.

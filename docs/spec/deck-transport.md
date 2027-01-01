@@ -361,7 +361,7 @@ is the same.
 | Added without a row, its library having one later | as it was added. The holder may give it the row's uid only while the file has the entry's version: a source replaced, so the revision moves |
 
 The uid alone is not enough past a sync: where two libraries scanned the same
-audio, the receiver's track takes the sender's uid ([sync.md](sync.md)). An MP3
+audio, the receiver's track takes the sender's uid ([library.md](library.md#7-two-libraries-kept-alike)). An MP3
 has no audio key until its rule is decided, so after such a sync its entry is
 missing, and never another track. Rows need the stored library, which is not
 built: until then every entry is one without a row, and one kept past a

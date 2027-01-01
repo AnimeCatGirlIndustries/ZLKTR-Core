@@ -17,8 +17,8 @@ Once, when it has been heard for 30 s in total (`constants.play.counted_heard_ms
 
 ## The report
 
-The player asks the device that holds the file, which does the writing
-([C17](../library-plan.md#answered)). What crosses is a play, not a count: a count sent is lost
+The player asks the device that holds the file, which does the writing ([the owner's
+answers](library.md#the-owners-answers)). What crosses is a play, not a count: a count sent is lost
 when two decks play one track, and doubled when an answer is lost. A play has a uid its player
 draws, by which one asked again is known.
 
@@ -75,8 +75,8 @@ when there is one, is to hold plays in its place.
 | A track's count | what its file's tag says, and the plays in the log for the file |
 
 No audio file is written. Writing the count into a file's tag moves the file's version under the
-deck that is playing it; when and by whom it is written waits on the owner
-([C15](../library-plan.md#answered), [the drive's log](../library-development.md#the-drives-log)).
+deck that is playing it; when and by whom it is written waits on the owner ([the drive's
+log](drive.md#the-drives-log-proposed)).
 
 ## How it is checked
 

@@ -11,11 +11,11 @@ rest. The consumer owns mounting and filesystem operations.
 | `.zlktr/` | the one directory of ours: everything below but `deck.conf` is in it, so a drive is cleaned of us by deleting it. `deck.conf` is to move into it (below) | |
 | `.zlktr/library.db` | the library's database ([tables.md](tables.md), [schema.sql](schema.sql)) | its one writer at a time: the computer or the deck that holds the drive |
 | `.zlktr/library.db-journal` | SQLite's rollback journal, kept and reused (`PERSIST`), never deleted, so a write creates no file ([schema.md](schema.md#what-a-drives-file-may-hold)) | SQLite |
-| `.zlktr/pack-<nnnn>.zpk` | what can be made again from the audio: waveforms, sample indexes, the jog's artwork, the analysed grid. A few packs of bounded size, entries named by the assets table's path, offset and length. **Proposed** in [container.md](container.md) (O10's shape is the owner's; the layout is a proposal he has not read) | the desktop; the deck as it fills what is missing, into space already grown |
+| `.zlktr/pack-<nnnn>.zpk` | what can be made again from the audio: waveforms, sample indexes, the jog's artwork, the analysed grid. A few packs of bounded size, entries named by the assets table's path, offset and length. **Proposed**: [what they keep to](library.md#6-what-is-kept-beside-the-database) | the desktop; the deck as it fills what is missing, into space already grown |
 | `.zlktr/access.key` | proposed, not built: a secret that opens one library on one desktop ([device-keys.md](device-keys.md#a-drives-access-key)) | the desktop, when a person gives the drive access |
 | `.zlktr/incoming/` | a file being sent, before its `commit`; removed at the next mount if left there ([tree.md](tree.md#sending-files-to-a-library)). It is flat (no directories) and holds at most one file a connection, so the removal is one directory read and a bounded number of unlinks: the deck never walks a drive unasked, and a walk costs about 65 ms a directory on the unit (measured) | the holder, for a sender |
 | `deck.conf`, at the drive's root | the DJ's settings for a deck ([config-file.md](config-file.md)) | the deck's disk thread, whole; the desktop |
-| the audio files | wherever their owner put them; audio a desktop sends goes under one directory it owns there, `Artist/Album/file` from the tags ([sync.md](sync.md#files)) | the desktop; a deck only as it stores a file pushed to it, whole. A device writes a file's play count back into its tags, a deck as well, for a drive it holds or one it reads over 9P. How, under which write rule, and the tree's write for it are not specified ([library-plan.md](../library-plan.md#a-tracks-state-written-in-one-place)). Points are not written back into a file's tags |
+| the audio files | wherever their owner put them; audio a desktop sends goes under one directory it owns there, `Artist/Album/file` from the tags | the desktop; a deck only as it stores a file pushed to it, whole. A file's play count is written back into its tags: by whom and when is proposed with [the log](#the-drives-log-proposed). Points are not written back into a file's tags |
 
 | Rule | |
 |---|---|
@@ -135,11 +135,61 @@ Open:
   as after it, put on the drive by hand, then mounted; and the audio lost after one name is
   removed.
 
+## The drive's log (proposed)
+
+It waits for the owner's word. What a deck adds to a drive that has a library: plays. Cues and a
+prepare playlist would be further kinds, if they are kept on a drive at all. It is not called a
+journal, which is the name of SQLite's own file in the same folder.
+
+It changes how an answer of the owner's is carried out, and needs the owner's word: [as
+answered](library.md#the-owners-answers), a controller updates the count of what it plays, and the
+proposal before this had it write its drive's database and the file's own tag. Here a deck adds the
+play to the log and shows the count with it added, and Desktop brings the count into the database
+when it next holds the drive. A track played from a desktop's library is counted in that library at
+once, as answered.
+
+The file's own tag is a matter of its own, however the deck keeps its plays. Writing a tag moves
+the file's version. A deck compares it whenever it opens a file again to refill a long track, one
+past about 17 minutes, and reads no more of a file that changed, so the track goes silent when what
+it holds is played. A play counts at 30 s, so a tag written then does this in the middle of that
+play, and nothing tells the desktop when the play ends. So the tag is written later than the count:
+
+- by Desktop alone, and never while a deck is connected to it. A desktop that always has a deck
+  connected never writes one;
+- never into a file in the [page form](audio-form.md), whose length is part of its mark. Its
+  count is the library's, and the tag goes to the source, where Desktop has it;
+- as the library's count, a whole number and never one more, so a write put off, repeated or lost
+  comes right at the next.
+
+| | |
+|---|---|
+| The file | made by Desktop with the library, at its full size, with a number new each time in its name and its header, and named by a row of the database with its number and length. It is written in place, so the row holds no hash. A deck never makes it or grows it, so an append changes no directory entry and takes no space. A drive with no library has none |
+| Its size | 16 MiB proposed: 4,096 appends, about 2,000 plays if none are gathered. It is what a drive holds between two visits to Desktop |
+| An append | begins at the next 4 KiB block after the last good entry, so bytes already synced are not written again; one sync. Entries that wait are gathered into it. The shuttle writes it, after its urgent reads, and only while every playing track that is still being read has more audio in memory than the longest stall allowed for. Entries that wait are lost if the power goes |
+| An entry | its length, kind, a uid and a check. The check takes in the entry before it, and the first takes in the header's number, so an older entry left on the drive never reads as the next one |
+| Its end | after an entry the next is directly behind it or, failing that, at the start of the next block. The log ends where neither passes the check that follows from the last good entry. A pull loses what was being added. Damage in the middle cannot be told from a pull and loses what follows it |
+| Read by a deck | to its end once after a mount, by the shuttle behind its urgent reads and in pieces, to find where to append and the plays to add to the counts shown. A full log is about 0.8 s at 19.5 MiB/s, worked out. A play that counts before that is done waits |
+| A read that fails | is not an end: the deck adds nothing to that log until the drive is mounted anew, and says so. The same after a failed sync, as [above](#what-a-drive-holds). Desktop never empties a log it could not read to its end |
+| Full, or a drive that is read-only | the deck adds no more, says so once on the drive's row, and goes on playing |
+| A play | two entries under the play's own uid. One when it counts, with its track, its session and its times so far; one when it ends, with the end. A deck switched off with a track loaded keeps the first. A load that never counts is not logged |
+| Its track | by the row's uid, with the audio key where there is one; never by path and version |
+| Folded in | by Desktop into the drive's database, in batches under the cap, and from there into [its own](library.md#7-two-libraries-kept-alike). A play is inserted, and counted, only if its uid is not there; its second entry fills in the end. So a fold cut short is done again and changes nothing, and a play that also came over the network counts once. A kind whose rows hold no such uid needs a rule of its own before it is added |
+| Emptied | after the last batch, as a store is replaced: a new log written and synced with its directory, one commit that names it, the old one removed. Where a store is written after a fold, one commit names both, or a deck would show those plays twice or not at all. A pull leaves the old log or the new one, and a file no row names is ignored by a deck and removed by Desktop. The new one holds what could not be folded: a kind that Desktop does not know, a track it does not find. Those stay until a Desktop can fold them or the owner drops them. With no room for a second log the old one stays and is folded again; a store written then goes without the counts it added, or a deck would show those plays twice |
+| Preparing a drive again | folds and syncs first, and carries the entries that were kept into the new log |
+| A database left in the middle of a commit | SQLite must roll it back before it can be read, which is a write. A deck makes that one repair on the helper that makes its blocking mount calls, ordered by its shuttle: before anything else is read from the drive and never while it plays from it. On a read-only drive the library is refused, as [schema.md](schema.md) has it |
+
+The [readings](schema.md) have a stall of 1 to 6 s behind some writes, so an append can hold
+up a load that begins behind it. How long, and whether one drive's sync delays the other's reads,
+is to be measured before it is fixed.
+
+Until it is approved [tables.md](tables.md#what-the-deck-writes-while-a-set-plays) says what was
+agreed before: a deck writes its plays and points as rows.
+
 ## A track's artwork for a deck's jog
 
-An XDJ-XZ's jog shows a 240 by 240 JPEG and the deck decodes none: it passes bytes that
-already have the jog's form. Library/Disk's and UI/Interaction's (the jog display), through
-the container plan; no graphics core draws it.
+An XDJ-XZ's jog shows a 240 by 240 JPEG and the deck decodes none: it passes bytes that already
+have the jog's form. Library/Disk's and UI/Interaction's (the jog display), through the packs; no
+graphics core draws it.
 
 | | |
 |---|---|
@@ -156,8 +206,7 @@ the container plan; no graphics core draws it.
 | The rule is built for `deck.conf` alone. Tested on a host against a model of a drive that keeps any part of what the last sync left waiting; the model has no space map of its own and no entry that spans two sectors. Unproven on the unit: the write path beside playing lanes, a pull during a write, and what the syncs cost |
 | Whether the deck makes directories for a pushed file's path |
 | With no artwork asset, embedded art already in the jog's form is read from the file when a track is selected (a load reads no tags; selection may). The cost on the unit of finding embedded art in a file is not measured |
-| `deck.conf` lies at the drive's root, as the deck built it, against the rule that everything of ours is in `.zlktr/`. Decided: settings are a file in the folder (`../library-development.md`, decision 13). Not built |
-| The container's layout, kinds and write rule are proposed in [container.md](container.md), not yet reviewed |
+| `deck.conf` lies at the drive's root, as the deck built it, against the rule that everything of ours is in `.zlktr/`. Decided: settings are a file in the folder ([the owner's answers](library.md#the-owners-answers)). Not built |
 | The artwork's form is the XDJ-XZ's jog. Another controller's display would be another asset kind; other JPEG forms are untested on the unit and unused |
 | The jog's own byte limit is not known: 32 KiB is the deck's slot, not a measure |
 | Larger artwork for the desktop's own screens has no place yet |

@@ -78,7 +78,7 @@ end. The tables are given as SQLite's; where a track list stored as columns diff
 [below](#beside-a-store-of-columns). Nothing here changes `schema.sql` until it is agreed.
 
 **A track is its audio, not its path.** A file is a track's when it has the track's audio key and its
-count of frames, as two libraries' tracks are joined ([sync.md](sync.md#matching)); one key with
+count of frames, as two libraries' tracks are joined ([library.md](library.md#7-two-libraries-kept-alike)); one key with
 another count is other audio. Nothing pairs a file gone with a file come. That one audio has one
 track is the writer's rule, not the table's: a stem set may one day share a stem with a track.
 
@@ -152,7 +152,7 @@ CREATE TABLE converted (
     facts      INTEGER,                      -- the `facts` of the file it took its texts and points from.
                                              -- This library's own: never sent by sync
 
--- one column more in `point`, and the same in `grid` (S3)
+-- one column more in `point`, and the same in `grid` (tables.md, to settle)
     origin     INTEGER NOT NULL CHECK (origin IN (0, 1)), -- Origin: a file's tags; a person. No default, so no writer leaves it out
 ```
 
@@ -223,7 +223,7 @@ own take what a new reader reads only once their file changes.
 | Retagged | the same key, so the same track, and its facts by step 7, an old copy beside it or none. Moved as well between two scans: at the end of a whole one |
 | Other audio under the old name | the file is that audio's track's. The old track has one file fewer |
 | A track's state | worked out from its files, never stored or sent by sync: it plays; or it does not, by its files' `refusal`; or the roots of all that could play are away; or it is missing, with no file at all. A file with its key brings a missing one back, at any path |
-| A key that is a deleted track's | the file is that track's and makes no new one. A person brings it back. So its row stays while a file has its key, longer than [sync.md](sync.md) keeps a deletion now |
+| A key that is a deleted track's | the file is that track's and makes no new one. A person brings it back. So its row stays while a file has its key, longer than [a deletion](library.md#7-two-libraries-kept-alike) is kept for the peers alone |
 
 #### Two files of one track
 
@@ -234,7 +234,7 @@ Shown once. A copy found later changes nothing that is shown.
 | Facts | the file they were taken from, present or not, so an unplugged disk changes none. A copy's own cue points are not shown while that one is there |
 | When that one goes | the track keeps what it had until a whole scan has ended. Before that nobody knows that it did not just move. One file that cannot be read, or a disk that is away, holds this up, so the desktop names what kept a scan from being whole |
 | What it plays from | the first whose root is present and which has no `refusal`: one with its `facts`, then by `id`, the order they were found in |
-| Count of plays | the highest any of them told, as a count only rises ([C16](../library-plan.md#decisions)) |
+| Count of plays | the highest any of them told, as a count only rises |
 
 #### What is a person's
 
@@ -244,7 +244,7 @@ Shown once. A copy found later changes nothing that is shown.
 | A point, a grid | `origin`. A file's point that a person moves, names or clears is theirs from then on; cleared, it is their row with `deleted` set, kept as long as its track | replaces the file's own and leaves theirs. A file's point the file no longer has is deleted; one in a slot of theirs is not taken |
 | Plays | rows of `play`. What files told of is `file_plays`, and `play_count` is the two together | when its tag says `n`, more than `play_count`: `file_plays` rises by the difference. Fewer, or as many: nothing. So a count this library wrote into the file is not counted again |
 
-What this asks of sync is in [sync.md's gaps](sync.md#gaps): without it a file's fact read by one
+What this asks of sync is in [library.md](library.md#7-two-libraries-kept-alike): without it a file's fact read by one
 library could overwrite a person's in another.
 
 #### When a file is gone
@@ -276,7 +276,7 @@ no file is kept, as missing.
 |---|---|
 | Why a whole scan | a file moved to a root not yet read, or to a place where its read failed, would come back as a new track. So a library with a disk that is seldom plugged in forgets only in a scan made with it there, and its dead entries wait until then |
 | Why at all | a file scanned while it is copied has another key each time, and would leave a track each time |
-| A prepared drive | not before its [log](../library-development.md#the-drives-log) was read to its end and folded in: a play in it keeps its track |
+| A prepared drive | not before its [log](drive.md#the-drives-log-proposed) was read to its end and folded in: a play in it keeps its track |
 | Sync | is not told: the rows are removed, not marked `deleted`. A track a drive still has comes back only if something of it changes there |
 | A folder the person removes | they are told first how many tracks have no other file and that those with nothing of theirs will be forgotten; going on is their leave. Refused, the folder stays |
 | What is lost | its uid and when it was added. A file moved during the scan, from a folder not yet read to one already read, can lose these too, as it is met in neither; and one moved to a share with no id that had no file before and is away |
@@ -396,7 +396,7 @@ What each answer changes of a store is [above](#what-another-answer-changes).
 | Question | Changes here |
 |---|---|
 | 34, AAC | with (b), the header reads an `.m4a`, and its key's region and its tags are defined. Until then it is refused |
-| [C5](../library-plan.md#decisions), which bytes of an MP3 its key is made of | **it holds up the most.** Until it is answered an MP3 has no key, and moved it is another track. In the one collection counted, 23,280 of 43,669 files are MP3. In memory that costs nothing, as nothing is stored. Once stored it would lose a track's points and plays at a move. [Proposed](library.md#1-what-makes-two-files-one-track): the first frame to the file's end, less the tags at the end |
+| [5](library.md#questions-for-the-owner), which bytes of an MP3 its key is made of | **it holds up the most.** Until it is answered an MP3 has no key, and moved it is another track. In the one collection counted, 23,280 of 43,669 files are MP3. In memory that costs nothing, as nothing is stored. Once stored it would lose a track's points and plays at a move. [Proposed](library.md#1-what-makes-two-files-one-track): the first frame to the file's end, less the tags at the end |
 
 ## Tests
 
