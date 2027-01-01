@@ -22,7 +22,7 @@ Integers little endian. One a device, of `32 + 72 n + 32` bytes for `n` keys.
 |---|---|
 | 8 | `ZLKTRPRS` |
 | 2 | version, 1 |
-| 2 | `n`, the keys that follow, at most `constants.ninep.pairing.kept_most` (64) |
+| 2 | `n`, the keys that follow, at most `constants.ninep.pairing.kept_most` (64), which `Pairs` is held to as well |
 | 4 | zero |
 | 8 | the uid of the device the file is for |
 | 8 | zero |
@@ -35,8 +35,8 @@ finds damage and not a forger: who can write the file can write its check.
 | Read | Then |
 |---|---|
 | The file is not there | no keys, and nothing is said: a first start, or a device that never paired |
-| Another length than `n` gives, mark, version or device, a byte set where zero is due, a uid twice, or a check that fails | no keys at all, none taken from the part that reads. The program runs, says so once, and the next write replaces the file, if this run may write it (below) |
-| It cannot be read | the same |
+| `n` over the most, or another length than `n` gives, mark, version or device, a byte set where zero is due, a uid twice, or a check that fails | no keys at all, none taken from the part that reads. The program runs, says so once, and the next write replaces the file, if this run may write it (below) |
+| It is there and cannot be read (no handle left, a permission, a fault of the disk) | no keys, said once. The file may be good, so it is read again before this run's first write: the keys it then gives are taken back behind those this run has kept, a peer's newer key winning. Still unreadable, it is not written over, and the write is one that failed |
 | More keys than the program has places for | the newest that fit |
 
 The device's uid is in it because both uids are in every resume's proof. A file carried to another
@@ -48,6 +48,7 @@ device, or one left by an identity since replaced, opens nothing and would hold 
 |---|---|
 | all keys | gives each peer's uid and key, the key kept longest ago first |
 | take back | at a start, before the device serves or connects: holds the keys given, in that order. The view is untouched, so no screen shows a pairing |
+| a key's number | each keeping of a key has one, from a count that only goes up while the program runs (`turn` today, which is private). A connection holds the number of the key it was proved by |
 | drop a peer | its key is forgotten, and the answer says whether one was held. The code shown is untouched |
 
 ### Writing it
@@ -57,9 +58,11 @@ device, or one left by an identity since replaced, opens nothing and would hold 
 | When | a pairing keeps a key, whether this end served or connected, and a person forgets a device. A resume changes nothing and writes nothing |
 | What | always the whole of what `Pairs` holds at the moment of writing. Two changes close together may be one write, and an older state is never written after a newer |
 | How | whole, beside itself, synced, renamed over the file, and the directory synced. The new file is readable by its user alone before a byte of it is written |
-| Not at all | by a run whose own uid is not kept: settings that cannot be read or that hold no uid give that run one of its own, and the file is the real device's. It reads none of it and never writes it. Each pairing and each device forgotten is then a write that failed |
+| Not at all | by a run whose own uid is not kept: settings that cannot be read or that hold no uid, and a first start whose save of its uid failed, give that run one of its own, and the file is the real device's. It reads none of it and never writes it. Each pairing and each device forgotten is then a write that failed |
+| One program | a device's file has one program at a time, which holds a lock on it from its read to its end. Two would each write the whole of what they hold, and bring back what the other forgot. A second one runs as a run that may not write, and says so; a command to forget a device asks the program that runs |
+| A new file left by a cut write | holds keys: the next start that may write removes it |
 | By whom | never the thread that answers the network. The pairing does not wait for it, and the two ends' writes are not one step: a power cut between leaves one end with the key, whose resume is refused, and a code pairs them again |
-| At the program's end | a write asked for before the program is told to stop is finished before it ends |
+| At the program's end | a write asked for before the program is told to stop is finished before it ends, and one that failed is tried once more |
 | Afterwards | the copy the writer held is wiped, as are the bytes read at a start once `Pairs` has them |
 | It fails for a pairing | the key stands in memory, and the person is told the pairing will not outlast a restart |
 | It fails for a device forgotten | the key is gone from memory and its sessions are ended, but the file still holds it, and a restart would bring it back. The person is told the device is not forgotten for good. The write is tried again at the next change, and when the person asks again, though no key is held then |
@@ -69,10 +72,11 @@ device, or one left by an identity since replaced, opens nothing and would hold 
 | | |
 |---|---|
 | A person forgets one | the key is dropped, the file written, and every session with that device that was opened by a code or by a session key ends, whichever end opened it |
-| An attach on its way | looks the key up again under the lock a removal takes, and is refused `not_paired` when it is gone: its response may have been judged before |
+| An attach on its way | its key's number is looked up again under the lock a removal takes, and the attach is refused `not_paired` unless that very keeping stands. A key of that uid is not enough: the device may have been forgotten and paired anew while a connection proved by the old key waited, or have paired again with no Forget. So the number goes to the host with the peer |
+| A connection this end opens | has its key's number looked up again once it is open, and is ended when that keeping is gone. The other end still holds the key, and would let it in |
 | The other end | holds a dead key. Its resume is refused `not_paired` and a code pairs them again |
 | A refused resume | never drops a key at the client. The refusal is not authenticated, so anyone answering at that address could otherwise make it forget. The client says a code is needed |
-| A key that gives way for a newer | is gone from the file at that write. Its open sessions go on, as now |
+| A key that gives way for a newer | is gone from the file at that write. Its open sessions go on, as now, and the device stays in the person's list while one does, so that forgetting it still ends them |
 | With time | nothing ends. A key is good until a person forgets the device or its place is taken |
 
 ### Where
@@ -80,7 +84,7 @@ device, or one left by an identity since replaced, opens nothing and would hold 
 | | |
 |---|---|
 | Desktop | a file of its own in the application's directory, beside `desktop.conf` and never in it. The store of secrets that Desktop's spec describes needs a signing team; until there is one this file is the answer |
-| The deck | `/var/lib/config/pairs`, mode 0600, the new file beside it: the first use of the `config` volume, which the owner has still to agree to. The disk thread writes it, as it writes `deck.conf`: the network thread changes `Pairs`, marks it changed and wakes the disk thread, which copies the whole under the lock. A volume that is not mounted is a write that failed |
+| The deck | `/var/lib/config/pairs`, mode 0600, the new file beside it: the first use of the `config` volume, which the owner has still to agree to. The disk thread writes it, as it writes `deck.conf`: the network thread changes `Pairs`, marks it changed and wakes the disk thread, which copies the whole under a lock. That lock is new work: `Pairs` is the network thread's alone today, and the disk thread has published copies of the keys, so a Forget publishes the list again. The deck asks whether the volume is mounted before it reads or writes, since the bare directory can be read, and written where the root is in memory: one that is not is a read and a write that failed |
 | Never | on a drive |
 | Its content | never served, synced, logged or traced, the new file beside it included. What is said of it is its name, a count and why it was refused |
 
@@ -90,7 +94,8 @@ device, or one left by an identity since replaced, opens nothing and would hold 
 |---|---|
 | a stolen deck | open the desktops it paired with, until each forgets it |
 | a copy of the desktop's file, a backup of that computer included | open every deck it paired with, until each forgets it |
-| either | pose as the other end too, since a session key is the same at both. Recordings stay closed: a resume makes its own exchange |
+| a backup, put back | the keys forgotten since it was made |
+| either of the first two | pose as the other end too, since a session key is the same at both. Recordings stay closed: a resume makes its own exchange |
 
 Today a restart ends all of that. Afterwards only a person does, so the command to forget a
 device comes with the file and not after it.
@@ -105,7 +110,11 @@ device comes with the file and not after it.
   restart.
 - Both ends restarted: a resume with no code. One forgotten at either end: refused, and its
   open session ended.
-- A device forgotten between its response and its attach: refused.
+- A device forgotten between its response and its attach: refused. The same with the device paired
+  again before the attach, and with a pairing again and no Forget.
+- A device forgotten while this end opens a connection to it: ended once open.
+- A file that cannot be opened once: its keys are there after the next pairing's write.
+- A Forget whose write failed, then a stop: tried again. A second program: does not write.
 - A write that fails, for a pairing and for a device forgotten: what the person is told, and
   the file as it was.
 - A power cut at each step of the write: the old keys or the new, never none.
