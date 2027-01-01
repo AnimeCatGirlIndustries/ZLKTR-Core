@@ -8,7 +8,6 @@
 //! draw in a frame (`limits`, known when the program is built, so a list too large for it
 //! is a build that fails) and, when a frame has reached the panel, when that was.
 //! docs/spec/draw.md.
-const std = @import("std");
 
 /// What a display can draw in one frame: the most of each thing, which the program's list is
 /// held to when it is built.

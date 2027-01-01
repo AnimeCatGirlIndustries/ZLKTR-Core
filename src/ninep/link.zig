@@ -630,7 +630,6 @@ pub fn Server(comptime Host: type, comptime capacity: server.Capacity, comptime 
 
 const testing = std.testing;
 const cpace = @import("pairing.zig");
-const Refusal = @import("../refusal.zig").Refusal;
 
 const our_uid: Uid = .from(0x5555_6666_7777_8888);
 const their_uid: Uid = .from(0x1111_2222_3333_4444);

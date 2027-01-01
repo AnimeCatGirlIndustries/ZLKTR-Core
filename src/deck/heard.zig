@@ -10,7 +10,6 @@
 const std = @import("std");
 const sinc = @import("../sinc.zig");
 const model = @import("model.zig");
-const tracker = @import("../jog/tracker.zig");
 const platter = @import("../jog/platter.zig");
 const sent = @import("sent.zig");
 const grid = @import("../model/grid.zig");

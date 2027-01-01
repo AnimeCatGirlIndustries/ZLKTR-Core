@@ -180,7 +180,6 @@ pub fn Converting(comptime Mp3: type) type {
 }
 
 const testing = std.testing;
-const tags = @import("../tags.zig");
 const header_file = @import("header.zig");
 const pcm = @import("pcm.zig");
 

@@ -13,7 +13,6 @@
 const std = @import("std");
 const p = @import("protocol.zig");
 const codec = @import("codec.zig");
-const header = @import("header.zig");
 const cpace = @import("pairing.zig");
 const client = @import("client.zig");
 const constants = @import("../constants.zig");
