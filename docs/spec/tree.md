@@ -44,9 +44,9 @@ Checked with the disk subsystem, which owns the disk thread.
 
 | Rule | Because |
 |---|---|
-| The server is a thread of its own, not the disk thread: it accepts connections, runs the connection machine, reads the published tables for `state` and `events`, and hands the disk thread requests (a chunk to write, a query, a file to read) | the disk thread stays the one thing that touches a stick and the database |
+| The server is a thread of its own, not the disk thread: it accepts connections, runs the connection machine, reads the published tables for `state` and `events`, and hands over requests: a chunk to write and a file to read to the disk thread, a query to [the library's](schema.md#the-thread-that-calls-it) | a stick's files and its database each have one owner |
 | `ctl`'s `load`, `unload` and `preview` go where the same act from the screen goes (the controller, then the disk thread), never straight to the disk thread ([device-state.md](device-state.md#a-remote-command)) | two askers would race for a lane |
-| `query` runs on the disk thread under the browser's own bound: one screen along an index a request, and a cap on rows examined | a query with much hidden must not hold the thread |
+| `query` runs on the library's thread under the browser's own bound: one screen along an index a request, and a cap on rows examined | a query with much hidden must not hold the thread |
 | A screen may come back short, with the cursor to continue from | the cap above, the deck's, **to measure** |
 | `library.db` is read whole and consistent: a deck reads it between its own commits, checked by SQLite's change counter | [wire.md](wire.md#records) |
 | `clock` sets no system clock: the deck keeps the offset from its monotonic clock and dates the running session's anchor once | |
@@ -242,6 +242,7 @@ stick only through its disk thread.
 |---|---|
 | 1 | `create` `lib/<library>/incoming/<name>` and `write` it in order. The holder writes it under the drive's own `incoming/`, so the rename to come never crosses file systems |
 | | A `write` is answered only when the disk thread has taken the chunk: the sender is paced by the stick. A chunk is no larger than `msize`, one is in the disk thread's hands at a time, taken between page reads |
+| | On a deck no chunk is written and no `commit` carried out while a lane of that stick holds audio: both take space. They wait until its lanes are idle |
 | | The hash is computed as the bytes are written, never by reading the file back |
 | 2 | `ctl`: `commit <library> <name> <hash>`, on the connection that wrote the file. The holder compares the hash, syncs, and renames the file into place; a mismatch fails `hash_mismatch` and the file is gone. `commit` answers once synced, which may take a set: the reader sets no deadline on it |
 | | A file left in `incoming/` by a dropped connection or a pulled stick is removed at the next mount |

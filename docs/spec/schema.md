@@ -3,8 +3,9 @@
 **Proposed, and not built.** A first module that made, opened and checked a library's file was
 taken out with SQLite, as no program used it; what it taught is in [Learnt](#learnt). Which tables
 there are waits for [the library's questions](library.md#questions-for-the-owner). The tables are [tables.md](tables.md) and [schema.sql](schema.sql). These are the
-constraints the database module gave on 2026-11-21, agreed with Library/Disk, whose
-disk thread makes every call on the deck; the API is written to them.
+constraints the database module gave on 2026-11-21, agreed with Library/Disk; the API is written to
+them. The disk thread made every call on the deck then; [now](#the-thread-that-calls-it) a thread of
+the library's own is to.
 
 ## Two modules
 
@@ -14,7 +15,7 @@ disk thread makes every call on the deck; the API is written to them.
 | `library_admin` | migration, `VACUUM`, index builds after creation, filter evaluation, rotation, text search | the desktop only |
 
 Creating is in `library` because a scan on the deck may create a library on a stick that
-has none. It creates at the one
+has none ([the owner's answers](library.md#the-owners-answers); the first version may leave it out). It creates at the one
 version the build knows and never migrates: a file at another version is refused as
 `unknown_schema`.
 
@@ -25,8 +26,8 @@ layer, which links no C.
 ## The thread that calls it
 
 The owner: "the library thread should certainly be it's own thing". So on a deck SQLite runs on a
-thread of its own, and blocking file calls are made there alone. That takes the place of the disk
-thread in the rules below, which were written before it.
+thread of its own. That takes the place of the disk thread in the rules here that were written before
+it. Proposed with it, and agreed by the deck:
 
 | | |
 |---|---|
@@ -200,5 +201,6 @@ From the module that was taken out, in tests on a Mac; nothing ran on the unit.
 
 ## To measure
 
-The open's cost on the unit, a drive's page size against its journal limit and growth step,
+A second thread's reads of a stick that the disk thread reads too. Whether `sqlite3_deserialize` works in
+the deck's build, which is assumed. The open's cost on the unit, a drive's page size against its journal limit and growth step,
 `auto_vacuum`'s choice, and the signing key and articles read at open.

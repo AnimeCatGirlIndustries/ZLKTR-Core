@@ -234,7 +234,7 @@ Shown once. A copy found later changes nothing that is shown.
 | Facts | the file they were taken from, present or not, so an unplugged disk changes none. A copy's own cue points are not shown while that one is there |
 | When that one goes | the track keeps what it had until a whole scan has ended. Before that nobody knows that it did not just move. One file that cannot be read, or a disk that is away, holds this up, so the desktop names what kept a scan from being whole |
 | What it plays from | the first whose root is present and which has no `refusal`: one with its `facts`, then by `id`, the order they were found in |
-| Count of plays | the highest any of them told, as a count only rises |
+| Count of plays | the highest any of them told, as a count only rises (proposed) |
 
 #### What is a person's
 
@@ -396,7 +396,7 @@ What each answer changes of a store is [above](#what-another-answer-changes).
 | Question | Changes here |
 |---|---|
 | 34, AAC | with (b), the header reads an `.m4a`, and its key's region and its tags are defined. Until then it is refused |
-| [5](library.md#questions-for-the-owner), which bytes of an MP3 its key is made of | **it holds up the most.** Until it is answered an MP3 has no key, and moved it is another track. In the one collection counted, 23,280 of 43,669 files are MP3. In memory that costs nothing, as nothing is stored. Once stored it would lose a track's points and plays at a move. [Proposed](library.md#1-what-makes-two-files-one-track): the first frame to the file's end, less the tags at the end |
+| 54 ([library.md](library.md#questions-for-the-owner)'s 5), which bytes of an MP3 its key is made of | **it holds up the most.** Until it is answered an MP3 has no key, and moved it is another track. In the one collection counted, 23,280 of 43,669 files are MP3. In memory that costs nothing, as nothing is stored. Once stored it would lose a track's points and plays at a move. [Proposed](library.md#1-what-makes-two-files-one-track): the first frame to the file's end, less the tags at the end |
 
 ## Tests
 

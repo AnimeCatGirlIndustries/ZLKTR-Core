@@ -315,8 +315,8 @@ CREATE TABLE note (
 CREATE INDEX note_target ON note (target_kind, target);
 CREATE INDEX note_rev    ON note (rev);
 
--- Who wrote each transaction: one row a commit, written by whoever commits, joined by a
--- changes answer to name each row's writer (library.md, 7), and kept as tombstones are.
+-- Who wrote each transaction: one row a commit, written by whoever commits. It
+-- names each row's writer (library.md, 7), and is kept as tombstones are.
 -- device is that device's row id, a reference as everywhere.
 CREATE TABLE rev_writer (rev INTEGER PRIMARY KEY, device INTEGER NOT NULL);
 

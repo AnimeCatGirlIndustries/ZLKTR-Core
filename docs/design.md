@@ -79,7 +79,7 @@ src/
 third_party/         vendored C: minimp3
 tools/               what made each set of vectors, named in the vectors' header
 docs/
-  spec/              one document a module, and the shared specs: the schema, sync, the tree
+  spec/              one document a module, and the shared specs: the library, the tree
 ```
 
 | Rule | Because |

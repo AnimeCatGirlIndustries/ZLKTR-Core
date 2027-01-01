@@ -12,7 +12,7 @@ decisions below determine what can be built next.
 | O26 | NFC paths versus bytes returned by exFAT | A round trip through the target filesystem |
 | O28 | Preemption during publication | ARM scheduling checks under load |
 | O35 | [Discovery](spec/discovery.md) on both consumers | Late peers, replacement and expiry tests |
-| O43 | Can a deck hold a peer's database in memory? | Its size: 50.4 MiB for 43,669 tracks as [proposed](spec/tables.md#to-settle-with-question-9), copied whole in 7 s or more and begun again at each commit. Reading a [store](spec/store.md) by ranges needs no copy |
+| O43 | Can a deck hold a peer's database in memory? | Its size: 50.4 MiB for 43,669 tracks as [proposed](spec/tables.md#to-settle-with-question-9), copied whole in over 4 s at the wired port's 12.5 MB/s, worked out, and begun again at each commit. Reading a [store](spec/store.md) by ranges needs no copy |
 | O47 | Track catalogue, pack placement and SQLite boundaries | [Question 9](spec/library.md#questions-for-the-owner) |
 | O48 | A drive's access key: proposed in [device keys](spec/device-keys.md#a-drives-access-key) | Agreement of Desktop, the library and the deck, then pairing kinds 8 and 9 |
 | O49 | Pairing keys kept across a restart: proposed in [device keys](spec/device-keys.md#pairing-keys-across-a-restart) | The owner's yes to the deck's use of its `config` volume and to what a stolen deck then opens, then the file in Core |

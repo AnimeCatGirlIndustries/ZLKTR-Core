@@ -54,7 +54,7 @@ memory and two more files; the local library is on a journalled disk.
 
 | | A drive | The local library |
 |---|---|---|
-| Who writes | on the deck, the disk thread only, in small batches every few seconds and at eject. On the desktop, one writer connection | one writer connection |
+| Who writes | on the deck, [the library's thread](schema.md#the-thread-that-calls-it) only, in small batches every few seconds and at eject. On the desktop, one writer connection | one writer connection |
 | Never while a set plays | a schema change, `VACUUM`, an index build | |
 
 The deck never migrates: a `user_version` it does not know, newer or older, is refused as
@@ -333,16 +333,16 @@ What reading [schema.sql](schema.sql) against a library of 43,669 made-up tracks
 | `file.content_hash` | INTEGER, as `asset`'s is |
 | `play_count`, `last_played_*`, `rotation` | written with no new `rev` and never sent: worked out, they would make every track played look changed |
 | Peers | a table of their own: in `library`, `rev` means two things |
-| `file.path` | held to `constants.files.path_bytes` by its writer, and refused past it |
+| `file.path` | a BLOB, if [O26](../open.md)'s test shows names that are not UTF-8. Held to `constants.files.path_bytes` by its writer, and refused past it |
 | `track.key`, `track.kind` | none, and one case, until O7 and O3 are answered |
 | The twelve indexes | 9 MiB at least, and a write's cost with them on the unit is not measured. Each kept or cut by that |
-| A deck's scan that makes a library | not at first: a desktop makes them |
+| A deck's scan that makes a library | left out of the first version, which needs the owner's word, as [the answer](library.md#the-owners-answers) was yes. A desktop makes them |
 
 ## Gaps
 
 | Gap |
 |---|
-| Not measured: the database's size at 43,669 tracks, the time to open it on the unit, a batched write's cost with twelve indexes on `track`, and hidden rows skipped along a sort's index |
+| Not measured on the unit: the time to open it, a batched write's cost with twelve indexes on `track`, and hidden rows skipped along a sort's index |
 | Search by text beyond a prefix: FTS5 is the desktop's, in a file of its own ([schema.md](schema.md#what-a-drives-file-may-hold)); the deck searches by prefix |
 | The filter grammar's bounds: the longest expression, the deepest tree, and whether `~` can run along an index, which it cannot on a deck |
 | `AssetKind`'s cases and numbers, which the `asset` table's `kind` holds, come with the packs' code. An entry whose bytes do not pass its own check is absent |

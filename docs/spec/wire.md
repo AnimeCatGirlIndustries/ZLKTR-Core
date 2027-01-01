@@ -25,7 +25,7 @@ What a value or an answer in the tree holds: the model's types in a fixed layout
 | Bound | one pass over the record; a length that runs past the buffer is `Malformed`, never followed |
 | Unknown | an enum number this build does not know is reported, not guessed at |
 
-What sync moves (`changes`, `apply`, `events`) crosses as records, never as the database's
+What crosses between two libraries crosses as records, never as the database's
 pages: pages would tie sync to SQLite's file format, a page size and one writer's state.
 Browsing is another matter: a reading deck takes another device's library as its whole
 `library.db`, read as a file into a fixed reservation and opened read-only.

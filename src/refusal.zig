@@ -46,7 +46,7 @@ pub const Refusal = enum(u16) {
     read_only = 134,
     /// What is in a socket holds exFAT and could not be mounted.
     not_mounted = 139,
-    // 160..: sync and transfer
+    // 160..: transfer
     /// What was named is not as the asker last saw it: a row written since, or a remote
     /// file whose length or version differs from its row.
     changed = 161,

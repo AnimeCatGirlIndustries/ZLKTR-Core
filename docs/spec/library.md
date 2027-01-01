@@ -60,7 +60,7 @@ This is one rule for every document, and some say otherwise today. They change a
 
 | | Says today | Becomes |
 |---|---|---|
-| [import.md](import.md), section 7, [deck-transport.md](deck-transport.md) | one track by the audio key and the frames | the rate as well |
+| [import.md](import.md), [deck-transport.md](deck-transport.md) | one track by the audio key and the frames | the rate as well |
 | [import.md](import.md#a-file-in-the-page-form) | a converted file's source is a row of `converted`; with no row the file is its own track | the mark names the source, and the table goes |
 | [audio-form.md](audio-form.md) | a mark of 40 bytes in a head of 84, the first sample within 65,636 bytes; two rows with two keys | 48 bytes in a head of 92, the first sample within 65,644; one track. Today's reader takes a longer mark for no mark at all, so every reader and writer of the form changes at once. A mark that differs drops the pages held and loads again; it is to drop them only where the source's key, rate or frames or the converter's version differ |
 | [drive.md](drive.md) | a note of a file being added holds a page-form file's first 84 bytes | 92 |
@@ -153,7 +153,7 @@ pub const Coverage = struct {
 | Files and tracks, what a scan does | [import.md](import.md), written in full | questions 5, 7 and 8 |
 | How the track list is stored | [store.md](store.md) | 9 |
 | Tables, and what the first library holds | [tables.md](tables.md#to-settle-with-question-9) | 9 |
-| Waveforms, grids and artwork kept on a drive | section 6 | 9 |
+| Waveforms, grids and artwork kept on a drive | section 6 | 9, and the owner's word on section 6 |
 | Cue points, loops and grids a deck changes | no spec: today a load clears them | to write |
 | Plays, and what a deck writes to a drive | [plays.md](plays.md), [the drive's log](drive.md#the-drives-log-proposed) | the log's approval |
 | AAC | [convert.md](convert.md#aac-converted-by-the-desktop-proposed) | the owner: when |
@@ -169,24 +169,30 @@ pub const Coverage = struct {
 | A count in a file's tags | "play should be synced to the file, and seeded on import. We are going to set up a conversion tool, but that should use seratos values for instance." |
 | Who writes into an audio file | "for now we should just have each device manage the library they are working with. If the controller has a 9p drive mounted and playing files, the play count should be updated." |
 | A rating in a file's tags | "0/null is unrated. 57 one star, 114 two, etc. The ranges sound correct as well." Built ([tags.md](tags.md)) |
-| The track list's format | "we can use a vanilla arrow file in our container format" ([store.md](store.md)). Whether that is the catalogue of tracks is question 9 |
-| What is made from the audio | in a container of our own, all of it under `.zlktr`, beside one database file a library |
+| The track list as columns | "yes, I was also thinking a columnar data store a la polars. Then the playlists just have the references to the tracks. The library data like playlists, history, filters, etc could be in sqlite. Then stream of whatever the columnar store is for the track itself." (relayed, 2026-12-03). What it holds is question 9 |
+| Its format | "we can use a vanilla arrow file in our container format" ([store.md](store.md)) |
+| One database file a library | and what can be made again from the audio, the beat grid among it, in a container format of our own. All of it under `.zlktr` (2026-11-29) |
+| A library made on a deck | a deck's scan may make one on a stick that has none: yes, at the version the deck knows (relayed, 2026-11-22) |
 | The deck's library | "the library thread should certainly be it's own thing" ([schema.md](schema.md#the-thread-that-calls-it)) |
-| Settings | every setting and the library in the drive's one dot folder, none on the unit. To be `.zlktr/settings.conf`; today `deck.conf` at the root |
+| Settings | every setting and the library in the drive's one dot folder, none on the unit. Today `deck.conf` at the root. Proposed name: `.zlktr/settings.conf` |
 | Next and previous track | from the view the track was loaded from, in its order. Two prepare playlists. A playlist may wrap at its end |
 | Two libraries kept alike | "simple dumb syncing" for now, taken up later |
 
 Open too, for when their part comes: whether a rating is written to a file, and
 into which field a count is, where the file holds Serato's and no standard one (proposed: the field
-that is there); whether a deck ever makes a library (proposed: not at first); whether a drive
-prepared for another program is read (proposed: no, a collection reaches a drive through Desktop's
-import).
+that is there); which count wins where a file's and the library's differ (proposed: the higher);
+whether the "meta file" the owner spoke of is the store and the database together and not a new file
+(taken so, to confirm); whether the first version leaves out a library made on a deck (proposed: yes,
+a desktop makes them, which changes the answer above for a time); whether a drive prepared for
+another program is read (proposed: no, a collection reaches a drive through Desktop's import).
 
 ## 6. What is kept beside the database
 
-Not built. What can be made again from a track's audio: its overview, its detail waveform, the
-analysed grid, the jog's artwork, an MP3's sample index. Agreed between the deck and Desktop, and to
-be specified byte by byte when it is built:
+**Proposed; the owner has not been asked.** What can be made again from a track's audio: its overview,
+its detail waveform, the analysed grid, the jog's artwork, an MP3's sample index. The form was worked
+out with the deck and Desktop, and is specified byte by byte when it is built. For the owner to say:
+whether a grid that a person edited is a row of the database, where the owner's words put the grid in
+the container; packs of bounded size; who tidies them; and whether a deck keeps what it makes.
 
 | | Because |
 |---|---|
@@ -194,10 +200,12 @@ be specified byte by byte when it is built:
 | A pack is grown ahead in fixed steps, while no load reads the drive | a deck's write then takes no space and changes no directory. Measured on the deck's kernel in the emulator: 4 KiB written inside a grown file and synced wrote its own 4 KiB and nothing more |
 | An entry is written past every entry a row names, and synced, and then its row is committed. Nothing is written over in place | a pull leaves bytes that no row names, and the old entry or the new one |
 | An entry says what it is, its version, whose audio it is, and a hash of its body | one that does not pass is absent and made again |
-| One entry for a track's whole detail, in blocks of 4 KiB that each have a hash, over the audio key and the block's place too | a row for each block makes the database five times as large; a hash over the whole would read 144 KB to show ten seconds; and a block left by another track cannot pass |
+| One entry for a track's whole detail, in blocks of 4 KiB that each have a hash, over the audio key and the block's number in the track's detail too, never its place in the pack | a row for each block makes the database nearly four times as large; a hash over the whole would read 144 KB to show ten seconds; a block left by another track cannot pass; and tidying copies blocks as they are |
 | A grid that a person edited is a row of the database | it cannot be made again, so losing a pack loses nothing |
 | No waveform for a row is kept | it is made from the overview |
-| Desktop makes packs, tidies and deletes them. A deck adds to space already grown, or writes nothing | tidying rewrites up to a pack |
+| Desktop makes packs, tidies and deletes them. A deck adds to space already grown, and may grow a pack while no load reads the drive. With no room it writes nothing | tidying rewrites up to a pack |
+| What a deck makes as it loads is its peaks alone, marked so, in rows of its engine's rate, 441 frames. Desktop puts a full one in its place | the deck makes no bands |
+| First figures | 1 GiB a pack, grown 16 MiB at a time, 2,048 pairs at most in a sample index. 6.6 GiB in all for 43,669 tracks. An overview with its header is 4,132 bytes, so it takes two blocks |
 
 ## 7. Two libraries kept alike
 
@@ -212,6 +220,9 @@ Later, and not designed in full. What the tables are to allow, and what is propo
 | Anything else | changed on one side: that side's. On both: this computer's, the drive's kept aside and shown. Not agreed by the owner |
 | A value a person set | wins over one a file gave, on either side. A point a person cleared is kept as long as its track, or the file's next reading brings it back ([import.md](import.md#what-is-a-persons)) |
 | What a file told of plays (`file_plays`) | where the other side has those as plays, neither adding nor the higher is right. Open |
+| A list changed on both sides | both are kept, the other as a copy named for its drive |
+| A row whose track the other side has not | the sender sends the track with it, or is asked for it |
+| A track deleted here | whether it goes from a drive, and its file with it, is open |
 | A library's key, where its files are, its packs' rows | never cross |
 | Who does it | Desktop. A deck never joins two libraries |
 | A file sent | whole and proved by its `content_hash` before a row names it |

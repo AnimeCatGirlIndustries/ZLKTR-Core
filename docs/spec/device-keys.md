@@ -27,10 +27,10 @@ same however it was let in.
 |---|---|
 | `device` | read, as by any client: it is how a client learns the versions |
 | `lib/` | holds the one library |
-| That library's `info`, `library.db`, `audio/`, `analysis/` | read |
-| Its `query` and `changes` | asked: a request is opened, written and its answer read on these two alone |
+| That library's `info`, `library.db`, `audio/` | read |
+| Its `query` | asked: a request is opened, written and its answer read on it alone |
 | Any other open that writes, one that empties or removes at its close, and every create, remove and wstat | refused `read_only` |
-| Every other name (its `apply` and `incoming/`, `ctl`, `state`, `events`, `settings`, `jobs`, another library) | `no_such_file`, and in no listing |
+| Every other name (its `incoming/`, `ctl`, `state`, `events`, `settings`, `jobs`, another library) | `no_such_file`, and in no listing |
 
 | | |
 |---|---|
@@ -336,4 +336,4 @@ Names are UTF-8 in NFC, checked by the desktop before it sends and enforced by t
 - A forged `not_paired` keeps a deck from using the drive's key until the drive is put in again.
 
 Visit handling is not designed, and neither is a venue that locks a deck's settings. Pairing gives
-no right to.
+no right to lock them.
