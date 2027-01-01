@@ -364,7 +364,7 @@ test "an open that came to nothing in time is asked again; a session that ends a
     p.reached(desktop);
     try testing.expect(p.add(heard(desktop, 11, "a.wav")));
     for ([_]op.Fault{ .late, .failing, .gone }, 0..) |why, i| {
-        const now = i * 10 * sec;
+        const now = @as(u64, i) * 10 * sec;
         _ = p.next(peer_files, now).?.open;
         p.asked();
         try testing.expectEqual(Outcome{ .again = why }, p.done(.{ .failed = why }, now));
