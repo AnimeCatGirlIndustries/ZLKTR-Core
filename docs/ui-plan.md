@@ -95,14 +95,11 @@ Core, then ZLKTR-XZ.
 
 | Work | Closes | Checks |
 |---|---|---|
-| Core: the line reader apart from the binder; unknown lines passed over and kept; `tab`, `applies`, `Values.changed`; the class removed; the names and waits in `constants`; the rows added | S7, S8, S9, S11, S13 | the codec's vectors |
+| Core: the line reader apart from the binder; comments kept; `tab`, `applies`, `Values.changed`; the class removed; the names and waits in `constants`; the rows added | S7, S9, S11, S13 | the codec's vectors |
 | Core: the menu's tabs and rows from the table | U1 | Core's tests |
 | ZLKTR-XZ: `Values` held once by the step; the frames and the screen read it; `Preferences`, the row enums and the hand-written words removed | S6, T1, T2 | the step's and the screen's tests |
 | Core and ZLKTR-XZ, the deck's work: one ring a deck up to the controls, carrying a row the deck took, its lights with their time, its phase and an event refused; the two-tick mirror and the sticky byte removed | U11, G2, L12, B6 | the deck's tests |
 | Core: the keeper, with the primary rule, the store's state and the new waits; the file in the dot folder; the store's state in the menu's header as the menu is today | S1 to S5, S12, D13 | the keeper's tests; the drive area |
-
-The rule for a newer layout lands with the library's `drive.conf`; until then every drive
-is this layout.
 
 ### 3. The model in Core
 

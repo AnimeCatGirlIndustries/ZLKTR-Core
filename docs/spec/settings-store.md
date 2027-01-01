@@ -24,7 +24,7 @@ Landed text this contract supersedes, removed with the code that builds it:
 | Where | Sentence |
 |---|---|
 | [drive.md](drive.md) | `deck.conf`, at the drive's root; its gap that the file lies outside `.zlktr/` |
-| [config-file.md](config-file.md) | "A wrong line refuses the whole file" for an unknown name (kept for every other wrong line); "Who may set what" and the `system_setting` refusal; the gap on comments |
+| [config-file.md](config-file.md) | "Who may set what" and the `system_setting` refusal; the gap on comments |
 | [settings.md](settings.md) | the class of a row; "A deck writes `deck.conf` a few seconds after a change" |
 | [config-file.md](config-file.md), its gap on `venue_locked` | a setting a venue has pinned ([lock.md](lock.md), deferred) was to be refused as a system row is. With the class gone it needs a refusal of its own when that work is taken up, and "the drive's word" above then excepts a pinned row |
 
@@ -35,17 +35,12 @@ the library's plan's; these two are the files this contract adds or moves.
 
 | Path | Is | Written by |
 |---|---|---|
-| `.zlktr/settings.conf` | every setting whose value differs from its default, a line each, in the table's order ([config-file.md](config-file.md)), then every line the last reader did not take as a row | the program that holds the drive: a controller's disk thread, a desktop. Whole, by [drive.md](drive.md)'s part, staged, rename sequence |
+| `.zlktr/settings.conf` | every setting whose value differs from its default, a line each, in the table's order ([config-file.md](config-file.md)), then the comments the last reader met | the program that holds the drive: a controller's disk thread, a desktop. Whole, by [drive.md](drive.md)'s part, staged, rename sequence |
 | `.zlktr/drive.conf` | what a drive is: its uid, the layout's version, the name and build of the program that prepared it. Same line form, its own small set of names | the desktop that prepares the drive; a controller never |
 
-`drive.conf` is the library's plan's. Its layout version moves when the folder's files
-change, never when a settings row is added.
-
-| Layout version | A program |
-|---|---|
-| its own or older | reads and writes `settings.conf` |
-| newer | reads `settings.conf`, applies the rows it knows, writes nothing to the drive, and says so on its screen |
-| no `drive.conf` | treats the drive as its own layout |
+`drive.conf` is the library's plan's, its layout version with it. Every program reads and
+writes the one layout these documents give: nothing here serves a drive of an earlier or a
+later one.
 
 | A controller making the folder | |
 |---|---|
@@ -108,7 +103,7 @@ lost or arrive out of order. It is woken when the model's count of settings' cha
 | at a stop, a standby or an eject asked of that drive | at once: next after a read a playing deck waits on, before everything else; the eject and the stop wait for it, for at most `constants.settings.stop_within_ms` (today 3,000) |
 | else `constants.settings.save_most_ms` (proposed 5,000) after the first unsaved change | next after a read a playing deck waits on |
 | else `constants.settings.save_after_ms` (proposed 1,000) after the last change | in its place among the drive's transfers: after the frames a playing deck is about to reach, before a preload or a fill |
-| never | while the drive is read-only, full, of a newer layout, or holds a refused or unreadable file |
+| never | while the drive is read-only, full, or holds a refused or unreadable file |
 
 | Bound | |
 |---|---|
@@ -123,7 +118,7 @@ lost or arrive out of order. It is woken when the model's count of settings' cha
 | `owed` | nothing |
 | `late`: owed past `save_most_ms` | the settings menu's header |
 | `no_drive` | the settings menu's header: changes are not kept |
-| `failed`, with why (`read_only`, `full`, `newer_layout`, `unreadable`, a refused file's line and reason) | the settings menu's header, until the cause is gone |
+| `failed`, with why (`read_only`, `full`, `unreadable`, a refused file's line and reason) | the settings menu's header, until the cause is gone |
 
 The store's state is published by the keeper and handed to the interface, so a failed save
 is on the screen and not only in a log.
@@ -135,8 +130,7 @@ is on the screen and not only in a log.
 | `Row.applies`: the device kinds a row means something to | one table for every program; a program reads, keeps and writes every row, and acts on those that apply to it |
 | `Row.tab`: the menu tab a row is under, and the table's order its order | the menu is made from the table ([ui.md](ui.md#the-menu)) |
 | `Class` and `Source` removed | one store; no row is a system's and no program reads a system file |
-| an unknown name is passed over and counted, the file still applied | a drive visits programs of other builds; one newer row must not cost a DJ every setting |
-| a line the reader did not take as a row (an unknown name, a comment, a blank) is kept as its bytes and written back, in the order read, after the table's rows | an older program's save loses nothing a newer one wrote, and a DJ's comments are kept, though after the first save they follow the rows and no longer sit beside the line they were written for. Bounded by `constants.drive.settings_max_bytes`, which the read already holds; a file whose kept lines and rows together would pass it is written without its oldest kept lines, and that is counted |
+| a comment is kept as its bytes and written back, in the order read, after the table's rows | a DJ's comments survive a save, though after the first they follow the rows and no longer sit beside the line they were written for. Bounded by `constants.drive.settings_max_bytes`, which the read already holds; a file whose comments and rows together would pass it is written without its oldest comments, and that is counted |
 | the line reader apart from the table's binder | `drive.conf` and a desktop's own file take the same lines with typed fields of their own (a uid, a name), which a table of 32-bit values cannot hold |
 | `Values.changed(a, b)`: the rows that differ | a holder is sent the rows that moved and no others |
 | the names `settings.conf` and `drive.conf` in `constants.drive`; the waits in `constants.settings` | each number once |
@@ -167,7 +161,7 @@ output pins: each is on or off, and stays full at `dim`.
 | the primary's table above, each row a case, with two drives arriving in either order and leaving in either order | the keeper's tests, a host |
 | a change is in force in the same step and written once after the wait; twenty changes are one write; a change made before a drive became primary is not written as one made after | the keeper's tests |
 | a refused or unreadable file is never written | the keeper's tests |
-| an unknown name is passed over and written back with every comment; a newer layout is read and not written | the codec's vectors |
+| every comment is written back; an unknown name refuses the file as any wrong line does | the codec's vectors |
 | a pull at each step of a write leaves the old file or the new | the whole-file writer's tests, then the drive area on the emulator |
 | a save beside two playing decks starves no block, and a jump to frames not yet read waits no longer than one part and one sync | the unit, with the decks' counters |
 
