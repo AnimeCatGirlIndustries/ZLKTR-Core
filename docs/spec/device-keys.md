@@ -35,7 +35,7 @@ finds damage and not a forger: who can write the file can write its check.
 | Read | Then |
 |---|---|
 | The file is not there | no keys, and nothing is said: a first start, or a device that never paired |
-| Another length than `n` gives, mark, version or device, a byte set where zero is due, a uid twice, or a check that fails | no keys at all, none taken from the part that reads. The program runs, says so once, and the next write replaces the file |
+| Another length than `n` gives, mark, version or device, a byte set where zero is due, a uid twice, or a check that fails | no keys at all, none taken from the part that reads. The program runs, says so once, and the next write replaces the file, if this run may write it (below) |
 | It cannot be read | the same |
 | More keys than the program has places for | the newest that fit |
 
@@ -57,6 +57,7 @@ device, or one left by an identity since replaced, opens nothing and would hold 
 | When | a pairing keeps a key, whether this end served or connected, and a person forgets a device. A resume changes nothing and writes nothing |
 | What | always the whole of what `Pairs` holds at the moment of writing. Two changes close together may be one write, and an older state is never written after a newer |
 | How | whole, beside itself, synced, renamed over the file, and the directory synced. The new file is readable by its user alone before a byte of it is written |
+| Not at all | by a run whose own uid is not kept: settings that cannot be read or that hold no uid give that run one of its own, and the file is the real device's. It reads none of it and never writes it. Each pairing and each device forgotten is then a write that failed |
 | By whom | never the thread that answers the network. The pairing does not wait for it, and the two ends' writes are not one step: a power cut between leaves one end with the key, whose resume is refused, and a code pairs them again |
 | At the program's end | a write asked for before the program is told to stop is finished before it ends |
 | Afterwards | the copy the writer held is wiped, as are the bytes read at a start once `Pairs` has them |
@@ -108,6 +109,7 @@ device comes with the file and not after it.
 - A write that fails, for a pairing and for a device forgotten: what the person is told, and
   the file as it was.
 - A power cut at each step of the write: the old keys or the new, never none.
+- A start with settings that cannot be read, a pairing, then a good start: the old keys are there.
 - A program told to stop just after a pairing: the key is in the file.
 
 Not measured: how long a write with its two syncs holds the deck's disk thread on the unit's
