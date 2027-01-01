@@ -311,7 +311,7 @@ uses it to take its file's marks around the points it has set or cleared
 
 | Thing | Where it stands |
 |---|---|
-| `Device`, `LibraryState`, `DeckState` | [device-state.md](device-state.md) |
+| `LibraryState`, `DeckState` | [device-state.md](device-state.md) |
 
 ## Gaps
 
