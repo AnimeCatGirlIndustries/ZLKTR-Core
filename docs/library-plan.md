@@ -88,7 +88,7 @@ Four layers. A platform supplies the two seams and nothing else.
 | Storage | Is | Used by |
 |---|---|---|
 | SQLite's own file layer | stock: the unix and Windows VFS as SQLite ships them, by a path | the desktop; the deck's stick, in options A and D below |
-| A buffer in memory | stock: `sqlite3_deserialize` over the caller's bytes, read-only, no file and no VFS of ours | a reading deck's copy of a peer's `library.db`; a browser page opening a library from bytes ([spec/device-keys.md](spec/schema.md)); tests |
+| A buffer in memory | stock: `sqlite3_deserialize` over the caller's bytes, read-only, no file and no VFS of ours | a reading deck's copy of a peer's `library.db`; a browser page opening a library from bytes; tests |
 | A storage type of the platform's | one VFS written here, generic at compile time over a Zig type with `readAt`, `writeAt`, `sync`, `size`, `truncate`: the platform writes that type and never SQLite's C structures | the deck's stick through its ring, in options B and C; a page reading by HTTP range, later |
 
 The packs and the audio need no seam of ours: they are files read and written at offsets

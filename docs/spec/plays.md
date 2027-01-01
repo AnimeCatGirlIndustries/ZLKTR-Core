@@ -58,8 +58,8 @@ while another of its uid is being put on the disk waits for that, and is then kn
 
 ### The log
 
-Proposed for the desktop's use, until a library's database holds plays: a text file of its own, a
-play a line.
+A text file of its own, a play a line. Desktop keeps one of the files it serves; a library's database,
+when there is one, is to hold plays in its place.
 
 `<milliseconds since 1970> <device> <play> <root> <version> <path>`
 

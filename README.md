@@ -12,7 +12,7 @@
 > supported by or affiliated with Pioneer DJ / AlphaTheta.
 
 Shared library for the XDJ-XZ deck and desktop applications. It says what a library, a track, a
-device and a deck are as data, and holds the code that stores, sends and shares them.
+device and a deck are as data, and holds the code that reads, sends, plays and draws them.
 
 The build exports two Zig modules.
 
