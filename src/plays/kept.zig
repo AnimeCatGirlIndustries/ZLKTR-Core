@@ -81,6 +81,7 @@ pub const Entry = struct {
 
 /// A log's entries in order, over all its bytes. A line cut short, as by a power cut while it
 /// was written, is no entry: the log ends at `whole`, where the next entry is to be written.
+/// A play is one play however many entries have its uid. A view of `bytes`.
 pub const Log = struct {
     bytes: []const u8,
     /// The bytes read so far, every line of them whole.
@@ -110,6 +111,8 @@ test "a report is kept for the file the player saw, once, and refused by name fo
     try testing.expectEqual(Answer.keep, answer(report, ours, false, 7));
     // asked again: the same answer, though the file is another now, or gone
     for ([_]?u32{ 7, 8, null }) |version| try testing.expectEqual(Answer.kept, answer(report, ours, true, version));
+    // and though the library is another
+    try testing.expectEqual(Answer.kept, answer(report, deck, true, null));
     try testing.expectEqual(Answer{ .refused = .unknown_item }, answer(report, ours, false, 8));
     try testing.expectEqual(Answer{ .refused = .unknown_item }, answer(report, ours, false, null));
     try testing.expectEqual(Answer{ .refused = .no_such_library }, answer(report, deck, false, 7));

@@ -16,7 +16,7 @@ pub const Error = error{
 
 /// A play that counted, of a file or a track of a library, reported by the device that
 /// played it. A view: `path` is a slice of the line it was parsed from.
-/// docs/ninep-plan.md, A play written back to the library it came from.
+/// docs/spec/plays.md, The report.
 pub const Played = struct {
     library: Uid,
     /// The uid the player made for the play: the same play asked again is counted once.
@@ -78,10 +78,7 @@ pub fn playedBytes(played: Played) usize {
 /// newline at its end. `Malformed` for a path the grammar refuses, so no writer sends what
 /// a reader would not take; `NoSpaceLeft` when `out` is shorter than `playedBytes`.
 pub fn writePlayed(out: []u8, played: Played) (Error || error{NoSpaceLeft})![]const u8 {
-    if (played.what == .file) {
-        try checkPath(played.what.file.path);
-        if (std.mem.indexOfScalar(u8, played.what.file.path, '\n') != null) return error.Malformed;
-    }
+    if (played.what == .file and !reportable(played.what.file.path)) return error.Malformed;
     if (out.len < playedBytes(played)) return error.NoSpaceLeft;
     return switch (played.what) {
         .track => |track| std.fmt.bufPrint(out, "played {s} {s} track {s}\n", .{ &played.library.text(), &played.play.text(), &track.text() }),
@@ -107,6 +104,12 @@ fn decimal(text: []const u8) Error!u32 {
     if (text.len > 1 and text[0] == '0') return error.Malformed;
     for (text) |c| if (c < '0' or c > '9') return error.Malformed;
     return std.fmt.parseInt(u32, text, 10) catch error.Malformed;
+}
+
+/// Whether a play of the file at `path` has a line.
+pub fn reportable(path: []const u8) bool {
+    checkPath(path) catch return false;
+    return std.mem.indexOfScalar(u8, path, '\n') == null;
 }
 
 fn checkPath(path: []const u8) Error!void {

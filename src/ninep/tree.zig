@@ -92,7 +92,7 @@ pub const Tree = struct {
     }
 
     /// A place's stat, its name copied into `text`: null when it does not fit, or for a
-    /// library when none is served. `device_bytes` is the `device` record's length now.
+    /// place that is not there. `device_bytes` is the `device` record's length now.
     pub fn stat(tree: *const Tree, place: Place, device_bytes: u32, text: []u8) ?p.Stat {
         const name = tree.nameOf(place) orelse return null;
         if (text.len < name.len) return null;
@@ -149,9 +149,9 @@ pub const Tree = struct {
         return switch (place) {
             .root => names.root,
             .device => names.device,
-            .lib => names.lib,
+            .lib => if (tree.lib) names.lib else null,
             .library => if (tree.library) |*text| text else null,
-            .audio => names.audio,
+            .audio => if (tree.library != null) names.audio else null,
             .ctl => if (tree.ctl) names.ctl else null,
         };
     }
@@ -285,6 +285,7 @@ test "a stat is the place's name in the caller's text, its qid and mode, and dev
         try testing.expectEqual(@as(?p.Stat, null), sharing.stat(case.place, 99, text[0 .. case.name.len - 1]));
     }
     try testing.expectEqual(@as(?p.Stat, null), idle.stat(.library, 99, &text));
+    for ([_]Place{ .lib, .library, .audio, .ctl }) |place| try testing.expectEqual(@as(?p.Stat, null), deck.stat(place, 99, &text));
 }
 
 test "a directory reads as the stats of what is served in it, an entry a read when no more fits" {

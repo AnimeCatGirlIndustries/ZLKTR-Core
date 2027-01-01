@@ -12,7 +12,7 @@ const Uid = @import("../ids.zig").Uid;
 
 const line_most = ctl.played_bytes_most;
 
-/// A play that counted, of a file read from `holder`.
+/// A play that counted, of a file read from `holder`. A view: `path` is the caller's.
 pub const Play = struct {
     /// The device the file was read from: the play is asked of it and of no other.
     holder: Uid,
@@ -22,27 +22,28 @@ pub const Play = struct {
     uid: u64,
     /// The file's version as its open gave it.
     version: u32,
-    path: [op.path_bytes]u8 = undefined,
-    path_len: u16 = 0,
+    /// The file's path under the library's `audio/`.
+    path: []const u8,
 
-    /// A play of the file at `path` under the library's `audio/`; null for a path longer
-    /// than one kept.
-    pub fn of(holder: Uid, library: Uid, uid: u64, version: u32, path: []const u8) ?Play {
-        if (path.len > op.path_bytes) return null;
-        var play: Play = .{ .holder = holder, .library = library, .uid = uid, .version = version, .path_len = @intCast(path.len) };
-        @memcpy(play.path[0..path.len], path);
-        return play;
+    /// The line the holder's `ctl` is written, into `out`. Its path is one `ctl.reportable`
+    /// takes.
+    fn line(play: Play, out: *[line_most]u8) []const u8 {
+        // `line_most` holds the longest
+        return ctl.writePlayed(out, .{ .library = play.library, .play = .from(play.uid), .what = .{ .file = .{ .version = play.version, .path = play.path } } }) catch unreachable;
     }
+};
 
-    pub fn pathText(self: *const Play) []const u8 {
-        return self.path[0..self.path_len];
-    }
+/// A play with its path held.
+const Kept = struct {
+    holder: Uid,
+    library: Uid,
+    uid: u64,
+    version: u32,
+    path: [op.path_bytes]u8,
+    path_len: u16,
 
-    /// The line the holder's `ctl` is written, into `out`. Null for a play that has none: a
-    /// path the grammar refuses.
-    pub fn line(self: *const Play, out: *[line_most]u8) ?[]const u8 {
-        // `line_most` holds the longest, so the writer's only refusal is the grammar's
-        return ctl.writePlayed(out, .{ .library = self.library, .play = .from(self.uid), .what = .{ .file = .{ .version = self.version, .path = self.pathText() } } }) catch null;
+    fn view(kept: *const Kept) Play {
+        return .{ .holder = kept.holder, .library = kept.library, .uid = kept.uid, .version = kept.version, .path = kept.path[0..kept.path_len] };
     }
 };
 
@@ -58,7 +59,8 @@ pub const Outcome = union(enum) {
     again: op.Fault,
 };
 
-/// `most` plays are kept, and one that is to be asked again waits `retry_ms`.
+/// `most` plays are kept, and one that is to be asked again waits `retry_ms`. Placed: an op it
+/// gives borrows its storage until the op's result, so it is never moved or copied. One thread's.
 pub fn Reports(comptime shape: struct { most: u8, retry_ms: u32 }) type {
     const most = shape.most;
     if (most == 0) @compileError("at least one play is kept");
@@ -66,7 +68,7 @@ pub fn Reports(comptime shape: struct { most: u8, retry_ms: u32 }) type {
         const Self = @This();
 
         /// The plays not yet answered, oldest first.
-        list: [most]Play = undefined,
+        list: [most]Kept = undefined,
         count: u8 = 0,
         /// Plays that gave way to newer ones in a full list.
         dropped: u32 = 0,
@@ -86,17 +88,22 @@ pub fn Reports(comptime shape: struct { most: u8, retry_ms: u32 }) type {
         text: [line_most]u8 = undefined,
         text_len: usize = 0,
 
-        /// A play that counted. A play whose line the grammar would refuse is
+        /// A play that counted, its path copied. One whose path the grammar would refuse is
         /// not kept: false. With every place held the oldest gives way.
-        pub fn add(self: *Self, play: *const Play) bool {
-            var out: [line_most]u8 = undefined;
-            _ = play.line(&out) orelse return false;
+        pub fn add(self: *Self, play: Play) bool {
+            if (!ctl.reportable(play.path)) return false;
             if (self.count == most) {
-                std.mem.copyForwards(Play, self.list[0 .. most - 1], self.list[1..most]);
+                std.mem.copyForwards(Kept, self.list[0 .. most - 1], self.list[1..most]);
                 self.count -= 1;
                 self.dropped += 1;
             }
-            self.list[self.count] = play.*;
+            const kept = &self.list[self.count];
+            kept.holder = play.holder;
+            kept.library = play.library;
+            kept.uid = play.uid;
+            kept.version = play.version;
+            @memcpy(kept.path[0..play.path.len], play.path);
+            kept.path_len = @intCast(play.path.len);
             self.count += 1;
             return true;
         }
@@ -128,9 +135,9 @@ pub fn Reports(comptime shape: struct { most: u8, retry_ms: u32 }) type {
             if (self.stage == .idle) {
                 if (now_ns < self.after_ns) return null;
                 const i = self.first() orelse return null;
-                const play = &self.list[i];
+                const play = self.list[i].view();
                 self.asking = play.uid;
-                self.text_len = play.line(&self.text).?.len; // `add` kept none without a line
+                self.text_len = play.line(&self.text).len;
                 self.wrote = .none;
                 self.file = null;
                 self.stage = .open;
@@ -203,7 +210,7 @@ pub fn Reports(comptime shape: struct { most: u8, retry_ms: u32 }) type {
 
         fn forget(self: *Self, uid: u64) void {
             for (self.list[0..self.count], 0..) |*play, i| if (play.uid == uid) {
-                std.mem.copyForwards(Play, self.list[i .. self.count - 1], self.list[i + 1 .. self.count]);
+                std.mem.copyForwards(Kept, self.list[i .. self.count - 1], self.list[i + 1 .. self.count]);
                 self.count -= 1;
                 return;
             };
@@ -222,7 +229,7 @@ const ctl_file: op.File = .{ .slot = 2, .generation = 7 };
 const retry_ns = 5 * sec;
 
 fn heard(holder: Uid, uid: u64, path: []const u8) Play {
-    return Play.of(holder, its_library, uid, 7, path).?;
+    return .{ .holder = holder, .library = its_library, .uid = uid, .version = 7, .path = path };
 }
 
 /// One whole ask, the holder answering the write with `write`: what became of it.
@@ -240,7 +247,7 @@ fn ask(p: *P, now_ns: u64, write: op.Done) !Outcome {
 
 test "a play's line is the one `ctl` reads back: the library, the play, the file's version and its path" {
     var out: [line_most]u8 = undefined;
-    const text = heard(desktop, 0x0123_4567_89AB_CDEF, "House/a tone.wav").line(&out).?;
+    const text = heard(desktop, 0x0123_4567_89AB_CDEF, "House/a tone.wav").line(&out);
     try testing.expectEqualStrings("played aaaabbbbccccdddd 0123456789abcdef file 7 House/a tone.wav\n", text);
     const read = try ctl.parsePlayed(text);
     try testing.expectEqual(its_library, read.library);
@@ -250,12 +257,12 @@ test "a play's line is the one `ctl` reads back: the library, the play, the file
     // the longest path fits the line: names of four bytes, since one name is at most 765
     var long: [op.path_bytes]u8 = undefined;
     for (&long, 0..) |*c, i| c.* = if (i % 5 == 4 and i != long.len - 1) '/' else 'a';
-    try testing.expectEqual(line_most - (10 - 1), heard(desktop, 1, &long).line(&out).?.len);
+    try testing.expectEqual(line_most - (10 - 1), heard(desktop, 1, &long).line(&out).len);
 }
 
 test "a play is asked of its holder when that device is reached: ctl opened for writing, the line written whole at offset 0, the file closed; counted, it is forgotten" {
     var p: P = .{};
-    try testing.expect(p.add(&heard(desktop, 0xA, "a.wav")));
+    try testing.expect(p.add(heard(desktop, 0xA, "a.wav")));
     // nobody reached, or another device: nothing is asked
     try testing.expect(!p.waiting());
     try testing.expectEqual(@as(?op.Op, null), p.next(peer_files, 0));
@@ -286,9 +293,9 @@ test "a play is asked of its holder when that device is reached: ctl opened for 
 
 test "plays are asked one at a time, the oldest of the device reached first; another device's wait for it" {
     var p: P = .{};
-    try testing.expect(p.add(&heard(other, 1, "x.wav")));
-    try testing.expect(p.add(&heard(desktop, 2, "a.wav")));
-    try testing.expect(p.add(&heard(desktop, 3, "b.wav")));
+    try testing.expect(p.add(heard(other, 1, "x.wav")));
+    try testing.expect(p.add(heard(desktop, 2, "a.wav")));
+    try testing.expect(p.add(heard(desktop, 3, "b.wav")));
     p.reached(desktop);
     try testing.expectEqual(Outcome.counted, try ask(&p, 0, .wrote));
     try testing.expectEqual(@as(u64, 3), blk: {
@@ -308,11 +315,11 @@ test "a holder that says no is not asked again; one that says not now is, after 
     var p: P = .{};
     p.reached(desktop);
     for ([_]op.Fault{ .refused, .read_only, .not_found, .no_space }) |no| {
-        try testing.expect(p.add(&heard(desktop, 5, "a.wav")));
+        try testing.expect(p.add(heard(desktop, 5, "a.wav")));
         try testing.expectEqual(Outcome{ .forgotten = no }, try ask(&p, 0, .{ .failed = no }));
         try testing.expectEqual(@as(u8, 0), p.count);
     }
-    try testing.expect(p.add(&heard(desktop, 6, "a.wav")));
+    try testing.expect(p.add(heard(desktop, 6, "a.wav")));
     try testing.expectEqual(Outcome{ .again = .failing }, try ask(&p, 10 * sec, .{ .failed = .failing }));
     try testing.expectEqual(@as(u8, 1), p.count);
     try testing.expectEqual(@as(?op.Op, null), p.next(peer_files, 10 * sec + retry_ns - 1));
@@ -320,7 +327,7 @@ test "a holder that says no is not asked again; one that says not now is, after 
     try testing.expectEqual(Outcome.counted, try ask(&p, 10 * sec + retry_ns, .wrote));
     try testing.expectEqual(@as(u64, 6), p.asking);
     // a holder with no ctl at all: its open is refused, and that is a no
-    try testing.expect(p.add(&heard(desktop, 7, "a.wav")));
+    try testing.expect(p.add(heard(desktop, 7, "a.wav")));
     _ = p.next(peer_files, 60 * sec);
     p.asked();
     try testing.expectEqual(Outcome{ .forgotten = .not_found }, p.done(.{ .failed = .not_found }, 60 * sec));
@@ -330,7 +337,7 @@ test "a holder that says no is not asked again; one that says not now is, after 
 test "a session that ends before the answer keeps the play: asked again of the same device with the same uid, with no wait" {
     var p: P = .{};
     p.reached(desktop);
-    try testing.expect(p.add(&heard(desktop, 9, "a.wav")));
+    try testing.expect(p.add(heard(desktop, 9, "a.wav")));
     // the session ends with the write in flight: the write fails, and so does the close
     _ = p.next(peer_files, 0);
     p.asked();
@@ -347,19 +354,42 @@ test "a session that ends before the answer keeps the play: asked again of the s
     try testing.expectEqual(Outcome.counted, try ask(&p, 1, .wrote));
     try testing.expectEqual(@as(u64, 9), p.asking);
     // an op late is asked again after the wait
-    try testing.expect(p.add(&heard(desktop, 10, "a.wav")));
+    try testing.expect(p.add(heard(desktop, 10, "a.wav")));
     try testing.expectEqual(Outcome{ .again = .late }, try ask(&p, 2 * sec, .{ .failed = .late }));
     try testing.expectEqual(@as(?u64, 2 * sec + retry_ns), p.due());
+}
+
+test "an open that came to nothing in time is asked again; a session that ends at the close, the line taken, has counted the play" {
+    var p: P = .{};
+    p.reached(desktop);
+    try testing.expect(p.add(heard(desktop, 11, "a.wav")));
+    for ([_]op.Fault{ .late, .failing, .gone }, 0..) |why, i| {
+        const now = i * 10 * sec;
+        _ = p.next(peer_files, now).?.open;
+        p.asked();
+        try testing.expectEqual(Outcome{ .again = why }, p.done(.{ .failed = why }, now));
+        try testing.expectEqual(@as(u8, 1), p.count);
+    }
+    _ = p.next(peer_files, 30 * sec).?.open;
+    p.asked();
+    _ = p.done(.{ .opened = .{ .file = ctl_file, .bytes = 0, .version = 0 } }, 30 * sec);
+    _ = p.next(peer_files, 30 * sec).?.write;
+    p.asked();
+    _ = p.done(.wrote, 30 * sec);
+    _ = p.next(peer_files, 30 * sec).?.close;
+    p.asked();
+    try testing.expectEqual(Outcome.counted, p.done(.{ .failed = .gone }, 30 * sec));
+    try testing.expectEqual(@as(u8, 0), p.count);
 }
 
 test "a full list gives up its oldest play and counts it; a play given up while it was asked is not missed; a line the grammar refuses is not kept" {
     var p: P = .{};
     p.reached(desktop);
-    for (1..4) |i| try testing.expect(p.add(&heard(desktop, i, "a.wav")));
+    for (1..4) |i| try testing.expect(p.add(heard(desktop, i, "a.wav")));
     // the oldest is being asked when a fourth arrives
     _ = p.next(peer_files, 0);
     p.asked();
-    try testing.expect(p.add(&heard(desktop, 4, "a.wav")));
+    try testing.expect(p.add(heard(desktop, 4, "a.wav")));
     try testing.expectEqual(@as(u32, 1), p.dropped);
     try testing.expectEqual(@as(u64, 2), p.list[0].uid);
     _ = p.done(.{ .opened = .{ .file = ctl_file, .bytes = 0, .version = 0 } }, 0);
@@ -371,10 +401,15 @@ test "a full list gives up its oldest play and counts it; a play given up while 
     try testing.expectEqual(Outcome.counted, p.done(.ok, 0));
     try testing.expectEqual(@as(u8, 3), p.count);
     // a hidden file's name makes no line
-    try testing.expect(!p.add(&heard(desktop, 5, ".hidden.wav")));
+    try testing.expect(!p.add(heard(desktop, 5, ".hidden.wav")));
     // nor does a name longer than a drive holds
     const name: [op.name_bytes + 1]u8 = @splat('n');
-    try testing.expect(!p.add(&heard(desktop, 7, &name)));
-    try testing.expect(p.add(&heard(desktop, 7, name[0..op.name_bytes])));
+    try testing.expect(!p.add(heard(desktop, 7, &name)));
+    try testing.expect(p.add(heard(desktop, 7, name[0..op.name_bytes])));
     try testing.expectEqual(@as(u8, 3), p.count);
+    // nor a path longer than one asked for
+    const long: [op.path_bytes + 1]u8 = @splat('n');
+    try testing.expect(!p.add(heard(desktop, 8, &long)));
+    // the one that gave way is counted with the first
+    try testing.expectEqual(@as(u32, 2), p.dropped);
 }

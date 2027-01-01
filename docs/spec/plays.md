@@ -13,7 +13,7 @@ Once, when it has been heard for 30 s in total (`constants.play.counted_heard_ms
 | `tick(load, now, playing, on_air)` | the deck as it is now. `load` is the caller's number for the load the deck itself says it holds. `playing`: its track is being played; a hand turning a paused one is no play. `on_air`: its channel is heard, so cueing on headphones is not; null where no mixer says, and a track being played then counts |
 | Time credited | what is so at a tick is taken to have been so since the last one, for at most `constants.play.gap_most_ms` (200 ms) |
 | Another load, or none | begins at nothing, and one not yet reported is gone |
-| `due()`, `taken()` | the load to report, given until the caller says it is taken, then never again. So a full ring neither loses a play nor makes two |
+| `due()`, `taken()` | the load to report, given for as long as the deck holds the load, until the caller says it is taken, then never again. So a full ring delays a play and never makes two |
 
 ## The report
 
@@ -52,7 +52,8 @@ alone.
 | A play named by a track's row | `unknown_item`, while no program has rows |
 | Else | to be kept: success once it is on the disk, `busy` when it could not be put there |
 
-Success always means kept, never held in memory.
+Success always means kept, never held in memory. Reports are decided one at a time: one that comes
+while another of its uid is being put on the disk waits for that, and is then known.
 
 ### The log
 
@@ -67,8 +68,10 @@ play a line.
 | `Entry.write` | the line with its newline, at most `Entry.bytes_most`. None for a path with a newline in it |
 | `Log.next` | the entries in order. A whole line that is no entry is passed over and counted in `wrong` |
 | A line cut short | is no entry. The log ends at `Log.whole`, and the caller cuts the file there before it adds to it, or the next line would be lost with it |
+| A write or a sync that failed | the file is cut back to where the entry began, then `busy` is answered: the player asks again, and the line would stand twice. A file that cannot be cut back takes no more entries until it is |
+| A uid in two entries | one play, the first entry: a cut may fail, or the power go before it |
 | Its size | about 150 bytes a play, so 100,000 plays are some 15 MB. A player asks again for as long as it runs, with no limit, so every uid is known: 8 bytes a play |
-| A track's count | what its file's tag says, and the log's entries for the file |
+| A track's count | what its file's tag says, and the plays in the log for the file |
 
 No audio file is written. Writing the count into a file's tag moves the file's version under the
 deck that is playing it; when and by whom it is written waits on the owner

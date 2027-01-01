@@ -120,7 +120,7 @@ what was agreed before:
 |---|---|
 | [tables.md](spec/tables.md) | a deck writes plays, sessions, points and grid edits as rows; the `asset`, `file` and `track` tables |
 | [drive.md](spec/drive.md), [container.md](spec/container.md) | the deck writes the database, fills packs and writes a play count into a file's tags. Neither lists the store's file or the log, each replaced by a new file that a row names, and the log written in place between |
-| [sync.md](spec/sync.md), [tree.md](spec/tree.md), [ninep-plan.md](ninep-plan.md) | a deck appends plays, or a batch sent to it, to the library on its stick; a deck that holds a library answers another's play when its database has it; a holder writes the tag with the count |
+| [sync.md](spec/sync.md), [tree.md](spec/tree.md), [ninep-plan.md](ninep-plan.md) | a deck appends plays, or a batch sent to it, to the library on its stick; a deck that holds a library answers another's play when its database has it |
 | [schema.md](spec/schema.md) | a deck's scan may create a library; the deck's rule for writing play rows |
 | [library-plan.md](library-plan.md) | C12's reason, that a deck writes points; a deck's plays, sessions and points as SQLite's; the deck's write path to the database and then the tag; the library thread's writes |
 

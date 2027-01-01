@@ -16,15 +16,16 @@ pub const Meter = struct {
 
     /// The deck as it is at `now`: the load it holds, whether its track is being played (a hand
     /// turning a track that is not is no play), and whether its channel is on air; null where
-    /// no mixer says, and a track being played is then taken as heard. What was so at this tick is taken to have been
-    /// so since the last, for `constants.play.gap_most_ms` at most: a caller that stalled is
-    /// credited nothing it did not see. Another load begins at nothing.
+    /// no mixer says, and a track being played is then taken as heard. What is so at this tick
+    /// is taken to have been so since the last, for `constants.play.gap_most_ms` at most: a
+    /// caller that stalled for longer is credited no more than that. Another load begins at
+    /// nothing.
     pub fn tick(self: *Meter, load: ?u32, now: MonoNs, playing: bool, on_air: ?bool) void {
         if (!std.meta.eql(load, self.load)) {
             self.* = .{ .load = load, .last = now };
             return;
         }
-        if (load != null and playing and (on_air orelse true))
+        if (playing and (on_air orelse true))
             self.heard_ns +|= @min(now.since(self.last), gap_most_ns);
         self.last = now;
     }
@@ -84,14 +85,19 @@ test "another load begins at nothing, and one let go before it was reported is n
     try testing.expectEqual(null, d.meter.due());
     d.run(2, 2_000, true, true);
     try testing.expectEqual(2, d.meter.due());
+    d.run(3, 10, true, true);
+    try testing.expectEqual(null, d.meter.due());
+    d.run(3, 30_000, true, true);
+    try testing.expectEqual(3, d.meter.due());
+    d.meter.taken();
     d.run(null, 10, false, true);
     try testing.expectEqual(null, d.meter.due());
     // an empty deck hears nothing, whatever is said of it
     d.run(null, 60_000, true, true);
     try testing.expectEqual(null, d.meter.due());
-    // the same track loaded again is another load
-    d.run(3, 31_000, true, true);
-    try testing.expectEqual(3, d.meter.due());
+    // the same track loaded again is another load, and another play after one reported
+    d.run(4, 31_000, true, true);
+    try testing.expectEqual(4, d.meter.due());
 }
 
 test "with no mixer to ask, a track being played is heard" {
