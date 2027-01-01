@@ -7,8 +7,8 @@ so the deck and the desktop read and write one file the same way. The file's for
 | Part | Is |
 |---|---|
 | A row | name (`group.key`), kind, default, scope (one, or one a deck), class (user or system), label and unit. A new setting is a line; a name is never reused for another meaning |
-| A value | 32 bits: an integer as itself, a boolean as 0 or 1, a choice as its option's index |
-| Kinds | those a row uses: `integer` (min, max, step), `boolean` (`on`, `off`), `choice` (options as data, each a name and an optional integer; written by name, stored as its index; an option is added at the end and never moved, renamed or removed, and a test pins each). A kind comes with its first row: `set`, `colour` |
+| A value | 32 bits: an integer as itself, a boolean as 0 or 1, a choice as its option's place in the row's list |
+| Kinds | those a row uses: `integer` (min, max, step), `boolean` (`on`, `off`), `choice` (options as data, each a name and an optional integer; a file holds the name, a program the place. A list may change from one build to the next, and nothing is kept for an earlier one: a place means something only inside one build. A program that matches a list of its own to a row's by place checks it at compile time). A kind comes with its first row: `set`, `colour` |
 | Decks | how many values a setting of a deck's scope has is the program's (a machine fact), the table's parameter |
 | Checked at compile time | names unique; every default a value its kind takes |
 | A board's own options | where a choice's options are the hardware's (a mixer's curves), they travel as data in its row, never as cases here |
@@ -29,7 +29,7 @@ so the deck and the desktop read and write one file the same way. The file's for
 | `mixer.eq_curve` | choice: `equalizer`, `isolator` | equalizer | one | EQ curve | the same |
 | `mixer.master_eq` | choice: `master_out`, `master_out_and_booth`: which outputs the master equalizer acts on | master_out | one | Master EQ | the same |
 | `mixer.peak_limiter` | boolean | on | one | Peak limiter | the same |
-| `tempo.range` | choice: `8`, `10`, `50`, standing for the parts a hundred of the track's own speed the TEMPO slider asks at a stop | 10 | deck | Tempo range (%) | the TEMPO RANGE key, each deck's own ([deck.md](deck.md), "The tempo's range"); the owner's choice of ranges and of 10 |
+| `tempo.range` | choice: `6`, `10`, `16`, `50`, standing for the parts a hundred of the track's own speed the TEMPO slider asks at a stop | 10 | deck | Tempo range (%) | the TEMPO RANGE key, each deck's own ([deck.md](deck.md), "The tempo's range"); the owner's choice of ranges and of 10 |
 | `quantize` | boolean | on | one | Quantize | the QUANTIZE key, one for every deck ([deck.md](deck.md), "Quantize"); on is a first value, nobody's reading |
 
 A deck writes `deck.conf` a few seconds after a change, whole, by

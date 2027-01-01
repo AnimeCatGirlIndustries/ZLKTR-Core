@@ -83,7 +83,7 @@ test "within the hold of a slider's centre the place is exactly 0: the track's o
     for ([_]u16{ 8130, 8131, 8129, 8130 + 96, 8130 - 96, 8062, 8199 }) |reading| try testing.expectEqual(@as(i32, 0), place(left, xz_hold, reading));
     // the right slider's centre is its own: 7,678
     for ([_]u16{ 7678, 7678 + 96, 7678 - 96, 7644, 7711 }) |reading| try testing.expectEqual(@as(i32, 0), place(right, xz_hold, reading));
-    for ([_]u32{ 80_000, 100_000, 500_000 }) |range| try testing.expectEqual(@as(i32, 0), over(range, 0));
+    for ([_]u32{ 60_000, 100_000, 160_000, 500_000 }) |range| try testing.expectEqual(@as(i32, 0), over(range, 0));
 }
 
 test "one reading past the hold is the first step of the line, not a jump" {
@@ -149,7 +149,7 @@ test "a calibration with no room past its hold is at the stop, never a fault" {
 }
 
 test "over a range a place asks its share of the range: the range at a stop, half of it halfway, and the same place more over a wider range" {
-    for ([_]u32{ 80_000, 100_000, 500_000 }) |range| {
+    for ([_]u32{ 60_000, 100_000, 160_000, 500_000 }) |range| {
         const whole: i32 = @intCast(range);
         try testing.expectEqual(whole, over(range, travel));
         try testing.expectEqual(-whole, over(range, -travel));
@@ -157,16 +157,14 @@ test "over a range a place asks its share of the range: the range at a stop, hal
         try testing.expectEqual(-@divExact(whole, 4), over(range, -travel / 4));
     }
     // a place past the travel asks the range, and the widest range is held to an i32
-    try testing.expectEqual(@as(i32, 80_000), over(80_000, std.math.maxInt(i32)));
-    try testing.expectEqual(@as(i32, -80_000), over(80_000, std.math.minInt(i32)));
+    try testing.expectEqual(@as(i32, 60_000), over(60_000, std.math.maxInt(i32)));
+    try testing.expectEqual(@as(i32, -60_000), over(60_000, std.math.minInt(i32)));
     try testing.expectEqual(@as(i32, std.math.maxInt(i32)), over(std.math.maxInt(u32), travel));
     try testing.expectEqual(@as(i32, -std.math.maxInt(i32)), over(std.math.maxInt(u32), -travel));
 }
 
-test "the ranges are the settings row's options: 8, 10 and 50 parts a hundred, a deck beginning at 10, and TEMPO RANGE going round them" {
-    try testing.expectEqualSlices(u32, &.{ 80_000, 100_000, 500_000 }, &ranges_ppm);
+test "the ranges are the settings row's options: 6, 10, 16 and 50 parts a hundred, a deck beginning at 10, and TEMPO RANGE going round them" {
+    try testing.expectEqualSlices(u32, &.{ 60_000, 100_000, 160_000, 500_000 }, &ranges_ppm);
     try testing.expectEqual(@as(u32, 100_000), ranges_ppm[range_default]);
-    try testing.expectEqual(@as(u8, 2), next(1));
-    try testing.expectEqual(@as(u8, 0), next(2));
-    try testing.expectEqual(@as(u8, 1), next(0));
+    for ([_]u8{ 1, 2, 3, 0 }, 0..) |after, range| try testing.expectEqual(after, next(@intCast(range)));
 }

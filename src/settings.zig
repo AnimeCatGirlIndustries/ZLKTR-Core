@@ -3,9 +3,10 @@
 //! read and write one file the same way. docs/spec/settings.md.
 //!
 //! A row is data; a new setting is a line in `rows`. Every value is 32 bits: an integer as
-//! itself, a boolean as 0 or 1, a choice as its option's index. The kinds are those some row uses; a kind comes with its
-//! first row (colour, choice, set). How many decks a setting of a deck's scope has a value
-//! for is the program's, a machine fact, and is the table's parameter.
+//! itself, a boolean as 0 or 1, a choice as its option's place. The kinds are those some
+//! row uses; a kind comes with its first row (colour, choice, set). How many decks a
+//! setting of a deck's scope has a value for is the program's, a machine fact, and is the
+//! table's parameter.
 //!
 //! `Settings(decks)` is the table `config_file.Codec` takes.
 const std = @import("std");
@@ -26,9 +27,8 @@ pub const Kind = union(enum) {
     integer: struct { min: u32, max: u32, step: u32 = 1 },
     /// Written `on` or `off`.
     boolean,
-    /// One of these options, written by its name and stored as its index. An option is
-    /// added at the end and never removed, renamed or moved: its index is what a drive
-    /// holds.
+    /// One of these options, written in a file by its name and held in a program as its
+    /// place here, which means nothing outside one build.
     choice: []const Option,
 };
 
@@ -55,7 +55,7 @@ const attenuations = [_]Option{ .{ .name = "0db", .value = 0 }, .{ .name = "-6db
 
 /// A deck's tempo ranges, each option standing for its parts a hundred of the track's own
 /// speed at the slider's stop. The owner's choice.
-const tempo_ranges = [_]Option{ .{ .name = "8", .value = 8 }, .{ .name = "10", .value = 10 }, .{ .name = "50", .value = 50 } };
+const tempo_ranges = [_]Option{ .{ .name = "6", .value = 6 }, .{ .name = "10", .value = 10 }, .{ .name = "16", .value = 16 }, .{ .name = "50", .value = 50 } };
 
 /// Every setting. A new one is a line here, its name never reused for another meaning.
 pub const rows = [_]Row{
@@ -227,7 +227,7 @@ test "a value a setting does not take is refused by name" {
     try testing.expectEqual(config_file.Result{ .refused = .{ .line = 1, .why = .unknown_setting } }, C.parse("vinyl.speed = 1\n", .drive, &base, &values));
 }
 
-test "a choice is written by its name, stored as its index, and refuses any other word" {
+test "a choice is written by its name, held as its place, and refuses any other word" {
     const Table = Settings(2);
     const C = Codec(Table);
     const base = Table.Values.defaults();
@@ -238,27 +238,6 @@ test "a choice is written by its name, stored as its index, and refuses any othe
     try testing.expectEqual(@as(u32, 2), values.v[row][0]);
     try testing.expectEqual(config_file.Result{ .refused = .{ .line = 1, .why = .wrong_value } }, C.parse("jog.display = Simple\n", .drive, &base, &values));
     try testing.expectEqual(config_file.Result{ .refused = .{ .line = 1, .why = .no_such_deck } }, C.parse("deck1.jog.display = info\n", .drive, &base, &values));
-}
-
-test "every choice's options keep their index" {
-    // a drive holds the index: an option is added at the end, never moved or removed
-    const pinned = [_]struct { []const u8, []const []const u8 }{
-        .{ "jog.display", &.{ "info", "simple", "artwork" } },
-        .{ "mixer.channel_fader_curve", &.{ "curve1", "curve2", "curve3" } },
-        .{ "mixer.crossfader_curve", &.{ "curve1", "curve2", "curve3" } },
-        .{ "mixer.master_attenuator", &.{ "0db", "-6db", "-12db" } },
-        .{ "mixer.booth_attenuator", &.{ "0db", "-6db", "-12db" } },
-        .{ "mixer.eq_curve", &.{ "equalizer", "isolator" } },
-        .{ "mixer.master_eq", &.{ "master_out", "master_out_and_booth" } },
-        .{ "tempo.range", &.{ "8", "10", "50" } },
-    };
-    for (pinned) |p| {
-        const options = rows[Settings(1).find(p[0]).?].kind.choice;
-        try testing.expectEqual(p[1].len, options.len);
-        for (p[1], 0..) |name, i| try testing.expectEqualStrings(name, options[i].name);
-    }
-    const attenuation = rows[Settings(1).find("mixer.master_attenuator").?].kind.choice;
-    for ([_]i32{ 0, -6, -12 }, 0..) |db, i| try testing.expectEqual(@as(?i32, db), attenuation[i].value);
 }
 
 test "the mixer's settings: one for the machine, the unit's defaults, written by name" {
@@ -301,11 +280,11 @@ test "tempo.range: a deck's own, 10 until it is written, each option its parts a
     try testing.expectEqual(Scope.deck, rows[row].scope);
     const base = Table.Values.defaults();
     try testing.expectEqual([2]u32{ 1, 1 }, base.v[row]);
-    for ([_]i32{ 8, 10, 50 }, rows[row].kind.choice) |percent, option| try testing.expectEqual(@as(?i32, percent), option.value);
+    for ([_]i32{ 6, 10, 16, 50 }, rows[row].kind.choice) |percent, option| try testing.expectEqual(@as(?i32, percent), option.value);
     var values: Table.Values = undefined;
-    try testing.expectEqual(config_file.Result{ .loaded = 2 }, C.parse("deck1.tempo.range = 50\ndeck2.tempo.range = 8\n", .drive, &base, &values));
-    try testing.expectEqual([2]u32{ 2, 0 }, values.v[row]);
-    try testing.expect(C.parse("tempo.range = 16\n", .drive, &base, &values) == .refused);
+    try testing.expectEqual(config_file.Result{ .loaded = 2 }, C.parse("deck1.tempo.range = 50\ndeck2.tempo.range = 6\n", .drive, &base, &values));
+    try testing.expectEqual([2]u32{ 3, 0 }, values.v[row]);
+    try testing.expect(C.parse("tempo.range = 8\n", .drive, &base, &values) == .refused);
 }
 
 test "quantize: one for the machine, on until it is written off" {

@@ -415,7 +415,7 @@ its turn, and an event has no time of its own.
 
 A deck holds its tempo's range: one of `control.tempo.ranges_ppm`, the tempo the
 slider asks at a stop. The ranges are the options of the settings row
-`tempo.range` ([settings.md](settings.md)), 8, 10 and 50 parts a hundred, and a
+`tempo.range` ([settings.md](settings.md)), 6, 10, 16 and 50 parts a hundred, and a
 deck begins at the row's default, 10. The range is the deck's own state, each
 deck's its own. A program keeps it in the settings from the view's `range`
 and sends a kept one back as `tempo_range_kept`.

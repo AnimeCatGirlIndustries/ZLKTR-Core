@@ -2711,7 +2711,7 @@ test "the slider writes the tempo while unlocked and caught; TEMPO RESET: it unl
 test "a deck begins at the settings' range; TEMPO RANGE takes the next, the first after the last, and the view says which" {
     var deck: D.Deck = .{};
     try testing.expectEqual(@as(u32, 100_000), control.tempo.ranges_ppm[D.view(&deck).range]);
-    for ([_]u32{ 500_000, 80_000, 100_000, 500_000 }) |range| {
+    for ([_]u32{ 160_000, 500_000, 60_000, 100_000, 160_000 }) |range| {
         deck = command_(deck, .tempo_range).deck;
         try testing.expectEqual(range, control.tempo.ranges_ppm[D.view(&deck).range]);
     }
@@ -2721,14 +2721,15 @@ test "the slider is a place: the tempo it writes is its share of the deck's rang
     // half the travel towards faster, over a tenth
     var deck = told(.{}, .{ .slide = 500_000 });
     try testing.expectEqual(@as(i32, 50_000), deck.tempo.ppm);
-    // over a half; over eight parts a hundred; and a tenth again
-    for ([_]i32{ 250_000, 40_000, 50_000 }) |tempo| {
+    // over 16 parts a hundred; over a half; over six; and a tenth again
+    for ([_]i32{ 80_000, 250_000, 30_000, 50_000 }) |tempo| {
         deck = command_(deck, .tempo_range).deck;
         try testing.expectEqual(tempo, deck.tempo.ppm);
         try testing.expect(deck.tempo.caught);
     }
     // the slider moved under the widest range writes over it: at its top stop, half speed
-    deck = told(command_(deck, .tempo_range).deck, .{ .slide = -1_000_000 });
+    for (0..2) |_| deck = command_(deck, .tempo_range).deck;
+    deck = told(deck, .{ .slide = -1_000_000 });
     try testing.expectEqual(@as(i32, -500_000), deck.tempo.ppm);
     try testing.expectEqual(unit / 2, D.stepOf(deck.tempo.ppm));
 }
@@ -2736,14 +2737,14 @@ test "the slider is a place: the tempo it writes is its share of the deck's rang
 test "a kept range sets the deck's, whatever it was, as TEMPO RANGE's change does to the tempo; one no deck has is passed over" {
     var deck = told(.{}, .{ .slide = 500_000 });
     deck = told(deck, .{ .tempo_range_kept = 0 });
-    try testing.expectEqual(@as(u32, 80_000), control.tempo.ranges_ppm[D.view(&deck).range]);
-    try testing.expectEqual(@as(i32, 40_000), deck.tempo.ppm);
+    try testing.expectEqual(@as(u32, 60_000), control.tempo.ranges_ppm[D.view(&deck).range]);
+    try testing.expectEqual(@as(i32, 30_000), deck.tempo.ppm);
     // the same again changes nothing; the widest; one past the last is no range
     deck = told(deck, .{ .tempo_range_kept = 0 });
-    try testing.expectEqual(@as(i32, 40_000), deck.tempo.ppm);
-    deck = told(deck, .{ .tempo_range_kept = 2 });
-    try testing.expectEqual(@as(i32, 250_000), deck.tempo.ppm);
+    try testing.expectEqual(@as(i32, 30_000), deck.tempo.ppm);
     deck = told(deck, .{ .tempo_range_kept = 3 });
+    try testing.expectEqual(@as(i32, 250_000), deck.tempo.ppm);
+    deck = told(deck, .{ .tempo_range_kept = 4 });
     try testing.expectEqual(@as(u32, 500_000), control.tempo.ranges_ppm[D.view(&deck).range]);
     try testing.expectEqual(@as(i32, 250_000), deck.tempo.ppm);
 }
@@ -2756,14 +2757,16 @@ test "a change of range that takes what the slider asks past a tempo it has not 
     deck = told(deck, .{ .slide = 500_000 });
     deck = command_(told(deck, .{ .shift = false }), .tempo_reset).deck;
     try testing.expect(!deck.tempo.caught);
-    // over the widest it asks 250,000, still above: nothing
-    deck = command_(deck, .tempo_range).deck;
-    try testing.expect(!deck.tempo.caught);
-    try testing.expectEqual(@as(i32, 45_000), deck.tempo.ppm);
-    // over eight parts a hundred it asks 40,000, below: it has passed the tempo, and writes
+    // over 16 parts a hundred it asks 80,000 and over the widest 250,000, still above: nothing
+    for (0..2) |_| {
+        deck = command_(deck, .tempo_range).deck;
+        try testing.expect(!deck.tempo.caught);
+        try testing.expectEqual(@as(i32, 45_000), deck.tempo.ppm);
+    }
+    // over six parts a hundred it asks 30,000, below: it has passed the tempo, and writes
     deck = command_(deck, .tempo_range).deck;
     try testing.expect(deck.tempo.caught);
-    try testing.expectEqual(@as(i32, 40_000), deck.tempo.ppm);
+    try testing.expectEqual(@as(i32, 30_000), deck.tempo.ppm);
 }
 
 test "a playing deck whose range changes is at the new tempo's exact step from its next block" {
@@ -2771,7 +2774,7 @@ test "a playing deck whose range changes is at the new tempo's exact step from i
     try testing.expectEqual(D.stepOf(50_000), renderBlocks(&deck, 1).step);
     deck = command_(deck, .tempo_range).deck;
     const moved_ = renderBlocks(&deck, 1);
-    try testing.expectEqual(D.stepOf(250_000), moved_.step);
+    try testing.expectEqual(D.stepOf(80_000), moved_.step);
     try testing.expect(!moved_.deck.track.loaded.slid);
 }
 
@@ -2779,7 +2782,7 @@ test "a change of range moves no tempo the slider does not write: locked, not ye
     // a slider never read: the tempo stays 0 and the range is the next
     var deck = command_(.{}, .tempo_range).deck;
     try testing.expectEqual(@as(i32, 0), deck.tempo.ppm);
-    try testing.expectEqual(@as(u32, 500_000), control.tempo.ranges_ppm[D.view(&deck).range]);
+    try testing.expectEqual(@as(u32, 160_000), control.tempo.ranges_ppm[D.view(&deck).range]);
     // locked at 30,000: the range goes round and the tempo is kept
     deck = command_(told(sliderAt(.{}, 30_000), .{ .shift = true }), .tempo_reset).deck;
     deck = command_(deck, .tempo_range).deck;
@@ -2796,7 +2799,7 @@ test "a change of range moves no tempo the slider does not write: locked, not ye
     try testing.expectEqual(@as(i32, 0), deck.tempo.ppm);
     deck = told(deck, .{ .slide = -20_000 });
     try testing.expect(deck.tempo.caught);
-    try testing.expectEqual(@as(i32, -10_000), deck.tempo.ppm);
+    try testing.expectEqual(@as(i32, -3_200), deck.tempo.ppm);
 }
 
 test "with a start time, a change of the tempo while playing is at once, an exact step; during a start it is where the start goes" {
