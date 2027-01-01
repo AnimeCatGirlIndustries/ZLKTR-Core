@@ -21,6 +21,7 @@ const std = @import("std");
 const constants = @import("constants.zig");
 const mdns = @import("mdns.zig");
 const ids = @import("ids.zig");
+const Text = @import("text.zig").Text;
 
 const Uid = ids.Uid;
 
@@ -45,6 +46,8 @@ pub const Kind = enum {
 
 /// The longest name kept or announced: the profile's.
 pub const name_most = 32;
+/// A device's name, held in a value.
+pub const Name = Text(name_most);
 
 /// What this device says of itself. A view: `name` and `host_prefix` are copied at `init`.
 pub const Announced = struct {
@@ -63,17 +66,12 @@ pub const Announced = struct {
 pub const Peer = struct {
     uid: Uid,
     kind: Kind,
-    name: [name_most]u8 = undefined,
-    name_len: u8 = 0,
+    name: Name,
     /// The first its records give.
     address: [4]u8,
     port: u16,
     /// When its records run out, on the caller's clock.
     until_ns: u64,
-
-    pub fn nameText(self: *const Peer) []const u8 {
-        return self.name[0..self.name_len];
-    }
 };
 
 pub const Shape = struct {
@@ -134,8 +132,7 @@ pub fn Discovery(comptime shape: Shape) type {
         uid: Uid,
         kind: Kind,
         port: u16,
-        name: [name_most]u8,
-        name_len: u8,
+        name: Name,
         instance: mdns.Name,
         host: mdns.Name,
         service: mdns.Name,
@@ -166,18 +163,15 @@ pub fn Discovery(comptime shape: Shape) type {
             const instance = std.fmt.bufPrint(&instance_label, "{s}-{s}", .{ announced.name, hex }) catch return error.BadName;
             var host_label: [mdns.label_most]u8 = undefined;
             const host = std.fmt.bufPrint(&host_label, "{s}-{s}", .{ announced.host_prefix, hex }) catch return error.BadName;
-            var self: Self = .{
+            return .{
                 .uid = announced.uid,
                 .kind = announced.kind,
                 .port = announced.port,
-                .name = undefined,
-                .name_len = @intCast(announced.name.len),
+                .name = Name.of(announced.name).?, // `nameOk` held it to the longest
                 .instance = mdns.Name.of(&.{ instance, service_labels[0], service_labels[1], service_labels[2] }) catch return error.BadName,
                 .host = mdns.Name.of(&.{ host, "local" }) catch return error.BadName,
                 .service = mdns.Name.of(&service_labels) catch unreachable, // the service's own labels
             };
-            @memcpy(self.name[0..announced.name.len], announced.name);
-            return self;
         }
 
         /// The interface's address now, null for none. A change is announced again and keeps
@@ -258,7 +252,7 @@ pub fn Discovery(comptime shape: Shape) type {
             var kind_pair: [5 + 8]u8 = undefined;
             const kind_text = std.fmt.bufPrint(&kind_pair, "kind={s}", .{self.kind.word()}) catch unreachable;
             var name_pair: [5 + name_most]u8 = undefined;
-            const name_text = std.fmt.bufPrint(&name_pair, "name={s}", .{self.name[0..self.name_len]}) catch unreachable;
+            const name_text = std.fmt.bufPrint(&name_pair, "name={s}", .{self.name.slice()}) catch unreachable;
             var w: mdns.Writer(16) = try .init(out, 0, mdns.response_flags);
             try w.record(&.{ .name = self.service, .type = .ptr, .ttl = ttl, .data = .{ .ptr = self.instance } });
             try w.record(&.{ .name = self.instance, .type = .srv, .flush = true, .ttl = address_ttl, .data = .{ .srv = .{ .port = self.port, .target = self.host } } });
@@ -268,7 +262,8 @@ pub fn Discovery(comptime shape: Shape) type {
         }
 
         /// A datagram heard on the group, at `now_ns`: one the platform has already held to the
-        /// interface and, where it can, to a TTL of 255. `bytes` is read during the call. A malformed datagram changes nothing.
+        /// interface and, where it can, to a TTL of 255. `bytes` is read during the call. A
+        /// malformed datagram changes nothing.
         pub fn heard(self: *Self, bytes: []const u8, now_ns: u64) void {
             self.message.decodeInto(bytes) catch return;
             const m = &self.message;
@@ -319,16 +314,14 @@ pub fn Discovery(comptime shape: Shape) type {
             const address = for (records) |*r| {
                 if (usable(r) and r.data == .a and r.name.eql(&s.target)) break r.data.a;
             } else return;
-            var device: Peer = .{
+            self.keep(.{
                 .uid = uid,
                 .kind = .of(t.get("kind") orelse ""),
+                .name = Name.of(name).?, // `nameOk` held it to the longest
                 .address = address,
                 .port = s.port,
                 .until_ns = now_ns + @as(u64, ttl) * std.time.ns_per_s,
-            };
-            device.name_len = @intCast(name.len);
-            @memcpy(device.name[0..name.len], name);
-            self.keep(device);
+            });
         }
 
         fn keep(self: *Self, found: Peer) void {
@@ -351,9 +344,9 @@ pub fn Discovery(comptime shape: Shape) type {
         /// Whether two records of a peer say the same of it, its expiry apart: a refresh
         /// is no change.
         fn same(a: *const Peer, b: *const Peer) bool {
-            return a.uid == b.uid and a.kind == b.kind and a.port == b.port and
-                std.mem.eql(u8, a.nameText(), b.nameText()) and
-                std.mem.eql(u8, &a.address, &b.address);
+            var refreshed = a.*;
+            refreshed.until_ns = b.until_ns;
+            return std.meta.eql(refreshed, b.*);
         }
 
         fn forget(self: *Self, uid: Uid) void {
@@ -420,8 +413,10 @@ const Desktop = struct {
     goodbye: bool = false,
     section: mdns.Section = .answer,
     uid: []const u8 = "uid=fedcba9876543210",
+    kind: []const u8 = "kind=desktop",
     name: []const u8 = "name=Studio",
-    address: bool = true,
+    port: u16 = constants.ninep.port,
+    address: ?[4]u8 = .{ 192, 0, 2, 20 },
 };
 
 fn desktopAnswer(out: []u8, d: Desktop) ![]const u8 {
@@ -431,9 +426,9 @@ fn desktopAnswer(out: []u8, d: Desktop) ![]const u8 {
     const address_ttl: u32 = if (d.goodbye) 0 else 120;
     var w: mdns.Writer(16) = try .init(out, 0, mdns.response_flags);
     try w.record(&.{ .name = try .of(&service_labels), .type = .ptr, .section = d.section, .ttl = ttl, .data = .{ .ptr = instance } });
-    try w.record(&.{ .name = instance, .type = .srv, .section = d.section, .flush = true, .ttl = address_ttl, .data = .{ .srv = .{ .port = 5640, .target = host } } });
-    try w.record(&.{ .name = instance, .type = .txt, .section = d.section, .flush = true, .ttl = ttl, .data = .{ .txt = try .of(&.{ d.uid, "kind=desktop", d.name }) } });
-    if (d.address) try w.record(&.{ .name = host, .type = .a, .section = d.section, .flush = true, .ttl = address_ttl, .data = .{ .a = .{ 192, 0, 2, 20 } } });
+    try w.record(&.{ .name = instance, .type = .srv, .section = d.section, .flush = true, .ttl = address_ttl, .data = .{ .srv = .{ .port = d.port, .target = host } } });
+    try w.record(&.{ .name = instance, .type = .txt, .section = d.section, .flush = true, .ttl = ttl, .data = .{ .txt = try .of(&.{ d.uid, d.kind, d.name }) } });
+    if (d.address) |a| try w.record(&.{ .name = host, .type = .a, .section = d.section, .flush = true, .ttl = address_ttl, .data = .{ .a = a } });
     return w.finish();
 }
 
@@ -534,7 +529,7 @@ test "a desktop's answer is kept: its uid, kind, name, address and port, until i
     d.heard(try desktopAnswer(&buf, .{}), 100 * sec);
     const p = d.peer(desktop_uid).?;
     try testing.expectEqual(Kind.desktop, p.kind);
-    try testing.expectEqualStrings("Studio", p.nameText());
+    try testing.expectEqualStrings("Studio", p.name.slice());
     try testing.expectEqual([4]u8{ 192, 0, 2, 20 }, p.address);
     try testing.expectEqual(@as(u16, 5640), p.port);
     try testing.expect(d.changed());
@@ -549,6 +544,21 @@ test "a desktop's answer is kept: its uid, kind, name, address and port, until i
     d.expire(221 * sec);
     try testing.expectEqual(@as(?Peer, null), d.peer(p.uid));
     try testing.expect(d.changed());
+}
+
+test "a peer heard again with another kind, name, port or address has changed" {
+    var d = deck();
+    var buf: [512]u8 = undefined;
+    d.heard(try desktopAnswer(&buf, .{}), 0);
+    try testing.expect(d.changed());
+    for ([_]Desktop{ .{ .kind = "kind=deck" }, .{ .name = "name=Studi" }, .{ .port = 5641 }, .{ .address = .{ 192, 0, 2, 21 } } }) |other| {
+        d.heard(try desktopAnswer(&buf, other), 0);
+        try testing.expect(d.changed());
+        d.heard(try desktopAnswer(&buf, .{}), 0);
+        try testing.expect(d.changed());
+        d.heard(try desktopAnswer(&buf, .{}), 0);
+        try testing.expect(!d.changed());
+    }
 }
 
 test "the device's own announcement heard back is not a peer; a goodbye lets a device go" {
@@ -621,7 +631,7 @@ test "an unrelated oversized TXT does not hide a desktop; malformed trailing TXT
 test "a desktop whose records give no address is no peer" {
     var d = deck();
     var buf: [512]u8 = undefined;
-    d.heard(try desktopAnswer(&buf, .{ .address = false }), 0);
+    d.heard(try desktopAnswer(&buf, .{ .address = null }), 0);
     try testing.expectEqual(@as(?Peer, null), d.peer(desktop_uid));
 }
 
@@ -646,7 +656,7 @@ test "a TXT that is not the profile's leaves its instance unusable: a uid not of
     }
     var d = deck();
     d.heard(try desktopAnswer(&buf, .{ .uid = "UID=FEDCBA9876543210", .name = "Name=Studio" }), 0);
-    try testing.expectEqualStrings("Studio", d.peer(desktop_uid).?.nameText());
+    try testing.expectEqualStrings("Studio", d.peer(desktop_uid).?.name.slice());
 }
 
 test "what a device may announce: a name, a prefix and a port; each kind says its word" {
@@ -703,7 +713,7 @@ test "the vectors: a desktop's announcement made apart from this code is a peer;
         const p = d.peer(.from(0x42));
         if (std.mem.eql(u8, name, "desktop-v4")) {
             try testing.expectEqual([4]u8{ 192, 0, 2, 20 }, p.?.address);
-            try testing.expectEqualStrings("Studio", p.?.nameText());
+            try testing.expectEqualStrings("Studio", p.?.name.slice());
             try testing.expectEqual(@as(u16, 5640), p.?.port);
             try testing.expectEqual(Kind.desktop, p.?.kind);
         } else if (std.mem.eql(u8, name, "desktop-both")) {

@@ -243,7 +243,7 @@ Later, and not designed in full. What the tables are to allow, and what is propo
 | 1 | [The track cache](track-cache.md), and sections 1 to 3, after questions 1 to 6 | the tests below |
 | 2 | A path's bytes carried between macOS and the deck's exFAT ([O26](../open.md)) | the same bytes come back |
 | 3 | The store, after questions 7 to 9 and the log's approval. Its reader before its writer | Desktop writes a library that opens again, and the deck's 32-bit build reads it |
-| 4 | A prepared drive: Desktop writes `.zlktr`, and the deck browses and loads by it, and finds the texts that begin with what was typed ([schema.md](schema.md)) | on the unit: open within 36 ms cold, 12 rows within 58 ms cold and 0.62 warm, and no playing deck runs out while the log is written. The limits are twice the readings above |
+| 4 | A prepared drive: Desktop writes `.zlktr`, and the deck browses and loads by it, and finds the texts that begin with what was typed ([schema.md](schema.md)) | on the unit: open within 36 ms cold, 12 rows within 58 ms cold and 0.62 warm, and no playing deck runs out while the log is written. The limits are twice the readings above. A text typed finds what test 9 says |
 | 5 | A deck browses another device's library | a play heard for 30 s is counted once across a retry and a restart of the link |
 
 ## Tests, written first
@@ -258,6 +258,7 @@ Core, pure, all over made files:
 6. a file at the old path with another key fills nothing; one at another path with the key does
 7. `Coverage` against a plain list of pages, through any order of sets and clears; an hour; the last page
 8. after a turn of the cache, what it has published is exactly the pages that can be read; each of the four states
+9. a text typed finds every row that begins with it as [schema.md](schema.md#sorting-text-a-sort-key)'s rules for a typed prefix have it, and no other, in the sort's order, against a plain walk of the rows by the same rules: "80" finds "808 State"; "the be" finds The Beatles and "the" alone does not; a text that folds to the empty text finds the untitled, and "!!!", which does not, finds "!!!"; one cut at 64 bytes; one that no row begins with. Where the store keeps keys, which question 9 settles, a fold of another version refuses the search by name and the list still reads sorted
 
 zlktr-xz, with made drives: a stick pulled half way through a load and put back is filled, each
 frame right; put in the other socket; a copy on another stick; a changed file left alone (`drive`).

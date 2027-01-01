@@ -156,7 +156,7 @@ The defaults are first values.
 | `jog.brightness` | integer, 1 to 5 | 3 | a device with jog displays | each jog display's backlight, by its controller's five levels; 3 is what is sent today |
 | `lights.brightness` | choice: `dim`, `bright` | `bright` | a device with lights | the keys' and pads' lights, by each controller's own level field or flag. Two levels are what every controller has in common: based on the firmware's analysis a jog's key lights are full or half, and the decks' controller's level field has two levels that differ |
 | `pointer.speed` | integer, 1 to 9 | 5 | a controller | fifths of a pixel a count of a pointing device's motion |
-| `keyboard.onscreen` | choice: `auto`, `always`, `never` | `auto` | a device with a touch panel | when the on-screen keyboard comes up ([ui.md](ui.md#text-and-the-on-screen-keyboard)) |
+| `keyboard.onscreen` | choice: `auto`, `always`, `never` | `auto` | a device with a touch panel | when the on-screen keyboard comes up ([ui.md](ui.md#text-and-the-on-screen-keyboard-proposed)) |
 
 What `dim` is on the XDJ-XZ, light by light, is ZLKTR-XZ's `surface.md` ("Lights and levels")
 and `links.md`.

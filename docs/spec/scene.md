@@ -61,11 +61,11 @@ The model's parts, in the scene's own types or this library's:
 | The overlay's, `overlay.PanelView` | core's `control.vinyl`, and two moments, `units.MonoNs` |
 | A menu, `menu.Shown` | the tabs' names, the tab shown, its scroll and its rows, each a label, a value or none for a heading, dim or not, touched or not |
 | A browser page | this library's `browser.Page` ([browser.md](browser.md#a-row-and-a-page)) |
-| The pairing, `pairing.Pairing` | core's `ninep.pairs` view, and the last desktop's name, at most `discovery.name_most` |
+| The pairing, `pairing.Pairing` | core's `ninep.pairs` view, and the last desktop's name, a `discovery.Name` |
 
 Of this library the scene takes `control.vinyl`, `Refusal`, `browser` (a page, its rows, a
 socket's drive) and `constants.browser`, `files.Fault`, `ninep.pairs`' view, `ids.Uid`,
-`discovery.name_most`, `model.grid` (a deck's beats and its tempo), `model.points`' counts
+`discovery.Name`, `model.grid` (a deck's beats and its tempo), `model.points`' counts
 of hot cues and stored loops, `model.waveform`'s frames a detail row, `units`, `ui`'s
 `Target` and `Showing` (what `targets.at` gives and is asked with), and the
 deck's own words for a loop and a pad mode (`LoopView`, `sinc.Loop`, `PadMode`): nothing of

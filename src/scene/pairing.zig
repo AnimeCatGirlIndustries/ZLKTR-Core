@@ -41,12 +41,7 @@ pub fn Of(comptime N: type) type {
             paired: ?core.ids.Uid = null,
             /// Its name, as its announcement gives it, once the deck has heard one: the network
             /// thread fills it where it publishes this.
-            paired_name: [core.discovery.name_most]u8 = undefined,
-            paired_name_len: u8 = 0,
-
-            pub fn pairedName(self: *const Pairing) []const u8 {
-                return self.paired_name[0..self.paired_name_len];
-            }
+            paired_name: core.discovery.Name = .{},
 
             /// What core's table says is to be drawn, with no name yet.
             pub fn of(view: pairs.View) Pairing {
@@ -90,7 +85,7 @@ pub fn Of(comptime N: type) type {
                 };
                 const middle = b.y + @as(i16, @intCast((b.h - face.line) / 2));
                 // paired, and the peer's name known: the name under it, as the face can draw it
-                const name = pairing.pairedName();
+                const name = pairing.paired_name.slice();
                 if (pairing.ended.? == .paired and name.len != 0) {
                     cell.centredAt(list, b, middle - face.line / 2 - layout.pairing_name_gap / 2, why, palette.label);
                     cell.centredAt(list, b, middle + face.line / 2 + layout.pairing_name_gap / 2, name, palette.label);
@@ -191,10 +186,8 @@ pub fn Of(comptime N: type) type {
 
         test "paired, the peer's name known: PAIRED, and the name under it as it is" {
             var list: List = .empty;
-            var p: Pairing = .{ .ended = .paired, .ended_ns = t0 };
             const name = "lee's laptop";
-            @memcpy(p.paired_name[0..name.len], name);
-            p.paired_name_len = name.len;
+            const p: Pairing = .{ .ended = .paired, .ended_ns = t0, .paired_name = .cut(name) };
             build(&list, &p, t0);
             try testing.expectEqual(@as(usize, 3), list.items().len);
             var buf: [draw.text.run_most]u8 = undefined;

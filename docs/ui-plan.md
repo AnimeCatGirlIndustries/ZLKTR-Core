@@ -178,7 +178,7 @@ ZLKTR-Desktop, after step 3.
 | Finding | By |
 |---|---|
 | R10, B5: one view of a deck for a display | the deck's plan |
-| T5: one text type | the library's work for Core's names; the deck's for the controller's |
+| T5: one text type, in the controller's three paths | the deck's plan |
 | L13, X7: the links' pacing | the kernel's task `mculink.gated-pace` |
 | R12: a wake from dark | the standby design |
 | B9: four plans over the same files | decision 12 |

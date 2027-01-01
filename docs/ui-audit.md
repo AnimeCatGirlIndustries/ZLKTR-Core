@@ -182,7 +182,7 @@ done; `mculink.write-replace` and `mculink.light-level` are recorded and not bui
 | T2 | A setting's options | the table's choices; `mixer_frame.Curve`, `Attenuation`, `EqCurve`, `MasterEq`; `jog_display.Mode` | the table's | 2 |
 | T3 | A device | `model.device.Device`, `discovery.Peer` in Core; `State.Device`, `App.Known`, the header's struct and the window's on the desktop; `Outgoing` and `Found` on the controller | One fixed view in Core, its C declaration Core's | 8 |
 | T4 | The pairing | `ninep.pairs.View`; `scene.pairing.Pairing` | One | 8 |
-| T5 | Bounded text | `text.Text` is Core's and the desktop's. A bare array and length remain in two Core types and in several of the controller's (a peer's name, three paths) | `text.Text` for those | the library's work for Core's; the deck's for the controller's |
+| T5 | Bounded text | `text.Text` is Core's and the desktop's. A device's name is `discovery.Name` in all three. A bare array and length remain in three of the controller's paths | `text.Text` for those | the deck's |
 | T7 | A time | `units.MonoNs`; bare nanoseconds in three scene types; milliseconds in the lights | `MonoNs` for a moment | 3 |
 | T8 | A network | the desktop's `State.Network`; the controller's `info.Network`; nothing in Core | One, with T3 | 8 |
 

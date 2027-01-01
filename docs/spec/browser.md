@@ -15,15 +15,17 @@ sorted table, has no use for a row, a page or a drive's states.
 | `cut(text)` | as much as fits, cut at a character's end: for text that is only shown |
 | `slice()` | the text |
 
+A device's name is `discovery.Name`, a `Text(32)`, wherever a value holds one: this device's own
+in `Discovery`, a peer's, the last one's in the pairing a screen shows, the deck's `Outgoing`, and
+Desktop's state and `Serve`.
+
 The deck's `info.Text` and `lane.Name` are `Text(64)`, made by `cut`. Its `volume.Name` is a type
 of its own for the plug and its two comparisons: it refuses an empty text and holds a `Text(31)`.
 
 Not a `Text`: Desktop's `State.words`, which ends what it cuts in a mark; the navigator's
-`Path`, which ends in a zero for the kernel and is made only well formed; `mdns.Name`, a name
-in its wire form; a name inside a wire record or `discovery.Peer`, whose layout is its own.
-Nor are the names held by the deck's `Outgoing`
-and `os.net.Interface` and by Desktop's `State.Event` and `Serve`, each a buffer and a length
-in a larger value.
+`Path`, which ends in a zero for the kernel and is made only well formed; `mdns.Name` and
+`mdns.Txt`, which are in their wire form. Nor are the name held by the deck's `os.net.Interface`
+and the text held by Desktop's `State.Event`, each a buffer and a length in a larger value.
 
 ## A source's state
 

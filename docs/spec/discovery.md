@@ -161,6 +161,8 @@ pub const Kind = enum { desktop, deck, other };
 
 /// The longest name kept or announced: the profile's.
 pub const name_most = 32;
+/// A device's name, held in a value.
+pub const Name = text.Text(name_most);
 
 /// What this device says of itself. `name` and `host_prefix` are copied at `init`.
 pub const Announced = struct {
@@ -175,8 +177,7 @@ pub const Announced = struct {
 pub const Peer = struct {
     uid: ids.Uid,
     kind: Kind,
-    name: [name_most]u8,
-    name_len: u8,
+    name: Name,
     address: [4]u8,            // the first its records give
     port: u16,
     until_ns: u64,             // when its records run out, on the caller's clock
