@@ -51,8 +51,8 @@ that differs between decks a line a deck.
 
 Spaces and tabs at a line's ends and a carriage return are no part of its text. The rows
 always have their room: `Codec.rows_bytes_most` is the most they take, and a comment or a
-wrong line that would leave less than all of it is left out, which only a file within that
-much of the most can come to. With that much room a write cannot fail, and it never writes
+wrong line that would leave less than all of it is left out: a file comes to that whose
+lines, each wrong one two bytes longer, take all but that much of the most. With that much room a write cannot fail, and it never writes
 more than `constants.drive.settings_max_bytes`. A file saved and read again gives the same
 values and no wrong line, and is saved as the same bytes.
 

@@ -97,7 +97,7 @@ pub const Lines = struct {
 
     /// A value up to its comment, for a kind whose text holds no `#`.
     pub fn uncommented(value: []const u8) []const u8 {
-        return std.mem.trimEnd(u8, value[0 .. std.mem.indexOfScalar(u8, value, '#') orelse value.len], " \t\r");
+        return std.mem.trimEnd(u8, value[0 .. std.mem.indexOfScalar(u8, value, '#') orelse value.len], " \t");
     }
 };
 
