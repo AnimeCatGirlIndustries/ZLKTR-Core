@@ -515,16 +515,24 @@ test "a challenge of another length, or whose first byte is another kind, ends t
     defer rig.destroy();
     const key: cpace.Key = @splat(9);
     rig.tree.kept = key;
-    for ([_]struct { usize, u8 }{ .{ 0, 0 }, .{ cpace.challenge_bytes - 1, 5 }, .{ cpace.challenge_bytes + 1, 5 }, .{ cpace.challenge_bytes, 1 }, .{ cpace.challenge_bytes, 7 } }) |case| {
+    // a challenge that is right, and it with its length or its first byte changed
+    const right = (try cpace.Offer.make(null, .from(0x77), our_uid, @splat(1), @splat(2))).challenge;
+    for ([_]struct { usize, u8 }{ .{ cpace.challenge_bytes, 5 }, .{ 0, 5 }, .{ cpace.challenge_bytes - 1, 5 }, .{ cpace.challenge_bytes + 1, 5 }, .{ cpace.challenge_bytes, 1 }, .{ cpace.challenge_bytes, 7 } }, 0..) |case, n| {
         rig.far.reset(&rig.tree);
         var opening: Opening = .init(our_uid, big, "", .{ .session = &key }, @splat(0x24));
         for (0..2) |_| try testing.expect(opening.receive(rig.far.answer(&rig.tree, opening.send(&rig.out).message.head, &rig.reply).reply) == .more);
         _ = opening.send(&rig.out); // the challenge's read
-        var record: [cpace.challenge_bytes + 1]u8 = @splat(0x11);
+        var record: [cpace.challenge_bytes + 1]u8 = @splat(0);
+        right.encode(record[0..cpace.challenge_bytes]);
         record[0] = case[1];
         var reply: [128]u8 = undefined;
         const bytes = try codec.encode(&reply, big, tag, .{ .rread = .{ .data = record[0..case[0]] } });
-        try testing.expectEqual(Failed{ .ended = .malformed }, opening.receive(bytes).failed);
+        const opened = opening.receive(bytes);
+        if (n == 0) {
+            try testing.expect(opened == .more);
+            continue;
+        }
+        try testing.expectEqual(Failed{ .ended = .malformed }, opened.failed);
         try testing.expect(opening.send(&rig.out) == .ended); // no response was made
     }
 }
