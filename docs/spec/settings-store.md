@@ -150,13 +150,20 @@ The defaults are first values.
 |---|---|---|---|---|
 | `display.brightness` | integer, 1 to 1,000 | to be set from the trial | a device with a panel | the main panel's backlight, a continuous setting: parts in a thousand of the device's own range, which the device maps onto its output by its own curve, so the file means the same on a device of another resolution. Changed on the settings screen by a slider: a drag, the wheel, `increase` and `decrease`. On the XDJ-XZ the backlight is the processor's own pulse-width output, about 1,318 counts a period at its 50 kHz, of which the device tree gives the driver 249 today; the range, the lowest value that reads, the curve and the default are taken from the backlight trial on the unit, not chosen here |
 | `jog.brightness` | integer, 1 to 5 | 3 | a device with jog displays | each jog display's backlight, by its controller's five levels; 3 is what is sent today |
-| `lights.brightness` | choice: `dim`, `bright` | `bright` | a device with lights | the keys' and pads' lights, by each controller's own level field. Two levels are what every controller's field has in common: based on the firmware's analysis a jog's key lights are full or half, and the decks' controller's level field has two levels that differ |
+| `lights.brightness` | choice: `dim`, `bright` | `bright` | a device with lights | the keys' and pads' lights, by each controller's own level field or flag. Two levels are what every controller has in common: based on the firmware's analysis a jog's key lights are full or half, and the decks' controller's level field has two levels that differ |
 | `pointer.speed` | integer, 1 to 9 | 5 | a controller | fifths of a pixel a count of a pointing device's motion |
 | `keyboard.onscreen` | choice: `auto`, `always`, `never` | `auto` | a device with a touch panel | when the on-screen keyboard comes up ([ui.md](ui.md#text-and-the-on-screen-keyboard)) |
 
-`lights.brightness` does not reach every light. On the XDJ-XZ twelve key lights (QUANTIZE,
-USB 1 and 2, MIDI, rekordbox, BROWSE, TAG LIST, INFO, MENU, the rotary selector's, LOAD 1
-and 2) are wired to plain output pins: each is on or off, and stays full at `dim`.
+What `dim` is on the XDJ-XZ, each from the firmware's analysis (ZLKTR-XZ's `links.md`):
+
+| Lights | At `dim` |
+|---|---|
+| the sixteen key lights of the decks' controller (RELOOP to TEMPO RESET, a deck each) | that controller's level at its lower value: lit in about half its scans |
+| the pads' and the pad mode keys' colour lights | each light's own dim flag, which dims its red and green; whether a pad's blue dims with it is not read |
+| a jog's PLAY, CUE, LOOP IN and LOOP OUT | the jog's level for them at half |
+| the mixer section's buttons | the mixer's level for them |
+| USB 1 and USB 2 STOP, REC | full: the level does not reach them |
+| twelve key lights on plain output pins (QUANTIZE, USB 1 and 2, MIDI, rekordbox, BROWSE, TAG LIST, INFO, MENU, the rotary selector's, LOAD 1 and 2) | full: each is on or off |
 
 ## How it is checked
 
@@ -176,7 +183,7 @@ and 2) are wired to plain output pins: each is on or off, and stays full at `dim
 |---|---|
 | The dot folder's name is `constants.drive.directory`, `.zlktr`; the open question the specs cite for it has no text in [open.md](../open.md) | the owner confirms the name |
 | The cost of a save beside two playing decks is not measured. One run on the unit (2026-12-24, kernel key 5673a1b1, the deck program idle, raw sequential reads of 64 MiB): two drives on the board's hub read at once each ran at 73% of one alone, since both share one high-speed link. No write was made. What a read waits behind a sync is not measured | a sitting: saves at the proposed waits while both decks play from the two drives |
-| What orders a drive's transfers is the deck's transport proposal, unlanded. Until it is built a save waits while a load reads that drive, as today, and `save_most_ms` is when it stops waiting | that proposal |
+| What orders a drive's transfers is the deck's transport's shuttle ([deck-transport.md](deck-transport.md#the-shuttle)). Its read order is decided and its write order proposed, as the table above has it: a settings save after what a playing deck is about to reach and a place just jumped to, before cue points' ranges, neighbours and fills, and next after an urgent read once it has waited 5,000 ms. None of the shuttle is built: until it is, a save waits while a load reads that drive, as today, and `save_most_ms` is when it stops waiting | the shuttle |
 | Three syncs a save may be more than a filling track should wait behind | the measurement above; a lighter write rule would be [drive.md](drive.md)'s to change for every file |
 | A slider (`display.brightness`) and a stepped row (`jog.brightness`, `pointer.speed`) are not in the menu's design, which has rows that cycle | the menu's design in the interface's step 3: a slider dragged by touch or pointer; a stepped row touched steps to its next value |
 | `display.brightness` has no lowest value, curve or default yet: 89 and 248 of the tree's 248 were seen on the unit (2026-12-05, by eye) and nothing else | the backlight trial on the unit: the widest resolution the part accepts and the lowest value that reads |

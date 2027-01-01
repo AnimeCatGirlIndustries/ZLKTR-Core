@@ -12,8 +12,8 @@ controller ZLKTR-XZ's `docs/components/deck/spec/surface.md`.
 
 Sources at Core 5acd608, ZLKTR-XZ d0b7fb9, ZLKTR-Desktop 29d4d1d, the kernel project at
 e4635dd (its link specification, driver and board tree) and the emulator at e999a34; the
-library's plan, which is Core's; and one unlanded proposal, the deck's transport proposal.
-The controllers' behaviour is stated from the analysis of their firmware, as ZLKTR-XZ's
+library's plan and the deck's transport (`spec/deck-transport.md`, proposed), both Core's;
+and ZLKTR-XZ's foundation plan. The controllers' behaviour is stated from the analysis of their firmware, as ZLKTR-XZ's
 `links.md` and the kernel project's link specification record it. Every finding was read
 at those commits, and its lines are theirs. Nothing was built or run for it, on a host,
 the emulator or the unit: every figure below is from the sources, a specification or a
@@ -247,7 +247,7 @@ Each is one thing done or held twice across the projects, for a decision.
 | B6 | Who sets a setting | the menu through the step; a deck through its own key, mirrored back (U11) | U11, step 2 |
 | B7 | Finding a device that came back | uevents for drives; timed retries for links and touch (L9) | L9, step 4 |
 | B8 | Telling a thread to stop | a counter each thread waits on; the draw thread waits on its own while the panel is dark, and while lit looks at a flag once a turn | the idle wake in step 7 |
-| B9 | Proposals for this surface | ZLKTR-XZ's earlier surface proposal, the deck's state audit and foundation plan, the deck's transport proposal, the library's plan, and this audit: five documents order work on the same files | the plan's decision 12 |
+| B9 | Plans for this surface | ZLKTR-XZ's foundation plan (its stages 2 and 4), Core's deck transport and library's plan, and this audit's plan: four documents order work on the controls thread, the step, the lights and a drive's transfers | the plan's decision 12 |
 | B10 | A jog's controller emulated | xz-emu's model of the jog (`machine/jog.c`), which the deck's tests run against; ZLKTR-Periphery's, which runs the controller's own input and reply routines on a synthetic Cortex-M7 and compares a demo with them. They agree on a reply's direction, touch, count and period; neither is checked against the other, and the second has not run the display task, so it says nothing yet of the jog's face or its levels | a case that feeds both one sequence of inputs and compares the replies; the owner of each to say which the deck's tests take |
 
 ## What is sound and kept

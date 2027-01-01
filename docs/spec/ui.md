@@ -309,7 +309,7 @@ on that one clock, and a test gives the times it likes: no check of this module 
 | Gap | What closes it |
 |---|---|
 | The deck's controls' vocabulary is the XDJ-XZ's byte map today; a hotkey for a deck's control waits on it in Core | the deck's plan |
-| A position in a list is the list value and an entry's identity, in the focus on a list's row and in the list a deck follows alike, so a list sorted or read again keeps both. The list value is the library's contract's, and the deck's transport proposal, unlanded, uses the same pair | built with the browser's move to Core |
+| A position in a list is the list value and an entry's identity, in the focus on a list's row and in the list a deck follows alike, so a list sorted or read again keeps both. The list value is the library's contract's, and the deck's transport ([deck-transport.md](deck-transport.md), proposed) uses the same pair | built with the browser's move to Core |
 | No text field exists yet; the first is the library's search | the library's plan. Until then the field and the keyboard are checked by Core's tests and a picture of a field made for the test |
 | One keyboard layout: which characters a key makes is the target's, and a controller has only a US layout until a setting names another | a row, when a second layout is wanted |
 | The bounds above are proposed and unmeasured: the model's size, the pointer's interval, the cursor's speed and hiding | the model as built; the owner's hand on the unit |

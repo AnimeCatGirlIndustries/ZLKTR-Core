@@ -3,10 +3,10 @@
 **Proposed; awaiting the owner's decisions below.** The work that takes the projects from
 what [the audit](ui-audit.md) found to the contracts in [spec/ui.md](spec/ui.md),
 [spec/settings-store.md](spec/settings-store.md) and ZLKTR-XZ's
-`docs/components/deck/spec/surface.md`. The base comes first: steps 1 to 3 add no feature
-and leave one holder of each state, so that settings, a keyboard and a pointer are built
-once, on Core. It replaces ZLKTR-XZ's earlier, unlanded surface proposal, whose three
-seams (in, the step, out) it keeps.
+`docs/components/deck/spec/surface.md` (proposed with this plan, on that project's branch
+`topic/ui-plan`). The base comes first: steps 1 to 3 add no feature and leave one holder of
+each state, so that settings, a keyboard and a pointer are built once, on Core. Its three
+seams are in, the step and out.
 
 ## Decisions for the owner
 
@@ -26,7 +26,7 @@ answer changes the rows named.
 | 9 | `deck.conf` at a drive's root | not read; the development drives are moved by hand | read once when the new file is absent, code kept for a file no released program wrote | none |
 | 10 | The controller called power. **Decided: `erp`** | renamed `/dev/mcu-erp`, the schematic's and the emulator's name for it, and described everywhere as the decks' and power controller; the outputs call named mute release; in the kernel change that adds the light level | `mcu-decks`, which describes more and hides the supply's role; or no rename | audit, Names |
 | 11 | The hotkeys | the table in [spec/ui.md](spec/ui.md#actions), as first values: a subset of keys, the arrows, enter, escape, tab, the letters and figures for text and the few bound to actions. A key outside the table does nothing, whatever a keyboard has | the owner's own table | `ui.keys` |
-| 12 | This plan and the deck's transport proposal both rework the controls thread and the step | steps 1 and 2 land first: they shrink those files and move no deck behaviour. The transport's Core-only work goes on beside them; its bindings on the controller build on the split of step 3. If both are started on one file, the second to land rebases | the transport work first, this plan rebased on it | the order below |
+| 12 | This plan and the deck's foundation plan (ZLKTR-XZ's `docs/components/deck/foundation-plan.md`, its stages 2, "Controls in Core", and 4, "Lights from Core") both rework the controls thread, the step and the lights | split by what a thing is. A deck's controls, its key rules and its lights' rule are the foundation plan's, which takes the per-deck half of the step to Core and leaves it the menu, the browser, the touch screen, the mixer and pairing. That interface half is this plan's, with the keyboard and the pointer. The lights module is the one place both route through: a deck's light state in from the foundation plan's stage 4, the levels and their settings from this plan's step 6. Steps 1 and 2 here move no deck behaviour; on a file both change, the second to land rebases | one plan that orders both | steps 3 and 6 |
 | 13 | The two programs' ports. **Landed: one, 5640** | `constants.ninep.port`, which an unprivileged process can bind and both programs' defaults read | | none |
 | 14 | A controller writing to a drive nobody prepared | at the first change made while it is primary it makes `.zlktr/` and `settings.conf` there, and nothing else | a controller saves only to a drive a desktop prepared | "The files" |
 | 15 | A settings file with a mistake in it. **Landed for a wrong line**, which costs itself alone and is kept as a comment by the next save; the menu says how many and the first | a file too long is never written over: the settings in force stay and nothing is saved to that drive until the file is put right | a file too long replaced at the next change | the primary's table |
@@ -41,7 +41,7 @@ answer changes the rows named.
 | 2 | The decks' lights' level is fixed in the driver. From the firmware's analysis it has two levels that differ; neither has been looked at | `lights.brightness` on the decks' panel | the kernel's task `mculink.light-level`; a new kernel key; the unit's confirmation |
 | 3 | A deck's light block is stated from the firmware's analysis, field by field, and has not been looked at on the unit; nor has any value of a level field | the lights' table | one sitting: the confirmation ZLKTR-XZ's `links.md` lists |
 | 4 | The emulator has a keyboard and a pointer as two devices, shown by the kernel's cases `usb.keyboard` and `usb.pointer`; one device with several interfaces, as the keyboard with a pointer built in is on the unit, is not modelled | a machine test of a node that has keys and none the key table maps | a host test of the opening rule with made capability bits; the unit |
-| 5 | A save's place among a drive's reads is the deck's transport proposal's, unlanded | the save's ordering beside a track that fills as it plays | that proposal; until then a save waits for a load, as today |
+| 5 | A save's place among a drive's reads is the shuttle's of the deck's transport ([deck-transport.md](spec/deck-transport.md#the-shuttle)): its write order is proposed and none of it is built | the save's ordering beside a track that fills as it plays | the shuttle; until then a save waits for a load, as today |
 | 6 | A vertical-blank event without a flip is available by the display driver's source (its CRTC raises the core's vertical blank from the end-of-frame interrupt); not run, and the emulator's display model is not shown to raise that interrupt | step 7's machine test | the emulator, then the unit |
 | 7 | The deck's controls' vocabulary is the XDJ-XZ's byte map | a hotkey for a deck's control | the deck's plan |
 | 8 | The library's plan ([library-development.md](library-development.md)) names `drive.conf` and the search, and neither is built | the layout version; the first text field | that plan's phases |
@@ -170,7 +170,7 @@ ZLKTR-Desktop, after step 3.
 | U5: in a step above and in the library's plan as well | whichever lands first; the other drops its row |
 | L13, X7: the links' pacing | the kernel's task `mculink.gated-pace` |
 | R12: a wake from dark | the standby design |
-| B9: five proposals over the same files | decision 12, and this plan replacing the earlier surface proposal |
+| B9: four plans over the same files | decision 12 |
 | The library's database and meta information in the dot folder (audit, "The library in the dot folder") | the library's plan |
 
 ## What each line of work owns
