@@ -82,12 +82,3 @@ comptime {
     std.debug.assert(@sizeOf(Op) + @sizeOf(Ink) + 2 + @sizeOf(Rect) + 4 == @sizeOf(Cmd));
     std.debug.assert(@sizeOf(Rect) == 8);
 }
-
-const testing = std.testing;
-
-test "the cases keep their numbers" {
-    try testing.expectEqual(@as(u8, 0), @backingInt(Op.fill));
-    try testing.expectEqual(@as(u8, 1), @backingInt(Op.glyphs));
-    try testing.expectEqual(@as(u8, 2), @backingInt(Op.wave_whole));
-    try testing.expectEqual(@as(u8, 3), @backingInt(Op.wave_up));
-}

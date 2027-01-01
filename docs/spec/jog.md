@@ -94,8 +94,7 @@ thread, the trace and the report. The deck's step, `next` and state are core's `
 ## How it is checked
 
 The tracker's 16 tests move with it; they already read a jog described in the test. The
-platter's 6 tests move with it, given `Limits` written in the test in place of the deck's,
-and a seventh compiles every function of `Of` at the cases' jog.
+platter's 6 tests move with it, given `Limits` written in the test in place of the deck's.
 Most of the platter's transitions are tested through the deck's `next` and block step: the
 deck's cases, moved from zlktr-xz's `engine/deck.zig` with the deck's model
 ([deck.md](deck.md)) and now beside it in `src/deck/model.zig`. Across the move, the replay of the

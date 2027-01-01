@@ -4,7 +4,7 @@
 //! The set is fixed by the format (`constants.points`): the track's beginning, the cue,
 //! the hot cues, and the loops, each loop a start and an end. Positions are frames of the
 //! file's own audio. A set is a value: one array a kind and one word saying which are
-//! defined, 212 bytes with no optional in it.
+//! defined, 208 bytes with no optional in it.
 //!
 const std = @import("std");
 const constants = @import("../constants.zig");
@@ -15,9 +15,6 @@ const Frames = units.Frames;
 
 pub const hot_cues = constants.points.hot_cues;
 pub const loops = constants.points.loops;
-/// Every position a set can define: its beginning, the cue, each hot cue, each loop's two
-/// ends.
-pub const max_positions = constants.points.max;
 
 /// A point that is one position.
 pub const Id = union(enum) {
@@ -55,6 +52,11 @@ pub const Points = struct {
     /// Some of a set's points, a bit a point as `defined` holds them.
     pub const Mask = Defined;
     const cue_bit: Defined = 1;
+
+    comptime {
+        // as docs/spec/model.md says: a set is a small value, and an optional would grow it
+        std.debug.assert(@sizeOf(Points) == 208);
+    }
 
     /// The bit of one point. The point is one the set has.
     pub fn bit(which: Which) Mask {
@@ -157,55 +159,13 @@ pub const Points = struct {
     pub fn loopAt(self: *const Points, i: usize) ?Loop {
         return if (i < loops and self.defined & loopBit(i) != 0) self.loop[i] else null;
     }
-
-    /// How many positions are defined, the beginning included: what has to be resident.
-    pub fn count(self: *const Points) usize {
-        const cue_and_hot = @popCount(self.defined & (loopBit(0) - 1));
-        const loop_count = @popCount(self.defined >> (1 + hot_cues));
-        return 1 + cue_and_hot + 2 * loop_count;
-    }
-
-    /// Every defined position into `out`, the beginning first, then the cue, the hot cues
-    /// and each loop's start and end (`out`, the first frame after it), in that order. The
-    /// slice of `out` in use.
-    pub fn positions(self: *const Points, out: *[max_positions]Frames) []Frames {
-        var n: usize = 0;
-        out[n] = 0;
-        n += 1;
-        if (self.cuePoint()) |frame| {
-            out[n] = frame;
-            n += 1;
-        }
-        for (0..hot_cues) |i| if (self.hotCue(i)) |frame| {
-            out[n] = frame;
-            n += 1;
-        };
-        for (0..loops) |i| if (self.loopAt(i)) |l| {
-            out[n] = l.in;
-            out[n + 1] = l.out;
-            n += 2;
-        };
-        return out[0..n];
-    }
 };
-
-comptime {
-    std.debug.assert(max_positions == 2 + hot_cues + 2 * loops);
-}
 
 const testing = std.testing;
 
-test "the usual set is 26 positions" {
-    try testing.expectEqual(@as(usize, 8), hot_cues);
-    try testing.expectEqual(@as(usize, 8), loops);
-    try testing.expectEqual(@as(usize, 26), max_positions);
-}
-
-test "a new set defines only its beginning" {
+test "a new set defines nothing" {
     const p: Points = .{};
-    var out: [max_positions]Frames = undefined;
-    try testing.expectEqual(@as(usize, 1), p.count());
-    try testing.expectEqualSlices(Frames, &.{0}, p.positions(&out));
+    try testing.expectEqual(@as(Points.Mask, 0), p.defined);
     try testing.expectEqual(@as(?Frames, null), p.cuePoint());
     try testing.expectEqual(@as(?Frames, null), p.hotCue(3));
     try testing.expectEqual(@as(?Loop, null), p.loopAt(0));
@@ -219,9 +179,7 @@ test "points are set inside the track and read back" {
     try testing.expectEqual(@as(?Frames, 100), p.cuePoint());
     try testing.expectEqual(@as(?Frames, 999), p.hotCue(7));
     try testing.expectEqual(@as(?Loop, .{ .in = 400, .out = 800 }), p.loopAt(2));
-    try testing.expectEqual(@as(usize, 5), p.count());
-    var out: [max_positions]Frames = undefined;
-    try testing.expectEqualSlices(Frames, &.{ 0, 100, 999, 400, 800 }, p.positions(&out));
+    try testing.expectEqual(3, @popCount(p.defined));
 }
 
 test "a loop may start at the beginning and end at the last frame" {
@@ -239,17 +197,17 @@ test "what is not a point is refused, and changes nothing" {
     try testing.expectError(error.OutOfTrack, p.setLoop(0, 500, 1001, 1000));
     try testing.expectError(error.NoSuchPoint, p.setLoop(8, 0, 10, 1000));
     try testing.expectEqual(@as(?Frames, null), p.hotCue(200));
-    try testing.expectEqual(@as(usize, 1), p.count());
+    try testing.expectEqual(@as(Points.Mask, 0), p.defined);
 }
 
-test "a full set lists all 26 positions" {
+test "every point has a place of its own" {
     var p: Points = .{};
     try p.set(.cue, 1, 10_000);
     for (0..hot_cues) |i| try p.set(.{ .hot_cue = @intCast(i) }, 10 + i, 10_000);
     for (0..loops) |i| try p.setLoop(@intCast(i), 100 + i * 10, 105 + i * 10, 10_000);
-    var out: [max_positions]Frames = undefined;
-    try testing.expectEqual(@as(usize, max_positions), p.count());
-    try testing.expectEqual(@as(usize, max_positions), p.positions(&out).len);
+    try testing.expectEqual(@as(?Frames, 1), p.cuePoint());
+    for (0..hot_cues) |i| try testing.expectEqual(@as(?Frames, 10 + i), p.hotCue(i));
+    for (0..loops) |i| try testing.expectEqual(@as(?Loop, .{ .in = 100 + i * 10, .out = 105 + i * 10 }), p.loopAt(i));
 }
 
 test "a library's point row goes into the set by its shape" {
@@ -260,10 +218,6 @@ test "a library's point row goes into the set by its shape" {
     const hot: library.Point = .{ .kind = .hot_cue, .slot = 1, .frame = 5, .end_frame = null, .swatch = null, .colour = null, .name = null };
     try p.put(hot.where().?, 1000);
     try testing.expectEqual(@as(?Frames, 5), p.hotCue(1));
-}
-
-test "a set is small and holds no optional" {
-    try testing.expect(@sizeOf(Points) <= 216);
 }
 
 test "a point cleared is not defined, its value is 0, and a set with the same points defined is the same value" {
@@ -278,7 +232,7 @@ test "a point cleared is not defined, its value is 0, and a set with the same po
     try testing.expectEqual(@as(?Frames, null), p.cuePoint());
     try testing.expectEqual(@as(?Frames, null), p.hotCue(3));
     try testing.expectEqual(@as(?Loop, null), p.loopAt(5));
-    try testing.expectEqual(@as(usize, 1), p.count());
+    try testing.expectEqual(@as(Points.Mask, 0), p.defined);
     // what was set and then cleared leaves nothing behind
     try testing.expect(std.meta.eql(Points{}, p));
     // one point cleared leaves the others as they were

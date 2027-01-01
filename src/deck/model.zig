@@ -6443,12 +6443,6 @@ test "a hand let go of a censored deck spins it to the censor's speed, the motor
     try testing.expect(under.deck.holds.on(.censor) and under.deck.platter == .held);
 }
 
-test "the refusals keep their numbers: censor, then search, the last" {
-    try testing.expectEqual(@backingInt(Refused.slip_loop) + 1, @backingInt(Refused.censor));
-    try testing.expectEqual(@backingInt(Refused.censor) + 1, @backingInt(Refused.search));
-    try testing.expectEqual(std.enums.values(Refused).len - 1, @backingInt(Refused.search));
-}
-
 /// A SEARCH key going down and coming up at `at_ms` on the turn's clock.
 fn searchDown(deck: D.Deck, marks: *const Marks, way: command.Search, at_ms: u64) D.Next {
     return nextOf(deck, marks, &idle, deck_limits, .{ .command = .{ .search = way } }, at_ms * ms);

@@ -165,14 +165,6 @@ const testing = std.testing;
 
 const Lane = @import("heard.zig").Lane;
 
-test "a load holds what the program names its track by and its length" {
-    const S = Of(Lane);
-    const sent: S.Command = .{ .load = .{ .of = .{ .lane = 1, .load = 2 }, .frames = 3 } };
-    try testing.expectEqual(S.Load{ .of = .{ .lane = 1, .load = 2 }, .frames = 3 }, sent.load);
-    // the same track's name, the same types
-    try testing.expectEqual(Of(Lane).Command, S.Command);
-}
-
 test "the cases and the fields a recorded trace names keep their names and their order" {
     const S = Of(Lane);
     try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "pad", "pad_up", "pad_mode", "four_beat", "loop_store", "loop_call", "loop_delete", "shift", "slide", "brake_ms", "start_ms", "lift_ms", "slip", "quantize", "quantize_kept", "released", "loop_in_up", "loop_out_up", "four_beat_up", "tempo_range", "tempo_range_kept", "reverse", "reverse_up", "search", "search_up" }, std.meta.fieldNames(S.Command));

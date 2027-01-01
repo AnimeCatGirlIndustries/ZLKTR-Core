@@ -283,7 +283,7 @@ test "Serato's markers are the hot cues and the loops of their indexes, a millis
     try testing.expectEqual(@as(?Frames, 44), p.hotCue(7));
     try testing.expectEqual(@as(?points.Loop, .{ .in = 88_200, .out = 176_400 }), p.loopAt(2));
     try testing.expectEqual(@as(?Frames, null), p.cuePoint());
-    try testing.expectEqual(@as(usize, 1 + 2 + 2), p.count());
+    try testing.expectEqual(3, @popCount(p.defined));
 }
 
 test "an entry the model has no place for, one past the track's end and a loop of no frame are left out and counted" {
@@ -296,7 +296,7 @@ test "an entry the model has no place for, one past the track's end and a loop o
         .{ .cue = .{ .index = 3, .ms = 9999, .rgb = 0, .name = "" } },
     }, 44_100, 441_000, &p);
     try testing.expectEqual(@as(u32, 4), left_out);
-    try testing.expectEqual(@as(usize, 2), p.count());
+    try testing.expectEqual(1, @popCount(p.defined));
     try testing.expectEqual(@as(?Frames, 440_956), p.hotCue(3));
 }
 

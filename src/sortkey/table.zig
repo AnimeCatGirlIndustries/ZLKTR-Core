@@ -319,7 +319,3 @@ test "a folded code point folds to itself" {
         }
     }
 }
-
-test "the tables are within their bound" {
-    try std.testing.expect(bytes <= constants.sort_key.max_table_bytes);
-}

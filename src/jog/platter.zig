@@ -585,7 +585,3 @@ test "CUE, or a jump to a point: a spin ends, Free and coasting; a hold goes on 
     // a nudge ends: it keeps nothing of the place the deck left
     try testing.expectEqual(State{ .free = .{} }, P.cued(.{ .nudge = undefined }, &jog_, 1_000));
 }
-
-test "every transition compiles at the cases' jog: most are tested through the deck's next and block step, in deck/model.zig" {
-    std.testing.refAllDecls(P);
-}

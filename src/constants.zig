@@ -78,9 +78,6 @@ pub const points = struct {
     /// markers are read from, has eight of each.
     pub const hot_cues = 8;
     pub const loops = 8;
-    /// Every position a track can define: its beginning, the cue, each hot cue, and each
-    /// loop's two ends.
-    pub const max = 2 + hot_cues + 2 * loops;
 };
 
 /// A stem set. PROVISIONAL: the deck's deck-kinds plan ties eight to a deck's lanes, and its
@@ -378,10 +375,6 @@ pub const rt = struct {
     /// atomics.
     pub const atomic_bits = 32;
 };
-
-test "the usual set of points is 26 positions" {
-    try std.testing.expectEqual(26, points.max);
-}
 
 test "the tempo limits are a range" {
     try std.testing.expect(tempo.min_bpm > 0 and tempo.min_bpm < tempo.max_bpm);

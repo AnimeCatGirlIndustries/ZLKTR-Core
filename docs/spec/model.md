@@ -67,7 +67,7 @@ bytes, compared as bytes.
 |---|---|
 | `File.quality` | how good the encoding is: any lossless file above any lossy one |
 | `Stem.valid` | the index is one of the set's |
-| `Point.valid(length)` | the point is one of the 26, inside its track, a loop's end after its start, its swatch one of the palette's |
+| `Point.valid(length)` | the point is one of the 17, inside its track, a loop's end after its start, its swatch one of the palette's |
 
 Where a field's type says more than its column, each for a stated reason:
 
@@ -213,10 +213,9 @@ table (`rt.Published`), no float, no next-beat search, no stated-bar flag. A gri
 ## Points
 
 [`model/points.zig`](../../src/model/points.zig). A track's defined points as one value: the
-cue, eight hot cues, eight loops, and a word of which are defined, 212 bytes with no
+cue, eight hot cues, eight loops, and a word of which are defined, 208 bytes with no
 optional in it. `set` and `setLoop` refuse what is no point by name; `put` takes a library
-row's typed shape (`Point.where()`), so a row and the set meet in one place; `count` and
-`positions` give what a deck keeps resident; `clear` takes a point out ([below](#a-cleared-point-and-a-loop-of-beats)).
+row's typed shape (`Point.where()`), so a row and the set meet in one place; `clear` takes a point out ([below](#a-cleared-point-and-a-loop-of-beats)).
 Jumping to a point is the deck's.
 
 ### A cleared point, and a loop of beats

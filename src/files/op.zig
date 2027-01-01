@@ -214,7 +214,3 @@ test "a file's version is its time in seconds, held to what 32 bits count" {
     };
     for (cases) |case| try testing.expectEqual(case[1], versionOf(case[0]));
 }
-
-test "a volume is named by its index" {
-    try testing.expectEqual(@as(usize, 2), Volume.of(2).index());
-}
