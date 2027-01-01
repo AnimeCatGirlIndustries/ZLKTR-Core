@@ -6,7 +6,7 @@
 //! program, makes no system call, takes no memory after its values exist, and every call's
 //! work has a bound that is stated where the call is. docs/spec/draw.md.
 //!
-//!   cmd     a draw command: a fill or a run of glyphs, in an ink at a cover
+//!   cmd     a draw command: a fill, a run of glyphs or a waveform, in an ink at a cover
 //!   text    a run of text as placed glyphs, and the face they are of
 //!   wave    a waveform's arithmetic: the columns a row shows, a row's look at a width
 //!   list    a frame's commands, in a store of a fixed size

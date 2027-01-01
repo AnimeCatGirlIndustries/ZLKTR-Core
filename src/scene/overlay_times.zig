@@ -52,7 +52,7 @@ pub fn Of(comptime N: type) type {
 
         const ms = std.time.ns_per_ms;
         /// A time well past the clock's start.
-        const t0: u64 = 100 * std.time.ns_per_s;
+        const t0 = @import("testing.zig").t0;
 
         test "never adjusted, the panel is gone whatever the clock" {
             const never: Times = .{};

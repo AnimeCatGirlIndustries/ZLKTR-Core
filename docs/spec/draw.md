@@ -4,9 +4,8 @@
 
 What an application asks to have drawn, as a list of commands, and what a display is given
 to draw it from. An application fills a list; a target's display, with its own graphics,
-draws it. Neither knows the other. The deck's screen is drawn this way, and the desktop is to
-draw the same screen while it is developed there ("everything to be as portable as
-possible to allow more development there with final verification in the emulator").
+draws it. Neither knows the other. The deck's screen is drawn this way. Proposed in
+[ui.md](ui.md): a desktop's window is painted from the same lists.
 
 | File | Holds |
 |---|---|
@@ -23,7 +22,6 @@ possible to allow more development there with final verification in the emulator
 | `src/scene/` ([scene.md](scene.md)) | a frame's list built from the screen's model |
 | `zlktr-xz`, `src/deck/display/xdj_xz/` | the unit's display: a list painted by its 3D core into its panel's buffers |
 | `zlktr-xz`, `src/deck/threads/Draw.zig` | `pace.turn` on each frame shown or period passed |
-| the desktop | the same lists, painted by its own display, to develop the screen there |
 
 ## Interfaces
 
@@ -31,6 +29,10 @@ Pure: no I/O, no system call, no allocation.
 
 - A `List` is the caller's, sized at compile time (`Spec`: commands, glyphs) and reset each
   frame.
+- A list is built and drawn by one build of one program. It is kept in no file and sent to
+  no other program, so `Op`'s numbers and a command's bytes are no stored format. The
+  byte form [ui.md](ui.md) proposes for a list that crosses a language boundary fixes
+  them when it is built.
 - A text command's bytes are read in the call that places them, and placed glyphs are kept
   in the list.
 - Nothing borrowed outlives the call but a frame's waveform sources, which the caller keeps
@@ -58,8 +60,8 @@ are the caller's.
 
 ## What stays in zlktr-xz
 
-Every display: `display/xdj_xz/` (the 3D core's painter, its atlas and its limits), and the
-draw thread.
+Every display: `src/deck/display/xdj_xz/` (the 3D core's painter, its atlas and its limits),
+and the draw thread.
 
 ## How it is checked
 

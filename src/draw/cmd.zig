@@ -25,33 +25,31 @@ pub const Rect = extern struct {
     h: u16,
 };
 
-/// What a command draws. The numbers are a list's own: a case is retired, never
-/// renumbered.
+/// What a command draws.
 pub const Op = enum(u8) {
     /// Every pixel of the rectangle takes the ink over what is there, at the cover.
-    fill = 0,
+    fill,
     /// A run of glyphs of the face the display was given, each at its place from the
     /// rectangle's top left (text.zig): a glyph's own coverage at a pixel, from the face's
     /// page, is the ink's cover there, under the command's. The rectangle is the run's
     /// line: as wide as the pen moved, as tall as the face's line.
-    glyphs = 1,
+    glyphs,
     /// A whole track's waveform down the rectangle, its start at the top (wave.zig says
     /// what each pixel row is), in the ink: a pixel a row lights is the ink at the row's
     /// cover, under the command's. `source` says which of the frame's waveforms.
-    wave_whole = 2,
+    wave_whole,
     /// A track's detail rows scrolling down the rectangle, one a pixel row, time running up
     /// the picture: what comes later is above. `arg` is the place at the rectangle's top
     /// edge (wave.zig says what each pixel row is); `source` which of the frame's waveforms.
-    wave_up = 3,
-    // 4 was a scrolling waveform with time running down the picture, which nothing drew:
-    // retired, never to be given to another case
+    wave_up,
 };
 
 pub const Cmd = extern struct {
     op: Op,
     ink: Ink,
     cover: u8,
-    /// `wave_whole`: which of the frame's waveforms it draws. 0 for any other command.
+    /// `wave_whole`, `wave_up`: which of the frame's waveforms it draws. 0 for any other
+    /// command.
     source: u8,
     rect: Rect,
     /// `glyphs`: the run's first glyph in the list's store of placed glyphs in its low half,

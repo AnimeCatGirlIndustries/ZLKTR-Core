@@ -1,10 +1,10 @@
-//! The settings a DJ chooses, as one table every program uses: the rows of a drive's
-//! `deck.conf`, its names, kinds, defaults and scope, so the deck and the desktop
-//! read and write one file the same way. docs/spec/settings.md.
+//! The settings a DJ chooses, as one table: the rows of a drive's `deck.conf`, its names,
+//! kinds, defaults and scope, defined once for every program that reads or writes the
+//! file. docs/spec/settings.md.
 //!
 //! A row is data; a new setting is a line in `rows`. Every value is 32 bits: an integer as
 //! itself, a boolean as 0 or 1, a choice as its option's place. The kinds are those some
-//! row uses; a kind comes with its first row (colour, choice, set). How many decks a
+//! row uses; a kind comes with its first row (colour, set). How many decks a
 //! setting of a deck's scope has a value for is the program's, a machine fact, and is the
 //! table's parameter.
 //!
@@ -19,8 +19,8 @@ pub const Scope = enum {
 };
 
 pub const Kind = union(enum) {
-    /// A whole number from `min` to `max`, a multiple of `step` above `min`.
-    integer: struct { min: u32, max: u32, step: u32 = 1 },
+    /// A whole number from `min` to `max`.
+    integer: struct { min: u32, max: u32 },
     /// Written `on` or `off`.
     boolean,
     /// One of these options, written in a file by its name and held in a program as its
@@ -49,7 +49,7 @@ const curves = [_]Option{ .{ .name = "curve1" }, .{ .name = "curve2" }, .{ .name
 const attenuations = [_]Option{ .{ .name = "0db", .value = 0 }, .{ .name = "-6db", .value = -6 }, .{ .name = "-12db", .value = -12 } };
 
 /// A deck's tempo ranges, each option standing for its parts a hundred of the track's own
-/// speed at the slider's stop. The owner's choice.
+/// speed at the slider's stop. The four are a choice.
 const tempo_ranges = [_]Option{ .{ .name = "6", .value = 6 }, .{ .name = "10", .value = 10 }, .{ .name = "16", .value = 16 }, .{ .name = "50", .value = 50 } };
 
 /// Every setting. A new one is a line here.
@@ -59,16 +59,17 @@ pub const rows = [_]Row{
     .{ .name = "vinyl.brake_ms", .kind = .{ .integer = .{ .min = 0, .max = 5000 } }, .default = 0, .scope = .deck, .label = "Brake", .unit = "ms" },
     .{ .name = "vinyl.start_ms", .kind = .{ .integer = .{ .min = 0, .max = 5000 } }, .default = 0, .scope = .deck, .label = "Start", .unit = "ms" },
     // how fast a deck's speed returns to its tempo when a hand lifts off its jog: a speed
-    // of one in this many ms (`zlktr-xz`'s controls, D117, D118; set by ear)
+    // of one regained in this many ms (`zlktr-xz`'s controls). 100 ms is a choice
     .{ .name = "vinyl.lift_ms", .kind = .{ .integer = .{ .min = 0, .max = 5000 } }, .default = 100, .scope = .deck, .label = "Lift", .unit = "ms" },
     .{ .name = "vinyl.locked", .kind = .boolean, .default = 0, .scope = .deck, .label = "Lock" },
-    // what both jogs' displays show, set together from the menu (`zlktr-xz`'s jog display;
-    // default simple, as the stock start sends it)
+    // what both jogs' displays show, one value for the two (`zlktr-xz`'s jog display).
+    // `simple` is the mode of the other program's status frame kept from the unit
     .{ .name = "jog.display", .kind = .{ .choice = &.{ .{ .name = "info" }, .{ .name = "simple" }, .{ .name = "artwork" } } }, .default = 1, .label = "Jog display" },
-    // the mixer's settings: each moved alone in the mixer's frame on the unit within 2 ms
-    // under the stock utility menu (`zlktr-xz`'s links line, its links.md, "The mixer's
-    // settings"). The bytes are the deck's; these rows are only the settings' meaning, and
-    // the defaults the unit's own
+    // the mixer's settings: each a field of the frame `zlktr-xz` writes to the unit's mixer
+    // (its `links/mixer_frame.zig`; its links.md, "The mixer's settings"), a choice's
+    // options the field's values in their order. The bytes are the deck's; these rows are
+    // only the settings' meaning. The defaults are the other program's, as its frame was
+    // recorded on the unit; the mixer's own values at its start are not measured
     .{ .name = "mixer.channel_fader_curve", .kind = .{ .choice = &curves }, .default = 1, .label = "Channel fader curve" },
     .{ .name = "mixer.crossfader_curve", .kind = .{ .choice = &curves }, .default = 1, .label = "Crossfader curve" },
     .{ .name = "mixer.master_attenuator", .kind = .{ .choice = &attenuations }, .default = 0, .label = "Master attenuator", .unit = "dB" },
@@ -81,7 +82,7 @@ pub const rows = [_]Row{
     // beat (docs/spec/deck.md, "Quantize"). On until the key says otherwise: a first value
     .{ .name = "quantize", .kind = .boolean, .default = 1, .label = "Quantize" },
     // a deck's tempo range, which TEMPO RANGE goes through in the options' order
-    // (docs/spec/deck.md, "The tempo's range"). The owner's choice: 10 until the key says
+    // (docs/spec/deck.md, "The tempo's range"). A choice: 10 until the key says
     // otherwise
     .{ .name = "tempo.range", .kind = .{ .choice = &tempo_ranges }, .default = 1, .scope = .deck, .label = "Tempo range", .unit = "%" },
 };
@@ -96,7 +97,7 @@ comptime {
 /// Whether `value` is one a setting of `kind` takes.
 pub fn valid(kind: Kind, value: u32) bool {
     return switch (kind) {
-        .integer => |k| value >= k.min and value <= k.max and (value - k.min) % k.step == 0,
+        .integer => |k| value >= k.min and value <= k.max,
         .boolean => value <= 1,
         .choice => |options| value < options.len,
     };
@@ -180,12 +181,15 @@ pub fn Settings(comptime deck_count: u8) type {
 
 const testing = std.testing;
 const config_file = @import("config_file.zig");
-const Codec = config_file.Codec;
+
+/// The table the tests read and write, two decks' worth, and its codec.
+const Table = Settings(2);
+const C = config_file.Codec(Table);
 
 /// A file of one line, which is wrong and sets nothing.
-fn expectWrong(comptime C: type, why: config_file.Why, file: []const u8) !void {
-    const base = Settings(2).Values.defaults();
-    var values: Settings(2).Values = undefined;
+fn expectWrong(why: config_file.Why, file: []const u8) !void {
+    const base = Table.Values.defaults();
+    var values: Table.Values = undefined;
     var wrong: [1]config_file.Wrong = undefined;
     try testing.expectEqual(config_file.Read{ .wrong = 1 }, try C.parse(file, &base, &values, &wrong));
     try testing.expectEqual(config_file.Wrong{ .line = 1, .why = why }, wrong[0]);
@@ -193,8 +197,6 @@ fn expectWrong(comptime C: type, why: config_file.Why, file: []const u8) !void {
 }
 
 test "the table's values are read from deck.conf and written back as they were" {
-    const Table = Settings(2);
-    const C = Codec(Table);
     const base = Table.Values.defaults();
     var values: Table.Values = undefined;
     const file = "vinyl.locked = on\ndeck2.vinyl.brake_ms = 1500\n";
@@ -210,42 +212,34 @@ test "the table's values are read from deck.conf and written back as they were" 
 }
 
 test "a deck's lift is set one deck at a time, and refused out of its range" {
-    const Table = Settings(2);
-    const C = Codec(Table);
     const base = Table.Values.defaults();
     const row = Table.find("vinyl.lift_ms").?;
     try testing.expectEqual(@as(u32, 100), base.v[row][0]);
     var values: Table.Values = undefined;
     try testing.expectEqual(config_file.Read{ .set = 1 }, try C.parse("deck2.vinyl.lift_ms = 250\n", &base, &values, &.{}));
     try testing.expectEqual([2]u32{ 100, 250 }, values.v[row]);
-    try expectWrong(C, .wrong_value, "vinyl.lift_ms = 5001\n");
+    try expectWrong(.wrong_value, "vinyl.lift_ms = 5001\n");
 }
 
 test "a value a setting does not take is refused by name" {
-    const Table = Settings(2);
-    const C = Codec(Table);
     for ([_][]const u8{ "vinyl.brake_ms = 5001\n", "vinyl.start_ms = -1\n", "vinyl.locked = yes\n", "vinyl.brake_ms = 1.5\n" }) |file| {
-        try expectWrong(C, .wrong_value, file);
+        try expectWrong(.wrong_value, file);
     }
-    try expectWrong(C, .unknown_setting, "vinyl.speed = 1\n");
+    try expectWrong(.unknown_setting, "vinyl.speed = 1\n");
 }
 
 test "a choice is written by its name, held as its place, and refuses any other word" {
-    const Table = Settings(2);
-    const C = Codec(Table);
     const base = Table.Values.defaults();
     var values: Table.Values = undefined;
     const row = Table.find("jog.display").?;
     try testing.expectEqual(@as(u32, 1), base.v[row][0]); // simple
     try testing.expectEqual(config_file.Read{ .set = 1 }, try C.parse("jog.display = artwork\n", &base, &values, &.{}));
     try testing.expectEqual(@as(u32, 2), values.v[row][0]);
-    try expectWrong(C, .wrong_value, "jog.display = Simple\n");
-    try expectWrong(C, .no_such_deck, "deck1.jog.display = info\n");
+    try expectWrong(.wrong_value, "jog.display = Simple\n");
+    try expectWrong(.no_such_deck, "deck1.jog.display = info\n");
 }
 
 test "the mixer's settings: one for the machine, the unit's defaults, written by name" {
-    const Table = Settings(2);
-    const C = Codec(Table);
     const base = Table.Values.defaults();
     const defaults = [_]struct { []const u8, u32 }{
         .{ "mixer.channel_fader_curve", 1 }, .{ "mixer.crossfader_curve", 1 },
@@ -265,12 +259,11 @@ test "the mixer's settings: one for the machine, the unit's defaults, written by
     try testing.expectEqual(config_file.Read{ .set = 3 }, try C.parse("mixer.booth_attenuator = -12db\nmixer.peak_limiter = off\nmixer.master_eq = master_out_and_booth\n", &base, &values, &.{}));
     try testing.expectEqual(@as(u32, 2), values.v[Table.find("mixer.booth_attenuator").?][0]);
     try testing.expectEqual(@as(u32, 0), values.v[Table.find("mixer.peak_limiter").?][0]);
-    try expectWrong(C, .no_such_deck, "deck1.mixer.eq_curve = isolator\n");
-    try expectWrong(C, .wrong_value, "mixer.master_attenuator = -6\n");
+    try expectWrong(.no_such_deck, "deck1.mixer.eq_curve = isolator\n");
+    try expectWrong(.wrong_value, "mixer.master_attenuator = -6\n");
 }
 
 test "the longest value fits, and a boolean is on or off" {
-    const Table = Settings(2);
     try testing.expectEqual(@as(usize, 20), Table.max_value_bytes); // "master_out_and_booth"
     var out: [Table.max_value_bytes]u8 = undefined;
     try testing.expectEqualStrings("5000", Table.formatValue(rows[0].kind, 5000, &out));
@@ -279,8 +272,6 @@ test "the longest value fits, and a boolean is on or off" {
 }
 
 test "tempo.range: a deck's own, 10 until it is written, each option its parts a hundred" {
-    const Table = Settings(2);
-    const C = Codec(Table);
     const row = Table.find("tempo.range").?;
     try testing.expectEqual(Scope.deck, rows[row].scope);
     const base = Table.Values.defaults();
@@ -289,17 +280,15 @@ test "tempo.range: a deck's own, 10 until it is written, each option its parts a
     var values: Table.Values = undefined;
     try testing.expectEqual(config_file.Read{ .set = 2 }, try C.parse("deck1.tempo.range = 50\ndeck2.tempo.range = 6\n", &base, &values, &.{}));
     try testing.expectEqual([2]u32{ 3, 0 }, values.v[row]);
-    try expectWrong(C, .wrong_value, "tempo.range = 8\n");
+    try expectWrong(.wrong_value, "tempo.range = 8\n");
 }
 
 test "quantize: one for the machine, on until it is written off" {
-    const Table = Settings(2);
-    const C = Codec(Table);
     const row = Table.find("quantize").?;
     const base = Table.Values.defaults();
     try testing.expectEqual(@as(u32, 1), base.v[row][0]);
     var values: Table.Values = undefined;
     try testing.expectEqual(config_file.Read{ .set = 1 }, try C.parse("quantize = off\n", &base, &values, &.{}));
     try testing.expectEqual(@as(u32, 0), values.v[row][0]);
-    try expectWrong(C, .no_such_deck, "deck2.quantize = off\n");
+    try expectWrong(.no_such_deck, "deck2.quantize = off\n");
 }

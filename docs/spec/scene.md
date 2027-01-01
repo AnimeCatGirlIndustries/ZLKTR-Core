@@ -2,8 +2,8 @@
 
 The deck's screen as a frame's list of draw commands, built from a screen model of plain
 fields or this library's own types, and nothing else, so that the same model is the same list
-every time. The deck builds its screen with it; the desktop is to build the same screen from
-a model it makes, to develop the screen there and verify it last on the emulator and the unit.
+every time. The deck builds its screen with it. Proposed in [ui.md](ui.md): a desktop's
+window is drawn from the same scene.
 
 | File | Holds |
 |---|---|
@@ -18,13 +18,13 @@ a model it makes, to develop the screen there and verify it last on the emulator
 | `scene/targets.zig` | every touch target's place, by the same boxes the scene draws, and the target at a place (`at`), which `ui.step` asks ([ui.md](ui.md)) |
 | `scene/cell.zig`, `scene/palette.zig` | a cell's text and mark; the inks by what each is for, and their colours |
 | `scene/face.zig`, `scene/face/` | the face: Spleen 8x16, read at compile time into a `draw.Face` and its page |
+| `scene/testing.zig` | what the parts' tests share: what a run of glyphs says (`saidBy`) and a moment on the clock (`t0`). Test code alone |
 
 | Caller | For |
 |---|---|
 | `zlktr-xz`, `src/deck/threads/Draw.zig` | a frame each refresh, from the model its `threads/screen_model.zig` makes of what the threads publish, and the browser's page as the navigator publishes it |
 | `ui` (`src/ui/model.zig`) | `targets.at` for the target a touch is on, `overlay_times` for when a deck's panel is whole |
 | `zlktr-xz`, `src/deck/control/step.zig` | the scene it hands `ui.step`; `targets.Browser` and `overlay_times.Times`, as it tells the screen the browser's choice and a panel's times |
-| the desktop | the same frames from a model it makes, drawn by its own display |
 
 ## Interfaces
 
@@ -57,26 +57,29 @@ The model's parts, in the scene's own types or this library's:
 
 | Part | Is |
 |---|---|
-| A deck's view, `decks.DeckView` | its name, transport, tempo, waveform sources, place and length, cue, loop (the deck's own `LoopView`: its state and its ends) and the power of two of beats it is long when it is one (`loop_beats`), the hot cues set (`hot`, by number, in frames), the stored loops kept (`loops`, by number, each a `sinc.Loop`, its two ends in frames), the track's grid (`grid`, a pointer to `model.grid.Grid` in the deck's frames, or none), what the pads send (`pads`: HOT CUE, BEAT LOOP, SLIP LOOP or BEAT JUMP, or none to say nothing of them), whether quantize is on (`quantize`) and whether slip is (`slip`), and the next track loading or its `Refusal`. A field left at its default draws nothing: a program that fills none of the last five draws what it drew before them |
+| A deck's view, `decks.DeckView` | its name, transport, tempo, waveform sources, place and length, cue, loop (the deck's own `LoopView`: its state and its ends) and the power of two of beats it is long when it is one (`loop_beats`), the hot cues set (`hot`, by number, in frames), the stored loops kept (`loops`, by number, each a `sinc.Loop`, its two ends in frames), the track's grid (`grid`, a pointer to `model.grid.Grid` in the deck's frames, or none), what the pads send (`pads`: HOT CUE, BEAT LOOP, SLIP LOOP or BEAT JUMP, or none to say nothing of them), whether quantize is on (`quantize`) and whether slip is (`slip`), and the next track loading or its `Refusal`. Each of `loop_beats`, `hot`, `loops`, `grid`, `pads`, `quantize`, `slip` and the next track left at its default draws nothing |
 | The overlay's, `overlay.PanelView` | core's `control.vinyl`, and two moments, `units.MonoNs` |
 | A menu, `menu.Shown` | the tabs' names, the tab shown, its scroll and its rows, each a label, a value or none for a heading, dim or not, touched or not |
 | A browser page | this library's `browser.Page` ([browser.md](browser.md#a-row-and-a-page)) |
 | The pairing, `pairing.Pairing` | core's `ninep.pairs` view, and the last desktop's name, at most `discovery.name_most` |
 
 Of this library the scene takes `control.vinyl`, `Refusal`, `browser` (a page, its rows, a
-socket's drive), `files.Fault`, `ninep.pairs`' view, `discovery.name_most`, `model.grid` (a
-deck's beats and its tempo), `model.points`' count of stored loops, and the deck's own words
-for a loop and a pad mode (`LoopView`, `sinc.Loop`, `PadMode`), and those suffice: nothing of a program is reached.
+socket's drive) and `constants.browser`, `files.Fault`, `ninep.pairs`' view, `ids.Uid`,
+`discovery.name_most`, `model.grid` (a deck's beats and its tempo), `model.points`' counts
+of hot cues and stored loops, `model.waveform`'s frames a detail row, `units`, `ui`'s
+`Target` and `Showing` (what `targets.at` gives and is asked with), and the
+deck's own words for a loop and a pad mode (`LoopView`, `sinc.Loop`, `PadMode`): nothing of
+a program is reached.
 
 ## The face
 
 Spleen 8x16 by Frederic Cambus, BSD 2-Clause. Its BDF, cut to U+0020 to U+007E and U+00A0 to
 U+00FF (191 glyphs), and its LICENSE sit under `src/scene/face/`, with the README of the cut
 (the release, its hash, the cut's command) and each file's SHA-256, as `third_party/minimp3`'s
-README is. They sit under `src/`, not `third_party/`, because this library has no build-time
-imports (`zlktr-xz` builds it from `src/root.zig` by path), and `@embedFile` reaches only
-under `src/`. `face.zig` reads the BDF at compile time into the glyphs and a page of 250 by
-144. The licence's notice is kept with the files.
+README is. They sit under `src/`, not `third_party/`, because the library's module is rooted
+at `src/root.zig` and `@embedFile` reaches only under a module's root. `face.zig` reads the
+BDF at compile time into the glyphs and a page of 250 by 144. The licence's notice is kept
+with the files.
 
 ## Rules met
 

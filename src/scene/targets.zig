@@ -17,7 +17,6 @@ const Showing = target.Showing;
 pub fn Of(comptime N: type) type {
     return struct {
         const layout = N.layout;
-        const screen = layout;
 
         /// A rectangle of the screen.
         pub const Box = struct {
@@ -42,8 +41,6 @@ pub fn Of(comptime N: type) type {
         /// The parts a touch acts on.
         pub const touched = [_]Part{ .lock, .immediate, .turntable, .power, .beat, .eighth, .quarter, .half, .one };
 
-        const parts = std.enums.values(Part).len;
-
         /// Where a part is on the panel: its row, and its column of two.
         fn place(part: Part) struct { row: u16, column: u16 } {
             return switch (part) {
@@ -64,24 +61,24 @@ pub fn Of(comptime N: type) type {
 
         /// The panel: six rows of two cells, the space round and between them.
         const panel_rows = 6;
-        const width = screen.overlay_width;
-        const height = panel_rows * screen.overlay_row + (panel_rows + 1) * screen.overlay_pad;
-        const cell_w = (width - 3 * screen.overlay_pad) / 2;
+        const width = layout.overlay_width;
+        const height = panel_rows * layout.overlay_row + (panel_rows + 1) * layout.overlay_pad;
+        const cell_w = (width - 3 * layout.overlay_pad) / 2;
 
         comptime {
             // inside the deck's half, and above the playhead's line, which stays in sight
-            std.debug.assert(width <= (layout.panel_width - 2 * screen.flank_width) / N.deck_count);
-            std.debug.assert(screen.overlay_top + height <= screen.header_height + screen.playhead_row);
+            std.debug.assert(width <= (layout.panel_width - 2 * layout.flank_width) / N.deck_count);
+            std.debug.assert(layout.overlay_top + height <= layout.header_height + layout.playhead_row);
         }
 
         /// A deck's panel when whole: against the deck's outer edge, the left deck's on its left.
         pub fn panel(deck: layout.Deck) Box {
             return .{
                 .x = switch (deck) {
-                    .left => screen.flank_width,
-                    .right => layout.panel_width - screen.flank_width - width,
+                    .left => layout.flank_width,
+                    .right => layout.panel_width - layout.flank_width - width,
                 },
-                .y = screen.overlay_top,
+                .y = layout.overlay_top,
                 .w = width,
                 .h = height,
             };
@@ -92,10 +89,10 @@ pub fn Of(comptime N: type) type {
             const p = panel(deck);
             const cell = place(part);
             return .{
-                .x = p.x + @as(i16, @intCast(screen.overlay_pad + cell.column * (cell_w + screen.overlay_pad))),
-                .y = p.y + @as(i16, @intCast(screen.overlay_pad + cell.row * (screen.overlay_row + screen.overlay_pad))),
+                .x = p.x + @as(i16, @intCast(layout.overlay_pad + cell.column * (cell_w + layout.overlay_pad))),
+                .y = p.y + @as(i16, @intCast(layout.overlay_pad + cell.row * (layout.overlay_row + layout.overlay_pad))),
                 .w = cell_w,
-                .h = screen.overlay_row,
+                .h = layout.overlay_row,
             };
         }
 
@@ -113,32 +110,32 @@ pub fn Of(comptime N: type) type {
         pub fn opener(deck: layout.Deck) Box {
             return .{
                 .x = switch (deck) {
-                    .left => screen.overlay_pad,
-                    .right => layout.panel_width - screen.flank_width + screen.overlay_pad,
+                    .left => layout.overlay_pad,
+                    .right => layout.panel_width - layout.flank_width + layout.overlay_pad,
                 },
-                .y = screen.overlay_top,
-                .w = screen.flank_width - 2 * screen.overlay_pad,
-                .h = 3 * screen.overlay_row - screen.overlay_pad,
+                .y = layout.overlay_top,
+                .w = layout.flank_width - 2 * layout.overlay_pad,
+                .h = 3 * layout.overlay_row - layout.overlay_pad,
             };
         }
 
         /// The menu when open: between the side columns, under the decks' bands.
         pub const menu: Box = .{
-            .x = screen.flank_width,
-            .y = screen.header_height,
-            .w = layout.panel_width - 2 * screen.flank_width,
-            .h = layout.panel_height - screen.header_height,
+            .x = layout.flank_width,
+            .y = layout.header_height,
+            .w = layout.panel_width - 2 * layout.flank_width,
+            .h = layout.panel_height - layout.header_height,
         };
 
         /// The `i`th of `n` cells along the menu's top, the space round them: the tabs, and the
         /// browser's buttons in their place.
         fn topCell(i: u16, comptime n: u16) Box {
-            const w = (menu.w - (n + 1) * screen.menu_pad) / n;
+            const w = (menu.w - (n + 1) * layout.menu_pad) / n;
             return .{
-                .x = menu.x + @as(i16, @intCast(screen.menu_pad + i * (w + screen.menu_pad))),
-                .y = menu.y + screen.menu_pad,
+                .x = menu.x + @as(i16, @intCast(layout.menu_pad + i * (w + layout.menu_pad))),
+                .y = menu.y + layout.menu_pad,
                 .w = w,
-                .h = screen.menu_tab,
+                .h = layout.menu_tab,
             };
         }
 
@@ -146,30 +143,30 @@ pub fn Of(comptime N: type) type {
         /// rows, and the browser's.
         fn rowIn(top: i16, n: u16, h: u16) Box {
             return .{
-                .x = menu.x + screen.menu_pad,
+                .x = menu.x + layout.menu_pad,
                 .y = top + @as(i16, @intCast(n * h)),
-                .w = menu.w - 2 * screen.menu_pad,
+                .w = menu.w - 2 * layout.menu_pad,
                 .h = h,
             };
         }
 
         /// Where the rows are: under the tabs to the menu's foot, the space round them.
-        const rows_top = menu.y + screen.menu_pad + screen.menu_tab + screen.menu_pad;
-        const rows_h = menu.y + menu.h - screen.menu_pad - rows_top;
+        const rows_top = menu.y + layout.menu_pad + layout.menu_tab + layout.menu_pad;
+        const rows_h = menu.y + menu.h - layout.menu_pad - rows_top;
 
         /// The rows a tab shows at once.
-        pub const rows_fit: u16 = rows_h / screen.menu_row;
+        pub const rows_fit: u16 = rows_h / layout.menu_row;
 
         /// The `i`th tab's place along the menu's top, of `layout.menu_tabs`: the program
         /// names the tabs and says what each holds.
         pub fn tabBox(i: u16) Box {
-            std.debug.assert(i < screen.menu_tabs);
-            return topCell(i, screen.menu_tabs);
+            std.debug.assert(i < layout.menu_tabs);
+            return topCell(i, layout.menu_tabs);
         }
 
         /// The tab a touch at x, y on the open menu is on, by its place: none off them.
         fn tabAt(x: i32, y: i32) ?u16 {
-            for (0..screen.menu_tabs) |i| {
+            for (0..layout.menu_tabs) |i| {
                 if (tabBox(@intCast(i)).holds(x, y)) return @intCast(i);
             }
             return null;
@@ -178,7 +175,7 @@ pub fn Of(comptime N: type) type {
         /// The place of the row shown `n` rows from the top, of `rows_fit`.
         pub fn rowBox(n: u16) Box {
             std.debug.assert(n < rows_fit);
-            return rowIn(rows_top, n, screen.menu_row);
+            return rowIn(rows_top, n, layout.menu_row);
         }
 
         /// The row shown a touch at x, y on the open menu is on, counted from the top: none off
@@ -203,8 +200,8 @@ pub fn Of(comptime N: type) type {
         pub const BrowserPart = enum { up, open, previous, next, refresh, close };
         /// The browser's rows: under the line saying where it is, which takes a tab's row; a touch
         /// target's height each, to the menu's foot.
-        pub const browser_rows_top = rows_top + screen.menu_row;
-        pub const browser_rows_fit: u8 = (menu.y + menu.h - screen.menu_pad - browser_rows_top) / screen.overlay_row;
+        pub const browser_rows_top = rows_top + layout.menu_row;
+        pub const browser_rows_fit: u8 = (menu.y + menu.h - layout.menu_pad - browser_rows_top) / layout.overlay_row;
 
         /// A button's place.
         pub fn browserButton(part: BrowserPart) Box {
@@ -214,14 +211,14 @@ pub fn Of(comptime N: type) type {
         /// The place of the row shown `n` rows from the top, of `browser_rows_fit`.
         pub fn browserRow(n: u8) Box {
             std.debug.assert(n < browser_rows_fit);
-            return rowIn(browser_rows_top, n, screen.overlay_row);
+            return rowIn(browser_rows_top, n, layout.overlay_row);
         }
 
         /// A row's right end, where what it is is drawn: on the browser's first page a present
         /// stick's `EJECT`, a target of its own.
         pub fn browserRowEnd(n: u8) Box {
             const row = browserRow(n);
-            return .{ .x = row.x + @as(i16, @intCast(row.w - screen.browser_row_end)), .y = row.y, .w = screen.browser_row_end, .h = row.h };
+            return .{ .x = row.x + @as(i16, @intCast(row.w - layout.browser_row_end)), .y = row.y, .w = layout.browser_row_end, .h = row.h };
         }
 
         /// A touch on the browser: a toolbar button, a row's right end, or the rest of a row.
@@ -237,10 +234,10 @@ pub fn Of(comptime N: type) type {
 
         /// The pairing code's box, while a code stands: centred across both decks under the bands.
         pub const pairing: Box = .{
-            .x = (layout.panel_width - screen.pairing_width) / 2,
-            .y = screen.header_height + (layout.panel_height - screen.header_height - screen.pairing_height) / 2,
-            .w = screen.pairing_width,
-            .h = screen.pairing_height,
+            .x = (layout.panel_width - layout.pairing_width) / 2,
+            .y = layout.header_height + (layout.panel_height - layout.header_height - layout.pairing_height) / 2,
+            .w = layout.pairing_width,
+            .h = layout.pairing_height,
         };
 
         /// What a touch on the code's box acts on: its CANCEL; or the box, which takes a touch that
@@ -253,10 +250,10 @@ pub fn Of(comptime N: type) type {
             return switch (part) {
                 .box => pairing,
                 .cancel => .{
-                    .x = pairing.x + (pairing.w - screen.pairing_cancel_width) / 2,
-                    .y = pairing.y + @as(i16, @intCast(pairing.h - screen.menu_pad - screen.menu_tab)),
-                    .w = screen.pairing_cancel_width,
-                    .h = screen.menu_tab,
+                    .x = pairing.x + (pairing.w - layout.pairing_cancel_width) / 2,
+                    .y = pairing.y + @as(i16, @intCast(pairing.h - layout.menu_pad - layout.menu_tab)),
+                    .w = layout.pairing_cancel_width,
+                    .h = layout.menu_tab,
                 },
             };
         }
@@ -330,7 +327,7 @@ pub fn Of(comptime N: type) type {
                 try expectFound(.{ .kind = .browser_row, .index = @intCast(n) }, browserRow(@intCast(n)), .{ .over = .browser });
                 try expectFound(.{ .kind = .browser_row_end, .index = @intCast(n) }, browserRowEnd(@intCast(n)), .{ .over = .browser });
             }
-            for (0..screen.menu_tabs) |i| try expectFound(.{ .kind = .menu_tab, .index = @intCast(i) }, tabBox(@intCast(i)), .{ .over = .menu });
+            for (0..layout.menu_tabs) |i| try expectFound(.{ .kind = .menu_tab, .index = @intCast(i) }, tabBox(@intCast(i)), .{ .over = .menu });
             for (0..rows_fit) |n| try expectFound(.{ .kind = .menu_row, .index = @intCast(n) }, rowBox(@intCast(n)), .{ .over = .menu });
         }
 
@@ -422,8 +419,8 @@ pub fn Of(comptime N: type) type {
         test "the menu is between the side columns under the bands; its tabs along its top, none overlapping" {
             try testing.expectEqual(Box{ .x = 120, .y = 56, .w = 560, .h = 424 }, menu);
             try testing.expectEqual(Box{ .x = 128, .y = 64, .w = 102, .h = 40 }, tabBox(0));
-            try testing.expectEqual(Box{ .x = 568, .y = 64, .w = 102, .h = 40 }, tabBox(screen.menu_tabs - 1));
-            try testing.expect(@as(i32, tabBox(screen.menu_tabs - 1).x) + tabBox(screen.menu_tabs - 1).w <= @as(i32, menu.x) + menu.w);
+            try testing.expectEqual(Box{ .x = 568, .y = 64, .w = 102, .h = 40 }, tabBox(layout.menu_tabs - 1));
+            try testing.expect(@as(i32, tabBox(layout.menu_tabs - 1).x) + tabBox(layout.menu_tabs - 1).w <= @as(i32, menu.x) + menu.w);
             try testing.expectEqual(@as(?u16, 1), tabAt(300, 80));
             try testing.expectEqual(@as(?u16, null), tabAt(234, 80));
             try testing.expectEqual(@as(?u16, null), tabAt(60, 80));
@@ -434,7 +431,7 @@ pub fn Of(comptime N: type) type {
             try testing.expectEqual(Box{ .x = 128, .y = 112, .w = 544, .h = 24 }, rowBox(0));
             try testing.expectEqual(Box{ .x = 128, .y = 112 + 14 * 24, .w = 544, .h = 24 }, rowBox(14));
             // the last row ends inside the menu, the space at its foot
-            try testing.expect(@as(i32, rowBox(rows_fit - 1).y) + screen.menu_row <= @as(i32, menu.y) + menu.h - screen.menu_pad);
+            try testing.expect(@as(i32, rowBox(rows_fit - 1).y) + layout.menu_row <= @as(i32, menu.y) + menu.h - layout.menu_pad);
             try testing.expectEqual(@as(?u16, 0), rowAt(128, 112));
             try testing.expectEqual(@as(?u16, 14), rowAt(671, 112 + 15 * 24 - 1));
             try testing.expectEqual(@as(?u16, null), rowAt(128, 111));
@@ -456,7 +453,7 @@ pub fn Of(comptime N: type) type {
         }
 
         test "the box is up while a code stands, and for a few seconds after one ends, saying why" {
-            const t: u64 = 100 * std.time.ns_per_s;
+            const t = @import("testing.zig").t0;
             try testing.expect(pairingUp(true, null, t));
             try testing.expect(!pairingUp(false, null, t));
             try testing.expect(pairingUp(false, t, t));

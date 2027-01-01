@@ -8,7 +8,7 @@
 //! The box grows with an ease-out and is drawn alone until whole: the primitives have no
 //! clipping, so the text comes once it can no longer fall outside the box. Locked, all but
 //! the lock's toggle is drawn dark: the background's ink over it at a cover. BEAT and the
-//! fractions are drawn dim, since no deck has the beat grid they need yet.
+//! fractions are drawn dim.
 const std = @import("std");
 const draw = @import("../root.zig").draw;
 const vinyl = @import("../root.zig").control.vinyl;
@@ -199,37 +199,29 @@ pub fn Of(comptime N: type) type {
 
         /// A brake's or start's time: seconds to two places, "INSTANT" at none. The longest a time can
         /// be is its row's in core's settings table, which fits the characters.
-        pub fn valueText(ms: u32, out: *[value_chars]u8) []const u8 {
+        fn valueText(ms: u32, out: *[value_chars]u8) []const u8 {
             if (ms == 0) return instant;
             const hundredths = (@as(u32, ms) + 5) / 10;
             return std.fmt.bufPrint(out, "{d}.{d:0>2} S", .{ hundredths / 100, hundredths % 100 }) catch unreachable;
         }
 
         const testing = std.testing;
-        const Cmd = draw.Cmd;
-        const Times = overlay_times.Times;
+        const saidBy = @import("testing.zig").saidBy;
+        const t0 = @import("testing.zig").t0;
 
         const milli = std.time.ns_per_ms;
-        /// A time well past the clock's start, and a panel adjusted then.
-        const t0: u64 = 100 * std.time.ns_per_s;
-        const up: Times = (Times{}).adjust(t0);
+        /// A panel adjusted at the tests' moment.
+        const up: overlay_times.Times = (overlay_times.Times{}).adjust(t0);
         /// A frame with the panel whole, the blink on; and the same with the blink off.
         const whole_on: Frame = .{ .lit_ns = t0 + 500 * milli, .refresh = 0 };
         const whole_off: Frame = .{ .lit_ns = t0 + 500 * milli, .refresh = layout.blink_frames };
-
-        /// What a run of glyphs says, spaces left out.
-        fn said(list: *const List, c: Cmd, out: []u8) []const u8 {
-            const run = c.run();
-            for (list.placed()[run.first..][0..run.count], out[0..run.count]) |p, *o| o.* = @intCast(p.glyph);
-            return out[0..run.count];
-        }
 
         /// Whether the list has a text inside `r` that says `text`.
         fn hasText(list: *const List, r: targets.Box, text: []const u8) bool {
             var buf: [draw.text.run_most]u8 = undefined;
             for (list.items()) |c| {
                 if (c.op != .glyphs or !r.holds(c.rect.x, c.rect.y)) continue;
-                if (std.mem.eql(u8, said(list, c, &buf), text)) return true;
+                if (std.mem.eql(u8, saidBy(list.placed(), c, &buf), text)) return true;
             }
             return false;
         }
@@ -314,7 +306,7 @@ pub fn Of(comptime N: type) type {
             var fractions: usize = 0;
             for (list.items()) |c| {
                 if (c.op != .glyphs or c.ink != palette.dim) continue;
-                const text = said(&list, c, &buf);
+                const text = saidBy(list.placed(), c, &buf);
                 if (text.len == 3 and text[1] == '/') fractions += 1;
             }
             try testing.expectEqual(@as(usize, 3), fractions);
@@ -361,7 +353,7 @@ pub fn Of(comptime N: type) type {
             try testing.expect(hasFill(&list, .{ .x = 8, .y = 60, .w = 104, .h = 112 }, palette.background, dark));
             // the dark comes after everything of the panel, so it is over it: the last of the left
             // panel's commands is dark
-            var last: ?Cmd = null;
+            var last: ?draw.Cmd = null;
             for (list.items()) |c| {
                 if (cell.rect(targets.panel(.left)).x <= c.rect.x and c.rect.x < 400) last = c;
             }

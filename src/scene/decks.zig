@@ -80,8 +80,8 @@ pub fn Of(comptime N: type) type {
         };
 
         /// The hot cues a track has, and its stored loops.
-        pub const hot_cues = core.model.points.hot_cues;
-        pub const stored_loops = core.model.points.loops;
+        const hot_cues = core.model.points.hot_cues;
+        const stored_loops = core.model.points.loops;
 
         /// The frame's waveforms, by their number in a waveform command: each deck's overview, then
         /// each deck's scrolling rows.
@@ -147,13 +147,15 @@ pub fn Of(comptime N: type) type {
         const row_frames: u64 = core.model.waveform.detailRowFrames(layout.rate).?;
 
         /// The place in the track a playhead at `frame` is, in 256ths of a row.
-        pub fn placeOf(frame: u32) i32 {
+        fn placeOf(frame: u32) i32 {
             return @intCast(@as(u64, frame) * draw.wave.one / row_frames);
         }
 
         /// The band holds three lines of text, the space left over shared above, between and below.
         const lines = 3;
         const pad = (layout.header_height - lines * face.line) / (lines + 1);
+        /// The top of the band's third line, down from the band's.
+        const third_line = 3 * pad + 2 * face.line;
         /// The width a line of the band has for text.
         const text_w = half_w - 2 * pad;
 
@@ -180,7 +182,7 @@ pub fn Of(comptime N: type) type {
         /// close say nothing, and the list holds a known most.
         const beat_rows_least = 8;
         /// The most beats a lane draws.
-        pub const lane_beats = (layout.panel_height - layout.header_height - 1) / beat_rows_least + 1;
+        const lane_beats = (layout.panel_height - layout.header_height - 1) / beat_rows_least + 1;
         /// A beat's line that is not a bar's first, of 255: a choice.
         const beat_cover = 96;
         /// A stored loop's lines across the lane, of 255: a choice, fainter than the deck's own
@@ -220,7 +222,6 @@ pub fn Of(comptime N: type) type {
             std.debug.assert(loading.len + 1 + (text_w - (loading.len + 1) * face.advance) / face.advance == text_w / face.advance);
         }
 
-        /// The screen's list, which holds this view and the overlays over it.
         /// The frame for these decks, written into `list` from nothing; `blink_on`, the screen's one
         /// blink in this frame (`screen.Frame.blinkOn`).
         pub fn build(list: *List, decks: *const [N.deck_count]DeckView, blink_on: bool) void {
@@ -233,7 +234,7 @@ pub fn Of(comptime N: type) type {
                 list.fill(b, palette.column, whole);
                 const x = b.x + pad;
                 const second = b.y + 2 * pad + face.line;
-                const third = b.y + 3 * pad + 2 * face.line;
+                const third = b.y + third_line;
                 var why: [core.Refusal.max_word_bytes]u8 = undefined;
                 // a deck that holds no track says only what is asked of it: the file it loads, dim,
                 // and LOADING on the blink; or NOT LOADED and why
@@ -371,7 +372,7 @@ pub fn Of(comptime N: type) type {
         /// The picture's row the track's frame `frame` is on across a lane whose playhead is at
         /// `at`: as many rows above the playhead's line as it is ahead of the playhead, below it as
         /// it is behind, time running up, to the nearest row.
-        pub fn rowOf(at: u32, frame: u32) i32 {
+        fn rowOf(at: u32, frame: u32) i32 {
             return playhead_y + @divFloor(placeOf(at) - placeOf(frame) + draw.wave.one / 2, draw.wave.one);
         }
 
@@ -425,7 +426,7 @@ pub fn Of(comptime N: type) type {
         /// The deck's tempo in beats a minute, to the hundredth, `128.00`: its grid's tempo at
         /// the playhead (a tempo alone, the whole track's) at the deck's tempo. Null with no
         /// grid, and for one past what the line holds.
-        pub fn bpmText(deck: *const DeckView, out: *[bpm_chars]u8) ?[]const u8 {
+        fn bpmText(deck: *const DeckView, out: *[bpm_chars]u8) ?[]const u8 {
             const grid = deck.grid orelse return null;
             const beat_frames = grid.beatFramesAt(deck.at) orelse return null;
             const track: u64 = core.units.microBpmFromBeatFrames(layout.rate, beat_frames);
@@ -437,7 +438,7 @@ pub fn Of(comptime N: type) type {
         /// A loop as LOOP and its length: in beats when it is a power of two of the grid's beats,
         /// "LOOP 4 BEATS", "LOOP 1 BEAT", "LOOP 1/2 BEAT"; else in seconds, to the hundredth,
         /// "LOOP 2.00 S". A track is an hour at most.
-        pub fn loopText(loop: LoopView, loop_beats: ?i8, out: *[loop_chars]u8) []const u8 {
+        fn loopText(loop: LoopView, loop_beats: ?i8, out: *[loop_chars]u8) []const u8 {
             if (loop_beats) |exp| if (exp >= core.model.grid.loop_min_exp and exp <= core.model.grid.loop_max_exp) {
                 if (exp < 0) return std.fmt.bufPrint(out, "LOOP 1/{d} BEAT", .{@as(u32, 1) << @intCast(-exp)}) catch unreachable;
                 return std.fmt.bufPrint(out, "LOOP {d} BEAT{s}", .{ @as(u32, 1) << @intCast(exp), if (exp == 0) "" else "S" }) catch unreachable;
@@ -448,14 +449,14 @@ pub fn Of(comptime N: type) type {
 
         /// A cue point as CUE and its time into the track: minutes, and seconds to the hundredth,
         /// "CUE 1:23.45". A track is an hour at most.
-        pub fn cueText(frame: u32, out: *[cue_chars]u8) []const u8 {
+        fn cueText(frame: u32, out: *[cue_chars]u8) []const u8 {
             const hundredths: u64 = @min(@as(u64, frame) * 100 / layout.rate, 60 * 60 * 100);
             return std.fmt.bufPrint(out, "CUE {d}:{d:0>2}.{d:0>2}", .{ hundredths / 6000, hundredths / 100 % 60, hundredths % 100 }) catch unreachable;
         }
 
         /// A tempo as the change from the track's own speed, signed, in percent to two places:
         /// "+0.00%" at none. Held to what two digits say.
-        pub fn tempoText(ppm: i32, out: *[tempo_chars]u8) []const u8 {
+        fn tempoText(ppm: i32, out: *[tempo_chars]u8) []const u8 {
             // a hundredth of a percent is a hundred parts a million
             const hundredths: u32 = @min((@abs(ppm) + 50) / 100, 9999);
             const sign: u8 = if (ppm < 0 and hundredths != 0) '-' else '+';
@@ -463,6 +464,7 @@ pub fn Of(comptime N: type) type {
         }
 
         const testing = std.testing;
+        const saidBy = @import("testing.zig").saidBy;
         const Cmd = draw.Cmd;
 
         fn fill(rect: Rect, ink: draw.Ink) Cmd {
@@ -667,7 +669,7 @@ pub fn Of(comptime N: type) type {
             const b = band(.left);
             var found = false;
             for (list.items()) |c| {
-                if (c.op != .glyphs or c.rect.y != b.y + 3 * pad + 2 * face.line) continue;
+                if (c.op != .glyphs or c.rect.y != b.y + third_line) continue;
                 if (c.rect.x == @as(i32, b.x) + half_w - pad - bpm_chars * face.advance) found = true;
             }
             try testing.expect(found);
@@ -809,11 +811,7 @@ pub fn Of(comptime N: type) type {
             var n: usize = 0;
             for (list.items()) |c| {
                 if (c.op != .glyphs or c.rect.y != y or c.rect.x < b.x or c.rect.x >= b.x + @as(i16, @intCast(b.w))) continue;
-                const run = c.run();
-                for (list.placed()[run.first..][0..run.count]) |p| {
-                    out[n] = @intCast(p.glyph);
-                    n += 1;
-                }
+                n += saidBy(list.placed(), c, out[n..]).len;
             }
             return out[0..n];
         }
@@ -821,35 +819,34 @@ pub fn Of(comptime N: type) type {
         test "an empty deck loading: the file's name dim on the first line, LOADING on the third on the blink" {
             var list: List = .empty;
             var buf: [128]u8 = undefined;
-            const third: i16 = 3 * pad + 2 * face.line;
             build(&list, &.{ .{ .next = .{ .loading = "NEXT.WAV" } }, .{} }, true);
+            // the band's lines are 2, 20 and 38 down
+            try testing.expectEqual(38, third_line);
             try testing.expectEqualStrings("NEXT.WAV", bandLine(&list, .left, pad, &buf));
-            try testing.expectEqualStrings("LOADING", bandLine(&list, .left, third, &buf));
+            try testing.expectEqualStrings("LOADING", bandLine(&list, .left, third_line, &buf));
             for (list.items()) |c| {
                 if (c.op == .glyphs) try testing.expectEqual(palette.dim, c.ink);
             }
             list.reset();
             build(&list, &.{ .{ .next = .{ .loading = "NEXT.WAV" } }, .{} }, false);
-            try testing.expectEqualStrings("", bandLine(&list, .left, third, &buf));
+            try testing.expectEqualStrings("", bandLine(&list, .left, third_line, &buf));
         }
 
         test "a deck playing while the next loads: its own lines, and LOADING and the next's name under them on the blink" {
             var list: List = .empty;
             var buf: [128]u8 = undefined;
-            const third: i16 = 3 * pad + 2 * face.line;
             build(&list, &.{ .{}, .{ .name = "NOW.WAV", .playing = true, .next = .{ .loading = "NEXT.WAV" } } }, true);
             try testing.expectEqualStrings("NOW.WAV", bandLine(&list, .right, pad, &buf));
-            try testing.expectEqualStrings("LOADINGNEXT.WAV", bandLine(&list, .right, third, &buf));
+            try testing.expectEqualStrings("LOADINGNEXT.WAV", bandLine(&list, .right, third_line, &buf));
         }
 
         test "a refused load: NOT LOADED on an empty deck, and why in the mark's ink on the third line, held or not" {
             var list: List = .empty;
             var buf: [128]u8 = undefined;
-            const third: i16 = 3 * pad + 2 * face.line;
             build(&list, &.{ .{ .next = .{ .refused = .unsupported_rate } }, .{ .name = "NOW.WAV", .next = .{ .refused = .no_stick } } }, false);
             try testing.expectEqualStrings("NOTLOADED", bandLine(&list, .left, pad, &buf));
-            try testing.expectEqualStrings("UNSUPPORTEDRATE", bandLine(&list, .left, third, &buf));
-            try testing.expectEqualStrings("NOSTICK", bandLine(&list, .right, third, &buf));
+            try testing.expectEqualStrings("UNSUPPORTEDRATE", bandLine(&list, .left, third_line, &buf));
+            try testing.expectEqualStrings("NOSTICK", bandLine(&list, .right, third_line, &buf));
             var marked: usize = 0;
             for (list.items()) |c| {
                 if (c.op == .glyphs and c.ink == palette.chosen) marked += 1;
@@ -878,11 +875,10 @@ pub fn Of(comptime N: type) type {
         test "a deck with a track: the cue's tick on the strip under the playhead's mark, its line across the lane, and CUE on the third line" {
             var list: List = .empty;
             var buf: [128]u8 = undefined;
-            const third: i16 = 3 * pad + 2 * face.line;
             // a minute's track, played to its middle, the cue a second before
             const deck: DeckView = .{ .name = "A", .at = 30 * 44_100, .frames = 60 * 44_100, .cue = 29 * 44_100 };
             build(&list, &.{ deck, .{} }, true);
-            try testing.expectEqualStrings("CUE0:29.00", bandLine(&list, .left, third, &buf));
+            try testing.expectEqualStrings("CUE0:29.00", bandLine(&list, .left, third_line, &buf));
             const s = strip(.left);
             const l = lanes(.left);
             var tick: ?usize = null;
@@ -911,7 +907,7 @@ pub fn Of(comptime N: type) type {
             var next = deck;
             next.next = .{ .loading = "B" };
             build(&list, &.{ next, .{} }, true);
-            try testing.expectEqualStrings("LOADINGB", bandLine(&list, .left, third, &buf));
+            try testing.expectEqualStrings("LOADINGB", bandLine(&list, .left, third_line, &buf));
         }
 
         test "a loop's length: LOOP and its seconds to the hundredth" {
@@ -1004,7 +1000,6 @@ pub fn Of(comptime N: type) type {
             var list: List = .empty;
             var fills: [8]Cmd = undefined;
             var buf: [128]u8 = undefined;
-            const third: i16 = 3 * pad + 2 * face.line;
             const l = lanes(.left);
             // a minute's track heard at 30 s; the loop from a second behind to a second ahead
             var deck: DeckView = .{ .name = "A", .at = 30 * 44_100, .frames = 60 * 44_100, .cue = 30 * 44_100 };
@@ -1021,12 +1016,12 @@ pub fn Of(comptime N: type) type {
             try testing.expectEqual(@as(u8, layout.loop_lane_cover), set[0].cover);
             try testing.expectEqual(@as(i16, playhead_y + 100), set[1].rect.y);
             try testing.expectEqual(Rect{ .x = l.x, .y = playhead_y - 100, .w = l.w, .h = 1 }, set[2].rect);
-            try testing.expectEqualStrings("CUE0:30.00", bandLine(&list, .left, third, &buf));
+            try testing.expectEqualStrings("CUE0:30.00", bandLine(&list, .left, third_line, &buf));
             list.reset();
             deck.loop.state = .looping;
             build(&list, &.{ deck, .{} }, true);
             try testing.expectEqual(Rect{ .x = l.x, .y = playhead_y - 101, .w = l.w, .h = 2 }, lanesFills(&list, palette.loop, &fills)[2].rect);
-            try testing.expectEqualStrings("LOOP2.00S", bandLine(&list, .left, third, &buf));
+            try testing.expectEqualStrings("LOOP2.00S", bandLine(&list, .left, third_line, &buf));
             // a loop far ahead, out of the lane's sight above, is clipped to its top
             list.reset();
             deck.loop = .{ .state = .set, .in = 31 * 44_100, .out = 59 * 44_100 };

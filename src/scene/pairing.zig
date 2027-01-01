@@ -35,25 +35,18 @@ pub fn Of(comptime N: type) type {
             /// Wrong responses still allowed.
             tries: u8 = 0,
             /// Why the last code went away, and when.
-            ended: ?Ended = null,
+            ended: ?pairs.Ended = null,
             ended_ns: u64 = 0,
             /// The last peer that paired.
             paired: ?core.ids.Uid = null,
             /// Its name, as its announcement gives it, once the deck has heard one: the network
             /// thread fills it where it publishes this.
-            paired_name: [name_most]u8 = undefined,
+            paired_name: [core.discovery.name_most]u8 = undefined,
             paired_name_len: u8 = 0,
-
-            /// The longest name kept: discovery's.
-            pub const name_most = core.discovery.name_most;
 
             pub fn pairedName(self: *const Pairing) []const u8 {
                 return self.paired_name[0..self.paired_name_len];
             }
-
-            /// Paired by it; its minute out; its tries spent; ended by a person at the deck
-            /// (CANCEL).
-            pub const Ended = pairs.Ended;
 
             /// What core's table says is to be drawn, with no name yet.
             pub fn of(view: pairs.View) Pairing {
@@ -151,16 +144,8 @@ pub fn Of(comptime N: type) type {
         }
 
         const testing = std.testing;
-        const t0: u64 = 100 * std.time.ns_per_s;
-
-        /// The fills that are segments: those of the label's ink inside the box's digits' row.
-        fn segmentCount(list: *const List) usize {
-            var n: usize = 0;
-            for (list.items()) |c| {
-                if (c.op == .fill and c.ink == palette.label) n += 1;
-            }
-            return n;
-        }
+        const saidBy = @import("testing.zig").saidBy;
+        const t0 = @import("testing.zig").t0;
 
         test "no code and none ended a moment ago: no box" {
             var list: List = .empty;
@@ -176,18 +161,18 @@ pub fn Of(comptime N: type) type {
             build(&list, &p, t0);
             const got = list.items();
             try testing.expectEqual(Rect{ .x = 160, .y = 156, .w = 480, .h = 224 }, got[0].rect);
-            // 1, 2, 3, 4, 5, 8: two, five, five, four, five and seven segments
-            try testing.expectEqual(@as(usize, 2 + 5 + 5 + 4 + 5 + 7), segmentCount(&list));
+            // 1, 2, 3, 4, 5, 8: two, five, five, four, five and seven segments, each a fill in
+            // the label's ink
+            var strokes: usize = 0;
+            for (got) |c| strokes += @intFromBool(c.op == .fill and c.ink == palette.label);
+            try testing.expectEqual(@as(usize, 2 + 5 + 5 + 4 + 5 + 7), strokes);
             // the first figure, a one, its two strokes down its right side
             try testing.expectEqual(Rect{ .x = 240 + 32, .y = 196, .w = 8, .h = 36 }, got[2].rect);
             // the line under the code: 42 s and a part, so 43 to come; three tries
-            var buf: [left_chars]u8 = undefined;
+            var buf: [draw.text.run_most]u8 = undefined;
             var found = false;
             for (got) |c| {
-                if (c.op != .glyphs) continue;
-                const run = c.run();
-                for (list.placed()[run.first..][0..run.count], buf[0..run.count]) |g, *o| o.* = @intCast(g.glyph);
-                if (std.mem.eql(u8, buf[0..run.count], "43SLEFT3TRIESLEFT")) found = true;
+                if (c.op == .glyphs and std.mem.eql(u8, saidBy(list.placed(), c, &buf), "43SLEFT3TRIESLEFT")) found = true;
             }
             try testing.expect(found);
             // CANCEL's cell at the box's foot, its word last
@@ -212,20 +197,19 @@ pub fn Of(comptime N: type) type {
             p.paired_name_len = name.len;
             build(&list, &p, t0);
             try testing.expectEqual(@as(usize, 3), list.items().len);
-            const run = list.items()[2].run();
-            var buf: [32]u8 = undefined;
-            for (list.placed()[run.first..][0..run.count], buf[0..run.count]) |g, *o| o.* = @intCast(g.glyph);
-            try testing.expectEqualStrings("lee'slaptop", buf[0..run.count]);
+            var buf: [draw.text.run_most]u8 = undefined;
+            try testing.expectEqualStrings("lee'slaptop", saidBy(list.placed(), list.items()[2], &buf));
         }
 
         test "ended a moment ago: the box says why, and nothing else" {
             var list: List = .empty;
             build(&list, &.{ .ended = .refused, .ended_ns = t0 }, t0 + std.time.ns_per_s);
             try testing.expectEqual(@as(usize, 2), list.items().len);
-            try testing.expectEqual(@as(u16, "TOOMANYTRIES".len), list.items()[1].run().count);
+            var buf: [draw.text.run_most]u8 = undefined;
+            try testing.expectEqualStrings("TOOMANYTRIES", saidBy(list.placed(), list.items()[1], &buf));
             list.reset();
             build(&list, &.{ .ended = .cancelled, .ended_ns = t0 }, t0);
-            try testing.expectEqual(@as(u16, "CANCELLED".len), list.items()[1].run().count);
+            try testing.expectEqualStrings("CANCELLED", saidBy(list.placed(), list.items()[1], &buf));
         }
     };
 }

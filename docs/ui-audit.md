@@ -205,7 +205,7 @@ unit and the firmware's analysis. These are argued from the program the unit shi
 |---|---|---|---|---|
 | X1 | `config.zig:419-423` | four jog frames a tick | L3 | 6 |
 | X2 | `config.zig` (`lights.blinks`) | the lights' blink times: Core holds none and takes each from the program; the jog's are the other program's as captured, the rest said to be choices | the jog's said to be choices too, or seen on the unit | 1 |
-| X3 | `core/src/settings.zig:65-71` | `jog.display`'s and the mixer's defaults | the owner's choice; the mixer's own values at its start | 1 |
+| X3 | `core/src/settings.zig` (the `jog.display` and `mixer.*` rows) | `jog.display`'s default and the mixer's are the other program's, as its frames were recorded on the unit | the owner's choice; the mixer's own values at its start | 1 |
 | X4 | `xz/src/deck/links/mixer_frame.zig` (`as_recorded`), `xz/src/deck/links/jog_display.zig` | the mixer's frame is made from named fields, and those nobody sets are sent as the unit had them when the stock program's frame was recorded, which a test holds it to; the jog's records carry fields "as captured" | each field the firmware reads from a setting or a stated default, the rest zero | 6 |
 | X5 | `xz/src/deck/links/control_map.zig` | the map is stated from the controllers' firmware analysis, the stock host's reading in agreement. On the stock host's code alone, or not yet pressed at the unit: the mixer's standby and test-mode rows, REV, USB STOP, TRACK MARK | a press at the unit (ZLKTR-XZ's `links.md`, "What a look at the unit confirms") | 0 |
 | X6 | `config.zig` (`display`, `jog`) | the panel's mode; jog constants | the unit's measured timing; the encoder's counts | 1 |

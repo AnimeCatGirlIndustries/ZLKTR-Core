@@ -9,9 +9,9 @@
 //! a few sums or, for a row, the columns it shows, at most the columns over the height.
 //!
 //! A scrolling strip shows a track's detail rows (zlktr-core's: a hundredth of a second
-//! each), one a pixel row, with time running up the picture (what comes later is above) or
-//! down it. A place in the track is a count of rows in 256ths, signed: row `r` is from
-//! `r * 256` up to `(r + 1) * 256`. A pixel row shows the row its middle lies in.
+//! each), one a pixel row, with time running up the picture (what comes later is above). A
+//! place in the track is a count of rows in 256ths, signed: row `r` is from `r * 256` up to
+//! `(r + 1) * 256`. A pixel row shows the row its middle lies in.
 //! docs/spec/draw.md.
 const std = @import("std");
 const waveform = @import("../model/waveform.zig");
@@ -24,9 +24,6 @@ pub const Column = waveform.Column;
 pub const Whole = struct {
     filled: u16,
     columns: []const Column,
-
-    /// No waveform: a strip of it draws nothing.
-    pub const none: Whole = .{ .filled = 0, .columns = &.{} };
 };
 
 /// A window of a track's detail rows, as a display is given it for a frame: the rows from
@@ -39,8 +36,6 @@ pub const Window = struct {
     first: u32,
     columns: []const Column,
     made: []const usize,
-
-    pub const none: Window = .{ .key = 0, .first = 0, .columns = &.{}, .made = &.{} };
 
     fn isMade(w: Window, i: usize) bool {
         const bits = @bitSizeOf(usize);
@@ -105,11 +100,11 @@ pub const Look = struct {
 
 /// The cover of a row not read yet: an even faint band the whole width, so a track that is
 /// loading shows where it will be.
-pub const unread_cover: u8 = 0x30;
+const unread_cover: u8 = 0x30;
 /// A read row's cover with nothing in its high band, and the most the band adds: a bar is
 /// brighter where the track has more treble.
-pub const read_cover: u8 = 160;
-pub const high_adds: u8 = 95;
+const read_cover: u8 = 160;
+const high_adds: u8 = 95;
 
 comptime {
     std.debug.assert(@as(u32, read_cover) + high_adds == 255);
@@ -140,12 +135,12 @@ pub fn lit(x: u16, w: u16, reach: u16) bool {
 
 /// The columns of a whole track that pixel row `k` of a strip `h` rows tall shows: `first`
 /// and the `count` from it, at least one and at most the columns over the height, rounded up.
-pub const Columns = struct {
+const Columns = struct {
     first: u16,
     count: u16,
 };
 
-pub fn columnsOf(k: u16, h: u16, columns: u16) Columns {
+fn columnsOf(k: u16, h: u16, columns: u16) Columns {
     std.debug.assert(k < h and columns != 0);
     const first: u32 = @as(u32, k) * columns / h;
     const end: u32 = @max(first + 1, (@as(u32, k) + 1) * columns / h);
@@ -231,7 +226,8 @@ test "a row is the greatest of its columns while all are made, not read while an
     const loading: Whole = .{ .filled = 3, .columns = &columns };
     try testing.expectEqual(Row{ .read = column(200, 3) }, wholeRow(0, 2, loading));
     try testing.expectEqual(Row.unread, wholeRow(1, 2, loading));
-    try testing.expectEqual(Row.outside, wholeRow(0, 2, .none));
+    // no waveform: a strip of it draws nothing
+    try testing.expectEqual(Row.outside, wholeRow(0, 2, .{ .filled = 0, .columns = &.{} }));
 }
 
 test "a playhead on a whole row puts that row on its pixel row" {

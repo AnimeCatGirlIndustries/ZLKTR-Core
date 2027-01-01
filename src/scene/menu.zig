@@ -86,20 +86,12 @@ pub fn Of(comptime N: type) type {
         }
 
         const testing = std.testing;
+        const saidBy = @import("testing.zig").saidBy;
 
         /// Five tabs as a menu names them, the fourth with nineteen rows, as INFO has.
         const tab_names = [_][]const u8{ "ONE", "TWO", "THREE", "FOUR", "FIVE" };
         const info_tab = 3;
         const info_rows = 19;
-        const Cmd = draw.Cmd;
-        const Rect = draw.Rect;
-
-        /// What a run of glyphs says, spaces left out.
-        fn saidBy(list: *const List, c: Cmd, out: []u8) []const u8 {
-            const run = c.run();
-            for (list.placed()[run.first..][0..run.count], out[0..run.count]) |p, *o| o.* = @intCast(p.glyph);
-            return out[0..run.count];
-        }
 
         /// A text drawn: what it says and its ink.
         const Text = struct { said: []const u8, ink: draw.Ink };
@@ -111,7 +103,7 @@ pub fn Of(comptime N: type) type {
             const r = targets.rowBox(n);
             for (list.items()) |c| {
                 if (c.op != .glyphs or !r.holds(c.rect.x, c.rect.y)) continue;
-                got[i] = .{ .said = saidBy(list, c, &out[i]), .ink = c.ink };
+                got[i] = .{ .said = saidBy(list.placed(), c, &out[i]), .ink = c.ink };
                 i += 1;
             }
             return got;
@@ -132,13 +124,13 @@ pub fn Of(comptime N: type) type {
             var names: [info_rows][3]u8 = undefined;
             build(&list, .{ .tabs = &tab_names, .tab = info_tab, .rows = infoRows(&store, &names) });
             const got = list.items();
-            try testing.expectEqual(Rect{ .x = 120, .y = 56, .w = 560, .h = 424 }, got[0].rect);
+            try testing.expectEqual(draw.Rect{ .x = 120, .y = 56, .w = 560, .h = 424 }, got[0].rect);
             // the mark along the INFO tab's foot, and no other
             var marks: usize = 0;
             for (got) |c| {
                 if (c.op == .fill and c.ink == palette.chosen) {
                     marks += 1;
-                    try testing.expectEqual(Rect{ .x = 458, .y = 102, .w = 102, .h = 2 }, c.rect);
+                    try testing.expectEqual(draw.Rect{ .x = 458, .y = 102, .w = 102, .h = 2 }, c.rect);
                 }
             }
             try testing.expectEqual(@as(usize, 1), marks);

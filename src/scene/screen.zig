@@ -100,7 +100,7 @@ pub fn Of(comptime N: type) type {
             const name: [64]u8 = @splat('W');
             const full: decks.DeckView = .{ .name = &name, .playing = false, .tempo_ppm = -150_000, .overview = true, .detail = true, .at = 1, .frames = 2 };
             // locked, whole, at the IMMEDIATE preset (both values "INSTANT"), the knob not caught
-            const t: u64 = 100 * std.time.ns_per_s;
+            const t = @import("testing.zig").t0;
             const up: overlay.PanelView = .{ .vinyl = .{ .locked = true, .knob = .{ .place = 0, .caught = false } }, .overlay = (N.overlay_times.Times{}).adjust(t) };
             // INFO with every row at its longest, a cell to touch
             const long: [80]u8 = @splat('W');

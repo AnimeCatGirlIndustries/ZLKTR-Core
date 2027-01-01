@@ -6,7 +6,6 @@ const std = @import("std");
 
 pub fn Of(comptime N: type) type {
     return struct {
-        const layout = N.layout;
         const palette = N.palette;
         const face = N.face;
         const targets = N.targets;
@@ -21,7 +20,7 @@ pub fn Of(comptime N: type) type {
         }
 
         /// Where a line starts for it to sit across the middle of `r`.
-        pub fn across(r: Rect, bytes: []const u8) i16 {
+        fn across(r: Rect, bytes: []const u8) i16 {
             const w = draw.text.measure(&face.face, bytes);
             return r.x + @as(i16, @intCast((r.w -| w) / 2));
         }
