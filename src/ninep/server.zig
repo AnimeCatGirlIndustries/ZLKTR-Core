@@ -329,11 +329,7 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
         fn authWrite(self: *Self, host: *Host, area: []u8, tag: u16, data: []const u8) Outcome {
             if (self.auth.stage != .offered) return self.refuse(area, tag, .not_paired);
             if (data.len != cpace.response_bytes) return self.refuse(area, tag, .malformed);
-            // an earlier build's resume is named, so its user is told the builds differ
-            const response = cpace.Response.decode(data[0..cpace.response_bytes]) catch |err| return self.refuse(area, tag, switch (err) {
-                error.Retired => .unsupported_version,
-                error.Malformed => .malformed,
-            });
+            const response = cpace.Response.decode(data[0..cpace.response_bytes]) catch return self.refuse(area, tag, .malformed);
             const outside = host.pairing(self.auth.client);
             switch (response.kind) {
                 .by_code => {
@@ -363,7 +359,7 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
                     self.auth.proved = .session;
                     self.keyed = accepted.keys;
                 },
-                .challenge, .confirmed, .retired_challenge, .retired_by_session => unreachable, // Response.decode refuses them
+                .challenge, .confirmed => unreachable, // Response.decode refuses them
             }
             self.auth.stage = .accepted;
             return self.reply(area, tag, .{ .rwrite = .{ .count = @intCast(data.len) } });
@@ -985,16 +981,6 @@ test "a session key resumes without a code" {
     // a version forgets the keys with everything else
     _ = try rig.ask(p.no_tag, .{ .tversion = .{ .msize = big, .version = "9P2000" } });
     try testing.expectEqual(@as(?cpace.Keys, null), rig.server.sealing());
-}
-
-test "an earlier build's resume is refused as a version this server does not speak" {
-    var rig: Rig = .{};
-    _ = try rig.ask(p.no_tag, .{ .tversion = .{ .msize = big, .version = "9P2000" } });
-    rig.host.kept = @splat(1);
-    _ = try rig.ask(1, .{ .tauth = .{ .afid = 9, .uname = client_uname, .aname = "" } });
-    var old: [cpace.response_bytes]u8 = @splat(0);
-    old[0] = @backingInt(cpace.Kind.retired_by_session);
-    try rig.refusedWith(2, .{ .twrite = .{ .fid = 9, .offset = 0, .data = &old } }, "unsupported_version");
 }
 
 test "a walk: in full, stopped part way, refused at its first name, a clone, and .. at the root" {

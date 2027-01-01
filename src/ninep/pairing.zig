@@ -49,15 +49,10 @@ pub const Keys = struct {
     binding: Binding,
 };
 
-/// The first byte of what crosses the auth file. A number is never renumbered or used
-/// again: a retired kind is named, so the newer end can say a build differs.
+/// The first byte of what crosses the auth file.
 pub const Kind = enum(u8) {
-    /// Retired: a challenge with the code's point alone.
-    retired_challenge = 1,
     /// A response that pairs with the code.
     by_code = 2,
-    /// Retired: a resume that made no exchange of its own.
-    retired_by_session = 3,
     /// The server's answer to a response that checked.
     confirmed = 4,
     /// The challenge: the code's point, or zero, and the resume's point.
@@ -68,16 +63,6 @@ pub const Kind = enum(u8) {
 
     pub fn fromNumber(number: u8) ?Kind {
         return std.enums.fromInt(Kind, number);
-    }
-
-    /// Whether a record's first byte is a kind an earlier build sent: the build at the other
-    /// end differs.
-    pub fn retired(number: u8) bool {
-        const kind = fromNumber(number) orelse return false;
-        return switch (kind) {
-            .retired_challenge, .retired_by_session => true,
-            .by_code, .confirmed, .challenge, .by_session => false,
-        };
     }
 };
 
@@ -104,8 +89,7 @@ pub const Challenge = struct {
         out[57..89].* = self.resume_point;
     }
 
-    /// `Malformed` for anything that is not this build's challenge. An earlier build's is
-    /// shorter: the caller tells it by its first byte, with `Kind.retired`.
+    /// `Malformed` for anything that is not a challenge.
     pub fn decode(bytes: *const [challenge_bytes]u8) error{Malformed}!Challenge {
         if (Kind.fromNumber(bytes[0]) != .challenge) return error.Malformed;
         return .{ .server = .from(std.mem.readInt(u64, bytes[1..9], .little)), .sid = bytes[9..25].*, .public = bytes[25..57].*, .resume_point = bytes[57..89].* };
@@ -128,10 +112,8 @@ pub const Response = struct {
         out[33..97].* = self.tag;
     }
 
-    /// `Retired` for an earlier build's resume, so the server can say the builds differ;
-    /// `Malformed` for anything else that is no response.
-    pub fn decode(bytes: *const [response_bytes]u8) error{ Malformed, Retired }!Response {
-        if (Kind.retired(bytes[0])) return error.Retired;
+    /// `Malformed` for anything that is no response.
+    pub fn decode(bytes: *const [response_bytes]u8) error{Malformed}!Response {
         const kind = Kind.fromNumber(bytes[0]) orelse return error.Malformed;
         if (kind != .by_code and kind != .by_session) return error.Malformed;
         return .{ .kind = kind, .public = bytes[1..33].*, .tag = bytes[33..97].* };
@@ -819,20 +801,8 @@ test "a resume refuses a server point that is no point, and a random source of z
     try testing.expectError(error.Refused, @"resume"(&key, offer.challenge, client_uid, @splat(6)));
 }
 
-test "a retired kind is named, so the newer end can say the builds differ" {
-    try testing.expect(Kind.retired(1));
-    try testing.expect(Kind.retired(3));
-    try testing.expect(!Kind.retired(@backingInt(Kind.challenge)));
-    try testing.expect(!Kind.retired(9));
-    var r: [response_bytes]u8 = @splat(0);
-    r[0] = 3;
-    try testing.expectError(error.Retired, Response.decode(&r));
-}
-
-test "the record kinds keep their numbers" {
-    try testing.expectEqual(@as(u8, 1), @backingInt(Kind.retired_challenge));
+test "the record kinds' numbers" {
     try testing.expectEqual(@as(u8, 2), @backingInt(Kind.by_code));
-    try testing.expectEqual(@as(u8, 3), @backingInt(Kind.retired_by_session));
     try testing.expectEqual(@as(u8, 4), @backingInt(Kind.confirmed));
     try testing.expectEqual(@as(u8, 5), @backingInt(Kind.challenge));
     try testing.expectEqual(@as(u8, 7), @backingInt(Kind.by_session));

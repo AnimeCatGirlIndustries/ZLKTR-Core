@@ -99,7 +99,6 @@ connection's seal keys and its binding (the design and its reasons:
 
 | Kinds | |
 |---|---|
-| 1, 3 | retired: an earlier build's challenge (one point, 57 bytes) and resume (no exchange). Never used again. A server given kind 3 refuses `unsupported_version`; a client given kind 1 fails `version`, so the newer end says the builds differ. An older end sees a record of the wrong length, `malformed` |
 | 2, 4, 5, 7 | the response by code, the confirmation, the challenge, the response by key |
 | 6 | kept for the parked venue response |
 
@@ -389,7 +388,7 @@ pub const Session = struct { msize: u32, server: Uid, key: pairing.Key, root: Qi
 pub const Failed = union(enum) {
     ended: End,          // as the client's; and a record of pairing's that is not one, or a server's point that is no point
     refused: ?Refusal,   // the server's word: `not_paired`, `busy`, `no_such_library`
-    version,             // it does not speak 9P2000, offers a message size below the least or above what was asked, or sends an earlier build's challenge
+    version,             // it does not speak 9P2000, or offers a message size below the least or above what was asked
     no_code_shown, not_a_code, bad_random,   // pairing's own, before a response is sent
     impostor,            // the confirmation does not check: it never saw the code, or holds another key
 };

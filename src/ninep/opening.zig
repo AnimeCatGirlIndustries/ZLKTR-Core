@@ -48,8 +48,8 @@ pub const Failed = union(enum) {
     /// The server's word: `not_paired` for a wrong code or a key it does not hold, `busy`,
     /// `no_such_library`. Null for a word this build does not know.
     refused: ?Refusal,
-    /// It does not speak 9P2000, offers a message size below the least or above what was
-    /// asked, or sends an earlier build's challenge: the two builds differ.
+    /// It does not speak 9P2000, or offers a message size below the least or above what was
+    /// asked.
     version,
     /// No code is shown on the serving device.
     no_code_shown,
@@ -170,8 +170,6 @@ pub const Opening = struct {
             },
             .challenge => {
                 if (reply != .rread) return self.fail(.{ .ended = .malformed });
-                // an earlier build's challenge is shorter, and named by its first byte
-                if (reply.rread.data.len > 0 and cpace.Kind.retired(reply.rread.data[0])) return self.fail(.version);
                 if (reply.rread.data.len != cpace.challenge_bytes) return self.fail(.{ .ended = .malformed });
                 const challenge = cpace.Challenge.decode(reply.rread.data[0..cpace.challenge_bytes]) catch return self.fail(.{ .ended = .malformed });
                 // a challenge naming this device is its own server's, reflected: a device
@@ -510,22 +508,6 @@ test "a challenge naming this device is its own server's, reflected: refused bef
     const bytes = try codec.encode(&reply, big, tag, .{ .rread = .{ .data = &record } });
     try testing.expect(opening.receive(bytes).failed == .impostor);
     try testing.expect(opening.send(&rig.out) == .idle); // no response, so no tag, was made
-}
-
-test "an earlier build's challenge is a version this build does not speak, named" {
-    const rig = try Rig.make();
-    defer rig.destroy();
-    const key: cpace.Key = @splat(9);
-    var opening: Opening = .init(our_uid, big, "", .{ .session = &key }, @splat(0x24));
-    for (0..2) |_| try testing.expect(opening.receive(rig.far.answer(&rig.tree, opening.send(&rig.out).message.head, &rig.reply).reply) == .more);
-    _ = opening.send(&rig.out); // the challenge's read
-    // kind 1, the server's uid, a sid and one point: 57 bytes, as an earlier build sent
-    var old: [57]u8 = @splat(0x11);
-    old[0] = @backingInt(cpace.Kind.retired_challenge);
-    var reply: [128]u8 = undefined;
-    const bytes = try codec.encode(&reply, big, tag, .{ .rread = .{ .data = &old } });
-    try testing.expect(opening.receive(bytes).failed == .version);
-    try testing.expect(opening.send(&rig.out) == .idle);
 }
 
 test "a confirmation that does not check is an impostor's, and no attach is sent" {
