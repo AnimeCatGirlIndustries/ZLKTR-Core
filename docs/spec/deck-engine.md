@@ -136,7 +136,8 @@ lock, caught and master, cue, loop, slip, quantize, hot cues, and what the
 last block was. A target adds its device clock beside it. The screen's
 `DeckView`, the jog display's record fields, the lights and a network
 peer's report are all read from that one view. Lights are a function of
-the view and the time.
+the view and the time. Built, the view has no hot cues, and the lights are
+given them beside it.
 
 ### The description
 
@@ -154,7 +155,7 @@ the view and the time.
 | Who owns latched toggles | The deck | SLIP and QUANTIZE |
 | What a hand holds | Events down and up, in the order they happen; no level beside the events | SHIFT and the loop keys; pads were already |
 | Key holds | The deck's: it holds its loop keys and times their holds | LOOP IN, LOOP OUT and 4 BEAT (`Deck.holds`) |
-| Pad modes, marks edits, lights | The deck's, by the same rule | Not yet: the audit's steps 5 to 8 |
+| Pad modes, marks edits, lights | The deck's, by the same rule | Pad modes (`Deck.pads`); the lights' rule ([deck.md](deck.md), "A deck's lights"). Marks edits not yet |
 
 ## Open
 

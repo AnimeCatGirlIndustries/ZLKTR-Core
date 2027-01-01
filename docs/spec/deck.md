@@ -209,8 +209,8 @@ bytes at zlktr-xz's numbers.
 `deck.lights.Of(View)` is what a deck's keys and pads show. The
 lights blink, and a blink begins when what it shows began, so they are a `State` that takes
 each view as it is seen and a function of that state and a time. A program keeps one
-`State` a deck and holds no rule of its own; the blinks' half periods are the program's
-(`lights.Times`), since they are a machine's.
+`State` a deck and holds no rule of its own; the blinks' and the pulse's times are the
+program's (`lights.Times`), none of them 0, since they are a machine's.
 
 | Call | Does |
 |---|---|
@@ -236,7 +236,7 @@ The other lights:
 | REV | lit while the deck's direction is reverse; a censor does not change it |
 | SLIP | lit while the deck's SLIP is on. Instant start turns the light over for `instant_for_ms` every `instant_every_ms`, from when it was turned on: a short dark in a lit light, a short light in a dark one |
 | HOT CUE, BEAT LOOP, SLIP LOOP, BEAT JUMP | white, orange, blue, red; the chosen pad mode's lit, the others dim |
-| the pads, in HOT CUE | white where the hot cue is set in the track held, dark where it is not, until a point has a colour (Open) |
+| the pads, in HOT CUE | white where the hot cue is set in the track held, dark where it is not, through a load of the next too; white until a point has a colour (Open) |
 | the pads, in the other three modes | dark: what they show is not decided |
 | VINYL, MASTER, SYNC, MASTER TEMPO | dark: a deck has nothing yet that they show |
 | TEMPO RESET | dark: what it shows is not decided |
@@ -246,8 +246,8 @@ The sources, so that neither table is read as authority:
 - **Captured, candidate.** Read from the frames the stock program of zlktr-xz's machine
   wrote to a jog, against the transport it showed, each state seen once or twice
   (zlktr-xz's link spec, "The patterns"). LOOP OUT was lit in every state seen.
-  The pad mode keys' four colours are from one frame of it, the chosen key's lit and the
-  others' dim.
+  The pad mode keys' four colours are from one frame it wrote to the power controller, the
+  chosen key's lit and the others' dim.
 - **Our own choice.** The loop's rows, for which no capture has a loop begun or played, and
   the rest of the second table.
 - **Never looked at on a unit.** No row of either has been checked against the lights

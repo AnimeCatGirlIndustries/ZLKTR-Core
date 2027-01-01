@@ -324,7 +324,7 @@ own branch).
 | | |
 |---|---|
 | The ring | one a deck, written by the deck's thread, read by the controls thread: the mirror of the ring a deck is sent on. 32 elements |
-| An element | Core's, beside what a deck is sent (`Notice`): the turn's time and one of QUANTIZE as the deck took it, its tempo range, its four lights with the time they change, its phase, an event it refused and why |
+| An element | Core's, beside what a deck is sent (`Notice`): the turn's time and one of QUANTIZE as the deck took it, its tempo range, its lights with the time they change, its phase, an event it refused and why |
 | Full | the deck drops, counts and marks the loss; the controls thread then reads the deck's report, where every level stands whole |
 | The report | read once a wake. The ring is transitions with their times, the report the levels; neither needs the other to be right |
 

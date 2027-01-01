@@ -17,7 +17,8 @@ const sent = @import("sent.zig");
 
 const PadMode = sent.PadMode;
 
-/// The blinks' half periods and how long a mark shows, in milliseconds.
+/// The blinks' half periods, how long a mark shows and the pulse's times, in milliseconds.
+/// None is 0.
 pub const Times = struct {
     /// PLAY on a deck stopped on its cue point.
     play_at_cue_ms: u32,
@@ -402,16 +403,20 @@ test "instant start pulses SLIP: a short dark in a lit light, a short light in a
     }
 }
 
-test "the pad mode keys: the chosen one lit and the others dim, each its own colour, with a track or none" {
+test "the pad mode keys: the chosen one lit and the others dim, white, orange, blue and red, with a track or none" {
     for ([_]TestView{ .{}, playing }) |held| for (std.enums.values(PadMode)) |chosen| {
         var view = held;
         view.pads = chosen;
         const lights = litAt(view, no_hot, 0);
         for (std.enums.values(PadMode)) |mode| {
-            var want: Colour = .of(mode);
-            want.dim = mode != chosen;
+            const dim = mode != chosen;
+            const want: Colour = switch (mode) {
+                .hot_cue => .{ .red = 255, .green = 255, .blue = 255, .dim = dim },
+                .beat_loop => .{ .red = 255, .green = 128, .dim = dim },
+                .slip_loop => .{ .blue = 255, .dim = dim },
+                .beat_jump => .{ .red = 255, .dim = dim },
+            };
             try testing.expectEqual(want, lights.modes.get(mode));
-            for (std.enums.values(PadMode)) |other| if (other != mode) try testing.expect(!std.meta.eql(Colour.of(mode), Colour.of(other)));
         }
     };
 }
@@ -427,6 +432,41 @@ test "the pads: lit where a hot cue is set in the HOT CUE mode; dark in every ot
         if (mode != .hot_cue) for (litAt(view, hot, 0).pads) |pad| try testing.expectEqual(Colour.dark, pad);
     }
     for (litAt(.{}, hot, 0).pads) |pad| try testing.expectEqual(Colour.dark, pad);
+}
+
+test "the pads follow the hot cues as they are set and cleared, and another track's in its place; through a load they stay as they were" {
+    var hot = no_hot;
+    hot[2] = true;
+    var state = showing(playing, false).seen(&playing, hot, false, 10);
+    try testing.expectEqual(Colour.white, state.at(t, 10).pads[2]);
+    try testing.expectEqual(Colour.white, state.seen(&playing, hot, true, 20).at(t, 20).pads[2]);
+    hot = no_hot;
+    hot[5] = true;
+    const another: TestView = .{ .of = 2 };
+    for ([_]TestView{ playing, another }) |view| {
+        const pads = state.seen(&view, hot, false, 30).at(t, 30).pads;
+        try testing.expectEqual(Colour.dark, pads[2]);
+        try testing.expectEqual(Colour.white, pads[5]);
+    }
+}
+
+test "a clock gone back shows each blink and the pulse as they began" {
+    var view = stopped;
+    view.instant = true;
+    view.loop.state = .looping;
+    const state = (L.State{}).seen(&view, no_hot, false, 9_000);
+    try testing.expectEqual(state.at(t, 9_000), state.at(t, 1_000));
+}
+
+test "the rule over the model's own view: a deck's levels, its pad mode and its hot cues" {
+    const D = model.Of(@import("heard.zig").description);
+    var hot = no_hot;
+    hot[1] = true;
+    const deck: D.Deck = .{ .slip = true, .reverse = true, .pads = .beat_jump };
+    const lights = (Of(D.View).State{}).seen(&D.view(&deck), hot, false, 0).at(t, 0);
+    try testing.expect(lights.slip and lights.reverse and !lights.play);
+    try testing.expect(!lights.modes.get(.beat_jump).dim and lights.modes.get(.hot_cue).dim);
+    for (lights.pads) |pad| try testing.expectEqual(Colour.dark, pad);
 }
 
 test "the lights with nothing to show are dark in every state: VINYL, MASTER, SYNC, MASTER TEMPO and TEMPO RESET" {
