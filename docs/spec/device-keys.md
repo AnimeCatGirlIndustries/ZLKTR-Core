@@ -84,7 +84,7 @@ device, or one left by an identity since replaced, opens nothing and would hold 
 | | |
 |---|---|
 | Desktop | a file of its own in the application's directory, beside `desktop.conf` and never in it. The store of secrets that Desktop's spec describes needs a signing team; until there is one this file is the answer |
-| The deck | `/var/lib/config/pairs`, mode 0600, the new file beside it: the first use of the `config` volume, which the owner has still to agree to. The disk thread writes it, as it writes `deck.conf`: the network thread changes `Pairs`, marks it changed and wakes the disk thread, which copies the whole under a lock. That lock is new work: `Pairs` is the network thread's alone today, and the disk thread has published copies of the keys, so a Forget publishes the list again. The deck asks whether the volume is mounted before it reads or writes, since the bare directory can be read, and written where the root is in memory: one that is not is a read and a write that failed |
+| The deck | `/var/lib/config/pairs`, mode 0600, the new file beside it: the first use of the `config` volume, which the owner has still to agree to. The disk thread writes it, as it writes `deck.conf`: the network thread changes `Pairs`, marks it changed and wakes the disk thread, which copies the whole under a lock that covers the copy and no I/O. The write, both syncs and the rename go on its io_uring ring or to its helper thread, as `deck.conf`'s do, so slow flash delays the word that the key is kept and not a playing track. That lock is new work: `Pairs` is the network thread's alone today, and the disk thread has published copies of the keys, so a Forget publishes the list again. The deck asks whether the volume is mounted before it reads or writes, since the bare directory can be read, and written where the root is in memory: one that is not is a read and a write that failed |
 | Never | on a drive |
 | Its content | never served, synced, logged or traced, the new file beside it included. What is said of it is its name, a count and why it was refused |
 
@@ -123,8 +123,7 @@ device comes with the file and not after it.
 - A start with settings that cannot be read, a pairing, then a good start: the old keys are there.
 - A program told to stop just after a pairing: the key is in the file.
 
-Not measured: how long a write with its two syncs holds the deck's disk thread on the unit's
-flash. That thread also feeds the tracks.
+Not measured: whether a write to the unit's flash slows the other work of the same CPU.
 
 ## A venue's visit
 
