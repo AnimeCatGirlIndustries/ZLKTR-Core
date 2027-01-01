@@ -105,9 +105,9 @@ pub fn Decoding(comptime source_most: u32, comptime Mp3: type) type {
         skip: u32 = 0,
         /// Samples decoded beyond full scale and held to it.
         clipped: u32 = 0,
-        /// Frames of a compressed file decoded since `begin`; it wraps. A try that came to no frame (more of the file wanted,
-        /// its end, a frame that does not decode) is not counted. A caller that times a
-        /// call knows by it whether the call decoded.
+        /// Frames of a compressed file decoded since `begin`; it wraps. A try that came to no
+        /// frame (more of the file wanted, its end, a frame that does not decode) is not
+        /// counted. A caller that times a call knows by it whether the call decoded.
         frames_decoded: u32 = 0,
         /// Why decoding stopped short, when it did.
         failed: ?Failed = null,
@@ -325,6 +325,9 @@ pub fn Decoding(comptime source_most: u32, comptime Mp3: type) type {
                     // past the frame, or past bytes that hold none
                     self.cursor = self.walk.at;
                     const place = found orelse return short(window);
+                    // the frame's data may begin in bytes the decoder holds of the frames before:
+                    // across a damaged stretch those are not its own
+                    if (place.parted) self.mp3.init();
                     const frame = self.mp3.frame(window.bytes[@intCast(place.at - window.base)..][0..place.bytes]);
                     // a frame wholly of the track begins here: a point to resume from
                     if (self.skip == 0) self.keep(place.at, self.decoded_from + self.decoded_count);

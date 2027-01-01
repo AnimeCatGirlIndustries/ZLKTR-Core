@@ -211,6 +211,125 @@ test "a file with no tag, a stretch of it damaged and a tag at its end, is as lo
     }
 }
 
+/// A frame of MPEG-1 Layer III at 44,100 Hz and 128 kbit/s, two channels, that is heard: each of
+/// its four granules 200 bits of spectrum, every value 1 or -1, its signs by `seed`; all of them
+/// in the 100 bytes before the frame, as a bit reservoir has them. 417 bytes.
+fn loudFrame(out: []u8, seed: u32) void {
+    const frame = silentFrame(out);
+    var at: usize = 4 * 8;
+    const put = struct {
+        fn f(to: []u8, bit: *usize, value: u32, bits: usize) void {
+            for (0..bits) |i| {
+                if (value >> @intCast(bits - 1 - i) & 1 != 0) to[bit.* / 8] |= @as(u8, 0x80) >> @intCast(bit.* % 8);
+                bit.* += 1;
+            }
+        }
+    }.f;
+    const to = out[0..frame.len];
+    // where its data begins, back from here; then bits of the encoder's own and of no use here
+    put(to, &at, 100, 9);
+    put(to, &at, 0, 3 + 8);
+    for (0..4) |_| {
+        // its length, no pairs of large values, its gain, no scale factors, no window switched
+        put(to, &at, 200, 12);
+        put(to, &at, 0, 9);
+        put(to, &at, 190, 8);
+        put(to, &at, 0, 4 + 1 + 15 + 7 + 2);
+        // the table of quads whose code is four bits: 0 is four values of 1, then their signs
+        put(to, &at, 1, 1);
+    }
+    var random: std.Random.DefaultPrng = .init(seed);
+    for (to[36..]) |*b| b.* = random.random().int(u8) & 0x0F;
+}
+
+test "a frame after a damaged stretch is made as a decoding begun there makes it: nothing from before the stretch is taken for its own" {
+    const Window = core.audio.decoding.Window;
+    const before = 6;
+    const after = 6;
+    const gap = 150;
+    const S = struct {
+        var buf: [(before + after) * 417 + gap]u8 = undefined;
+    };
+    @memset(&S.buf, 0x55);
+    for (0..before) |i| loudFrame(S.buf[i * 417 ..], @intCast(i));
+    for (before..before + after) |i| loudFrame(S.buf[gap + i * 417 ..], @intCast(i));
+    const header = try core.audio.parse(Window{ .bytes = &S.buf, .file_bytes = S.buf.len, .read_end = true });
+    try testing.expectEqual(@as(u64, (before + after) * 1152 - 529), header.frames());
+
+    // what the frames after the stretch are alone: the first of them silence, its data lost
+    var alone: Decoder = .{};
+    alone.init();
+    for ([_]usize{ 1, 50, S.buf.len }) |piece| {
+        decoding.begin(header);
+        alone.init();
+        var arrived: usize = 0;
+        for (0..before + after) |i| {
+            // what the frame `i` gives, the decoder's delay taken off
+            const first = @as(u32, @intCast(i)) * 1152 -| 529;
+            const count: u32 = if (i == 0) 1152 - 529 else 1152;
+            const got = while (true) {
+                const window: Window = .{ .bytes = S.buf[0..arrived], .file_bytes = S.buf.len, .read_end = arrived == S.buf.len };
+                switch (decoding.frames(header, window, .{ .first = first, .count = count }, 100)) {
+                    .ready => |frames| break frames,
+                    .wait => arrived = @min(arrived + piece, S.buf.len),
+                    .later, .lost => return error.TestUnexpectedResult,
+                }
+            };
+            var loudest: u32 = 0;
+            for (got) |f| loudest = @max(loudest, @abs(f[0]), @abs(f[1]));
+            // the first of a run has its data nowhere, and the frame after it is heard
+            if (i == 0 or i == before) try testing.expectEqual(@as(u32, 0), loudest) else try testing.expect(loudest > 1000);
+            if (i < before) continue;
+            const wanted = alone.frame(S.buf[gap + i * 417 ..][0..417]);
+            for (got, 0..) |f, n| {
+                for (f, 0..) |said, channel| try testing.expectEqual(core.audio.sample.wordOf(alone.pcm[n * wanted.channels + channel] * core.audio.sample.full_scale)[0], said);
+            }
+        }
+    }
+}
+
+test "a file's decoding resumed at the point noted for a run gives the run's own frames, a damaged stretch behind it or not" {
+    const Window = core.audio.decoding.Window;
+    const count = 60;
+    const gap = 333;
+    const runs = 16;
+    const S = struct {
+        var buf: [count * 417 + gap]u8 = undefined;
+        var whole: [runs][4096][2]i32 = undefined;
+        var points: [runs]?core.audio.decoding.Point = undefined;
+    };
+    @memset(&S.buf, 0x55);
+    for (0..count) |i| loudFrame(S.buf[(if (i < count / 2) @as(usize, 0) else gap) + i * 417 ..], @intCast(i));
+    const window: Window = .{ .bytes = &S.buf, .file_bytes = S.buf.len, .read_end = true };
+    const header = try core.audio.parse(window);
+    decoding.begin(header);
+    for (0..runs) |r| {
+        S.whole[r] = decoding.frames(header, window, .{ .first = @as(u32, @intCast(r)) * 4096, .count = 4096 }, 1000).ready[0..4096].*;
+        S.points[r] = decoding.noted;
+    }
+    for (0..runs) |r| {
+        const run: core.audio.convert.Frames = .{ .first = @as(u32, @intCast(r)) * 4096, .count = 4096 };
+        // the first runs are had from the file's start, the rest from a place in it
+        try testing.expectEqual(run.first < 8 * 1152 + 1152, S.points[r] == null);
+        decoding.resumeAt(header, S.points[r]);
+        const base: usize = @intCast(decoding.keepFrom(header, run));
+        const rest: Window = .{ .bytes = S.buf[base..], .base = base, .file_bytes = S.buf.len, .read_end = true };
+        try testing.expectEqualSlices([2]i32, &S.whole[r], decoding.frames(header, rest, run, 1000).ready);
+    }
+}
+
+test "a file of MPEG-2, one channel and no tag, is decoded to the length its frames count" {
+    const Window = core.audio.decoding.Window;
+    var buf: [10 * 208]u8 = @splat(0);
+    for (0..10) |i| buf[i * 208 ..][0..4].* = .{ 0xFF, 0xF3, 0x80, 0xC0 };
+    const window: Window = .{ .bytes = &buf, .file_bytes = buf.len, .read_end = true };
+    const header = try core.audio.parse(window);
+    try testing.expectEqual(@as(u64, 10 * 576 - 529), header.frames());
+    decoding.begin(header);
+    for (0..2) |r| try testing.expectEqual(@as(usize, 4096), decoding.frames(header, window, .{ .first = @as(u32, @intCast(r)) * 4096, .count = 4096 }, 100).ready.len);
+    try testing.expectEqual(@as(u32, 10), decoding.frames_decoded);
+}
+
 test "a file's decoding: the frame that is the track's last makes its run ready in the same call, its silence with it" {
     const Window = core.audio.decoding.Window;
     var buf: [21 * 417]u8 = undefined;

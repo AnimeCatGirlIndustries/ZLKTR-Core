@@ -23,7 +23,7 @@ its own plan, in the order of `zlktr-xz`'s `docs/components/deck/spec/files.md`,
 
 | Caller | For |
 |---|---|
-| `zlktr-xz`, `src/deck/disk/Loader.zig` | `parse` over what has arrived of a file, run again as more arrives; `refusal` for a LOAD refused; `Find` stepped as more arrives, its JPEG passed to the jog as it is; `Header.audioOffset` where the frames begin |
+| `zlktr-xz`, `src/deck/disk/Loader.zig` | `start` over what has arrived of a file, run again as more arrives, then for an MP3 that does not say its length `Counting.run`, which goes on from where it stood (not built: it calls `parse`, so such a file longer than its window is refused `incomplete`); `refusal` for a LOAD refused; `Find` stepped as more arrives, its JPEG passed to the jog as it is; `Header.audioOffset` where the frames begin |
 | `zlktr-xz`, its decoders (until their own plan) | `flac.Info` for the FLAC frame decoder; `mp3.Info.skip` for the MP3 decoder; `pcm.Info` for its unpacking |
 | the desktop's scan | `parse`; `Header.region` for the audio key; `Find` for the embedded art a track's artwork asset is made from ([drive.md](drive.md#a-tracks-artwork-for-a-decks-jog)) |
 
@@ -94,8 +94,8 @@ headers, none of them decoded, by the walk its decoding takes: a track is as lon
 | | |
 |---|---|
 | The first frame | of audio where it holds no tag, and another must then follow it, or the file is no MP3 |
-| A frame | a header of the first one's version and rate, whatever its bit rate, the whole of it in the file |
-| Anything else | passed over to the next frame that has another after it: a damaged stretch, or a tag at the end |
+| A frame | a header of the first one's rate, and so of its version, whatever its bit rate; the whole of it in the file. One whose damaged header says a length not its own may take the frames in that length with it |
+| Anything else | passed over to the next frame that has another after it: a damaged stretch, or a tag at the end. The frame found is decoded as the first of a file is, `Place.parted`: its data may begin in the frames before, and those across the stretch are not its own |
 | `frames`, `skip` | as from a tag's count. With no word of the padding, the track ends where the decoder does, its delay of 529 taken off |
 | Cost | one read of 5 bytes a frame, some 2,300 a minute; 256 bytes a read while it looks for one. `parse` pays it each time |
 
@@ -146,13 +146,17 @@ stay in `mp3.zig`. Buffer sizes local to a function stay there: at most 40 bytes
 
 None of it is a hot path. It runs on the deck's disk thread and on the desktop's scan, and
 it is held to the same rules: no allocation, every buffer the caller's, every walk bounded
-by a constant and never by a count read from the file.
+by a constant and never by a count read from the file. One is not: the frames of an MP3 that
+does not say its length are counted to the file's end, as nothing else says it. A caller
+that may not read a whole file at once asks `start`, and hands `Counting.run` as much of the
+file at a time as it reads in a turn.
 
 | Call | Reads at most | Each at most |
 |---|---|---|
 | `parse`, a WAV or an AIFF | 1 + 2 a chunk, `max_chunks` chunks: 129 | 40 bytes |
 | `parse`, a FLAC | 1 + 2 a block, `max_blocks` blocks: 129 | 34 bytes |
 | `parse`, an MP3 whose tag says its length | 4: the magic, the ID3v2 header, the first frame's header, the encoder's tag | 156 bytes (a Xing tag's fields and the LAME tag's start) |
+| `parse`, any other MP3 | 3 to 5, then one a frame of audio and one each 253 bytes of what is none, to the file's end | 256 bytes |
 | `Find.step` | the walk's headers (`max_chunks` or `max_blocks`, then `max_frames` frames of one tag), 2 a picture frame or block, and the copy | 256 bytes; the copy `out.len` |
 | The stack | under 512 bytes in any call | |
 
@@ -160,7 +164,7 @@ by a constant and never by a count read from the file.
 
 | Check | |
 |---|---|
-| Vectors | `src/audio/testdata/headers.txt` (56) and `src/audio/testdata/pictures.txt` (18), in the text form of [design.md](../design.md#vectors), each file's header stating its form. A header vector: `name file(hex) expected`, expected being a refusal's word or the `Header` written with no spaces (`pcm:offset=44,bytes=4000,frames=1000,rate=44100,depth=16,order=little`; `flac:` and `mp3:` the same way). A picture vector: `name room held file(hex) at_held whole`: the find, given `room` bytes, stepped over a source holding the file's first `held` bytes (a read past them fails), giving `at_held`; a fresh find over the whole file gives `whole`, and so does the first stepped on when `at_held` is `wait`; `jpeg=<offset>+<len>` (the bytes at that place in the file), `none` or `wait`. The tests in `header.zig` and `picture.zig` embed them |
+| Vectors | `src/audio/testdata/headers.txt` (58) and `src/audio/testdata/pictures.txt` (18), in the text form of [design.md](../design.md#vectors), each file's header stating its form. A header vector: `name file(hex) expected`, expected being a refusal's word or the `Header` written with no spaces (`pcm:offset=44,bytes=4000,frames=1000,rate=44100,depth=16,order=little`; `flac:` and `mp3:` the same way). A picture vector: `name room held file(hex) at_held whole`: the find, given `room` bytes, stepped over a source holding the file's first `held` bytes (a read past them fails), giving `at_held`; a fresh find over the whole file gives `whole`, and so does the first stepped on when `at_held` is `wait`; `jpeg=<offset>+<len>` (the bytes at that place in the file), `none` or `wait`. The tests in `header.zig` and `picture.zig` embed them |
 | Made by | `tools/audio_vectors.py`, `uv run --no-project python tools/audio_vectors.py src/audio/testdata`: a second implementation of each layout written from this spec, apart from the Zig code. The bytes are made up: no file from a real program, no captured sample |
 | The cases | every test of the deck's readers, as vectors: each container's plain form, chunks or blocks before the audio (an odd one padded), an odd byte past the last frame, WAV's extensible form, AIFF-C's three uncompressed compressions and a compressed one, a rate not whole, an `SSND` offset past its end, a FLAC past 32 bits of frames, with no length and with too large or small a block, an MP3 behind an ID3v2 tag with and without a footer and with every Xing field, its delay and padding, an `Info` tag, no tag, MPEG-2, Layer II, a tag length not syncsafe; every refusal; FLAC front cover over another, back cover alone, PNG passed over, too large for `room`; ID3v2.2, 2.3 and 2.4, a syncsafe frame size, a UTF-16 description, an unsynchronised tag passed over; a WAV's tag after its audio, waiting and then found. New with the changes: a picture in an AIFF-C `sowt` file; a front cover found while its bytes are not held, `wait` then the JPEG; a picture past `max_frames` frames, not found; a 2.4 frame flagged unsynchronised passed over, and a 2.3 front cover flagged compressed passed over for a plain picture after it |
 | Tests beside the code | the 80-bit rate's round trip at rates from 1 to 2^32 - 1 and its refusals; the chunk and block walks stopping at their bounds; each fault its own refusal, `not_mp3` at 44; `Header`'s accessors; `region` of a WAV whole, with an odd byte and cut short, and of a FLAC; MPEG frame headers; a run of frames past 32 bits. `tags`' own tests run through the shared walks; one changed: a 2.2 tag is now a tag, so a version 1 and a version 5 tag stand for "another version", and a test of 2.2's frames and of a compressed 2.2 tag is added |
@@ -175,8 +179,8 @@ by a constant and never by a count read from the file.
 | No `usize` in arithmetic with a frame count | offsets and counts are `u64`, frames `u64`, rates `u32`; a `usize` is only a buffer's length or index |
 | No float | the AIFF rate's 80-bit number is read with integers: its exponent and mantissa, a part below the point refused |
 | No allocation; no large value on the stack | every buffer is the caller's; the largest local is 256 bytes |
-| A constant, stated bound | [above](#limits-and-budgets) |
-| I/O the caller's, through `readAt` | every read; a `ReadFailed` leaves nothing half done |
+| A constant, stated bound | [above](#limits-and-budgets), with its one exception |
+| I/O the caller's, through `readAt` | every read; after a `ReadFailed` a call is made again from its start, and `Counting` and `Find` go on from where they stood |
 | A stored or sent enum keeps its numbers | `not_mp3` is added at 44; nothing is renumbered |
 
 ## What stays in `zlktr-xz`

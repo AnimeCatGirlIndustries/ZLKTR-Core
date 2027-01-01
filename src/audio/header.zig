@@ -147,7 +147,7 @@ test "the accessors read each kind alike" {
     try testing.expectEqual(@as(u32, 48_000), p.rate());
     try testing.expectEqual(@as(?u8, 24), p.bits());
     try testing.expectEqual(@as(u64, 44), p.audioOffset());
-    const m: Header = .{ .mp3 = .{ .audio_offset = 417, .frames = 1, .rate = 44_100, .skip = 529, .channels = 1, .samples = 1152 } };
+    const m: Header = .{ .mp3 = .{ .audio_offset = 417, .frames = 1, .rate = 44_100, .skip = 529, .channels = 1 } };
     try testing.expectEqual(@as(?u8, null), m.bits());
     try testing.expectEqual(@as(u8, 2), p.channels());
     try testing.expectEqual(@as(u8, 1), m.channels());
@@ -192,5 +192,5 @@ test "the header vectors: each file's header, or the refusal it is, as testdata/
         };
         count += 1;
     }
-    try testing.expectEqual(@as(usize, 56), count);
+    try testing.expectEqual(@as(usize, 58), count);
 }

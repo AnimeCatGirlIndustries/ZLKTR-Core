@@ -161,7 +161,7 @@ pub const audio_form = struct {
     /// makes of the same source are other bytes (a decoder, the conversion, the tags or
     /// the pictures carried, the waveform or its absence). A reader keeps nothing of a
     /// served file across a change of it.
-    pub const converter_version = 1;
+    pub const converter_version = 2;
 };
 
 /// The audio key: what identifies a file's audio. docs/spec/audio-key.md.

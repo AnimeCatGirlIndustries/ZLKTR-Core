@@ -21,7 +21,7 @@ pub const Read = union(enum) { audio: Facts, refused: Refusal };
 
 | Topic | |
 |---|---|
-| `source` | the caller's, `readAt(offset, buffer) error{ReadFailed}!usize`, as every reader here takes. It is asked for ranges anywhere in the file, never for the whole |
+| `source` | the caller's, `readAt(offset, buffer) error{ReadFailed}!usize`, as every reader here takes. It is asked for ranges anywhere in the file. Only an MP3 whose tag does not say its length is read through, five bytes a frame ([audio.md](audio.md#an-mp3-that-does-not-say-its-length)) |
 | To stop a scan | the source answers `ReadFailed` once the scan is cancelled. `read` then returns at once, having kept nothing. So a scan stops between any two reads, and the caller, who knows that it cancelled, tells that from a file that could not be read |
 | Largest step | one `readAt` of 64 KiB, the audio key's window. Between two reads there is at most that much to hash |
 | Memory | `Room`, fixed and the caller's, one a scan: the key's window, the texts' buffer and the marks' working room. `Facts` holds no pointer; its texts lie in `room` until the next `read` |
@@ -31,7 +31,8 @@ pub const Read = union(enum) { audio: Facts, refused: Refusal };
 A file takes about 50 to 60 reads without marks and about 100 to 160 with them (counted on a file a
 container with a full tag). All but the key's are short and most lie beside the one before, so a
 source over a slow medium keeps a buffer. A FLAC, a WAV or an AIFF is read at four or five places
-apart. A first scan of 50,000 of them reads about 10 GB. By arithmetic, not measured: minutes on a
+apart. An MP3 that does not say its length takes one short read a frame more, in the file's order:
+by arithmetic some 11,500 for five minutes. A first scan of 50,000 of them reads about 10 GB. By arithmetic, not measured: minutes on a
 solid-state disk; over an hour where a read at a new place takes 20 to 30 ms, as on the flash
 drive [measured](../library-development.md#what-the-unit-gives); less for an MP3, which has no key.
 A tag made to be hard has cost 135,688 reads and 34.6 MB in one file, a stop possible between any two.

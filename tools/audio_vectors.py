@@ -276,6 +276,10 @@ def headers() -> list[tuple[str, bytes, str]]:
     b, at = mp3(b"", xing_frame(20, lame=(576, 0), **m2))
     v.append(("mp3_mpeg2_mono", b, mp3_line(nbytes2, 20 * 576 - 576, rate2, 576 + DECODER_DELAY)))
     v.append(("mp3_no_encoder_tag", mp3(b"", audio_frame, audio_frame)[0], mp3_line(0, 2 * 1152 - DECODER_DELAY, 44100, DECODER_DELAY)))
+    one = frame_header(**m2) + bytes(nbytes2 - 4)
+    v.append(("mp3_mpeg2_mono_no_tag", one * 3, mp3_line(0, 3 * 576 - DECODER_DELAY, rate2, DECODER_DELAY)))
+    vbri = one[:36] + b"VBRI" + one[40:]
+    v.append(("mp3_mpeg2_mono_vbri", vbri + one * 3, mp3_line(nbytes2, 3 * 576 - DECODER_DELAY, rate2, DECODER_DELAY)))
     v.append(("mp3_tag_without_frames", mp3(b"", xing_frame(0, flags=2))[0], "empty"))
     v.append(("mp3_tag_without_frames_counted", mp3(b"", xing_frame(0, flags=2), audio_frame, audio_frame, audio_frame, b"TAG" + bytes(125))[0], mp3_line(nbytes, 3 * 1152 - DECODER_DELAY, 44100, DECODER_DELAY)))
     v.append(("mp3_one_frame_alone", mp3(b"", audio_frame)[0], "not_mp3"))

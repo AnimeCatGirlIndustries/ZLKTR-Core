@@ -37,12 +37,10 @@ pub const Info = struct {
     skip: u32,
     /// 1 or 2, by its first frame.
     channels: u8,
-    /// Samples a frame, each channel: 1,152 or 576, by its version.
-    samples: u32,
 
     /// Its frames from the one at `at` on.
     pub fn walk(info: Info, at: u64) Walk {
-        return .{ .samples = info.samples, .rate = info.rate, .at = at };
+        return .{ .rate = info.rate, .at = at };
     }
 };
 
@@ -57,7 +55,7 @@ pub const FrameHeader = struct {
 
     /// The frames of this one's stream from `at` on.
     fn walk(self: FrameHeader, at: u64) Walk {
-        return .{ .samples = self.samples, .rate = self.rate, .at = at };
+        return .{ .rate = self.rate, .at = at };
     }
 };
 
@@ -160,18 +158,17 @@ fn infoOf(first: FrameHeader, audio_offset: u64, frames: u64, padded: Padded) er
     const total = frames * first.samples;
     const around = padded.delay + padded.padding;
     if (total <= around) return error.Empty;
-    return .{ .audio_offset = audio_offset, .frames = total - around, .rate = first.rate, .skip = padded.delay + constants.audio.mp3_decoder_delay, .channels = first.channels, .samples = first.samples };
+    return .{ .audio_offset = audio_offset, .frames = total - around, .rate = first.rate, .skip = padded.delay + constants.audio.mp3_decoder_delay, .channels = first.channels };
 }
 
 /// An MP3's frames one after another, found by their headers: what counts a file's and what
-/// decodes them, so a track is as long as its decoding. A frame is of the first one's version
-/// and rate, whatever its bit rate, and the whole of it is in the file. Bytes that are none, a
+/// decodes them, so a track is as long as its decoding. A frame is of the first one's rate, and
+/// so of its version, as no two share one; of any bit rate; and the whole of it is in the file. Bytes that are none, a
 /// damaged stretch or a tag at the end, are passed over to the next frame that has another
 /// after it. A value: a file that is still arriving is walked as it does, and what lies before
 /// `at` is not read again.
 pub const Walk = struct {
-    /// The stream's samples a frame, and its rate.
-    samples: u32,
+    /// The stream's rate.
     rate: u32,
     /// Where the next frame is, or is looked for.
     at: u64,
@@ -183,9 +180,12 @@ pub const Walk = struct {
         /// None does: one is looked for.
         none,
     } = .unread,
+    /// Bytes that are no frame were passed over since the last frame.
+    parted: bool = false,
 
-    /// A frame in the file.
-    pub const Place = struct { at: u64, bytes: u32 };
+    /// A frame in the file. `parted`: it does not follow on from the frame before, so nothing
+    /// that frame left is its own.
+    pub const Place = struct { at: u64, bytes: u32, parted: bool = false };
 
     /// The next frame, or null when the file has no more. `ReadFailed` when the source did not
     /// supply bytes wanted, a frame's and the four after it: asked again when it has more, it
@@ -202,17 +202,24 @@ pub const Walk = struct {
                 // the frame's last byte, and the header after it
                 var b: [5]u8 = undefined;
                 const got = try source.readAt(self.at + bytes - 1, &b);
-                if (got == 0) return null;
-                defer self.at += bytes;
+                if (got == 0) {
+                    // it ends past the file: cut short, or its length is not its own
+                    self.at += 1;
+                    self.here = .none;
+                    continue;
+                }
+                const place: Place = .{ .at = self.at, .bytes = bytes, .parted = self.parted };
+                self.at += bytes;
                 self.here = if (got == b.len) self.of(b[1..5]) else .none;
-                return .{ .at = self.at, .bytes = bytes };
+                self.parted = false;
+                return place;
             },
         };
     }
 
     fn of(self: *const Walk, b: *const [4]u8) @FieldType(Walk, "here") {
         const header = frameHeader(b) orelse return .none;
-        return if (header.samples == self.samples and header.rate == self.rate) .{ .bytes = header.bytes } else .none;
+        return if (header.rate == self.rate) .{ .bytes = header.bytes } else .none;
     }
 
     /// The next frame with another after it, from `at` on, which moves past what holds none:
@@ -230,6 +237,7 @@ pub const Walk = struct {
                 if (self.of(&after) == .none) continue;
                 self.at += i;
                 self.here = here;
+                self.parted = true;
                 return true;
             }
             self.at += got - 3;
@@ -256,7 +264,7 @@ pub const Counting = struct {
 };
 
 /// Read the whole header through `source` (`readAt(offset, buffer) error{ReadFailed}!usize`):
-/// four reads, and for a file whose tag does not say its length, one a frame to its end.
+/// three reads, and for a file whose tag does not say its length, one a frame to its end.
 pub fn parse(source: anytype) Error!Info {
     switch (try start(source)) {
         .said => |info| return info,
@@ -296,7 +304,7 @@ fn framesOf(list: *std.ArrayList(u8), rates: []const u8) !void {
 
 /// What a file of `n` frames that no tag counts is.
 fn counted(audio_offset: u64, n: u64) Info {
-    return .{ .audio_offset = audio_offset, .frames = n * 1152 - 529, .rate = 44_100, .skip = 529, .channels = 2, .samples = 1152 };
+    return .{ .audio_offset = audio_offset, .frames = n * 1152 - 529, .rate = 44_100, .skip = 529, .channels = 2 };
 }
 
 test "an MP3 with no tag is counted by its frames, whatever their bit rates, what lies between and after them passed over" {
@@ -326,8 +334,19 @@ test "an MP3 with no tag is counted by its frames, whatever their bit rates, wha
         try testing.expectEqual(counted(0, 5), try parse(Bytes{ .bytes = file.items }));
         var walk = counted(0, 5).walk(417);
         try testing.expectEqual(Walk.Place{ .at = 417, .bytes = 417 }, (try walk.next(Bytes{ .bytes = file.items })).?);
-        try testing.expectEqual(Walk.Place{ .at = 2 * 417 + gap, .bytes = 208 }, (try walk.next(Bytes{ .bytes = file.items })).?);
+        try testing.expectEqual(Walk.Place{ .at = 2 * 417 + gap, .bytes = 208, .parted = true }, (try walk.next(Bytes{ .bytes = file.items })).?);
     }
+    // a header that gives its frame more than the file has left costs itself, not the rest
+    file.clearRetainingCapacity();
+    try framesOf(&file, &.{ 9, 9, 9, 5, 5, 5 });
+    file.items[2 * 417 + 2] = 14 << 4;
+    try testing.expectEqual(counted(0, 5), try parse(Bytes{ .bytes = file.items }));
+    // and so does one in a damaged stretch whose next would be past the end
+    file.clearRetainingCapacity();
+    try framesOf(&file, &.{ 9, 9 });
+    try file.appendSlice(testing.allocator, "\x55\x55\xFF\xFB\xE0\x00\x55");
+    try framesOf(&file, &.{ 5, 5, 5 });
+    try testing.expectEqual(counted(0, 5), try parse(Bytes{ .bytes = file.items }));
     // the last frame cut short is not one
     try testing.expectEqual(counted(0, 4), try parse(Bytes{ .bytes = file.items[0 .. file.items.len - 1] }));
 }
@@ -351,7 +370,7 @@ test "a tag that does not count its frames is a frame of no audio: the Fraunhofe
     try testing.expectEqual(counted(417, 2), try parse(Bytes{ .bytes = file.items }));
     // a delay of 0x240 and a padding of 0x3E8
     @memcpy(file.items[44..][0..24], "Lavf58.76.100" ++ @as([8]u8, @splat(0)) ++ "\x24\x03\xE8");
-    try testing.expectEqual(Info{ .audio_offset = 417, .frames = 2 * 1152 - 0x240 - 0x3E8, .rate = 44_100, .skip = 0x240 + 529, .channels = 2, .samples = 1152 }, try parse(Bytes{ .bytes = file.items }));
+    try testing.expectEqual(Info{ .audio_offset = 417, .frames = 2 * 1152 - 0x240 - 0x3E8, .rate = 44_100, .skip = 0x240 + 529, .channels = 2 }, try parse(Bytes{ .bytes = file.items }));
     // the tag's frame and no other
     try testing.expectError(error.Empty, parse(Bytes{ .bytes = file.items[0..417] }));
 }
