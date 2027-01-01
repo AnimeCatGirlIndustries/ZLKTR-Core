@@ -983,6 +983,21 @@ test "a session key resumes without a code" {
     try testing.expectEqual(@as(?cpace.Keys, null), rig.server.sealing());
 }
 
+test "a record that is no response, by its length or its kind, is refused as malformed and costs no try; the right one after it is accepted" {
+    var host: TestHost = .{};
+    host.shown = cpace.Shown.issue(123_456, host.now);
+    var a: Connection = .{};
+    const challenge = try a.offered(&host, client_uname);
+    var record: [cpace.response_bytes + 1]u8 = @splat(0);
+    for ([_]struct { usize, u8 }{ .{ 0, 0 }, .{ cpace.response_bytes - 1, 2 }, .{ cpace.response_bytes + 1, 2 }, .{ cpace.response_bytes, 3 }, .{ cpace.response_bytes, 4 }, .{ cpace.response_bytes, 5 } }) |case| {
+        record[0] = case[1];
+        const said = try a.ask(&host, 3, .{ .twrite = .{ .fid = 9, .offset = 0, .data = record[0..case[0]] } });
+        try testing.expectEqualStrings("malformed", said.rerror.ename);
+        try testing.expectEqual(constants.ninep.pairing.code_tries, host.shown.?.tries_left);
+    }
+    try testing.expect(try a.answered(&host, "123456", challenge, client_uid) == .rwrite);
+}
+
 test "a walk: in full, stopped part way, refused at its first name, a clone, and .. at the root" {
     var rig: Rig = .{};
     try rig.attached();
