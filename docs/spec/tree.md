@@ -63,6 +63,7 @@ Checked with the disk subsystem, which owns the disk thread.
   ctl                    command  one command a line (below)
   settings               bytes    the settings in force as deck.conf text; a write stages a configuration
   jobs                   value    one record a job: kind, state (waiting, running, done, failed), done and to do, first error
+  prepare/<1 or 2>       value    a prepare playlist held on the device (deck-transport.md); proposed
   lib/
     <library uid>/
       info               value    LibraryState (device-state.md)

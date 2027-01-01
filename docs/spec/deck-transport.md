@@ -314,7 +314,77 @@ each deck may follow either; whether a prepare playlist belongs to one drive
 track, as written above, or only when it is the list chosen; whether it is
 kept, and if so where: the library's
 store is read-only on a deck, so beside it or on the unit's own settings
-volume.
+volume; whether a played entry leaves the list; what is shown for an entry
+whose file is missing, and whether playing skips it.
+
+### A prepare playlist as a value
+
+Proposed. What anything that shows a prepare playlist, plays from it or
+converts ahead for it is handed; not where it is stored.
+
+| Part | Is |
+|---|---|
+| `holder` | the uid of the device that holds the list. Revisions of two holders are never compared |
+| `which` | 1 or 2. Each holder and `which` together is a list of its own |
+| `revision` | a number that is another after every change to the list. Compared for "the same or not", never for order. A holder gives no number to two contents while it runs; a reader that lost its connection takes the list as new |
+| `entries` | in play order, at most 500, whose paths together are at most 64 KiB, whichever fills first: about 130 bytes a path on average. Both a choice, not a measurement, and named in the constants. An add that does not fit is refused whole, so half an album is never added |
+| An entry | `number`, its own identity, kept through a rearrangement and given to no other entry of that list while the holder runs; and its source: volume, path, version, and for a track that has a row in its library also the row's uid and, where the row has one, its audio key with its count of frames ([audio-key.md](audio-key.md)). For a file a desktop serves, the volume is the device's uid and the library's in its tree, and the path is the one under that library's `audio/`, its root's name first (`<root>/<path>`, [tree.md](tree.md)), as `played` has them ([ctl.md](ctl.md)). The library's uid is kept with it, so moving a folder does not make it another volume |
+
+| Question | Answer |
+|---|---|
+| What the revision covers | which entries there are, their order and each one's source; not whether a file is there or converted, nor what a deck plays |
+| What order means | the first entry plays first. For converting ahead it is the order of work, list 1 before list 2. Nothing tells a desktop which track a deck plays next |
+| What changes it | an add (an album or a playlist: one change for all its tracks), a removal, a rearrangement, a clear, a source replaced |
+| The same track twice, in one list or several | an entry each; converted once |
+| A file that is missing, its disk away or its root removed | the entry stays and the revision does not move. A converter passes over it and looks again at the next revision; an open finds what is there in any case |
+| A file that has changed since it was added | converted as it is now, since that is what an open serves. Whether it is still the track that was meant is [below](#which-file-an-entry-means) |
+| What is made ahead | about 5 s from the track's start and from each cue point and loop start, which the desktop reads from the source's tags, or from the library's row once it has one. A point moved does not move the revision. A point set only on a deck is not prepared for |
+| A track of another volume | in the list, and left out of what a desktop converts: it converts an entry only when its device and its library are both its own |
+| An entry gone from the list | its conversion ahead is stopped unless a deck has the file open or another list holds it; what is made is held or let go by the desktop's usual limit |
+| Reading it | one whole copy with its revision, never half of a change |
+
+#### Which file an entry means
+
+A path is not what a file is: a root's name freed may be given to another, and
+a play count or a tag written into a file moves its version though the track
+is the same.
+
+| An entry | Is found by |
+|---|---|
+| With a row's uid | the uid. Where the library holds no such row, the audio key with its count of frames, if exactly one track there has them. Else the entry is missing. Never by its path, which is only where the file was last: the library's holder gives the path of now. Another version is no change |
+| Without one | its path, and played only at the version it was added with. Another version is said to be changed |
+| Added without a row, its library having one later | as it was added. The holder may give it the row's uid only while the file has the entry's version: a source replaced, so the revision moves |
+
+The uid alone is not enough past a sync: where two libraries scanned the same
+audio, the receiver's track takes the sender's uid ([sync.md](sync.md)). An MP3
+has no audio key until its rule is decided, so after such a sync its entry is
+missing, and never another track. Rows need the stored library, which is not
+built: until then every entry is one without a row, and one kept past a
+restart is changed by any tag written into its file.
+
+#### A deck's list, read by a desktop
+
+A list made on a deck reaches the desktop as a value file of the deck's tree
+([tree.md](tree.md#three-kinds-of-file)), `prepare/1` and `prepare/2`:
+
+| | |
+|---|---|
+| Served by | the deck's network thread, from a copy the list's holder publishes: no request reaches the thread that changes the list, or the disk thread |
+| One revision | an open keeps the copy it began with to its clunk, however many reads it takes. The memory for that is set aside at the start, one copy a connection: a second list opened before the first is clunked is refused as busy. A copy at the capacity above is about 102 KiB: 90 with no row in any entry, and 24 bytes more for each entry with one (the uid, the key and the frames, 8 bytes each) |
+| That it moved | the file's qid version is the revision, so a `stat` says it without a read. Once the tree has `events`, an event says it and nothing is polled |
+| A lost connection | mended by reading again: nothing is owed, resent or put in order |
+| Why not lines to the desktop's `ctl` | each change would have to arrive once and in order, so the deck would queue and resend them from its disk thread, and a desktop that joins late would have to be sent the whole list all the same |
+
+The desktop must have paired with the deck, and keeps one connection to it
+while it prepares for it. A deck serves two at once (XZ's `net.connections`: a
+desktop and another deck), so that connection is the desktop's place: with two
+desktops preparing for one deck, another deck waits, and the count is raised
+before that is supported. A desktop that vanishes without closing must not keep
+its place: the deck closes a connection whose far end no longer answers, which
+is part of this work.
+
+Not built on either side: the deck serves `device` alone, and the desktop opens
+a connection for each request. A list made on the desktop needs none of this.
 
 ## What a deck says, and whose files
 

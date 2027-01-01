@@ -17,9 +17,10 @@ track loaded again is read again; and a long track has a way of its own.
 
 ## The design
 
-1. **One entry a track.** An entry is one media's audio in memory, with what is made once from
-   it: its overview, picture, stored points and grid, where its decoding can resume, and its
-   [coverage](library.md#3-how-much-of-it-is-here). It names no deck.
+1. **One entry a track.** An entry is one media's audio in memory, read from one form of its file
+   ([below](#the-key)), with what is made once from it: its overview, picture, stored points and
+   grid, where its decoding can resume, and its [coverage](library.md#3-how-much-of-it-is-here).
+   It names no deck.
 2. **Holders.** A deck holds the track it plays and, while it loads another, that one too. It
    lets the old one go only when its own report names the new load, so the old track is never
    taken from under it. It also holds the tracks before and after in the list it follows. Any
@@ -33,9 +34,15 @@ track loaded again is read again; and a long track has a way of its own.
 ## The key
 
 An entry's key is its [media](library.md#1-what-makes-two-files-one-track): the audio key, the
-audio's length and the file's facts. The same track on another stick, or from a desktop, is the
-same entry. An entry also keeps the files it is known to be in, up to 4: drive or desktop, path,
-length and time.
+audio's length and the file's facts, and with it the file's **form**: as it is, or converted by a
+desktop. The same file on two sticks is one entry, and so is one a desktop serves as it is. A
+file and its converted copy are one media and two entries: an entry filled from both would click
+where they join if they were one frame apart. They become one when a test shows, for every kind
+of file, the same frames at the same places from either: the same delay skipped at the start, the
+same rate conversion, the same length.
+
+An entry also keeps the files it is known to be in, up to 4: drive or desktop, path, length and
+time.
 
 What is asked at a load, the first that answers:
 
@@ -78,7 +85,12 @@ The needs, soonest first. Reading goes down this list, and giving up goes up it.
 - Each deck has half of the memory needs 1 to 3 leave. What it does not use, the other deck may,
   and gives back when asked. Two decks on one track have both halves for it.
 - A FLAC or an MP3 is decoded once from its start before a part far into it can be read alone.
-  That first pass makes the overview, and keeps of its pages what the needs ask.
+  That first pass makes the overview, and keeps of its pages what the needs ask. Each page made
+  notes the point its decoding resumes from.
+- The first pass can stop part way, at a pull, and go on later. The page after the last one made has
+  no point yet, so decoding begins again from the last point there is and makes that page again.
+  The overview and the waveform's rows are built in order, so their half-made state stays with the
+  entry. This is new: today a page is read again only once the pass is complete.
 - Needs 1 to 3 always fit, with both decks loading and every point set: 22 min 45 s of the 33 min
   49 s at most. That is checked when the program is built. So they are never given up.
 - Needs 1 to 3 are met as soon as they change. The window of need 4 is moved two minutes at a
@@ -88,21 +100,28 @@ The needs, soonest first. Reading goes down this list, and giving up goes up it.
 
 | | When | Then |
 |---|---|---|
-| R1 | BACK or FORWARD moves a deck in its list | the track it left becomes its neighbour and stays held. The neighbour that is now two away is let go: warm |
+| R1 | BACK or FORWARD has moved a deck in its list | the track it left becomes its neighbour and stays held. The neighbour that is now two away is let go: warm |
 | R2 | Nothing uses a track: no deck, and it is no neighbour | warm, while a deck still follows the list it was loaded from. So going back along a list is at once |
-| R3 | A deck leaves its playlist, album or folder | that list's neighbours, and its warm tracks, are dropped at once, unless the other deck holds them or follows the same list |
+| R3 | A deck has left its playlist, album or folder | that list's neighbours, and its warm tracks, are dropped at once, unless the other deck holds them or follows the same list |
 | R4 | A track from no list any deck follows is let go | dropped at once |
 | R5 | A page is needed and none is free | pages go in this order: warm tracks, the one let go longest ago first; need 5; then the page of need 4 furthest from its playhead. Only ever for a page needed more |
 | R6 | All entries are in use | the warm track let go longest ago is dropped |
-| R7 | The unit itself is short of memory | warm tracks are dropped and their memory given back to the system. Begins under 64 MiB available, ends over 96: first values, to be measured |
+| R7 | The unit itself is short of memory | the pages already free are given back to the system first. Only if it is still short are warm tracks dropped, the one let go longest ago first, and theirs given back. Begins under 64 MiB available, ends over 96: first values, to be measured |
 | R8 | The stick or desktop goes | what a deck plays stays. Its neighbours and warm tracks that can be had from nowhere else are dropped |
+
+In R1 and R3 a deck has moved, or left, when its own report names the new load, not when the load
+is asked for. Until then it plays from the old list, and it keeps that list if the load is
+refused.
+
+A track dropped under R3 to R6 puts its pages on the cache's free list, where the system still
+counts them as used. Only R7 gives them back.
 
 ## A stick pulled, and put back
 
 1. A deck's track plays on. It is **partial**: its coverage says which parts are here, and the
    deck, the library and the screen read the same coverage.
 2. Nothing more is read. Its pages go only to give the other deck its half.
-3. A stick is put back, or any other source of that media appears. The file is
+3. A stick is put back, or any other source of that media in the same form appears. The file is
    [found and its key checked](library.md#2-which-drive-it-is), and the missing parts are read,
    the soonest needed first. Decoding goes on from where it stopped.
 4. A file whose key differs fills nothing.
@@ -167,29 +186,30 @@ Core, pure, on a cache of a few pages:
 5. a long track beside a short one: the short one whole, the rest the long one's; a second long one takes its half back
 6. two playheads in one long track: both windows kept, a page both need held once
 7. any order of loads, jumps, pulls and returns: pages counted right, each in one entry, every need in the order above
-8. R1: along a list and back, the neighbours are always the tracks before and after
+8. R1: along a list and back, the neighbours are always the tracks before and after; a refused load, from the list or from another, leaves them held
 9. R2: a track two away is warm, and going back to it reads no audio
 10. R3: leaving a list drops its neighbours and warm tracks, and not those the other deck holds or whose list it follows
 11. R4: a track from a list nobody follows is dropped as it is let go
 12. R5: the order things go in, each pair of kinds, oldest first
 13. R6: a thirteenth track; the eight held stay
-14. R7: short of memory, warm tracks go and held ones stay; it does not begin and end over and over
+14. R7: short of memory, free pages go back first, and no warm track is dropped when they are enough; then warm tracks go and held ones stay; it does not begin and end over and over
 15. R8: a pull drops its neighbours and warm tracks, but not one another source has
 16. time mode, and the last two minutes: the next track is read on, and only after needs 1 to 4
+17. a file and its converted copy are two entries, and neither fills the other
 
 zlktr-xz:
 
-17. a track on both decks: the bytes read are one file's, the second deck ready with no read of audio, each deck heard right at its own place (`drive`)
-18. the second deck loads while the first is still loading: ready together, and the one nearest the edge is read for first (`drive`)
-19. the same track loaded again on its own deck starts over (`deck`)
-20. one deck's points, loops and plays are not the other's (`deck`)
-21. a stick pulled half way through a load, with the track on both decks: both play on, partial; put back, it is filled and every frame is right, for each kind of file (`drive`)
-22. the long track's tests of today, on one deck and on two (`stream`, `stream_desktop`)
-23. a page given up under a read is silence and never another track's audio (arena, pure)
-24. a deck switches tracks with the cache full: the old one is heard unbroken until the switch (`drive`)
-25. a long track, slip held for longer than the minute behind: the return is not silent (`stream`)
-26. a long track in a loop of over a minute that is not stored: its wrap is not silent (`stream`)
-27. a long track reversed from its middle: nothing is missed inside the window (`stream`)
+18. a track on both decks: the bytes read are one file's, the second deck ready with no read of audio, each deck heard right at its own place (`drive`)
+19. the second deck loads while the first is still loading: ready together, and the one nearest the edge is read for first (`drive`)
+20. the same track loaded again on its own deck starts over (`deck`)
+21. one deck's points, loops and plays are not the other's (`deck`)
+22. a stick pulled half way through a load, with the track on both decks: both play on, partial; put back, it is filled, every frame is right and the overview is the one an unbroken load makes, for each kind of file (`drive`)
+23. the long track's tests of today, on one deck and on two (`stream`, `stream_desktop`)
+24. a page given up under a read is silence and never another track's audio (arena, pure)
+25. a deck switches tracks with the cache full: the old one is heard unbroken until the switch (`drive`)
+26. a long track, slip held for longer than the minute behind: the return is not silent (`stream`)
+27. a long track in a loop of over a minute that is not stored: its wrap is not silent (`stream`)
+28. a long track reversed from its middle: nothing is missed inside the window (`stream`)
 
 Then on the unit, which needs the owner's word: the time to ready of a second deck, what making
 the key adds to a load, missed blocks with two long tracks playing, memory available with the

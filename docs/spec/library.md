@@ -45,7 +45,8 @@ pieces have one key.
 
 **A file a desktop has converted** has other bytes than its source. Its mark is to carry the
 source's audio key and audio length, so the source on a stick and the converted file from a
-desktop are one media. The mark has no such field today; its layout becomes 2.
+desktop are one media. The mark has no such field today; its layout becomes 2. In memory the two
+stay apart for now ([track-cache.md](track-cache.md#the-key)).
 
 ## 2. Which drive it is
 
@@ -80,7 +81,8 @@ computer meanwhile, cannot give a track another's audio.
    the log says so.
 
 A drive with no library is never searched. The track stays partial until the file is loaded by
-hand, which joins it. Any other drive or desktop that has the same media fills it too, by step 2.
+hand, which joins it. Any other drive or desktop that has the same media in the same form fills it
+too, by step 2.
 
 ## 3. How much of it is here
 
@@ -107,7 +109,7 @@ pub const Coverage = struct {
 
 | Rule | |
 |---|---|
-| One writer | the cache sets a bit after the page can be read, and clears it before the page is given up. It publishes the whole value (4.8 KB) |
+| One writer | the cache sets a bit after the page can be read, and clears it before the page is given up. It publishes the whole value (4.8 KB), at most once a turn of the disk thread and not for each page |
 | The deck's audio never reads it | it reads the pages themselves. This is for the screen, the library and the filling |
 | The state follows from it | **whole**; **filling**, parts missing and a source connected; **partial**, parts missing and the source away |
 | The deck shows | the missing stretch on the waveform, marked as not here |
@@ -121,7 +123,7 @@ pub const Coverage = struct {
 | A list | a folder, a library's view, an album, a playlist or a prepare playlist, with the sort and search that made it. It answers the entry before and after, the end, or "changed" ([deck-transport.md](deck-transport.md#the-prepare-playlists)) |
 | A deck follows one | the list its track was loaded from. BACK and FORWARD walk it |
 | Leaving a list | the deck loads a track from another list. Browsing elsewhere is not leaving |
-| A prepare playlist | decided in outline. Questions 10 to 13 are open |
+| A prepare playlist | proposed as a value, with its capacity and how a desktop reads a deck's ([deck-transport.md](deck-transport.md#a-prepare-playlist-as-a-value)). Questions 10 to 13 are open |
 | To write | rows and storage, the screen, and what a change to a list does to the deck following it |
 
 ## 5. The rest of the library (outline)
@@ -161,7 +163,7 @@ The cache waits for 1 to 6:
 |---|---|---|
 | 1 | What should time mode do for tracks in memory? | while it shows time remaining, or in a track's last 2 minutes, the next track is read on past its first 5 s |
 | 2 | Is a playlist or album "left" when the deck loads from another one, or when you browse away? | when the deck loads from another |
-| 3 | The same track on two sticks, or on a stick and a desktop: one track in memory, filled from either? | yes |
+| 3 | The same track on two sticks, or on a stick and a desktop: one track in memory, filled from either? | yes, for the same file. A desktop's converted copy stays apart until a test shows its frames line up |
 | 4 | Playing into a part that is not here: silence with the track running on, or stop? | silence, running on, the gap shown |
 | 5 | An MP3 stays the same track when its tags change? (54) | yes |
 | 6 | A whole stick copied to another has the same identity. May Desktop give the copy a new one when it sees both? | yes, after asking |
