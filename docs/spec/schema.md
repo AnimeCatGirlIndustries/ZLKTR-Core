@@ -97,7 +97,7 @@ or safely write those indexes.
 | Each sorted text column has a key column beside it: `title_key`, `artist_key`, `album_key`, `genre_key` | filled by whoever writes the row |
 | One function here makes a key from text; its version is a value in `meta` | the fold: case, accents, width, numbers, leading articles |
 | Each key is indexed `(key, id)`, binary, and **replaces** the `NOCASE` index; the text columns lose `COLLATE NOCASE` and their indexes | the keyset cursor is `(key, id)`; any tool reads and writes the index |
-| A prefix search folds what was typed with the same function | |
+| A prefix search folds what was typed by the same steps, in a function of its own (below) | |
 | A deck whose fold version differs from the file's refuses prefix search by name; sorting still works | the keys are in the file; only folding new text needs the matching function |
 | A change of the fold means the desktop rewrites the keys. The deck never does | |
 
@@ -130,6 +130,8 @@ typed "80" must find "808 State", whose key begins `3808`, not `280`.
 | Typed text whose key reaches 64 bytes | is cut as a title's is, and is one range of exactly those bytes, even where the cut falls inside a number |
 | An article at its front | is dropped as in a title, only when a space and more text follow: "the be" finds The Beatles under B; "the" alone is `the` |
 | Typed text that folds to the empty text | is one range from `FF` with no upper bound: the untitled |
+| What a search finds | only texts that **begin** with what was typed: "reaper" does not find "(Don't Fear) The Reaper". The desktop has its own full-text index; a deck's screen must not promise more |
+| Typed text that ends in zeros alone ("0", "00") | gives a range for each length from one, though no number of more than one digit begins with 0: eight of them find nothing |
 
 What the deck can carry, from the database module:
 
@@ -139,9 +141,9 @@ What the deck can carry, from the database module:
 | Work | constant a code point: a table lookup, never a search. No allocation; output into the caller's buffer |
 | Outside the tables | a code point folds to itself, so CJK needs no table |
 | A key | at most 64 bytes, cut at a code point's boundary. Titles alike in their first 64 folded bytes sort by id |
-| A typed prefix | folded by the same function and cut at the same length |
+| A typed prefix | folded by the same steps and cut at the same length |
 | Input | any valid UTF-8, not only what a deck's keyboard makes: a query also arrives from another device. Invalid UTF-8 is refused, never guessed at |
-| Another fold version | prefix search refused as `unknown_fold` |
+| Another fold version | prefix search refused by name |
 | Vectors, at least | a title cut inside a character at 64 bytes; a fullwidth digit; a leading article as a sort tag and as text; a combining accent against a precomposed one |
 
 ## What the deck's stick costs

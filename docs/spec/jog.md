@@ -82,7 +82,7 @@ Times kept in the state are `MonoNs`: a hold's `off` (let go then) and `still_si
 | A constant bound on each call's work | `at` walks at most `jog.recent` replies; every other call is straight-line |
 | No `usize` with a time or a count | only as an index into the kept replies |
 | A tagged union switched with no `else` | `State` is switched by its cases throughout |
-| The three kinds of time are distinct types ([units.md](units.md)) | every time is a `units.MonoNs`, never a bare `u64` |
+| The two kinds of time are distinct types ([units.md](units.md)) | every time is a `units.MonoNs`, never a bare `u64` |
 
 ## What stays in zlktr-xz
 

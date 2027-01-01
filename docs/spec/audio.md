@@ -56,7 +56,7 @@ source or a byte of it between calls.
 | `Header.region(file_bytes)` | the audio key's region: a WAV's or an AIFF's audio bytes that are present, `min(audio_bytes, file_bytes - audio_offset)`; a FLAC's from its first frame to `file_bytes`; null for an MP3 (Open) | none |
 | `Find.step` | looks on from where it stands: copies the JPEG it takes into `out`, or says there is none, or waits | changes only `Find` and `out` |
 | `mp3.Walk.next(source) ?Place` | the next frame, where it is and its length, by the rules [below](#an-mp3-that-does-not-say-its-length); null at the file's end. `Info.walk(at)` begins one at a frame. The one finder of an MP3's frames: the count's and the decoding's | moves the `Walk` |
-| `mp3.frameHeader(b)` | a Layer III frame header's samples, rate, length in bytes and side information, from its four bytes; null for none. | none |
+| `mp3.frameHeader(b)` | a Layer III frame header's samples, rate, length in bytes, side information and channels, from its four bytes; null for none. | none |
 
 | Error | Refusal | When |
 |---|---|---|
@@ -199,5 +199,4 @@ decoder with minimp3, until the decoders' plan. In the change that takes this pi
 |---|---|
 | An MP3's audio region | not defined ([audio-key.md](audio-key.md), Gaps), so `region` gives none for an MP3. Proposed for that spec: from the first frame (the encoder's tag frame included) to the file's end, less an ID3v1 tag (`TAG`, the last 128 bytes), an APEv2 tag (`APETAGEX` footer) and an ID3v2 tag with a footer (`3DI`), found by at most three reads at the end. A key's definition is subject to format review |
 | What is refused | mono, 8 and 32 bits, floating point, compressed AIFF-C: what no deck plays. Whether the desktop lists such files in a library is its own choice |
-| The MP3's tags | `tags` reads no MP3 ([tags.md](tags.md), Gaps). With `Frames` taking the ID3v2 tag at an MP3's start for the picture, the gap narrows to `readObject` and `tempo` finding that tag |
 | Real files | none here; `zlktr-xz`'s `tests/encoded/` checks against reference encoders' files, and stays there |

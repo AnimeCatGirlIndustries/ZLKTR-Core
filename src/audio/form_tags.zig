@@ -136,7 +136,7 @@ fn frameOf(field: tags.Field) struct { *const [4]u8, []const u8 } {
 ///
 /// Carried, in this order: Serato's markers (`Markers2`; the older `Markers_` from a source
 /// that has only that) and its beat grid, each as far as the readers read one; the tempo
-/// (`tags.tempo`, which `tags.texts` gives too), written as a decimal that reads back the same;
+/// (`tags.tempoAt`, which `tags.texts` gives too), written as a decimal that reads back the same;
 /// every text `tags.texts` gives (`tags.Field`), as UTF-8, up to a zero byte where a
 /// FLAC's comment holds one and for `bounds.text_bytes` at most, cut at a character's
 /// edge. Nothing else: no picture, no rating or count, no other object.

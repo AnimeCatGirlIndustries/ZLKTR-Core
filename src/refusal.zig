@@ -4,7 +4,8 @@
 //! A refusal's word is its tag's name, lower case: what a log line says, and what 9P's
 //! `error` reply carries, so the two ends say one thing. Numbers are explicit, never
 //! reused and never renumbered; each group has room to grow. A number missing from a group
-//! was a refusal's that is gone, but for 162, kept for `batch_too_large` (sync-records.md).
+//! was a refusal's that is gone, but for 130, which never was one, and 162, kept for
+//! `batch_too_large` (sync-records.md).
 const std = @import("std");
 
 pub const Refusal = enum(u16) {

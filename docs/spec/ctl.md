@@ -10,7 +10,6 @@ out, or a value in and its line out; work bounded by the line's length, nothing 
 | Function | Takes | Gives |
 |---|---|---|
 | `parsePlayed(text)` | what one `Twrite` to `ctl` carried | a `Played`, a view into `text`, or `Malformed` |
-| `Played.names()` | a `file` play | its path's names, in order |
 | `writePlayed(out, played)` | a buffer and a play | the play's line, a slice of `out`: the one `parsePlayed` reads back to the same play, uids in lower case, one newline at its end. `Malformed`, with nothing written, for a path the grammar refuses, so no writer sends what a reader would not take. `NoSpaceLeft`, with nothing written, when `out` is shorter than the line |
 | `played_bytes_most` | | the longest line of any play |
 | `playedBytes(played)` | a play | its line's length, the newline counted: what `out` must hold |

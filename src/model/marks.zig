@@ -166,7 +166,7 @@ fn ofMs(ms: u32, rate_hz: u32) Frames {
 /// A track's grid from its file's tags, into `out`, for a track `length` frames long at
 /// `rate_hz`: Serato's beat grid when the file holds one (`object`, the bytes
 /// `tags.readObject` gave for it), each marker an anchor and the last marker's tempo the
-/// tail; else the tag's stated tempo alone (`tag_tempo`, from `tags.tempo`); else none.
+/// tail; else the tag's stated tempo alone (`tag_tempo`, from `tags.tempoAt`); else none.
 /// Always a grid that holds (`Grid.holds`): what does not hold together is `none` with its
 /// reason. `scratch` is the caller's room for Serato's markers.
 pub fn gridOf(object: ?[]const u8, tag_tempo: ?units.MicroBpm, rate_hz: u32, length: Frames, scratch: *[grid.max_anchors]serato.Marker, out: *Grid) void {

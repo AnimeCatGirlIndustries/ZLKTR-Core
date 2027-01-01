@@ -1,4 +1,4 @@
-//! The units, once: positions in audio, the three kinds of time, musical time and its
+//! The units, once: positions in audio, the two kinds of time, musical time and its
 //! tempo forms, and a colour. docs/spec/units.md.
 //!
 //! Integers only: no function here takes or returns a float, reads a clock, or allocates.

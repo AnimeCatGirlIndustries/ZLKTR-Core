@@ -226,7 +226,7 @@ the one served tag where the source had it in a later chunk; the find over the s
 would take either.
 
 Tested there, for a WAV, an AIFF, an MP3 and a FLAC holding the same tags: from the
-served file `tags.readObject` gives the source's markers and grid, `tags.tempo` its
+served file `tags.readObject` gives the source's markers and grid, `tags.tempoAt` its
 tempo, `tags.texts` each of its ten texts (one written as UTF-16 in the ID3 sources), and
 `picture.Find` the same front cover, the second of two pictures, both carried with their
 kinds; Serato's overview is nowhere in the served file; the tag written against bytes
@@ -253,7 +253,7 @@ bytes at an offset, and works in memory it is handed.
 | `Plan` | the header, the layout, the mark's words of the source (its version is the caller's to give) and the source's size. `size()`, the written file's, before a sample is made; `rows()`, the detail rows a writing is handed room for: 1,440,000 bytes for an hour |
 | `Writing(Mp3)` | one file's writing, a value of fixed size, about 5 MB: `begin(plan, rows)`, then `step(source)` until it says `done`. A step gives a `piece`: the file's next bytes and their place, strictly in order, so a writer to a drive never leaves a hole; they stay as they are until the next step. The detail rows wait in the caller's memory until the audio is written, and are one piece of it; every other is at most what lies before the first sample. The same source, plan and converter give the same bytes |
 | `failed` | `ended_early`, `read_failed`, `undecodable` (a frame that does not decode, or a chunk's frames further apart than the 4 MiB held), `changed` (another header than planned, or tags or pictures of another size). What was written is then dropped. Any other change of the source is its owner's to find, by its size and time after `done`. A writing left at any step holds nothing |
-| `overview()`, `detail()` | the waveform, after `done`, for an owner that keeps it |
+| `overview()` | the whole track's waveform, after `done`, for an owner that keeps it |
 
 Tested there: the pieces joined against the reader's side of the form (the mark, `data`'s
 head, `Wave.check`, the texts, the pictures) and against the conversion's own audio, rows
