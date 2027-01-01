@@ -316,6 +316,16 @@ test "a file's decoding resumed at the point noted for a run gives the run's own
         const rest: Window = .{ .bytes = S.buf[base..], .base = base, .file_bytes = S.buf.len, .read_end = true };
         try testing.expectEqualSlices([2]i32, &S.whole[r], decoding.frames(header, rest, run, 1000).ready);
     }
+    // a run whose preroll reaches back to the track's first frame: the file's first frame gives
+    // it after the delay, so is no place to have it from
+    const near: core.audio.convert.Frames = .{ .first = 8 * 1152, .count = 2048 };
+    decoding.begin(header);
+    _ = decoding.frames(header, window, .{ .first = 4096, .count = 4096 }, 1000);
+    const straight = S.whole[2][near.first - 2 * 4096 ..][0..2048];
+    try testing.expectEqualSlices([2]i32, straight, decoding.frames(header, window, near, 1000).ready);
+    try testing.expectEqual(@as(?core.audio.decoding.Point, null), decoding.noted);
+    decoding.resumeAt(header, decoding.noted);
+    try testing.expectEqualSlices([2]i32, straight, decoding.frames(header, window, near, 1000).ready);
 }
 
 test "a file of MPEG-2, one channel and no tag, is decoded to the length its frames count" {
