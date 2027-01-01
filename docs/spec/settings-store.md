@@ -23,10 +23,14 @@ Landed text this contract supersedes, removed with the code that builds it:
 
 | Where | Sentence |
 |---|---|
-| [drive.md](drive.md) | `deck.conf`, at the drive's root; its gap that the file lies outside `.zlktr/` |
-| [config-file.md](config-file.md) | "Who may set what" and the `system_setting` refusal; the gap on comments |
-| [settings.md](settings.md) | the class of a row; "A deck writes `deck.conf` a few seconds after a change" |
-| [config-file.md](config-file.md), its gap on `venue_locked` | a setting a venue has pinned ([lock.md](lock.md), deferred) was to be refused as a system row is. With the class gone it needs a refusal of its own when that work is taken up, and "the drive's word" above then excepts a pinned row |
+| [drive.md](drive.md) | `deck.conf`, at the drive's root, and that it is to move into `.zlktr/`; the cases of two files of that name and of the earlier sequence's `deck.conf.new` and `deck.conf.part` |
+| [settings.md](settings.md) | "A deck writes `deck.conf` a few seconds after a change" |
+| `constants.drive.settings_file` | `deck.conf` |
+
+The file's form, what a wrong line costs and what a save keeps of a person's lines are
+[config-file.md](config-file.md)'s as landed, and nothing here changes them. A line for a
+setting a venue has pinned is to be wrong by `venue_locked` (its gap); "the drive's word"
+above then does not reach a pinned row.
 
 ## The files
 
@@ -35,7 +39,7 @@ the library's plan's; these two are the files this contract adds or moves.
 
 | Path | Is | Written by |
 |---|---|---|
-| `.zlktr/settings.conf` | every setting whose value differs from its default, a line each, in the table's order ([config-file.md](config-file.md)), then the comments the last reader met | the program that holds the drive: a controller's disk thread, a desktop. Whole, by [drive.md](drive.md)'s part, staged, rename sequence |
+| `.zlktr/settings.conf` | the settings a DJ chose, in [config-file.md](config-file.md)'s form: a save keeps the lines of the file it replaces where they stand, with their comments, and adds a line for every other setting whose value differs from its default | the program that holds the drive: a controller's disk thread, a desktop. Whole, by [drive.md](drive.md)'s part, staged, rename sequence |
 | `.zlktr/drive.conf` | what a drive is: its uid, the layout's version, the name and build of the program that prepared it. Same line form, its own small set of names | the desktop that prepares the drive; a controller never |
 
 `drive.conf` is the library's plan's, its layout version with it. Every program reads and
@@ -84,7 +88,8 @@ made after.
 | the primary leaves, the other socket's drive present | as that drive's becoming primary: its file, if it has one, replaces the settings in force | |
 | the primary leaves, none present | kept | nothing is saved until a drive becomes primary and a change is made |
 | a change | the row's new value, in the same step | saved by the rule below |
-| a file refused (a wrong value, a line that is no line, too long) | kept; the refusal's line and reason in the store's state | never written while that file stands: the store is `failed` until the drive leaves or the file is put right. A DJ's mistyped file is not replaced |
+| a file with wrong lines | every right line's value over the defaults, as any file's; the count of wrong lines, and the first of them by number and reason, in the store's state | untouched until the next change. The save then keeps each wrong line as a comment where it stood ([config-file.md](config-file.md)), so what a DJ meant is still there to put right |
+| a file too long | kept; `too_long` in the store's state | never written while that file stands: the store is `failed` until the drive leaves or the file is put right |
 | a file that cannot be read (a fault of the drive) | kept | never written; `failed`, `unreadable` |
 
 A row of a deck's scope reaches a deck as an event on its ring ([deck.md](deck.md)). How a
@@ -103,7 +108,7 @@ lost or arrive out of order. It is woken when the model's count of settings' cha
 | at a stop, a standby or an eject asked of that drive | at once: next after a read a playing deck waits on, before everything else; the eject and the stop wait for it, for at most `constants.settings.stop_within_ms` (today 3,000) |
 | else `constants.settings.save_most_ms` (proposed 5,000) after the first unsaved change | next after a read a playing deck waits on |
 | else `constants.settings.save_after_ms` (proposed 1,000) after the last change | in its place among the drive's transfers: after the frames a playing deck is about to reach, before a preload or a fill |
-| never | while the drive is read-only, full, or holds a refused or unreadable file |
+| never | while the drive is read-only, full, or holds a file too long or unreadable |
 
 | Bound | |
 |---|---|
@@ -118,7 +123,8 @@ lost or arrive out of order. It is woken when the model's count of settings' cha
 | `owed` | nothing |
 | `late`: owed past `save_most_ms` | the settings menu's header |
 | `no_drive` | the settings menu's header: changes are not kept |
-| `failed`, with why (`read_only`, `full`, `unreadable`, a refused file's line and reason) | the settings menu's header, until the cause is gone |
+| `failed`, with why (`read_only`, `full`, `unreadable`, `too_long`) | the settings menu's header, until the cause is gone |
+| wrong lines in the file read, beside any state above: how many, and the first by number and reason (`config_file.Why`) | the settings menu's header, until a save has made them comments or the drive leaves |
 
 The store's state is published by the keeper and handed to the interface, so a failed save
 is on the screen and not only in a log.
@@ -129,11 +135,9 @@ is on the screen and not only in a log.
 |---|---|
 | `Row.applies`: the device kinds a row means something to | one table for every program; a program reads, keeps and writes every row, and acts on those that apply to it |
 | `Row.tab`: the menu tab a row is under, and the table's order its order | the menu is made from the table ([ui.md](ui.md#the-menu)) |
-| `Class` and `Source` removed | one store; no row is a system's and no program reads a system file |
-| a comment is kept as its bytes and written back, in the order read, after the table's rows | a DJ's comments survive a save, though after the first they follow the rows and no longer sit beside the line they were written for. Bounded by `constants.drive.settings_max_bytes`, which the read already holds; a file whose comments and rows together would pass it is written without its oldest comments, and that is counted |
-| the line reader apart from the table's binder | `drive.conf` and a desktop's own file take the same lines with typed fields of their own (a uid, a name), which a table of 32-bit values cannot hold |
 | `Values.changed(a, b)`: the rows that differ | a holder is sent the rows that moved and no others |
-| the names `settings.conf` and `drive.conf` in `constants.drive`; the waits in `constants.settings` | each number once |
+| the names `settings.conf` and `drive.conf` in `constants.drive`, the first in place of `settings_file`'s `deck.conf`; the waits in `constants.settings` | each number once |
+| `drive.conf` read through `config_file.Lines` | its fields are typed text (a uid, a name), which a table of 32-bit values does not hold; the desktop's own file is read so today |
 
 ## The rows added
 
@@ -146,13 +150,13 @@ The defaults are first values.
 |---|---|---|---|---|
 | `display.brightness` | integer, 1 to 1,000 | to be set from the trial | a device with a panel | the main panel's backlight, a continuous setting: parts in a thousand of the device's own range, which the device maps onto its output by its own curve, so the file means the same on a device of another resolution. Changed on the settings screen by a slider: a drag, the wheel, `increase` and `decrease`. On the XDJ-XZ the backlight is the processor's own pulse-width output, about 1,318 counts a period at its 50 kHz, of which the device tree gives the driver 249 today; the range, the lowest value that reads, the curve and the default are taken from the backlight trial on the unit, not chosen here |
 | `jog.brightness` | integer, 1 to 5 | 3 | a device with jog displays | each jog display's backlight, by its controller's five levels; 3 is what is sent today |
-| `lights.brightness` | choice: `dim`, `bright` | `bright` | a device with lights | the keys' and pads' lights, by each controller's own level field. Two levels are what every controller's field has in common: based on the firmware's analysis a jog's key lights are full or half |
+| `lights.brightness` | choice: `dim`, `bright` | `bright` | a device with lights | the keys' and pads' lights, by each controller's own level field. Two levels are what every controller's field has in common: based on the firmware's analysis a jog's key lights are full or half, and the decks' controller's level field has two levels that differ |
 | `pointer.speed` | integer, 1 to 9 | 5 | a controller | fifths of a pixel a count of a pointing device's motion |
 | `keyboard.onscreen` | choice: `auto`, `always`, `never` | `auto` | a device with a touch panel | when the on-screen keyboard comes up ([ui.md](ui.md#text-and-the-on-screen-keyboard)) |
 
 `lights.brightness` does not reach every light. On the XDJ-XZ twelve key lights (QUANTIZE,
-USB 1 and 2, LOAD 1 and 2, BROWSE, TAG LIST, INFO, MENU and three more) are wired to plain
-output pins: each is on or off, and stays full at `dim`.
+USB 1 and 2, MIDI, rekordbox, BROWSE, TAG LIST, INFO, MENU, the rotary selector's, LOAD 1
+and 2) are wired to plain output pins: each is on or off, and stays full at `dim`.
 
 ## How it is checked
 
@@ -160,8 +164,9 @@ output pins: each is on or off, and stays full at `dim`.
 |---|---|
 | the primary's table above, each row a case, with two drives arriving in either order and leaving in either order | the keeper's tests, a host |
 | a change is in force in the same step and written once after the wait; twenty changes are one write; a change made before a drive became primary is not written as one made after | the keeper's tests |
-| a refused or unreadable file is never written | the keeper's tests |
-| every comment is written back; an unknown name refuses the file as any wrong line does | the codec's vectors |
+| a file too long or unreadable is never written | the keeper's tests |
+| a wrong line costs itself alone and is named; a save keeps a person's lines and comments in place | the codec's vectors, landed ([config-file.md](config-file.md)) |
+| a file with wrong lines applies its right ones and shows the count and the first; a file too long is never written | the keeper's tests |
 | a pull at each step of a write leaves the old file or the new | the whole-file writer's tests, then the drive area on the emulator |
 | a save beside two playing decks starves no block, and a jump to frames not yet read waits no longer than one part and one sync | the unit, with the decks' counters |
 
@@ -175,6 +180,6 @@ output pins: each is on or off, and stays full at `dim`.
 | Three syncs a save may be more than a filling track should wait behind | the measurement above; a lighter write rule would be [drive.md](drive.md)'s to change for every file |
 | A slider (`display.brightness`) and a stepped row (`jog.brightness`, `pointer.speed`) are not in the menu's design, which has rows that cycle | the menu's design in the interface's step 3: a slider dragged by touch or pointer; a stepped row touched steps to its next value |
 | `display.brightness` has no lowest value, curve or default yet: 89 and 248 of the tree's 248 were seen on the unit (2026-12-05, by eye) and nothing else | the backlight trial on the unit: the widest resolution the part accepts and the lowest value that reads |
-| The levels of `lights.brightness` and `jog.brightness` are fields the controllers' firmware reads; what each value looks like is not charted, and the decks' controller's level field is not yet in the kernel driver's call | a sitting: each field set alone and looked at; the kernel project's field. An option is added to `lights.brightness` if the sitting shows a third level every controller has |
+| The levels of `lights.brightness` and `jog.brightness` are fields the controllers' firmware reads, stated from its analysis (ZLKTR-XZ's `links.md`): a jog's key lights full or half, the decks' controller's level of two that differ, a jog display's backlight of five. None has been looked at on the unit, and the decks' controller's level is fixed in the kernel's driver, in no call | the confirmation ZLKTR-XZ's `links.md` lists ("What a look at the unit confirms"); the kernel project's field. An option is added to `lights.brightness` if it shows a third level every controller has |
 | A playing deck's taking of an arriving row | [deck.md](deck.md) |
 | An existing `deck.conf` at a drive's root is not read | no drive but the development drives holds one; they are moved by hand |
