@@ -18,4 +18,5 @@ test {
     _ = model;
     _ = sent;
     _ = lights;
+    _ = @import("deck/heard.zig");
 }

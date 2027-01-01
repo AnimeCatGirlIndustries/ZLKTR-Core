@@ -1,0 +1,582 @@
+//! A deck as it is heard, for tests: key and hand events go in, each at its time, and the
+//! block's samples come out, over a track whose every sample names its frame. It is a
+//! program's deck thread with nothing of a program: the model (`model.zig`), the jog's
+//! tracker, and the block's sound made by the same resampler both programs play with.
+//! docs/spec/deck.md, "How it is checked".
+//!
+//! A case says what was heard, and nothing of the deck's state. The long run sends a deck
+//! what nobody would, from a seed, and holds it to what is true of every deck.
+const std = @import("std");
+const sinc = @import("../sinc.zig");
+const model = @import("model.zig");
+const tracker = @import("../jog/tracker.zig");
+const platter = @import("../jog/platter.zig");
+const sent = @import("sent.zig");
+const grid = @import("../model/grid.zig");
+const control = @import("../control.zig");
+
+const testing = std.testing;
+const ms = std.time.ns_per_ms;
+
+/// A load named as zlktr-xz names one: 32 bits, a lane and its load's number.
+pub const Lane = packed struct(u32) { lane: u8, load: u24 };
+
+/// The cases' deck, at zlktr-xz's numbers as values: its jog of 6,480 counts a turn of 1.8 s,
+/// a tick of 1.92 us and a period of two counts, still under 0.05 of the record's speed, its
+/// replies read 2 ms back; 44,100 frames a second in blocks of 128; a tempo held to the
+/// track's own speed either way; a scrub of 30 s a turn; the shape both programs play with.
+pub const description: model.Description = .{
+    .Loaded = Lane,
+    .jog = .{ .counts_a_turn = 6_480, .turn_ps = 1_800_000_000_000, .period_tick_ps = 1_920_000, .counts_a_period = 2, .still_ppm = 50_000, .cadence_most_ms = 10, .look_back_ms = 2, .rest_after_ms = 10, .recent = 8 },
+    .rate = 44_100,
+    .block_frames = 128,
+    .tempo_limit_ppm = 1_000_000,
+    .scrub_turn_frames = 44_100 * 30,
+    .loop_hold_ms = 700,
+    .shape = sinc.shape.shared,
+};
+
+/// zlktr-xz's thresholds, as values: the release 25 ms, a hand at a quarter of the record's
+/// speed, a grab losing a quarter of a spin's speed within 20 ms, a band of 24 counts, the
+/// correction over 50 ms held to 3% or 15% of the platter's speed, a nudge of 250,000 ppm a
+/// turn a second held to 4%.
+pub const limits: platter.Limits = .{ .release_ms = 25, .hand_speed_ppm = 250_000, .grab_drop_ppm = 250_000, .grab_window_ms = 20, .hold_band = 24, .correction_ms = 50, .correction_floor_ppm = 30_000, .correction_share_ppm = 150_000, .nudge_ppm_a_turn_a_second = 250_000, .nudge_most_ppm = 40_000 };
+
+const D = model.Of(description);
+const R = sinc.Resampler(description.shape);
+const Position = sinc.position.Position;
+const Step = sinc.position.Step;
+const unit = sinc.position.unit;
+
+const block = description.block_frames;
+const block_ns: u64 = @as(u64, block) * std.time.ns_per_s / description.rate;
+
+/// The step under which a program makes a block silence, its place moving all the same.
+const still: Step = unit / 1000;
+
+/// The frames of the track, and of a beat of its grid: no whole number of blocks, so that a
+/// beat falls inside one.
+const track_frames = 1 << 17;
+const beat = 1000;
+
+/// What a sample of silence is heard as.
+const silence: f32 = -1;
+
+/// The track: left is the frame's number and right is 1, so the left over the right is the
+/// frame heard at any speed, whatever the kernel's gain there, and 0 of 0 is silence.
+var track: [track_frames][2]f32 = undefined;
+var track_made = false;
+
+/// What a block left, for the long run to hold the deck to.
+const Turn = struct {
+    before: D.Deck,
+    stepped: D.Stepped,
+    walked: R.Block,
+    places: [block]u64,
+    after: D.After,
+};
+
+/// A deck being played.
+const Player = struct {
+    deck: D.Deck = .{},
+    marks: model.TrackMarks = .{ .marks = .{ .grid = .{ .grid = grid.Anchors.of(&.{0}, &.{0}, beat << 32, 0) catch unreachable } } },
+    jog: D.Tracker = .{},
+    now: u64 = 0,
+    /// The hand: on the record or off it, and the speed the platter turns at, in thousandths
+    /// of the record's.
+    touch: bool = false,
+    speed: i32 = 0,
+    /// Where the platter is, in ten thousandths of a count, and the jog's next reply.
+    turned: i64 = 0,
+    next_reply: u64 = 0,
+    seq: u32 = 0,
+    /// The frame each sample of the last block was heard at, or `silence`.
+    names: [block]f32 = undefined,
+    /// The cuts said and the events refused, since either was last looked at.
+    cut: ?model.Cut = null,
+    refused: ?model.Refused = null,
+
+    /// A deck with the track on it, its start and brake at once, and its jog answering.
+    fn loaded() Player {
+        if (!track_made) for (&track, 0..) |*f, n| {
+            f.* = .{ @floatFromInt(n), 1 };
+        };
+        track_made = true;
+        var p: Player = .{};
+        p.does(.{ .brake_ms = 0 });
+        p.does(.{ .start_ms = 0 });
+        const marks = p.marks;
+        p.does(.{ .load = .{ .of = .{ .lane = 0, .load = 1 }, .frames = track_frames } });
+        p.take(.{ .marks = &marks.marks });
+        p.turn();
+        return p;
+    }
+
+    fn take(p: *Player, event: D.Event) void {
+        const n = D.next(p.deck, &p.marks, &p.jog, &limits, event, p.now);
+        p.deck = n.deck;
+        p.cut = n.cut orelse p.cut;
+        p.refused = n.refused orelse p.refused;
+    }
+
+    /// An event sent the deck.
+    fn does(p: *Player, command: D.Command) void {
+        p.take(.{ .command = command });
+    }
+
+    /// PLAY or CUE, which come with the jog's reply.
+    fn press(p: *Player, pressed: sent.Pressed) void {
+        p.take(.{ .reply = .{ .pressed = pressed, .ns = p.now } });
+    }
+
+    /// A pad pressed in a mode.
+    fn pad(p: *Player, mode: sent.PadMode, n: u8) void {
+        p.does(.{ .pad_mode = mode });
+        p.does(.{ .pad = n });
+    }
+
+    /// The jog's reply of now: where the platter is, its period and the touch.
+    fn turn(p: *Player) void {
+        const count: u16 = @truncate(@as(u64, @bitCast(@divFloor(p.turned, 10_000))));
+        const edges = p.jog.feed(.{
+            .count = count,
+            .period = if (p.speed == 0) null else @intCast(@min(std.math.maxInt(u16), 289_352 / @abs(p.speed))),
+            .down = p.speed < 0,
+            .touch = p.touch,
+        }, .from(p.now), p.seq);
+        p.seq +%= 1;
+        p.take(.{ .reply = .{ .edges = edges, .ns = p.now } });
+    }
+
+    /// One block: the jog's replies up to it, a millisecond apart, its time told a deck whose
+    /// keys wait, then its samples.
+    fn plays(p: *Player) Turn {
+        const wake = p.now + block_ns;
+        while (p.next_reply <= wake) : (p.next_reply += ms) {
+            p.now = p.next_reply;
+            // 3.6 counts a millisecond at the record's speed
+            p.turned += 36 * @as(i64, p.speed);
+            p.turn();
+        }
+        p.now = wake;
+        if (p.deck.holds.waiting()) p.take(.wake);
+        return p.sounds();
+    }
+
+    fn sounds(p: *Player) Turn {
+        var t: Turn = .{ .before = p.deck, .stepped = D.step(p.deck, &p.jog, &limits, p.now), .walked = undefined, .places = undefined, .after = undefined };
+        p.names = @splat(silence);
+        switch (t.stepped.deck.track) {
+            .empty => t.walked = R.block(&t.places, .{ .frame = 0 }, 0, 0, null, 0),
+            .loaded => |now| {
+                t.walked = R.block(&t.places, now.at, t.stepped.from, t.stepped.asked, now.loop.played(), now.frames);
+                if (@abs(t.walked.first) >= still or @abs(t.walked.last) >= still) {
+                    const s = t.walked.walked.spans;
+                    var out: [block][2]f32 = undefined;
+                    R.fill(&out, .{ .before = track[s.before.first..][0..s.before.count], .after = track[s.after.first..][0..s.after.count] }, &t.places, t.walked.walked);
+                    for (&p.names, out) |*name, f| {
+                        if (f[1] != 0) name.* = f[0] / f[1];
+                    }
+                }
+            },
+        }
+        t.after = D.after(t.before, t.stepped, .{ .at = t.walked.walked.at, .held = t.walked.held, .ended = t.walked.walked.ended });
+        p.deck = t.after.deck;
+        p.cut = t.stepped.taken orelse p.cut;
+        return t;
+    }
+
+    /// What is heard of the next `blocks`, every sample.
+    fn hears(p: *Player, comptime blocks: usize) [blocks * block]f32 {
+        var out: [blocks * block]f32 = undefined;
+        for (0..blocks) |n| {
+            _ = p.plays();
+            out[n * block ..][0..block].* = p.names;
+        }
+        return out;
+    }
+
+    /// The next blocks are heard as `from` and on by `step` a sample, each to the frame.
+    fn expect(p: *Player, comptime blocks: usize, from: i64, step: i64) !void {
+        for (p.hears(blocks), 0..) |name, n| {
+            const want: f32 = @floatFromInt(from + step * @as(i64, @intCast(n)));
+            if (name != want) {
+                std.debug.print("sample {d} is frame {d}, not {d}\n", .{ n, name, want });
+                return error.TestUnexpectedResult;
+            }
+        }
+    }
+
+    fn expectSilence(p: *Player, comptime blocks: usize) !void {
+        for (p.hears(blocks)) |name| try testing.expectEqual(silence, name);
+    }
+};
+
+test "heard: PLAY plays the track's frames as they are, a pause is silence, and PLAY again goes on at the next frame" {
+    var p: Player = .loaded();
+    try p.expectSilence(2);
+    p.press(.{ .play = true });
+    try p.expect(10, 0, 1);
+    p.press(.{ .play = true });
+    try p.expectSilence(3);
+    p.press(.{ .play = true });
+    try p.expect(2, 1280, 1);
+}
+
+test "heard: a tempo a tenth up moves a tenth further a sample, with no step where it changes; back at its own speed the frames are whole again" {
+    var p: Player = .loaded();
+    p.press(.{ .play = true });
+    try p.expect(8, 0, 1);
+    p.does(.{ .slide = 1_000_000 });
+    var was: f32 = 1023;
+    for (p.hears(8), 0..) |name, n| {
+        try testing.expectApproxEqAbs(@as(f32, if (n == 0) 1 else 1.1), name - was, 0.02);
+        was = name;
+    }
+    p.does(.tempo_reset);
+    for (p.hears(2)) |name| try testing.expectEqual(@round(name), name);
+}
+
+test "heard: a brake slows to silence and a start rises from it, no sample further from the last than the track's own speed" {
+    var p: Player = .loaded();
+    p.does(.{ .brake_ms = 50 });
+    p.does(.{ .start_ms = 50 });
+    var was: f32 = 0;
+    for ([_]bool{ true, false }) |rises| {
+        p.press(.{ .play = true });
+        var last: f32 = if (rises) 0 else 1;
+        for (p.hears(30), 0..) |name, n| {
+            // the last block of a brake has no sound under the still step
+            if (name == silence) continue;
+            const by = name - was;
+            // back at the track's own speed the block begins on the nearest whole frame
+            const room: f32 = if (n % block == 0) 0.5 else 0.02;
+            try testing.expect(if (rises) by > last - room and by < 1 + room else by < last + room and by > -room);
+            if (n % block != 0) last = by;
+            was = name;
+        }
+        if (rises) try testing.expectEqual(@as(f32, 1), last) else try p.expectSilence(1);
+    }
+}
+
+test "heard: a loop of a beat goes round with no frame lost or said twice, and left plays on past its end" {
+    var p: Player = .loaded();
+    p.press(.{ .play = true });
+    try p.expect(2, 0, 1);
+    p.pad(.beat_loop, 2);
+    for (p.hears(20), 0..) |name, n| try testing.expectEqual(@as(f32, @floatFromInt(256 + n % beat)), name);
+    p.does(.reloop);
+    try p.expect(8, 256 + 2560 % beat, 1);
+}
+
+test "heard: CUE held on the cue point sounds from it each time and is silent let go; pressed while playing the deck is back on it, silent" {
+    var p: Player = .loaded();
+    p.press(.{ .play = true });
+    try p.expect(3, 0, 1);
+    p.press(.{ .play = true });
+    p.press(.{ .cue = true });
+    p.press(.{ .cue_up = true });
+    for (0..2) |_| {
+        p.press(.{ .cue = true });
+        try p.expect(4, 384, 1);
+        p.press(.{ .cue_up = true });
+        try p.expectSilence(2);
+    }
+    p.press(.{ .play = true });
+    try p.expect(4, 384, 1);
+    p.press(.{ .cue = true });
+    try p.expectSilence(2);
+}
+
+test "heard: a hot cue is at once, and with QUANTIZE the sample that would have been the beat is the point" {
+    var p: Player = .loaded();
+    p.press(.{ .play = true });
+    try p.expect(4, 0, 1);
+    p.pad(.hot_cue, 0);
+    p.does(.{ .pad_up = 0 });
+    try p.expect(1, 512, 1);
+    p.does(.{ .pad = 0 });
+    p.does(.{ .pad_up = 0 });
+    try p.expect(1, 512, 1);
+    p.does(.quantize);
+    p.does(.{ .pad = 0 });
+    p.does(.{ .pad_up = 0 });
+    // taken at the start of the block the beat falls in, the 104 frames still to go before it
+    for (p.hears(6), 640..) |name, n| try testing.expectEqual(@as(f32, @floatFromInt(if (n < 896) n else n + 512 - beat)), name);
+}
+
+test "heard: a jump of a beat and a SEARCH key's tap of four move the deck by exactly that" {
+    var p: Player = .loaded();
+    p.press(.{ .play = true });
+    try p.expect(1, 0, 1);
+    p.pad(.beat_jump, 1);
+    try p.expect(1, 128 + beat, 1);
+    p.does(.{ .search = .forward });
+    try p.expect(1, 256 + beat, 1);
+    p.does(.{ .search_up = .forward });
+    try p.expect(1, 384 + 5 * beat, 1);
+}
+
+test "heard: in reverse the frames come backward from where the deck was; on its first frame it stops" {
+    var p: Player = .loaded();
+    p.press(.{ .play = true });
+    try p.expect(3, 0, 1);
+    p.does(.reverse);
+    try p.expect(3, 384, -1);
+    _ = p.hears(1);
+    try p.expectSilence(2);
+}
+
+test "heard: what slip takes away it gives back: a slip loop, a censor, a hot cue's pad and a hand on the record each end on the sample the deck would have been on" {
+    const Away = enum { slip_loop, censor, hot_cue, hand };
+    for (std.enums.values(Away)) |away| {
+        errdefer std.debug.print("away by {t}\n", .{away});
+        var p: Player = .loaded();
+        // a point to go to
+        p.pad(.hot_cue, 1);
+        p.does(.{ .pad_up = 1 });
+        p.press(.{ .play = true });
+        try p.expect(10, 0, 1);
+        p.does(.slip);
+        switch (away) {
+            .slip_loop => {
+                p.pad(.slip_loop, 0);
+                for (p.hears(20), 0..) |name, n| try testing.expectEqual(@as(f32, @floatFromInt(1280 + n % (beat / 4))), name);
+                p.does(.{ .pad_up = 0 });
+            },
+            .censor => {
+                p.does(.{ .shift = true });
+                p.does(.reverse);
+                try p.expect(5, 1280, -1);
+                _ = p.hears(15);
+                p.does(.reverse_up);
+                p.does(.{ .shift = false });
+            },
+            .hot_cue => {
+                p.does(.{ .pad = 1 });
+                try p.expect(20, 0, 1);
+                p.does(.{ .pad_up = 1 });
+            },
+            .hand => {
+                p.touch = true;
+                _ = p.hears(5);
+                try p.expectSilence(15);
+                p.touch = false;
+                // the hand is off once the jog's touch has been off its time
+                var blocks: u32 = 0;
+                while (p.plays().after.step == 0) blocks += 1;
+                try testing.expect(blocks <= (limits.release_ms * ms) / block_ns + 2);
+                try testing.expectEqual(@as(f32, @floatFromInt(1280 + (20 + blocks) * block)), p.names[0]);
+                try p.expect(4, 1280 + (21 + blocks) * block, 1);
+                continue;
+            },
+        }
+        try p.expect(4, 1280 + 20 * block, 1);
+    }
+}
+
+test "heard: a hand turns the record at its own speed either way, and a hand resting on it is silence" {
+    for ([_]i32{ 500, 1000, -1000, 2000, -300 }) |speed| {
+        errdefer std.debug.print("at {d} thousandths\n", .{speed});
+        var p: Player = .loaded();
+        p.does(.{ .search = .forward });
+        p.does(.{ .search_up = .forward });
+        for (0..6) |_| p.pad(.beat_jump, 7);
+        p.touch = true;
+        try p.expectSilence(5);
+        p.speed = speed;
+        // the counts a hand moves before it is past the band it rests in are made up first
+        _ = p.hears(160);
+        const names = p.hears(40);
+        const by = (names[names.len - 1] - names[0]) / (names.len - 1);
+        try testing.expectApproxEqRel(@as(f32, @floatFromInt(speed)) / 1000, by, 0.01);
+        p.speed = 0;
+        _ = p.hears(5);
+        try p.expectSilence(10);
+    }
+}
+
+test "heard: the track's last frame is heard once, and then silence, which PLAY does not end" {
+    var p: Player = .loaded();
+    p.does(.{ .load = .{ .of = .{ .lane = 0, .load = 2 }, .frames = 1000 } });
+    p.press(.{ .play = true });
+    for (p.hears(10), 0..) |name, n| try testing.expectEqual(if (n < 1000) @as(f32, @floatFromInt(n)) else silence, name);
+    p.press(.{ .play = true });
+    try p.expectSilence(2);
+}
+
+/// What is true of every deck, whatever it was sent: the rule broken, or null.
+fn broken(deck: D.Deck) ?[]const u8 {
+    const holds = deck.holds;
+    const now = switch (deck.track) {
+        .empty => {
+            // a loop key is down whatever the deck holds
+            for (std.enums.values(model.Holds.Slot)) |slot| switch (slot) {
+                .loop_in, .loop_out, .four_beat => {},
+                .preview, .hand, .loop, .pad, .censor, .search_forward, .search_back => if (holds.on(slot)) return "an empty deck is held by nothing",
+            };
+            return null;
+        },
+        .loaded => |now| now,
+    };
+    const end: Position = .{ .frame = now.frames };
+    if (now.at.fixed() > end.fixed()) return "a deck is in its track";
+    if (now.cue > now.frames) return "a cue point is in its track";
+    switch (now.loop) {
+        .none => {},
+        .started => |in| if (in > now.frames) return "a loop's start is in its track",
+        .set, .looping => |l| if (l.in >= l.out or l.out > now.frames) return "a loop is a stretch of its track",
+    }
+    if (now.slip) |under| if (under.fixed() > end.fixed()) return "the place underneath is in its track";
+    if ((now.slip != null) != holds.away()) return "a deck is away exactly while something holds it away";
+    if (holds.on(.loop) and now.loop != .looping) return "a loop holds a deck away only while it plays";
+    if (holds.on(.hand) and deck.platter != .held) return "a hand holds a deck away only while it is on the record";
+    if (now.waiting) |wait| if (wait.to > now.frames) return "a jump waits for a place in the track";
+    if (@abs(now.motor) > 2 * unit) return "the motor goes no faster than the tempo's most";
+    if (@abs(now.step) > R.greatest) return "no step is past the greatest";
+    return null;
+}
+
+/// What is true of every block, by what was heard of it.
+fn misheard(t: *const Turn, names: *const [block]f32) ?[]const u8 {
+    const now = switch (t.stepped.deck.track) {
+        .empty => {
+            for (names) |name| if (name != silence) return "an empty deck is silent";
+            return null;
+        },
+        .loaded => |now| now,
+    };
+    const was = t.before.track.loaded;
+    const moved = !std.meta.eql(now.at, was.at);
+    // a platter at rest puts the deck on its place, silently
+    if (moved and t.stepped.taken == null and !t.stepped.jumped and t.walked.last != 0) return "a deck heard is moved only by a cut that is said";
+    if (t.stepped.taken == .slip and (was.slip == null or !std.meta.eql(now.at, was.slip.?))) return "slip ends on the place underneath";
+    const walked = t.walked.walked;
+    const seam = walked.spans.after.count != 0;
+    const near = walked.stretch.below + walked.stretch.above;
+    for (names, 0..) |name, n| {
+        if (name == silence) continue;
+        if (n >= walked.made) return "past the track's end is silence";
+        if (!(name > -1 and name < @as(f32, @floatFromInt(now.frames)) + 1)) return "a sample heard is of the track";
+        const place = Position.of(t.places[n]);
+        // across a loop's seam and at the track's ends the kernel has frames of elsewhere, or none
+        if (seam or place.frame < near or place.frame + near >= now.frames) continue;
+        const at = @as(f64, @floatFromInt(place.fixed())) / @as(f64, @floatFromInt(unit));
+        if (@abs(at - name) > 0.25) return "a sample is of the place it is made at";
+    }
+    return null;
+}
+
+/// One thing done to a deck, whatever its state: an event of any kind, in or out of turn.
+fn anything(p: *Player, r: std.Random) D.Event {
+    const Command = D.Command;
+    switch (r.uintLessThan(u8, 10)) {
+        0, 1 => return .{ .reply = .{ .pressed = switch (r.uintLessThan(u8, 4)) {
+            0, 1 => .{ .play = true },
+            2 => .{ .cue = true },
+            else => .{ .cue_up = true },
+        }, .ns = p.now } },
+        2 => p.touch = !p.touch,
+        3 => p.speed = if (r.boolean()) 0 else r.intRangeAtMost(i32, -9_000, 9_000),
+        else => return .{ .command = switch (r.enumValue(std.meta.Tag(Command))) {
+            .load => if (r.uintLessThan(u8, 4) != 0) .reloop else .{ .load = .{ .of = .{ .lane = 0, .load = r.int(u24) }, .frames = r.intRangeAtMost(u32, 1, track_frames) } },
+            .unload => if (r.uintLessThan(u8, 8) != 0) .reloop else .unload,
+            .pad => .{ .pad = r.uintLessThan(u8, sent.pads + 1) },
+            .pad_up => .{ .pad_up = r.uintLessThan(u8, sent.pads + 1) },
+            .pad_mode => .{ .pad_mode = r.enumValue(sent.PadMode) },
+            .loop_call => .{ .loop_call = r.enumValue(sent.LoopCall) },
+            .shift => .{ .shift = r.boolean() },
+            .slide => .{ .slide = r.intRangeAtMost(i32, -1_000_000, 1_000_000) },
+            .brake_ms => .{ .brake_ms = r.uintLessThan(u16, 200) * r.uintLessThan(u16, 2) },
+            .start_ms => .{ .start_ms = r.uintLessThan(u16, 200) * r.uintLessThan(u16, 2) },
+            .lift_ms => .{ .lift_ms = r.uintLessThan(u16, 200) },
+            .quantize_kept => .{ .quantize_kept = r.boolean() },
+            .tempo_range_kept => .{ .tempo_range_kept = r.uintLessThan(u8, control.tempo.ranges_ppm.len + 1) },
+            .search => .{ .search = r.enumValue(sent.Search) },
+            .search_up => .{ .search_up = r.enumValue(sent.Search) },
+            inline .tempo_reset, .loop_in, .loop_out, .reloop, .four_beat, .loop_store, .loop_delete, .slip, .quantize, .released, .loop_in_up, .loop_out_up, .four_beat_up, .tempo_range, .reverse, .reverse_up => |bare| @unionInit(Command, @tagName(bare), {}),
+        } },
+    }
+    return .wake;
+}
+
+/// Every key let go and the hand taken off a platter that is still, a spin soon over.
+fn letGo(p: *Player) void {
+    p.touch = false;
+    p.speed = 0;
+    p.press(.{ .cue_up = true });
+    for (0..sent.pads) |n| p.does(.{ .pad_up = @intCast(n) });
+    for (std.enums.values(sent.Search)) |way| p.does(.{ .search_up = way });
+    for ([_]D.Command{ .loop_in_up, .loop_out_up, .four_beat_up, .reverse_up, .{ .shift = false }, .{ .lift_ms = 10 } }) |up| p.does(up);
+}
+
+/// One run from a seed: the rule it broke, or null.
+fn run(seed: u64, blocks: u32) ?[]const u8 {
+    var prng: std.Random.DefaultPrng = .init(seed);
+    const r = prng.random();
+    var p: Player = .loaded();
+    for (1..blocks + 1) |n| {
+        if (r.uintLessThan(u8, 3) == 0) {
+            // the jog's reply ends the adjustment of a loop the last block left
+            p.turn();
+            const was = p;
+            p.refused = null;
+            p.cut = null;
+            const event = anything(&p, r);
+            p.take(event);
+            if (broken(p.deck)) |rule| return rule;
+            if (p.deck.track == .loaded) {
+                const now = p.deck.track.loaded;
+                if ((now.adjusting != null) != (now.loop == .looping and p.deck.holds.adjust() != .none)) return "a loop's end is moved exactly while its key is down and the loop plays";
+            }
+            if (event == .command and p.refused != null) {
+                // the key it came by is down all the same
+                var same = was.deck;
+                same.holds = p.deck.holds;
+                if (!std.meta.eql(same, p.deck) or !std.meta.eql(was.marks, p.marks) or p.cut != null) return "an event refused changes nothing";
+            }
+            if (p.cut == .slip and !std.meta.eql(p.deck.track.loaded.at, was.deck.track.loaded.slip.?)) return "slip ends on the place underneath";
+        }
+        const t = p.plays();
+        if (broken(p.deck)) |rule| return rule;
+        if (misheard(&t, &p.names)) |rule| return rule;
+        if (n % 200 == 0) {
+            letGo(&p);
+            // longer than the longest brake and the release after it
+            for (0..100) |_| _ = p.plays();
+            for (std.enums.values(model.Holds.Slot)) |slot| {
+                if (slot != .loop and p.deck.holds.on(slot)) return "a key let go holds nothing";
+            }
+            if (p.deck.platter != .free) return "a still platter with no hand on it is free";
+        }
+    }
+    return null;
+}
+
+test "heard: the track's end is the end of slip: a deck away that runs onto it stays there when its pad is let go" {
+    var p: Player = .loaded();
+    p.does(.{ .load = .{ .of = .{ .lane = 0, .load = 2 }, .frames = 4000 } });
+    p.press(.{ .play = true });
+    try p.expect(24, 0, 1);
+    // a point late in the track, and the deck early in it
+    p.pad(.hot_cue, 1);
+    p.does(.{ .pad_up = 1 });
+    p.press(.{ .cue = true });
+    p.press(.{ .cue_up = true });
+    p.press(.{ .play = true });
+    try p.expect(4, 0, 1);
+    p.does(.slip);
+    p.does(.{ .pad = 1 });
+    try p.expect(7, 24 * block, 1);
+    _ = p.hears(1);
+    p.does(.{ .pad_up = 1 });
+    p.press(.{ .play = true });
+    try p.expectSilence(2);
+}
+
+test "heard: whatever a deck is sent, in any order, it is in its track, held by nothing let go, back from slip where it would have been, moved by nothing it does not say, and unchanged by what it refuses" {
+    for (0..64) |seed| if (run(seed, 400)) |rule| {
+        std.debug.print("seed {d}: {s}\n", .{ seed, rule });
+        return error.TestUnexpectedResult;
+    };
+}

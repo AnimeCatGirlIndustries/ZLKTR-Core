@@ -2437,33 +2437,15 @@ fn awayOf(deck: D.Deck) ?Away {
 
 const Sample = tracker.Sample;
 
-/// A load named as zlktr-xz names one: 32 bits, a lane and its load's number.
-const Lane = packed struct(u32) { lane: u8, load: u24 };
-
-/// The cases' deck, at zlktr-xz's numbers as values: its jog of 6,480 counts a turn of 1.8 s,
-/// a tick of 1.92 us and a period of two counts, still under 0.05 of the record's speed, its
-/// replies read 2 ms back; 44,100 frames a second in blocks of 128; a tempo held to the
-/// track's own speed either way; a scrub of 30 s a turn; the shape both programs play with.
-const description: Description = .{
-    .Loaded = Lane,
-    .jog = .{ .counts_a_turn = 6_480, .turn_ps = 1_800_000_000_000, .period_tick_ps = 1_920_000, .counts_a_period = 2, .still_ppm = 50_000, .cadence_most_ms = 10, .look_back_ms = 2, .rest_after_ms = 10, .recent = 8 },
-    .rate = 44_100,
-    .block_frames = 128,
-    .tempo_limit_ppm = 1_000_000,
-    .scrub_turn_frames = 44_100 * 30,
-    .loop_hold_ms = 700,
-    .shape = sinc.shape.shared,
-};
+/// The cases' deck, its thresholds, and what its tracks are named by.
+const cases = @import("heard.zig");
+const Lane = cases.Lane;
+const description = cases.description;
+const deck_limits: *const platter.Limits = &cases.limits;
 const D = Of(description);
 
 /// The resampler a block is walked by.
 const R = sinc.Resampler(description.shape);
-
-/// zlktr-xz's thresholds, as values: the release 25 ms, a hand at a quarter of the record's
-/// speed, a grab losing a quarter of a spin's speed within 20 ms, a band of 24 counts, the
-/// correction over 50 ms held to 3% or 15% of the platter's speed, a nudge of 250,000 ppm a
-/// turn a second held to 4%.
-const deck_limits: *const platter.Limits = &.{ .release_ms = 25, .hand_speed_ppm = 250_000, .grab_drop_ppm = 250_000, .grab_window_ms = 20, .hold_band = 24, .correction_ms = 50, .correction_floor_ppm = 30_000, .correction_share_ppm = 150_000, .nudge_ppm_a_turn_a_second = 250_000, .nudge_most_ppm = 40_000 };
 
 /// The description's block and rate, as numbers.
 const block_frames: comptime_int = description.block_frames;
