@@ -63,7 +63,7 @@ source or a byte of it between calls.
 | `UnknownFormat` | `unknown_format` | none of the first four bytes' choices |
 | `NotWav`, `NotAiff`, `NotFlac` | `not_wav`, `not_aiff`, `not_flac` | the container's magic, or its format chunk or block, does not hold together |
 | `NotMp3` | `not_mp3`, a new refusal (44) | no Layer III frame after an ID3v2 tag or none, or one alone and no tag in it. The deck said `unknown_format` for want of a word |
-| `Incomplete` | `incomplete` | a WAV or an AIFF with no format or no audio chunk among the chunks looked at; a FLAC that does not say its length. A WAV or an AIFF that holds less audio than it states is read all the same, so that a library can list it; `form_file.refusalOf` says `incomplete` for it, which every program that plays or converts a file asks |
+| `Incomplete` | `incomplete` | a WAV or an AIFF with no format or no audio chunk among the chunks looked at; a FLAC that does not say its length. A WAV or an AIFF that holds less audio than it states is read all the same, so that a library can list it; `form_file.refusalOf` says `incomplete` for it, and a program asks that before it plays or converts a file. The desktop does; the deck's loader does not yet |
 | `UnsupportedEncoding` | `unsupported_encoding` | not integer PCM: compressed, floating point |
 | `UnsupportedChannels` | `unsupported_channels` | not stereo |
 | `UnsupportedDepth` | `unsupported_depth` | not 16 or 24 bits a sample |
@@ -157,10 +157,10 @@ file at a time as it reads in a turn.
 | `parse`, a WAV or an AIFF | 1 + 2 a chunk, `max_chunks` chunks: 129 | 40 bytes |
 | `parse`, a FLAC | 1 + 2 a block, `max_blocks` blocks: 129 | 34 bytes |
 | `parse`, an MP3 whose tag says its length | 5: the magic, a FLAC's magic, the ID3v2 header, the first frame's header, the encoder's tag; 1 more behind an ID3v2 tag, for a FLAC's magic there | 156 bytes (a Xing tag's fields and the LAME tag's start) |
-| `start`, any other MP3 | the same and 1 for a `VBRI` tag, 2 with no tag. What is not a frame right behind an ID3v2 tag costs one read more each 253 bytes looked over, and one for each header in them: some 22,000 in all for 64 KiB of nothing but headers, which no file holds but one made for it. A caller whose bytes are still arriving pays them again each time it asks | 256 bytes |
+| `start`, any other MP3 | the same and 1 for a `VBRI` tag, 2 with no tag. What is not a frame right behind an ID3v2 tag costs one read more each 253 bytes looked over, one for each header in them, and three more for one right at the tag's end: some 22,000 in all for 64 KiB of nothing but headers, which no file holds but one made for it. A caller whose bytes are still arriving pays them again each time it asks | 256 bytes |
 | `parse`, the same | those, then one a frame of audio and one each 253 bytes of what is none, to the file's end | 256 bytes |
 | `Find.step` | the walk's headers (`max_chunks` or `max_blocks`, then `max_frames` frames of one tag), 2 a picture frame or block, and the copy | 256 bytes; the copy `out.len` |
-| The stack | under 512 bytes in any call | |
+| The stack | some 1.5 KB in the deepest call, `parse` of an MP3, measured in an optimised 64-bit ARM build; the deck's 32-bit build is not measured | |
 
 ## How it is checked
 

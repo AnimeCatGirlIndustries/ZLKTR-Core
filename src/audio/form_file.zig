@@ -59,7 +59,7 @@ pub const Planned = union(enum) {
 /// header, its tags and its pictures read once. `room` is memory it works in.
 ///
 /// A rate a deck does not take is not converted, nor a file whose header counts more audio
-/// than the file can hold: a deck refuses that one, and room is never taken on a header's
+/// than the file can hold: `refusalOf` is the rule, and room is never taken on a header's
 /// word alone. (A FLAC's frames have no least size to hold its count to.)
 pub fn planOf(source: anytype, file_bytes: u64, version: u32, room: *Room) error{ReadFailed}!Planned {
     if (try markOf(source, file_bytes)) |mark| return .{ .in_form = mark };

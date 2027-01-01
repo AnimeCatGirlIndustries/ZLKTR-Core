@@ -383,6 +383,9 @@ test "a first frame with no other after it, or one of another rate, is no MP3" {
     try testing.expectError(error.NotMp3, parse(Bytes{ .bytes = file.items }));
     try file.appendSlice(testing.allocator, &.{ 0xFF, 0xFB, 0x94, 0 });
     try testing.expectError(error.NotMp3, parse(Bytes{ .bytes = file.items }));
+    // frames further on are looked for behind an ID3v2 tag alone
+    try framesOf(&file, &.{ 9, 9, 9 });
+    try testing.expectError(error.NotMp3, parse(Bytes{ .bytes = file.items }));
 }
 
 test "a tag that does not count its frames is a frame of no audio: the Fraunhofer encoder's, and a Xing tag with no frames, its delay and padding still taken" {
