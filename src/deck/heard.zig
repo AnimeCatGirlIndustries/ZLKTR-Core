@@ -640,11 +640,11 @@ fn keyOf(command: D.Command) ?model.Holds.Slot {
 }
 
 /// Whether an event may put a stopped deck elsewhere, which is no cut to say.
-fn moves(event: D.Event) bool {
+fn moves(was: D.Deck, event: D.Event) bool {
     return switch (event) {
         .marks => false,
         // a key held its time
-        .wake => true,
+        .wake => was.holds.waiting(),
         .reply => |reply| reply.pressed.cue or reply.pressed.cue_up or reply.edges.moved != 0,
         .command => |command| switch (command) {
             .load, .pad, .pad_up, .pad_mode, .search_up, .loop_call, .reloop, .loop_in, .loop_out, .four_beat, .released => true,
@@ -653,39 +653,67 @@ fn moves(event: D.Event) bool {
     };
 }
 
+/// Whether an event may move the cue point of the track it finds.
+fn cues(event: D.Event) bool {
+    return switch (event) {
+        .reply => |reply| reply.pressed.cue,
+        .command => |command| command == .pad or command == .loop_call,
+        .wake, .marks => false,
+    };
+}
+
 /// Whether a deck's loop and its keys give the jog a loop's end to move.
 fn adjusts(deck: D.Deck) bool {
     return deck.track.loaded.loop == .looping and deck.holds.adjust() != .none;
 }
 
+/// The keys that wait their time.
+const timed = [_]model.Holds.Slot{ .loop_in, .four_beat, .search_forward, .search_back };
+
 /// What is true of every event, by the deck before it and after: the rule broken, or null.
 fn mistaken(was: D.Deck, idle: *const D.Deck, touch: bool, marks: *const model.TrackMarks, event: D.Event, n: *const D.Next, marks_now: *const model.TrackMarks) ?[]const u8 {
-    switch (event) {
-        .command => |command| if (n.refused != null) {
-            // a loop that a block began or left gives the jog its end, or the platter back to
-            // the hand, at the next event, whichever it is
-            const due = was.track == .loaded and adjusts(was) != (was.track.loaded.adjusting != null);
-            var same = if (due) idle.* else was;
-            if (keyOf(command)) |slot| {
+    if (n.refused != null) {
+        var same = was;
+        // a loop that a block began or left gives the jog its end, or the platter back to
+        // the hand, at the next event, whichever it is, and a hand may hold the deck away
+        if (was.track == .loaded and adjusts(was) != (was.track.loaded.adjusting != null)) {
+            same.platter = idle.platter;
+            same.holds.slots[@backingInt(model.Holds.Slot.hand)] = idle.holds.of(.hand);
+            same.track.loaded.adjusting = idle.track.loaded.adjusting;
+            same.track.loaded.slip = idle.track.loaded.slip;
+        }
+        var alone = true;
+        switch (event) {
+            .command => |command| if (keyOf(command)) |slot| {
                 same.holds.slots[@backingInt(slot)] = n.deck.holds.of(slot);
                 if (command == .loop_out and !n.deck.holds.on(slot)) return "a key is down though its press is refused";
                 if (command == .search_up and n.deck.holds.on(slot)) return "a key is up though its let-go is refused";
-            }
-            if (!std.meta.eql(same, n.deck) or !std.meta.eql(marks.*, marks_now.*) or n.cut != null) return "an event refused changes nothing but its own key";
-        },
-        .wake => for ([_]model.Holds.Slot{ .loop_in, .loop_out, .four_beat, .search_forward, .search_back }) |slot| {
-            if (!was.holds.of(slot).flag and !std.meta.eql(was.holds.of(slot), n.deck.holds.of(slot))) return "a key whose time has not come is as it was after a wake";
-        },
-        .reply, .marks => {},
+            },
+            .wake => {
+                var waiting: u32 = 0;
+                for (timed) |slot| if (was.holds.of(slot).flag) {
+                    same.holds.slots[@backingInt(slot)] = n.deck.holds.of(slot);
+                    waiting += 1;
+                };
+                // of two keys due at once one may be refused and the other not
+                alone = waiting == 1;
+            },
+            .reply, .marks => {},
+        }
+        if (alone and (!std.meta.eql(same, n.deck) or !std.meta.eql(marks.*, marks_now.*) or n.cut != null)) return "an event refused changes nothing but its own key";
     }
+    if (event == .wake) for (timed ++ [_]model.Holds.Slot{.loop_out}) |slot| {
+        if (!was.holds.of(slot).flag and !std.meta.eql(was.holds.of(slot), n.deck.holds.of(slot))) return "a key that waits for nothing is as it was after a wake";
+    };
     if (n.deck.track == .empty) return null;
     const now = n.deck.track.loaded;
     if ((now.adjusting != null) != adjusts(n.deck)) return "a loop's end is moved exactly while its key is down and the loop plays";
     if (was.track == .empty) return null;
     const before = was.track.loaded;
     if (before.adjusting != null and now.adjusting == null and now.of == before.of and touch != (n.deck.platter == .held)) return "the jog, done with a loop's end, is the hand's that is on it";
+    if (now.cue != before.cue and now.of == before.of and !cues(event)) return "the cue point is moved only by CUE, a pad or a stored loop";
     const moved = !std.meta.eql(now.at, before.at) or now.of != before.of;
-    if (moved and n.cut == null and (before.transport == .playing or !moves(event))) return "a playing deck is moved by an event only by a cut that is said, and a stopped one only by an event that may";
+    if (moved and n.cut == null and (before.transport == .playing or !moves(was, event))) return "a playing deck is moved by an event only by a cut that is said, and a stopped one only by an event that may";
     if (n.cut == .slip and !std.meta.eql(now.at, before.slip.?)) return "slip ends on the place underneath";
     return null;
 }
