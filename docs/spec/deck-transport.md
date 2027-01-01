@@ -208,6 +208,9 @@ away at a time, the last pressed; censor has its own place beside it.
 
 ## The residents
 
+Proposed to be replaced by [the track cache](track-cache.md), where a long track is a
+window and no longer whole in memory.
+
 One table, with one writer, of every track in memory:
 
 | Field | Is |
@@ -248,6 +251,8 @@ a ready track into a deck's event; the copies of marks and points compared
 by their load in the deck, draw and controls threads.
 
 ## The shuttle
+
+Its order of reads is proposed to be replaced by [the track cache's](track-cache.md#what-is-read-first).
 
 Decided. One shuttle owns every read, of a stick and of the network drive,
 and orders them across each link they share, not for each drive: on the XZ
@@ -327,7 +332,7 @@ converts ahead for it is handed; not where it is stored.
 | `holder` | the uid of the device that holds the list. Revisions of two holders are never compared |
 | `which` | 1 or 2. Each holder and `which` together is a list of its own |
 | `revision` | a number that is another after every change to the list. Compared for "the same or not", never for order. A holder gives no number to two contents while it runs; a reader that lost its connection takes the list as new |
-| `entries` | in play order, at most 500, whose paths together are at most 64 KiB, whichever fills first: about 130 bytes a path on average. Both a choice, not a measurement, and named in the constants. An add that does not fit is refused whole, so half an album is never added |
+| `entries` | in play order, at most 500, whose paths together are at most 64 KiB, whichever fills first: about 130 bytes a path on average. Both a choice, not a measurement, and to be named in the constants. An add that does not fit is refused whole, so half an album is never added |
 | An entry | `number`, its own identity, kept through a rearrangement and given to no other entry of that list while the holder runs; and its source: volume, path, version, and for a track that has a row in its library also the row's uid and, where the row has one, its audio key with its count of frames ([audio-key.md](audio-key.md)). For a file a desktop serves, the volume is the device's uid and the library's in its tree, and the path is the one under that library's `audio/`, its root's name first (`<root>/<path>`, [tree.md](tree.md)), as `played` has them ([ctl.md](ctl.md)). The library's uid is kept with it, so moving a folder does not make it another volume |
 
 | Question | Answer |
@@ -370,7 +375,7 @@ A list made on a deck reaches the desktop as a value file of the deck's tree
 | | |
 |---|---|
 | Served by | the deck's network thread, from a copy the list's holder publishes: no request reaches the thread that changes the list, or the disk thread |
-| One revision | an open keeps the copy it began with to its clunk, however many reads it takes. The memory for that is set aside at the start, one copy a connection: a second list opened before the first is clunked is refused as busy. A copy at the capacity above is about 102 KiB: 90 with no row in any entry, and 24 bytes more for each entry with one (the uid, the key and the frames, 8 bytes each) |
+| One revision | an open keeps the copy it began with to its clunk, however many reads it takes. The memory for that is set aside at the start, one copy a connection: a second list opened before the first is clunked is refused as busy. A copy at the capacity above is about 77 KiB with no row in any entry: 64 of paths, and 26 bytes an entry (its number 4, the device's and the library's uid 8 each, the version 4, the path's length 2). With a row in every entry it is about 89: 24 bytes more each (the row's uid, the key and the frames, 8 each). The layout is not fixed |
 | That it moved | the file's qid version is the revision, so a `stat` says it without a read. Once the tree has `events`, an event says it and nothing is polled |
 | A lost connection | mended by reading again: nothing is owed, resent or put in order |
 | Why not lines to the desktop's `ctl` | each change would have to arrive once and in order, so the deck would queue and resend them from its disk thread, and a desktop that joins late would have to be sent the whole list all the same |
