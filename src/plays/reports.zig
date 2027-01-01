@@ -83,7 +83,7 @@ pub fn Reports(comptime shape: struct { most: u8, retry_ms: u32 }) type {
         file: ?op.File = null,
         /// What the write came to, said once the file is closed.
         wrote: Outcome = .none,
-        /// No ask begins before this: the wait after a holder said not now.
+        /// No ask begins before this, whichever device is reached: the wait after one said not now.
         after_ns: u64 = 0,
         /// The line being written: the write borrows it until its result.
         text: [line_most]u8 = undefined,
@@ -300,7 +300,7 @@ test "a play is asked of its holder when that device is reached: ctl opened for 
     try testing.expect(!p.waiting());
 }
 
-test "plays are asked one at a time, the oldest of the device reached first; another device's wait for it" {
+test "plays are asked one at a time, the first in line of the device reached; another device's wait for it" {
     var p: P = .{};
     try testing.expect(p.add(heard(other, 1, "x.wav")));
     try testing.expect(p.add(heard(desktop, 2, "a.wav")));
@@ -343,35 +343,38 @@ test "a holder that says no is not asked again; one that says not now is, after 
     try testing.expectEqual(@as(u8, 0), p.count);
 }
 
-test "a play the holder keeps saying not now to holds up no other: it goes behind the plays waiting, and every one of them has its turn" {
-    var p: P = .{};
-    p.reached(desktop);
-    for (1..4) |i| try testing.expect(p.add(heard(desktop, i, "a.wav")));
-    var now: u64 = 0;
-    // the first is never taken; the others are, each after one wait at most
-    try testing.expectEqual(Outcome{ .again = .failing }, try ask(&p, now, .{ .failed = .failing }));
-    try testing.expectEqual(@as(u64, 1), p.asking);
-    now += retry_ns;
-    for (2..4) |i| {
-        try testing.expectEqual(Outcome.counted, try ask(&p, now, .wrote));
-        try testing.expectEqual(@as(u64, i), p.asking);
+test "a play the holder keeps saying not now to holds up no other: it goes whole behind the plays waiting, and every one of them has its turn" {
+    for ([_]op.Fault{ .failing, .late }) |not_now| {
+        var p: P = .{};
+        p.reached(desktop);
+        // another device's play is first in line, and neither asked nor moved
+        try testing.expect(p.add(heard(other, 1, "x.wav")));
+        try testing.expect(p.add(heard(desktop, 2, "House/never.wav")));
+        try testing.expect(p.add(heard(desktop, 3, "b.wav")));
+        try testing.expectEqual(Outcome{ .again = not_now }, try ask(&p, 0, .{ .failed = not_now }));
+        try testing.expectEqual(@as(u64, 2), p.asking);
+        try testing.expectEqual(Outcome.counted, try ask(&p, retry_ns, .wrote));
+        try testing.expectEqual(@as(u64, 3), p.asking);
+        // alone of its device again, it is still asked, by the same line
+        try testing.expectEqual(Outcome{ .again = not_now }, try ask(&p, retry_ns, .{ .failed = not_now }));
+        try testing.expectEqualStrings("played aaaabbbbccccdddd 0000000000000002 file 7 House/never.wav\n", p.text[0..p.text_len]);
+        try testing.expectEqual(@as(u64, 1), p.list[0].uid);
+        // a session's end is no answer: the same play is first when the device is next reached
+        try testing.expect(p.add(heard(desktop, 4, "a.wav")));
+        try testing.expectEqual(Outcome{ .again = .gone }, try ask(&p, 2 * retry_ns, .{ .failed = .gone }));
+        _ = p.next(peer_files, 2 * retry_ns);
+        try testing.expectEqual(@as(u64, 2), p.asking);
+        try testing.expectEqual(@as(u32, 0), p.dropped);
+        // one that gave way while it was asked does not come back for a not now, which is
+        // the holder's word all the same: the next waits
+        p.asked();
+        for (5..7) |i| try testing.expect(p.add(heard(desktop, i, "a.wav")));
+        try testing.expectEqual(Outcome{ .again = not_now }, p.done(.{ .failed = not_now }, 2 * retry_ns));
+        try testing.expectEqual(@as(u8, 3), p.count);
+        for (p.list[0..p.count], 4..) |*play, uid| try testing.expectEqual(@as(u64, uid), play.uid);
+        try testing.expectEqual(@as(u32, 2), p.dropped);
+        try testing.expectEqual(@as(?u64, 3 * retry_ns), p.due());
     }
-    // alone again, it is still asked
-    try testing.expectEqual(Outcome{ .again = .late }, try ask(&p, now, .{ .failed = .late }));
-    try testing.expectEqual(@as(u64, 1), p.asking);
-    try testing.expectEqual(@as(u8, 1), p.count);
-    // a session's end is no answer: the same play is first when the device is next reached
-    try testing.expect(p.add(heard(desktop, 4, "a.wav")));
-    now += retry_ns;
-    try testing.expectEqual(Outcome{ .again = .gone }, try ask(&p, now, .{ .failed = .gone }));
-    _ = p.next(peer_files, now);
-    try testing.expectEqual(@as(u64, 1), p.asking);
-    // one that gave way while it was asked does not come back for a not now
-    p.asked();
-    for (5..7) |i| try testing.expect(p.add(heard(desktop, i, "a.wav")));
-    try testing.expectEqual(Outcome{ .again = .late }, p.done(.{ .failed = .late }, now));
-    try testing.expectEqual(@as(u8, 3), p.count);
-    for (p.list[0..p.count], 4..) |*play, uid| try testing.expectEqual(@as(u64, uid), play.uid);
 }
 
 test "a session that ends before the answer keeps the play: asked again of the same device with the same uid, with no wait" {
@@ -422,7 +425,7 @@ test "an open that came to nothing in time is asked again; a session that ends a
     try testing.expectEqual(@as(u8, 0), p.count);
 }
 
-test "a full list gives up its oldest play and counts it; a play given up while it was asked is not missed; a line the grammar refuses is not kept" {
+test "a full list gives up its first play in line and counts it; a play given up while it was asked is not missed; a line the grammar refuses is not kept" {
     var p: P = .{};
     p.reached(desktop);
     for (1..4) |i| try testing.expect(p.add(heard(desktop, i, "a.wav")));
