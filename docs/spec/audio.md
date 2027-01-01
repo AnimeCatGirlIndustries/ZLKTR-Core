@@ -40,7 +40,7 @@ source or a byte of it between calls.
 | `pcm.Depth` | `s16`, `s24`; `frameBytes` (4, 6) | value |
 | `pcm.Info` | `audio_offset: u64`, where the first frame is; `audio_bytes: u64`, the bytes the file's chunk says its audio is; `frames: u64`; `rate: u32`; `depth`; `order: std.builtin.Endian`, little in a WAV, big in an AIFF unless `sowt`; `bytesOf(first, count)`, where a run of frames lies | value |
 | `flac.Info` | `audio_offset: u64`, the first frame's first byte; `frames: u64`; `rate: u32`; `depth`; `min_block`, `max_block: u16`, a frame's fewest and most samples; `bits()` | value |
-| `mp3.Info` | `audio_offset: u64`, the first frame of audio (after the encoder's tag frame); `frames: u64`, the samples a channel that were encoded, no more; `rate: u32`; `skip: u32`, decoded samples to pass over at the start; `channels`, `samples`, a frame's | value |
+| `mp3.Info` | `audio_offset: u64`, the first frame of audio (after the encoder's tag frame); `frames: u64`, the samples a channel that were encoded, no more; `rate: u32`; `skip: u32`, decoded samples to pass over at the start; `channels`, the first frame's | value |
 | `Header` | `union(enum) { pcm, flac, mp3 }`; `frames()`, `rate()`, `bits() ?u8` (none for an MP3, whose samples its decoder makes), `audioOffset()`, `region(file_bytes) ?units.Span` | value |
 | `Error` | the readers' errors, below | |
 | `chunks.Chunks` | `init(source) Error!?Chunks`, a walk from the first chunk in the container's own byte order (RIFF little, FORM big), null for neither; `next(source) Error!?Chunk`, a `Chunk` being `id: [4]u8` and `body: units.Span`, null after `constants.audio.max_chunks` or at the file's end | value |
@@ -156,7 +156,7 @@ file at a time as it reads in a turn.
 | `parse`, a WAV or an AIFF | 1 + 2 a chunk, `max_chunks` chunks: 129 | 40 bytes |
 | `parse`, a FLAC | 1 + 2 a block, `max_blocks` blocks: 129 | 34 bytes |
 | `parse`, an MP3 whose tag says its length | 4: the magic, the ID3v2 header, the first frame's header, the encoder's tag | 156 bytes (a Xing tag's fields and the LAME tag's start) |
-| `parse`, any other MP3 | 3 to 5, then one a frame of audio and one each 253 bytes of what is none, to the file's end | 256 bytes |
+| `parse`, any other MP3 | 4 to 6, then one a frame of audio and one each 253 bytes of what is none, to the file's end | 256 bytes |
 | `Find.step` | the walk's headers (`max_chunks` or `max_blocks`, then `max_frames` frames of one tag), 2 a picture frame or block, and the copy | 256 bytes; the copy `out.len` |
 | The stack | under 512 bytes in any call | |
 

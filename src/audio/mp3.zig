@@ -163,10 +163,10 @@ fn infoOf(first: FrameHeader, audio_offset: u64, frames: u64, padded: Padded) er
 
 /// An MP3's frames one after another, found by their headers: what counts a file's and what
 /// decodes them, so a track is as long as its decoding. A frame is of the first one's rate, and
-/// so of its version, as no two share one; of any bit rate; and the whole of it is in the file. Bytes that are none, a
-/// damaged stretch or a tag at the end, are passed over to the next frame that has another
-/// after it. A value: a file that is still arriving is walked as it does, and what lies before
-/// `at` is not read again.
+/// so of its version, as no two share one; of any bit rate; and the whole of it is in the
+/// file. Bytes that are none, a damaged stretch or a tag at the end, are passed over to the
+/// next frame that has another after it. A value: a file that is still arriving is walked as it
+/// does, and what lies before `at` is not read again.
 pub const Walk = struct {
     /// The stream's rate.
     rate: u32,
