@@ -17,4 +17,5 @@ pub const Description = model.Description;
 test {
     _ = model;
     _ = sent;
+    _ = lights;
 }
