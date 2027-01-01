@@ -58,6 +58,8 @@ device, or one left by an identity since replaced, opens nothing and would hold 
 | What | always the whole of what `Pairs` holds at the moment of writing. Two changes close together may be one write, and an older state is never written after a newer |
 | How | whole, beside itself, synced, renamed over the file, and the directory synced. The new file is readable by its user alone before a byte of it is written |
 | By whom | never the thread that answers the network. The pairing does not wait for it, and the two ends' writes are not one step: a power cut between leaves one end with the key, whose resume is refused, and a code pairs them again |
+| At the program's end | a write asked for before the program is told to stop is finished before it ends |
+| Afterwards | the copy the writer held is wiped, as are the bytes read at a start once `Pairs` has them |
 | It fails for a pairing | the key stands in memory, and the person is told the pairing will not outlast a restart |
 | It fails for a device forgotten | the key is gone from memory and its sessions are ended, but the file still holds it, and a restart would bring it back. The person is told the device is not forgotten for good. The write is tried again at the next change, and when the person asks again, though no key is held then |
 
@@ -77,7 +79,7 @@ device, or one left by an identity since replaced, opens nothing and would hold 
 | | |
 |---|---|
 | Desktop | a file of its own in the application's directory, beside `desktop.conf` and never in it. The store of secrets that Desktop's spec describes needs a signing team; until there is one this file is the answer |
-| The deck | its own to specify. The `config` volume holds nothing yet, and each use of it is a proposal of its own in XZ's supervisor spec |
+| The deck | `/var/lib/config/pairs`, mode 0600, the new file beside it: the first use of the `config` volume, which the owner has still to agree to. The disk thread writes it, as it writes `deck.conf`: the network thread changes `Pairs`, marks it changed and wakes the disk thread, which copies the whole under the lock. A volume that is not mounted is a write that failed |
 | Never | on a drive |
 | Its content | never served, synced, logged or traced, the new file beside it included. What is said of it is its name, a count and why it was refused |
 
@@ -106,6 +108,10 @@ device comes with the file and not after it.
 - A write that fails, for a pairing and for a device forgotten: what the person is told, and
   the file as it was.
 - A power cut at each step of the write: the old keys or the new, never none.
+- A program told to stop just after a pairing: the key is in the file.
+
+Not measured: how long a write with its two syncs holds the deck's disk thread on the unit's
+flash. That thread also feeds the tracks.
 
 ## A venue's visit
 
