@@ -2,7 +2,12 @@
 
 Nothing here is built. It makes [deck-transport.md](deck-transport.md)'s "The residents" and
 "The shuttle" exact, and replaces them, and zlktr-xz's lanes and shares (its arena.md and
-files.md), as it lands.
+files.md), as it lands. What a track is, which drive it is on and how much of it is here are in
+[library.md](library.md).
+
+Settled by the owner on 2027-01-01: one cache for tracks of every length, keyed by the media;
+release by rules, not only when room is needed; a pulled stick's track plays on and is filled when
+the stick comes back; a long track is a window, with its cue points and loops outside it.
 
 ## Why
 
@@ -12,13 +17,13 @@ track loaded again is read again; and a long track has a way of its own.
 
 ## The design
 
-1. **One entry a track.** An entry is one file's audio in memory, with what is made once from
-   it: its overview, picture, stored points and grid, and where its decoding can resume. It
-   names no deck.
+1. **One entry a track.** An entry is one media's audio in memory, with what is made once from
+   it: its overview, picture, stored points and grid, where its decoding can resume, and its
+   [coverage](library.md#3-how-much-of-it-is-here). It names no deck.
 2. **Holders.** A deck holds the track it plays and, while it loads another, that one too. It
    lets the old one go only when its own report names the new load, so the old track is never
-   taken from under it. Later it also holds the tracks before and after. Any number of holders
-   share one entry.
+   taken from under it. It also holds the tracks before and after in the list it follows. Any
+   number of holders share one entry.
 3. **Needs.** Each holder says which parts it needs, and how soon. The cache reads what is
    needed soonest, and gives up what is needed least. A short track and a long one go by the
    same rule: the whole of a short one fits.
@@ -27,61 +32,80 @@ track loaded again is read again; and a long track has a way of its own.
 
 ## The key
 
-Two loads are of one track when all of these are equal:
+An entry's key is its [media](library.md#1-what-makes-two-files-one-track): the audio key, the
+audio's length and the file's facts. The same track on another stick, or from a desktop, is the
+same entry. An entry also keeps the files it is known to be in, up to 4: drive or desktop, path,
+length and time.
 
-| Part | Is |
-|---|---|
-| Source | this insertion of this stick, or this connection to this desktop. A stick put back, or a desktop reached again, is a new source |
-| Path | the file's path on it |
-| Length and time | the file's bytes, and its modification time as finely as the source gives it |
+What is asked at a load, the first that answers:
 
-They are asked when a track is loaded, by a new file operation, `stat`: on a desktop an open
-can convert the whole file, and a `stat` converts nothing. Equal: no audio is read again. Not
-equal: another entry. An entry whose file has failed (`gone`, below) matches nothing, so loading
-it again tries again.
-
-The same track copied to another stick is another entry. The [audio key](audio-key.md) would
-join the two, but finding it means reading the file first, and an MP3's is not yet defined.
+| | Asks | Reads |
+|---|---|---|
+| 1 | is this file, unchanged, one an entry is known to be in? | no audio: a `stat`, a new file operation. On a desktop an open can convert the whole file; a `stat` does not |
+| 2 | does the library's row for this file, unchanged, name the key? | no audio |
+| 3 | does a converted file's mark name its source's key? | its first 84 bytes |
+| 4 | has any entry this file's audio length and facts? If not, it is a new track: the load begins at once and the key is made as the file is read | its header |
+| 5 | one has: the key is made now and compared, and that entry's too if it is not made yet | three pieces of 64 KiB, about 50 to 100 ms on a stick, worked out |
 
 ## What belongs to whom
 
 | The entry's | Each deck's own |
 |---|---|
-| pages, overview, picture, the file's stored points and grid | position, tempo, cue, loop, points set or cleared, play count, the close-up waveform |
+| pages, coverage, overview, picture, the file's stored points and grid | position, tempo, cue, loop, points set or cleared, play count, the close-up waveform |
 
 A point set on one deck does not show on the other. A load clears what the deck changed, as
-today. Later (step 4 below) a deck's changes stay with its track while the track is in memory:
+today. Later (step 5 below) a deck's changes stay with its track while the track is in memory:
 loaded again, its position starts over and the changes stay. They are lost when the track
-leaves memory, as nothing writes them to the library yet.
+leaves memory, until the library writes them.
 
 A deck is given two numbers: a handle, to read pages by, and its own load number, one more at
 every load. The second is what says "a new track": the same track loaded again on the deck that
 holds it starts over, though the handle is the same.
 
-## What is kept, and what goes first
+## What is read first
 
 The needs, soonest first. Reading goes down this list, and giving up goes up it.
 
 | | Need | Length |
 |---|---|---|
-| 1 | Each place a deck is heard at or can return to at once: the playhead, the way it is going; with slip, the place underneath; the start of the loop it is in. Then the start of a track being loaded. A playing deck before a stopped one, then the one with less in memory ahead of it | 2 s each |
-| 2 | The cue point, hot cues and stored loops' starts of a track a deck plays or loads, each deck's own | 30 s from the cue, 15 s round each other |
-| 3 | A track before or after: its start, cue point, hot cues and loops' starts, in that order | 5 s each, 60 s a track at most |
+| 1 | Where a deck is heard: the playhead, the way it is going, and with slip the place underneath. Then the start of a track being loaded. A playing deck before a stopped one, then the one with less in memory ahead of it | 2 s each |
+| 2 | What a deck can jump to on the track it plays or loads: the cue point, hot cues, stored loops, and the loop it is in, wherever they lie. Each deck's own | 30 s from the cue, 15 s round each other |
+| 3 | The tracks before and after: start, cue point, hot cues and loops, in that order | 5 s each, 60 s a track at most |
 | 4 | The rest of the track a deck plays: a minute behind the playhead, then ahead, nearest first, then what is further behind. In reverse, ahead is backwards | all of it |
-| 5 | A track nobody holds | never read; kept until its room is needed |
+| 5 | The next track, past its 5 s: while time mode shows time remaining, and in a playing track's last 2 minutes | all of it |
+| 6 | A warm track: held by nobody, not yet released | never read, only kept |
 
-- When a page is needed and none is free, the cache gives up one from the lowest need there
-  is: first from the track let go longest ago, then the page of need 4 furthest from its
-  playhead.
-- A page is given up only for a page needed more.
 - Each deck has half of the memory needs 1 to 3 leave. What it does not use, the other deck may,
   and gives back when asked. Two decks on one track have both halves for it.
 - A FLAC or an MP3 is decoded once from its start before a part far into it can be read alone.
   That first pass makes the overview, and keeps of its pages what the needs ask.
-- Needs 1 to 3 always fit, with both decks loading and every point set: 22 min 19 s of the 33 min
-  49 s at most. That is checked when the program is built.
+- Needs 1 to 3 always fit, with both decks loading and every point set: 22 min 45 s of the 33 min
+  49 s at most. That is checked when the program is built. So they are never given up.
 - Needs 1 to 3 are met as soon as they change. The window of need 4 is moved two minutes at a
   time, as now, so a file is not opened again for every page.
+
+## When a track is released
+
+| | When | Then |
+|---|---|---|
+| R1 | BACK or FORWARD moves a deck in its list | the track it left becomes its neighbour and stays held. The neighbour that is now two away is let go: warm |
+| R2 | Nothing uses a track: no deck, and it is no neighbour | warm, while a deck still follows the list it was loaded from. So going back along a list is at once |
+| R3 | A deck leaves its playlist, album or folder | that list's neighbours, and its warm tracks, are dropped at once, unless the other deck holds them or follows the same list |
+| R4 | A track from no list any deck follows is let go | dropped at once |
+| R5 | A page is needed and none is free | pages go in this order: warm tracks, the one let go longest ago first; need 5; then the page of need 4 furthest from its playhead. Only ever for a page needed more |
+| R6 | All entries are in use | the warm track let go longest ago is dropped |
+| R7 | The unit itself is short of memory | warm tracks are dropped and their memory given back to the system. Begins under 64 MiB available, ends over 96: first values, to be measured |
+| R8 | The stick or desktop goes | what a deck plays stays. Its neighbours and warm tracks that can be had from nowhere else are dropped |
+
+## A stick pulled, and put back
+
+1. A deck's track plays on. It is **partial**: its coverage says which parts are here, and the
+   deck, the library and the screen read the same coverage.
+2. Nothing more is read. Its pages go only to give the other deck its half.
+3. A stick is put back, or any other source of that media appears. The file is
+   [found and its key checked](library.md#2-which-drive-it-is), and the missing parts are read,
+   the soonest needed first. Decoding goes on from where it stopped.
+4. A file whose key differs fills nothing.
 
 ## Memory
 
@@ -92,91 +116,96 @@ The arena stays 512 MiB: 21,845 pages of 93 ms, 33 min 49 s of audio.
 | One track alone | whole to 33 min 49 s |
 | Two different tracks | whole to 16 min 54 s each |
 | Two different tracks, each with a track before and after | whole to 14 min 54 s each |
-| Two one-hour tracks, each with a track before and after, every point set | 10 min 23 s each, and every cue, point and loop |
-| One one-hour track on both decks, the same, each deck with points of its own | 20 min 47 s shared between the two playheads, and every cue, point and loop of both |
+| Two one-hour tracks, each with a track before and after, every point set | 10 min 8 s each, and every cue, point and loop |
+| One one-hour track on both decks, the same, each deck with points of its own | 20 min 17 s shared between the two playheads, and every cue, point and loop of both |
 
-**This changes a decision.** deck-transport.md says a track of an hour and more is whole in
-memory. An hour takes 908 MiB and the controller has 1 GB in all, so it cannot be. What holds is
-the table above.
+An hour takes 908 MiB and the controller has 1 GB in all, so deck-transport.md's "a track of an
+hour and more is whole in memory" goes.
 
-There are 12 entries, a first value: at most 8 are held, so 4 or more can be kept for tracks let
-go. An entry's tables are about half a MiB, 6 MiB in all.
+There are 12 entries, a first value: at most 8 are held, so 4 or more can be warm. An entry's
+tables are about half a MiB, 6 MiB in all.
 
 ## When things go wrong
 
 | When | Then |
 |---|---|
-| A deck plays into a part not in memory | silence for that part, counted, as now. It becomes need 1 and is read next |
-| The stick or desktop goes | a track a deck holds is `gone`: what is in memory plays on and nothing more is read. Its pages are given up only to give the other deck its half. Tracks nobody holds, and tracks before and after, are dropped, as they can never match again |
-| A file cannot be read on | the same, `gone`, for every deck that holds it. If no deck could play it yet, the load is refused on each, with why |
-| The file has changed when it is opened again | the same: none of its new audio is mixed in |
-| The disk cannot keep up | the order above decides. Need 4 waits, then need 3 |
-| A new load with no entry free | the track let go longest ago is dropped. There is always one |
+| A deck plays into a part not here | silence for that part, counted, and the track runs on. With a source there it becomes need 1 and is read next |
+| A file cannot be read or decoded on | what is here plays on, for every deck that holds it, and that file is not tried again until it is loaded by hand. If no deck could play it yet, the load is refused on each, with why |
+| The file has changed when it is opened again | none of its new audio is mixed in: its key is checked |
+| The disk cannot keep up | the order above decides. Need 5 waits, then 4, then 3 |
 | A load is refused | the deck keeps the track it had |
 
 ## Reading without waiting
 
 As now. A page carries a generation that moves when it is given up, and a deck checks it before
 and after it copies. A page given up under a deck's read is a miss, heard as silence and
-counted, never another track's audio. It cannot happen where a deck plays: needs 1 to 3 are not given up,
-and a deck's old track is held until the deck has said it is on the new one. It can happen only
-to a deck that jumps to a part as that part goes.
+counted, never another track's audio. It cannot happen where a deck plays: needs 1 to 3 are not
+given up, and a deck's old track is held until the deck has said it is on the new one. It can
+happen only to a deck that jumps to a part as that part goes.
 
 ## Where it lives
 
 | Where | What |
 |---|---|
-| Core, new: `src/residents.zig`, no I/O | the key's comparison, who holds what, the needs, and the two answers: which page next, and which page to give up. Desktop's player will use the same, with its own memory size |
-| Core | the `stat` operation's type |
+| Core, new, no I/O | `Media`, the drive's identity and `Coverage` (library.md). `src/residents.zig`: who holds what, the needs, the release rules, and the two answers: which page next, and which to give up. Desktop's player will use the same, with its own memory size |
+| Core | the `stat` operation's type; the converted file's mark with its source's key |
 | zlktr-xz, disk thread | files, decoding, the pages' memory, publishing. `Loader.zig` loses its lanes, shares and the separate way for long tracks |
 | zlktr-xz, arena | pages by entry, not by lane. The reader's check is unchanged |
-| zlktr-xz, deck, draw and controls threads | match by the deck's load number |
-| Desktop | nothing now: its player is not built. The tracks it converts for a deck are held by a cache of its own, which stays |
+| zlktr-xz, deck, draw and controls threads | match by the deck's load number; the screen shows what is missing |
+| Desktop | writes the new mark when it converts. The tracks it converts for a deck are held by a cache of its own, which stays |
 
 ## Tests, written first
 
+Media, drives and coverage have theirs in [library.md](library.md#tests-written-first).
+
 Core, pure, on a cache of a few pages:
 
-1. the same file asked by two decks is one entry, read once
-2. another length, time, path or source is another entry, and an entry that is gone matches nothing
-3. an entry is kept until its last holder lets go, and after that until its room is needed
-4. the track let go longest ago goes first
-5. the next page is the soonest need's over every holder, for each pair of needs
-6. no page is given up for one needed less, and none of needs 1 to 3 is ever given up
-7. a long track beside a short one: the short one whole, the rest the long one's; a second long one takes its half back
-8. two playheads in one long track: both windows kept, a page both need held once
-9. any order of loads, jumps and departures: pages counted right, each in one entry, every need in the order above
+1. one media asked by two decks, from one file or two, is one entry, read once
+2. each of the five questions at a load: what answers it, and what is read
+3. the next page is the soonest need's over every holder, for each pair of needs
+4. no page is given up for one needed less, and none of needs 1 to 3 is ever given up
+5. a long track beside a short one: the short one whole, the rest the long one's; a second long one takes its half back
+6. two playheads in one long track: both windows kept, a page both need held once
+7. any order of loads, jumps, pulls and returns: pages counted right, each in one entry, every need in the order above
+8. R1: along a list and back, the neighbours are always the tracks before and after
+9. R2: a track two away is warm, and going back to it reads no audio
+10. R3: leaving a list drops its neighbours and warm tracks, and not those the other deck holds or whose list it follows
+11. R4: a track from a list nobody follows is dropped as it is let go
+12. R5: the order things go in, each pair of kinds, oldest first
+13. R6: a thirteenth track; the eight held stay
+14. R7: short of memory, warm tracks go and held ones stay; it does not begin and end over and over
+15. R8: a pull drops its neighbours and warm tracks, but not one another source has
+16. time mode, and the last two minutes: the next track is read on, and only after needs 1 to 4
 
 zlktr-xz:
 
-10. a track on both decks: the bytes read are one file's, the second deck ready with no read of audio, and each deck heard right at its own place (`drive`)
-11. the second deck loads while the first is still loading: ready together, and the one playing nearest the edge is read for first (`drive`)
-12. the same track loaded again on its own deck starts over (`deck`)
-13. one deck's points, loops and plays are not the other's (`deck`)
-14. a track let go and loaded again reads no audio (`drive`)
-15. a stick pulled with one track on both decks: both play on; put back and loaded again, it is read anew (`drive`)
-16. the long track's tests of today, on one deck and on two (`stream`, `stream_desktop`)
-17. a page given up under a read is silence and never another track's audio (arena, pure)
-18. a deck switches tracks with the cache full: the old one is heard unbroken until the switch (`drive`)
-19. a long track, slip held for longer than the minute behind: the return is not silent (`stream`)
-20. a long track in a loop of over a minute that is not stored: its wrap is not silent (`stream`)
-21. a long track reversed from its middle: nothing is missed inside the window (`stream`)
+17. a track on both decks: the bytes read are one file's, the second deck ready with no read of audio, each deck heard right at its own place (`drive`)
+18. the second deck loads while the first is still loading: ready together, and the one nearest the edge is read for first (`drive`)
+19. the same track loaded again on its own deck starts over (`deck`)
+20. one deck's points, loops and plays are not the other's (`deck`)
+21. a stick pulled half way through a load, with the track on both decks: both play on, partial; put back, it is filled and every frame is right, for each kind of file (`drive`)
+22. the long track's tests of today, on one deck and on two (`stream`, `stream_desktop`)
+23. a page given up under a read is silence and never another track's audio (arena, pure)
+24. a deck switches tracks with the cache full: the old one is heard unbroken until the switch (`drive`)
+25. a long track, slip held for longer than the minute behind: the return is not silent (`stream`)
+26. a long track in a loop of over a minute that is not stored: its wrap is not silent (`stream`)
+27. a long track reversed from its middle: nothing is missed inside the window (`stream`)
 
-Then on the unit, which needs the owner's word: the time to ready of a second deck, missed blocks
-with two long tracks playing, and the cost of a turn of the disk thread.
+Then on the unit, which needs the owner's word: the time to ready of a second deck, what making
+the key adds to a load, missed blocks with two long tracks playing, memory available with the
+arena full, and the cost of a turn of the disk thread.
 
 ## Order of work
 
-1. Core's rule and its tests.
-2. zlktr-xz's arena, loader and load number together, and the old way removed in the same change.
-3. The tracks before and after are in the rule and its tests from the first step. They are asked
-   for when TRACK SEARCH is built.
-4. A deck's changes kept with its track: step 6 of deck-transport.md, the Deck's.
+1. Core: `Media` with an MP3's audio, the drive's identity, `Coverage`.
+2. Core: the cache's rule and its tests.
+3. zlktr-xz's arena, loader and load number together, and the old way removed in the same change.
+   Desktop's new mark with it.
+4. Neighbours, and R1 to R4, are in the rule and its tests from step 2. They are asked for when
+   BACK and FORWARD are built on a list (library.md, section 4). Until then a folder is the list
+   for R3.
+5. A deck's changes kept with its track: step 6 of deck-transport.md, the Deck's.
 
 ## For the owner
 
-| | Question | Proposed |
-|---|---|---|
-| 1 | A track both decks have let go | stays until its room is needed, so loading it again is at once |
-| 2 | A stick pulled out | what a deck holds plays on as far as it is in memory; the rest of that stick's tracks are dropped |
-| 3 | An hour-long track | not whole, as above: a window round each playhead, and every cue, point and loop. Keeping 16-bit files at 16 bits would hold 50 min 43 s in all, still not an hour, and make two page formats: not proposed |
+What is still open is in [library.md](library.md#questions-for-the-owner), questions 1 to 6.

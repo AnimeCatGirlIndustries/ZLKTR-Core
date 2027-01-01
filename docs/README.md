@@ -21,7 +21,8 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | Serato's beat grid and cues and loops, decoded | [spec/serato.md](spec/serato.md) |
 | A deck's model: its state, what it is sent, an event applied, a block's step and what a block leaves; its cues and its loops, the plan across the projects (proposed) | [spec/deck.md](spec/deck.md) |
 | Reverse, censor, instant start, search, track search, the tracks in memory and the prepare playlists (proposed) | [spec/deck-transport.md](spec/deck-transport.md) |
-| The track cache: one entry a track, who holds it, what is kept and what goes first (proposed) | [spec/track-cache.md](spec/track-cache.md) |
+| The library: what makes two files one track, which drive it is, how much of it is here, lists, and the open questions (proposed) | [spec/library.md](spec/library.md) |
+| The track cache: one entry a track, who holds it, what is read first and when it is released (proposed) | [spec/track-cache.md](spec/track-cache.md) |
 | Audio served already in a deck's page form: the form, what a deck and a desktop do with it (the desktop's serving and a deck's byte path built) | [spec/audio-form.md](spec/audio-form.md) |
 | A drive's `deck.conf`: the form of a configuration file | [spec/config-file.md](spec/config-file.md) |
 | The ring and the published value; lifetimes; what a hot path may call | [spec/realtime.md](spec/realtime.md) |
