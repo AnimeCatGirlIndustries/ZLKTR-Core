@@ -23,15 +23,16 @@ What a tag says before its fault is given, and a fault costs only itself:
 
 | Fault | |
 |---|---|
-| A frame's header that is no header (its identifier not capitals and digits, its length more than the tag has left), or a file that ends inside the tag | ends the walk: `Frames.broken`, `Texts.broken`. `objectAt` and `tempoAt` give what was found before it, and `Malformed` when they had not found it, since the rest may have held it |
+| A frame's header that is no header (its identifier not capitals and digits, its length more than the tag has left), or a file that ends inside the tag, in the body of a frame that is read too | ends the walk: `Frames.broken`, `Texts.broken`. `objectAt` and `tempoAt` give what was found before it, and `Malformed` when they had not found it, since the rest may have held it. No part of a body is given as the whole |
 | A frame whose body does not hold together | passed over, and the walk goes on |
-| A 2.2 tag marked compressed (by a scheme never defined), a tag's length not seven bits a byte | nothing of the tag is read: `broken`, or `Malformed` |
+| A 2.2 tag marked compressed (by a scheme never defined), a tag's length not seven bits a byte, an extended header that runs past the tag or in 2.4 says less than its own six bytes | nothing of the tag is read: `broken`, or `Malformed` |
 | A FLAC's comment that runs past its block | as a frame's |
-| A 2.4 frame's length written eight bits a byte, as 2.3's is | read: of the two lengths the one that leads to another frame, to padding or to the tag's end, the format's own where both do or neither. Lengths under 128 are the same either way |
+| A 2.4 frame's length written eight bits a byte, as 2.3's is | read: of the two lengths the one that leads to another frame, to padding or to the tag's end, the format's own where both do or neither. Padding is ten zeros, or zeros to the tag's end: a body of more zeros than that where the other length lands is taken for it, and the tag then ends there. Lengths under 128 are the same either way |
 
 An unsynchronised tag is read: a zero was put after an `FF` wherever the two bytes could be
 taken for the start of a frame of audio, and is left out. 2.2 and 2.3 do it to the tag whole,
-frame headers among it, so `Frames` undoes it as it goes, and a body passed over is read.
+frame headers among it, so `Frames` undoes it as it goes, and a body passed over is read:
+each walk of such a tag reads it from end to end.
 2.4 does it frame by frame, each saying so, or the tag for them all. `Frame.open` gives a
 frame's own bytes as a source to read, undone, and past 2.4's data length. A picture in such
 a tag or frame is not shown or carried: the pictures' readers give a picture as a span of
@@ -111,7 +112,7 @@ like any other, and `bad` when it is not valid.
 A text is `cut` when the buffer has no room for all of it, a field with no room at all being
 found, cut and empty; and when it is longer than `constants.tags.text_bytes`.
 
-Vectors: `src/testdata/tag_text.txt`, 119, made by `tools/tag_text_vectors.py` apart from the
+Vectors: `src/testdata/tag_text.txt`, 131, made by `tools/tag_text_vectors.py` apart from the
 Zig code, every byte made up: each a file, the buffer's size and what `texts` gives.
 
 ## What a library Serato made shows

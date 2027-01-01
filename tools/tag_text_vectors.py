@@ -285,6 +285,11 @@ def vectors() -> list[tuple[str, int, bytes, str]]:
                            + frame(major, ids["album"], latin1("ÿ")) + frame(major, ids["genre"], latin1("House")))),
             given(wide, 512))
     add("wav_23_unsynchronised_with_nothing_to_undo", 512, wav(id3(3, frame(3, b"TIT2", latin1("x")), flags=0x80)), given([("title", "x")], 512))
+    # 2.2's frame header ends with its length, which an FF may end: the zero after it is put in
+    # where the encoding is a zero, and is not the encoding
+    for count in (254, 255, 256, 511):
+        add(f"wav_22_unsynchronised_body_of_{count}", 1024, wav(id3_unsync(2, frame(2, b"TT2", latin1("a" * (count - 1))) + frame(2, b"TP1", latin1("Next")))),
+            given([("title", "a" * (count - 1)), ("artist", "Next")], 1024))
     # one that lies across the 256 bytes read at a time
     long = "ÿ" * 300
     add("wav_23_unsynchronised_across_reads", 1024, wav(id3_unsync(3, frame(3, b"TIT2", latin1(long)) + frame(3, b"TPE1", utf16(long)))),
@@ -315,6 +320,11 @@ def vectors() -> list[tuple[str, int, bytes, str]]:
     add("aiff_24_neither_length_leads_on", 1024, aiff(id3(4, frame(4, b"TIT2", utf8("t" * 299)) + b"no frame at all")),
         given([("title", "t" * 299)], 1024, broken=True))
 
+    # a zero in a body is no padding: eight bits a byte all the same
+    be = utf16be("t" * 168)
+    add("aiff_24_plain_length_with_a_zero_where_the_other_leads", 1024,
+        aiff(id3(4, frame_plain_length(b"TIT2", be) + frame(4, b"TPE1", utf8("Next")))), given([("title", "t" * 168), ("artist", "Next")], 1024))
+
     # 2.3 has no flag for it: that bit is nothing of a frame's
     add("wav_23_a_flag_that_is_2_4s", 512, wav(id3(3, frame(3, b"TIT2", utf16("ÿ1"), b"\x00\x02"))), given([("title", "ÿ1")], 512))
     # the last frame ends with an FF, and the zero put in after it is one of ten bytes left
@@ -329,6 +339,17 @@ def vectors() -> list[tuple[str, int, bytes, str]]:
     add("wav_23_frame_with_no_name", 512, wav(id3(3, good + b"a b!\x00\x00\x00\x02\x00\x00\x00x" + frame(3, b"TPE1", latin1("After")))),
         given([("title", "Before")], 512, broken=True))
     add("mp3_23_cut_short", 512, id3(3, good + frame(3, b"TPE1", latin1("After")))[:10 + len(good) + 14], given([("title", "Before")], 512, broken=True))
+    # the file ends inside the last frame: its text is not given as if it were whole
+    for major, name, body, flags in ((3, "23", latin1("A song of some length"), b"\x00\x00"), (4, "24", utf8("A song of some length"), b"\x00\x00"),
+                                     (4, "24_unsynchronised", utf8("A song of some length"), b"\x00\x02")):
+        tag = frame(major, b"TPE1", latin1("Before")) + frame(major, b"TIT2", body, flags)
+        whole = wav(b"ID3" + bytes([major, 0, 0]) + syncsafe(len(tag)) + tag)
+        add(f"wav_{name}_cut_short_in_the_last_frame", 512, whole[: len(whole) - len(whole) % 2 - 3], given([("artist", "Before")], 512, broken=True))
+    # an extended header that runs past the tag, or in 2.4, whose length counts its own four
+    # bytes and a count and a byte of flags, is shorter than those
+    for name, major, flags, size in (("23", 3, 0x40, b"\x7f\xff\xff\xff"), ("23_unsynchronised", 3, 0xC0, b"\x7f\xff\xff\xff"),
+                                     ("24", 4, 0x40, b"\x00\x00\x7f\x00"), ("24_too_short", 4, 0x40, bytes(4))):
+        add(f"wav_{name}_extended_header_that_does_not_hold", 512, wav(id3(major, size + bytes(6) + frame(major, b"TIT2", latin1("After")), flags=flags)), given([], 512, broken=True))
     add("wav_22_compressed_tag", 512, wav(id3(2, frame(2, b"TT2", latin1("x")), flags=0x40)), given([], 512, broken=True))
     add("wav_23_tag_length_not_syncsafe", 512, wav(b"ID3\x03\x00\x00\x00\x00\x00\x90" + good), given([], 512, broken=True))
     add("wav_23_a_counter_of_none_costs_itself", 512, wav(id3(3, frame(3, b"PCNT", b"") + good)), given([("title", "Before")], 512))

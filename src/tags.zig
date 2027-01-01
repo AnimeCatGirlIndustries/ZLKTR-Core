@@ -1,7 +1,8 @@
 //! Where an audio file's tags are and what they hold. Pure: it asks its caller for bytes at
 //! an offset (`readAt(offset, buffer) error{ReadFailed}!usize`, as every reader here does)
-//! and reads no more than a header at a time, so a tag with megabytes of artwork costs a
-//! few short reads. docs/spec/tags.md.
+//! and passes over a body it does not need, so a tag with megabytes of artwork costs a few
+//! short reads; but a 2.2 or 2.3 tag unsynchronised whole is read from end to end each time
+//! it is walked, since only its bytes say where its frames lie. docs/spec/tags.md.
 //!
 //! A WAV and an AIFF carry tags as one ID3v2 tag in a chunk of their own: `id3 ` or `ID3 `
 //! in a RIFF file, usually after the audio; `ID3 ` in a FORM file. An ID3v2 tag is a
@@ -58,7 +59,8 @@ pub const Frame = struct {
 
     /// The frame's own bytes, to read from, in a tag of major `version`: unsynchronisation
     /// undone, 2.4's data length passed over. Null for a frame compressed, encrypted or
-    /// grouped, which every reader here passes over.
+    /// grouped, which every reader here passes over. `Malformed` when the file ends inside
+    /// the body, so that no part of one is taken for the whole.
     pub fn open(self: Frame, source: anytype, version: u8) Error!?Body(@TypeOf(source)) {
         const stored: u8 = switch (version) {
             3 => 0xE0,
@@ -70,7 +72,12 @@ pub const Frame = struct {
         if (self.unsynchronised) {
             body.undo = .of(self.body);
             body.span.len = try body.undo.?.take(source, null, self.body.len);
+            if (body.undo.?.at != body.undo.?.end) return error.Malformed;
             body.undo = .of(self.body);
+            body.before = body.undo.?;
+        } else if (self.body.len > 0) {
+            var last: [1]u8 = undefined;
+            if (try source.readAt(self.body.offset + self.body.len - 1, &last) != 1) return error.Malformed;
         }
         if (version == 4 and self.flags[1] & 0x01 != 0) {
             if (body.span.len < 4) return null;
@@ -81,7 +88,8 @@ pub const Frame = struct {
 };
 
 /// A frame's own bytes, as a source to read: `span` is where they are in it, from an offset
-/// of the file's. Read in order it reads the file once.
+/// of the file's. Read in order it reads the file once, and a step back to where the last
+/// read began or after reads on from there.
 fn Body(comptime Source: type) type {
     return struct {
         source: Source,
@@ -91,15 +99,21 @@ fn Body(comptime Source: type) type {
         /// Where the undoing stands, and how many bytes it has given; null when there is none.
         undo: ?Undo = null,
         given: u64 = 0,
+        /// The same where the last read began.
+        before: Undo = undefined,
+        given_before: u64 = 0,
 
         pub fn readAt(self: *@This(), offset: u64, buffer: []u8) Error!usize {
             const undo = if (self.undo) |*u| u else return self.source.readAt(offset, buffer);
             const from = offset - self.stored.offset;
             if (from < self.given) {
-                undo.* = .of(self.stored);
-                self.given = 0;
+                const near = from >= self.given_before;
+                undo.* = if (near) self.before else .of(self.stored);
+                self.given = if (near) self.given_before else 0;
             }
             self.given += try undo.take(self.source, null, from - self.given);
+            self.before = undo.*;
+            self.given_before = self.given;
             const n = try undo.take(self.source, buffer, buffer.len);
             self.given += n;
             return @intCast(n);
@@ -138,6 +152,14 @@ const Undo = struct {
             if (got != want) break;
         }
         return given;
+    }
+
+    /// Pass over the zero put in after the byte before, if one was.
+    fn settle(self: *Undo, source: anytype) error{ReadFailed}!void {
+        var c: [1]u8 = undefined;
+        if (!self.marked or self.at == self.end or try source.readAt(self.at, &c) != 1 or c[0] != 0) return;
+        self.at += 1;
+        self.marked = false;
     }
 };
 
@@ -180,11 +202,16 @@ pub const Frames = struct {
             var x: [4]u8 = undefined;
             if (undo) |*u| {
                 if (try u.take(source, &x, x.len) != x.len) return error.Malformed;
-                _ = try u.take(source, null, std.mem.readInt(u32, &x, .big));
+                const size_after = std.mem.readInt(u32, &x, .big);
+                if (try u.take(source, null, size_after) != size_after) return error.Malformed;
                 at = u.at;
             } else {
                 if (try source.readAt(at, &x) != x.len) return error.Malformed;
-                at += if (h[3] == 3) 4 + @as(u64, std.mem.readInt(u32, &x, .big)) else (syncsafe(&x) orelse return error.Malformed);
+                // 2.4's is its length, a count of one and a byte of flags at the least
+                const size_whole = if (h[3] == 3) 4 + @as(u64, std.mem.readInt(u32, &x, .big)) else (syncsafe(&x) orelse return error.Malformed);
+                if (h[3] == 4 and size_whole < 6) return error.Malformed;
+                at += size_whole;
+                if (at > end) return error.Malformed;
             }
         }
         return .{ .at = at, .end = end, .version = h[3], .undo = undo, .unsynchronised = unsynchronised };
@@ -204,6 +231,9 @@ pub const Frames = struct {
         // padding is zeros
         if (h[0] == 0) return null;
         if (!named(h[0..id_len])) return self.stop();
+        // a 2.2 header ends with its length, which an `FF` may end: the zero put in after it is
+        // no byte of the body's, which is opened from where it lies
+        if (self.undo) |*u| try u.settle(source);
         const body = if (self.undo) |u| u.at else self.at + head_len;
         const size: u64 = switch (self.version) {
             2 => std.mem.readInt(u24, h[3..6], .big),
@@ -244,13 +274,14 @@ pub const Frames = struct {
         return plain;
     }
 
-    /// Whether a frame, padding or the tag's end is at `at`.
+    /// Whether a frame, padding or the tag's end is at `at`. Padding is zeros for as long as a
+    /// header, or to the tag's end: a zero alone may be a body's.
     fn leads(self: *const Frames, source: anytype, at: u64) error{ReadFailed}!bool {
         if (at >= self.end) return at == self.end;
-        var id: [4]u8 = undefined;
-        const want: usize = @intCast(@min(self.end - at, id.len));
-        if (try source.readAt(at, id[0..want]) != want) return false;
-        return id[0] == 0 or (want == id.len and named(&id));
+        var h: [10]u8 = undefined;
+        const want: usize = @intCast(@min(self.end - at, h.len));
+        if (try source.readAt(at, h[0..want]) != want) return false;
+        return std.mem.allEqual(u8, h[0..want], 0) or (want == h.len and named(h[0..4]));
     }
 
     fn named(id: []const u8) bool {
@@ -281,8 +312,9 @@ pub const Where = struct {
         wait,
     };
 
-    /// Look on from where the walk stands, in a file `file_bytes` long. Each step reads the
-    /// file's first bytes once and then one header a chunk.
+    /// Look on from where the walk stands, in a file `file_bytes` long. The first
+    /// step reads the file's first bytes, and the four after an ID3v2 tag there; each then one
+    /// header a chunk.
     pub fn step(self: *Where, source: anytype, file_bytes: u64) Result {
         if (self.walk == null) {
             var magic: [4]u8 = undefined;
@@ -818,9 +850,9 @@ const short_bytes = 32;
 /// The bytes of a counter looked at; a longer one counts more than a `u32` holds.
 const counter_bytes = 16;
 
-/// One of a field's text frames, opened, into the buffer's room, when it holds text: a text frame's
-/// body is an encoding and the text; a comment's an encoding, a language, a description
-/// ended by a zero, and the text.
+/// One of a field's text frames, opened, into the buffer's room, when it holds text: a text
+/// frame's body is an encoding and the text; a comment's an encoding, a language, a
+/// description ended by a zero, and the text.
 fn textFrame(source: anytype, field: Field, room: []u8, found: *Texts) Error!void {
     // the encoding, and of a comment its language and the start of its description
     var lead: [8]u8 = undefined;
@@ -1355,6 +1387,46 @@ test "an unsynchronised tag's object is its own bytes, in order and from any pla
     try testing.expectEqual(@as(usize, 0), try body.readAt(body.span.offset + body.span.len + 1, &out));
 }
 
+test "an object the file ends inside is malformed, not a shorter one and not missing" {
+    const lead = "\x00t\x00\x00Serato BeatGrid\x00";
+    var out: [64]u8 = undefined;
+    for ([_][]const u8{
+        "ID3\x04\x00\x00\x00\x00\x00\x22" ++ "GEOB\x00\x00\x00\x18\x00\x00" ++ lead ++ "grid",
+        "ID3\x04\x00\x00\x00\x00\x00\x22" ++ "GEOB\x00\x00\x00\x18\x00\x02" ++ lead ++ "grid",
+        "ID3\x03\x00\x80\x00\x00\x00\x22" ++ "GEOB\x00\x00\x00\x18\x00\x00" ++ lead ++ "grid",
+    }) |whole| {
+        try testing.expectEqualStrings("grid", (try readObject(Bytes{ .bytes = whole }, .beat_grid, &out)).?);
+        // the chunk or the tag says more than the file has: a place whose length is what was said
+        const cut: Bytes = .{ .bytes = whole[0 .. whole.len - 1] };
+        try testing.expectError(error.Malformed, objectAt(cut, .{ .id3 = .{ .offset = 0, .len = whole.len } }, .beat_grid, &out));
+    }
+}
+
+test "undone bytes stepped back over are not read again from the frame's start" {
+    const Counted = struct {
+        bytes: []const u8,
+        read: *usize,
+        pub fn readAt(self: @This(), offset: u64, buffer: []u8) error{ReadFailed}!usize {
+            const n = try (Bytes{ .bytes = self.bytes }).readAt(offset, buffer);
+            self.read.* += n;
+            return n;
+        }
+    };
+    const stored: [40_000]u8 = @splat('a');
+    var read: usize = 0;
+    const source: Counted = .{ .bytes = &stored, .read = &read };
+    const frame: Frame = .{ .id = "IPLS".*, .body = .{ .offset = 0, .len = stored.len }, .unsynchronised = true };
+    var body = (try frame.open(source, 4)).?;
+    read = 0;
+    var out: [200]u8 = undefined;
+    // each place read twice, as a role is for its text and then for its end
+    var at: u64 = 0;
+    while (at < stored.len) : (at += 2000) for (0..2) |_| {
+        _ = try body.readAt(at, &out);
+    };
+    try testing.expect(read < stored.len + 20 * 2 * out.len);
+}
+
 test "an extended header is passed over, in a tag unsynchronised whole too" {
     const frame = "TBPM\x00\x00\x00\x04\x00\x00" ++ "\x00128";
     for ([_][]const u8{
@@ -1577,7 +1649,7 @@ test "the text vectors: each file's fields, cut and bad, as testdata/tag_text.tx
         try testing.expectEqual(found.tempo, alone);
         count += 1;
     }
-    try testing.expectEqual(@as(usize, 119), count);
+    try testing.expectEqual(@as(usize, 131), count);
 }
 
 test "a year is the first four digits of the year's text" {
