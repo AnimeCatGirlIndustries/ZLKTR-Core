@@ -306,8 +306,12 @@ pub const ninep = struct {
 
 /// What counts as a play: every device counts alike, so a count written back means one thing.
 pub const play = struct {
-    /// A load counts once it has been heard this long in total, heard by its `heard_basis`. Cueing and previewing are not heard, and do not count.
+    /// A load counts once it has been heard this long in total. Cueing and previewing are not
+    /// heard, and do not count.
     pub const counted_heard_ms: u32 = 30 * std.time.ms_per_s;
+    /// The most one look at a deck credits, in milliseconds: a choice, several times as long as
+    /// any program goes between two, so that a stall is not taken for music.
+    pub const gap_most_ms: u32 = 200;
 };
 
 /// Multicast DNS wire facts and the discovery profile's bounded representation.

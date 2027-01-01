@@ -359,7 +359,7 @@ into its one receive buffer and hands them over.
 | Not the machine's | connecting, connecting again, keeping alive, how long a deadline is, the screen that asks for a code |
 | A write | `bytes` at `offset` on a file opened for writing (`write` or `read_write`), sent as `Twrite`s one after another, each at most `header.maxWrite(msize)`, the next when the last has answered: never several at once, since a far end paces a sender by its answers. A short count is asked on; a count of 0 ends the request with what was taken. The result is `wrote`, the total. A count over what was sent ends the session `malformed`. Refused at `submit`: `not_open` for a file opened for reading only, `malformed` for no bytes. `bytes` is borrowed as a read's `into` is; under the link's seal each message is copied into its record |
 
-`create` and `remove` follow, for sending files to a device as the tree has it ([tree.md](tree.md#sending-files-to-a-library)): created under `incoming/`, written, and committed through `ctl`. 9P2000's only rename is a `Twstat`, which the tree refuses, so the machine offers no rename and no sync. A play is reported by a write to `ctl` ([ninep-plan.md](../ninep-plan.md#a-play-written-back-to-the-library-it-came-from))
+`create` and `remove` follow, for sending files to a device as the tree has it ([tree.md](tree.md#sending-files-to-a-library)): created under `incoming/`, written, and committed through `ctl`. 9P2000's only rename is a `Twstat`, which the tree refuses, so the machine offers no rename and no sync. A play is reported by a write to `ctl` ([ninep-plan.md](plays.md))
 
 ### The opening
 

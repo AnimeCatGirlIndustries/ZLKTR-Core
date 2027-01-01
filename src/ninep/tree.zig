@@ -16,6 +16,7 @@ pub const names = struct {
     pub const device = "device";
     pub const lib = "lib";
     pub const audio = "audio";
+    pub const ctl = "ctl";
 };
 
 /// Grows at its end alone, so a place keeps its qid's number.
@@ -27,9 +28,11 @@ pub const Place = enum(u8) {
     library,
     /// `lib/<library>/audio`
     audio,
+    /// Commands written to the device, one a write (`ctl.zig`).
+    ctl,
 
     fn isDirectory(place: Place) bool {
-        return place != .device;
+        return place != .device and place != .ctl;
     }
 };
 
@@ -57,19 +60,26 @@ pub fn opensToRead(mode: u8) bool {
     return mode == p.open_mode.read or mode == p.open_mode.exec;
 }
 
+/// Whether an open's mode asks to write and nothing more: `ctl`'s only one.
+pub fn opensToWrite(mode: u8) bool {
+    return mode == p.open_mode.write;
+}
+
 /// What a program serves of the places. The deck: `device` alone. A desktop: all.
 pub const Tree = struct {
     /// Whether `lib/` is there.
     lib: bool = false,
     /// The one library served now; none while nothing is shared.
     library: ?[Uid.text_bytes]u8 = null,
+    /// Whether `ctl` is there.
+    ctl: bool = false,
 
     /// One name walked from `at`, by a client attached to `root`. `at` is `audio` for all
     /// that lies below it, where `..` and a name from a file are the program's to answer.
     pub fn step(tree: *const Tree, at: Place, name: []const u8, root: Place) Step {
         if (!at.isDirectory()) return .not_a_directory;
         if (std.mem.eql(u8, name, "..")) return .{ .place = if (at == root) at else switch (at) {
-            .root, .device, .lib => .root,
+            .root, .device, .lib, .ctl => .root,
             .library => .lib,
             .audio => .library,
         } };
@@ -91,10 +101,10 @@ pub const Tree = struct {
             .type = 0,
             .dev = 0,
             .qid = qid(place),
-            .mode = if (place.isDirectory()) p.dm.dir | 0o555 else 0o444,
+            .mode = if (place.isDirectory()) p.dm.dir | 0o555 else if (place == .ctl) 0o222 else 0o444,
             .atime = 0,
             .mtime = 0,
-            .length = if (place.isDirectory()) 0 else device_bytes,
+            .length = if (place == .device) device_bytes else 0,
             .name = text[0..name.len],
             .uid = "",
             .gid = "",
@@ -102,16 +112,16 @@ pub const Tree = struct {
         };
     }
 
-    /// The bytes the longest listing takes: the root's two entries, or a library's one.
+    /// The bytes the longest listing takes: the root's three entries, or a library's one.
     const listing_bytes = @max(
-        listing.entryBytes(names.device.len) + listing.entryBytes(names.lib.len),
+        listing.entryBytes(names.device.len) + listing.entryBytes(names.lib.len) + listing.entryBytes(names.ctl.len),
         listing.entryBytes(Uid.text_bytes),
     );
 
     /// A directory's read, but `audio`'s: whole entries put at the start of `into`, and how
     /// many bytes; 0 is the end alone. By `codec.wholeStats`'s rule.
     pub fn read(tree: *const Tree, place: Place, device_bytes: u32, offset: u64, into: []u8) error{Malformed}!usize {
-        std.debug.assert(place != .device and place != .audio);
+        std.debug.assert(place.isDirectory() and place != .audio);
         var bytes: [listing_bytes]u8 = undefined;
         var len: usize = 0;
         for (tree.children(place)) |child| {
@@ -126,10 +136,12 @@ pub const Tree = struct {
 
     fn children(tree: *const Tree, place: Place) []const Place {
         return switch (place) {
-            .root => if (tree.lib) &.{ .device, .lib } else &.{.device},
+            .root => if (tree.lib)
+                if (tree.ctl) &.{ .device, .lib, .ctl } else &.{ .device, .lib }
+            else if (tree.ctl) &.{ .device, .ctl } else &.{.device},
             .lib => if (tree.library != null) &.{.library} else &.{},
             .library => if (tree.library != null) &.{.audio} else &.{},
-            .device, .audio => &.{},
+            .device, .audio, .ctl => &.{},
         };
     }
 
@@ -140,6 +152,7 @@ pub const Tree = struct {
             .lib => names.lib,
             .library => if (tree.library) |*text| text else null,
             .audio => names.audio,
+            .ctl => if (tree.ctl) names.ctl else null,
         };
     }
 };
@@ -170,15 +183,21 @@ const testing = std.testing;
 
 const library_uid: Uid = .from(0x0123_4567_89ab_cdef);
 /// A desktop's, sharing; one with nothing shared; and the deck's.
-const sharing: Tree = .{ .lib = true, .library = library_uid.text() };
+const sharing: Tree = .{ .lib = true, .library = library_uid.text(), .ctl = true };
 const idle: Tree = .{ .lib = true };
 const deck: Tree = .{};
 
-test "a place's qid is its number and 1, with version 0, and only device is a file" {
-    for ([_]Place{ .root, .device, .lib, .library, .audio }, 1..) |place, path| {
-        const kind: u8 = if (place == .device) p.qid_type.file else p.qid_type.dir;
+test "a place's qid is its number and 1, with version 0, and device and ctl are the files" {
+    for ([_]Place{ .root, .device, .lib, .library, .audio, .ctl }, 1..) |place, path| {
+        const kind: u8 = if (place == .device or place == .ctl) p.qid_type.file else p.qid_type.dir;
         try testing.expectEqual(p.Qid{ .type = kind, .version = 0, .path = path }, qid(place));
     }
+}
+
+test "ctl is opened to write, and asked nothing else" {
+    try testing.expect(opensToWrite(p.open_mode.write));
+    for ([_]u8{ p.open_mode.read, p.open_mode.rdwr, p.open_mode.exec, p.open_mode.write | p.open_mode.trunc, p.open_mode.write | p.open_mode.rclose }) |mode|
+        try testing.expect(!opensToWrite(mode));
 }
 
 test "an open reads or executes, and asks for nothing else" {
@@ -193,6 +212,9 @@ test "a name walked comes to a place served, to one below audio, or is refused" 
     for ([_]struct { tree: Tree = sharing, at: Place, name: []const u8, root: Place = .root, to: Step }{
         .{ .at = .root, .name = "device", .to = .{ .place = .device } },
         .{ .at = .root, .name = "lib", .to = .{ .place = .lib } },
+        .{ .at = .root, .name = "ctl", .to = .{ .place = .ctl } },
+        .{ .tree = deck, .at = .root, .name = "ctl", .to = .no_such_file },
+        .{ .at = .ctl, .name = "..", .to = .not_a_directory },
         .{ .at = .lib, .name = "0123456789abcdef", .to = .{ .place = .library } },
         .{ .at = .library, .name = "audio", .to = .{ .place = .audio } },
         .{ .at = .audio, .name = "a.wav", .to = .below },
@@ -239,18 +261,22 @@ test "a stat is the place's name in the caller's text, its qid and mode, and dev
         .{ .place = .lib, .name = "lib" },
         .{ .place = .library, .name = "0123456789abcdef" },
         .{ .place = .audio, .name = "audio" },
+        .{ .place = .ctl, .name = "ctl" },
     }) |case| {
-        const file = case.place == .device;
         const got = sharing.stat(case.place, 99, &text).?;
         try testing.expectEqual(@as([*]const u8, &text), got.name.ptr);
         try testing.expectEqualDeep(p.Stat{
             .type = 0,
             .dev = 0,
             .qid = qid(case.place),
-            .mode = if (file) 0o444 else p.dm.dir | 0o555,
+            .mode = switch (case.place) {
+                .device => 0o444,
+                .ctl => 0o222,
+                else => p.dm.dir | 0o555,
+            },
             .atime = 0,
             .mtime = 0,
-            .length = if (file) 99 else 0,
+            .length = if (case.place == .device) 99 else 0,
             .name = case.name,
             .uid = "",
             .gid = "",
@@ -263,7 +289,9 @@ test "a stat is the place's name in the caller's text, its qid and mode, and dev
 
 test "a directory reads as the stats of what is served in it, an entry a read when no more fits" {
     for ([_]struct { tree: Tree, place: Place, holds: []const Place }{
-        .{ .tree = sharing, .place = .root, .holds = &.{ .device, .lib } },
+        .{ .tree = sharing, .place = .root, .holds = &.{ .device, .lib, .ctl } },
+        .{ .tree = idle, .place = .root, .holds = &.{ .device, .lib } },
+        .{ .tree = .{ .ctl = true }, .place = .root, .holds = &.{ .device, .ctl } },
         .{ .tree = sharing, .place = .lib, .holds = &.{.library} },
         .{ .tree = sharing, .place = .library, .holds = &.{.audio} },
         .{ .tree = idle, .place = .lib, .holds = &.{} },
@@ -288,8 +316,8 @@ test "a directory reads as the stats of what is served in it, an entry a read wh
         try testing.expectError(error.Malformed, case.tree.read(case.place, 99, 0, into[0..10]));
     }
     var whole: [256]u8 = undefined;
-    const both = try sharing.read(.root, 99, 0, &whole);
-    try testing.expectEqual(listing.entryBytes(names.device.len) + listing.entryBytes(names.lib.len), both);
+    const all = try sharing.read(.root, 99, 0, &whole);
+    try testing.expectEqual(listing.entryBytes(names.device.len) + listing.entryBytes(names.lib.len) + listing.entryBytes(names.ctl.len), all);
 }
 
 test "a library's file is its library and its path under audio, by one spelling" {

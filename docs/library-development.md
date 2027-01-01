@@ -181,11 +181,10 @@ Hold these. Each waits for a named phase and is removed there if it gains no cal
 
 | Held | Until |
 |---|---|
-| `model.library` rows but `Track`, the stored enums, `import.fileRow`, `Play.counts`, the `constants.drive` names but the settings file's two | Phases 4 to 6 |
+| `model.library` rows but `Track`, the stored enums, `import.fileRow`, the `constants.drive` names but the settings file's two | Phases 4 to 6 |
 | `sortkey` | Phase 3: Desktop's sorted rows |
 | Unused SQLite wrappers (`bindInt`, `bindText`, `bindBlob`, `columnBlob`, `reset`) | Phase 4 statements |
 | `Device` fields `tree_version`, `schema_version`, `batch_rows`, `changes_rows`, `write_ahead_ms`, zero in every program | Phase 6. Removing them changes a record on the wire and needs approval as a format change |
-| The deck's play report: `Request.played`, `Disk.counted`, `Loader.played`, `net/plays.zig` and an open to write in `files.peer` | Phase 6. Kept by decision 3 |
 | Refusal numbers with no user, the gap at 130, and 162, which `core:refusal.zig` keeps for `batch_too_large` | Never renumbered. Release 162 if phase 4 gives it no user |
 
 ## One definition for each shared rule

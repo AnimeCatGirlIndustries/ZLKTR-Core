@@ -19,6 +19,7 @@
 //!   rt          what threads share without waiting: the ring, the published value
 //!   ninep       9P2000 between devices: the codec over whole messages
 //!   ctl         a device's ctl: the commands another device writes to it, parsed and written
+//!   plays       when a load counts as a play, its report, and what its file's holder keeps
 //!   listing     a directory's entries as values, whatever holds the directory; a folder's names kept
 //!   browser     a page of a browser: its rows, what each is, how a socket's drive stands
 //!   files       an act on a file as a value, what is in flight, a file written whole
@@ -52,6 +53,7 @@ pub const record = @import("record.zig");
 pub const rt = @import("rt.zig");
 pub const ninep = @import("ninep.zig");
 pub const ctl = @import("ctl.zig");
+pub const plays = @import("plays.zig");
 pub const listing = @import("listing.zig");
 pub const browser = @import("browser.zig");
 pub const files = @import("files.zig");
@@ -86,6 +88,7 @@ test {
     _ = rt;
     _ = ninep;
     _ = ctl;
+    _ = plays;
     _ = listing;
     _ = browser;
     _ = files;

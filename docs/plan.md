@@ -15,7 +15,7 @@ an affected consumer built with `--fork` (the umbrella's guide says how) before 
 | Library import | Text extraction (`tags.texts`, which the page form's own tags use), Serato markers and sort keys (`sortkey`), tested. `import.read`, `trackRow` and `fileRow` make a track's and a file's row from one open file ([import.md](spec/import.md)). No program calls them or `sortkey` | Desktop's scan calls `read` and `trackRow`. |
 | Library identity | Audio keys for supported formats (`audio_key.compute`), called by no program | Define the MP3 audio region before generating MP3 keys. Decoding support alone cannot identify the stable byte range. |
 | 9P | [Pairing, sealed links, client and serving state machines](spec/ninep.md) | Verify cancellation, loss and reconnect across the two consumers. Check timing separately on the target. |
-| Play reporting | [Count and write contract](spec/ctl.md). The line is parsed and written here. The deck's disk thread can send it, and nothing in the deck asks it to yet. No program serves `ctl` or takes the line | A request accepted by the transport still needs a durable write by the library holder. Test retries and avoid counting a load twice. |
+| Plays | [When a load counts, its report and the holder's answer and log](spec/plays.md). No program uses them yet | The deck's meter and report, then the desktop's `ctl` and log, tested between the two real programs across a retry and a restart. |
 
 ## Discovery and multicast
 

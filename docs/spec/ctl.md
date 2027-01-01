@@ -12,6 +12,7 @@ out, or a value in and its line out; work bounded by the line's length, nothing 
 | `parsePlayed(text)` | what one `Twrite` to `ctl` carried | a `Played`, a view into `text`, or `Malformed` |
 | `Played.names()` | a `file` play | its path's names, in order |
 | `writePlayed(out, played)` | a buffer and a play | the play's line, a slice of `out`: the one `parsePlayed` reads back to the same play, uids in lower case, one newline at its end. `Malformed`, with nothing written, for a path the grammar refuses, so no writer sends what a reader would not take. `NoSpaceLeft`, with nothing written, when `out` is shorter than the line |
+| `played_bytes_most` | | the longest line of any play |
 | `playedBytes(played)` | a play | its line's length, the newline counted: what `out` must hold |
 
 ```zig
@@ -28,7 +29,7 @@ pub const Played = struct {
 ## `played`
 
 `played <library> <play> file <version> <path>`, or `played <library> <play> track <uid>`
-([ninep-plan.md](../ninep-plan.md#a-play-written-back-to-the-library-it-came-from)).
+([plays.md](plays.md)).
 
 | Part | Rule |
 |---|---|
@@ -40,15 +41,7 @@ pub const Played = struct {
 | `track <uid>` | nothing after the uid |
 | A holder's answer | the whole line taken, or a refusal: never a short count. The client asks on after a short count, so a holder that took part of a line would be sent the rest as a second command |
 
-What a holder does with a play, and the answers, are [tree.md](tree.md#ctl)'s and the plan's;
-`not_kept` is `Refusal`'s 163 ([model.md](model.md#refusals)).
-
-## What counts as a play
-
-`model.library.Play.counts(played_ms, heard_ms)`: a load counts once it has been heard for
-`constants.play.counted_heard_ms` (30 s) in total, heard by its `heard_basis`. The caller sums what was heard in parts. A device that reads no mixer has
-`heard_ms` null and goes by `played_ms`, how long the track moved, so a track playing muted
-counts there.
+What counts as a play, what a holder does with one and its answers are [plays.md](plays.md)'s.
 
 ## How it is checked
 
@@ -58,11 +51,4 @@ ASCII, the largest version, a track, uids in upper and mixed case) and over twen
 the tests: a path's names in order; a zero byte and bytes that are no UTF-8; each line that
 parses written back as its own fields in lower case, a path the grammar refuses not
 written (a newline at a path's end, a name past 765 bytes and a path past 4,096 among them, the last two refused by the reader too and a path at the cap taken), a buffer one byte short refused for a file
-and for a track. The rule of what
-counts: 29.999 s and 30 s, heard in parts, heard none, no mixer read.
-
-## Gaps
-
-| Gap |
-|---|
-| No holder answers `played` yet: the desktop's waits on its library and the tag writer ([ninep-plan.md](../ninep-plan.md#what-the-holder-does)), a deck's on serving the tree from its disk thread |
+and for a track.

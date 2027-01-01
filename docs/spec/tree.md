@@ -4,7 +4,7 @@ The device API uses a 9P2000 file tree. See the [codec](ninep.md), [model](model
 
 **Proposed, but for three nodes.** Built: `device` on the desktop and on the deck, and
 `lib/<library uid>/audio/<root>/<path>` on the desktop, read only. Core parses
-and writes `ctl`'s `played` line ([ctl.md](ctl.md)) and no device serves `ctl`. Every other node, the three
+and writes `ctl`'s `played` line ([ctl.md](ctl.md)) and no device serves `ctl` yet. Every other node, the three
 kinds of file as a rule for them, and the deck's rules below describe what is to be built:
 read each present tense here as the proposal.
 
@@ -120,7 +120,7 @@ One command a line; the write succeeds or fails with the refusal's word.
 | `commit <library> <name> <hash>` | a file in `incoming/` is whole: verified, synced, moved into place (below). The one way to commit |
 | `cancel <job>` | |
 | `clock <ms>` | the wall time now, from a device that has a clock: the deck has none, and dates its running session from this |
-| `played <library> <play> file <version> <path>`, `played <library> <play> track <uid>` | parsed by core ([ctl.md](ctl.md)); no holder answers it yet ([ninep-plan.md](../ninep-plan.md#a-play-written-back-to-the-library-it-came-from)): a play that counted, of the file at that path under the library's `audio/` (the rest of the line) whose qid version the player saw, or of that track. `<play>` is the uid the player made for it: the same play asked again is counted once (where the library has no database, only until this device restarts). One command a write. Succeeds once the play is kept; this device writes the count into its databases, then the file's tags, by its own rule ([library-plan.md](../library-plan.md#a-tracks-state-written-in-one-place)). Refused `not_kept` (this device cannot keep it: do not ask again), `no_such_library`, `unknown_item` (no such file, or its version differs), `read_only`, `busy` (ask again later) or `malformed`. The count's path, not a play's history: the play's other fields stay empty |
+| `played <library> <play> file <version> <path>`, `played <library> <play> track <uid>` | a play that counted, of a file the player read from this device: parsed by core ([ctl.md](ctl.md)), answered and kept by [plays.md](plays.md#the-holder)'s rule. One command a write |
 
 Nothing here plays, cues or moves a deck's lanes: transport stays in the DJ's hands at the
 unit. `played` reports a play that happened elsewhere; it plays nothing. A controller locked by a venue gates some of these ([lock.md](lock.md)).
@@ -162,14 +162,15 @@ desktop in its machine tests (`zlktr-xz`'s `tests/machine/drive/desktop.zig`). T
 deck's `tests/system/deck/peer_test.zig` has a root and nodes of its own and takes nothing here.
 
 ```zig
-pub const names = struct { ... };               // root "/", device "device", lib "lib", audio "audio"
+pub const names = struct { ... };               // root "/", device "device", lib "lib", audio "audio", ctl "ctl"
 /// Grows at its end alone, so a place keeps its qid's number.
-pub const Place = enum(u8) { root, device, lib, library, audio };
+pub const Place = enum(u8) { root, device, lib, library, audio, ctl };
 
 /// What a program serves of them. The deck: `device` alone. A desktop: all.
 pub const Tree = struct {
     lib: bool,                  // whether `lib/` is there
     library: ?[Uid.text_bytes]u8, // the one library served now; none while nothing is shared
+    ctl: bool,                  // whether `ctl` is there
 
     pub fn step(tree, at: Place, name, root: Place) Step;  // one name walked, `..` too
     /// Its name, qid, mode and length. The name is copied into `text`; null when it does
@@ -178,17 +179,18 @@ pub const Tree = struct {
     pub fn stat(tree, place: Place, device_bytes: u32, text: []u8) ?Stat;
     /// A directory's read, but `audio`'s: whole entries put at the start of `into`, and
     /// how many bytes. 0 is the end alone. Keeps nothing between two reads. Never asked of
-    /// `device` or `audio`, whose reads are the program's: asserted.
+    /// `device`, `ctl` or `audio`, whose reads are the program's: asserted.
     pub fn read(tree, place: Place, device_bytes: u32, offset: u64, into: []u8) error{Malformed}!usize;
 };
 pub const Step = union(enum) { place: Place, below, no_such_file, not_a_directory };
 pub fn qid(place: Place) Qid;                    // the same in every program; version 0
 pub fn opensToRead(mode: u8) bool;
+pub fn opensToWrite(mode: u8) bool;             // `ctl`'s only mode
 pub const Audio = struct { library: Uid, path: []const u8 };
 pub fn parseAudio(path) ?Audio;                  // lib/<library>/audio/<path>, its root's name first
 ```
 
-`step` asks in this order. From `device` any name is `not_a_directory`, `..` too. `..` is the
+`step` asks in this order. From `device` or `ctl` any name is `not_a_directory`, `..` too. `..` is the
 place above, or the same place at the root attached to; below the top of `audio/` it is the
 program's, which knows the folder it is in. Then a name that is not `files.op.isName`, or is
 hidden, is `no_such_file`, below `audio/` too. So `below` is a name under `audio/` that may be
@@ -196,7 +198,7 @@ looked up, and looking it up is the program's own. `step` is told `audio` for th
 lies below it, so the program asks it neither for `..` below the top nor for a name from a file
 there, which the program answers `not_a_directory`.
 
-A stat's mode is `dir | 0o555`, or `0o444` for `device`; both times are 0 and the three owner texts
+A stat's mode is `dir | 0o555`, `0o444` for `device` or `0o222` for `ctl`; both times are 0 and the three owner texts
 are empty, as every program gives them today.
 
 `read` takes an offset where an entry starts, or the end; any other is `Malformed`, as is an
@@ -208,7 +210,7 @@ constant beside it, from the longest names the places can have.
 digits in lower case, as a uid is written, and something follows `audio/`. So a path has one spelling, and the uid written back is
 the directory's name. Its `path` is a view of the text it was given, and it copies nothing.
 
-These five have version 0, `device` too although its record changes: it is read anew each time. A
+These have version 0, `device` too although its record changes: it is read anew each time. A
 place added later may have a version of its own (a prepare playlist's would be its revision). One
 library is served at a time, whatever number of folders it is made of. A second one is not designed
 here: a place would have to say which library it is in, and with it `qid`, `step` and the root a
@@ -217,9 +219,9 @@ client attached to.
 | What a client is answered | |
 |---|---|
 | A qid's `path` | a place's number and 1. A file's under `audio/` has its top bit set, so none equals a place's. Two files' may be equal, as they are hashes of their paths: no client of ours tells files apart by it, but by their paths |
-| A walk past `device` | `not_a_directory` for the first name, a short walk for a later one, `..` too: 9P walks from a directory alone |
+| A walk past `device` or `ctl` | `not_a_directory` for the first name, a short walk for a later one, `..` too: 9P walks from a directory alone |
 | `..` at the root a client attached to | stays there |
-| An open's mode | reading, or executing, which reads the file and no more. Any other is refused `read_only`, one that also asks to empty the file or to remove it at its close too |
+| An open's mode | reading, or executing, which reads the file and no more. Any other is refused `read_only`, one that also asks to empty the file or to remove it at its close too. `ctl` is opened to write and nothing else |
 | A directory's read | whole entries, and nothing at the end alone. With no room for the next entry, or from an offset that is neither an entry's start nor the end, it is refused `malformed`. A folder read from the disk as it is asked, as the desktop's `audio/` and those below it, is read from 0 or from where its last read ended alone, and any other offset is refused `malformed`, an earlier entry's start too. Core's client asks for no other |
 | A library's digits in a path | sixteen in lower case. A deck reports no play from a directory named otherwise |
 

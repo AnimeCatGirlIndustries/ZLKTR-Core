@@ -62,6 +62,9 @@ pub fn parsePlayed(text: []const u8) Error!Played {
     return .{ .library = library, .play = play, .what = .{ .file = .{ .version = version, .path = rest } } };
 }
 
+/// The longest line of a play: a file's, its version and its path at their longest.
+pub const played_bytes_most = "played ".len + 2 * (Uid.text_bytes + 1) + "file ".len + 10 + 1 + op.path_bytes + 1;
+
 /// The bytes of a play's line as `writePlayed` writes it, its newline counted.
 pub fn playedBytes(played: Played) usize {
     const head = "played ".len + 2 * (Uid.text_bytes + 1);
