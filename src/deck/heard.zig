@@ -4,7 +4,8 @@
 //! tracker, and the block's sound made by the same resampler both programs play with.
 //! docs/spec/deck.md, "How it is checked".
 //!
-//! A case says what was heard, and nothing of the deck's state. The long run sends a deck
+//! A case says what was heard, and nothing of the deck's state; one, of the long run's own
+//! rules, reads the state it has to bring about. The long run sends a deck
 //! what nobody would, from a seed, and holds it to what is true of every deck.
 const std = @import("std");
 const sinc = @import("../sinc.zig");
@@ -123,7 +124,7 @@ const Player = struct {
         const idle = D.next(was, &idle_marks, &p.jog, &limits, .{ .reply = .{ .ns = p.now } }, p.now);
         const n = D.next(was, &p.marks, &p.jog, &limits, event, p.now);
         p.deck = n.deck;
-        p.broke = p.broke orelse broken(n.deck) orelse mistaken(was, &idle, p.jog.touch, &marks, event, &n, &p.marks);
+        p.broke = p.broke orelse broken(n.deck) orelse mistaken(was, &idle, p.now, p.jog.touch, &marks, event, &n, &p.marks);
     }
 
     /// An event sent the deck.
@@ -304,6 +305,39 @@ test "heard: CUE held on the cue point sounds from it each time and is silent le
     try p.expect(4, 384, 1);
     p.press(.{ .cue = true });
     try p.expectSilence(2);
+}
+
+test "heard: CUE stops a playing deck at once, a stored loop called does, and a key that sounds a stopped deck does let go, whatever the brake's time" {
+    for ([_]enum { cue, called, cue_let_go, pad_let_go }{ .cue, .called, .cue_let_go, .pad_let_go }) |by| {
+        errdefer std.debug.print("by {t}\n", .{by});
+        var p: Player = .loaded();
+        // a loop of a beat kept from the track's start, and a hot cue there
+        p.pad(.hot_cue, 1);
+        p.does(.{ .pad_up = 1 });
+        p.press(.{ .play = true });
+        p.pad(.beat_loop, 2);
+        p.does(.loop_store);
+        p.does(.reloop);
+        p.press(.{ .cue = true });
+        p.press(.{ .cue_up = true });
+        p.does(.{ .brake_ms = 150 });
+        switch (by) {
+            .cue, .called => p.press(.{ .play = true }),
+            .cue_let_go => p.press(.{ .cue = true }),
+            .pad_let_go => p.pad(.hot_cue, 1),
+        }
+        try p.expect(20, 0, 1);
+        switch (by) {
+            .cue => p.press(.{ .cue = true }),
+            .called => p.does(.{ .loop_call = .previous }),
+            .cue_let_go => p.press(.{ .cue_up = true }),
+            .pad_let_go => p.does(.{ .pad_up = 1 }),
+        }
+        try p.expectSilence(20);
+        // and no motor was left running under it: PLAY is from the place, at once
+        p.press(.{ .play = true });
+        try p.expect(4, 0, 1);
+    }
 }
 
 test "heard: a hot cue is at once, and with QUANTIZE the sample that would have been the beat is the point" {
@@ -667,11 +701,19 @@ fn adjusts(deck: D.Deck) bool {
     return deck.track.loaded.loop == .looping and deck.holds.adjust() != .none;
 }
 
+/// Where the loop a deck plays round starts, null for a deck that plays none.
+fn loopStart(deck: D.Deck) ?u32 {
+    return switch (deck.track) {
+        .empty => null,
+        .loaded => |now| if (now.loop.played()) |l| l.in else null,
+    };
+}
+
 /// The keys that wait their time.
 const timed = [_]model.Holds.Slot{ .loop_in, .four_beat, .search_forward, .search_back };
 
 /// What is true of every event, by the deck before it and after: the rule broken, or null.
-fn mistaken(was: D.Deck, idle: *const D.Next, touch: bool, marks: *const model.TrackMarks, event: D.Event, n: *const D.Next, marks_now: *const model.TrackMarks) ?[]const u8 {
+fn mistaken(was: D.Deck, idle: *const D.Next, now_ns: u64, touch: bool, marks: *const model.TrackMarks, event: D.Event, n: *const D.Next, marks_now: *const model.TrackMarks) ?[]const u8 {
     if (n.refused != null) {
         var same = was;
         var cut: ?model.Cut = null;
@@ -710,6 +752,17 @@ fn mistaken(was: D.Deck, idle: *const D.Next, touch: bool, marks: *const model.T
         }
         if (alone and (!std.meta.eql(same, n.deck) or !std.meta.eql(marks.*, marks_now.*) or !std.meta.eql(n.cut, cut))) return "an event refused changes nothing but its own key";
     }
+    if (event == .wake) for (timed) |slot| {
+        // 4 BEAT's hold is of the loop its press made, and is over when that is left
+        if (slot == .four_beat and !std.meta.eql(loopStart(was), loopStart(n.deck))) continue;
+        const hold = was.holds.of(slot);
+        const held: model.Holds.Ms = @as(model.Holds.Ms, @truncate(now_ns / ms)) -% hold.since();
+        const time: u32 = switch (slot) {
+            .search_forward, .search_back => description.search.hold_ms,
+            else => description.loop_hold_ms,
+        };
+        if (hold.flag and held < time and !std.meta.eql(hold, n.deck.holds.of(slot))) return "a key whose time has not come is as it was after a wake";
+    };
     if (event == .wake) for (timed ++ [_]model.Holds.Slot{.loop_out}) |slot| {
         if (!was.holds.of(slot).flag and !std.meta.eql(was.holds.of(slot), n.deck.holds.of(slot))) return "a key that waits for nothing is as it was after a wake";
     };
@@ -790,7 +843,6 @@ test "heard: the track's end is the end of slip: a deck away that runs onto it s
 test "heard: a refused key that finds a loop just begun under a hand breaks no rule, though slip ends there" {
     var p: Player = .loaded();
     p.does(.{ .quantize_kept = true });
-    p.take(.{ .marks = &file_marks });
     p.press(.{ .play = true });
     _ = p.hears(4);
     p.does(.loop_in);
