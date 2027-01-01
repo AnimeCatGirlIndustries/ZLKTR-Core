@@ -198,8 +198,6 @@ The other lights:
 | HOT CUE, BEAT LOOP, SLIP LOOP, BEAT JUMP | white, orange, blue, red; the chosen pad mode's lit, the others dim |
 | the pads, in HOT CUE | white where the hot cue is set in the track held, dark where it is not, through a load of the next too; white until a point has a colour (Open) |
 | the pads, in the other three modes | dark: what they show is not decided |
-| VINYL, MASTER, SYNC, MASTER TEMPO | dark: a deck has nothing yet that they show |
-| TEMPO RESET | dark: what it shows is not decided |
 
 The sources, so that neither table is read as authority:
 
@@ -672,4 +670,5 @@ themselves it publishes from its `Marks` when one changes, not every block.
 - **A press is taken at the turn**, 3 to 10 ms after it on the unit: a first value, as for
   the keys built today.
 - **Lights with no meaning yet**: the pads in BEAT LOOP, SLIP LOOP and BEAT JUMP, VINYL,
-  MASTER, SYNC, MASTER TEMPO and TEMPO RESET ([A deck's lights](#a-decks-lights)).
+  MASTER, SYNC, MASTER TEMPO and TEMPO RESET. The keys' have no field until they have a
+  meaning ([A deck's lights](#a-decks-lights)).

@@ -62,7 +62,8 @@ pub const Colour = struct {
     }
 };
 
-/// A deck's lights, each key's by its name.
+/// A deck's lights, each key's by its name. A key whose light has no meaning yet is not here
+/// (docs/spec/deck.md, "Open").
 pub const Lights = struct {
     play: bool = false,
     cue: bool = false,
@@ -71,13 +72,6 @@ pub const Lights = struct {
     reloop: bool = false,
     slip: bool = false,
     reverse: bool = false,
-    /// Always dark: a deck has nothing yet that these four show.
-    vinyl: bool = false,
-    master: bool = false,
-    sync: bool = false,
-    master_tempo: bool = false,
-    /// Always dark: what it shows is not decided.
-    tempo_reset: bool = false,
     /// The pad mode keys.
     modes: std.enums.EnumArray(PadMode, Colour) = .initFill(.dark),
     pads: [sent.pads]Colour = @splat(.dark),
@@ -470,16 +464,4 @@ test "the rule over the model's own view: a deck's levels and its pad mode, and 
     try testing.expect(lights.slip and lights.reverse and !lights.play);
     try testing.expect(!lights.modes.get(.beat_jump).dim and lights.modes.get(.hot_cue).dim);
     for (lights.pads) |pad| try testing.expectEqual(Colour.dark, pad);
-}
-
-test "the lights with nothing to show are dark in every state: VINYL, MASTER, SYNC, MASTER TEMPO and TEMPO RESET" {
-    var all = playing;
-    all.slip_on = true;
-    all.reverse = true;
-    all.instant = true;
-    all.loop.state = .looping;
-    for ([_]TestView{ .{}, playing, cued, stopped, all }) |view| {
-        const lights = litAt(view, no_hot, 0);
-        for ([_]bool{ lights.vinyl, lights.master, lights.sync, lights.master_tempo, lights.tempo_reset }) |lit| try testing.expect(!lit);
-    }
 }
