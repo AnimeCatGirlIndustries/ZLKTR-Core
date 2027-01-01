@@ -160,7 +160,7 @@ file at a time as it reads in a turn.
 | `start`, any other MP3 | the same and 1 for a `VBRI` tag, 2 with no tag. What is not a frame right behind an ID3v2 tag costs one read more each 253 bytes looked over, one for each header in them, and three more for one right at the tag's end: some 22,000 in all for 64 KiB of nothing but headers, which no file holds but one made for it. A caller whose bytes are still arriving pays them again each time it asks | 256 bytes |
 | `parse`, the same | those, then one a frame of audio and one each 253 bytes of what is none, to the file's end | 256 bytes |
 | `Find.step` | the walk's headers (`max_chunks` or `max_blocks`, then `max_frames` frames of one tag), 2 a picture frame or block, and the copy | 256 bytes; the copy `out.len` |
-| The stack | some 1.5 KB in the deepest call, `parse` of an MP3, measured in an optimised 64-bit ARM build; the deck's 32-bit build is not measured | |
+| The stack | some 1.5 KB in `parse` of an MP3, the compiled frames of its calls added up in an optimised 64-bit ARM build; `Find.step` and the deck's 32-bit build are not measured | |
 
 ## How it is checked
 
