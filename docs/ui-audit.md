@@ -11,10 +11,9 @@ controller ZLKTR-XZ's `docs/components/deck/spec/surface.md`.
 ## What was read
 
 Sources at Core 5acd608, ZLKTR-XZ d0b7fb9, ZLKTR-Desktop 29d4d1d, the kernel project at
-e4635dd (its link specification, driver and board tree) and the emulator at e999a34, and
-the library's plan, which is Core's, and one unlanded proposal, the deck's transport
-proposal. The
-controllers' behaviour is stated from the analysis of their firmware, as ZLKTR-XZ's
+e4635dd (its link specification, driver and board tree) and the emulator at e999a34; the
+library's plan, which is Core's; and one unlanded proposal, the deck's transport proposal.
+The controllers' behaviour is stated from the analysis of their firmware, as ZLKTR-XZ's
 `links.md` and the kernel project's link specification record it. Every finding was read
 at those commits, and its lines are theirs. Nothing was built or run for it, on a host,
 the emulator or the unit: every figure below is from the sources, a specification or a
