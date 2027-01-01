@@ -241,3 +241,27 @@ test "the loop's lights: a loop started blinks LOOP IN; one played round blinks 
     try testing.expectEqual([4]bool{ false, false, true, true }, four(showing(empty, false).at(t, t.looping_ms)));
     try testing.expectEqual(four(showing(.{}, true).at(t, t.looping_ms)), four(showing(empty, true).at(t, t.looping_ms)));
 }
+
+test "a loop's blink is LOOP IN's over a cue's mark: a loop started, and one played round, LOOP OUT with it" {
+    var view = stopped;
+    view.loop = .{ .state = .started, .in = 5 };
+    var state = showing(playing, false).seen(&view, false, 1_000);
+    view.on_cue = true;
+    state = state.seen(&view, false, 1_100);
+    try testing.expectEqual(@as(?u64, 1_100), state.marked_ms);
+    // the loop's blink is off where the mark's, begun 100 ms later, is lit
+    try testing.expect(blink(t.loop_in_ms - 100, t.loop_in_ms));
+    try testing.expect(!state.at(t, 1_000 + t.loop_in_ms).loop_in);
+    view.on_cue = false;
+    view.transport = .playing;
+    view.loop = .{ .state = .looping, .in = 5, .out = 9 };
+    state = state.seen(&view, false, 2_000);
+    view.on_cue = true;
+    view.transport = .stopped;
+    state = state.seen(&view, false, 2_100);
+    try testing.expectEqual(@as(?u64, 2_100), state.marked_ms);
+    const at = 2_100 + 2 * t.loop_in_ms;
+    try testing.expect(blink(at - 2_100, t.loop_in_ms));
+    try testing.expect(!blink(at - 2_000, t.looping_ms));
+    try testing.expectEqual([4]bool{ false, true, false, false }, four(state.at(t, at)));
+}
