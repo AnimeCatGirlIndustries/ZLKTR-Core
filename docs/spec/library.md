@@ -174,7 +174,7 @@ pub const Coverage = struct {
 | One database file a library | and what can be made again from the audio, the beat grid among it, in a container format of our own. Assets are a table that points to a file, which the [store](store.md) would change. All of it under `.zlktr` (2026-11-29) |
 | A library made on a deck | a deck's scan may make one on a stick that has none: yes, at the version the deck knows (relayed, 2026-11-22) |
 | The deck's library | "the library thread should certainly be it's own thing" ([schema.md](schema.md#the-thread-that-calls-it)) |
-| Settings | every setting and the library in the drive's one dot folder, none on the unit. Today `deck.conf` at the root. Proposed name: `.zlktr/settings.conf` |
+| Settings | a file in the drive's one dot folder, which the library is in too; kept over a restart, saved as each is changed, and changed when the primary drive is (2026-12-24). Today `deck.conf` at the root. Proposed name: `.zlktr/settings.conf`. Not asked: settings with no drive in, and whether a controller makes the folder on a drive nobody prepared ([ui-plan.md](../ui-plan.md), 3 and 14) |
 | Next and previous track | from the view the track was loaded from, in its order. Two prepare playlists. A playlist may wrap at its end |
 | Two libraries kept alike | "simple dumb syncing" for now, taken up later |
 
@@ -243,7 +243,7 @@ Later, and not designed in full. What the tables are to allow, and what is propo
 | 1 | [The track cache](track-cache.md), and sections 1 to 3, after questions 1 to 6 | the tests below |
 | 2 | A path's bytes carried between macOS and the deck's exFAT ([O26](../open.md)) | the same bytes come back |
 | 3 | The store, after questions 7 to 9 and the log's approval. Its reader before its writer | Desktop writes a library that opens again, and the deck's 32-bit build reads it |
-| 4 | A prepared drive: Desktop writes `.zlktr`, and the deck browses and loads by it | on the unit: open within 36 ms cold, 12 rows within 58 ms cold and 0.62 warm, and no playing deck runs out while the log is written. The limits are twice the readings above |
+| 4 | A prepared drive: Desktop writes `.zlktr`, and the deck browses and loads by it, and finds the texts that begin with what was typed ([schema.md](schema.md)) | on the unit: open within 36 ms cold, 12 rows within 58 ms cold and 0.62 warm, and no playing deck runs out while the log is written. The limits are twice the readings above |
 | 5 | A deck browses another device's library | a play heard for 30 s is counted once across a retry and a restart of the link |
 
 ## Tests, written first

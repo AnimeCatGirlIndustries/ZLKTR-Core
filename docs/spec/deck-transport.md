@@ -393,8 +393,8 @@ a connection for each request. A list made on the desktop needs none of this.
 
 ## What a deck says, and whose files
 
-Proposed, with the interface's plan (its surface contract in the XZ, on its
-own branch).
+Proposed, with the interface's plan ([ui-plan.md](../ui-plan.md)) and the
+controller's surface contract (ZLKTR-XZ's `docs/components/deck/spec/surface.md`).
 
 | | |
 |---|---|

@@ -13,7 +13,7 @@ rest. The consumer owns mounting and filesystem operations.
 | `.zlktr/library.db-journal` | SQLite's rollback journal, kept and reused (`PERSIST`), never deleted, so a write creates no file ([schema.md](schema.md#what-a-drives-file-may-hold)) | SQLite |
 | `.zlktr/pack-<nnnn>.zpk` | what can be made again from the audio: waveforms, sample indexes, the jog's artwork, the analysed grid. A few packs of bounded size, entries named by the assets table's path, offset and length. **Proposed**: [what they keep to](library.md#6-what-is-kept-beside-the-database) | the desktop; the deck as it fills what is missing, into space already grown |
 | `.zlktr/drive.conf` | proposed, not built: text, as a [configuration file](config-file.md) is: the drive's uid, the layout's version, and the name and build of what prepared it. A folder without it is not a library. With a newer layout the library is refused and the drive browsed by folder | the desktop alone, when it prepares the drive |
-| `.zlktr/settings.conf` | decided, not built: `deck.conf`, moved into the folder. The name is proposed | the deck, which makes the folder for it alone; the desktop |
+| `.zlktr/settings.conf` | decided, not built: `deck.conf`, moved into the folder. The name is proposed | the deck and the desktop. Whether a deck makes the folder on a drive nobody prepared is open ([ui-plan.md](../ui-plan.md), 14) |
 | `.zlktr/`'s track store | proposed: [store.md](store.md) | the desktop |
 | `.zlktr/`'s log | proposed: [below](#the-drives-log-proposed) | the desktop makes it; the deck adds to it |
 | `.zlktr/access.key` | proposed, not built: a secret that opens one library on one desktop ([device-keys.md](device-keys.md#a-drives-access-key)) | the desktop, when a person gives the drive access |
