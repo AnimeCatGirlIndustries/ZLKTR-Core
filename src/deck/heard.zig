@@ -340,6 +340,19 @@ test "heard: CUE stops a playing deck at once, a stored loop called does, and a 
     }
 }
 
+test "heard: CUE and then PLAY within a block start the deck from rest in its start's time, not from the speed it had" {
+    var p: Player = .loaded();
+    p.does(.{ .start_ms = 150 });
+    p.press(.{ .play = true });
+    _ = p.hears(80);
+    p.press(.{ .cue = true });
+    p.press(.{ .play = true });
+    const first = p.hears(1);
+    // a block of a line up from nothing over 150 ms: it moves, and under two frames
+    const moved = first[block - 1] - first[0];
+    try testing.expect(moved > 0 and moved < 2);
+}
+
 test "heard: a hot cue is at once, and with QUANTIZE the sample that would have been the beat is the point" {
     var p: Player = .loaded();
     p.press(.{ .play = true });
