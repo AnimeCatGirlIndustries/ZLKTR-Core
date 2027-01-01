@@ -70,10 +70,10 @@ a program refuses a track longer than that at its load.
 
 | Budget | Now | Held by |
 |---|---|---|
-| `Deck` | at most 240 bytes: read whole every block. 240 at `zlktr-xz`'s numbers, on the host and on the deck's 32-bit build: 192 as it moved, 24 for a jump that waits for its beat (quantize), and 16 for slip's place and what holds the deck away (slip), and 8 for its direction, a level of one byte, and the SEARCH keys' two holds, carried to the deck's alignment | a compile-time assertion in `Of`, moved with it, so it holds for every description |
+| `Deck` | at most 240 bytes: read whole every block. 240 at `zlktr-xz`'s numbers, on the host and on the deck's 32-bit build: 24 of them are a jump that waits for its beat (quantize), 16 slip's place and what holds the deck away (slip), and 8 its direction, a level of one byte, and the SEARCH keys' two holds, carried to the deck's alignment | a compile-time assertion in `Of`, so it holds for every description |
 | `Command` | 12 bytes at `zlktr-xz`'s load, at most 16 | the assertion and the test, in `zlktr-xz` beside its ring: the size is its `Loaded`'s to give |
 | A track's length | below 2^31 frames: a place is held to the track as a signed 64-bit number of 2^-32 of a frame (`within`), and a longer track fails its assertion | the program's load, which refuses a track far shorter (`zlktr-xz`: an hour) |
-| A turn's arithmetic | 64-bit steps, and 128-bit products where the tracker and the grid need them: their cost on the unit's processor is `zlktr-xz`'s to measure again after the move ([jog.md](jog.md), Open) | `zlktr-xz`'s `src/measure/turn.zig` |
+| A turn's arithmetic | 64-bit steps, and 128-bit products where the tracker and the grid need them: their cost on the unit's processor is `zlktr-xz`'s to measure ([jog.md](jog.md), Open) | `zlktr-xz`'s `src/measure/turn.zig` |
 
 ### How it is checked
 
@@ -82,19 +82,14 @@ a program refuses a track longer than that at its load.
 
 | | |
 |---|---|
-| `zlktr-xz`'s `engine/deck.zig` | 56 tests |
-| Moved whole | 48: 43 as they are; 5 that read the frame a block began on from a sample of a counting track read it from the walk's first place |
-| Split | 6: the model's part here, under the same sentence but for the first; what is asserted of the block's audio (silence, a block still by the program's rule) stays in `zlktr-xz` |
-| Staying whole | 2: a playing deck's block is its track's frames as they are; a deck whose lane was unloaded plays silence, counted |
-| New here | `sent`: a load holds the program's track's name, and the names and order a recorded trace reads; `sinc.resample`: a deck's block begins on the nearest whole frame and plays the track's frames, and holds each step and is the walk from where it begins |
+| What a deck is sent, and its audio | `sent`: a load holds the program's track's name, and the names and order a recorded trace reads; `sinc.resample`: a deck's block begins on the nearest whole frame and plays the track's frames, and holds each step and is the walk from where it begins |
 | A deck as it is heard | [`deck/heard.zig`](../../src/deck/heard.zig): key and hand events go in, each at its time, and the block's samples come out, over a track whose every sample names its frame. The cases say what is heard. A long run sends a deck events of every kind in any order, from a seed, and holds it after each event and each block to what is true of every deck: it is in its track, a key let go holds nothing, slip ends on the place the deck keeps underneath, a playing deck is moved by an event only by a cut that is said and a deck heard by a block likewise, a stopped deck only by an event that may move one, a refused event changes nothing but its own key and, where a block has begun or left a loop, what any event then settles, the jog done with a loop's end is the hand's that is on it, the cue point is moved by an event only by CUE, a pad or a stored loop, a key that waits its time is as it was after a wake before it (4 BEAT's while the loop it made is played), and a sample is of the place it was made at. That the place underneath is the right one is the cases' to say |
-| Differential check with an earlier implementation (2026-12-16) | `zlktr-xz`'s model at `956684a`, copied whole with its block's audio cut away, and this one given the same 800 random streams: 8.8 million events and 3.2 million blocks, every `Next`, `Stepped` and block's outcome the same field by field, and the two `Deck`s the same size |
 
-Then in `zlktr-xz`, at the adoption: its pure tests; the unit's recorded turns replayed
-through `tools/jog-replay`, the trace the same byte for byte as before the move; the `deck`
-and `far` areas on the emulator. The replay reads the trace's text and the names of the
-model's enum cases, so no case, and no field of the deck's state or of what it is sent, is
-renamed or reordered in this step.
+In `zlktr-xz`: its pure tests, among them that a playing deck's block is its track's frames
+as they are and that a deck whose lane was unloaded plays silence, counted; the unit's
+recorded turns replayed through `tools/jog-replay`, which reads the trace's text and the
+names of the model's enum cases, so a case or a field renamed here is renamed there in the
+landing that pins it; and the `deck` and `far` areas on the emulator.
 
 ## A track's marks
 
@@ -377,7 +372,7 @@ sent.
 | `reverse` | `Deck.reverse`, or `Holds`' `censor` | REV pressed. With `Deck.shift` up the direction is turned over; with it down a censor begins, or is refused ("Reverse", "Censor") |
 | `reverse_up` | `Holds`' `censor` | REV let go: a censor ends. Nothing with none held |
 | `search`, `search_up` (forward or back) | `Holds`' `search_forward`, `search_back` | A SEARCH key went down or came up: the deck holds and times it, and its let-go before its time is a tap ("Search") |
-| `quantize: bool` | `Deck.quantize` | Set: by its key, from a kept setting, or when the sender sends a deck its levels afresh. One key may be for several decks, so a press says what they are to have and none is left apart by an event it lost |
+| `quantize: bool` | `Deck.quantize` | Set: by its key, from a kept setting, or when the sender sends a deck its levels afresh. One key may be for several decks, so a press says what they are to have, the other of what the deck last reported, and none is left apart by an event it lost |
 | `pad`, `pad_up`, `pad_mode` | `Deck.pads` | A pad went down or came up, or a mode's key was pressed: what a pad does is the deck's mode's ("The pads") |
 | `released` | the pad's holds, `Holds`' `pad` and `preview`, `censor` and the SEARCH keys' | Events before it were lost, a pad's let-go perhaps among them: every pad the deck took as held is let go, as its own let-go does it. CUE's hold is the jog's and stays. The sender follows it with the levels |
 
