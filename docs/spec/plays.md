@@ -30,7 +30,7 @@ to write, [the line](ctl.md) written in one message, the file closed.
 |---|---|
 | the whole line taken | forgets the play: it is kept there |
 | `busy`, or the op late or failed | asks again after `retry_ms` |
-| the session ended first | asks again, by the same uid, when that device is next reached |
+| the session ended first | asks again, by the same uid, when that device is next reached. Not over a session opened by [a drive's access key](device-keys.md#what-it-opens) (proposed), which has no `ctl` |
 | any other refusal, or no `ctl` at all | forgets it: asking again changes nothing |
 
 With every place held the oldest gives way and is counted. Plays not yet answered are in memory

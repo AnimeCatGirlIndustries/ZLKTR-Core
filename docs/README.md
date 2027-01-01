@@ -44,7 +44,7 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | The container: packs of waveforms, grids, artwork and sample indexes under `.zlktr/` (proposed) | [spec/container.md](spec/container.md) |
 | The track store: a library's tracks as an Arrow file, a column a field (proposed) | [spec/store.md](spec/store.md) |
 | A controller locked by a venue, as the wire carries it | [spec/lock.md](spec/lock.md) |
-| Proposed device keys, pairing keys kept in a file, and visit records | [spec/device-keys.md](spec/device-keys.md) |
+| Proposed device keys, a drive's access key, pairing keys kept in a file, and visit records | [spec/device-keys.md](spec/device-keys.md) |
 
 ## Words
 

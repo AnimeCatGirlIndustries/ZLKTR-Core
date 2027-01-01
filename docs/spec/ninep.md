@@ -101,6 +101,7 @@ connection's seal keys and its binding (the design and its reasons:
 |---|---|
 | 2, 4, 5, 7 | the response by code, the confirmation, the challenge, the response by key |
 | 6 | kept for the parked venue response |
+| 8, 9 | proposed: the response by a drive's access key and its confirmation ([device-keys.md](device-keys.md#a-drives-access-key)). Not built: a server refuses them `malformed` |
 
 `Shown.judge` gives `accepted` with the session key, the confirmation and the keys; `wrong`; or
 `spent` when the code as judged was already accepted, past its minute or out of tries. It

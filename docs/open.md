@@ -14,6 +14,7 @@ decisions below determine what can be built next.
 | O35 | [Discovery](spec/discovery.md) on both consumers | Late peers, replacement and expiry tests |
 | O43 | Can a deck hold a peer's database in memory? | Bounded reads and fallback when it cannot fit |
 | O47 | Track catalogue, pack placement and SQLite boundaries | [Library decisions](library-plan.md) C9, C1 and C6 |
+| O48 | A drive's access key: proposed in [device keys](spec/device-keys.md#a-drives-access-key) | Agreement of Desktop, the library and the deck, then pairing kinds 8 and 9 |
 | O49 | Pairing keys kept across a restart: proposed in [device keys](spec/device-keys.md#pairing-keys-across-a-restart) | The owner's yes to the deck's use of its `config` volume and to what a stolen deck then opens, then the file in Core |
 | Audio | Exact MP3 audio region | Stable [audio keys](spec/audio-key.md) |
 | Deck | Reverse motion and loop-start handling | [Deck behavior](spec/deck.md) and physical checks |

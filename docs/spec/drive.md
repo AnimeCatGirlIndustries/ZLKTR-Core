@@ -11,6 +11,7 @@ Proposed layout. Core defines the names in `constants.drive`. The consumer owns 
 | `.zlktr/library.db` | the library's database ([tables.md](tables.md), [schema.sql](schema.sql)) | its one writer at a time: the computer or the deck that holds the drive |
 | `.zlktr/library.db-journal` | SQLite's rollback journal, kept and reused (`PERSIST`), never deleted, so a write creates no file ([schema.md](schema.md#what-a-drives-file-may-hold)) | SQLite |
 | `.zlktr/pack-<nnnn>.zpk` | what can be made again from the audio: waveforms, sample indexes, the jog's artwork, the analysed grid. A few packs of bounded size, entries named by the assets table's path, offset and length. **Proposed** in [container.md](container.md) (O10's shape is the owner's; the layout is a proposal he has not read) | the desktop; the deck as it fills what is missing, into space already grown |
+| `.zlktr/access.key` | proposed, not built: a secret that opens one library on one desktop ([device-keys.md](device-keys.md#a-drives-access-key)) | the desktop, when a person gives the drive access |
 | `.zlktr/incoming/` | a file being sent, before its `commit`; removed at the next mount if left there ([tree.md](tree.md#sending-files-to-a-library)). It is flat (no directories) and holds at most one file a connection, so the removal is one directory read and a bounded number of unlinks: the deck never walks a drive unasked, and a walk costs about 65 ms a directory on the unit (measured) | the holder, for a sender |
 | `deck.conf`, at the drive's root | the DJ's settings for a deck ([config-file.md](config-file.md)) | the deck's disk thread, whole; the desktop |
 | the audio files | wherever their owner put them; audio a desktop sends goes under one directory it owns there, `Artist/Album/file` from the tags ([sync.md](sync.md#files)) | the desktop; a deck only as it stores a file pushed to it, whole. A device writes a file's play count back into its tags, a deck as well, for a drive it holds or one it reads over 9P. How, under which write rule, and the tree's write for it are not specified ([library-plan.md](../library-plan.md#a-tracks-state-written-in-one-place)). Points are not written back into a file's tags |
@@ -58,7 +59,7 @@ Limits:
   well, so what the directory shows may not be on the drive. After a failed sync, the program
   that writes does not write that drive again until it is mounted anew.
 - The volume's root alone: `files.whole` syncs the root directory and takes a name with no
-  directory. A file elsewhere (`settings.conf`, a note in `incoming/`) needs its own directory
+  directory. A file elsewhere (`.zlktr/access.key`, `settings.conf`, a note in `incoming/`) needs its own directory
   synced, which comes with the first of them.
 - Two files of one name are known for `deck.conf` alone. Two copies of one name, or two
   `.ready`, are not looked for: this rule leaves neither, and Linux, which remembers a name
@@ -74,7 +75,7 @@ Limits:
   that writes a drive. The next writer needs it in the file layer.
 
 Written so: `deck.conf`, by the deck (`xz:src/deck/disk/preferences.zig`), its only writer and
-reader today. The desktop writes nothing to a drive yet. To be written so when built: `settings.conf`,
+reader today. The desktop writes nothing to a drive yet. To be written so when built: `.zlktr/access.key`, `settings.conf`,
 `drive.conf`, a note of a file being added (below), a pack's first bytes. Not so: the database, which is
 SQLite's, and audio (below).
 
