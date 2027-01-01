@@ -63,7 +63,7 @@ source or a byte of it between calls.
 | `UnknownFormat` | `unknown_format` | none of the first four bytes' choices |
 | `NotWav`, `NotAiff`, `NotFlac` | `not_wav`, `not_aiff`, `not_flac` | the container's magic, or its format chunk or block, does not hold together |
 | `NotMp3` | `not_mp3`, a new refusal (44) | no Layer III frame after an ID3v2 tag or none, or one alone and no tag in it. The deck said `unknown_format` for want of a word |
-| `Incomplete` | `incomplete` | a WAV or an AIFF with no format or no audio chunk among the chunks looked at; a FLAC that does not say its length. A WAV or an AIFF that holds less audio than it states is read all the same, so that a library can list it; `form_file.refusalOf` says `incomplete` for it, and a program asks that before it plays or converts a file. The desktop does; the deck's loader does not yet |
+| `Incomplete` | `incomplete` | a WAV or an AIFF with no format or no audio chunk among the chunks looked at; a FLAC that does not say its length. A WAV or an AIFF that holds less audio than it states is read all the same, so that a library can list it; `form_file.refusalOf` says `incomplete` for it, and a program asks that before it plays or converts a file. The desktop and the deck's loader do |
 | `UnsupportedEncoding` | `unsupported_encoding` | not integer PCM: compressed, floating point |
 | `UnsupportedChannels` | `unsupported_channels` | not stereo |
 | `UnsupportedDepth` | `unsupported_depth` | not 16 or 24 bits a sample |

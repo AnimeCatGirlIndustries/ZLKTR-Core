@@ -67,10 +67,11 @@ const beat = 1000;
 /// What a sample of silence is heard as.
 const silence: f32 = -1;
 
-/// The track: left is the frame's number and right is 1, so the left over the right is the
-/// frame heard at any speed, whatever the kernel's gain there, and 0 of 0 is silence.
-var track: [track_frames][2]f32 = undefined;
-var track_made = false;
+/// The frames a block reads of the track: left is the frame's number, counted from the first
+/// the block reads, and right is 1, so the left over the right is the frame heard at any
+/// speed, whatever the kernel's gain there, and 0 of 0 is silence. Counted so because a large
+/// number of 32 bits, filtered, is rounded by most of a frame.
+var read: [2 * R.spanFrames(block)][2]f32 = undefined;
 
 /// What a block left, for the long run to hold the deck to.
 const Turn = struct {
@@ -105,10 +106,6 @@ const Player = struct {
 
     /// A deck with the track on it, its start and brake at once, and its jog answering.
     fn loaded() Player {
-        if (!track_made) for (&track, 0..) |*f, n| {
-            f.* = .{ @floatFromInt(n), 1 };
-        };
-        track_made = true;
         var p: Player = .{};
         p.does(.{ .brake_ms = 0 });
         p.does(.{ .start_ms = 0 });
@@ -121,9 +118,12 @@ const Player = struct {
     fn take(p: *Player, event: D.Event) void {
         const was = p.deck;
         const marks = p.marks;
+        // the same deck given a reply with nothing in it
+        var idle_marks = p.marks;
+        const idle = D.next(was, &idle_marks, &p.jog, &limits, .{ .reply = .{ .ns = p.now } }, p.now);
         const n = D.next(was, &p.marks, &p.jog, &limits, event, p.now);
         p.deck = n.deck;
-        p.broke = p.broke orelse broken(n.deck) orelse mistaken(was, &marks, event, &n, &p.marks);
+        p.broke = p.broke orelse broken(n.deck) orelse mistaken(was, &idle.deck, p.jog.touch, &marks, event, &n, &p.marks);
     }
 
     /// An event sent the deck.
@@ -179,9 +179,15 @@ const Player = struct {
                 if (@abs(t.walked.first) >= still or @abs(t.walked.last) >= still) {
                     const s = t.walked.walked.spans;
                     var out: [block][2]f32 = undefined;
-                    R.fill(&out, .{ .before = track[s.before.first..][0..s.before.count], .after = track[s.after.first..][0..s.after.count] }, &t.places, t.walked.walked);
+                    const from: i64 = s.before.first;
+                    const frames = read[0 .. s.before.count + s.after.count];
+                    for (frames, 0..) |*f, n| {
+                        const frame = if (n < s.before.count) from + @as(i64, @intCast(n)) else s.after.first + @as(i64, @intCast(n - s.before.count));
+                        f.* = .{ @floatFromInt(frame - from), 1 };
+                    }
+                    R.fill(&out, .{ .before = frames[0..s.before.count], .after = frames[s.before.count..] }, &t.places, t.walked.walked);
                     for (&p.names, out) |*name, f| {
-                        if (f[1] != 0) name.* = f[0] / f[1];
+                        if (f[1] != 0) name.* = f[0] / f[1] + @as(f32, @floatFromInt(from));
                     }
                 }
             },
@@ -563,8 +569,8 @@ fn misheard(t: *const Turn, names: *const [block]f32) ?[]const u8 {
         // across a loop's seam and at the track's ends the kernel has frames of elsewhere, or none
         if (seam or place.frame < near or place.frame + near >= now.frames) continue;
         const at = @as(f64, @floatFromInt(place.fixed())) / @as(f64, @floatFromInt(unit));
-        // a 32-bit sample names a frame less closely the further on it is
-        if (@abs(at - name) > 0.25 + at / 1_000_000) return "a sample is of the place it is made at";
+        // the last bit of a 32-bit name near the track's end
+        if (@abs(at - name) > 1.0 / 32.0) return "a sample is of the place it is made at";
     }
     return null;
 }
@@ -573,6 +579,9 @@ fn misheard(t: *const Turn, names: *const [block]f32) ?[]const u8 {
 fn oneOf(r: std.Random, comptime T: type) T {
     return r.enumValueWithIndex(T, u32);
 }
+
+/// The longest brake, start and lift the long run sets.
+const longest_ms = 199;
 
 /// One thing done to a deck, whatever its state: an event of any kind, in or out of turn.
 fn anything(p: *Player, r: std.Random) D.Event {
@@ -604,9 +613,9 @@ fn anything(p: *Player, r: std.Random) D.Event {
             .loop_call => .{ .loop_call = oneOf(r, sent.LoopCall) },
             .shift => .{ .shift = r.boolean() },
             .slide => .{ .slide = r.intRangeAtMost(i32, -1_000_000, 1_000_000) },
-            .brake_ms => .{ .brake_ms = r.uintLessThan(u16, 200) * r.uintLessThan(u16, 2) },
-            .start_ms => .{ .start_ms = r.uintLessThan(u16, 200) * r.uintLessThan(u16, 2) },
-            .lift_ms => .{ .lift_ms = r.uintLessThan(u16, 200) },
+            .brake_ms => .{ .brake_ms = r.uintAtMost(u16, longest_ms) * r.uintLessThan(u16, 2) },
+            .start_ms => .{ .start_ms = r.uintAtMost(u16, longest_ms) * r.uintLessThan(u16, 2) },
+            .lift_ms => .{ .lift_ms = r.uintAtMost(u16, longest_ms) },
             .quantize_kept => .{ .quantize_kept = r.boolean() },
             .tempo_range_kept => .{ .tempo_range_kept = r.uintLessThan(u8, control.tempo.ranges_ppm.len + 1) },
             .search => .{ .search = oneOf(r, sent.Search) },
@@ -644,11 +653,19 @@ fn moves(event: D.Event) bool {
     };
 }
 
+/// Whether a deck's loop and its keys give the jog a loop's end to move.
+fn adjusts(deck: D.Deck) bool {
+    return deck.track.loaded.loop == .looping and deck.holds.adjust() != .none;
+}
+
 /// What is true of every event, by the deck before it and after: the rule broken, or null.
-fn mistaken(was: D.Deck, marks: *const model.TrackMarks, event: D.Event, n: *const D.Next, marks_now: *const model.TrackMarks) ?[]const u8 {
+fn mistaken(was: D.Deck, idle: *const D.Deck, touch: bool, marks: *const model.TrackMarks, event: D.Event, n: *const D.Next, marks_now: *const model.TrackMarks) ?[]const u8 {
     switch (event) {
         .command => |command| if (n.refused != null) {
-            var same = was;
+            // a loop that a block began or left gives the jog its end, or the platter back to
+            // the hand, at the next event, whichever it is
+            const due = was.track == .loaded and adjusts(was) != (was.track.loaded.adjusting != null);
+            var same = if (due) idle.* else was;
             if (keyOf(command)) |slot| {
                 same.holds.slots[@backingInt(slot)] = n.deck.holds.of(slot);
                 if (command == .loop_out and !n.deck.holds.on(slot)) return "a key is down though its press is refused";
@@ -663,9 +680,10 @@ fn mistaken(was: D.Deck, marks: *const model.TrackMarks, event: D.Event, n: *con
     }
     if (n.deck.track == .empty) return null;
     const now = n.deck.track.loaded;
-    if ((now.adjusting != null) != (now.loop == .looping and n.deck.holds.adjust() != .none)) return "a loop's end is moved exactly while its key is down and the loop plays";
+    if ((now.adjusting != null) != adjusts(n.deck)) return "a loop's end is moved exactly while its key is down and the loop plays";
     if (was.track == .empty) return null;
     const before = was.track.loaded;
+    if (before.adjusting != null and now.adjusting == null and now.of == before.of and touch != (n.deck.platter == .held)) return "the jog, done with a loop's end, is the hand's that is on it";
     const moved = !std.meta.eql(now.at, before.at) or now.of != before.of;
     if (moved and n.cut == null and (before.transport == .playing or !moves(event))) return "a playing deck is moved by an event only by a cut that is said, and a stopped one only by an event that may";
     if (n.cut == .slip and !std.meta.eql(now.at, before.slip.?)) return "slip ends on the place underneath";
@@ -701,8 +719,9 @@ fn run(seed: u64) ?[]const u8 {
             if (plays(&p)) |rule| return rule;
         }
         letGo(&p);
-        // longer than the longest brake and the release after it
-        for (0..100) |_| if (plays(&p)) |rule| return rule;
+        // longer than the longest brake, of a motor at twice the record's speed, and two
+        // releases: one the brake's end may find begun, and the one after it
+        for (0..(2 * longest_ms + 2 * limits.release_ms) * ms / block_ns + 4) |_| if (plays(&p)) |rule| return rule;
         for (std.enums.values(model.Holds.Slot)) |slot| {
             if (slot != .loop and p.deck.holds.on(slot)) return "a key let go holds nothing";
         }
