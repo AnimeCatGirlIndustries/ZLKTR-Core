@@ -48,7 +48,7 @@ device, or one left by an identity since replaced, opens nothing and would hold 
 |---|---|
 | all keys | gives each peer's uid and key, the key kept longest ago first |
 | take back | at a start, before the device serves or connects: holds the keys given, in that order. The view is untouched, so no screen shows a pairing |
-| a key's number | each keeping of a key has one, from a count that only goes up while the program runs (`turn` today, which is private). A connection holds the number of the key it was proved by |
+| a key's number | each keeping of a key has one, from a count that only goes up while the program runs (`turn` today, which is private). `keep` gives it back and `server.Peer` carries it, so a connection holds the number of the key it was proved by |
 | drop a peer | its key is forgotten, and the answer says whether one was held. The code shown is untouched |
 
 ### Writing it
@@ -59,7 +59,7 @@ device, or one left by an identity since replaced, opens nothing and would hold 
 | What | always the whole of what `Pairs` holds at the moment of writing. Two changes close together may be one write, and an older state is never written after a newer |
 | How | whole, beside itself, synced, renamed over the file, and the directory synced. The new file is readable by its user alone before a byte of it is written |
 | Not at all | by a run whose own uid is not kept: settings that cannot be read or that hold no uid, and a first start whose save of its uid failed, give that run one of its own, and the file is the real device's. It reads none of it and never writes it. Each pairing and each device forgotten is then a write that failed |
-| One program | a device's file has one program at a time, which holds a lock on it from its read to its end. Two would each write the whole of what they hold, and bring back what the other forgot. A second one runs as a run that may not write, and says so; a command to forget a device asks the program that runs |
+| One program | a device's file has one program at a time, which holds a lock from before its read to its end. Two would each write the whole of what they hold, and bring back what the other forgot. The lock is on something never renamed or removed, a file of its own beside this one or the directory: each write puts a new file in this one's place, and a lock on the old one would stop nobody. It may cover more than this file. A second program runs as a run that may not write, and says so. A device is forgotten by the program that runs |
 | A new file left by a cut write | holds keys: the next start that may write removes it |
 | By whom | never the thread that answers the network. The pairing does not wait for it, and the two ends' writes are not one step: a power cut between leaves one end with the key, whose resume is refused, and a code pairs them again |
 | At the program's end | a write asked for before the program is told to stop is finished before it ends, and one that failed is tried once more |
@@ -114,7 +114,8 @@ device comes with the file and not after it.
   again before the attach, and with a pairing again and no Forget.
 - A device forgotten while this end opens a connection to it: ended once open.
 - A file that cannot be opened once: its keys are there after the next pairing's write.
-- A Forget whose write failed, then a stop: tried again. A second program: does not write.
+- A Forget whose write failed, then a stop: tried again. A second program, started
+  before the first has written and after: refused the lock, and does not write.
 - A write that fails, for a pairing and for a device forgotten: what the person is told, and
   the file as it was.
 - A power cut at each step of the write: the old keys or the new, never none.
