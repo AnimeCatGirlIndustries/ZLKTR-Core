@@ -1,7 +1,8 @@
 # The interface: order of work
 
 **Proposed.** Built of it: in step 3, Core's `ui` for the menu, the browser, the decks'
-panels and the pairing box, with ZLKTR-XZ's controls step as its caller; in step 6,
+panels and the pairing box, with ZLKTR-XZ's controls step as its caller; in step 4, Core's
+model of the pointer and its cursor's drawing; in step 6,
 ZLKTR-XZ's lights module as the writer of the erp controller's lights and the LEDs. The work that takes the projects from
 what [the audit](ui-audit.md) found to the contracts in [spec/ui.md](spec/ui.md),
 [spec/settings-store.md](spec/settings-store.md) and ZLKTR-XZ's
@@ -11,8 +12,8 @@ are built once, on Core. Its three seams are in, the step and out.
 
 Steps 1 and 3 and the lights' part of step 6 wait on no decision, but for step 3's row on a
 refused press (18). Step 2's keeper and the
-rows it adds wait on decisions 2 to 7, 14 and 15, its brightness rows also on 16; step 4 on
-11; step 6's levels on 16.
+rows it adds wait on decisions 2 to 7, 14 and 15, its brightness rows also on 16; step 4's
+keys on 11; step 6's levels on 16.
 
 ## Decisions for the owner
 
@@ -69,7 +70,7 @@ The kernel's two changes this plan waits on (the lights' level, a write that rep
 | | |
 |---|---|
 | A keyboard and a pointer on the emulator | QEMU's own devices behind the modelled hub, driven over the monitor (xz-emu's `docs/interface.md`); the kernel's cases `usb.keyboard` and `usb.pointer` show them. One device with several interfaces is not modelled |
-| Time in a machine case | no case of this plan asserts a time on the host's clock (the controller's surface spec, "Which clock"): step 4's pointer rate is publications counted on the program's clock, step 7's display cases are frames counted against frame events, and the kernel's `usb.keyboard` and `usb.pointer` assert order and content. |
+| Time in a machine case | no case of this plan asserts a time on the host's clock (the controller's surface spec, "Which clock"): step 4's pointer rate is the motions given the step, counted by the program, step 7's display cases are frames counted against frame events, and the kernel's `usb.keyboard` and `usb.pointer` assert order and content. |
 
 ## Steps
 
@@ -125,15 +126,30 @@ touches to them ([spec/ui.md](spec/ui.md)). Left:
 | The browser's page read by the display alone, and its summary by the controls thread | U5 | the drive area |
 | Core and ZLKTR-XZ, if 18 is answered as recommended: `deck_refused`, the refusal and its reason on the deck's panel, from the deck's count by reason | U17's showing | Core's tests; the display area |
 
-### 4. A keyboard and a pointer
+### 4. A pointer, and a keyboard
 
-ZLKTR-XZ, on step 3.
+Core, then ZLKTR-XZ, on step 3, in two halves.
+
+**The pointer**, which waits on no decision. Built in Core: the pointer's model (the inputs
+`motion`, `button`, `wheel`, `device` and `tick`; the cursor, its hiding and `ui.due`; a
+click as a touch's press; a wheel on the browser and the menu) and its drawing
+(`ui.cursor`, and the arrow `scene.screen.build` draws last) ([spec/ui.md](spec/ui.md)).
+Its speed is a constant until decision 7 says where the row `pointer.speed` is kept. Left,
+in ZLKTR-XZ:
 
 | Work | Closes | Checks |
 |---|---|---|
-| Devices found by capability at start and by uevent; levels read afresh after a loss | I1, I2, I4, L9, B7 | a machine case: plugged, pulled, plugged |
-| Keys and motion to `ui.Input`; the model's focus; the cursor and the marks drawn; `pointer.speed` | I1, U4 | a key, a motion and a click to a picture |
-| Both attached while two decks play | | the unit, the decks' counters and publications a second |
+| A pointing device and the touch panel found by one look at start and by uevent after; a pointer's buttons' levels read afresh after a loss | I1 for a pointer, I2, I4, L9 and B7 for input devices | a machine case: plugged, pulled, plugged |
+| A link's node that went away opened again at its uevent | L9 and B7 for the links | the links area: a node unbound and bound again |
+| Motion, buttons and the wheel to `ui.Input`, motion no more often than once in `motion_ms`; a `tick` when `ui.due` says; the cursor handed to the screen, and the painter's limits following the screen's list, which is the cursor's 31 commands longer | I1 for a pointer, R9 | a motion and a click to a picture; the motions given the step counted |
+| Attached while two decks play | | the unit, the decks' counters and the motions given the step a second |
+
+**The keys**, proposed, on decision 11:
+
+| Work | Closes | Checks |
+|---|---|---|
+| A keyboard found as the pointer is; keys to `ui.Input` by the table of decision 11; the model's focus and its marks drawn | I1 for a keyboard, U4 | a key to a picture |
+| Both attached while two decks play | | the unit, the decks' counters and the controller's counts of what the step is given |
 
 ### 5. Text and the on-screen keyboard
 

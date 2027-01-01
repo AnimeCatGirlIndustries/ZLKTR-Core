@@ -263,7 +263,7 @@ pub fn Of(comptime N: type) type {
             const t = @import("testing.zig").t0;
             const up: overlays.PanelView = .{ .vinyl = .{ .locked = true }, .overlay = (N.overlay_times.Times{}).adjust(t) };
             var list: List = .empty;
-            frame.build(&list, &.{ .{}, .{} }, null, .{ .selection = .{ .generation = 8, .selected = 10, .scroll = 7 }, .page = &page }, null, &.{ up, up }, .{ .lit_ns = t + std.time.ns_per_s, .refresh = 0 });
+            frame.build(&list, &.{ .{}, .{} }, null, .{ .selection = .{ .generation = 8, .selected = 10, .scroll = 7 }, .page = &page }, null, &.{ up, up }, .{ .x = layout.panel_width / 2, .y = layout.panel_height / 2 }, .{ .lit_ns = t + std.time.ns_per_s, .refresh = 0 });
             try testing.expectEqual(@as(u32, 0), list.dropped);
             list.reset();
             build(&list, .{ .selection = .{ .generation = 7, .selected = 10, .scroll = 7 }, .page = &page });

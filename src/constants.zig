@@ -293,6 +293,27 @@ pub const ui = struct {
     pub const menu_tabs_most = 8;
     /// The room for what one input leaves to be done.
     pub const effects_most = 16;
+    /// The parts of a pixel a cursor's place is kept in, so that motion slower than a pixel
+    /// a count adds up: fifths of a pixel.
+    pub const cursor_parts = 5;
+    /// How far one count of a pointing device's motion moves the cursor, in parts of a
+    /// pixel (`cursor_parts`): 5 is a pixel a count. PROVISIONAL: it stands in for the
+    /// settings row `pointer.speed`, whose place to be kept is decision 7 of the interface's
+    /// plan (docs/ui-plan.md).
+    pub const pointer_speed = 5;
+    /// How long after its last motion or press the cursor is hidden, in milliseconds.
+    /// PROVISIONAL: a first value for the owner's hand on the unit.
+    pub const cursor_hide_ms = 3_000;
+    /// The rows of the list on top one notch of a wheel scrolls. PROVISIONAL: a first value
+    /// for the owner's hand on the unit.
+    pub const wheel_rows = 3;
+    /// The least time between two `motion` inputs a caller sends for motion alone, in
+    /// milliseconds: a panel refresh. A caller sums a pointing device's motion between them,
+    /// so that a device's reports of motion, up to 1,000 a second, are at most 63 `motion`
+    /// inputs a second. A button's change or a notch sends the sum before it at once
+    /// besides, however soon after the last.
+    /// PROVISIONAL: a first value, unmeasured on the unit.
+    pub const motion_ms = 16;
 };
 
 /// The primitives between threads.

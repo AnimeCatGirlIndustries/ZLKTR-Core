@@ -40,6 +40,7 @@ comptime {
 
 pub const Browser = extern struct {
     listing: Listing = .{},
+    /// The row chosen, which a wheel may leave out of sight.
     selected: u8 = 0,
     /// The first row shown.
     scroll: u8 = 0,
@@ -87,6 +88,22 @@ pub const Browser = extern struct {
         if (browser.selected - browser.scroll >= fit) browser.scroll = browser.selected - fit + 1;
     }
 
+    /// The row chosen, to be acted on: only one in sight. One a wheel has left out of sight
+    /// is brought back into sight, and is acted on by the next asking: nobody saw what it was.
+    fn meant(browser: *Browser, fit: u8) ?u8 {
+        const row = browser.chosen() orelse return null;
+        const scroll = browser.scroll;
+        browser.find(fit);
+        return if (browser.scroll == scroll) row else null;
+    }
+
+    /// The page scrolled by `by` rows, held at its ends, where a row can be chosen. The
+    /// choice stays, in sight or not: the next move along the page brings the page back to it.
+    pub fn slide(browser: *Browser, by: i32, fit: u8) void {
+        if (browser.chosen() == null) return;
+        browser.scroll = @intCast(std.math.clamp(@as(i32, browser.scroll) +| by, 0, browser.listing.count -| fit));
+    }
+
     /// The row shown `n` from the top chosen.
     pub fn choose(browser: *Browser, n: u8) void {
         const row = browser.scroll +| n;
@@ -102,9 +119,9 @@ pub const Browser = extern struct {
         effects.add(.asked(.eject, .{ .generation = browser.listing.generation, .row = row }));
     }
 
-    /// The chosen row opened, where it can be entered.
-    pub fn open(browser: *Browser, effects: *Effects) void {
-        const row = browser.chosen() orelse return;
+    /// The chosen row opened, where it can be entered and is in sight of the `fit` rows shown.
+    pub fn open(browser: *Browser, fit: u8, effects: *Effects) void {
+        const row = browser.meant(fit) orelse return;
         if (Listing.has(browser.listing.opens, row)) browser.ask(.enter, effects);
     }
 
@@ -121,9 +138,10 @@ pub const Browser = extern struct {
         }
     }
 
-    /// The chosen file into a deck: nothing on a folder or among the sources.
-    pub fn load(browser: *Browser, deck: u8, effects: *Effects) void {
-        const row = browser.chosen() orelse return;
+    /// The chosen file into a deck, where it is in sight of the `fit` rows shown: nothing on a
+    /// folder or among the sources.
+    pub fn load(browser: *Browser, deck: u8, fit: u8, effects: *Effects) void {
+        const row = browser.meant(fit) orelse return;
         if (!browser.listing.inside or Listing.has(browser.listing.opens, row)) return;
         effects.add(.asked(.load, .{ .generation = browser.listing.generation, .row = row, .deck = deck }));
     }

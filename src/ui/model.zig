@@ -1,6 +1,6 @@
 //! The interface's state and the one function that changes it (docs/spec/ui.md, "The
 //! model"): what is over the decks, the menu's tab and how far it is scrolled, the file
-//! browser, the decks' panels and the pairing box.
+//! browser, the decks' panels, the pairing box, and a pointing device's cursor.
 const std = @import("std");
 const constants = @import("../constants.zig");
 const units = @import("../units.zig");
@@ -41,6 +41,49 @@ pub const Pairing = extern struct {
     }
 };
 
+/// The cursor a pointing device moves.
+const Cursor = extern struct {
+    /// When it was last used: it moved, a button of its device went down, or a wheel turned
+    /// while it was shown. Read only while `shown`.
+    used: units.MonoNs = .from(0),
+    /// Its place from the panel's top left, in parts of a pixel (`constants.ui.cursor_parts`),
+    /// so that motion slower than a pixel a count adds up.
+    x: i32 = 0,
+    y: i32 = 0,
+    shown: bool = false,
+    _: [7]u8 = @splat(0),
+
+    const parts = constants.ui.cursor_parts;
+
+    /// The pixel it is on.
+    fn place(self: Cursor) Input.Place {
+        return .{ .x = @intCast(@divFloor(self.x, parts)), .y = @intCast(@divFloor(self.y, parts)) };
+    }
+
+    /// Moved by a device's counts, `speed` parts of a pixel each, held to a panel of `width`
+    /// by `height` pixels, and shown.
+    fn move(self: *Cursor, at: units.MonoNs, by: Input.Motion, speed: i32, width: u15, height: u15) void {
+        self.x = held(self.x +| by.dx *| speed, width);
+        self.y = held(self.y +| by.dy *| speed, height);
+        self.use(at);
+    }
+
+    /// In use at a time: shown, and for a while after.
+    fn use(self: *Cursor, at: units.MonoNs) void {
+        self.used = at;
+        self.shown = true;
+    }
+
+    fn held(to: i32, pixels: u15) i32 {
+        return std.math.clamp(to, 0, @as(i32, pixels) * parts - 1);
+    }
+
+    /// When it is to be hidden, while it is shown.
+    fn hides(self: Cursor) ?units.MonoNs {
+        return if (self.shown) self.used.after(constants.ui.cursor_hide_ms * constants.time.ns_per_ms) else null;
+    }
+};
+
 pub const Model = extern struct {
     /// The panel over the decks: one at a time.
     over: Showing.Over = .none,
@@ -59,6 +102,8 @@ pub const Model = extern struct {
     /// Each deck's, by the deck's number.
     panels: [decks]Panel = @splat(.{}),
     pairing: Pairing = .{},
+    /// A pointing device's, on a panel of the scene's size.
+    cursor: Cursor = .{},
 
     pub const decks = 2;
 
@@ -89,7 +134,7 @@ pub const Model = extern struct {
     /// The menu's rows scrolled by `by`, held to the tab's rows less those shown.
     fn roll(model: *Model, comptime S: type, by: i32) void {
         const most: i32 = S.targets.scrollMost(model.tab_rows[model.tab]);
-        model.scroll = @intCast(std.math.clamp(@as(i32, model.scroll) + by, 0, most));
+        model.scroll = @intCast(std.math.clamp(@as(i32, model.scroll) +| by, 0, most));
     }
 
     /// What a control's action does.
@@ -101,14 +146,25 @@ pub const Model = extern struct {
             // with the browser closed a load puts it up, so that a file can be chosen
             .load_first, .load_second => if (model.over != .browser) {
                 model.put(.browser);
-            } else browser.load(@intFromBool(asked.action == .load_second), effects),
+            } else browser.load(@intFromBool(asked.action == .load_second), S.targets.browser_rows_fit, effects),
             .next => switch (model.over) {
                 .none => {},
                 .browser => browser.move(asked.value, S.targets.browser_rows_fit),
                 .menu => model.roll(S, asked.value),
             },
-            .activate => if (model.over == .browser) browser.open(effects),
+            .activate => if (model.over == .browser) browser.open(S.targets.browser_rows_fit, effects),
         }
+    }
+
+    /// What a finger or a pointing device's click at a place does, at a time: a deck's panel
+    /// or its opener there is opened or kept up, and a press presses what is there.
+    fn land(model: *Model, comptime S: type, at: units.MonoNs, on: Input.Touch, effects: *Effects) void {
+        const target = S.targets.at(on.place.x, on.place.y, model.showing(S, at));
+        switch (target.kind) {
+            .opener, .part, .panel => model.panels[target.deck].adjust(S, at),
+            else => {},
+        }
+        if (on.phase == .press) model.press(S, target, effects);
     }
 
     /// What a press on a target does.
@@ -119,7 +175,7 @@ pub const Model = extern struct {
             .browser_row_end => browser.end(target.index, effects),
             .browser_button => switch (@as(S.targets.BrowserPart, @fromBackingInt(@intCast(target.index)))) {
                 .close => model.shut(),
-                .open => browser.open(effects),
+                .open => browser.open(S.targets.browser_rows_fit, effects),
                 .up => browser.turn(.up, effects),
                 .previous => browser.turn(.previous, effects),
                 .next => browser.turn(.next, effects),
@@ -142,8 +198,20 @@ pub const Model = extern struct {
 };
 
 comptime {
-    for (.{ Panel, Pairing, Model }) |T| @import("layout.zig").whole(T);
+    for (.{ Cursor, Panel, Pairing, Model }) |T| @import("layout.zig").whole(T);
     std.debug.assert(@sizeOf(Model) <= constants.ui.model_most_bytes);
+    // its size and each field's place, in bytes: a layout that moves one fails here
+    std.debug.assert(@sizeOf(Model) == 112);
+    std.debug.assert(@offsetOf(Model, "over") == 0);
+    std.debug.assert(@offsetOf(Model, "tab") == 1);
+    std.debug.assert(@offsetOf(Model, "scroll") == 2);
+    std.debug.assert(@offsetOf(Model, "beneath") == 3);
+    std.debug.assert(@offsetOf(Model, "tab_rows") == 4);
+    std.debug.assert(@offsetOf(Model, "browser") == 12);
+    std.debug.assert(@offsetOf(Model, "_") == 36 and @sizeOf(@FieldType(Model, "_")) == 4);
+    std.debug.assert(@offsetOf(Model, "panels") == 40);
+    std.debug.assert(@offsetOf(Model, "pairing") == 72);
+    std.debug.assert(@offsetOf(Model, "cursor") == 88);
 }
 
 /// The model after one input. `S` is the scene at the target's layout, whose targets say
@@ -156,16 +224,53 @@ pub fn step(comptime S: type, model: *Model, input: *const Input, effects: *Effe
     switch (input.what) {
         .action => model.act(S, input.of.action, effects),
         .touch => {
-            const touched = input.of.touch;
-            const target = S.targets.at(touched.place.x, touched.place.y, model.showing(S, input.at));
-            // a deck's panel or its opener under the finger: the panel opened, or kept up
-            switch (target.kind) {
-                .opener, .part, .panel => model.panels[target.deck].adjust(S, input.at),
-                else => {},
+            // a finger on the panel: the pointer is not what is in use
+            model.cursor.shown = false;
+            model.land(S, input.at, input.of.touch, effects);
+        },
+        .motion => {
+            const by = input.of.motion;
+            // a motion of nothing is no use of the cursor
+            if (by.dx != 0 or by.dy != 0) model.cursor.move(input.at, by, constants.ui.pointer_speed, S.layout.panel_width, S.layout.panel_height);
+        },
+        .button => if (input.of.button.down) {
+            const seen = model.cursor.shown;
+            model.cursor.use(input.at);
+            // a click with the cursor hidden only shows it: nobody saw what it was on
+            if (seen and input.of.button.button == .primary) model.land(S, input.at, .{ .place = model.cursor.place(), .phase = .press }, effects);
+        },
+        .wheel => if (input.of.wheel.notches != 0) {
+            // it keeps a cursor that is shown, and does not bring back a hidden one
+            if (model.cursor.shown) model.cursor.used = input.at;
+            const rows = input.of.wheel.notches *| constants.ui.wheel_rows;
+            switch (model.over) {
+                .none => {},
+                .browser => model.browser.slide(rows, S.targets.browser_rows_fit),
+                .menu => model.roll(S, rows),
             }
-            if (touched.phase == .press) model.press(S, target, effects);
+        },
+        .device => switch (input.of.device.kind) {
+            // the last one gone hides the cursor; one that comes changes nothing
+            .pointer => if (!input.of.device.present) {
+                model.cursor.shown = false;
+            },
+        },
+        .tick => if (model.cursor.hides()) |at| {
+            if (input.at.value() >= at.value()) model.cursor.shown = false;
         },
     }
+}
+
+/// When the model next needs the time, which its caller sends as a `tick` at that time or
+/// after: when the cursor is to be hidden. Null when nothing is due, and no timer is needed.
+pub fn due(model: *const Model) ?units.MonoNs {
+    return model.cursor.hides();
+}
+
+/// The pixel the cursor's tip is on while it is shown, as the scene draws it
+/// (`scene.screen.build`); null while it is hidden.
+pub fn cursor(model: *const Model) ?Input.Place {
+    return if (model.cursor.shown) model.cursor.place() else null;
 }
 
 /// A deck's brake, start or lift changed by its own control at a time: its panel shows it.
@@ -221,10 +326,15 @@ fn boxOf(of: Target) targets.Box {
     };
 }
 
+/// The middle of a target's place.
+fn middle(target: Target) Input.Place {
+    const b = boxOf(target);
+    return .{ .x = @intCast(b.x + @as(i32, b.w / 2)), .y = @intCast(b.y + @as(i32, b.h / 2)) };
+}
+
 /// A finger's report at the middle of a target's place.
 fn touch(at: u64, phase: Input.Phase, target: Target) Input {
-    const b = boxOf(target);
-    return .happened(.from(at), .touch, .{ .place = .{ .x = @intCast(b.x + @as(i32, b.w / 2)), .y = @intCast(b.y + @as(i32, b.h / 2)) }, .phase = phase });
+    return .happened(.from(at), .touch, .{ .place = middle(target), .phase = phase });
 }
 
 /// A step that leaves nothing to be done, checked.
@@ -567,4 +677,410 @@ test "the pairing box takes a press before the browser; CANCEL ends the code tha
     // gone: the same place is the browser's
     try testing.expect(model.showing(TestScene, .from(t + targets.pairing_said_ns - 1)).pairing);
     try testing.expect(!model.showing(TestScene, .from(t + targets.pairing_said_ns)).pairing);
+}
+
+const hide_ns = constants.ui.cursor_hide_ms * constants.time.ns_per_ms;
+/// The panel, in pixels.
+const wide = TestScene.layout.panel_width;
+const tall = TestScene.layout.panel_height;
+/// A pointing device's counts a pixel, at the speed the step moves the cursor by.
+const counts = constants.ui.cursor_parts / constants.ui.pointer_speed;
+comptime {
+    std.debug.assert(constants.ui.cursor_parts % constants.ui.pointer_speed == 0);
+}
+
+fn moved(model: *Model, at: u64, dx: i32, dy: i32) void {
+    given(model, &.happened(.from(at), .motion, .{ .dx = dx, .dy = dy }));
+}
+
+/// The cursor moved to a place, from wherever it is.
+fn pointed(model: *Model, at: u64, place: Input.Place) void {
+    moved(model, at, std.math.minInt(i32), std.math.minInt(i32));
+    moved(model, at, @as(i32, place.x) * counts, @as(i32, place.y) * counts);
+}
+
+/// A button of the pointing device gone down.
+fn click(at: u64, button: Input.Button) Input {
+    return .happened(.from(at), .button, .{ .button = button, .down = true });
+}
+
+fn tick(at: u64) Input {
+    return .happened(.from(at), .tick, .{});
+}
+
+/// A pointing device there, or the last one gone.
+fn plugged(at: u64, present: bool) Input {
+    return .happened(.from(at), .device, .{ .kind = .pointer, .present = present });
+}
+
+fn wheeled(model: *Model, at: u64, notches: i32) void {
+    given(model, &.happened(.from(at), .wheel, .{ .notches = notches }));
+}
+
+test "motion moves the cursor by its speed and shows it, and does nothing else: no target is pressed and no panel opens" {
+    var model = browsing(folder);
+    const before = model;
+    try testing.expectEqual(null, cursor(&model));
+    // onto a deck's block, whose panel a finger there opens
+    const block = middle(.{ .kind = .opener, .deck = 1 });
+    moved(&model, 1, @as(i32, block.x) * counts, @as(i32, block.y) * counts);
+    try testing.expectEqual(block, cursor(&model).?);
+    // and on to a row of the browser, which a finger there chooses
+    const row = middle(.{ .kind = .browser_row, .index = 3 });
+    moved(&model, 2, @as(i32, row.x - block.x) * counts, @as(i32, row.y - block.y) * counts);
+    try testing.expectEqual(row, cursor(&model).?);
+    // all but the cursor is as it was
+    model.cursor = before.cursor;
+    try testing.expectEqual(before, model);
+}
+
+test "the cursor is held to the panel at each of its edges; the largest counts neither wrap nor leave it" {
+    var model: Model = .{};
+    moved(&model, 1, 400 * counts, 240 * counts);
+    const most = std.math.maxInt(i32);
+    const least = std.math.minInt(i32);
+    for ([_]struct { i32, i32, Input.Place }{
+        // past the right edge, the top, the left and the bottom
+        .{ wide * counts, 0, .{ .x = wide - 1, .y = 240 } },
+        .{ 0, -tall * counts, .{ .x = wide - 1, .y = 0 } },
+        .{ -wide * counts, 0, .{ .x = 0, .y = 0 } },
+        .{ 0, tall * counts, .{ .x = 0, .y = tall - 1 } },
+        .{ most, least, .{ .x = wide - 1, .y = 0 } },
+        .{ least, most, .{ .x = 0, .y = tall - 1 } },
+    }) |case| {
+        moved(&model, 2, case[0], case[1]);
+        try testing.expectEqual(case[2], cursor(&model).?);
+    }
+    // nothing past an edge is kept: a pixel back is a pixel back
+    moved(&model, 3, counts, -counts);
+    try testing.expectEqual(Input.Place{ .x = 1, .y = tall - 2 }, cursor(&model).?);
+}
+
+test "motion adds up across inputs; slower than a pixel a count, what is less than a pixel is kept" {
+    var model: Model = .{};
+    for (0..7) |n| moved(&model, n, 1, 2);
+    try testing.expectEqual(@as(i32, 7 * constants.ui.pointer_speed), model.cursor.x);
+    try testing.expectEqual(Input.Place{ .x = 7 / counts, .y = 14 / counts }, cursor(&model).?);
+    // at a part of a pixel a count, the parts of a pixel are a pixel however the counts come
+    var slow: Cursor = .{};
+    for (1..Cursor.parts) |n| {
+        slow.move(.from(n), .{ .dx = 1, .dy = 0 }, 1, wide, tall);
+        try testing.expectEqual(Input.Place{ .x = 0, .y = 0 }, slow.place());
+    }
+    slow.move(.from(9), .{ .dx = 1, .dy = 0 }, 1, wide, tall);
+    try testing.expectEqual(Input.Place{ .x = 1, .y = 0 }, slow.place());
+}
+
+test "the cursor hides a while after its last motion or press, at the first tick at or after the time that is due" {
+    var model: Model = .{};
+    // nothing is due, and a tick is nothing
+    try testing.expectEqual(null, due(&model));
+    given(&model, &tick(5));
+    try testing.expectEqual(Model{}, model);
+    moved(&model, 10, 1, 1);
+    try testing.expectEqual(hide_ns + 10, due(&model).?.value());
+    // held at an edge it does not move, and is in use all the same
+    moved(&model, 500, -100, -100);
+    try testing.expectEqual(hide_ns + 500, due(&model).?.value());
+    // a tick asked for before that motion comes early: the cursor stays, and the same time is due
+    given(&model, &tick(hide_ns + 10));
+    try testing.expect(cursor(&model) != null);
+    try testing.expectEqual(hide_ns + 500, due(&model).?.value());
+    // a press of any button is use
+    given(&model, &click(600, .secondary));
+    try testing.expectEqual(hide_ns + 600, due(&model).?.value());
+    given(&model, &tick(hide_ns + 599));
+    try testing.expect(cursor(&model) != null);
+    given(&model, &tick(hide_ns + 600));
+    try testing.expectEqual(null, cursor(&model));
+    try testing.expectEqual(null, due(&model));
+    // a tick that comes late hides it as well
+    moved(&model, 3 * hide_ns, 1, 1);
+    given(&model, &tick(9 * hide_ns));
+    try testing.expectEqual(null, cursor(&model));
+}
+
+test "a touch hides the cursor and leaves its place: the next motion goes on from there" {
+    var model: Model = .{};
+    moved(&model, 1, 100 * counts, 100 * counts);
+    given(&model, &.happened(.from(2), .touch, .{ .place = .{ .x = 5, .y = 5 }, .phase = .press }));
+    try testing.expect(cursor(&model) == null and due(&model) == null);
+    moved(&model, 3, counts, 0);
+    try testing.expectEqual(Input.Place{ .x = 101, .y = 100 }, cursor(&model).?);
+    // a finger that moves hides it too
+    given(&model, &.happened(.from(4), .touch, .{ .place = .{ .x = 5, .y = 5 }, .phase = .move }));
+    try testing.expectEqual(null, cursor(&model));
+}
+
+test "a pointing device that comes changes nothing; one gone hides the cursor, which the next motion shows where it was" {
+    var model: Model = .{};
+    given(&model, &plugged(1, true));
+    try testing.expectEqual(Model{}, model);
+    // nor with the cursor shown, said a second time
+    moved(&model, 3, counts, counts);
+    const shown = model;
+    given(&model, &plugged(4, true));
+    try testing.expectEqual(shown, model);
+    // said twice that one is there, once that none is: the cursor is hidden
+    given(&model, &plugged(5, false));
+    try testing.expect(cursor(&model) == null and due(&model) == null);
+    // one that comes again finds the cursor hidden, where it was
+    const hidden = model;
+    given(&model, &plugged(6, true));
+    try testing.expectEqual(hidden, model);
+    moved(&model, 7, counts, 0);
+    try testing.expectEqual(Input.Place{ .x = 2, .y = 1 }, cursor(&model).?);
+}
+
+test "a motion of nothing is no use: the model is as it was, a hidden cursor stays hidden and the time due is not renewed" {
+    const bytes = std.mem.asBytes;
+    var model = browsing(folder);
+    const hidden = model;
+    moved(&model, 1, 0, 0);
+    try testing.expectEqualSlices(u8, bytes(&hidden), bytes(&model));
+    try testing.expect(cursor(&model) == null and due(&model) == null);
+    moved(&model, 2, counts, counts);
+    const shown = model;
+    moved(&model, 500, 0, 0);
+    try testing.expectEqualSlices(u8, bytes(&shown), bytes(&model));
+    try testing.expectEqual(hide_ns + 2, due(&model).?.value());
+}
+
+/// A place where a target is what is found, with this over the decks.
+fn spot(target: Target, showing: Showing) Input.Place {
+    const b = boxOf(target);
+    var y: i32 = b.y;
+    while (y < b.y + @as(i32, b.h)) : (y += 1) {
+        var x: i32 = b.x;
+        while (x < b.x + @as(i32, b.w)) : (x += 1) {
+            if (std.meta.eql(target, targets.at(x, y, showing))) return .{ .x = @intCast(x), .y = @intCast(y) };
+        }
+    }
+    unreachable;
+}
+
+/// A touch and a click at a target's place leave the same, but for the cursor; how many
+/// effects each left.
+fn same(from: Model, at: u64, target: Target) !usize {
+    const place = spot(target, from.showing(TestScene, .from(at)));
+    var by_touch = from;
+    var by_click = from;
+    pointed(&by_click, at, place);
+    const touched = left(&by_touch, &.happened(.from(at), .touch, .{ .place = place, .phase = .press }));
+    const clicked = left(&by_click, &click(at, .primary));
+    try testing.expectEqualSlices(Effect, touched.slice(), clicked.slice());
+    // the click leaves the cursor shown where it was, the touch none
+    try testing.expectEqual(place, cursor(&by_click).?);
+    try testing.expectEqual(null, cursor(&by_touch));
+    by_click.cursor = by_touch.cursor;
+    try testing.expectEqual(by_touch, by_click);
+    // a deck's own places open its panel or keep it up; nothing else does
+    for (from.panels, by_touch.panels, 0..) |was, is, deck| {
+        const its = target.deck == deck and switch (target.kind) {
+            .opener, .part, .panel => true,
+            else => false,
+        };
+        try testing.expectEqual(if (its) at else was.adjusted.value(), is.adjusted.value());
+    }
+    return touched.count;
+}
+
+test "a touch and a click on one target leave the same model and effects" {
+    const buttons = std.enums.values(targets.BrowserPart);
+    var on: [buttons.len + 3]Target = undefined;
+    for (buttons, on[0..buttons.len]) |part, *each| each.* = .{ .kind = .browser_button, .index = @backingInt(part) };
+    on[buttons.len..].* = .{ .{ .kind = .browser_row_end, .index = 1 }, .{ .kind = .browser_row, .index = 2 }, .{ .kind = .opener, .deck = 1 } };
+    var did: usize = 0;
+    for ([_]Listing{ folder, sources }) |listing| for (on) |target| {
+        did += try same(browsing(listing), 1, target);
+    };
+    // open, up, next and refresh in the folder; open and an eject among the sources
+    try testing.expectEqual(@as(usize, 6), did);
+
+    // the menu's tabs, which ask nothing, and a row, which is left to its caller
+    const rows = menu(&.{3});
+    for (0..TestScene.layout.menu_tabs) |i| {
+        try testing.expectEqual(@as(usize, 0), try same(rows, 1, .{ .kind = .menu_tab, .index = @intCast(i) }));
+    }
+    try testing.expectEqual(@as(usize, 1), try same(rows, 1, .{ .kind = .menu_row, .index = 1 }));
+
+    // the panels whole and a code standing, over the browser
+    var model = browsing(folder);
+    const t = 10 * stay_ns;
+    for (0..Model.decks) |deck| adjusted(TestScene, &model, @intCast(deck), .from(t));
+    paired(&model, .{ .standing = true });
+    did = 0;
+    for ([_]Target{
+        .{ .kind = .part, .deck = 0, .index = @backingInt(targets.Part.half) },
+        .{ .kind = .part, .deck = 1, .index = @backingInt(targets.Part.lock) },
+        .{ .kind = .panel, .deck = 1 },
+        .{ .kind = .pairing, .index = @backingInt(targets.PairingPart.box) },
+        .{ .kind = .pairing, .index = @backingInt(targets.PairingPart.cancel) },
+    }) |target| did += try same(model, t + pop_ns, target);
+    // the two parts and CANCEL: the panel's and the box's own places ask nothing
+    try testing.expectEqual(@as(usize, 3), did);
+}
+
+test "only the primary button's press presses, and only with the cursor shown: a click with it hidden shows it where it is and presses nothing" {
+    const close: Target = .{ .kind = .browser_button, .index = @backingInt(targets.BrowserPart.close) };
+    var model = browsing(folder);
+    pointed(&model, 1, middle(close));
+    given(&model, &tick(1 + hide_ns));
+    try testing.expectEqual(null, cursor(&model));
+    // hidden: the first click shows it where it is, and CLOSE is not pressed
+    given(&model, &click(2 + hide_ns, .primary));
+    try testing.expectEqual(middle(close), cursor(&model).?);
+    try testing.expectEqual(Showing.Over.browser, model.over);
+    // the other buttons press nothing, and a button going up is nothing at all
+    given(&model, &click(3 + hide_ns, .secondary));
+    given(&model, &click(4 + hide_ns, .middle));
+    const before = model;
+    given(&model, &.happened(.from(5 + hide_ns), .button, .{ .button = .primary, .down = false }));
+    try testing.expectEqual(before, model);
+    try testing.expectEqual(Showing.Over.browser, model.over);
+    given(&model, &click(6 + hide_ns, .primary));
+    try testing.expectEqual(Showing.Over.none, model.over);
+    // hidden again, another button's press shows it too
+    given(&model, &tick(6 + 2 * hide_ns));
+    given(&model, &click(7 + 2 * hide_ns, .middle));
+    try testing.expectEqual(middle(close), cursor(&model).?);
+}
+
+test "clicks alone keep the cursor shown: each renews the time it is hidden at, and so does the one that shows it once hidden" {
+    const next: Target = .{ .kind = .browser_button, .index = @backingInt(targets.BrowserPart.next) };
+    var model = browsing(folder);
+    pointed(&model, 0, middle(next));
+    try testing.expectEqual(@as(usize, 1), left(&model, &click(hide_ns - 1, .primary)).count);
+    try testing.expectEqual(2 * hide_ns - 1, due(&model).?.value());
+    // the time the motion alone would have hidden it at passes
+    given(&model, &tick(hide_ns));
+    try testing.expect(cursor(&model) != null);
+    given(&model, &tick(2 * hide_ns - 1));
+    try testing.expectEqual(null, cursor(&model));
+    given(&model, &click(3 * hide_ns, .primary));
+    try testing.expectEqual(4 * hide_ns, due(&model).?.value());
+}
+
+test "a wheel scrolls the browser's page by its rows a notch, held at its ends; the row chosen stays, and the next move brings the page back to it" {
+    const fit = targets.browser_rows_fit;
+    var model = browsing(folder);
+    wheeled(&model, 1, 1);
+    try testing.expectEqual(@as(u8, constants.ui.wheel_rows), model.browser.scroll);
+    try testing.expectEqual(@as(u8, 0), model.browser.selected);
+    wheeled(&model, 2, std.math.maxInt(i32));
+    try testing.expectEqual(folder.count - fit, model.browser.scroll);
+    // the choice is out of sight: the next move along the page brings the page back to it
+    acted(&model, .next, 1);
+    try testing.expectEqual(@as(u8, 1), model.browser.selected);
+    try testing.expectEqual(@as(u8, 1), model.browser.scroll);
+    wheeled(&model, 3, std.math.minInt(i32));
+    try testing.expectEqual(@as(u8, 0), model.browser.scroll);
+    wheeled(&model, 4, 2);
+    wheeled(&model, 5, -1);
+    try testing.expectEqual(@as(u8, constants.ui.wheel_rows), model.browser.scroll);
+    try testing.expectEqual(@as(u8, 1), model.browser.selected);
+    // a page that fits does not scroll
+    var short = browsing(sources);
+    wheeled(&short, 1, 1);
+    try testing.expectEqual(browsing(sources), short);
+}
+
+test "a load, a push or OPEN on a row a wheel left out of sight only brings the page back to it; the next one acts" {
+    const fit = targets.browser_rows_fit;
+    const open: Target = .{ .kind = .browser_button, .index = @backingInt(targets.BrowserPart.open) };
+    var files = folder;
+    files.opens = 0b1;
+    // a row, the wheel's turn that leaves it above or below those shown, the first row shown
+    // once it is back, and what is then asked
+    for ([_]struct { u8, i32, u8, Effect.What, u8, Input }{
+        .{ 2, 100, 2, .load, 0, .happened(.from(3), .action, .{ .action = .load_first }) },
+        .{ 20, -100, 20 - fit + 1, .load, 1, .happened(.from(3), .action, .{ .action = .load_second }) },
+        .{ 0, 100, 0, .enter, 0, .happened(.from(3), .action, .{ .action = .activate }) },
+        .{ 0, 100, 0, .enter, 0, touch(3, .press, open) },
+    }) |case| {
+        const row, const turned, const first, const what, const deck, const input = case;
+        var model = browsing(files);
+        acted(&model, .next, row);
+        wheeled(&model, 2, turned);
+        try testing.expect(row < model.browser.scroll or row >= model.browser.scroll + fit);
+        given(&model, &input);
+        try testing.expectEqual(first, model.browser.scroll);
+        try testing.expectEqual(row, model.browser.selected);
+        try testing.expect(!model.browser.pending);
+        try testing.expectEqualSlices(Effect, &.{.asked(what, .{ .generation = files.generation, .row = row, .deck = deck })}, left(&model, &input).slice());
+    }
+}
+
+test "a wheel scrolls nothing while a page is asked for or not ready" {
+    var model = browsing(folder);
+    wheeled(&model, 1, 1);
+    try testing.expectEqual(@as(usize, 1), left(&model, &touch(2, .press, .{ .kind = .browser_button, .index = @backingInt(targets.BrowserPart.next) })).count);
+    wheeled(&model, 3, 1);
+    try testing.expectEqual(@as(u8, constants.ui.wheel_rows), model.browser.scroll);
+    refused(&model);
+    wheeled(&model, 4, 1);
+    try testing.expectEqual(@as(u8, 2 * constants.ui.wheel_rows), model.browser.scroll);
+    var reading = folder;
+    reading.ready = false;
+    var unread = browsing(reading);
+    wheeled(&unread, 1, 1);
+    try testing.expectEqual(browsing(reading), unread);
+}
+
+test "a wheel scrolls the menu's rows by its rows a notch, held at both ends to the tab's rows less those shown" {
+    const fit: u8 = @intCast(targets.rows_fit);
+    const by = constants.ui.wheel_rows;
+    var model = menu(&.{ 1, fit + 2 * by + 1 });
+    // the first tab's rows fit: nothing scrolls
+    wheeled(&model, 1, 1);
+    try testing.expectEqual(@as(u8, 0), model.scroll);
+    given(&model, &touch(1, .press, .{ .kind = .menu_tab, .index = 1 }));
+    const before = model;
+    wheeled(&model, 2, 1);
+    try testing.expectEqual(@as(u8, by), model.scroll);
+    wheeled(&model, 3, 1);
+    try testing.expectEqual(@as(u8, 2 * by), model.scroll);
+    // a notch more than its rows: held at the last
+    wheeled(&model, 4, 1);
+    try testing.expectEqual(@as(u8, 2 * by + 1), model.scroll);
+    wheeled(&model, 5, std.math.maxInt(i32));
+    try testing.expectEqual(@as(u8, 2 * by + 1), model.scroll);
+    wheeled(&model, 6, -1);
+    try testing.expectEqual(@as(u8, by + 1), model.scroll);
+    wheeled(&model, 7, std.math.minInt(i32));
+    try testing.expectEqual(@as(u8, 0), model.scroll);
+    wheeled(&model, 8, -1);
+    // the tab and the rest are as they were
+    try testing.expectEqual(before, model);
+}
+
+test "with neither the menu nor the browser over the decks a wheel scrolls nothing" {
+    var model: Model = .{ .tab_rows = @splat(40) };
+    listed(&model, folder);
+    const before = model;
+    wheeled(&model, 1, 2);
+    wheeled(&model, 2, -2);
+    try testing.expectEqual(before, model);
+}
+
+test "a wheel keeps a cursor that is shown, and does not bring back one that is hidden" {
+    var model: Model = .{};
+    const t = 10 * hide_ns;
+    wheeled(&model, t, 1);
+    try testing.expectEqual(Model{}, model);
+    moved(&model, t, counts, counts);
+    wheeled(&model, t + 5, 1);
+    try testing.expectEqual(t + 5 + hide_ns, due(&model).?.value());
+    try testing.expectEqual(Input.Place{ .x = 1, .y = 1 }, cursor(&model).?);
+    given(&model, &tick(t + 5 + hide_ns));
+    wheeled(&model, t + 6 + hide_ns, 1);
+    try testing.expect(cursor(&model) == null and due(&model) == null);
+}
+
+test "a wheel turned by nothing is no use of the cursor" {
+    var model: Model = .{};
+    moved(&model, 7, counts, counts);
+    const before = model;
+    wheeled(&model, 9, 0);
+    try testing.expectEqual(before, model);
 }

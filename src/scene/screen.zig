@@ -1,5 +1,6 @@
 //! The whole screen: the decks' view, the settings menu over it while it is open, the pairing
-//! code's box over that while it is up, and each deck's brake and start overlay over all.
+//! code's box over that while it is up, each deck's brake and start overlay over those, and a
+//! pointing device's cursor over all.
 //! The frame's list is made to hold all of them at their largest. And the frame's place in time: when
 //! it is lit, and which of the panel's refreshes it is, which the screen's one blink counts.
 const std = @import("std");
@@ -13,11 +14,12 @@ pub fn Of(comptime N: type) type {
         const menu = N.menu;
         const browser = N.browser;
         const pairing = N.pairing;
+        const cursor = N.cursor;
         const palette = N.palette;
 
         pub const List = draw.List(.{
-            .commands = decks.worst.commands + @max(menu.worst.commands, browser.worst.commands) + pairing.worst.commands + overlay.worst.commands,
-            .glyphs = decks.worst.glyphs + @max(menu.worst.glyphs, browser.worst.glyphs) + pairing.worst.glyphs + overlay.worst.glyphs,
+            .commands = decks.worst.commands + @max(menu.worst.commands, browser.worst.commands) + pairing.worst.commands + overlay.worst.commands + cursor.worst.commands,
+            .glyphs = decks.worst.glyphs + @max(menu.worst.glyphs, browser.worst.glyphs) + pairing.worst.glyphs + overlay.worst.glyphs + cursor.worst.glyphs,
         });
 
         /// A frame's place in time.
@@ -45,13 +47,14 @@ pub fn Of(comptime N: type) type {
         }
 
         /// The frame for these decks, the browser or else the menu if one is open, the pairing code's
-        /// box if it is up, and the decks' panels, written into `list` from nothing: in that order,
-        /// each over the last.
-        pub fn build(list: *List, deck_views: *const [N.deck_count]decks.DeckView, open: ?menu.Shown, files: ?browser.Shown, code: ?*const pairing.Pairing, overlays: *const [N.deck_count]overlay.PanelView, frame: Frame) void {
+        /// box if it is up, the decks' panels, and the cursor at `pointer` while one is shown
+        /// (`ui.cursor`), written into `list` from nothing: in that order, each over the last.
+        pub fn build(list: *List, deck_views: *const [N.deck_count]decks.DeckView, open: ?menu.Shown, files: ?browser.Shown, code: ?*const pairing.Pairing, overlays: *const [N.deck_count]overlay.PanelView, pointer: ?cursor.Place, frame: Frame) void {
             decks.build(list, deck_views, frame.blinkOn());
             if (files) |f| browser.build(list, f) else if (open) |m| menu.build(list, m);
             if (code) |p| pairing.build(list, p, frame.lit_ns);
             overlay.build(list, overlays, frame);
+            if (pointer) |place| cursor.build(list, place);
         }
 
         /// The frame while the panel is dark: the ground alone, behind it.
@@ -65,7 +68,7 @@ pub fn Of(comptime N: type) type {
         test "while the panel is dark the frame is the ground alone" {
             var list: List = .empty;
             const name: [8]u8 = @splat('W');
-            build(&list, &.{ .{ .name = &name }, .{} }, null, null, null, &.{ .{}, .{} }, .{ .lit_ns = 0, .refresh = 0 });
+            build(&list, &.{ .{ .name = &name }, .{} }, null, null, null, &.{ .{}, .{} }, null, .{ .lit_ns = 0, .refresh = 0 });
             ground(&list);
             try testing.expectEqual(@as(usize, 1), list.items().len);
             try testing.expectEqual(draw.Rect{ .x = 0, .y = 0, .w = 800, .h = 480 }, list.items()[0].rect);
@@ -95,7 +98,7 @@ pub fn Of(comptime N: type) type {
             try testing.expectEqual(@as(u64, 300), refreshOf(last, period, last.at_ns - period));
         }
 
-        test "the frame at its largest, both decks, the menu open on INFO, a code standing and both overlays, fits the list: nothing is dropped" {
+        test "the frame at its largest, both decks, the menu open on INFO, a code standing, both overlays and the cursor, fits the list: nothing is dropped, and the cursor is drawn last" {
             var list: List = .empty;
             const name: [64]u8 = @splat('W');
             const full: decks.DeckView = .{ .name = &name, .playing = false, .tempo_ppm = -150_000, .overview = true, .detail = true, .at = 1, .frames = 2 };
@@ -107,14 +110,28 @@ pub fn Of(comptime N: type) type {
             var rows: [19]menu.Row = undefined;
             for (&rows) |*row| row.* = .{ .label = &long, .value = &long, .touch = true };
             const code: pairing.Pairing = .{ .code = .{ 8, 8, 8, 8, 8, 8 }, .until_ns = t + 30 * std.time.ns_per_s, .tries = 3 };
-            build(&list, &.{ full, full }, .{ .tabs = &.{ "DECK", "MIXER", "SYSTEM", "INFO", "NETWORK" }, .tab = 3, .rows = &rows }, null, &code, &.{ up, up }, .{ .lit_ns = t + std.time.ns_per_s, .refresh = 0 });
+            const shown: menu.Shown = .{ .tabs = &.{ "DECK", "MIXER", "SYSTEM", "INFO", "NETWORK" }, .tab = 3, .rows = &rows };
+            const frame: Frame = .{ .lit_ns = t + std.time.ns_per_s, .refresh = 0 };
+            // on the code's box, with all of the arrow on the panel
+            const place: cursor.Place = .{ .x = layout.panel_width / 2, .y = layout.panel_height / 2 };
+            build(&list, &.{ full, full }, shown, null, &code, &.{ up, up }, place, frame);
             try testing.expectEqual(@as(u32, 0), list.dropped);
             // within every view's largest; and the menu and the code's box are there, over these
             // decks and the overlays at their largest
-            try testing.expect(list.items().len <= decks.worst.commands + menu.worst.commands + pairing.worst.commands + overlay.worst.commands);
+            try testing.expect(list.items().len <= decks.worst.commands + menu.worst.commands + pairing.worst.commands + overlay.worst.commands + cursor.worst.commands);
             var alone: List = .empty;
             decks.build(&alone, &.{ full, full }, true);
-            try testing.expect(list.items().len > alone.items().len + overlay.worst.commands);
+            try testing.expect(list.items().len > alone.items().len + overlay.worst.commands + cursor.worst.commands);
+            // the frame with no cursor shown, then the arrow by itself
+            var hidden: List = .empty;
+            build(&hidden, &.{ full, full }, shown, null, &code, &.{ up, up }, null, frame);
+            var arrow: List = .empty;
+            cursor.build(&arrow, place);
+            try testing.expectEqual(@as(usize, cursor.worst.commands), arrow.items().len);
+            try testing.expectEqual(hidden.items().len + arrow.items().len, list.items().len);
+            try testing.expectEqualSlices(draw.Cmd, hidden.items(), list.items()[0..hidden.items().len]);
+            try testing.expectEqualSlices(draw.Cmd, arrow.items(), list.items()[hidden.items().len..]);
+            try testing.expectEqualSlices(draw.text.Placed, hidden.placed(), list.placed());
         }
     };
 }

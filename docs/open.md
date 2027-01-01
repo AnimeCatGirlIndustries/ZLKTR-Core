@@ -18,5 +18,6 @@ decisions below determine what can be built next.
 | O49 | Pairing keys kept across a restart: proposed in [device keys](spec/device-keys.md#pairing-keys-across-a-restart) | The owner's yes to the deck's use of its `config` volume and to what a stolen deck then opens, then the file in Core |
 | Audio | Exact MP3 audio region | Stable [audio keys](spec/audio-key.md) |
 | Deck | Reverse motion and loop-start handling | [Deck behavior](spec/deck.md) and physical checks |
+| Interface | Where the row `pointer.speed` is kept ([the interface's plan](ui-plan.md#decisions-for-the-owner), decision 7); the cursor's hiding, a wheel's rows and the least time between two motions a caller sends for motion alone, first values | The pointer's speed as a setting; `constants.ui`'s four provisional values, settled on the unit: by the owner's hand, and for the time between motions by its counters with a pointer moving |
 
 See [development](plan.md) for current capabilities and verification boundaries.

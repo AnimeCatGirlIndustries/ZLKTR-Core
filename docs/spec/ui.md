@@ -1,16 +1,19 @@
 # ui: the interface's state, what it is sent and what it shows
 
 **Built in part** (`src/ui`), with the controller's controls step as its user: what is
-over the decks, the menu's tab and scroll, the browser, the decks' panels and the pairing
-box; `ui.step`, `ui.listed`, `ui.refused`, `ui.adjusted`, `ui.paired` and `ui.browsed`; the
-inputs `action` (of `menu`, `browser`, `next`, `activate`, `load_first` and `load_second`)
-and `touch`; the effects for a page asked for, `load`, `eject`, `cancel`, `part` and `row`.
+over the decks, the menu's tab and scroll, the browser, the decks' panels, the pairing
+box and a pointing device's cursor; `ui.step`, `ui.listed`, `ui.refused`, `ui.adjusted`,
+`ui.paired`, `ui.browsed`, `ui.due` and `ui.cursor`; the inputs `action` (of `menu`,
+`browser`, `next`, `activate`, `load_first` and `load_second`), `touch`, `motion`,
+`button`, `wheel`, `device` (of a pointer) and `tick`; the effects for a page asked for,
+`load`, `eject`, `cancel`, `part` and `row`.
 The rest is **proposed**, in [the plan](../ui-plan.md)'s order, and each section says which
-of it is built: the other inputs and actions, the hotkeys, the focus, the cursor and the
-pointer, the text field and the on-screen keyboard, the settings and the store in the
+of it is built: the other inputs and actions, the hotkeys, the focus, the mark under the
+pointer, a window system's cursor, the pointer's speed as a setting, the text field and
+the on-screen keyboard, the settings and the store in the
 model, the menu made from the settings table, the model's publication, the effects `deck`,
-`set`, `pair`, `search` and `standby`, the refusal shown on a deck's panel, and the C
-declarations. Of the owner's open decisions, 11 (the hotkeys) and 18 (a refused press
+`set`, `pair`, `search`, `standby` and `tick_at`, the refusal shown on a deck's panel, and
+the C declarations. Of the owner's open decisions, 11 (the hotkeys) and 18 (a refused press
 shown) change this document
 ([the plan](../ui-plan.md#decisions-for-the-owner)).
 
@@ -60,24 +63,51 @@ A window system's event time is never used.
 An input that crosses a ring or a language boundary is a tag and integers, `constants.ui.input_bytes`
 (24: the time, the tag and twelve bytes), every byte written.
 
-Built: `action`, `touch`, and `adjusted` as the call `ui.adjusted`. The other rows are
-proposed.
+Built: `action`, `touch`, `motion`, `button`, `wheel`, `device` of a pointer, `tick`, and
+`adjusted` as the call `ui.adjusted`. The other rows are proposed.
 
 | Input | Carries | From |
 |---|---|---|
 | `action` | an `Action` and a value | a controller's own control, through its board's map |
 | `key` | a `Key` (below), down or up, whether it is a repeat, the modifiers held | a keyboard |
 | `text` | one Unicode scalar | a keyboard's key that makes a character, after its `key`. A platform that composes (dead keys, an input method) sends each committed scalar in order; composition is the platform's and never the model's |
-| `motion` | `dx`, `dy` in the device's counts, summed since the last | a pointing device |
+| `motion` | `dx`, `dy` in the device's counts, summed since the last, right and down positive | a pointing device |
 | `button` | which (`primary`, `secondary`, `middle`), down or up | a pointing device |
 | `wheel` | notches, positive towards a list's end | a pointing device |
 | `place` | a pointer at a place in the view | a target whose window system owns the cursor; it sends this and never `motion` |
 | `touch` | a place on the panel and a phase: `press`, the place a finger settled on, which acts; `move`, any other report of a finger that is down, which keeps up the panel it is on and acts on nothing | a touch panel, after its own settling |
-| `device` | a kind (`keyboard`, `pointer`), present or gone | the target's device watch |
+| `device` | a kind, present or gone: gone is said when the last of its kind goes. Built: `pointer`, whose going hides the cursor and whose coming changes nothing: the model keeps nothing of whether one is there. Proposed: `keyboard` | the target's device watch |
 | `row` | a row a deck changed itself, with its deck and value (QUANTIZE, TEMPO RANGE) | the caller, from that deck's report as it reads it |
 | `adjusted` | a deck whose brake, start or lift its own control changed: its panel opens or stays up (`ui.adjusted`) | the caller, from that control |
 | `deck_refused` | a press a deck's state refused, with the deck and the deck's reason ([deck.md](deck.md)), which the model shows on that deck's panel for `constants.ui.refusal_ms` (proposed 1,000) | the caller |
-| `tick` | the time | the caller, only while the model says something is due |
+| `tick` | the time | the caller, at or after the time `ui.due` says, and none while it says nothing is due |
+
+A built input's bytes, each integer in the machine's byte order, signed where it says so:
+
+| Offset | Size | Is |
+|---|---|---|
+| 0 | 8 | `at`, its time in nanoseconds |
+| 8 | 1 | `what`: 0 `action`, 1 `touch`, 2 `motion`, 3 `button`, 4 `wheel`, 5 `device`, 6 `tick` |
+| 9 | 3 | 0 |
+| 12 | 12 | what it carries, below; 0 after it |
+
+| Input | Offset | Size | Is |
+|---|---|---|---|
+| `action` | 12 | 1 | the action: 0 `menu`, 1 `browser`, 2 `next`, 3 `activate`, 4 `load_first`, 5 `load_second` |
+| | 13 | 1 | 0 |
+| | 14 | 2 | its value, signed |
+| `touch` | 12 | 2 | `x`, signed, in pixels of the view from its left |
+| | 14 | 2 | `y`, signed, from its top |
+| | 16 | 1 | the phase: 0 `press`, 1 `move` |
+| | 17 | 1 | 0 |
+| `motion` | 12 | 4 | `dx`, signed, right positive |
+| | 16 | 4 | `dy`, signed, down positive |
+| `button` | 12 | 1 | which: 0 `primary`, 1 `secondary`, 2 `middle` |
+| | 13 | 1 | 1 down, 0 up |
+| `wheel` | 12 | 4 | notches, signed, positive towards a list's end |
+| `device` | 12 | 1 | the kind: 1 `pointer`. 0 is the keyboard's, proposed |
+| | 13 | 1 | 1 present, 0 gone |
+| `tick` | | 0 | nothing: its time alone |
 
 Three inputs are too large for a ring and never cross one. The caller reads each from the
 value its holder publishes, when that value's generation moved, and hands it to the step
@@ -89,7 +119,8 @@ borrowed for the call. `listing` and `pairing` are built; `store` is proposed:
 | `pairing` | the pairing's standing: whether a code stands, and when the last one ended (`ui.paired`) | the network's holder |
 | `store` | the settings store's state and, when a primary drive brought a file, its values and the primary's generation ([settings-store.md](settings-store.md)) | the store's keeper |
 
-The rules for keys and pointing devices are proposed with them:
+Built of the rules below: motion never reaches a deck. The others are proposed with the
+keys and the decks' controls:
 
 | Rule | |
 |---|---|
@@ -171,9 +202,10 @@ Built:
 | `scroll` | how far the tab shown is scrolled, in rows: `next` moves it while the menu is over, held to the tab's rows less those shown, and it is 0 when the menu is put up or its tab changes |
 | `tab_rows` | how many rows each tab has, which the target says once before the first input, while the menu's content is the target's |
 | `beneath` | the browser was put up from the menu (`ui.browsed`): closed by CLOSE, it shows the menu again as it was. While it is up `browser` closes both to the decks and `menu` shows the menu alone, at its top. Put up any other way the browser is alone |
-| `browser` | the page's facts (`ui.Listing`), the selection, the scroll and whether something asked is pending. Never the rows: they stay the listing's. A page of another generation, one that is not ready and one whose count differs from the last are met at the first row, with the rows at the top. A row is chosen, opened or loaded, and a stick ejected at a row's right end, only on a page that is ready with nothing asked of it |
-| `panels` | each deck's brake, start and lift panel: when it last began to grow, and when it was last adjusted. `scene.overlay_times` reads both, so the model and the drawing agree on when it is whole. Opened or kept up by a press or a finger moving on its opener or on the whole panel, and by the deck's own control (`ui.adjusted`). Its parts are pressed only while it is whole; until then a place on it is what is beneath. A part's press is an effect: what it changes, and whether the panel is locked, is the deck's |
+| `browser` | the page's facts (`ui.Listing`), the selection, the scroll and whether something asked is pending. Never the rows: they stay the listing's. A page of another generation, one that is not ready and one whose count differs from the last are met at the first row, with the rows at the top. A row is chosen, opened or loaded, a stick ejected at a row's right end, and the rows scrolled by a wheel, only on a page that is ready with nothing asked of it |
+| `panels` | each deck's brake, start and lift panel: when it last began to grow, and when it was last adjusted. `scene.overlay_times` reads both, so the model and the drawing agree on when it is whole. Opened or kept up by a press, a click or a finger moving on its opener or on the whole panel, and by the deck's own control (`ui.adjusted`). Its parts are pressed only while it is whole; until then a place on it is what is beneath. A part's press is an effect: what it changes, and whether the panel is locked, is the deck's |
 | `pairing` | whether a code stands, and when the last one ended (`ui.paired`). The box is up while one does and `pairing_said_ns` after, and takes every press on it. An end later than the time it is read at counts as just come: the two times may be two threads'. CANCEL is an effect only while a code stands |
+| `cursor` | a pointing device's cursor: its place on the panel in fifths of a pixel (`constants.ui.cursor_parts`, 5), so that motion slower than a pixel a count adds up; whether it is shown; and when it was last used, by a motion, a button pressed or a wheel turned while it was shown. `ui.cursor` gives the pixel it is on while it is shown, and `ui.due` when it is to be hidden |
 
 Its size is at most `constants.ui.model_most_bytes` (1,024), checked at compile time, so its
 copy is a stated cost to each reader.
@@ -185,11 +217,10 @@ Proposed:
 | `tab`, `beneath` | `tab_next` and `tab_previous` stop at the last and the first tab; `back` closes the browser as CLOSE does |
 | `focus` | the target a key acts on: a `Target` of the panel on top ([scene.md](scene.md), `targets`), and whether a row's number is being changed |
 | `hot` | the target under the pointer while one is in use, or none: found again after every input, so a panel opened under a pointer at rest is marked |
-| `cursor` | its place in the view in fifths of a pixel (`constants.ui.cursor_parts`, proposed 5), so that slow motion adds up; whether it is shown; and when it last moved |
+| `cursor` | where a window system owns the cursor, its place alone, from `place` |
 | `text` | the text field in use: which, its bytes (at most `constants.ui.text_most`, proposed 64), its length and the caret |
 | `keyboard` | whether the on-screen keyboard is up, and its page (letters, figures) |
-| `devices` | whether a keyboard is present and whether a pointer is |
-| `panels` | a click on a deck's opener or its whole panel opens it or keeps it up, as a press does |
+| `devices` | whether a keyboard is present. Of a pointing device the model holds its cursor alone |
 | `settings` | the settings in force, `Settings.Values`: the one copy, and the generation of the primary drive they were last read from |
 | `store` | the store's state, for the menu's header |
 | `now` | the time of the last input, so nothing reads a clock |
@@ -206,22 +237,23 @@ found first: a deck's panel, the pairing box, then the browser or the menu.
 | Way in | Becomes |
 |---|---|
 | a touch's press at a place (built) | `targets.at(place)`, then that target activated |
-| a pointing device's primary button, at the cursor (proposed) | the same |
+| a pointing device's primary button going down, at the cursor while it is shown (built) | the same |
 | `activate`, on the focus (proposed) | that target activated |
 
 So one function says what a target does, however it was reached.
 
-Built of the rules below: a row of the browser chosen by a touch and opened by `activate`
-and OPEN. The others are proposed.
+Built of the rules below: the cursor, a click with the cursor hidden, a row of the
+browser, a press or a click's activating, and a wheel. The others are proposed, and a built
+row says what of it is.
 
 | Rule | |
 |---|---|
-| The cursor | moves by `motion`: `speed` fifths of a pixel a count, where `speed` is `pointer.speed`, so 5 is a pixel a count; clamped to the panel. Shown from its first motion; hidden `constants.ui.cursor_hide_ms` (proposed 3,000) after its last motion or press, at any touch, and when the last pointing device goes. Drawn only on a target with no cursor of its own: where `place` is the input the model holds the place and the scene draws none |
+| The cursor | moves by `motion` and by nothing else: `constants.ui.pointer_speed` fifths of a pixel a count (5, a pixel a count; provisional), clamped to the panel's pixels. A motion shows it, and presses and opens nothing; a motion of nothing, its `dx` and `dy` both 0, changes nothing: it neither shows the cursor nor renews its hiding. Hidden `constants.ui.cursor_hide_ms` (3,000, provisional) after its last motion or press, by the first `tick` at or after that time, which `ui.due` says; at any touch; and when the last pointing device goes. A pointing device that comes changes nothing. Proposed: the speed is the setting `pointer.speed`; and it is drawn only on a target with no cursor of its own: where `place` is the input the model holds the place and the scene draws none |
 | Hover | sets `hot` and nothing else: the focus stays where it is, no panel opens, no value changes |
-| A click with the cursor hidden | shows the cursor where it is and presses nothing: nobody saw what it was on. A target whose window system owns the cursor sends the `place` before each `button`, so there a click always acts |
+| A click with the cursor hidden | shows the cursor where it is and presses nothing: nobody saw what it was on. So does any button going down; only the primary one presses, with the cursor shown, and a button going up does nothing. Proposed: a target whose window system owns the cursor sends the `place` before each `button`, so there a click always acts |
 | A row of the browser | a touch or a click chooses it; `activate` and OPEN open the one chosen. It is the one target where `activate` differs from the other two |
-| A press or a click | activates the target and gives it the focus, but for an on-screen key, which never takes the focus from its text field |
-| A wheel | scrolls the list on top, the one list a screen shows, wherever the cursor is: `constants.ui.wheel_rows` (proposed 3) a notch, held at its ends. The row chosen and the focus stay, in sight or not, and the next move brings the list back to them. So does the first press of `activate`, OPEN, `load_first` or `load_second` on a row out of sight, and does no more: nobody saw what it was on. Nothing scrolls while a page is asked for or not ready. It keeps a cursor that is shown and does not bring back a hidden one |
+| A press or a click | activates the target: the click does what a touch's press at the cursor's place does, the same target and effects, a deck's panel opened or kept up alike. Proposed: it gives the target the focus, but for an on-screen key, which never takes the focus from its text field |
+| A wheel | scrolls the list on top, the browser's page or the menu's rows, wherever the cursor is: `constants.ui.wheel_rows` (3, provisional) a notch, held at its ends. With neither over the decks it does nothing. The browser's chosen row stays, in sight or not, and the next move brings the page back to it. So does the first press of `activate`, OPEN, `load_first` or `load_second` on a row out of sight, and does no more: nobody saw what it was on. Nothing of the browser scrolls while a page is asked for or not ready. It keeps a cursor that is shown and does not bring back a hidden one; a wheel of no notches does nothing. Proposed: the focus stays as the chosen row does |
 | Focus's order | within a panel, by the targets' places: `next` goes along a list, an arrow to the nearest target that way, each stopping at an edge. A list scrolls to keep the focus in sight |
 | Focus shown | a mark on the focused target, drawn only after a key or a controller's control moved it, never for touch alone. `hot` is a fainter mark, drawn while the cursor is shown |
 | A panel opened | takes the focus at its first target, or the one it last held |
@@ -271,7 +303,8 @@ did stops at the list's assertion, in a build with safety checks, which the cont
 is.
 
 Built: a page asked for, `load`, `eject`, `cancel`, `part` and `row`. The others are
-proposed.
+proposed. Until `tick_at` is built the caller asks `ui.due` after a step, which says when
+the cursor is to be hidden, or that nothing is due.
 
 | Effect | To |
 |---|---|
@@ -300,7 +333,8 @@ done. A code whose cancel was lost stands, its box up, and CANCEL can be pressed
 ## Shown
 
 Built: a controller's screen, drawn from the model as its controls thread says it and from
-the decks' views ([scene.md](scene.md)). The rest is proposed.
+the decks' views ([scene.md](scene.md)), and the cursor: an arrow with its tip at the place
+`ui.cursor` gives, which `scene.screen.build` draws last. The rest is proposed.
 
 | Projection | From | Is |
 |---|---|---|
@@ -321,13 +355,15 @@ another `Values`, not the settings in force.
 
 ## Work and storage
 
-The rows for the focus, a pointing device and publication are proposed with them.
+The rows for the focus and publication are proposed with them. A pointing device's row is
+the rule its caller keeps, by Core's constant; the caller is proposed
+([the plan](../ui-plan.md), step 4).
 
 | Bound | |
 |---|---|
 | Storage | a `Model` and the caller's rings, placed before the threads start; an `Effects` for each input, in the caller's frame. No allocation |
 | A step | constant work but for a focus's move, which looks at one panel's targets, at most `constants.ui.targets_most` (proposed 64) |
-| A pointing device | its node is read whenever it has events, so the kernel's queue does not fill. Motion is summed by the caller and sent as one `motion` no more often than once in `constants.ui.motion_ms` (proposed 16, a panel refresh); a button or the wheel is sent at once, after the motion summed before it. So a device's 1,000 reports a second are at most 63 motion steps and publications a second |
+| A pointing device | its node is read whenever it has events, so the kernel's queue does not fill. Motion is summed by the caller and sent as one `motion` no more often than once in `constants.ui.motion_ms` (16, provisional: a panel refresh), and a caller sends no motion whose sum is nothing; a button or the wheel is sent at once, after the motion summed before it. So a device's 1,000 reports a second of motion alone are at most 63 `motion` steps a second; a button's change or a notch is a step more, and sends the sum before it as a `motion` however soon after the last |
 | Other sources | read to a stated most of events a wake |
 | Publication | once a wake, only when the model changed |
 | A frame | built when the display's frame event comes and what would be drawn differs from the last frame: the model's generation moved, how far a deck's panel has grown or whether the pairing box is up differs at the frame's time, the code that stands or the whole seconds or tries it has left differ, a deck's view differs or the deck is moving, a waveform changed, or a blink's edge is due. Otherwise nothing is built or painted |
@@ -337,10 +373,10 @@ The rows for the focus, a pointing device and publication are proposed with them
 ## Which clock
 
 The step reads no clock. Every time in the model is one a caller gave: an input's `at`,
-`ui.adjusted`'s and the pairing's `ended_at`, and as proposed a `tick`'s, all the caller's
+a `tick`'s among them, `ui.adjusted`'s and the pairing's `ended_at`, all the caller's
 monotonic clock (`units.MonoNs`). So each of the model's times (a deck's panel growing and
-going, the pairing box's end; as proposed the cursor's hiding, a refusal's mark,
-`motion_ms`) is measured on that one clock, and a test gives the times it likes: no check
+going, the pairing box's end, the cursor's hiding, a caller's `motion_ms`, provisional; as
+proposed a refusal's mark) is measured on that one clock, and a test gives the times it likes: no check
 of this module waits.
 
 ## How it is checked
@@ -348,7 +384,10 @@ of this module waits.
 | Check | Where |
 |---|---|
 | each built input as a case of `step`, with the model and effects it leaves | Core's tests (`src/ui/model.zig`), a host and the 32-bit target |
-| the model and an input fit their bounds, and no struct of the three has a byte of padding | compile time |
+| a touch and a click on one target leave the same model and effects | Core's tests |
+| each input is the bytes its table states, and each action its number | Core's tests (`src/ui/input.zig`) |
+| the cursor is drawn last, and the frame at its largest holds it | the scene's tests |
+| the model and an input fit their bounds, the model's size and each field's offset are the numbers written out, and no struct of the three has a byte of padding | compile time |
 | an input that leaves more effects than the list holds | the list's assertion, in a build with safety checks |
 | the controller's controls through `ui.step` to what its screen is told | ZLKTR-XZ's tests of `src/deck/control/step.zig` and its machine areas |
 
@@ -357,12 +396,12 @@ Proposed:
 | Check | Where |
 |---|---|
 | each proposed input's row above as a case of `step` | Core's tests, a host and the 32-bit target |
-| a touch, a click and, but for a browser's row, `activate` on one target leave the same model and effects | Core's tests |
+| `activate` on the focus leaves what a touch and a click on that target leave, but for a browser's row | Core's tests |
 | each C declaration matches its type | compile time |
 | the same inputs give the same model on a controller and a desktop | one recorded sequence replayed by both programs' tests |
 | the frame for a model is the same list every time | the scene's tests |
 | a key, a pointer's motion and a click through the controls thread to a picture | the controller's display area on the emulator, with an emulated keyboard and pointer |
-| publications a second with the pointer moving are at most 63 | the controller's counters, the emulator and the unit |
+| motions given the step a second with the pointer moving, and no button or wheel used, are at most 63 | the controller's count of them, the emulator and the unit |
 | a keyboard and a pointing device attached, removed and attached again while both decks play | the unit, with the decks' counters |
 
 ## Gaps
@@ -373,6 +412,6 @@ Proposed:
 | A position in a list is the list value and an entry's identity, in the focus on a list's row and in the list a deck follows alike, so a list sorted or read again keeps both. The list value is the library's contract's, and the deck's transport ([deck-transport.md](deck-transport.md), proposed) uses the same pair | built with the browser's move to Core |
 | No text field exists yet; the first is the library's search | the prepared drive in the library's order of work ([library.md](library.md#9-order-of-work)). Until then the field and the keyboard are checked by Core's tests and a picture of a field made for the test |
 | One keyboard layout: which characters a key makes is the target's, and a controller has only a US layout until a setting names another | a row, when a second layout is wanted |
-| The bounds above that are proposed are unmeasured: the pointer's interval, the cursor's speed and hiding | the owner's hand on the unit |
+| The pointer's numbers are unmeasured: the least time between two motions sent for motion alone, the cursor's speed and hiding and a wheel's rows are provisional constants. The speed is a constant until the settings row `pointer.speed` has a place ([the plan](../ui-plan.md#decisions-for-the-owner), decision 7) | the owner's hand on the unit and, for the time between motions, its counters with the pointer moving; that decision |
 | The contract has no checked entry for a number from outside the library: an `Input` whose tag or enum is out of range, or a `Listing` of more than `constants.browser.rows_most` rows, is a caller's fault | a checked entry from bytes, with the first caller that is not Zig |
 | The hotkeys are first values | the owner's use |
