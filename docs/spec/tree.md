@@ -145,7 +145,7 @@ One request a conversation, as a line of text; the answer is records.
 | `plays session=<uid>` or `plays track=<uid>` | plays in order, each with its timing |
 
 `hide` is what the DJ has switched off ([tables.md](tables.md#hiding)); `q` is a prefix folded
-by the sort key ([sort-key.md](sort-key.md)). On a deck a query is one request to the disk
+by the sort key ([sort-key.md](sort-key.md)). On a deck a query is one request to the library's
 thread, bounded as every query there is; one that would starve a playing deck fails `busy`.
 
 ## The fixed places, defined once
@@ -242,7 +242,7 @@ stick only through its disk thread.
 |---|---|
 | 1 | `create` `lib/<library>/incoming/<name>` and `write` it in order. The holder writes it under the drive's own `incoming/`, so the rename to come never crosses file systems |
 | | A `write` is answered only when the disk thread has taken the chunk: the sender is paced by the stick. A chunk is no larger than `msize`, one is in the disk thread's hands at a time, taken between page reads |
-| | On a deck no chunk is written and no `commit` carried out while a lane of that stick holds audio: both take space. They wait until its lanes are idle |
+| | On a deck no chunk is written, and no rows sent with the files are committed, while a lane of that stick holds audio: both take space. They wait until its lanes are idle |
 | | The hash is computed as the bytes are written, never by reading the file back |
 | 2 | `ctl`: `commit <library> <name> <hash>`, on the connection that wrote the file. The holder compares the hash, syncs, and renames the file into place; a mismatch fails `hash_mismatch` and the file is gone. `commit` answers once synced, which may take a set: the reader sets no deadline on it |
 | | A file left in `incoming/` by a dropped connection or a pulled stick is removed at the next mount |

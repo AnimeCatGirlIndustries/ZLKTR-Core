@@ -171,7 +171,7 @@ pub const Coverage = struct {
 | A rating in a file's tags | "0/null is unrated. 57 one star, 114 two, etc. The ranges sound correct as well." Built ([tags.md](tags.md)) |
 | The track list as columns | "yes, I was also thinking a columnar data store a la polars. Then the playlists just have the references to the tracks. The library data like playlists, history, filters, etc could be in sqlite. Then stream of whatever the columnar store is for the track itself." (relayed, 2026-12-03). What it holds is question 9 |
 | Its format | "we can use a vanilla arrow file in our container format" ([store.md](store.md)) |
-| One database file a library | and what can be made again from the audio, the beat grid among it, in a container format of our own. All of it under `.zlktr` (2026-11-29) |
+| One database file a library | and what can be made again from the audio, the beat grid among it, in a container format of our own. Assets are a table that points to a file, which the [store](store.md) would change. All of it under `.zlktr` (2026-11-29) |
 | A library made on a deck | a deck's scan may make one on a stick that has none: yes, at the version the deck knows (relayed, 2026-11-22) |
 | The deck's library | "the library thread should certainly be it's own thing" ([schema.md](schema.md#the-thread-that-calls-it)) |
 | Settings | every setting and the library in the drive's one dot folder, none on the unit. Today `deck.conf` at the root. Proposed name: `.zlktr/settings.conf` |

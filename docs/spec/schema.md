@@ -27,7 +27,8 @@ layer, which links no C.
 
 The owner: "the library thread should certainly be it's own thing". So on a deck SQLite runs on a
 thread of its own. That takes the place of the disk thread in the rules here that were written before
-it. Proposed with it, and agreed by the deck:
+it. Proposed with it; the deck agreed to the
+thread and to its terms on drives and writes:
 
 | | |
 |---|---|
