@@ -42,4 +42,5 @@ file is kept by the rule of [config-file.md](config-file.md).
 |---|
 | The three defaults were proposed by the files session and confirmed by the controller's session |
 | BEAT, its fraction and the time held come with the beat grid on the deck and are not rows until something holds and reads them |
-| The view and palette rows of the deck's table come as their owners send them |
+| The view and palette rows come as their owners send them |
+| An option has no unit of its own: the row's unit stands for each of its options. The mixer's requirement lets an option carry a unit beside its integer ([requirements.md](../requirements.md)) |

@@ -1,6 +1,7 @@
 # Sync's records: what crosses in `changes`, `apply` and `events`
 
-**Requirements; nothing here is in code.** The fields and rules are the desktop's, from its
+**Requirements. Of them, the fields `device` gains alone are in code**
+([below](#what-device-gains)). The fields and rules are the desktop's, from its
 data-streaming session (2026-11-22, its `docs/streaming/records.md`, uncommitted there and
 sent here by message). This library owns the layouts, the codec and the vectors;
 the rules they carry are [sync.md](sync.md), the tree's files that carry them
@@ -68,7 +69,9 @@ One tagged record each; a read returns every event since that fid's last read.
 
 `batch_rows`, the most rows an apply may carry; `changes_rows`, the most a changes answer
 holds; `write_ahead_ms`, the audio ahead a stick's write rule wants, so a desktop can explain
-a wait; `connections_free`.
+a wait; `connections_free`. They are fields of the record
+([`src/model/device.zig`](../../src/model/device.zig)). The deck and the desktop fill
+`connections_free`; the other three are 0 in both until `changes` and `apply` are served.
 
 ## A file's content hash
 

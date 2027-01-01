@@ -56,7 +56,8 @@ Checked with the disk subsystem, which owns the disk thread.
 
 ```
 /
-  device                 value    Device: uid, kind, name, program, tree version, schema version, batch_rows
+  device                 value    Device: uid, kind, name, program, tree version, schema version, batch_rows,
+                                  changes_rows, write_ahead_ms, connections_free
   state                  value    the device's state (device-state.md)
   events                 stream   a read returns the events since the last; with none, it waits
   ctl                    command  one command a line (below)
@@ -64,7 +65,7 @@ Checked with the disk subsystem, which owns the disk thread.
   jobs                   value    one record a job: kind, state (waiting, running, done, failed), done and to do, first error
   lib/
     <library uid>/
-      info               value    LibraryState (model.md)
+      info               value    LibraryState (device-state.md)
       library.db         bytes    the library's database, read whole for browsing; read only
       query              request  rows, a track, lists, sessions, plays, matches (below)
       changes            request  write "since <rev>"; read the rows written after it

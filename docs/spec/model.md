@@ -74,7 +74,7 @@ Where a field's type says more than its column, each for a stated reason:
 
 | Field | Type | Column | Why |
 |---|---|---|---|
-| every colour | `Colour`, `0x00RRGGBB` in a u32 | `INTEGER` | Display/GPU; the settings table holds the same form |
+| every colour | `Colour`, `0x00RRGGBB` in a u32 | `INTEGER` | Display/GPU; a colour in the settings table is to hold the same form |
 | `Play.heard_basis` | `OnAirBasis`, beside `heard_ms` | `INTEGER NOT NULL`, `none` when nothing was judged | Mixer: "heard" today is "the fader is not at the bottom" alone; the basis is stored so a fuller one later does not change what an old play meant |
 | `Stem.stem` | `u8`, checked | `INTEGER`, 0 to 7 | an odd-width field has no place in a record's layout |
 | `Track.key` | its stored number | `INTEGER` | the cases are undecided (O7) |
@@ -193,8 +193,8 @@ consumers resample.
 
 ## The palette
 
-A palette is an ordered table of named roles, each a colour. The roles are data: settings
-rows a device reads, never a list here. Two things are shared, and only these: there are
+A palette is an ordered table of named roles, each a colour. The roles are data: they are to be
+settings rows a device reads ([settings.md](settings.md#gaps) has none yet), never a list here. Two things are shared, and only these: there are
 16 swatches, and a point's `swatch` *n* is the role `swatch_<n>` of the palette in force.
 
 ## The grid
@@ -306,6 +306,11 @@ converted to another rate's frames (`Marks.at`). Its rules are
 that `from` defines and that is not one of `keep` (a bit a point, `Points.bit`). A deck
 uses it to take its file's marks around the points it has set or cleared
 ([deck.md](deck.md), "The track's marks"); the marks of a file say nothing of a deck.
+
+## A device
+
+[`model/device.zig`](../../src/model/device.zig). `Device`, the record of the tree's `device`
+file: [device-state.md](device-state.md#devices-and-libraries).
 
 ## Not here yet
 
