@@ -65,14 +65,15 @@ being written; a reader takes it, copies, and takes it again.
 | On null | `out` may hold part of a value and is not to be used. A reader reads into a scratch value and keeps its own last one |
 | Why one attempt | a reader of a real-time class on the writer's core can pre-empt the writer mid-write; a retry there cannot succeed until the reader yields, and spins its bound for nothing. No retrying read is offered, so a deck thread cannot be handed one |
 | Generation 0 | "never published". Never the generation of a value: the counter skips it when it wraps, so a reader can tell nothing-yet from a value of zeros |
-| `generation()` | the generation alone: a reader holding one reads again only when it has moved |
+| `news(seen, out) News` | for a reader that acts on each new value: `.none` when nothing was published since `seen`, `.read` when `out` holds a new value and `seen` has moved on to it, `.torn` when a write was met: `seen` stays, so the next asks again. One look at the generation, and one copy only when it has moved. `seen` is 0 before the first |
+| `generation()` | the generation alone |
 | The copy | made straight between the caller's value and the held one, a machine word at a time and each word through a volatile pointer, so no `T` is put on the call's stack, by `publish` or by `read`. A volatile load or store of the whole `T` is not that: the compiler copies the value to the stack and from there, so a 32 KiB value cost each call 32 KiB of its thread's stack. The test publishes and reads a 1 MiB value on a thread whose stack is 128 KiB |
 | The two fences | the copy is not an atomic access, so only the generation's own operations order it. The writer's odd marker is a read-modify-write with acquire, so the copy cannot become visible before it; the reader's recheck is a read-modify-write with release (an add of 0), so the copy's reads cannot complete after it. A plain store and a plain load give neither, whatever their ordering, and ARMv7 reorders both |
 | A reader writes | the recheck writes the generation's cache line without changing it, so readers on several cores contend for that line. Accepted: a reader asks once a turn |
 
 `PublishedList` is the same for up to `capacity` elements with a count: a write and a read
 copy only what is in use, and a list longer than the capacity is refused, never cut short.
-It is what a grid's anchors and a waveform's columns are published through.
+It is what the devices found on the network are published through.
 
 A writer that never pauses can keep a reader from ever reading whole. In use the writer
 publishes once a block or once a frame and the reader asks once a turn.

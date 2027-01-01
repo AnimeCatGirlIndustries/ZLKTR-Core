@@ -210,7 +210,7 @@ bytes at zlktr-xz's numbers.
 lights blink, and a blink begins when what it shows began, so they are a `State` that takes
 each view as it is seen and a function of that state and a time. A program keeps one
 `State` a deck and holds no rule of its own; the blinks' and the pulse's times are the
-program's (`lights.Times`), none of them 0, since they are a machine's.
+program's (`lights.Times`), since they are a machine's; none of them is 0.
 
 | Call | Does |
 |---|---|
@@ -451,8 +451,22 @@ and sends a kept one back as `tempo_range_kept`.
 A program's slider is a place and nothing else: no program holds a range, and
 what a program shows of the range it reads from the view's `range`.
 
-Key lock (MASTER TEMPO: the tempo changed and the pitch kept) is not built: a
-deck's speed and pitch move together over every range.
+### Key lock
+
+Not built: a deck's speed and pitch move together over every range. Proposed,
+for MASTER TEMPO (the tempo changed and the pitch kept): a state of the deck,
+turned over by its key, shown in its view, and kept as a settings row a deck.
+
+| A block is made by | When | Pitch |
+|---|---|---|
+| The resampler, as today | key lock off; or the platter held, nudged, spun or scrubbed; or the motor starting, braking or turning | follows the step |
+| A stretcher | key lock on, the platter free, the motor at the tempo | the track's own |
+
+Going from one to the other is a crossfade of a stated length, so a hand on
+the platter is heard at once. Open: whether the widest range is refused or held
+to a limit with key lock on (proposed: refused past 16% until the stretcher is
+measured at it), and what the stretcher costs a turn, measured before the key is
+bound.
 
 ### Quantize
 

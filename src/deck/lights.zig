@@ -456,9 +456,12 @@ test "a clock gone back shows each blink and the pulse as they began" {
     view.loop.state = .looping;
     const state = (L.State{}).seen(&view, no_hot, false, 9_000);
     try testing.expectEqual(state.at(t, 9_000), state.at(t, 1_000));
+    // and a cue's mark
+    const marked = showing(stopped, false).seen(&cued, no_hot, false, 9_000);
+    try testing.expectEqual(marked.at(t, 9_000), marked.at(t, 1_000));
 }
 
-test "the rule over the model's own view: a deck's levels, its pad mode and its hot cues" {
+test "the rule over the model's own view: a deck's levels and its pad mode, and hot cues dark in another mode" {
     const D = model.Of(@import("heard.zig").description);
     var hot = no_hot;
     hot[1] = true;

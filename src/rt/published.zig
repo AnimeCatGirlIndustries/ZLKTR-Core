@@ -60,6 +60,16 @@ pub fn Published(comptime T: type) type {
             return if (self.gen.end(at)) at else null;
         }
 
+        /// Copy the value into `out` when it has been published since `seen`, which then
+        /// moves on to it: what a reader that acts on each new value asks once a turn. One
+        /// attempt: a write met leaves `seen`, and the next turn's asks again. `seen` is 0
+        /// before the first.
+        pub fn news(self: *Self, seen: *u32, out: *T) News {
+            if (self.gen.current() == seen.*) return .none;
+            seen.* = self.read(out) orelse return .torn;
+            return .read;
+        }
+
         /// The generation alone: a reader holding the value of one generation reads again
         /// only when this has moved.
         pub fn generation(self: *const Self) u32 {
@@ -67,6 +77,10 @@ pub fn Published(comptime T: type) type {
         }
     };
 }
+
+/// What `Published.news` found: nothing new, `out` as it was; a new value, in `out`; or a
+/// write met, `out` perhaps part of a value and not to be used.
+pub const News = enum { none, read, torn };
 
 /// Up to `capacity` values of `T` with a count, replaced whole; a write and a read copy
 /// only what is in use.
@@ -135,6 +149,23 @@ test "a read that meets a write gives nothing" {
     var scratch: u64 = 7;
     p.gen.close();
     try testing.expectEqual(@as(?u32, null), p.read(&scratch));
+}
+
+test "a value is news once, and a write met leaves it news" {
+    var p: Published(u64) = .{};
+    var seen: u32 = 0;
+    var mine: u64 = 7;
+    try testing.expectEqual(News.none, p.news(&seen, &mine));
+    p.publish(&1);
+    try testing.expectEqual(News.read, p.news(&seen, &mine));
+    try testing.expectEqual(News.none, p.news(&seen, &mine));
+    try testing.expectEqual(@as(u64, 1), mine);
+    const before = seen;
+    p.gen.close();
+    try testing.expectEqual(News.torn, p.news(&seen, &mine));
+    try testing.expectEqual(before, seen);
+    p.gen.open();
+    try testing.expectEqual(News.read, p.news(&seen, &mine));
 }
 
 test "the generation skips 'never published' when it wraps" {

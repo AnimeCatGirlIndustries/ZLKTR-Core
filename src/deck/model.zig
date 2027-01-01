@@ -10,10 +10,9 @@
 //! and only a deck that holds one has a position, a length and a transport. The position
 //! is a fact and not a case: "at its end" is found by comparing.
 //!
-//! The deck learns of the world three ways: events (a load, an unload, TEMPO RESET, the
-//! loop's keys), the controls' levels on a published surface (SHIFT, the brake, start and
-//! lift times, the slider), and its own jog's replies, which its tracker takes in and whose
-//! edges come here. The platter's state machine (`jog/platter.zig`) gates them.
+//! The deck learns of the world three ways: its commands (a load, a key, a level of the
+//! controls), its track's file's marks, and its own jog's replies, which its tracker takes in
+//! and whose edges come here. The platter's state machine (`jog/platter.zig`) gates them.
 //!
 //! What the deck's own motor wants is the tempo's step while it plays and nothing while it
 //! is stopped, and it goes there over the start or brake time, or at once when that is 0:
@@ -399,6 +398,14 @@ pub const Loop = union(enum) {
         };
     }
 
+    /// The loop left: one that plays stays set, and any other is as it was.
+    fn left(self: Loop) Loop {
+        return switch (self) {
+            .looping => |l| .{ .set = l },
+            .none, .started, .set => self,
+        };
+    }
+
     /// The loop's start, when one is set or started.
     fn start(self: Loop) ?u32 {
         return switch (self) {
@@ -423,14 +430,6 @@ pub const Tempo = struct {
     /// Where the slider last stood, parts a million of its travel (`control.tempo.place`),
     /// to know when it crosses the tempo and what it asks when the range changes.
     slider: ?i32 = null,
-};
-
-/// The brake's and start's times and the lift ramp, as last sent: each a speed of one in
-/// that time.
-pub const Settings = struct {
-    brake_ms: u16 = (@import("../control.zig").vinyl.Times{}).brake_ms,
-    start_ms: u16 = (@import("../control.zig").vinyl.Times{}).start_ms,
-    lift_ms: u16 = (@import("../control.zig").vinyl.Times{}).lift_ms,
 };
 
 /// A cut an event made in what is heard: for the deck's thread to count. Of the click a
@@ -541,7 +540,7 @@ pub fn Of(comptime d: Description) type {
         /// A track on a deck: what a block is made from. The hot part, read every block.
         pub const Playing = struct {
             /// The track's load, as the program names it: its audio, and no other track's,
-            /// whatever the program holds later. One stereo file; stems are the second alpha's.
+            /// whatever the program holds later. One stereo file.
             of: d.Loaded,
             /// The set's length, in the deck's frames.
             frames: u32,
@@ -561,8 +560,8 @@ pub fn Of(comptime d: Description) type {
             /// The platter's state the last block was made in: a hold begins at the platter's own
             /// speed, never a line from what was heard before it.
             made_as: platter.Tag = .free,
-            /// The cue point, a whole frame: the track's first frame at a load (stored cues are not
-            /// read yet), moved by CUE on a stopped deck.
+            /// The cue point, a whole frame: the track's first frame at a load, moved by CUE on a
+            /// stopped deck and by a jump to a point.
             cue: u32 = 0,
             loop: Loop = .none,
             /// The loop's end the jog is moving, while LOOP IN or LOOP OUT is held on a looping deck.
@@ -652,7 +651,8 @@ pub fn Of(comptime d: Description) type {
 
         pub const Deck = struct {
             tempo: Tempo = .{},
-            settings: Settings = .{},
+            /// The brake's, the start's and the lift's times, as last sent.
+            times: control.vinyl.Times = .{},
             /// SHIFT held: the jog scrubs while it is.
             shift: bool = false,
             /// What holds the deck: the key that sounds it stopped, what keeps it away with
@@ -707,7 +707,7 @@ pub fn Of(comptime d: Description) type {
             wake,
             /// The track's marks as its file has them, in the deck's frames, once the program
             /// has read them: what the deck has not set itself is taken from them
-            /// (`Marks.fill`). The program sends them for the load the deck holds.
+            /// (`TrackMarks.fill`). The program sends them for the load the deck holds.
             marks: *const Marks,
             /// An event sent it, one of the program's ring.
             command: Command,
@@ -806,10 +806,7 @@ pub fn Of(comptime d: Description) type {
         fn loopStart(deck: Deck) ?u32 {
             return switch (deck.track) {
                 .empty => null,
-                .loaded => |playing| switch (playing.loop) {
-                    .looping => |l| l.in,
-                    .none, .started, .set => null,
-                },
+                .loaded => |playing| if (playing.loop.played()) |l| l.in else null,
             };
         }
 
@@ -987,15 +984,15 @@ pub fn Of(comptime d: Description) type {
                         return .{ .deck = to };
                     },
                     .brake_ms => |time| {
-                        to.settings.brake_ms = time;
+                        to.times.brake_ms = time;
                         return .{ .deck = to };
                     },
                     .start_ms => |time| {
-                        to.settings.start_ms = time;
+                        to.times.start_ms = time;
                         return .{ .deck = to };
                     },
                     .lift_ms => |time| {
-                        to.settings.lift_ms = time;
+                        to.times.lift_ms = time;
                         return .{ .deck = to };
                     },
                     .slip => {
@@ -1112,7 +1109,7 @@ pub fn Of(comptime d: Description) type {
         /// The time a start takes: the start time as last sent, or none with instant start on.
         /// The brake's is the setting's either way.
         fn startMs(deck: Deck) u16 {
-            return if (deck.instant) 0 else deck.settings.start_ms;
+            return if (deck.instant) 0 else deck.times.start_ms;
         }
 
         /// PLAY pressed: a stopped deck plays from its playhead, a playing one stops there, an empty
@@ -1132,7 +1129,7 @@ pub fn Of(comptime d: Description) type {
                     // place underneath (`slipSettle`)
                     deck.holds.end(.censor);
                     playing.transport = if (sounding) .stopped else .playing;
-                    const time = if (sounding) deck.settings.brake_ms else startMs(deck.*);
+                    const time = if (sounding) deck.times.brake_ms else startMs(deck.*);
                     // a scan is heard whatever the transport: PLAY in one cuts nothing
                     const motor_heard = (deck.platter == .free or deck.platter == .nudge) and !deck.holds.scanning();
                     return if (time != 0 or !motor_heard) null else if (sounding) .stop else .start;
@@ -1258,19 +1255,13 @@ pub fn Of(comptime d: Description) type {
                 .jump => |with| if (with) |l| {
                     now.loop = .{ .looping = l };
                 },
-                .scan => switch (now.loop) {
-                    .looping => |l| now.loop = .{ .set = l },
-                    .none, .started, .set => {},
-                },
+                .scan => now.loop = now.loop.left(),
                 .cue, .cue_set, .seam, .end_moved, .slip, .platter => {},
             }
-            // 4 BEAT's hold is of the loop its press made: that loop left, or another's
-            // start played, the hold has nothing to double
-            if (holds.of(.four_beat).flag) {
-                const start: ?u32 = if (looped) |l| l.in else null;
-                const starts: ?u32 = if (now.loop.played()) |l| l.in else null;
-                if (start != starts) holds.end(.four_beat);
-            }
+            const start: ?u32 = if (looped) |l| l.in else null;
+            const starts: ?u32 = if (now.loop.played()) |l| l.in else null;
+            // as in `next`: the doubling hold of a loop left has nothing to double
+            if (holds.of(.four_beat).flag and start != starts) holds.end(.four_beat);
             const slip_ends = switch (why) {
                 .cue, .loop_call, .slip, .scan => true,
                 // played with SLIP off on a deck that is away: the deck is where the press
@@ -1319,23 +1310,32 @@ pub fn Of(comptime d: Description) type {
                 stilled(playing, &deck.holds);
                 return move(playing, &deck.holds, &deck.platter, jog_, .cue, .{ .frame = playing.cue });
             }
-            const on_cue = onCue(playing.*);
-            const motor_heard = switch (deck.platter) {
-                .free => |free| !free.coasting,
-                .nudge => true,
-                .held, .spin, .scrub => false,
-            };
-            if (on_cue and motor_heard) {
-                const tempo_step = stepOf(deck.tempo.ppm);
-                playing.transport = .playing;
-                playing.motor = tempo_step;
-                playing.step = tempo_step;
-                playing.slid = false;
-                deck.holds.begin(.preview, .keyed(.cue));
+            if (onCue(playing.*) and motorHeard(deck.platter)) {
+                sound(playing, &deck.holds, deck.tempo.ppm, .cue);
                 return .cue;
             }
             // a hold keeps the record on the mark, so the next press finds the deck on its cue
             return move(playing, &deck.holds, &deck.platter, jog_, .cue_set, .{ .frame = here(playing.*) });
+        }
+
+        /// Whether the platter leaves a stopped deck's motor to be heard, were it to run.
+        fn motorHeard(state: platter.State) bool {
+            return switch (state) {
+                .free => |free| !free.coasting,
+                .nudge => true,
+                .held, .spin, .scrub => false,
+            };
+        }
+
+        /// A stopped deck sounds from where it stands at the tempo's speed, at once, while
+        /// `key` is held.
+        fn sound(playing: *Playing, holds: *Holds, tempo_ppm: i32, key: Key) void {
+            const tempo_step = stepOf(tempo_ppm);
+            playing.transport = .playing;
+            playing.motor = tempo_step;
+            playing.step = tempo_step;
+            playing.slid = false;
+            holds.begin(.preview, .keyed(key));
         }
 
         /// CUE let go: a deck sounding from its cue point goes back to it and stops, at once; one
@@ -1397,24 +1397,14 @@ pub fn Of(comptime d: Description) type {
                 playing.waiting = wait;
                 return .{ .deck = to };
             }
-            const motor_heard = switch (deck.platter) {
-                .free => |free| !free.coasting,
-                .nudge => true,
-                .held, .spin, .scrub => false,
-            };
             _ = move(playing, &to.holds, &to.platter, jog_, .{ .hot_cue = .{ .point = frame, .slip_on = deck.slip } }, .{ .frame = frame });
             if (playing.transport == .playing) {
                 // sounding from a point already, CUE's or another pad's: this pad has the hold now
                 if (to.holds.on(.preview)) to.holds.at(.preview).value = Holds.Hold.keyed(.hotCue(n)).value;
                 return .{ .deck = to, .cut = .hot_cue };
             }
-            if (!motor_heard) return .{ .deck = to };
-            const tempo_step = stepOf(deck.tempo.ppm);
-            playing.transport = .playing;
-            playing.motor = tempo_step;
-            playing.step = tempo_step;
-            playing.slid = false;
-            to.holds.begin(.preview, .keyed(.hotCue(n)));
+            if (!motorHeard(deck.platter)) return .{ .deck = to };
+            sound(playing, &to.holds, deck.tempo.ppm, .hotCue(n));
             return .{ .deck = to, .cut = .hot_cue };
         }
 
@@ -1448,10 +1438,7 @@ pub fn Of(comptime d: Description) type {
             };
             if (deck.holds.on(.pad)) {
                 if (deck.holds.of(.pad).key().kind == .slip_loop) {
-                    switch (playing.loop) {
-                        .looping => |l| playing.loop = .{ .set = l },
-                        .none, .started, .set => {},
-                    }
+                    playing.loop = playing.loop.left();
                 } else if (playing.waiting) |wait| if (wait.what == .hot_cue) {
                     playing.waiting = null;
                 };
@@ -1588,10 +1575,7 @@ pub fn Of(comptime d: Description) type {
             };
             if (deck.holds.of(.pad) != Holds.Hold.keyed(.slipLoop(exp))) return;
             deck.holds.end(.pad);
-            switch (playing.loop) {
-                .looping => |l| playing.loop = .{ .set = l },
-                .none, .started, .set => {},
-            }
+            playing.loop = playing.loop.left();
         }
 
         /// What an event or the clock began or ended of slip (docs/spec/deck.md, "Slip"), the
@@ -1785,35 +1769,61 @@ pub fn Of(comptime d: Description) type {
         /// Refused with no beat's length; a scrub takes no jump, and an empty deck none.
         fn beatJump(deck: Deck, marks: *const Marks, jog_: *const Tracker, jump: command.BeatJump) Taken {
             const refused: Taken = .{ .deck = deck, .refused = .beat_jump };
-            var to = deck;
-            const playing = switch (to.track) {
-                .empty => return refused,
-                .loaded => |*p| p,
-            };
+            if (deck.track == .empty) return refused;
             if (deck.platter == .scrub) return refused;
             // a pad's jump is a length the grid gives
             const length = grid.beatsOf(jump.exp).?;
-            const beats = if (jump.back) -length else length;
-            const from = @min(playing.at.frame, playing.frames -| 1);
-            const landed = marks.grid.frameOn(from, beats) catch |e| switch (e) {
-                error.NoBeats => return refused,
-                error.BeforeStart => null,
-            };
-            const with: ?sinc.Loop = switch (playing.loop) {
-                .looping => |l| with: {
-                    const in = marks.grid.frameOn(l.in, beats) catch return refused;
-                    const out = marks.grid.frameOn(l.out, beats) catch return refused;
-                    if (out <= in or out > playing.frames) return refused;
-                    break :with .{ .in = @intCast(in), .out = @intCast(out) };
-                },
-                .none, .started, .set => null,
-            };
-            // its part of a frame kept, but where an end of the track holds it
+            if (marks.grid == .none) return refused;
+            return jumpBy(deck, marks, jog_, .{ .beats = if (jump.back) -length else length }, true) orelse refused;
+        }
+
+        /// How far a jump goes, back when less than 0: a count of frames, or of the grid's
+        /// beats, which a track with no grid has none of.
+        const By = union(enum) {
+            frames: i64,
+            beats: units.Beats,
+
+            /// Where `from` goes: null before the track's first frame.
+            fn of(by: By, marks: *const Marks, from: u32) ?i64 {
+                switch (by) {
+                    .frames => |frames| return if (from + frames < 0) null else from + frames,
+                    .beats => |beats| {
+                        const landed = marks.grid.frameOn(from, beats) catch return null;
+                        // a grid that puts the beat past every track is past this one's end
+                        return std.math.cast(i64, landed) orelse std.math.maxInt(i64);
+                    },
+                }
+            }
+        };
+
+        /// A loaded deck put `by` on from where its next block starts, its part of a frame kept,
+        /// held to the track: its first frame, and its last. `with_loop`: the loop the deck plays
+        /// goes with it by as much, and null where that loop would not lie in the track. Else
+        /// the loop stays where it is, and a jump out of it, by the end the deck's direction
+        /// wraps at (its end forward, its start in reverse), leaves it, still set, and ends slip
+        /// where the deck is: a place found by ear is where the deck plays from, and nothing
+        /// takes it back to the place underneath. A cut when the deck plays.
+        fn jumpBy(deck: Deck, marks: *const Marks, jog_: *const Tracker, by: By, with_loop: bool) ?Taken {
+            var to = deck;
+            const playing = &to.track.loaded;
+            const looped = playing.loop.played();
+            const with: ?sinc.Loop = if (!with_loop) null else if (looped) |l| with: {
+                const in = by.of(marks, l.in) orelse return null;
+                const out = by.of(marks, l.out) orelse return null;
+                if (out <= in or out > playing.frames) return null;
+                break :with .{ .in = @intCast(in), .out = @intCast(out) };
+            } else null;
             const last = playing.frames -| 1;
-            const place: Position = if (landed) |frame|
+            // the part of a frame is kept but where an end of the track holds the deck
+            const place: Position = if (by.of(marks, @min(playing.at.frame, last))) |frame|
                 (if (frame <= last) .{ .frame = @intCast(frame), .part = playing.at.part } else .{ .frame = last })
             else
                 .{ .frame = 0 };
+            if (!with_loop) if (looped) |l| if (if (deck.reverse) place.frame < l.in else place.frame >= l.out) {
+                playing.loop = playing.loop.left();
+                playing.slip = null;
+                to.holds.endAway();
+            };
             const cut = move(playing, &to.holds, &to.platter, jog_, .{ .jump = with }, place);
             return .{ .deck = to, .cut = if (playing.transport == .playing) cut else null };
         }
@@ -1839,10 +1849,7 @@ pub fn Of(comptime d: Description) type {
         /// is, with what held it away. So a loop made or a censor begun in a scan lasts
         /// until its next skip.
         fn scanLeaves(playing: *Playing, holds: *Holds) void {
-            switch (playing.loop) {
-                .looping => |l| playing.loop = .{ .set = l },
-                .none, .started, .set => {},
-            }
+            playing.loop = playing.loop.left();
             playing.slip = null;
             holds.endAway();
         }
@@ -1862,73 +1869,23 @@ pub fn Of(comptime d: Description) type {
         /// while the jog moves a loop's end, and where the loop would leave the track.
         fn searchTap(deck: Deck, marks: *const Marks, jog_: *const Tracker, way: command.Search) Taken {
             const refused: Taken = .{ .deck = deck, .refused = .search };
-            var to = deck;
-            const playing = switch (to.track) {
+            const playing = switch (deck.track) {
                 .empty => return refused,
-                .loaded => |*p| p,
+                .loaded => |p| p,
             };
             if (deck.platter == .scrub or playing.adjusting != null) return refused;
             const sounding = playing.transport == .playing;
-            const back = way == .back;
-            // a length of time, in frames; null for a playing deck's beats
-            const frames: ?i64 = if (deck.shift)
-                @divTrunc(@as(i64, d.search.large_ms) * d.rate, 1000)
+            const sign: i64 = if (way == .back) -1 else 1;
+            const by: By = if (deck.shift)
+                .{ .frames = sign * @divTrunc(@as(i64, d.search.large_ms) * d.rate, 1000) }
             else if (!sounding)
-                @divTrunc(d.rate, d.search.steps_a_second)
+                .{ .frames = sign * @divTrunc(d.rate, d.search.steps_a_second) }
             else if (marks.grid == .none)
-                @divTrunc(@as(i64, d.search.tap_no_grid_ms) * d.rate, 1000)
+                .{ .frames = sign * @divTrunc(@as(i64, d.search.tap_no_grid_ms) * d.rate, 1000) }
             else
-                null;
-            const beats = @as(i64, d.search.tap_beats) * units.beat;
-            const Go = struct {
-                frames: ?i64,
-                beats: i64,
-                back: bool,
-                marks: *const Marks,
-
-                /// Where `from` goes: null before the track's first frame.
-                fn of(go: @This(), from: u32) ?i64 {
-                    if (go.frames) |by| {
-                        const landed = if (go.back) @as(i64, from) - by else @as(i64, from) + by;
-                        return if (landed < 0) null else landed;
-                    }
-                    const landed = go.marks.grid.frameOn(from, if (go.back) -go.beats else go.beats) catch return null;
-                    // a grid that puts the beat past every track is past this one's end
-                    return std.math.cast(i64, landed) orelse std.math.maxInt(i64);
-                }
-            };
-            const go: Go = .{ .frames = frames, .beats = beats, .back = back, .marks = marks };
+                .{ .beats = sign * @as(i64, d.search.tap_beats) * units.beat };
             // a paused deck's step is for finding a place by ear: the loop stays where it is
-            const fine = !deck.shift and !sounding;
-            const with: ?sinc.Loop = if (fine) null else switch (playing.loop) {
-                .looping => |l| with: {
-                    const in = go.of(l.in) orelse return refused;
-                    const out = go.of(l.out) orelse return refused;
-                    if (out <= in or out > playing.frames) return refused;
-                    break :with .{ .in = @intCast(in), .out = @intCast(out) };
-                },
-                .none, .started, .set => null,
-            };
-            const last = playing.frames -| 1;
-            const from = @min(playing.at.frame, last);
-            const place: Position = if (go.of(from)) |frame|
-                (if (frame <= last) .{ .frame = @intCast(frame), .part = playing.at.part } else .{ .frame = last })
-            else
-                .{ .frame = 0 };
-            // a step taken out of the loop the deck plays by the end the deck's direction
-            // wraps at (its end forward, its start in reverse) leaves the loop, still set,
-            // and ends slip where the deck is: the place found by ear is where the deck
-            // plays from, and nothing takes it back to the place underneath
-            if (fine) switch (playing.loop) {
-                .looping => |l| if (if (deck.reverse) place.frame < l.in else place.frame >= l.out) {
-                    playing.loop = .{ .set = l };
-                    playing.slip = null;
-                    to.holds.endAway();
-                },
-                .none, .started, .set => {},
-            };
-            const cut = move(playing, &to.holds, &to.platter, jog_, .{ .jump = with }, place);
-            return .{ .deck = to, .cut = if (sounding) cut else null };
+            return jumpBy(deck, marks, jog_, by, deck.shift or sounding) orelse refused;
         }
 
         /// The end of the loop the jog is moving, if it is: LOOP IN or LOOP OUT held on a looping
@@ -2119,7 +2076,7 @@ pub fn Of(comptime d: Description) type {
             const past_newest = a.speed != 0 and jog_.pastNewest(t);
             switch (deck.track) {
                 .empty => {
-                    // no stem: the platter tracked
+                    // no track: the platter tracked
                     switch (begun.platter) {
                         .scrub => |*scrub| scrub.last = jog_.count,
                         .free, .nudge, .held, .spin => {},
@@ -2135,12 +2092,12 @@ pub fn Of(comptime d: Description) type {
                     // a change of direction passes through rest: the brake's time down, then
                     // the start's up, in one block where there is no brake time
                     const turning = (playing.motor > 0 and wants < 0) or (playing.motor < 0 and wants > 0);
-                    const time = if (wants == 0 or turning) deck.settings.brake_ms else startMs(deck);
+                    const time = if (wants == 0 or turning) deck.times.brake_ms else startMs(deck);
                     const rested = approach(playing.motor, if (turning) 0 else wants, time);
                     // a scan has the motor at its step at once: no brake, start or turn in
                     // progress stands in one
                     const scans = deck.holds.scanning() and (begun.platter == .free or begun.platter == .nudge);
-                    var motor = if (scans) wants else if (turning and rested == 0 and deck.settings.brake_ms == 0) approach(0, wants, startMs(deck)) else rested;
+                    var motor = if (scans) wants else if (turning and rested == 0 and deck.times.brake_ms == 0) approach(0, wants, startMs(deck)) else rested;
                     var jumped = false;
                     var held_place: ?i64 = null;
                     var correction: Step = 0;
@@ -2225,7 +2182,7 @@ pub fn Of(comptime d: Description) type {
                         // a playing deck's let-go: from the last block's step to the tempo's at the lift
                         // ramp, its own ramp. A stopped deck has no spin: its let-go is
                         // the platter followed, above
-                        .spin => approach(playing.step, heard, deck.settings.lift_ms),
+                        .spin => approach(playing.step, heard, deck.times.lift_ms),
                         // the motor, and the playhead jumped by the counts moved since the last block
                         .scrub => |*scrub| scrub: {
                             const counts = jog_.count - scrub.last;
@@ -2289,7 +2246,6 @@ pub fn Of(comptime d: Description) type {
             }
         }
 
-        /// How a jump that waits for its beat stands (docs/spec/deck.md, "Quantize").
         /// Whether a deck's motor takes it backward: the motor's way, or the deck's direction
         /// while the motor rests.
         fn goesBack(reverse: bool, motor: Step) bool {

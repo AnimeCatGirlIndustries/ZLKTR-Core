@@ -58,13 +58,13 @@ pub fn most(knob: Knob) u32 {
 /// A deck's times, each a speed of one: lost by the brake, gained by the start, regained
 /// by the lift after a hand lets go of a playing deck's jog. Each defaults to its row's.
 pub const Times = struct {
-    brake_ms: u32 = brake_row.default,
-    start_ms: u32 = start_row.default,
-    lift_ms: u32 = lift_row.default,
+    brake_ms: u16 = brake_row.default,
+    start_ms: u16 = start_row.default,
+    lift_ms: u16 = lift_row.default,
 };
 
 /// What a preset sets: the brake and the start together, never the lift.
-pub const PresetTimes = struct { brake_ms: u32, start_ms: u32 };
+pub const PresetTimes = struct { brake_ms: u16, start_ms: u16 };
 
 /// The time presets.
 pub const Preset = enum {
@@ -101,26 +101,26 @@ comptime {
 /// and write them in a table's `Values` for one deck.
 pub const Kept = struct {
     /// The rows' own defaults, so `Kept{}` is what a deck keeps before anything is set.
-    brake_ms: u32 = brake_row.default,
-    start_ms: u32 = start_row.default,
-    lift_ms: u32 = lift_row.default,
+    times: Times = .{},
     locked: bool = locked_row.default != 0,
 
     /// Deck `deck`'s kept vinyl in `values`, of a table `settings.Settings(decks)`.
     pub fn of(comptime Table: type, values: *const Table.Values, deck: usize) Kept {
         return .{
-            .brake_ms = values.v[comptime Table.find(names.brake_ms).?][deck],
-            .start_ms = values.v[comptime Table.find(names.start_ms).?][deck],
-            .lift_ms = values.v[comptime Table.find(names.lift_ms).?][deck],
+            .times = .{
+                .brake_ms = @intCast(values.v[comptime Table.find(names.brake_ms).?][deck]),
+                .start_ms = @intCast(values.v[comptime Table.find(names.start_ms).?][deck]),
+                .lift_ms = @intCast(values.v[comptime Table.find(names.lift_ms).?][deck]),
+            },
             .locked = values.v[comptime Table.find(names.locked).?][deck] != 0,
         };
     }
 
     /// `kept` written as deck `deck`'s in `values`.
     pub fn into(kept: Kept, comptime Table: type, values: *Table.Values, deck: usize) void {
-        values.set(comptime Table.find(names.brake_ms).?, deck, kept.brake_ms);
-        values.set(comptime Table.find(names.start_ms).?, deck, kept.start_ms);
-        values.set(comptime Table.find(names.lift_ms).?, deck, kept.lift_ms);
+        values.set(comptime Table.find(names.brake_ms).?, deck, kept.times.brake_ms);
+        values.set(comptime Table.find(names.start_ms).?, deck, kept.times.start_ms);
+        values.set(comptime Table.find(names.lift_ms).?, deck, kept.times.lift_ms);
         values.set(comptime Table.find(names.locked).?, deck, @intFromBool(kept.locked));
     }
 };
@@ -144,12 +144,12 @@ pub const Vinyl = struct {
         };
     }
 
-    fn at(self: *Vinyl, knob: Knob) *u32 {
-        return switch (knob) {
-            .brake => &self.times.brake_ms,
-            .start => &self.times.start_ms,
-            .lift => &self.times.lift_ms,
-        };
+    fn set(self: *Vinyl, knob: Knob, ms: u16) void {
+        switch (knob) {
+            .brake => self.times.brake_ms = ms,
+            .start => self.times.start_ms = ms,
+            .lift => self.times.lift_ms = ms,
+        }
     }
 
     /// The curve of what the knob sets: a lift is set in tens to hundreds of milliseconds,
@@ -180,15 +180,17 @@ pub const Vinyl = struct {
     pub fn turned(self: *Vinyl, line: catchup.Line, reading: u16, level: bool, sets: Knob) catchup.Turned {
         self.follow(line, sets);
         const bound = bounded(line, sets);
+        const caught = self.knob.caught;
+        var ms = self.of(sets);
+        const t = self.knob.turned(bound, curve(sets), &ms, reading, level);
         if (self.locked) {
             // the knob's place is still read, but nothing is caught or set
-            const caught = self.knob.caught;
-            var scratch = self.of(sets);
-            const t = self.knob.turned(bound, curve(sets), &scratch, reading, level);
             self.knob.caught = caught;
             return .{ .seen = t.seen };
         }
-        return self.knob.turned(bound, curve(sets), self.at(sets), reading, level);
+        // held to its row's range (`bounded`)
+        self.set(sets, @intCast(ms));
+        return t;
     }
 
     /// A preset chosen: brake and start set together, and the knob catching up to them.
@@ -211,9 +213,9 @@ pub const Vinyl = struct {
     /// to it.
     pub fn apply(self: *Vinyl, from: Kept) void {
         self.times = .{
-            .brake_ms = @min(from.brake_ms, most(.brake)),
-            .start_ms = @min(from.start_ms, most(.start)),
-            .lift_ms = @min(from.lift_ms, most(.lift)),
+            .brake_ms = @min(from.times.brake_ms, most(.brake)),
+            .start_ms = @min(from.times.start_ms, most(.start)),
+            .lift_ms = @min(from.times.lift_ms, most(.lift)),
         };
         self.locked = from.locked;
         self.knob.uncatch(self.of(self.sets));
@@ -221,7 +223,7 @@ pub const Vinyl = struct {
 
     /// What a drive is to keep.
     pub fn kept(self: Vinyl) Kept {
-        return .{ .brake_ms = self.times.brake_ms, .start_ms = self.times.start_ms, .lift_ms = self.times.lift_ms, .locked = self.locked };
+        return .{ .times = self.times, .locked = self.locked };
     }
 };
 
@@ -241,8 +243,8 @@ fn readingOf(ms: u32) u16 {
 }
 
 /// The time the knob sets as the brake at the reading for `ms`.
-fn heldAt(ms: u32) u32 {
-    return catchup.value(knob_line, .line, readingOf(ms));
+fn heldAt(ms: u32) u16 {
+    return @intCast(catchup.value(knob_line, .line, readingOf(ms)));
 }
 
 test "with JOG MODE the knob's place is read on the lift's line: a knob caught on the brake is not caught on the lift unless it stands on it" {
@@ -317,8 +319,8 @@ test "locked, the knob sets nothing but still shows the overlay; unlocked, it ca
 test "a drive's settings applied: each time and the lock, and the knob catching up; and kept as they are" {
     var s: Vinyl = .{};
     _ = s.turned(knob_line, readingOf(1_000), true, .brake);
-    s.apply(.{ .brake_ms = 700, .start_ms = 2_000, .lift_ms = 300, .locked = false });
-    try testing.expectEqual(Kept{ .brake_ms = 700, .start_ms = 2_000, .lift_ms = 300, .locked = false }, s.kept());
+    s.apply(.{ .times = .{ .brake_ms = 700, .start_ms = 2_000, .lift_ms = 300 }, .locked = false });
+    try testing.expectEqual(Kept{ .times = .{ .brake_ms = 700, .start_ms = 2_000, .lift_ms = 300 }, .locked = false }, s.kept());
     try testing.expect(!s.knob.caught);
     try testing.expect(s.turned(knob_line, readingOf(500), false, .brake).moved);
     try testing.expectEqual(heldAt(500), s.times.brake_ms);
@@ -340,7 +342,7 @@ test "a deck's vinyl is kept in the settings table's vinyl rows, one deck at a t
     const fresh: Vinyl = .{};
     try testing.expectEqual(fresh.kept(), Kept.of(Table, &values, 0));
     try testing.expectEqual(@as(u32, 100), fresh.times.lift_ms);
-    const kept: Kept = .{ .brake_ms = 700, .start_ms = 2_000, .lift_ms = 300, .locked = true };
+    const kept: Kept = .{ .times = .{ .brake_ms = 700, .start_ms = 2_000, .lift_ms = 300 }, .locked = true };
     kept.into(Table, &values, 1);
     try testing.expectEqual(kept, Kept.of(Table, &values, 1));
     try testing.expectEqual(fresh.kept(), Kept.of(Table, &values, 0));
@@ -352,8 +354,8 @@ test "a deck's vinyl is kept in the settings table's vinyl rows, one deck at a t
 
 test "a time past its row's range is held to the row's top, whether from a drive or a knob that reaches further" {
     var s: Vinyl = .{};
-    s.apply(.{ .brake_ms = 9_000, .start_ms = std.math.maxInt(u32), .lift_ms = 5_001, .locked = false });
-    try testing.expectEqual(Kept{ .brake_ms = 5_000, .start_ms = 5_000, .lift_ms = 5_000, .locked = false }, s.kept());
+    s.apply(.{ .times = .{ .brake_ms = 9_000, .start_ms = std.math.maxInt(u16), .lift_ms = 5_001 }, .locked = false });
+    try testing.expectEqual(Kept{ .times = .{ .brake_ms = 5_000, .start_ms = 5_000, .lift_ms = 5_000 }, .locked = false }, s.kept());
     // a knob whose top would set 6,000 ms sets the row's 5,000
     const far: catchup.Line = .{ .top = 1023, .band = 8, .most = 6_000 };
     s = .{ .times = .{ .brake_ms = 0 } };

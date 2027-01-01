@@ -38,8 +38,8 @@ pub const audio = struct {
     /// MPEG's lower ones, 32,000 and those of MPEG-2 and 2.5, which an MP3 may be at. A deck converts
     /// each to its own rate (audio/convert.zig) and refuses a file at any other at its
     /// load, by name; a desktop serves converted only a file at one of these
-    /// (docs/spec/audio-form.md). A set: its order means nothing. The deck's choice, kept;
-    /// until the deck's own list names this one the two are equal by reading alone.
+    /// (docs/spec/audio-form.md). A set: its order means nothing. The deck's choice, which
+    /// zlktr-xz's list names.
     pub const file_rates_hz = [_]u32{ 44_100, 48_000, 88_200, 96_000, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025, 8_000 };
 };
 

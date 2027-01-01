@@ -18,7 +18,7 @@ const MonoNs = units.MonoNs;
 const one = tracker.one;
 const ns_per_ms = std.time.ns_per_ms;
 
-/// What the platter is doing .
+/// What the platter is doing.
 pub const Tag = enum(u8) {
     /// Not acted on: the motor is heard.
     free,
@@ -44,7 +44,7 @@ pub const State = union(Tag) {
 
 pub const Free = struct {
     /// The platter has not been still since the last let-go or scrub: it is coasting from the
-    /// hand, and its turn is not a turn .
+    /// hand, and its turn nudges nothing.
     coasting: bool = false,
 };
 
@@ -152,7 +152,7 @@ pub const Seen = struct {
     }
 };
 
-/// What is counted of a transition .
+/// What is counted of a transition.
 pub const Noted = enum {
     /// A hold begun by motion, before any touch.
     hold_by_motion,
@@ -378,6 +378,19 @@ pub fn Of(comptime jog: tracker.Jog, comptime rate: u32) type {
             return if (jog_.touch) .{ .held = holdHere(jog_, seen.at, seen.wake) } else .{ .free = .{ .coasting = true } };
         }
 
+        /// A hold gone on with at `frame`, anchored where the platter is now: the follow point
+        /// is moved only by a loaded deck's blocks, so on a deck that was empty it is the count
+        /// the hold began at.
+        fn anchoredAt(held: Held, jog_: *const Tracker, frame: u32) State {
+            var moved = held;
+            const count = jog_.count * one;
+            moved.anchor_frame = @as(i64, frame) << 32;
+            moved.anchor_count = count;
+            moved.follow = count;
+            moved.rest = if (held.rest != null) count else null;
+            return .{ .held = moved };
+        }
+
         /// A load or an unload at `time`: a spin ends, held if touched (anchored at the new track's
         /// first frame, at rest there if the platter is still then), else free; a hold's place is
         /// the new track's first frame; a nudge ends, since the load stops the motor it bent; a
@@ -385,17 +398,7 @@ pub fn Of(comptime jog: tracker.Jog, comptime rate: u32) type {
         pub fn loaded(state: State, jog_: *const Tracker, time: MonoNs) State {
             return switch (state) {
                 .spin => if (jog_.touch) .{ .held = holdHere(jog_, 0, time) } else .{ .free = .{ .coasting = true } },
-                .held => |held| blk: {
-                    // anchored where the platter is now: the follow point is moved only by a loaded
-                    // deck's blocks, so on a deck that was empty it is the count the hold began at
-                    var moved = held;
-                    const count = jog_.count * one;
-                    moved.anchor_frame = 0;
-                    moved.anchor_count = count;
-                    moved.follow = count;
-                    moved.rest = if (held.rest != null) count else null;
-                    break :blk .{ .held = moved };
-                },
+                .held => |held| anchoredAt(held, jog_, 0),
                 .nudge => .{ .free = .{} },
                 .free, .scrub => state,
             };
@@ -410,15 +413,7 @@ pub fn Of(comptime jog: tracker.Jog, comptime rate: u32) type {
             return switch (state) {
                 // the platter turns on from the spin: ignored until it has been still, as at a load
                 .spin => .{ .free = .{ .coasting = true } },
-                .held => |held| blk: {
-                    var moved = held;
-                    const count = jog_.count * one;
-                    moved.anchor_frame = @as(i64, cue_frame) << 32;
-                    moved.anchor_count = count;
-                    moved.follow = count;
-                    moved.rest = if (held.rest != null) count else null;
-                    break :blk .{ .held = moved };
-                },
+                .held => |held| anchoredAt(held, jog_, cue_frame),
                 .nudge => .{ .free = .{} },
                 .free, .scrub => state,
             };
