@@ -1,7 +1,8 @@
 # What a device says of itself
 
-**Proposed; nothing here is in code.** The shape another device reads from a device's
-`state` and `events`, and the command it may send. It is written from what the deck's
+**Proposed. Of it, `Device` alone is in code**, as the record of the tree's `device` file
+([`src/model/device.zig`](../../src/model/device.zig), [tree.md](tree.md)). The shape another
+device reads from a device's `state` and `events`, and the command it may send. It is written from what the deck's
 UI/Interaction, Timing and Mixer positions said a remote reader should see
 ([requirements.md](../requirements.md#device-state)), and replaces the `DeviceState`,
 `DeckState` and `TimingState` of the desktop's draft where they differ.
@@ -41,7 +42,7 @@ What is connected is state in memory, never in the database. Moved from the desk
 
 | Type | Is |
 |---|---|
-| `Device` | uid, kind (`DeviceKind`), name, the build it runs, the schema version it reads, the tree's version ([tree.md](tree.md)) |
+| `Device` | uid, kind (`DeviceKind`), name, the build it runs, the tree's version, the schema version it reads, and the bounds a device asking of it keeps to: the rows of one `apply` and of one `changes` answer, the audio a drive's write rule wants ahead, the connections it would take now ([tree.md](tree.md), [sync-records.md](sync-records.md)) |
 | `Link` | how another device is reached: absent, found, connecting, connected, refused, lost |
 | `Where` | a union: `here` (mounted on this computer, with its mount), `on` (in a device on the network: its uid and the slot, its USB port), `local` (this computer's own library) |
 | `LibraryPresence` | absent, appeared, scanning, ready, read_only, refused, ejecting |

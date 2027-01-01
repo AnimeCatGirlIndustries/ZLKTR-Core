@@ -37,9 +37,10 @@ A sort is a `SortColumn` and a direction: data, so a browser has no fixed list o
 
 ### Hiding
 
-What the DJ has switched off in the browser: a `Hidden`, a set of `Hide`, held as a setting
-(`browse.hide`, in `deck.conf`'s table, so it travels with the drive) and sent with a query.
-Nothing is deleted or changed by it. Each is a predicate along the sort's index.
+What the DJ has switched off in the browser: a `Hidden`, a set of `Hide`, sent with a query.
+Nothing is deleted or changed by it. Each is a predicate along the sort's index. It is to be
+held as a setting, `browse.hide`, so that it travels with the drive: [the settings
+table](settings.md) has no such row yet, and no kind that holds a set.
 
 | Case | Hides | Predicate |
 |---|---|---|
@@ -310,7 +311,6 @@ uses it to take its file's marks around the points it has set or cleared
 
 | Thing | Where it stands |
 |---|---|
-| The settings table | the deck's; the table is still gaining rows. The file's codec is here ([config-file.md](config-file.md)), over a program's table. A setting's row is to carry: name, kind, default, scope (one, or one a deck), label, unit; a choice's options are data, each with an optional integer and unit |
 | `Device`, `LibraryState`, `DeckState` | [device-state.md](device-state.md) |
 
 ## Gaps
