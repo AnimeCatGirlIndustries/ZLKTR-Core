@@ -123,7 +123,7 @@ const Player = struct {
         const idle = D.next(was, &idle_marks, &p.jog, &limits, .{ .reply = .{ .ns = p.now } }, p.now);
         const n = D.next(was, &p.marks, &p.jog, &limits, event, p.now);
         p.deck = n.deck;
-        p.broke = p.broke orelse broken(n.deck) orelse mistaken(was, &idle.deck, p.jog.touch, &marks, event, &n, &p.marks);
+        p.broke = p.broke orelse broken(n.deck) orelse mistaken(was, &idle, p.jog.touch, &marks, event, &n, &p.marks);
     }
 
     /// An event sent the deck.
@@ -671,16 +671,24 @@ fn adjusts(deck: D.Deck) bool {
 const timed = [_]model.Holds.Slot{ .loop_in, .four_beat, .search_forward, .search_back };
 
 /// What is true of every event, by the deck before it and after: the rule broken, or null.
-fn mistaken(was: D.Deck, idle: *const D.Deck, touch: bool, marks: *const model.TrackMarks, event: D.Event, n: *const D.Next, marks_now: *const model.TrackMarks) ?[]const u8 {
+fn mistaken(was: D.Deck, idle: *const D.Next, touch: bool, marks: *const model.TrackMarks, event: D.Event, n: *const D.Next, marks_now: *const model.TrackMarks) ?[]const u8 {
     if (n.refused != null) {
         var same = was;
+        var cut: ?model.Cut = null;
         // a loop that a block began or left gives the jog its end, or the platter back to
-        // the hand, at the next event, whichever it is, and a hand may hold the deck away
+        // the hand, at the next event, whichever it is: a hand may then hold the deck away, or
+        // no longer, and slip's end puts the deck on the place underneath
         if (was.track == .loaded and adjusts(was) != (was.track.loaded.adjusting != null)) {
-            same.platter = idle.platter;
-            same.holds.slots[@backingInt(model.Holds.Slot.hand)] = idle.holds.of(.hand);
-            same.track.loaded.adjusting = idle.track.loaded.adjusting;
-            same.track.loaded.slip = idle.track.loaded.slip;
+            same.platter = idle.deck.platter;
+            same.holds.slots[@backingInt(model.Holds.Slot.hand)] = idle.deck.holds.of(.hand);
+            same.track.loaded.adjusting = idle.deck.track.loaded.adjusting;
+            same.track.loaded.slip = idle.deck.track.loaded.slip;
+            if (was.track.loaded.slip) |under| if (same.track.loaded.slip == null) {
+                same.track.loaded.at = under;
+                same.track.loaded.step = was.track.loaded.motor;
+                same.track.loaded.slid = false;
+                cut = idle.cut;
+            };
         }
         var alone = true;
         switch (event) {
@@ -690,17 +698,17 @@ fn mistaken(was: D.Deck, idle: *const D.Deck, touch: bool, marks: *const model.T
                 if (command == .search_up and n.deck.holds.on(slot)) return "a key is up though its let-go is refused";
             },
             .wake => {
-                var waiting: u32 = 0;
-                for (timed) |slot| if (was.holds.of(slot).flag) {
+                var due: u32 = 0;
+                for (timed) |slot| if (was.holds.of(slot).flag and !std.meta.eql(was.holds.of(slot), n.deck.holds.of(slot))) {
                     same.holds.slots[@backingInt(slot)] = n.deck.holds.of(slot);
-                    waiting += 1;
+                    due += 1;
                 };
                 // of two keys due at once one may be refused and the other not
-                alone = waiting == 1;
+                alone = due <= 1;
             },
             .reply, .marks => {},
         }
-        if (alone and (!std.meta.eql(same, n.deck) or !std.meta.eql(marks.*, marks_now.*) or n.cut != null)) return "an event refused changes nothing but its own key";
+        if (alone and (!std.meta.eql(same, n.deck) or !std.meta.eql(marks.*, marks_now.*) or !std.meta.eql(n.cut, cut))) return "an event refused changes nothing but its own key";
     }
     if (event == .wake) for (timed ++ [_]model.Holds.Slot{.loop_out}) |slot| {
         if (!was.holds.of(slot).flag and !std.meta.eql(was.holds.of(slot), n.deck.holds.of(slot))) return "a key that waits for nothing is as it was after a wake";
@@ -777,6 +785,37 @@ test "heard: the track's end is the end of slip: a deck away that runs onto it s
     p.does(.{ .pad_up = 1 });
     p.press(.{ .play = true });
     try p.expectSilence(2);
+}
+
+test "heard: a refused key that finds a loop just begun under a hand breaks no rule, though slip ends there" {
+    var p: Player = .loaded();
+    p.does(.{ .quantize_kept = true });
+    p.take(.{ .marks = &file_marks });
+    p.press(.{ .play = true });
+    _ = p.hears(4);
+    p.does(.loop_in);
+    p.does(.loop_in_up);
+    _ = p.hears(20);
+    p.does(.loop_out);
+    p.does(.loop_out_up);
+    p.does(.reloop);
+    _ = p.hears(2);
+    // RELOOP waits for its beat with LOOP OUT down, and a hand takes the record with SLIP on
+    p.does(.slip);
+    p.does(.reloop);
+    p.does(.loop_out);
+    p.touch = true;
+    while (p.deck.track.loaded.loop != .looping) {
+        p.turn();
+        if (p.deck.holds.on(.hand) and p.deck.slip) p.does(.slip);
+        _ = p.sounds();
+        try testing.expect(p.now < std.time.ns_per_s);
+        p.now += block_ns;
+    }
+    try testing.expect(p.deck.track.loaded.slip != null);
+    p.does(.{ .loop_call = .next });
+    try testing.expectEqual(null, p.broke);
+    try testing.expectEqual(null, p.deck.track.loaded.slip);
 }
 
 test "heard: whatever a deck is sent, in any order, it is in its track, held by nothing let go, put by slip's end on the place underneath, moved while it plays by nothing it does not say, and unchanged by what it refuses" {
