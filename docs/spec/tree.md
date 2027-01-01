@@ -19,7 +19,7 @@ read each present tense here as the proposal.
 | Transport | TCP. `msize` never below `constants.ninep.msize_min`; what each device asks for is its own ([wire.md](wire.md#9p2000)) |
 | Who serves | every device, the same tree. The desktop is a client of a deck; a deck may be a client of another device. Ports and advertised endpoints are [discovery.md](discovery.md#scope)'s (draft, O35) |
 | Discovery | automatic local discovery and service announcements, with the shared record and lifetime contract in [discovery.md](discovery.md) (draft, O35). Application traffic remains on TCP/9P |
-| Version | `version` negotiates `9P2000`; `device` gives the tree's version and the schema's. A client refuses a device it cannot speak to, by name |
+| Version | `version` negotiates `9P2000`; `device` is to give the tree's version and the schema's, and a client to refuse a device it cannot speak to, by name: the deck and the desktop send both as 0, and no client reads them |
 
 ## Three kinds of file
 
