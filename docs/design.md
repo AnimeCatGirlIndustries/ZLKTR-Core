@@ -175,7 +175,7 @@ with their generator in the spec. Pairing's are the CFRG draft's own.
 Keep a portable operation with its tests. Specify borrowing and resource limits, exercise it on the host and ARM, then check the consumer built with it (`--fork`, as the umbrella's guide says, or the commit taken in its `build.zig.zon`).
 
 Where a piece sits: a module a concern under `src/`, its directory and a map file of the same
-name (`src/dsp.zig` and `src/dsp/`), reached from `src/root.zig`. A piece that links C (the
+name (`src/audio.zig` and `src/audio/`), reached from `src/root.zig`. A piece that links C (the
 library's database) is a module of its own, never reached from `src/root.zig`.
 
 What stays in the program, always: a board's facts (a frame's layout, a byte's offset, a

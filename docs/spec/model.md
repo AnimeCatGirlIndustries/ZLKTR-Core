@@ -86,8 +86,7 @@ grid that holds checks nothing: anchors rising in frame and in beat inside the t
 every tempo some tempo, a beat of 1 to 2^24 frames (`constants.grid`) between each two
 anchors, in the tail and for a tempo alone, which is what bounds the readers' arithmetic. A
 reader given a frame no track has holds its answer at its type's end and never overflows. `Anchors.beatAt`, `frameAt` and `beatFrames` are exact in
-128-bit integers. Moved from the deck with only what its running program used: no publishing
-table (`rt.Published`), no float, no next-beat search, no stated-bar flag. A grid is about
+128-bit integers. A grid is about
 3 KiB and is placed, never put on a small stack.
 
 ## Points

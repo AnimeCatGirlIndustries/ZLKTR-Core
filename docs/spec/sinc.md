@@ -20,7 +20,7 @@ whole number.
 |---|---|
 | `zlktr-xz`, `src/deck/engine/block.zig` | a deck's block, on a deck's thread, at a deck's speed |
 | `deck` (`src/deck/model.zig`) | the greatest step a block holds (`held`); in its tests, a deck's block walked and not made (`block`) |
-| `zlktr-xz`, `src/deck/disk/convert.zig` | a file at another rate made the deck's 44,100 Hz as it is loaded, at a step of the file's rate over 44,100, with no loop |
+| `src/audio/convert.zig` ([convert.md](convert.md)), for the deck's loader | a file at another rate made the deck's 44,100 Hz as it is loaded, at a step of the file's rate over 44,100, with no loop |
 | the desktop | a preview at the deck's shape, so it sounds as the deck plays; a render at any shape |
 
 ## Interfaces
@@ -102,8 +102,7 @@ made at compile time; a value between two entries is the line between them.
 
 ### A deck's block
 
-`Resampler(shape).block`, moved from `zlktr-xz`'s `engine/block.zig` with the deck's model
-([deck.md](deck.md)): what a deck asks of a block before any audio is read, so the program
+`Resampler(shape).block`: what a deck asks of a block before any audio is read, so the program
 that makes the block and one that only follows a deck's place walk it the same.
 
 | Step | Rule |

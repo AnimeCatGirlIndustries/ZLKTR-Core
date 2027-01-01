@@ -1,8 +1,7 @@
 # An audio file's tags
 
-[`src/tags.zig`](../../src/tags.zig). Moved from the deck (its `deck/library/tags.zig`), where
-the deck program reads a track's beat grid and points from them; the deck's copy is deleted
-when the deck takes this one.
+[`src/tags.zig`](../../src/tags.zig). The deck program reads a track's beat grid
+and points from them as it loads the track, and the desktop as it scans.
 
 ## What it reads
 

@@ -1,7 +1,6 @@
 # convert: a file's frames at a player's rate, made a chunk at a time
 
-[`src/audio/convert.zig`](../../src/audio/convert.zig). The rate arithmetic of `zlktr-xz`'s
-`src/deck/disk/convert.zig`, moved: which of a file's frames a chunk of the converted track
+[`src/audio/convert.zig`](../../src/audio/convert.zig). Which of a file's frames a chunk of the converted track
 needs, and the chunk made from exactly those through this library's resampler
 ([sinc.md](sinc.md)), at a step of the file's rate over the target's. A file is converted
 once, at its load, so that nothing after it knows the file had another rate. The deck converts every
@@ -77,22 +76,16 @@ each of eleven words from 0 to 2^23 - 2 (every float between the two words where
 fewer), of both signs; the least floats, the powers of two from 2^-126 to a quarter and a
 value just under a half; the last float that is a word at each end and the first that is held;
 infinities, the greatest floats and not-a-number. The tests do not walk every `f32`. The
-rule this replaced in the deck added a half and cut, which makes the last float under a
-half (0.5 - 2^-25, and its negative) a 1 and not a 0; the case table holds that value.
+case table holds the last float under a half (0.5 - 2^-25, and its negative), which a rule
+that added a half and cut would make a 1 and not a 0.
 
 ## What stays in the program
 
 `zlktr-xz` keeps the arena's page: where a chunk's words are stored, the count of what was
 held, and storing the page (`arena/sample.zig`, which names this module's scale and
 `wordOf` and adds none of its own). It keeps its
-list of the rates it takes (`config.arena.file_rates`, to name `constants.audio.file_rates_hz`, which a desktop converts by; each one `fits`, as this module's tests hold), the refusal of any
-other, and when the loader makes which page. Its `disk/convert.zig` is deleted in the change
-that adopts this.
-
-| Tests that move | From |
-|---|---|
-| a chunk's frames found from its first and last blocks are every block's; the rates `fits`, and a length one past 32 bits does not; a chunk at the target rate is its own frames, cut to the file; a chunk at another rate reaches the kernel's span either side; a file at the target rate is its frames as they are, and the same through the resampler at a step of 1; a tone at 48,000 Hz is the same tone at 44,100, whole across the chunks' edges, made in any order; a chunk is the same whenever it is made, each block at its exact place; a chunk asks only for frames the file has | `disk/convert.zig`, its output read as `[2]f32` where it read a stored page |
-| what is held to full scale | the rule is here (`audio/sample.zig`); the count, and a page's bytes, stay in `zlktr-xz` |
+list of the rates it takes (`config.arena.file_rates`, which names `constants.audio.file_rates_hz`, which a desktop converts by; each one `fits`, as this module's tests hold), the refusal of any
+other, and when the loader makes which page.
 
 ## Open
 

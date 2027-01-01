@@ -95,17 +95,10 @@ lane, the menu's words), `disk/browser.zig` (the navigator, whose view hands out
 tabs and rows and what a touch acts on), the draw thread, the display, `config.zig`'s values
 (given as `Layout`) and the board.
 
-## Before it moves, in zlktr-xz
-
-1. The menu's meaning out of the scene: done (`zlktr-xz`'s branch `scene-menu-meaning`).
-2. The scene's numbers through one `Layout` inside `zlktr-xz`, so that every part reads
-   `layout`, and its times as moments, spans and refreshes as above: built on `zlktr-xz`'s
-   branch `scene-layout`. Then the move is a copy.
-
 ## How it is checked
 
-The scene's own tests, moved whole (about 90: each part's frame, its largest fitting its
+The scene's own tests (each part's frame, its largest fitting its
 list, targets and hit-testing, the face's glyphs and page, the times), at `zlktr-xz`'s layout
-given as a test's `Layout`. Then the deck's 32-bit tests in the ARMv7 container. At adoption,
-`zlktr-xz`'s display area on the emulator: the pictures of the whole program, the touch
+given as a test's `Layout`. Then the deck's 32-bit tests in the ARMv7 container.
+`zlktr-xz`'s display area runs on the emulator: the pictures of the whole program, the touch
 through the controls thread to a picture, and the display's rate.

@@ -1,7 +1,6 @@
 # waveform: a track's overview and its detail rows, made as its frames come
 
-[`src/audio/waveform.zig`](../../src/audio/waveform.zig). The waveform side of `zlktr-xz`'s
-`src/deck/waveform/`, moved: the overview, the whole track in a fixed count of columns,
+[`src/audio/waveform.zig`](../../src/audio/waveform.zig). The overview, the whole track in a fixed count of columns,
 and a window of detail rows, each a hundredth of a second, both made from a track's frames
 a chunk at a time, in whatever order the chunks come. The deck makes both as its loader
 makes a track's pages, and moves the window with its playhead. The desktop makes the same
@@ -18,7 +17,7 @@ their three bands stay 0 until an analysis has its own plan.
 | Caller | For |
 |---|---|
 | `zlktr-xz`, `src/deck/disk/Loader.zig` | `Overview(overview_columns, …)` fed each page as it is made, its `filled` published with the load beside it; `Detail` begun at a track's start, fed each page, moved with the playhead (`follow`), the rows a move gained made from the pages resident (`wants`, `chunk`) |
-| `zlktr-xz`, `src/deck/control/jog_view.zig`, `scene/`, `display/` | read the columns as now; unchanged but for the type's name |
+| `zlktr-xz`, `src/deck/control/jog_view.zig`, `src/deck/display/` | read the columns |
 | a file put into a deck's page form (`audio/converting.zig`) | `Overview(overview_columns, …)` over the track as it is converted |
 
 ## Interfaces
@@ -64,13 +63,7 @@ desktop's rows are a hundredth of a second of the file's own rate, at most 1,920
 `zlktr-xz` keeps what is the deck's: the load a view is of (`arena.Loaded`), published beside
 core's value in its own `rt.Published` slot, so a reader never takes one load's columns for
 another's; when the loader feeds a page, and which pages it feeds after the window moves;
-`config.waveform.detail_rows` (1,024) and its row of the arena's rate (441). The deck's copy,
-`src/deck/waveform/`, is deleted in the change that adopts this.
-
-| Tests that move | From |
-|---|---|
-| the overview: pages in order, out of order, a column across pages, a track shorter than its columns, a lane holding nothing (that one becomes `begin(0)`) | `waveform/overview.zig`, with the load taken out |
-| the detail: rows in a page and across two, chunks out of order and twice, the window moved and its kept rows, rows past the end | `waveform/detail.zig`, with the load taken out; and a test of `begin` at a later first row, the desktop's chunk |
+`config.waveform.detail_rows` (1,024) and its row of the arena's rate (441).
 
 ## Open
 

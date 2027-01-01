@@ -37,8 +37,7 @@ The rest waits on the deck's deck kinds ([open.md](../open.md), O3) before it is
 
 ## Devices and libraries
 
-What is connected is state in memory, never in the database. Moved from the desktop's
-`model.md` at b721e81.
+What is connected is state in memory, never in the database.
 
 | Type | Is |
 |---|---|

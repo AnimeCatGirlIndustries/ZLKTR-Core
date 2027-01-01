@@ -131,9 +131,8 @@ when the server's point is not one (`Refused`); `resume` refuses a resume point 
 
 [`src/ninep/pairs.zig`](../../src/ninep/pairs.zig): `Pairs(keys)`, what a
 serving device holds of pairing between its connections: the code shown, the session keys
-accepted pairings gave, and what a screen draws. Moved from the deck (`zlktr-xz`'s
-`net/pairing.zig`); the desktop's server and its emulated deck each kept the same table by
-hand, and use this one. It is what a host's `pairing` and `judged`
+accepted pairings gave, and what a screen draws. The deck, the
+desktop's server and its emulated deck use this one table. It is what a host's `pairing` and `judged`
 ([the server machine](#the-server-machine)) are answered from. No I/O, no clock, no random
 source, no lock: the caller gives each time and random number, and holds the value under
 whatever its connections share. How many keys are kept is each program's own: it is memory of

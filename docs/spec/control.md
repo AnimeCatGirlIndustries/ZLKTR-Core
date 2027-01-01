@@ -6,9 +6,8 @@ after it is let go; a tempo slider's reading as where it stands, and the tempo a
 there asks over a deck's range; a deck's vinyl times
 (brake, start, lift), their lock and the presets. The deck program reads the XDJ-XZ's
 controls through these; the desktop sets the same times and shows the same presets; another
-controller is these with its own numbers. They are `zlktr-xz`'s
-`src/deck/control/settings.zig`, `surface.zig` (`Hold`) and `tempo.zig`, moved. Their
-behaviour is written in its `docs/components/deck/spec/controls.md` ("The brake, start and
+controller is these with its own numbers. How they behave at the XDJ-XZ's controls is in
+`zlktr-xz`'s `docs/components/deck/spec/controls.md` ("The brake, start and
 lift settings, and the knob", "SHIFT and JOG MODE", "The TEMPO slider and TEMPO RESET").
 
 | File | Holds |
@@ -26,8 +25,8 @@ declaration.
 | Caller | For |
 |---|---|
 | `zlktr-xz`, `src/deck/control/step.zig` | each deck's `Vinyl` and its two `Hold`s (SHIFT, JOG MODE) in the controls' state; each knob reading to `Vinyl.turned`; each slider reading to `tempo.place` with that slider's calibration |
-| `zlktr-xz`, `src/deck/scene/overlay.zig` | what the overlay draws of a deck: its `Vinyl` (the times, the lock, the knob's place and whether it is caught) |
-| `zlktr-xz`, `src/deck/config.zig` | stays there: the XDJ-XZ's numbers, given as parameters (the knob's top and band, the cool-down, each slider's calibration, the hold and the range) |
+| `src/scene/overlay.zig` | what the overlay draws of a deck: its `Vinyl` (the times, the lock, the knob's place and whether it is caught) |
+| `zlktr-xz`, `src/deck/config.zig` | the XDJ-XZ's numbers, given as parameters (the knob's top and band, the cool-down, each slider's calibration, the hold and the range) |
 | the desktop | the same times and presets shown and set, kept through the settings table's `vinyl.*` rows |
 
 ## Interfaces
@@ -85,13 +84,11 @@ the caller's, kept in its state and handed back each call.
 
 The control map (which byte is which control), the touch screen's routing (the panel's
 geometry), the overlay's times (when it showed and was last adjusted: the screen's), the
-controls thread, the step until it takes a controller's vocabulary, and every XDJ-XZ number.
-`zlktr-xz`'s `control/settings.zig`, `surface.zig`'s `Hold` and `tempo.zig` are deleted in the
-change that adopts these, and its overlay imports `vinyl` from here.
+controls thread, the step, and every XDJ-XZ number.
 
 ## How it is checked
 
-Pure tests beside each file, moved with their code from `zlktr-xz`, each at the parameters it
+Pure tests beside each file, each at the parameters it
 names:
 
 - the line's stops and zones, and its monotony for both curves;
@@ -105,16 +102,15 @@ names:
 - `Hold`'s cool-down, and a level not restarting it;
 - the slider's hold, its first step past it, and each stop.
 
-zlktr-xz's tests moved at its numbers, each given in the test: the knob's band 8, top 1,023,
+The XDJ-XZ's numbers, each given in the test: the knob's band 8, top 1,023,
 most 5,000 ms; the lift's default 100 ms; SHIFT's cool-down 500 ms; each slider's calibration
 (left 17, 8,130, 16,354; right 15, 7,678, 16,337), the hold 96 and the range 100,000 ppm.
-Added here: a reading above the top and a line with no room between its zones; a cool-down
+Also: a reading above the top and a line with no room between its zones; a cool-down
 past the clock's end; a calibration with no room past its hold, and the widest range; the
 presets' table; the vinyl kept through `settings.Settings(2)`'s rows, one deck at a time; a
 time past its row's range held to it.
 
-Then the deck's 32-bit tests in the ARMv7 container, and `zlktr-xz`'s whole emulator check at
-the adoption.
+Then the deck's 32-bit tests in the ARMv7 container, and `zlktr-xz`'s whole emulator check.
 
 ## Open
 

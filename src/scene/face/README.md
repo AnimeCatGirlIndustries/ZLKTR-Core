@@ -28,7 +28,6 @@ inchar { buf=buf $0 "\n"; if ($1=="ENCODING") enc=$2; if ($1=="ENDCHAR") { incha
 ' spleen-8x16.bdf > spleen-8x16-latin1.bdf
 ```
 
-It is embedded in the deck's library (`zbuild/program.zig`, the import `spleen`) and read
-at compile time by `src/deck/scene/face.zig` alone, into the face's glyphs and its page. A
+It is read at compile time by `src/scene/face.zig` alone, into the face's glyphs and its page. A
 new release is taken by cutting its `spleen-8x16.bdf` the same way, replacing `LICENSE`
 with its own, and writing the hashes here.

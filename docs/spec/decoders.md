@@ -1,6 +1,6 @@
 # decoders: a file's frames out of its bytes
 
-[`src/audio/pcm.zig`](../../src/audio/pcm.zig), [`src/audio/flac.zig`](../../src/audio/flac.zig), [`src/mp3.zig`](../../src/mp3.zig). The decoding side of `zlktr-xz`'s `src/deck/codec/`, moved, after the
+[`src/audio/pcm.zig`](../../src/audio/pcm.zig), [`src/audio/flac.zig`](../../src/audio/flac.zig), [`src/mp3.zig`](../../src/mp3.zig). The decoding side, after the
 reading side ([audio.md](audio.md)): a WAV's or an AIFF's frames unpacked, a FLAC frame
 decoded, an MP3's frames decoded by the vendored minimp3. Each is handed bytes its caller
 holds and the facts `audio.parse` gave, and writes the frames into the caller's memory.
@@ -18,7 +18,7 @@ waveforms ([waveform.md](waveform.md)) and to play a preview.
 | Caller | For |
 |---|---|
 | `audio/decoding.zig` (`Decoding`), below | `pcm.unpack` for a run's frames out of the window; `flac.decode` and the MP3 decoder's `frame` a frame at a time, each from the byte the last ended at, and again from a resume point |
-| `zlktr-xz`, `src/deck/disk/Loader.zig`, from the change that adopts this | `Decoding` for a page's frames as a file not in the page form arrives through its load window, a frame a call with its clock looked at between calls |
+| `zlktr-xz`, `src/deck/disk/Loader.zig` | `Decoding` for a page's frames as a file not in the page form arrives through its load window, a frame a call with its clock looked at between calls |
 | `audio/converting.zig`, the desktop's converter | `Decoding` over a file front to back, with no bound a call ([audio-form.md](audio-form.md)) |
 | `zlktr-xz`, `tests/encoded/` | the loader's decoding over the reference encoders' files: stays there, as a check of the program's path |
 | the desktop | the same three over a file read front to back, for its waveforms; and from a resume point for a preview |
@@ -58,13 +58,11 @@ caller makes them words with `audio.sample.wordOf` ([convert.md](convert.md#a-sa
 
 The vendored decoder is minimp3 at commit `48e3a085f0e1a99446b34614e1e7f17f09dc2e82`
 (CC0 1.0), its `minimp3.h` and `LICENSE` as that commit has them, by SHA-256, with the unit
-that compiles it (Layer III alone, float samples): `zlktr-xz`'s `vendor/minimp3/` moved
-whole, its README with it.
+that compiles it (Layer III alone, float samples).
 
 ## A file's decoding
 
-[`src/audio/decoding.zig`](../../src/audio/decoding.zig): the loader's decoding of `zlktr-xz`
-(`src/deck/disk/decode.zig`), moved, so that a deck's loader and a desktop's converter have
+[`src/audio/decoding.zig`](../../src/audio/decoding.zig): a file's decoding as a whole, so that a deck's loader and a desktop's converter have
 a file's frames by one path. It reads no file and no clock.
 
 | Name | Is |
@@ -101,12 +99,5 @@ through it against the reference encoders' files are `zlktr-xz`'s `tests/encoded
 
 `zlktr-xz` keeps the loader's use of the decoding: its load window, which runs it asks for,
 the turn's budget and the clock that keeps it, and the longest a frame took. Its
-`src/deck/codec/` and `vendor/minimp3/` are deleted in the change that adopts this, its
-build taking `zlktr_mp3` from this library at the commit its `build.zig.zon` names, compiled
+build takes `zlktr_mp3` from this library at the commit its `build.zig.zon` names, compiled
 as this build compiles it.
-
-| Tests that move | From |
-|---|---|
-| a WAV's and an AIFF's frames unpacked, little and big endian, silence past the bytes | `codec/pcm.zig` |
-| a FLAC frame decoded from frames the tests write by field (every subframe kind, the stereo forms, wasted bits); a header that checks itself; a frame cut short | `codec/flac.zig` |
-| MP3 frames of silence decoded; a frame whose reservoir is not whole is silence of its length | `codec/mp3.zig` |

@@ -1,8 +1,6 @@
 # draw: a frame as a list of commands, apart from any display
 
-**Built.** Written by `zlktr-xz`'s screen line and
-committed here by core's session. `src/draw.zig` and `src/draw/`, moved as it is from
-`zlktr-xz`'s `src/draw/`.
+**Built.** `src/draw.zig` and `src/draw/`.
 
 What an application asks to have drawn, as a list of commands, and what a display is given
 to draw it from. An application fills a list; a target's display, with its own graphics,
@@ -22,7 +20,7 @@ possible to allow more development there with final verification in the emulator
 
 | Caller | For |
 |---|---|
-| `zlktr-xz`, `src/deck/scene/` (then core's `scene`, [scene.md](scene.md)) | a frame's list built from the screen's model |
+| `src/scene/` ([scene.md](scene.md)) | a frame's list built from the screen's model |
 | `zlktr-xz`, `src/deck/display/xdj_xz/` | the unit's display: a list painted by its 3D core into its panel's buffers |
 | `zlktr-xz`, `src/deck/threads/Draw.zig` | `pace.turn` on each frame shown or period passed |
 | the desktop | the same lists, painted by its own display, to develop the screen there |
@@ -62,12 +60,11 @@ are the caller's.
 ## What stays in zlktr-xz
 
 Every display: `display/xdj_xz/` (the 3D core's painter, its atlas and its limits), and the
-draw thread. The program's faces and palettes, and the screen until [scene.md](scene.md)
-moves it.
+draw thread.
 
 ## How it is checked
 
-`draw`'s own tests, moved whole:
+`draw`'s own tests:
 
 - commands and their packing;
 - a list's store and what it drops;
@@ -75,5 +72,5 @@ moves it.
 - the waveform's arithmetic;
 - the pace's turns.
 
-Then the deck's 32-bit tests in the ARMv7 container. At adoption, `zlktr-xz`'s display area
-on the emulator: the pictures of the whole program and the display's rate.
+Then the deck's 32-bit tests in the ARMv7 container. `zlktr-xz`'s display area on
+the emulator: the pictures of the whole program and the display's rate.

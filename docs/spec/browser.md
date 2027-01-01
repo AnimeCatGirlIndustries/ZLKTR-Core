@@ -1,18 +1,8 @@
 # browser: a page's rows, a source's state, and text held in a value
 
-Built, and used by the deck, whose copies are deleted. Desktop holds its text by it; its
-window, a sorted table, has no use for a row, a page or a drive's states. One type each for text held in a
-value, a browser's row and page, and the state of a socket's drive. What the screen draws did
-not change by this.
-
-## Before
-
-| Concept | Definitions |
-|---|---|
-| Text held in a value | Core's `listing.Name`, now gone; the deck's `app/info.zig` `Text` (cuts anywhere, within a character too), `disk/lane.zig` `Name` (cuts at a character's end), `disk/volume.zig` `Name` (a device's name, with its plug); Desktop's `State.Text` (refuses, unused bytes zero) |
-| A row | `listing.Window.Row`, a view into the window; the deck's `disk/browser.zig` `Row`, its copy to be published; `scene.browser.Row`, a view into that with its kind |
-| A page | the deck's `browser.View`, with its `State` and `Stands`; `scene.browser.Page`, with its own two. The same fields, but that the view has also which source it is of (`place`), `Present` and a count, and its path is empty where the page's is null |
-| A drive's state | the deck's `volume.State`, eight states; `browser.Present`, two flags of it; `scene.browser.Kind`. INFO writes all eight. The browser says `EMPTY` for checking, refused, mounting, leaving and stuck |
+**Built.** One type each for text held in a value, a browser's row and page, and the state of
+a socket's drive. The deck uses all of them. Desktop holds its text by `Text`; its window, a
+sorted table, has no use for a row, a page or a drive's states.
 
 ## Text held in a value
 
@@ -25,16 +15,13 @@ not change by this.
 | `cut(text)` | as much as fits, cut at a character's end: for text that is only shown |
 | `slice()` | the text |
 
-| Replaces | With |
-|---|---|
-| `listing.Name(n)`, `State.Text(n)` | `Text(n)` |
-| `info.Text`, `lane.Name` | `Text(64)`, made by `cut` |
-| `volume.Name` | keeps its type for the plug and its two comparisons, still refuses an empty text, and holds a `Text(31)` |
+The deck's `info.Text` and `lane.Name` are `Text(64)`, made by `cut`. Its `volume.Name` is a type
+of its own for the plug and its two comparisons: it refuses an empty text and holds a `Text(31)`.
 
-Not replaced: Desktop's `State.words`, which ends what it cuts in a mark; the navigator's
+Not a `Text`: Desktop's `State.words`, which ends what it cuts in a mark; the navigator's
 `Path`, which ends in a zero for the kernel and is made only well formed; `mdns.Name`, a name
 in its wire form; a name inside a wire record or `discovery.Peer`, whose layout is its own.
-Left as they are by this piece, and open to it later: the names held by the deck's `Outgoing`
+Nor are the names held by the deck's `Outgoing`
 and `os.net.Interface` and by Desktop's `State.Event` and `Serve`, each a buffer and a length
 in a larger value.
 
@@ -60,10 +47,8 @@ one word for each. INFO writes that word, then the device's name, and for `refus
 The 64 bytes kept of a name and the 32 rows are `constants.browser`'s.
 
 The scene draws a `Page` and keeps the words and marks. The deck's view holds its rows as an
-array of `Row` and hands out a `Page` over itself; `screen_model.browserPage` and `kind`,
-`scene.browser`'s `Page`, `State`, `Stands`, `Row` and `Kind`, and the deck's `browser.Row`,
-`State`, `Stands` and `Present` are deleted. `listing.Window.Row` stays: it is the view the
-window is read by, and the one place a `Row` is made of it is where the page is filled.
+array of `Row` and hands out a `Page` over itself. `listing.Window.Row` is the view the window
+is read by, and the one place a `Row` is made of it is where the page is filled.
 
 A library's page fills the same `Row` with a track's title. Its other columns are added with
 the first page that shows them, not before.
@@ -110,14 +95,14 @@ The order of a folder's rows is the owner's to choose. This changes no order: ro
 stand as `listing.Window` gives them, by their bytes. What is proposed is in
 [files.md](files.md#the-order-of-a-folders-rows-proposed).
 
-## What was built, and its tests
+## Tests
 
-| Step | Landed | Shown by |
-|---|---|---|
-| 1 | Core: `text`, `listing.Name` deleted. Then the deck and Desktop, each deleting its own | Core: at the limit and one past it, `of` and `cut`; a cut within a character of two, three and four bytes; two of one text equal by `std.meta.eql`, one of them made over a longer one. Deck: a version longer than is kept is cut at a character's end, which failed before; an empty device name is refused. Desktop: its `State` tests as they are |
-| 2 | Core: `browser`, and the scene drawing from it. Then the deck, its mapping deleted | Core: the scene's draw lists for its present pages are the same before and after; every `Standing` has a word; `opens` for each `What`. Deck: INFO's eight lines unchanged; the first page's words unchanged for each state; a drive going from checking to present leaves a press on another row good until it is present, and the row's standing is published; another drive checked, come or ejected while a folder is shown publishes nothing and leaves the generation as it was. Areas `drive`, `files`, `display`. The same change brings scene.md (the page, what the scene takes, what stays in the deck) and files.md (who has the fault and the counts) up to date |
+| Where | What |
+|---|---|
+| `src/text.zig` | at the limit and one past it, `of` and `cut`; a cut within a character of two, three and four bytes; two of one text equal by `std.meta.eql`, one of them made over a longer one |
+| `src/browser.zig`, the scene's | every `Standing` has a word; `opens` for each `What`; the draw lists of the browser's pages |
+| the deck's | a version longer than is kept is cut at a character's end; an empty device name is refused; INFO's eight lines; the first page's words for each state; a drive going from checking to present leaves a press on another row good until it is present, and the row's standing is published; another drive checked, come or ejected while a folder is shown publishes nothing and leaves the generation as it was. Areas `drive`, `files`, `display` |
 
 That the disk thread gives its drives as stopping when it is asked to stop is held by a case of
 the deck's `drive` area, whose settings write is slow: a drive stays `present` until that write
-ends. Nothing stored or sent changes. Not known until measured: what a longer published view
-costs a turn on the unit (at most two bytes a row more than now).
+ends. Not measured: what publishing the view costs a turn on the unit.

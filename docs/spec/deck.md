@@ -218,7 +218,7 @@ one place they are written.
 
 What is felt, written here to be read by the owner at the unit; built as written, and
 changed if he says so. What is built today (CUE, the manual loop, IN and OUT ADJUST) is
-`zlktr-xz`'s `docs/components/deck/spec/deck.md`, "Cues and loops", moved unchanged with the model.
+`zlktr-xz`'s `docs/components/deck/spec/deck.md`, "Cues and loops".
 
 Common to all of it:
 

@@ -1,13 +1,12 @@
 # audio: where a file's audio lies, what it is, and its embedded picture
 
-[`src/audio.zig`](../../src/audio.zig), [`src/audio/`](../../src/audio/). The reading side of `zlktr-xz`'s `src/deck/codec/`, moved: a file's header read
+[`src/audio.zig`](../../src/audio.zig), [`src/audio/`](../../src/audio/). A file's header read
 through a source of bytes at an offset, giving where its audio lies and what it is, and the
 JPEG embedded in it, found as the file is read. The deck's loader reads both as a file
 arrives through its load window. The desktop reads the same to scan a library. With the
 audio key ([audio-key.md](audio-key.md)) and the tag readers ([tags.md](tags.md)), this is
-all a scan reads of a file before any decoding. The decoders, the waveforms and the conversion follow, each with
-its own plan, in the order of `zlktr-xz`'s `docs/components/deck/spec/files.md`,
-"Portability".
+all a scan reads of a file before any decoding. The decoders ([decoders.md](decoders.md)), the
+waveforms ([waveform.md](waveform.md)) and the conversion ([convert.md](convert.md)) come after it.
 
 | File | Holds |
 |---|---|
@@ -119,23 +118,21 @@ A find that meets bytes the source does not hold returns `wait` and keeps where 
 That includes the bytes of a picture already found, so stepping again copies them. The
 caller decides when no more will come (the deck: when its read of the file has ended).
 
-## What is changed from the deck's code
+## The rules, and why
 
-Moved as it is, except:
-
-| Change | Because |
+| Rule | Because |
 |---|---|
-| One walk over a RIFF or FORM file's chunks (`Chunks`), used by both readers, the picture find and `tags.id3Chunk`; one walk over a FLAC's blocks (`flac.Blocks`), used by `flac.parse`, the picture find and `tags`' comment search; the ID3v2 frames through `tags.Frames` | one way to do each. The deck's picture find walked an ID3v2 tag's frames bounded only by the tag's length, a count read from the file; `Frames` stops at `constants.tags.max_frames` |
-| `tags.Frames` takes version 2.2 too: six-byte frame headers, three-letter identifiers (given as `[4]u8` with a trailing space) | the picture find reads 2.2's `PIC`. `readObject` finds nothing in a 2.2 tag, as Serato writes none |
-| The chunks are walked in the container's byte order, never the samples' | fixes the deck's defect: a picture in an AIFF-C `sowt` file was never found, its chunk lengths read little endian |
-| A picture found whose bytes are not all held waits, kept by the find, instead of being dropped | fixes the deck's defect: a picture is lost when its tag arrives before its last bytes |
+| One walk over a RIFF or FORM file's chunks (`Chunks`), used by both readers, the picture find and `tags.id3Chunk`; one walk over a FLAC's blocks (`flac.Blocks`), used by `flac.parse`, the picture find and `tags`' comment search; the ID3v2 frames through `tags.Frames` | one way to do each. A walk is never bounded by a count read from the file alone: `Frames` stops at `constants.tags.max_frames` |
+| `tags.Frames` takes version 2.2: six-byte frame headers, three-letter identifiers (given as `[4]u8` with a trailing space) | the picture find reads 2.2's `PIC`. `readObject` finds nothing in a 2.2 tag, as Serato writes none |
+| The chunks are walked in the container's byte order, never the samples' | a picture in an AIFF-C `sowt` file is found only so: its samples are little endian and its chunk lengths are not |
+| A picture found whose bytes are not all held waits, kept by the find | a tag arrives before its picture's last bytes |
 | An unsynchronised ID3v2 tag: its text, objects and tempo are read, no picture to the find | `tags` undoes it ([tags.md](tags.md)); a picture is given as a span of the file, where it does not lie as its own bytes |
-| A FLAC behind an ID3v2 tag is a FLAC | some taggers leave one. It was taken for an MP3 and refused |
+| A FLAC behind an ID3v2 tag is a FLAC | some taggers leave one |
 | `frames` is `u64`; no reader refuses `TooLong` | a count is `units.Frames`' width; a length's limit is one program's |
-| `pcm.Info.data_offset` is `audio_offset`, as in every other `Info`, and `Header.audioOffset()` gives it | one name; the deck's loader switched over the three |
-| `pcm.Info` gains `audio_bytes` | the audio key's region for a WAV and an AIFF is the audio chunk's present bytes ([audio-key.md](audio-key.md)), which `frames` loses: an odd byte past the last frame, and an AIFF's `COMM` count |
-| `NotMp3` is refused `not_mp3`, a new refusal, 44 in the format group | a word for each fault; a published number is added, none renumbered |
-| The bounds are `constants.audio`: `max_chunks` 64 and `max_blocks` 64, moved from `constants.tags`, which reads them there; `flac_max_block` 16,384; `mp3_decoder_delay` 529 | one place a number. The deck walked 32 chunks and `tags` 64: 64 is kept. A file with more before its audio is refused by both alike |
+| Every `Info` says where its audio lies as `audio_offset`, and `Header.audioOffset()` gives it | one name |
+| `pcm.Info` has `audio_bytes` | the audio key's region for a WAV and an AIFF is the audio chunk's present bytes ([audio-key.md](audio-key.md)), which `frames` loses: an odd byte past the last frame, and an AIFF's `COMM` count |
+| `NotMp3` is refused `not_mp3`, 44 in the format group | a word for each fault |
+| The bounds are `constants.audio`: `max_chunks` 64 and `max_blocks` 64, which `constants.tags` reads there; `flac_max_block` 16,384; `mp3_decoder_delay` 529 | one place a number. A file with more before its audio is refused by every reader alike |
 
 `flac_max_block` is a format fact by design.md's test: it decides which files a deck refuses,
 and the desktop must agree to say so before a file is sent. 16,384 is four times the FLAC
@@ -187,11 +184,8 @@ file at a time as it reads in a turn.
 
 ## What stays in `zlktr-xz`
 
-The load window as a source (`Arrived` in `disk/Loader.zig`) and every call; which rates
-load (`disk/convert.zig`); the unpacking of PCM frames, the FLAC frame decoder and the MP3
-decoder with minimp3, until the decoders' plan. In the change that takes this piece,
-`zlktr-xz` deletes `codec/wav.zig`, `codec/aiff.zig` and `codec/picture.zig`, and from
-`codec/root.zig`, `pcm.zig`, `flac.zig` and `mp3.zig` what is here, with their tests.
+The load window as a source (`src/deck/disk/Loader.zig`), every call, and which rates load
+(`config.arena.file_rates`).
 
 ## Open
 

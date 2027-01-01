@@ -1,7 +1,6 @@
 # A configuration file
 
-[`src/config_file.zig`](../../src/config_file.zig). Moved from the deck's
-`deck/library/config_file.zig`: the form of `deck.conf`, the file on a drive that holds
+[`src/config_file.zig`](../../src/config_file.zig). The form of `deck.conf`, the file on a drive that holds
 the settings a DJ chose. The table of settings (each setting's name, kind, scope,
 default, and how its kind is read and written) is given to `Codec` as a compile-time
 parameter: for `deck.conf` it is [`Settings(decks)`](settings.md), with the count of decks the
