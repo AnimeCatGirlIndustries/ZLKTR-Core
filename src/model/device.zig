@@ -1,11 +1,8 @@
-//! A device as it says itself in its tree's `device` file: who it is, what it runs, and the
-//! bounds another device must keep to when it asks of it. docs/spec/tree.md, `device`;
-//! docs/spec/sync-records.md, What `device` gains.
+//! A device as it says itself in its tree's `device` file: who it is, what it runs, and how
+//! many more connections it would take. docs/spec/tree.md, `device`.
 //!
-//! Its record, in this order: uid (`u64`), kind (`u8`), name (text), program (text), the
-//! tree's version (`u32`), the schema's version (`u32`), batch_rows (`u32`), changes_rows
-//! (`u32`), write_ahead_ms (`u32`), connections_free (`u8`). Vectors:
-//! `src/testdata/device.txt`.
+//! Its record, in this order: uid (`u64`), kind (`u8`), name (text), program (text),
+//! connections_free (`u8`). Vectors: `src/testdata/device.txt`.
 //!
 //! LIFETIME. A decoded `Device` is a view: `name` and `program` are slices of the record's
 //! buffer, valid while it is.
@@ -30,14 +27,6 @@ pub const Device = struct {
     name: []const u8,
     /// The build it runs.
     program: []const u8,
-    /// The version of the tree it serves, and of the library schema it reads.
-    tree_version: u32,
-    schema_version: u32,
-    /// The most rows one `apply` may carry, and one `changes` answer holds.
-    batch_rows: u32,
-    changes_rows: u32,
-    /// The audio ahead a drive's write rule wants, so a desktop can say why a write waits.
-    write_ahead_ms: u32,
     /// Connections it would take now.
     connections_free: u8,
 
@@ -49,11 +38,6 @@ pub const Device = struct {
         try w.enumeration(DeviceKind, self.kind orelse return error.Malformed);
         try w.text(self.name);
         try w.text(self.program);
-        try w.int(u32, self.tree_version);
-        try w.int(u32, self.schema_version);
-        try w.int(u32, self.batch_rows);
-        try w.int(u32, self.changes_rows);
-        try w.int(u32, self.write_ahead_ms);
         try w.int(u8, self.connections_free);
         return w.finish();
     }
@@ -68,11 +52,6 @@ pub const Device = struct {
             .kind = try reader.enumeration(DeviceKind),
             .name = try reader.text(),
             .program = try reader.text(),
-            .tree_version = try reader.int(u32),
-            .schema_version = try reader.int(u32),
-            .batch_rows = try reader.int(u32),
-            .changes_rows = try reader.int(u32),
-            .write_ahead_ms = try reader.int(u32),
             .connections_free = try reader.int(u8),
         } };
     }
@@ -110,7 +89,7 @@ test "a device's record is as the vectors say, both ways" {
 }
 
 test "a newer writer's fields are passed over, and an unknown kind is still a device" {
-    const d: Device = .{ .uid = .from(7), .kind = .xdj_xz, .name = "deck", .program = "zlktr-xz 0.1", .tree_version = 1, .schema_version = 1, .batch_rows = 64, .changes_rows = 256, .write_ahead_ms = 6000, .connections_free = 2 };
+    const d: Device = .{ .uid = .from(7), .kind = .xdj_xz, .name = "deck", .program = "zlktr-xz 0.1", .connections_free = 2 };
     var buffer: [128]u8 = undefined;
     const bytes = try d.encode(&buffer);
     // a newer writer adds a field at the end

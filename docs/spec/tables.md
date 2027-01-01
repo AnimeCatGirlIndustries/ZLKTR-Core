@@ -175,7 +175,7 @@ or a removed stem crosses as a delete. A list has changed since a peer's rev whe
 
 | Rule | |
 |---|---|
-| A transaction writes at most `transaction_rows` rows | in every library a deck may read and by every writer, the local library's included (D21). PROVISIONAL, to measure on the unit: it is the least `changes_rows` a device may state, so an answer that never splits a rev fits every device |
+| A transaction writes at most `transaction_rows` rows | in every library a deck may read and by every writer, the local library's included (D21). PROVISIONAL, to measure on the unit: it is the least a device may state for its answers, so an answer that never splits a rev fits every device |
 | Each transaction is whole on its own | what a row names (file before track, track before point and track_file, list before list_track) is committed in the same transaction or an earlier one, so a reader stopping between any two sees nothing dangling |
 | Its writer is one `rev_writer` row | not a column on every row |
 

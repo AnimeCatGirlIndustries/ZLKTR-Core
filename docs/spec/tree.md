@@ -19,7 +19,7 @@ read each present tense here as the proposal.
 | Transport | TCP. `msize` never below `constants.ninep.msize_min`; what each device asks for is its own ([wire.md](wire.md#9p2000)) |
 | Who serves | every device, the same tree. The desktop is a client of a deck; a deck may be a client of another device. Ports and advertised endpoints are [discovery.md](discovery.md#scope)'s (draft, O35) |
 | Discovery | automatic local discovery and service announcements, with the shared record and lifetime contract in [discovery.md](discovery.md) (draft, O35). Application traffic remains on TCP/9P |
-| Version | `version` negotiates `9P2000`; `device` is to give the tree's version and the schema's, and a client to refuse a device it cannot speak to, by name: the deck and the desktop send both as 0, and no client reads them |
+| Version | `version` negotiates `9P2000`. The tree has no version of its own yet, and no client refuses a device by one |
 
 ## Three kinds of file
 
@@ -48,7 +48,7 @@ Checked with the disk subsystem, which owns the disk thread.
 | `ctl`'s `load`, `unload` and `preview` go where the same act from the screen goes (the controller, then the disk thread), never straight to the disk thread ([device-state.md](device-state.md#a-remote-command)) | two askers would race for a lane |
 | `query` and `changes` run on the disk thread under the browser's own bound: one screen along an index a request, and a cap on rows examined | a query with much hidden must not hold the thread |
 | A screen may come back short, with the cursor to continue from | the cap above, the deck's, **to measure** |
-| Rows written to `apply` go in batches of at most the deck's `batch_rows`, read from `device`, each one commit the disk thread schedules; a larger batch fails `batch_too_large` and the sender splits it | a commit is one stretch the disk thread cannot break off |
+| Rows written to `apply` go in batches of at most as many rows as the deck says it takes, each one commit the disk thread schedules; a larger batch fails `batch_too_large` and the sender splits it | a commit is one stretch the disk thread cannot break off |
 | `library.db` is read whole and consistent: a deck reads it between its own commits, checked by SQLite's change counter | [wire.md](wire.md#records) |
 | `clock` sets no system clock: the deck keeps the offset from its monotonic clock and dates the running session's anchor once | |
 
@@ -56,8 +56,7 @@ Checked with the disk subsystem, which owns the disk thread.
 
 ```
 /
-  device                 value    Device: uid, kind, name, program, tree version, schema version, batch_rows,
-                                  changes_rows, write_ahead_ms, connections_free
+  device                 value    Device: uid, kind, name, program, connections_free
   state                  value    the device's state (device-state.md)
   events                 stream   a read returns the events since the last; with none, it waits
   ctl                    command  one command a line (below)

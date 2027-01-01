@@ -1,7 +1,7 @@
 # Sync's records: what crosses in `changes`, `apply` and `events`
 
 **Requirements. Of them, the fields `device` gains alone are in code**
-([below](#what-device-gains)). The fields and rules are the desktop's, from its
+([below](#what-a-device-has-to-say-of-itself)). The fields and rules are the desktop's, from its
 data-streaming session (2026-11-22, its `docs/streaming/records.md`, uncommitted there and
 sent here by message). This library owns the layouts, the codec and the vectors;
 the rules they carry are [sync.md](sync.md), the tree's files that carry them
@@ -18,14 +18,14 @@ A request is one line on a fresh fid: `since <rev> [limit <rows>]`. The answer i
 | A row | its table; upsert or delete (a delete is a row with `deleted = 1`); its key ([below](#a-rows-key)); its `rev` in the answering library; the device that wrote it; its body, the table's row record, absent for a delete |
 
 An answer **never splits a rev**: a limit is rounded up to a whole rev, so a merge sees whole
-transactions. On a deck the limit is held to the device's `changes_rows`, since the disk
+transactions. On a deck the limit is the most rows its answers hold, since the disk
 thread builds the answer in bounded units.
 
 ## `apply`
 
 | Part | Fields |
 |---|---|
-| Request header | the library's uid; the count of rows, at most the device's `batch_rows` |
+| Request header | the library's uid; the count of rows, at most what the device takes |
 | A row | its table; upsert or delete; its key; its body; `seen_rev`, the target's rev of this row its writer last saw, 0 for a new row; the device that wrote it first (not the desktop relaying a merged row) |
 | Answer | taken or not; `upto_rev`, the target's rev after, when taken; then each conflict: its table, its key, the refusal (`changed`), and the row as it now is |
 
@@ -65,13 +65,12 @@ One tagged record each; a read returns every event since that fid's last read.
 | `settings`, `resync` | none |
 | `deck` | a deck's state: waits on [device-state.md](device-state.md) and O3 |
 
-## What `device` gains
+## What a device has to say of itself
 
-`batch_rows`, the most rows an apply may carry; `changes_rows`, the most a changes answer
-holds; `write_ahead_ms`, the audio ahead a stick's write rule wants, so a desktop can explain
-a wait; `connections_free`. They are fields of the record
-([`src/model/device.zig`](../../src/model/device.zig)). The deck and the desktop fill
-`connections_free`; the other three are 0 in both until `changes` and `apply` are served.
+The most rows an `apply` may carry, the most a `changes` answer holds, and the audio ahead a stick's
+write rule wants, so a desktop can explain a wait. They go into `device`'s record
+([`src/model/device.zig`](../../src/model/device.zig)) with `changes` and `apply`; a field added at a
+record's end is passed over by an older reader.
 
 ## A file's content hash
 
@@ -85,7 +84,7 @@ the seal's.
 
 | Word | Refuses |
 |---|---|
-| `batch_too_large` | an `apply` of more rows than the device's `batch_rows` |
+| `batch_too_large` | an `apply` of more rows than the device takes |
 | `file_not_in_place` | an `apply` whose rows name a file whose bytes are not yet committed to the library |
 
 Both go into `Refusal`'s sync group with the codec.

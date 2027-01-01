@@ -240,16 +240,15 @@ Devices find each other on the local network with multicast DNS
 ([RFC 6762](https://www.rfc-editor.org/rfc/rfc6762.html)) and DNS service discovery
 ([RFC 6763](https://www.rfc-editor.org/rfc/rfc6763.html)), under the service
 `_zlktr._tcp`. A device announces a PTR, SRV and TXT record for itself, and an A record for
-each IPv4 address and an AAAA record for each IPv6 address it can be reached at. The TXT
-record carries its id, its kind (`deck` or `desktop`) and its display name. Multicast
-carries no audio, library data, commands, codes or keys.
+the address it can be reached at. The TXT record carries its id, its kind (`deck` or
+`desktop`) and its display name. Multicast carries no audio, library data, commands, codes or keys.
 
 Two layers do this.
 
 - **The codec** ([src/mdns.zig](../src/mdns.zig)) reads and writes bounded DNS messages
   with the record types above. A decoded value owns its bytes.
 - **The machine** ([src/discovery.zig](../src/discovery.zig)) is one device's side on one
-  network interface. The program gives it the time, the interface's addresses and each
+  network interface. The program gives it the time, the interface's address and each
   datagram received. The machine gives back datagrams to send and keeps a table of the
   devices it has heard until their records expire. `due()` says what is next and when, so
   one timer covers everything.
@@ -258,16 +257,6 @@ Names are made from the device's id, so no two devices on a link share one, and 
 probed for. A device keeps another only from a datagram that gives its whole chain of
 records at once, as an answer to a question does. The full mDNS cache, conflict handling
 and suppression rules are not built.
-
-IPv6 rules for deck and desktop
-
-- Each address family gets its own socket, with IPv6-only set explicitly.
-- An IPv6 link-local address is reachable only on the interface it was heard on.
-- A device connects over IPv4 first while IPv6 is unproven on the unit.
-- A deck's IPv6 addresses are never made from its hardware address.
-
-**On hardware:** IPv6 discovery has not been shown on a unit. Which programs run the
-machine is tracked in [plan.md](plan.md), row 27.
 
 ## Settings: `settings` and `config_file`
 

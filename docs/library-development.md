@@ -174,12 +174,6 @@ Every rule found written twice at the revisions above has one definition now. Th
 the audio's facts ([import.md](spec/import.md)) and the settings file's form
 ([config-file.md](spec/config-file.md)), which Desktop reads by since `db48182`.
 
-## Fields no program fills
-
-`Device` sends `tree_version`, `schema_version`, `batch_rows`, `changes_rows` and `write_ahead_ms`,
-zero in every program. They are for the library over 9P, phase 6. Taking them out changes a record on
-the wire, which needs approval as a format change.
-
 ## Two paths to one result
 
 | Path | Today | One path |

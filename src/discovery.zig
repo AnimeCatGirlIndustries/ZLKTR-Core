@@ -2,14 +2,13 @@
 //! and answered, and the other devices that announce one kept while their records live. The
 //! same value on the deck and on the desktop. docs/spec/discovery.md, The machine.
 //!
-//! It is given the time, the interface's addresses and each datagram received, and gives
+//! It is given the time, the interface's address and each datagram received, and gives
 //! back the datagrams to send. No I/O, no clock, no random source, no allocation: the
-//! platform owns the sockets, one a family, their joins, the interface, and when each call
-//! is made. Each call is a bounded amount of work: at most one datagram decoded into
+//! platform owns the socket, its join, the interface, and when each call is made. Each call is a bounded amount of work: at most one datagram decoded into
 //! storage the value holds, and a scan of the records against each other.
 //!
 //! The device announces twice, a second apart, when it first has an address and whenever
-//! its addresses change (RFC 6762, 8.3), and answers a question for its service, its
+//! its address changes (RFC 6762, 8.3), and answers a question for its service, its
 //! instance or its host. It asks for the service at once, a second later, and then on its
 //! period. A device is kept from one datagram that gives its instance's PTR, SRV and TXT and
 //! an address of its host, as an answer to a PTR question does, until its records' time to
@@ -55,24 +54,8 @@ pub const Announced = struct {
     name: []const u8,
     /// The host's label is `<host_prefix>-<uid>`: `deck`, `desktop`.
     host_prefix: []const u8,
-    /// The TCP listener's port, the same for each family's listener; never 0.
+    /// The TCP listener's port; never 0.
     port: u16,
-};
-
-/// The addresses this device is reached at on the interface, each absent or present. Only
-/// an address that can be sent from now is given: a new IPv6 address is tentative for about
-/// a second, while the kernel looks for a duplicate, and is absent until then.
-pub const Addresses = struct {
-    v4: ?[4]u8 = null,
-    /// The link-local address (`fe80::/10`).
-    v6_link: ?[16]u8 = null,
-    /// One that is not link-local, when there is one: the caller's choice, and a stable
-    /// address, never a temporary one.
-    v6_other: ?[16]u8 = null,
-
-    pub fn none(a: Addresses) bool {
-        return a.v4 == null and a.v6_link == null and a.v6_other == null;
-    }
 };
 
 /// A device heard. A value: nothing in it is borrowed.
@@ -81,11 +64,8 @@ pub const Peer = struct {
     kind: Kind,
     name: [name_most]u8 = undefined,
     name_len: u8 = 0,
-    /// At least one is present. Of several IPv6 addresses the link-local one is kept; it
-    /// is reached only on the interface of the machine that heard it, whose index is the
-    /// caller's to give as the address's scope.
-    address4: ?[4]u8 = null,
-    address6: ?[16]u8 = null,
+    /// The first its records give.
+    address: [4]u8,
     port: u16,
     /// When its records run out, on the caller's clock.
     until_ns: u64,
@@ -158,7 +138,8 @@ pub fn Discovery(comptime shape: Shape) type {
         instance: mdns.Name,
         host: mdns.Name,
         service: mdns.Name,
-        addresses: Addresses = .{},
+        /// Where it is reached on the interface; null while it has no address there.
+        address: ?[4]u8 = null,
         peers: [shape.peers]?Peer = @splat(null),
         /// Announcements still to make, and when the next is due.
         announce_left: u8 = 0,
@@ -198,34 +179,28 @@ pub fn Discovery(comptime shape: Shape) type {
             return self;
         }
 
-        /// The interface's addresses now. Any change is announced again. Every peer is let
-        /// go, and the browse begun again, when every address is lost or the link-local
-        /// IPv6 address becomes another: a candidate belongs to the link it was heard on.
-        /// A change of the IPv4 address or of the other IPv6 address alone keeps the peers.
-        /// A caller that knows the link itself changed gives no addresses first. With none,
-        /// nothing is sent.
-        pub fn addressesAre(self: *Self, addresses: Addresses, now_ns: u64) void {
-            if (std.meta.eql(addresses, self.addresses)) return;
-            const was = self.addresses;
-            self.addresses = addresses;
-            const another_link = was.v6_link != null and addresses.v6_link != null and !std.mem.eql(u8, &was.v6_link.?, &addresses.v6_link.?);
-            if (addresses.none() or another_link) {
+        /// The interface's address now, null for none. A change is announced again and keeps
+        /// the peers; when the address is lost every peer is let go, the browse begins again
+        /// at the next one, and nothing is sent until then. A caller that knows the link
+        /// itself changed gives null first.
+        pub fn addressIs(self: *Self, address: ?[4]u8, now_ns: u64) void {
+            if (std.meta.eql(address, self.address)) return;
+            const was = self.address;
+            self.address = address;
+            if (address == null) {
                 for (self.peers) |p| if (p != null) {
                     self.moved = true;
                     break;
                 };
                 self.peers = @splat(null);
                 self.asked = false;
-            }
-            if (addresses.none()) {
                 self.announce_left = 0;
-                self.browsed = 0;
                 return;
             }
-            // what is reached now is said, twice
+            // where it is reached now is said, twice
             self.announce_left = 2;
             self.announce_ns = now_ns;
-            if (was.none() or another_link) {
+            if (was == null) {
                 self.browsed = 0;
                 self.browse_ns = now_ns;
             }
@@ -235,7 +210,7 @@ pub fn Discovery(comptime shape: Shape) type {
         /// send and a peer whose records run out.
         pub fn due(self: *const Self) ?Due {
             var next: ?Due = null;
-            if (!self.addresses.none()) {
+            if (self.address != null) {
                 if (self.asked) return .{ .at_ns = 0, .what = .answer };
                 if (self.announce_left > 0) next = .{ .at_ns = self.announce_ns, .what = .announcement };
                 if (next == null or self.browse_ns < next.?.at_ns) next = .{ .at_ns = self.browse_ns, .what = .question };
@@ -247,10 +222,10 @@ pub fn Discovery(comptime shape: Shape) type {
         }
 
         /// The datagram to send now, written into `out`, if one is due: the caller sends it
-        /// to each group it has joined, and asks again until null. An answer and an
+        /// to the group, and asks again until null. An answer and an
         /// announcement are the same records.
         pub fn send(self: *Self, now_ns: u64, out: []u8) ?[]const u8 {
-            if (self.addresses.none()) return null;
+            if (self.address == null) return null;
             if (self.asked or (self.announce_left > 0 and now_ns >= self.announce_ns)) {
                 if (!self.asked) {
                     self.announce_left -= 1;
@@ -287,14 +262,12 @@ pub fn Discovery(comptime shape: Shape) type {
             try w.record(&.{ .name = self.service, .type = .ptr, .ttl = ttl, .data = .{ .ptr = self.instance } });
             try w.record(&.{ .name = self.instance, .type = .srv, .flush = true, .ttl = address_ttl, .data = .{ .srv = .{ .port = self.port, .target = self.host } } });
             try w.record(&.{ .name = self.instance, .type = .txt, .flush = true, .ttl = ttl, .data = .{ .txt = try .of(&.{ uid_text, kind_text, name_text }) } });
-            if (self.addresses.v4) |a| try w.record(&.{ .name = self.host, .type = .a, .flush = true, .ttl = address_ttl, .data = .{ .a = a } });
-            if (self.addresses.v6_link) |a| try w.record(&.{ .name = self.host, .type = .aaaa, .flush = true, .ttl = address_ttl, .data = .{ .aaaa = a } });
-            if (self.addresses.v6_other) |a| try w.record(&.{ .name = self.host, .type = .aaaa, .flush = true, .ttl = address_ttl, .data = .{ .aaaa = a } });
+            if (self.address) |a| try w.record(&.{ .name = self.host, .type = .a, .flush = true, .ttl = address_ttl, .data = .{ .a = a } });
             return w.finish();
         }
 
-        /// A datagram heard on either group, at `now_ns`: one the platform has already
-        /// held to the interface and, where it can, to a hop limit or TTL of 255. `bytes`
+        /// A datagram heard on the group, at `now_ns`: one the platform has already
+        /// held to the interface and, where it can, to a TTL of 255. `bytes`
         /// is read during the call. A malformed datagram changes nothing.
         pub fn heard(self: *Self, bytes: []const u8, now_ns: u64) void {
             self.message.decodeInto(bytes) catch return;
@@ -304,7 +277,7 @@ pub fn Discovery(comptime shape: Shape) type {
                     if (!q.isInternet()) continue;
                     const ours = (q.name.eql(&self.service) and (q.type == .ptr or q.type == .any)) or
                         (q.name.eql(&self.instance) and (q.type == .srv or q.type == .txt or q.type == .any)) or
-                        (q.name.eql(&self.host) and (q.type == .a or q.type == .aaaa or q.type == .any));
+                        (q.name.eql(&self.host) and (q.type == .a or q.type == .any));
                     if (ours) self.asked = true;
                 }
                 return;
@@ -343,26 +316,16 @@ pub fn Discovery(comptime shape: Shape) type {
             if (s.port == 0) return;
             const name = t.get("name") orelse return;
             if (!nameOk(name)) return;
+            const address = for (records) |*r| {
+                if (usable(r) and r.data == .a and r.name.eql(&s.target)) break r.data.a;
+            } else return;
             var device: Peer = .{
                 .uid = uid,
                 .kind = .of(t.get("kind") orelse ""),
+                .address = address,
                 .port = s.port,
                 .until_ns = now_ns + @as(u64, ttl) * std.time.ns_per_s,
             };
-            for (records) |*r| {
-                if (!usable(r) or !r.name.eql(&s.target)) continue;
-                switch (r.data) {
-                    .a => |a| if (device.address4 == null) {
-                        device.address4 = a;
-                    },
-                    // the link-local one of several: it is there with no router
-                    .aaaa => |a| if (device.address6 == null or (linkLocal(&a) and !linkLocal(&device.address6.?))) {
-                        device.address6 = a;
-                    },
-                    else => {},
-                }
-            }
-            if (device.address4 == null and device.address6 == null) return;
             device.name_len = @intCast(name.len);
             @memcpy(device.name[0..name.len], name);
             self.keep(device);
@@ -390,7 +353,7 @@ pub fn Discovery(comptime shape: Shape) type {
         fn same(a: *const Peer, b: *const Peer) bool {
             return a.uid == b.uid and a.kind == b.kind and a.port == b.port and
                 std.mem.eql(u8, a.nameText(), b.nameText()) and
-                std.meta.eql(a.address4, b.address4) and std.meta.eql(a.address6, b.address6);
+                std.mem.eql(u8, &a.address, &b.address);
         }
 
         fn forget(self: *Self, uid: Uid) void {
@@ -431,11 +394,6 @@ pub fn Discovery(comptime shape: Shape) type {
     };
 }
 
-/// Whether an IPv6 address is link-local (`fe80::/10`).
-pub fn linkLocal(address: *const [16]u8) bool {
-    return address[0] == 0xfe and address[1] & 0xc0 == 0x80;
-}
-
 // ---- tests: a deck's discovery, and the desktop's records as a desktop sends them
 
 const testing = std.testing;
@@ -444,11 +402,8 @@ const browse_every_s = 60;
 const D = Discovery(.{ .peers = 4, .browse_every_s = browse_every_s });
 const deck_uid: Uid = .from(0x0123_4567_89AB_CDEF);
 const desktop_uid: Uid = .from(0xFEDC_BA98_7654_3210);
-// documentation addresses (RFC 5737, RFC 3849) and made-up link-local ones
+// a documentation address (RFC 5737)
 const deck_address: [4]u8 = .{ 192, 0, 2, 30 };
-const deck_link: [16]u8 = .{ 0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x30 };
-const desktop_link: [16]u8 = .{ 0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x20 };
-const desktop_routable: [16]u8 = .{ 0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x20 };
 
 fn deck() D {
     return D.init(.{ .uid = deck_uid, .kind = .deck, .name = "DECK", .host_prefix = "deck", .port = constants.ninep.port }) catch unreachable;
@@ -466,11 +421,7 @@ const Desktop = struct {
     section: mdns.Section = .answer,
     uid: []const u8 = "uid=fedcba9876543210",
     name: []const u8 = "name=Studio",
-    v4: bool = true,
-    link: bool = false,
-    routable: bool = false,
-    /// The routable AAAA before the link-local one.
-    routable_first: bool = false,
+    address: bool = true,
 };
 
 fn desktopAnswer(out: []u8, d: Desktop) ![]const u8 {
@@ -482,10 +433,7 @@ fn desktopAnswer(out: []u8, d: Desktop) ![]const u8 {
     try w.record(&.{ .name = try .of(&service_labels), .type = .ptr, .section = d.section, .ttl = ttl, .data = .{ .ptr = instance } });
     try w.record(&.{ .name = instance, .type = .srv, .section = d.section, .flush = true, .ttl = address_ttl, .data = .{ .srv = .{ .port = 5640, .target = host } } });
     try w.record(&.{ .name = instance, .type = .txt, .section = d.section, .flush = true, .ttl = ttl, .data = .{ .txt = try .of(&.{ d.uid, "kind=desktop", d.name }) } });
-    if (d.v4) try w.record(&.{ .name = host, .type = .a, .section = d.section, .flush = true, .ttl = address_ttl, .data = .{ .a = .{ 192, 0, 2, 20 } } });
-    if (d.routable and d.routable_first) try w.record(&.{ .name = host, .type = .aaaa, .section = d.section, .flush = true, .ttl = address_ttl, .data = .{ .aaaa = desktop_routable } });
-    if (d.link) try w.record(&.{ .name = host, .type = .aaaa, .section = d.section, .flush = true, .ttl = address_ttl, .data = .{ .aaaa = desktop_link } });
-    if (d.routable and !d.routable_first) try w.record(&.{ .name = host, .type = .aaaa, .section = d.section, .flush = true, .ttl = address_ttl, .data = .{ .aaaa = desktop_routable } });
+    if (d.address) try w.record(&.{ .name = host, .type = .a, .section = d.section, .flush = true, .ttl = address_ttl, .data = .{ .a = .{ 192, 0, 2, 20 } } });
     return w.finish();
 }
 
@@ -496,7 +444,7 @@ test "with no address nothing is sent; given one, the device announces itself tw
     var out: [512]u8 = undefined;
     try testing.expectEqual(@as(?Due, null), d.due());
     try testing.expectEqual(@as(?[]const u8, null), d.send(0, &out));
-    d.addressesAre(.{ .v4 = deck_address }, 10 * sec);
+    d.addressIs(deck_address, 10 * sec);
     try testing.expectEqual(Due{ .at_ns = 10 * sec, .what = .announcement }, d.due().?);
     const announced = try Decoded.decode(d.send(10 * sec, &out).?);
     try testing.expect(announced.isResponse());
@@ -516,7 +464,7 @@ test "with no address nothing is sent; given one, the device announces itself tw
 test "a question for the service is answered at the next send with the device's records; one for another service is not" {
     var d = deck();
     var out: [512]u8 = undefined;
-    d.addressesAre(.{ .v4 = deck_address }, 0);
+    d.addressIs(deck_address, 0);
     while (d.send(5 * sec, &out) != null) {}
     var buf: [512]u8 = undefined;
     d.heard(try query(&buf), 6 * sec);
@@ -529,17 +477,17 @@ test "a question for the service is answered at the next send with the device's 
     try w.question(.{ .name = try .of(&.{ "_other", "_tcp", "local" }), .type = .ptr });
     d.heard(w.finish(), 7 * sec);
     try testing.expect(d.due().?.what != .answer);
-    // a question for the host's IPv6 address is one for this device too
-    var w6: mdns.Writer(8) = try .init(&q, 0, 0);
-    try w6.question(.{ .name = d.host, .type = .aaaa });
-    d.heard(w6.finish(), 8 * sec);
+    // a question for the host's address is one for this device too
+    var host: mdns.Writer(8) = try .init(&q, 0, 0);
+    try host.question(.{ .name = d.host, .type = .a });
+    d.heard(host.finish(), 8 * sec);
     try testing.expectEqual(Due.What.answer, d.due().?.what);
 }
 
 test "losing every address clears the peers; the same address again starts browsing and announcements again" {
     var d = deck();
     var out: [512]u8 = undefined;
-    d.addressesAre(.{ .v4 = deck_address }, 0);
+    d.addressIs(deck_address, 0);
     while (d.send(0, &out) != null) {}
     while (d.send(sec, &out) != null) {}
     var answer: [512]u8 = undefined;
@@ -547,47 +495,37 @@ test "losing every address clears the peers; the same address again starts brows
     try testing.expect(d.peer(desktop_uid) != null);
     try testing.expect(d.changed());
     try testing.expect(!d.changed());
-    d.addressesAre(.{}, 3 * sec);
+    d.addressIs(null, 3 * sec);
     try testing.expect(d.changed());
     try testing.expectEqual(@as(?Peer, null), d.peer(desktop_uid));
     try testing.expectEqual(@as(?Due, null), d.due());
-    d.addressesAre(.{ .v4 = deck_address }, 4 * sec);
+    d.addressIs(deck_address, 4 * sec);
     try testing.expect((try Decoded.decode(d.send(4 * sec, &out).?)).isResponse());
     try testing.expect(!(try Decoded.decode(d.send(4 * sec, &out).?)).isResponse());
     try testing.expectEqual(Due{ .at_ns = 5 * sec, .what = .announcement }, d.due().?);
 }
 
-test "a change of the IPv4 or the routable IPv6 address is announced again and keeps the peers; another link-local address is another link, and they go" {
+test "another address is announced again and keeps the peers; the same one said again is no change" {
     var d = deck();
     var out: [512]u8 = undefined;
     var answer: [512]u8 = undefined;
-    d.addressesAre(.{ .v4 = deck_address, .v6_link = deck_link }, 0);
+    d.addressIs(deck_address, 0);
     while (d.send(0, &out) != null) {}
     while (d.send(sec, &out) != null) {}
     d.heard(try desktopAnswer(&answer, .{}), 2 * sec);
     _ = d.changed();
-    // a lease renewed to another address; a routable address that appears, and changes
-    for ([_]Addresses{
-        .{ .v4 = .{ 192, 0, 2, 31 }, .v6_link = deck_link },
-        .{ .v4 = .{ 192, 0, 2, 31 }, .v6_link = deck_link, .v6_other = desktop_routable },
-        .{ .v6_link = deck_link, .v6_other = desktop_routable },
-    }, 3..) |addresses, second| {
-        // a time is sixty-four bits whatever the machine's word is
-        const at = @as(u64, second) * sec;
-        d.addressesAre(addresses, at);
-        try testing.expect(d.peer(desktop_uid) != null);
-        try testing.expect(!d.changed());
-        try testing.expectEqual(Due{ .at_ns = at, .what = .announcement }, d.due().?);
-        while (d.send(at, &out) != null) {}
-    }
-    // the same addresses said again are no change
-    d.addressesAre(.{ .v6_link = deck_link, .v6_other = desktop_routable }, 6 * sec);
-    try testing.expectEqual(@as(u64, 6 * sec), d.due().?.at_ns);
-    var other = deck_link;
-    other[15] = 0x31;
-    d.addressesAre(.{ .v6_link = other, .v6_other = desktop_routable }, 7 * sec);
-    try testing.expectEqual(@as(?Peer, null), d.peer(desktop_uid));
-    try testing.expect(d.changed());
+    // a lease renewed to another address
+    const other: [4]u8 = .{ 192, 0, 2, 31 };
+    d.addressIs(other, 3 * sec);
+    try testing.expect(d.peer(desktop_uid) != null);
+    try testing.expect(!d.changed());
+    try testing.expectEqual(Due{ .at_ns = 3 * sec, .what = .announcement }, d.due().?);
+    const announced = try Decoded.decode(d.send(3 * sec, &out).?);
+    try testing.expectEqual(other, announced.recordSlice()[3].data.a);
+    while (d.send(3 * sec, &out) != null) {}
+    const next = d.due();
+    d.addressIs(other, 3 * sec + sec / 2);
+    try testing.expectEqual(next, d.due());
 }
 
 test "a desktop's answer is kept: its uid, kind, name, address and port, until its records run out, which is due" {
@@ -597,8 +535,7 @@ test "a desktop's answer is kept: its uid, kind, name, address and port, until i
     const p = d.peer(desktop_uid).?;
     try testing.expectEqual(Kind.desktop, p.kind);
     try testing.expectEqualStrings("Studio", p.nameText());
-    try testing.expectEqual(@as(?[4]u8, .{ 192, 0, 2, 20 }), p.address4);
-    try testing.expectEqual(@as(?[16]u8, null), p.address6);
+    try testing.expectEqual([4]u8{ 192, 0, 2, 20 }, p.address);
     try testing.expectEqual(@as(u16, 5640), p.port);
     try testing.expect(d.changed());
     // heard again with nothing new: its expiry moves and nothing has changed
@@ -617,7 +554,7 @@ test "a desktop's answer is kept: its uid, kind, name, address and port, until i
 test "the device's own announcement heard back is not a peer; a goodbye lets a device go" {
     var d = deck();
     var buf: [512]u8 = undefined;
-    d.addressesAre(.{ .v4 = deck_address }, 0);
+    d.addressIs(deck_address, 0);
     d.heard(try d.announcement(&buf, false), 0);
     try testing.expectEqual(@as(?Peer, null), d.peer(deck_uid));
     d.heard(try desktopAnswer(&buf, .{}), 0);
@@ -681,51 +618,11 @@ test "an unrelated oversized TXT does not hide a desktop; malformed trailing TXT
     try testing.expectEqual(@as(u8, 0), d.message.record_count);
 }
 
-test "both families: the announcement carries an address record for each address; a peer keeps an address of each, the link-local one of several" {
+test "a desktop whose records give no address is no peer" {
     var d = deck();
-    var out: [512]u8 = undefined;
-    d.addressesAre(.{ .v4 = deck_address, .v6_link = deck_link, .v6_other = desktop_routable }, 0);
-    const announced = try Decoded.decode(d.send(0, &out).?);
-    const records = announced.recordSlice();
-    try testing.expectEqual(@as(usize, 6), records.len);
-    try testing.expectEqual(deck_address, records[3].data.a);
-    try testing.expectEqual(deck_link, records[4].data.aaaa);
-    try testing.expectEqual(desktop_routable, records[5].data.aaaa);
-    for (records[3..]) |r| try testing.expect(r.name.eql(&d.host) and r.flush and r.ttl == 120);
-
-    // IPv6 alone is an announcement: a device on a cable before IPv4 has an address
-    var alone = deck();
-    alone.addressesAre(.{ .v6_link = deck_link }, 0);
-    const six = try Decoded.decode(alone.send(0, &out).?);
-    try testing.expectEqual(@as(usize, 4), six.recordSlice().len);
-    try testing.expectEqual(mdns.Type.aaaa, six.recordSlice()[3].type);
-
     var buf: [512]u8 = undefined;
-    // a desktop with every address, whichever AAAA comes first
-    for ([_]bool{ false, true }) |routable_first| {
-        var hears = deck();
-        hears.heard(try desktopAnswer(&buf, .{ .link = true, .routable = true, .routable_first = routable_first }), 0);
-        const p = hears.peer(desktop_uid).?;
-        try testing.expectEqual(@as(?[4]u8, .{ 192, 0, 2, 20 }), p.address4);
-        try testing.expectEqual(@as(?[16]u8, desktop_link), p.address6);
-    }
-    // one with IPv6 alone, link-local or routable
-    var hears = deck();
-    hears.heard(try desktopAnswer(&buf, .{ .v4 = false, .link = true }), 0);
-    try testing.expectEqual(@as(?[4]u8, null), hears.peer(desktop_uid).?.address4);
-    try testing.expectEqual(@as(?[16]u8, desktop_link), hears.peer(desktop_uid).?.address6);
-    hears.heard(try desktopAnswer(&buf, .{ .v4 = false, .routable = true }), sec);
-    try testing.expectEqual(@as(?[16]u8, desktop_routable), hears.peer(desktop_uid).?.address6);
-    // heard on the other group with another family: the same peer, by its uid, as last said
-    hears.heard(try desktopAnswer(&buf, .{ .link = true }), 2 * sec);
-    var kept: usize = 0;
-    for (hears.table()) |p| kept += @intFromBool(p != null);
-    try testing.expectEqual(@as(usize, 1), kept);
-    try testing.expect(hears.peer(desktop_uid).?.address4 != null);
-    // and with no address at all it is no peer
-    var none = deck();
-    none.heard(try desktopAnswer(&buf, .{ .v4 = false }), 0);
-    try testing.expectEqual(@as(?Peer, null), none.peer(desktop_uid));
+    d.heard(try desktopAnswer(&buf, .{ .address = false }), 0);
+    try testing.expectEqual(@as(?Peer, null), d.peer(desktop_uid));
 }
 
 test "a TXT that is not the profile's leaves its instance unusable: a uid not of sixteen digits, no name, a name that is no name; its keys are read whatever their case" {
@@ -756,7 +653,7 @@ test "what a device may announce: a name, a prefix and a port; each kind says it
     const good: Announced = .{ .uid = deck_uid, .kind = .desktop, .name = "Studio", .host_prefix = "desktop", .port = constants.ninep.port };
     var d = try D.init(good);
     var out: [512]u8 = undefined;
-    d.addressesAre(.{ .v4 = deck_address }, 0);
+    d.addressIs(deck_address, 0);
     const announced = try Decoded.decode(d.send(0, &out).?);
     try testing.expectEqualStrings("desktop", announced.recordSlice()[2].data.txt.get("kind").?);
     try testing.expectEqualStrings("0123456789abcdef", announced.recordSlice()[2].data.txt.get("uid").?);
@@ -775,7 +672,6 @@ test "what a device may announce: a name, a prefix and a port; each kind says it
     bad.host_prefix = "a prefix far too long to leave room for the uid in one label";
     try testing.expectError(error.BadName, D.init(bad));
     try testing.expect(nameOk("Studio B") and !nameOk("") and !nameOk("\xff") and !nameOk("tab\there"));
-    try testing.expect(linkLocal(&deck_link) and !linkLocal(&desktop_routable));
 }
 
 test "a full table gives way to a new device at the place whose records run out first" {
@@ -793,7 +689,7 @@ test "a full table gives way to a new device at the place whose records run out 
 /// addresses only: what a desktop that builds its records by hand sends.
 const vectors = @embedFile("testdata/discovery.txt");
 
-test "the vectors: a desktop's announcement made apart from this code is a peer, with each family's address; its goodbye lets it go; a uid of fifteen digits is no peer" {
+test "the vectors: a desktop's announcement made apart from this code is a peer; its goodbye lets it go; a uid of fifteen digits is no peer" {
     var seen: u32 = 0;
     var lines = std.mem.tokenizeScalar(u8, vectors, '\n');
     while (lines.next()) |line| {
@@ -806,17 +702,15 @@ test "the vectors: a desktop's announcement made apart from this code is a peer,
         d.heard(packet, 0);
         const p = d.peer(.from(0x42));
         if (std.mem.eql(u8, name, "desktop-v4")) {
-            try testing.expectEqual(@as(?[4]u8, .{ 192, 0, 2, 20 }), p.?.address4);
-            try testing.expectEqual(@as(?[16]u8, null), p.?.address6);
+            try testing.expectEqual([4]u8{ 192, 0, 2, 20 }, p.?.address);
             try testing.expectEqualStrings("Studio", p.?.nameText());
             try testing.expectEqual(@as(u16, 5640), p.?.port);
             try testing.expectEqual(Kind.desktop, p.?.kind);
         } else if (std.mem.eql(u8, name, "desktop-both")) {
-            try testing.expectEqual(@as(?[4]u8, .{ 192, 0, 2, 20 }), p.?.address4);
-            try testing.expectEqual(@as(?[16]u8, desktop_link), p.?.address6);
+            // an AAAA beside the A is a record of a type not read here
+            try testing.expectEqual([4]u8{ 192, 0, 2, 20 }, p.?.address);
         } else if (std.mem.eql(u8, name, "desktop-v6")) {
-            try testing.expectEqual(@as(?[4]u8, null), p.?.address4);
-            try testing.expectEqual(@as(?[16]u8, desktop_link), p.?.address6);
+            try testing.expectEqual(@as(?Peer, null), p);
         } else if (std.mem.eql(u8, name, "desktop-goodbye")) {
             try testing.expectEqual(@as(?Peer, null), p);
             // and a device kept before it is let go by it
@@ -828,7 +722,7 @@ test "the vectors: a desktop's announcement made apart from this code is a peer,
         } else if (std.mem.eql(u8, name, "desktop-short-uid")) {
             try testing.expectEqual(@as(?Peer, null), p);
         } else if (std.mem.eql(u8, name, "query-service")) {
-            d.addressesAre(.{ .v4 = deck_address }, 0);
+            d.addressIs(deck_address, 0);
             var out: [512]u8 = undefined;
             while (d.send(sec, &out) != null) {}
             d.heard(packet, 2 * sec);

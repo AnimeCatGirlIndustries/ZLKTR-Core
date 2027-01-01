@@ -42,7 +42,7 @@ What is connected is state in memory, never in the database. Moved from the desk
 
 | Type | Is |
 |---|---|
-| `Device` | uid, kind (`DeviceKind`), name, the build it runs, the tree's version, the schema version it reads, and the bounds a device asking of it keeps to: the rows of one `apply` and of one `changes` answer, the audio a drive's write rule wants ahead, in ms, the connections it would take now ([tree.md](tree.md), [sync-records.md](sync-records.md#what-device-gains)). The deck and the desktop fill the connections; both send the versions and the other bounds as 0 |
+| `Device` | uid, kind (`DeviceKind`), name, the build it runs, and the connections it would take now ([tree.md](tree.md)). Built; what `apply` and `changes` add to it is in [sync-records.md](sync-records.md#what-a-device-has-to-say-of-itself) |
 | `Link` | how another device is reached: absent, found, connecting, connected, refused, lost |
 | `Where` | a union: `here` (mounted on this computer, with its mount), `on` (in a device on the network: its uid and the slot, its USB port), `local` (this computer's own library) |
 | `LibraryPresence` | absent, appeared, scanning, ready, read_only, refused, ejecting |

@@ -159,7 +159,7 @@ Measured on the unit by the database module; they bound what a write batch may b
 | A stall behind any write | 1 to 6 s |
 
 Decided in the deck, and binding on how the deck calls this module, not on its API: a stick is
-written only while every loaded lane holds `write_ahead_ms` of audio resident ahead, so the
+written only while every loaded lane holds enough audio resident ahead, so the
 worst write and a page fit inside what is guaranteed ahead (the deck's `spec/storage.md`); a scan pauses while the stick's lanes play unless asked again. Agreed
 by the desktop (2026-11-22), as the database position proposed: on a drive a counted play
 writes its `play` row alone, and a track's `play_count` and `last_played_rev` are worked
