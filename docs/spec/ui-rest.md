@@ -49,7 +49,7 @@ What is designed for [the interface's state](ui.md) and not built. Each part joi
 | `section_next`, `section_previous` | as built | `alt`+`super`+right, `alt`+`super`+left |
 | `menu`, `browser`, `load_first`, `load_second` | as built | none |
 | `decrease`, `increase` | left and right on a row of the menu, which has no place to its sides | the same |
-| `search` | `super`+`space` | `super`+`f` |
+| `search` | `super`+`space` (decided) | `super`+`f` |
 | `profile` (decided) | `super`+`1` and on, by the figure; SHIFT with LOAD 1 or LOAD 2 is 1 or 2 | none |
 | `profile_next` (decided) | `super`+`tab` | none: the system's |
 | `keyboard` | `f4` | none |
@@ -240,7 +240,7 @@ By tests, written first:
 
 | Open | Decides it |
 |---|---|
-| The keys of [the table above](#keys) and of [the one built](ui.md#keys), but for those of the views, the objects, `back` and `home`: they are first values, and a key outside the tables does nothing, whatever a keyboard has. The other way is the owner's own rows | the owner |
+| The keys of [the table above](#keys) and of [the one built](ui.md#keys), but for those of the views, the objects, `back`, `home`, a player's `search`, `profile` and `profile_next`, which are decided: they are first values, and a key outside the tables does nothing, whatever a keyboard has. The other way is the owner's own rows | the owner |
 | A press that a deck's state refuses, shown on that deck's panel with the reason, for `ui.refusal_ms`. The other way is that it is counted by its reason and not shown | the owner |
 | The names of a deck's controls are a player's map of its bytes today. A key for one waits for them in this library | the deck's plan |
 | No text field exists yet. The first is the library's search. Until then the field and the keyboard are checked by Core's tests and by a picture of a field made for the test | the prepared drive, in the library's order of work ([library.md](library.md#9-order-of-work)) |

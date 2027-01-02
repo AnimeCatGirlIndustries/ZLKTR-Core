@@ -8,6 +8,7 @@
 //!   shared  the points of one track that every deck with it has, and two presses that cross
 //!   sent    what a deck is sent: its events, among them those that name a program's track
 //!   lights  what a deck's keys and pads show, from its view, what is about it and a clock
+//!   heard   a deck as it is heard, for tests alone
 pub const model = @import("deck/model.zig");
 pub const shared = @import("deck/shared.zig");
 pub const sent = @import("deck/sent.zig");

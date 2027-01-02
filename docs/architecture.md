@@ -1,7 +1,7 @@
 # Architecture
 
 Core is what every ZLKTR program shares: what a track, a list, a machine and a deck are as data, and the rules
-over them. The player's program, the desktop's and a web page agree because they run the same code.
+over them. The deck program, the desktop's and a web page agree because they run the same code.
 
 ## Two modules
 

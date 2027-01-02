@@ -13,7 +13,7 @@ You need Zig 0.17.1. Nothing else is fetched.
 | `zig build test -j2` | the tests on this computer |
 | `zig build check` | the library and its tests compiled for every target: the player (`arm-linux-musleabihf`, Cortex-A9, ReleaseSafe), freestanding ARM and WebAssembly (`wasm32-wasi`), both ReleaseSmall, macOS arm64 and x86_64, Linux x86_64, Windows x86_64. On a computer that other work shares, by the umbrella's `tools/test core-check`, which bounds its width |
 | `zig build test-deck-container` | the player's 32-bit tests, run in an ARMv7 container (Docker) whose image is named by its digest. Or `tools/test core-check test-deck-container` |
-| `zig build test-deck -fqemu` | the same where `qemu-arm` is installed |
+| `zig build test-deck -fqemu` | the same but for the MP3 decoder's, where `qemu-arm` is installed |
 | `zig build deck-tests` | their two programs, `core-test` and `mp3-test`, in `zig-out/deck`, to run on a player |
 | `zig build pictures` | a picture of each screen in `zig-out/pictures` ([scene.md](spec/scene.md#pictures)) |
 
@@ -57,7 +57,9 @@ For everything that [an audio block or a frame may call](spec/realtime.md).
 |---|---|
 | A function changes only what it is handed by pointer, and says which | effects are where the caller can see them |
 | One that needs bytes takes a reader with `readAt(offset, buffer) error{ReadFailed}!usize`, chosen when compiled | the disk thread drives it from its ring, the desktop from `std.Io`, a test from memory |
+| A type that crosses threads has its size checked as it compiles | it cannot grow unseen past the room it has |
 | A change that two threads can see is one atomic step | a reader sees the old value or the new, never part of each |
+| A path is bytes, and is never read as anything else | a drive's names need not be text |
 | A change of state does no I/O: it gives back the effect that is wanted | one that fails has then changed nothing that nobody saw |
 
 ### Lifetimes
@@ -102,7 +104,7 @@ in a Zig test.
 | Where | under a `testdata/` directory beside the code |
 | Form | text: `#` begins a comment, and a line is a name and hexadecimal bytes, or as the directory's `README` says. Nothing needs this library to read one |
 | The Zig tests | embed the same files |
-| Made by | a program under `tools/` that the file's head names, written apart from the Zig code and run with `uv run` |
+| Made | apart from the Zig code: by hand, by a program under `tools/` run with `uv run`, or by recording another program. The file's head says which. `store.txt` alone has no head and is this library's own output, which `tools/store_vectors.py` has read with two other readers |
 | Names, addresses and serial numbers in them | are made up |
 | Changed | never. A vector that changes is a change of the format |
 
@@ -110,7 +112,7 @@ The audio key's vectors are still literals in `src/audio_key.zig`, their generat
 
 ## A change
 
-Write the failing test, then the code, then run the checks above and the program that uses it. Ask of a change to shared data or to who owns it:
+Write the failing test, then the code, then run the checks above and the program that uses it. Before a prototype's code is taken, compare what it assumes of ownership, of a queue's room and of what is kept with the pages here. Ask of a change to shared data or to who owns it:
 
 | Could it be that | Then |
 |---|---|

@@ -1,6 +1,6 @@
 # zlktr-core: documentation
 
-Core is what a player's program and a desktop's share: portable state and rules with no I/O, in one module, and MP3
+Core is what the deck program and a desktop's share: portable state and rules with no I/O, in one module, and MP3
 decoding in another that links C. What the application means by a word and how it behaves is defined in the umbrella's
 [docs/specs](../../docs/specs/README.md); the pages here say how Core does it.
 

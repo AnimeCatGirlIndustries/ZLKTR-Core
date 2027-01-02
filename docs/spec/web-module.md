@@ -78,7 +78,7 @@ A library is [sealed](link.md) before it leaves a computer, with ChaCha20-Poly13
 | SQLite's memory | 8 MiB |
 | The module's memory as it starts | 24 MiB in the trial, still to be tuned |
 
-A trial of the target with a narrow table of 43,669 tracks read a page of 20 rows in 0.3 ms and 14 reads of the file, in an artifact of 693,172 bytes, or 291,834 compressed. Freestanding WebAssembly does not do: Zig has no C library for it, which
+A trial of the target with a narrow table of 43,669 tracks read a page of 20 rows in 0.3 ms, on an Apple M1 under Node with its files in memory, and 14 reads of the file, in an artifact of 693,172 bytes, or 291,834 compressed. Freestanding WebAssembly does not do: Zig has no C library for it, which
 SQLite's source needs. As a reactor, `wasm32-wasi` leaves no import of WASI's. How the trial was made is the server's.
 
 ## How it is checked
@@ -91,11 +91,11 @@ script with no dependencies; each statement's plan; a batch made in the artifact
 | Open | Settled by |
 |---|---|
 | The key that a page opens a sealed library with, and with it whether the page's copy is kept sealed. The key that signs for a library cannot encrypt, and is on one desktop | this library and the server |
-| How a replica is opened: `journal_mode=PERSIST`, as a drive's, and `synchronous=NORMAL`, as one that is lost is fetched again | the desktop and the player's program, whose database has the same source |
+| How a replica is opened: `journal_mode=PERSIST`, as a drive's, and `synchronous=NORMAL`, as one that is lost is fetched again | the desktop and the deck program, whose database has the same source |
 | SQLite's options in a page | the same |
 | What a change carries | [two libraries kept alike](library.md#7-two-libraries-kept-alike) |
 | Several tabs: a file is one worker's alone. Proposed: one tab has the copy, and the others say that it is open elsewhere | the server's page |
 | What sealing costs a page, for each 4 KiB read, and in the artifact's size | measured at the first step |
 | Pages read by ranges: 14 reads for one page of rows, one after another over a network, are too slow with nothing read ahead or kept | measured at the last step |
-| How the artifact is published. Put off while the server is a development build, which makes its own from a checkout | the owner |
-| Who writes the first step | the owner |
+| How the artifact is published. Put off while the server is a development build, which makes its own from a checkout. An image `FROM scratch` that holds the one file is the likely form | the owner |
+| Who writes the first step. Offered: the server's line of work writes it on a branch of this repository and hands it over | the owner |

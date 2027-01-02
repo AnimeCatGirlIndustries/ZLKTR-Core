@@ -4,7 +4,7 @@
 > **Here be dragons.** ZLKTR replaces the software on a Pioneer DJ XDJ-XZ. Using it
 > means building and flashing your own boot images, kernels and root filesystems, and
 > writing to the unit's NAND flash. **You need to know what you are doing: a mistake can
-> brick your controller.** Back up the stock flash before you touch it, and keep a way
+> brick your player.** Back up the stock flash before you touch it, and keep a way
 > to restore it.
 >
 > This is **very much a work in progress**. Interfaces, formats and procedures change

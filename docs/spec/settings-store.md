@@ -271,16 +271,16 @@ Nothing is built. What is to hold it:
 |---|---|
 | With no drive in, settings are in force in memory and lost at a restart. The other way is a copy on the player's own storage, which every change would write | the owner |
 | The chosen drive's settings replace those there were, whatever was changed before. The other way is that the settings in force win, and are written to it | the owner |
-| The chosen drive pulled, the settings in force stay, with another drive in or none | the owner |
-| The waits, 1 s after the last change and 5 s after the first. Writing at each change would be twenty saves for one turn of a control | the owner |
+| The chosen drive pulled, the settings in force stay, with another drive in or none. The other way is that the other drive's file applies | the owner |
+| The waits, 1 s after the last change and 5 s after the first. No person is ever asked whether to save. Writing at each change would be twenty saves for one turn of a control | the owner |
 | Brightness and the pointer's speed go with the DJ's drive, and are not kept for one player | the owner |
 | How far brightness reaches: the panel continuously, the jogs' displays in five levels, the lights in two | the owner, after the trial on the unit that gives the lowest value that reads, the curve and the default |
-| A player makes `.zlktr/` on a drive that nobody prepared, at the first change made while it is chosen | the owner |
-| A file too long is never written over, and nothing is saved to that drive until it is put right | the owner |
+| A player makes `.zlktr/` on a drive that nobody prepared, at the first change made while it is chosen. The other way is that a player saves only to a drive that a desktop prepared | the owner |
+| A file too long is never written over, and nothing is saved to that drive until it is put right. The other way is that it is replaced at the next change | the owner |
 | The mixer's seven kept on the player while the mixer is locked, and that a profile's come in force while a microphone is open | the owner |
 | What a save costs beside two playing decks. Two drives read at once on the XDJ-XZ each ran at 73% of one alone, as both share one link, and no write was made. What a read waits for behind a sync is not measured, and nine may be too many | the unit: saves at these waits while both decks play from the two drives |
 | A save's place among a drive's transfers is the shuttle's ([shuttle.md](shuttle.md)), which is not built. Until it is, a save waits while a load reads that drive | the shuttle |
 | How loud the click of a mixer's row is. Should the master attenuator's be too loud, the decks' own sound can be drawn down and up round the step, by some 40 to 50 ms, worked out and not measured. A microphone hears it in any case | a recording of the output over a change of each row, with a steady tone |
 | The levels of `lights.brightness` and `jog.brightness` are known from the controllers' analysis, and have not been looked at on the unit. The decks' controller's is fixed in the driver | a look at the unit, and the driver. An option is added if every controller shows a third level |
 | How a slider, a stepped row, and a row that waits look in the menu | the design's [menu](../../../docs/design/screens/menu.md) |
-| `deck.conf` in a drive's root is not read. The development drives have one, and are moved by hand | the change that builds this |
+| Decided: `deck.conf` in a drive's root is not read. The development drives have one, and are moved by hand | the change that builds this |

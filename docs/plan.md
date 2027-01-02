@@ -7,7 +7,7 @@ What comes next, in what order, and what is not decided that more than one page 
 
 | Part | Is there | Next |
 |---|---|---|
-| A deck | [the model](spec/deck.md): hot cues, loops, quantize, beat jumps, slip | The deck's turn, its report, its controls and the master tempo come here from the player's program, by its [foundation plan](https://github.com/AnimeCatGirlIndustries/ZLKTR-XZ/blob/main/docs/components/deck/foundation-plan.md); [key lock](spec/deck-rest.md#key-lock). How it feels to a hand is tried apart from the model's tests |
+| A deck | [the model](spec/deck.md): hot cues, loops, quantize, beat jumps, slip | The deck's turn, its report, its controls and the master tempo come here from the deck program, by its [foundation plan](https://github.com/AnimeCatGirlIndustries/ZLKTR-XZ/blob/main/docs/components/deck/foundation-plan.md); [key lock](spec/deck-rest.md#key-lock). How it feels to a hand is tried apart from the model's tests |
 | What a load costs | changing its rate is most of it: 18 s and 32 s for four minutes at 48,000 and 96,000 Hz ([the readings](spec/shuttle.md#limits-and-budgets)). A file in the [converted form](spec/audio-form.md) has none | A converter for a fixed ratio; a path for the record's own speed on whole frames; the waveform that comes with a converted file taken, or made once from the samples in hand and kept |
 | Several tracks | the model has one | [In this order](#the-tracks-in-memory) |
 | What threads share | [published values and rings](spec/realtime.md) | A reader that interrupts the writer on one core, tried at real-time priority on the player. Tests on a computer say nothing of how threads are scheduled there |
@@ -15,11 +15,12 @@ What comes next, in what order, and what is not decided that more than one page 
 | The track store | [its form, its first columns](spec/store.md), its writer and its reader, used by no program | The database that names it, and its other columns with the tables. What opening it and reading a page cost on the player |
 | A file's facts | [`import.read`](spec/import.md), the sort keys and Serato's markers, which Desktop's scan uses | [The scan](spec/scan.md)'s rule, pure: what is unchanged, what moved, what is let go |
 | A track's identity | [audio keys](spec/audio-key.md), called by no program | [The track cache](spec/track-cache.md), which is built on them. The number of their rule is stored with the first key |
-| Between machines | [pairing, sealed links, the client and the server](spec/ninep.md) | The keys handed out with a session, which neither program wipes yet ([opening.md](spec/opening.md)). A call given up, a loss and a reconnection, tried between the two programs, and their timing apart on the player |
+| Between machines | [pairing, sealed links, the client and the server](spec/ninep.md) | The keys handed out with a session, which the deck program does not wipe yet ([opening.md](spec/opening.md)). A call given up, a loss and a reconnection, tried between the two programs, and their timing apart on the player |
+| Files, tracks, songs and lists | [a reference to a track](spec/track-reference.md), as a value | [The rest](spec/tracks.md), with the database's tables |
 | Lists and profiles | [a list as a value](spec/list.md), [its edits](spec/list-edit.md) and two machines' changes [put together](spec/list-tie.md), used by no program | [The first step](#profiles) |
 | The interface and settings | [the scene](spec/scene.md), [the draw list](spec/draw.md), [the settings' table](spec/settings.md) and [its file](spec/config-file.md), and [the model](spec/ui.md) of the menu, the browser, the decks' panels, the pairing box, a question, a tool's progress, the selection and a keyboard's keys | [Its steps](#the-interface) |
 | Plays | [when a load counts, its report, and the holder's log](spec/plays.md). A play of a desktop's file is reported, and kept there | A play from a drive is kept nowhere: [the drive's log](spec/drive.md#the-drives-log-proposed) waits for the owner's approval |
-| In a web page | the library compiles for it | [The library in a page](spec/web-module.md), in [its own steps](#the-library-in-a-web-page) |
+| In a web page | Core compiles for it | [The library in a page](spec/web-module.md), in [its own steps](#the-library-in-a-web-page) |
 
 ## Not decided
 
@@ -27,9 +28,9 @@ Each row holds up more than one page.
 
 | Open | Decides it | What waits |
 |---|---|---|
-| The kinds of deck: which of them every machine has, and whether the count of stems, 8, is a fact of the format or of one player's lanes | the owner | the stored kinds of a track ([tables.md](spec/tables.md)) and what a machine says of a deck ([device-state.md](spec/device-state.md)) |
-| A musical key's values and their order | the library's line of work | [units.md](spec/units.md), and key numbers that another program can read |
-| Tags, which side's change stands, and a session with no date | the owner, with the library's definitions | the last form of the tables, and [two libraries kept alike](spec/library.md#7-two-libraries-kept-alike) |
+| The kinds of deck: which of them every machine has, and whether the count of stems, 8, is a fact of the format or of one player's lanes | the owner, as a stored number is fixed only with that approval | the stored kinds of a track ([tables.md](spec/tables.md)) and what a machine says of a deck ([device-state.md](spec/device-state.md)) |
+| A musical key's values and their order | the same | [units.md](spec/units.md), and key numbers that another program can read |
+| Tags, which side's change stands, and a session with no date | the library's definitions | the last form of the tables, and [two libraries kept alike](spec/library.md#7-two-libraries-kept-alike) |
 | The widths that nobody has settled: the gain's unit, a colour's width in a table, a deck's tempo in its state | the tables | the same |
 | Whether the player's kernel lists and opens an exFAT name as the drive has it. What a Mac does is [known](spec/store.md#a-path) | a disk image with such names, mounted by that kernel in the emulator | paths in [the store](spec/store.md) and [the library](spec/library.md) |
 | A reader that interrupts a publication, under load | a check of the threads on the player | [realtime.md](spec/realtime.md) |
@@ -96,17 +97,17 @@ idle program; a machine that takes another's place at a new address. A pairing t
 ## The interface
 
 What takes the programs from today's interface to [ui.md](spec/ui.md), [ui-rest.md](spec/ui-rest.md), [settings-store.md](spec/settings-store.md) and, on the player, `zlktr-xz`'s `docs/components/deck/spec/surface.md`. What is wanted: one
-definition that every target uses, one writer of each state, bounded work with no memory taken, a frame drawn on the display's event, and controllers that are read and not polled.
+definition that every target uses, one writer of each state, bounded work with no memory taken, a frame drawn on the display's event, and microcontrollers that are read and not polled.
 
 Steps 1 to 3 add no feature. They leave one holder of each state, so that settings, text and levels are built once. Each step lands by itself with every test passing. A defect is shown by a failing test first. Nothing here asserts a time on a
 computer's clock ([the emulator's](../../docs/development/emulator.md)).
 
-Every row was read in the source of the player's program at 536d8fad, the desktop at 4d5075e1 and Core at 6a6e4e6d, and not seen in a run. What the steps wait for of the owner is open in [settings-store.md](spec/settings-store.md#open) (steps 2 and 6) and
+Every row was read in the source of the deck program at 536d8fad, the desktop at 4d5075e1 and Core at 6a6e4e6d, and not seen in a run. What the steps wait for of the owner is open in [settings-store.md](spec/settings-store.md#open) (steps 2 and 6) and
 [ui-rest.md](spec/ui-rest.md#open) (the keys, a refused press). Steps 1 and 3 wait for none of it but for a refused press.
 
 ### Step 0: looked at on the unit
 
-One sitting, which writes lights alone: what `links.md` of `zlktr-xz` lists under "What a look at the unit confirms", each a light or a level that is stated before. A deck's block of lights, and every value of a level, are known from the analysis of the controllers'
+One sitting, which writes lights alone: what `links.md` of `zlktr-xz` lists under "What a look at the unit confirms", each a light or a level that is stated before. A deck's block of lights, and every value of a level, are known from the analysis of the microcontrollers'
 firmware and have not been looked at. With it, a press of USB STOP and TRACK MARK, and the mixer's rows for standby and its test mode, which are from the same analysis alone.
 
 ### Step 1: the base
@@ -136,7 +137,7 @@ Core, then `zlktr-xz`.
 |---|---|---|
 | A row of the table has neither a tab nor the machines it means something to, and no function says which rows differ | [`Row.tab`, `Row.applies`, `Values.changed`](spec/settings-store.md#interfaces), with the names and the waits in `constants` | the table's tests |
 | No row for a brightness, the pointer or the keyboard on the screen | [the rows added](spec/settings-store.md#the-rows-added) | the same |
-| The menu's tabs, rows, words and turning are written by hand in the player's program. The table's labels and units are read by nobody | the menu made from the table, here ([ui-rest.md](spec/ui-rest.md#the-menu-made-from-the-settings)) | Core's tests |
+| The menu's tabs, rows, words and turning are written by hand in the deck program. The table's labels and units are read by nobody | the menu made from the table, here ([ui-rest.md](spec/ui-rest.md#the-menu-made-from-the-settings)) | Core's tests |
 | A mixer's setting is in four places: the table, `Preferences`, the mixer's frame, the menu's label. The frame and the jog have enums of the choices beside the table's. A deck's times are 16 bits beside its 32 | `Settings.Values` is held once, by the step, and the rest read it | the step's and the screen's tests |
 | A press that a deck's state refuses is one number. The status line's "starts" and "stops" count only those made at once, and read as if nothing played | counted by its reason, in the deck's report. The line's names are the deck's | the deck's tests |
 | The keeper (reading at a mount, the wait, the write, a pull) is the player's. The file is `deck.conf` at the root. The first drive whose file is read has the say, and the documents say USB 1. A drive put in after a change is not applied, and is then written over. A save is 5 s after the last change, with no most. What the keeper says of a save goes no further | the keeper here, by [settings-store.md](spec/settings-store.md), and its state in the menu's header | the keeper's tests; the drive area |
@@ -186,8 +187,8 @@ The kernel, the emulator, Core and `zlktr-xz`. The kernel's part is one landing 
 | Every level is a constant, and the backlight is the drawing thread's: its file is opened, written and closed in a frame while the light comes up at a start. Nothing sets another level. Its share is written as 89 of 248, where the trees have 1184 of 3,300 | the backlight a carrier of the lights module, as the rest are, kept open and written after the frame is given; the levels from `display.brightness`, `jog.brightness` and `lights.brightness` | the lights as the emulator has them; the unit looked at |
 | MIDI, REKORDBOX, TAG LIST and INFO are dark, as no definition gives them a meaning | their meanings. The twelve key lights cannot dim as they are wired | |
 | The mixer's and the jog's frames have fields sent as they were recorded | each field that the firmware reads from a setting or a stated default, the rest zero | the links' tests |
-| Each jog is sent four frames a tick, 400 a second, whatever its deck does. By the firmware's analysis no controller has a limit of time on its host, a jog drops a frame whose sequence is the last one's, and the driver repeats the frame that stands | a frame when its view changed or a part is owed. The rate while playing by a look at the display | frames a second before and after; the unit |
-| The decks' and power controller is `erp` in every identifier, and the power controller in the prose of the kernel, the emulator and the loader, and in the name of the kernel's `power-controller.md` | the erp controller | the docs check |
+| Each jog is sent four frames a tick, 400 a second, whatever its deck does. By the firmware's analysis no microcontroller has a limit of time on its host, a jog drops a frame whose sequence is the last one's, and the driver repeats the frame that stands | a frame when its view changed or a part is owed. The rate while playing by a look at the display | frames a second before and after; the unit |
+| The power microcontroller, which reads the decks' controls too, is `erp` in every identifier. The prose of the kernel, the emulator and the loader calls it the power controller, and so does the name of the kernel's `power-controller.md` | the power microcontroller, [the glossary's](../../docs/specs/glossary.md) word, described once as the decks' and the power's | the docs check |
 | `OutputsState`, `os/power.zig`, `erp_second_key_byte`, `jog_mode`; the emulator's `mcu-panel` | the mute's release, `os/reboot.zig`, `standby_key_byte`, `vinyl_key`; `mcu-panel-update`, as the kernel has it | compiling |
 
 ### Step 7: a frame when something changed
@@ -208,7 +209,7 @@ The kernel, the emulator, Core and `zlktr-xz`. The kernel's part is one landing 
 |---|---|
 | The model copied out whole with its generation; inputs as records, stamped by the bridge; a pointer as a place | one sequence recorded and run by both programs |
 | A drive's settings changed through the table, and saved as the player saves them. Today the desktop writes its own at once | the desktop's tests |
-| One view of a machine, of a pairing and of a network, with Core's C declaration. There are seven types for a machine today, three for a pairing and two for a network | the same |
+| One view of a machine, of a pairing and of a network, with Core's C declaration. There are eight types for a machine today, three for a pairing and four for a network | the same |
 | One call that builds a frame into the window's memory, and a view that paints it, for all that a player also shows. What is the desktop's alone stays the system's own controls | a picture |
 
 ### Left to other work
@@ -217,13 +218,13 @@ The kernel, the emulator, Core and `zlktr-xz`. The kernel's part is one landing 
 |---|---|
 | The player's screen and the jog's display each make their own view of a deck, at two times: one view | the deck's |
 | A path in the browser, an interface's name and the supervisor's texts are bare arrays and lengths, where `text.Text` is the type | the deck's, for the path; nobody's for the rest |
-| The mixer's and the jogs' transfers run without a pause, 2,231 and 1,548 to 1,672 a second, and the decks' controller is polled every 2 ms as another program did | the kernel's task `mculink.gated-pace`: the controllers' own ticks, and what a key's delay may be |
+| The mixer's and the jogs' transfers run without a pause, 2,231 and 1,548 to 1,672 a second, and the power microcontroller is polled every 2 ms as another program did | the kernel's task `mculink.gated-pace`: the microcontrollers' own ticks, and what a key's delay may be |
 | A frame that replaces one still waiting, where the node sends every frame in order | the kernel's task `mculink.write-replace`, with the deck's work |
 | A wake from a dark screen | the standby design |
-| The two seconds of a USB STOP key and the time that BACK is kept up run on when the erp controller stops, or is reset, with the key down and its bus still at work: a failed reply is only counted, and the program is told nothing. So a drive can be let go by a key that nobody holds. A time kept up is to need good replies to its end | the kernel's. Proposed to it: the driver says `not_answering` after a run of failed checks, which ends both as the player's program stands. Then a case of the far area, and `links.md` of `zlktr-xz`, "One read: a record" |
+| The two seconds of a USB STOP key run on when the power microcontroller stops, or is reset, with the key down and its bus still at work: a failed reply is only counted, and the program is told nothing. So a drive can be let go by a key that nobody holds | the kernel's next key: after 25 failed replies running its driver says `not_answering`, which ends the two seconds as the deck program stands. Then a case of the far area, and `links.md` of `zlktr-xz`, "One read: a record" |
 | `.zlktr`, its database, its `incoming/`, `drive.conf` and the drive's log: [a proposed layout](spec/drive.md), which no program makes, and only the store's, the packs' and a list's forms in code | the library's |
 | A save's place among a drive's transfers | [the shuttle](spec/shuttle.md) |
-| The emulator's jog and the harness that runs the controller's own routines, in `xz-emu`, agree on a reply. Sensing and the display are not compared, and which of the two the deck's tests take is not said | the emulator's |
+| The emulator's jog and the harness that runs the microcontroller's own routines, in `xz-emu`, agree on a reply. Sensing and the display are not compared, and which of the two the deck's tests take is not said | the emulator's |
 
 ### Limits that stay
 
