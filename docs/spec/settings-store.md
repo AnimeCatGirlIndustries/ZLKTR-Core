@@ -68,13 +68,14 @@ chosen, so no drive can carry them. They are rows of the one table, marked as th
 | Row | Kind | Default | Is |
 |---|---|---|---|
 | `start.socket` | integer, 1 to the player's count of drive sockets, which is the program's as the count of decks is | 1 | the socket looked at first at the machine's start: its drive's profile is chosen, or the next socket's where it has no present drive. The rule is [profiles.md](profiles.md#which-is-chosen)'s. Its row is on the menu's SYSTEM tab, and not shown on a player with one socket |
+| `mixer.lock` (proposed) | boolean | off | while it is on, a change of profile leaves [the mixer's rows](#the-mixers-rows) as they are. Its row is on the menu's MIXER tab, first |
 
 | Rule | |
 |---|---|
 | The file | `system.conf`, in [config-file.md](config-file.md)'s form, on the player's own writable storage. Its folder is the consumer's. A desktop has no such file, and its table none of these rows |
-| What each file may hold | `system.conf` the player's rows alone, a drive's `settings.conf` every other. A line in the wrong one is `unknown_setting` there |
+| What each file may hold | `system.conf` the player's rows alone, and with them, while `mixer.lock` is on, the mixer's seven (proposed); a drive's `settings.conf` every other. A line in the wrong one is `unknown_setting` there |
 | Read | once, at the program's start, before a drive is looked at |
-| In force | at the next start of the machine: a change chooses no profile |
+| In force | `start.socket` at the next start of the machine: a change chooses no profile. `mixer.lock` at once |
 | Written | only when a person changes a value, never at a start. At once, whole: a second file in the same folder, synced, renamed over the first, and the folder synced. The write is a worker's, and no thread that serves the surface or a deck waits for it. The worker reads the published model and is woken as the keeper is ([Saving](#saving)) |
 | A change while a write is under way | one more write after it, of the last value |
 | A stop or a standby | waits for the write, for at most `constants.settings.stop_within_ms` |
@@ -113,26 +114,25 @@ right place and a copy of the chosen drive in another socket is not taken for it
 on its drive, a row that waits and a drive that was pulled. With that file gone or unreadable it is a start. Where the file lies is the consumer's.
 
 The mixer's rows in force are not in that file, for the mixer may keep what it was last given: on the XDJ-XZ they are read from the
-last frame its driver holds, so what the next program takes as in force is what the room hears, after a crash too. Where the driver
-holds none they are the defaults until the chosen drive is read, but for the master attenuator, which stays as it stands and is shown
-as left. A frame that leaves the attenuator as it stands says nothing of it, and it is shown as left then too. A mixer's row that
-waited still waits, its value from the file under `/run`: it comes in force when no deck plays, whether the chosen drive is there or
-not.
+last frame its driver holds, so what the next program takes as in force is what the room hears, after a crash too, and a program started again alone
+puts none of the chosen drive's in force over them. Where the driver holds none they are the defaults until the chosen drive is read, but for the master attenuator, which stays as it stands and is shown
+as left. A frame that leaves the attenuator as it stands says nothing of it, and it is shown as left then too.
 
-There are two sets of values: the chosen drive's, which the menu shows and a save writes, and those in force. They
-differ only while a row waits.
+There are two sets of values: the chosen drive's, which a save writes, and those in force. They differ while a deck's
+row waits, and where the chosen drive's mixer rows [were not taken](#the-mixers-rows). The menu shows the chosen
+drive's, but of the mixer's rows those in force, which are what is heard.
 
 | A row, when another drive is chosen | Comes in force |
 |---|---|
-| `mixer.*`, all of them together | when [no deck plays](#when-no-deck-plays); or one row of them when a person presses it in the menu while it waits: that first press puts it in force and steps nothing |
-| `tempo.range`, `vinyl.*`, and [auto play](tracks.md#how-a-list-plays) once it is a setting | deck by deck, when that deck does not play: over a load too, before the new track plays. TEMPO RANGE pressed meanwhile wins, and a press on the waiting row in the menu puts it in force too. Until then what a save writes is the value that waits |
+| `mixer.*`, all seven together | at once, where no deck [plays](#when-a-deck-plays) and `mixer.lock` is off. Else none of them does, and none waits ([the mixer's rows](#the-mixers-rows)) |
+| `tempo.range`, `vinyl.*`, and [auto play](tracks.md#how-a-list-plays) once it is a setting | deck by deck, when that deck does [not play](#when-a-deck-plays): over a load too, before the new track plays. TEMPO RANGE pressed meanwhile wins, and a press on the waiting row in the menu puts it in force too. Until then what a save writes is the value that waits |
 | every other | at once |
 
 A row changed by hand goes to both sets at once. Another drive chosen meanwhile replaces the first set.
 The chosen drive pulled or ejected meanwhile, its values still come in force. That settings wait is shown as the
 umbrella's `docs/design/screens/menu.md` has it; how each waiting row shows it is not designed.
 
-### When no deck plays
+### When a deck plays
 
 A deck plays while its stream runs and its transport is playing or its `step` is not 0.
 
@@ -143,28 +143,43 @@ A deck plays while its stream runs and its transport is playing or its `step` is
 | a deck starting | yes, from the press |
 | a deck running down after a stop | yes, until its `step` is 0 |
 | a deck whose channel's fader is down | yes: the mixer's faders are not asked |
-| a microphone, a line input, a computer's sound through the mixer | is no deck, and is not waited for: it hears the rows change |
 
-The mixer's rows wait together because each of them can change what the room hears:
+### The mixer's rows
 
-| Row | Changes the level |
+Decided: a profile does not change the mixer while a deck plays; with none playing it does at once, unless the mixer is
+locked; and a row changed by hand acts at once, always. The rest of this part is **proposed**.
+
+| What happens | With `mixer.lock` off | With it on |
+|---|---|---|
+| a person chooses a profile, no deck playing | its seven rows come in force | none does |
+| a person chooses a profile, a deck [playing](#when-a-deck-plays) | none does | none does |
+| a drive put in is taken because none was chosen | as a person's choice: by whether a deck plays | none does |
+| the chosen drive is back after a pull or an eject | none does: nobody asked for a change | none does |
+| the machine's start | the chosen drive's seven, or the defaults | the seven in `system.conf` |
+| a row changed by hand | in force, and the chosen drive's | in force, and written to `system.conf`. The chosen drive's file keeps what its DJ set |
+| the lock is put on | | the seven in force are written to `system.conf` with it. What is heard does not change |
+| the lock is let go | the mixer stays as it is until a profile is chosen. From then a row changed by hand is the chosen drive's again. The seven go from `system.conf` at that write | |
+
+**Rows that were left out do not wait.** When the music stops the mixer stays as it is. They come in force at the next choice of
+a profile with no deck playing and the lock off, and choosing the profile that is chosen already is such a choice.
+
+**A save never takes the mixer's other rows with it.** What a save writes is the chosen drive's set, not what is in force. So where
+the seven were left out, a row changed by hand is put in both sets and the other six stay in the drive's file as its DJ set them.
+
+**What is shown is what the mixer has now**, on the menu's MIXER tab and wherever the mixer is drawn. The model says of each of the
+seven whether it differs from the chosen drive's, and that the mixer is locked: how each is marked is the design's.
+
+**A level changed by hand steps.** A profile cannot step a level that a deck is sounding, so a hand's change is the one that
+can be heard as a click, and it is not ramped:
+
+| Row | Changes a level |
 |---|---|
-| `mixer.master_attenuator` | always, by 6 or 12 dB, for everything on the master. Where the attenuator is two pins set in one step, as on the XDJ-XZ, nothing ramps it |
+| `mixer.master_attenuator` | always, by 6 or 12 dB, for everything on the master. On the XDJ-XZ it is two pins set in one step, and nothing in the mixer ramps it |
 | `mixer.booth_attenuator` | always at the booth, by 6 or 12 dB, in the sound processor on the XDJ-XZ |
 | `mixer.channel_fader_curve`, `mixer.crossfader_curve` | while a fader stands between its ends, and for the second while a channel is assigned to it |
 | `mixer.eq_curve` | while an EQ knob is off its centre |
 | `mixer.master_eq` | at the booth, while a master EQ knob is off its centre |
 | `mixer.peak_limiter` | while the master is loud enough for it to act |
-
-What is decided is that the profile which plays first keeps its sound, and that the next one's comes in force when it
-plays and nothing of the first does. Waiting until no deck plays is **proposed**. It needs no word on which profile a
-deck's track belongs to, which no deck keeps, and it differs in two cases, where a track is a profile's when it was loaded
-while that profile was chosen:
-
-| Case | By the proposed rule |
-|---|---|
-| a track of the new profile starts while one of the old plays, and the old one then stops | later: once the new one has stopped too. By the decided rule the sound would change under a track that is heard |
-| the old profile's tracks have stopped and none of the new one's has started | earlier: at once, so that the first track is heard with its own profile's sound from its first block. A microphone hears the change |
 
 | Event | The chosen drive's values | The drive |
 |---|---|---|
@@ -254,7 +269,7 @@ and `links.md`.
 
 | Check | Where |
 |---|---|
-| the events' table above and the profile's rule for the choice, each row a case, with two drives arriving in either order and leaving in either order; each row that waits, through a handover in which one deck or the other always plays | the keeper's tests, a host |
+| the events' table above and the profile's rule for the choice, each row a case, with two drives arriving in either order and leaving in either order; each row that waits, through a handover in which one deck or the other always plays; the mixer's seven through each row of their own table; the other six unchanged in the drive's file after one is changed by hand where the seven were left out | the keeper's tests, a host |
 | a change is in force in the same step and written once after the wait; twenty changes are one write; a change made before a drive was chosen is not written as one made after | the keeper's tests |
 | `system.conf` missing, unreadable, too long, with a wrong line, on storage that is not there: the values given and what is written; a start writes nothing; a change writes once, and a power cut at each step of it leaves the old file or the new; a second change during a write; a stop during a write; a write that fails, then a change, then a stop; a second file left by a power cut | the consumer's tests, with a folder of files |
 | a start with a drive in each socket, in one and in none, at each value of `start.socket`, each drive mounted before the other and after the wait; a drive chosen leaves `start.socket` as it was, and a change of it owes no save to a drive | the keeper's tests |
@@ -270,7 +285,7 @@ and `links.md`.
 |---|---|
 | The cost of a save beside two playing decks is not measured. One run on the unit (2026-12-24, kernel key 5673a1b1, the deck program idle, raw sequential reads of 64 MiB): two drives on the board's hub read at once each ran at 73% of one alone, since both share one high-speed link. No write was made. What a read waits behind a sync is not measured | a sitting: saves at the proposed waits while both decks play from the two drives |
 | What orders a drive's transfers is the deck's transport's shuttle ([deck-transport.md](deck-transport.md#the-shuttle)). Its read order is decided and its write order proposed, as the table above has it: a settings save after what a playing deck is about to reach and a place just jumped to, before cue points' ranges, neighbours and fills, and next after an urgent read once it has waited 5,000 ms. None of the shuttle is built: until it is, a save waits while a load reads that drive, as today, and `save_most_ms` is when it stops waiting | the shuttle |
-| None of the mixer's seven rows has been measured for a step at its output. That the master attenuator is two pins of the mixer's controller is from its firmware and the schematic; whether the sound processor fades the others is not read | a recording of the XDJ-XZ's output over a change of each row, with a steady tone playing |
+| None of the mixer's seven rows has been measured for a step at its output. That the master attenuator is two pins of the mixer's controller is from its firmware and the schematic; whether the sound processor fades the others is not read. So how loud a click a row changed by hand makes is not known | a recording of the XDJ-XZ's output over a change of each row, with a steady tone playing. Should the master attenuator's prove too loud, the decks' own sound can be drawn down and up round the step, with a gap of some 40 to 50 ms (from the sizes of the audio blocks and the control tick, not measured). A microphone hears the step in any case |
 | Nine syncs a save may be more than a filling track should wait behind | the measurement above; a lighter write rule would be [drive.md](drive.md)'s to change for every file |
 | A slider (`display.brightness`) and a stepped row (`jog.brightness`, `pointer.speed`) are not in the menu's design, which has rows that cycle | the menu's design in the interface's step 3: a slider dragged by touch or pointer; a stepped row touched steps to its next value |
 | `display.brightness` has no lowest value, curve or default yet: two levels were seen on the unit (2026-12-05, by eye, 89 and 248 of the 248 the tree then had), the light rising with the level, and nothing else | the backlight trial on the unit: the lowest value that reads, and levels between |
