@@ -44,7 +44,9 @@ pub const Edit = union(enum) {
 };
 
 /// Who a change is by. At one time the later here stands over the earlier.
-pub const By = enum(u2) {
+pub const By = enum(u3) {
+    /// The track's file: what nobody has changed.
+    file,
     screen,
     right,
     left,
@@ -54,8 +56,8 @@ pub const By = enum(u2) {
 
 /// When a slot was changed and by whom, as one number: of two, the greater stands.
 pub const Stamp = packed struct(u64) {
-    by: By = .screen,
-    ns: u62 = 0,
+    by: By = .file,
+    ns: u61 = 0,
 
     pub fn of(by: By, ns: u64) Stamp {
         return .{ .by = by, .ns = @intCast(ns) };
@@ -102,10 +104,9 @@ pub const Set = struct {
 
     /// What came of a press.
     pub const Came = struct {
-        /// The slots to send every deck that has the track. None for a hot cue that one
-        /// pressed since, or at the same time by one before it, stands over.
+        /// The slots to send every deck that has the track, the one pressed always among them.
         slots: Mask = 0,
-        /// A loop that no slot was free for, by the one who stored it.
+        /// A loop that no slot was free for, by the one who stored it, or the file's own.
         lost: ?By = null,
     };
 
@@ -121,8 +122,9 @@ pub const Set = struct {
         switch (edit) {
             .hot_cue => |h| {
                 const slot = hotSlot(h.index);
-                // the one that stands was sent to whoever pressed this one
-                if (self.stamps[slot].over(press)) return .{};
+                // the one that stands is sent again: whoever pressed may have heard of it before
+                // its press, at the same time by the clock
+                if (self.stamps[slot].over(press)) return .{ .slots = bit(slot) };
                 if (h.frame) |frame| {
                     self.points.set(.{ .hot_cue = h.index }, frame, self.frames) catch unreachable;
                 } else self.points.clear(.{ .hot_cue = h.index }) catch unreachable;
@@ -158,8 +160,13 @@ pub const Set = struct {
         }
     }
 
-    /// What a deck is sent of some slots: what each holds now. A deck that loads the track is
-    /// sent every one that was changed (`touched`).
+    /// What a deck that loads the track is sent: each point that there is, the file's too, as
+    /// the file's marks may never reach that deck; and each that was cleared.
+    pub fn standing(self: *const Set) Mask {
+        return self.touched | self.points.defined;
+    }
+
+    /// What a deck is sent of some slots: what each holds now.
     pub fn change(self: *const Set, mask: Mask) Change {
         return .{ .slots = mask, .points = self.points, .stamps = self.stamps };
     }
@@ -290,7 +297,8 @@ test "a hot cue pressed on both decks: the later press stands, at one time the l
     p.does(1, hot(0, null), 11);
     try p.settled(12);
     try testing.expectEqual(@as(?u64, null), p.set.points.hotCue(0));
-    try testing.expectEqual(@as(Mask, 0), p.set.act(hot(0, 9), .of(.screen, 11), 12).slots);
+    try testing.expectEqual(Points.bit(.{ .hot_cue = 0 }), p.set.act(hot(0, 9), .of(.screen, 11), 12).slots);
+    try testing.expectEqual(@as(?u64, null), p.set.points.hotCue(0));
     // and only what it changed is said
     try testing.expectEqual(Points.bit(.{ .hot_cue = 1 }), p.set.act(hot(1, 9), .of(.left, 13), 13).slots);
 }
@@ -329,6 +337,30 @@ test "loops stored by both decks in one slot: both are kept, the later in it; wi
         }
         try testing.expectEqual(@as(?By, .left), lost);
     }
+}
+
+test "a press at the very time of one that its deck has heard of, and that stands over it, is answered" {
+    var p: Player = .{};
+    p.does(0, hot(0, 111), 5);
+    p.settles(0, 6);
+    p.hears(1);
+    p.does(1, hot(0, null), 5);
+    try p.settled(7);
+    try testing.expectEqual(@as(?u64, 111), p.set.points.hotCue(0));
+}
+
+test "a deck whose track's file is never read to its marks has them from the set, and a loop of the file's that finds no slot is said to be the file's" {
+    var file: @import("model.zig").Marks = .{};
+    try file.points.set(.{ .hot_cue = 0 }, 100, length);
+    for (0..points.loops) |i| try file.points.setLoop(@intCast(i), 1000 * i, 1000 * i + 100, length);
+    var set: Set = .{ .frames = length };
+    set.fill(&file.points);
+    var deck: TrackMarks = .{ .by = .right };
+    deck.take(&set.change(set.standing()));
+    try testing.expectEqual(file.points, deck.marks.points);
+    // stored by a deck that had not heard of them yet
+    const came = set.act(.{ .store = named(0, 500_000) }, .of(.left, 1), 2);
+    try testing.expectEqual(@as(?By, .file), came.lost);
 }
 
 test "the same loop stored by both decks is there once, and one cleared is cleared where it lies" {
@@ -374,7 +406,7 @@ test "a deck that loads the track later has what was changed before, over its fi
     p.does(0, hot(2, null), 6);
     p.does(0, .{ .clear = .{ .index = 0, .in = 100, .out = 200 } }, 7);
     try p.settled(8);
-    const standing = p.set.change(p.set.touched);
+    const standing = p.set.change(p.set.standing());
     for ([_]bool{ true, false }) |marks_first| {
         var deck: TrackMarks = .{ .by = .right };
         // its own press since it loaded is later than all of it
@@ -404,7 +436,8 @@ test "presses on both decks in any order, heard of at any time: the decks and th
         defer kept.deinit(testing.allocator);
         var next: u32 = 0;
         var ns: u64 = 1;
-        for (0..40) |_| {
+        // a short run ends before a later press puts right what an earlier one left wrong
+        for (0..r.intRangeAtMost(u32, 2, 40)) |_| {
             ns += r.uintLessThan(u64, 2);
             const deck = r.int(u1);
             const mine = &p.decks[deck].marks.points;

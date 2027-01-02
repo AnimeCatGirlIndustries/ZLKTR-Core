@@ -36,11 +36,11 @@ its own presses, and by what presses on another deck with the same track made of
 | `gridOf(object, tempo, rate, length, scratch, out)` | Serato's beat grid, or else the tag's tempo alone, or else none and why |
 | `Marks.at(from, to, length, out)` | the same marks in another rate's frames, for a track that is `length` frames long there. Gives how many points it left out |
 | `tags.Where`, `tags.Place` | where a file's tags are, found as the file is read ([tags.md](tags.md)) |
-| `TrackMarks` | a deck's: the `Marks`; `touched`, a bit for each point that the deck has set or cleared since the load; `filled`; the frames there are of a track that can no longer be read; `by`, which deck's they are, kept through a load; and `own`, when that deck last changed each hot cue and stored loop itself |
+| `TrackMarks` | a deck's: the `Marks`; `touched`, a bit for each point that the deck has set, cleared or taken from the shared ones since the load; `filled`; the frames there are of a track that can no longer be read; `by`, which deck's they are, kept through a load; and `own`, when that deck last changed each hot cue and stored loop itself |
 | `shared.Edit` | what a press changed: a hot cue put on a frame or cleared, a loop stored, a stored loop cleared. A loop is named by its slot and its two ends. `next` gives it as `Next.edit` |
-| `shared.Stamp` | a time and who: the screen, the right deck, the left deck or the program. One number of 64 bits, and of two the greater stands |
-| `shared.Set` | the hot cues and stored loops of one track, the program's. `fill` takes the file's, `act` a press, with the time at which the program does it. `change` is what some slots hold now, and `touched` every slot changed since the track was first loaded |
-| `shared.Came` | what `act` gives: the slots to send each deck that has the track, and whose loop found no slot, if one did |
+| `shared.Stamp` | a time and who: the track's file, the screen, the right deck, the left deck or the program. One number of 64 bits, and of two the greater stands |
+| `shared.Set` | the hot cues and stored loops of one track, the program's. `fill` takes the file's, `act` a press, with the time at which the program does it. `change` is what some slots hold now, and `standing` the slots a deck that loads the track is sent |
+| `shared.Came` | what `act` gives: the slots to send each deck that has the track, and whose loop found no slot, if one did: a person's, or the file's own |
 | `shared.Change` | some slots, what each holds and its `Stamp`. A deck is sent it as the event `points` |
 
 ## Behaviour
@@ -81,15 +81,16 @@ events.
 
 A deck changes its own marks at the press, and says what it changed. The program has one `Set` a track, gives it
 each press as it comes in, and sends every deck that has the track, the one that pressed too, the slots that came
-of it. A deck that loads the track later is sent every slot of `touched`. So the decks end with one set, in
+of it. A deck that loads the track later is sent every point that there is, the file's too, since its file may be gone
+before its marks are read, and every slot that was cleared. So the decks end with one set, in
 whatever order presses and changes reach either side.
 
 | A press | Comes to |
 |---|---|
-| a hot cue set or cleared | the later press stands, by its `Stamp`: at one time the left deck's over the right's, and either over the screen's. One that does not stand is sent to nobody, since what stands was sent already |
-| a loop stored | the slot that it names, where that is free. Where another was stored there meanwhile, the later press has the slot and the other goes to the first that is free. With none free the earlier is lost, and `Came.lost` says whose it was |
+| a hot cue set or cleared | the later press stands, by its `Stamp`: at one time the left deck's over the right's, and either over the screen's. One that does not stand changes nothing, and what does is sent again: at one time by the clock, the deck may have heard of it before its own press |
+| a loop stored | the slot that it names, where that is free. Where another was stored there meanwhile, the later press has the slot and the other goes to the first that is free. With none free the earlier is lost, and `Came.lost` says whose it was. A loop of the file's is the earlier of any two |
 | a loop stored that the set has, by its two ends | the one there. Nothing is added |
-| a stored loop cleared | the loop with those two ends: the one in the named slot first, else the one in another, else none |
+| a stored loop cleared | the loop with those two ends: the one in the named slot first, else the one in another, else none. A clear goes by the loop and not by its time: of a clear on one deck and the same loop stored again on the other, the one that reaches the program last stands |
 
 A loop's slot is seen by nobody, so an act on one means the loop. Its slots are stamped with the time at which the
 program did it, and the slot that was named is always among those sent: a press that came to another slot, or to
@@ -119,6 +120,6 @@ Where the set is, which loads are of one track, and how a change travels are the
 
 | Open | Decides it |
 |---|---|
-| Where a point set on a deck is kept: it is lost once no deck has the track, until then | [points.md](points.md) |
+| Where a point set on a deck is kept: until then it is lost when the program lets the track's set go | [points.md](points.md) |
 | A point's name and colour. `serato.markers` reads a cue's, and not a loop's ([serato.md](serato.md#open)) | the same |
 | A grid for a file that states none | [scan.md](scan.md) |

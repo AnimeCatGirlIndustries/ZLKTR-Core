@@ -3,8 +3,7 @@
 Status: Built.
 Source: `src/deck/model.zig` (`There`, `Remains`, `inRun`, `astray`, `waitsElsewhere`, `outgrown`, `putInside`, `keptThere`).
 
-What a deck does when its track's drive or file is gone: it plays what there is, and loops at the end of it. The
-model is built. No program sends the event yet.
+What a deck does when its track's drive or file is gone: it plays what there is, and loops at the end of it.
 
 ## Implements
 

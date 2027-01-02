@@ -287,8 +287,8 @@ pub const Holds = struct {
 /// nothing of a deck; what a deck made its own is here.
 pub const TrackMarks = struct {
     marks: Marks = .{},
-    /// The points the deck has set or cleared since the load (`set`, `setLoop`, `clear`):
-    /// the ones its file's marks do not replace.
+    /// The points the deck has set or cleared since the load (`set`, `setLoop`, `clear`), and
+    /// those that it took of the track's shared ones (`take`): its file's marks replace none.
     touched: points.Points.Mask = 0,
     /// The file's marks were taken (`fill`). They are taken once a load.
     filled: bool = false,
@@ -355,7 +355,7 @@ pub const TrackMarks = struct {
         for (change.stamps, self.own, 0..) |stamp, own, slot| {
             const which = shared.which(@intCast(slot));
             const bit = points.Points.bit(which);
-            if (change.slots & bit == 0 or !stamp.over(own)) continue;
+            if (change.slots & bit == 0 or (own.ns != 0 and !stamp.over(own))) continue;
             self.marks.points.copy(which, &change.points);
             self.touched |= bit;
         }
