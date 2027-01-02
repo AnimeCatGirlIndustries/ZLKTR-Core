@@ -1,5 +1,5 @@
 """Write the resume's and the key schedule's vectors, apart from the Zig code.
-docs/ninep-plan.md, The handshake and keying (O42); docs/spec/ninep.md, Pairing.
+docs/spec/pairing.md, The keys.
 
     uv run --no-project python tools/resume_vectors.py src/ninep/testdata/resume.txt
 
@@ -121,7 +121,7 @@ for i, expected in enumerate(RFC9496_MULTIPLES):
     if i:
         assert encode(decode(bytes.fromhex(expected))).hex() == expected
 
-# ---- the resume and the key schedule, as docs/ninep-plan.md has them
+# ---- the resume and the key schedule, as docs/spec/pairing.md has them
 
 
 def sample_scalar(random):
@@ -184,7 +184,7 @@ HEADER = [
     "# \"zlktr 9P2000 resume\", both uids, sid, Yr, Yc. The confirmation: kind 4, the same tag with",
     "# \"server\". Keys: HKDF-SHA512, extract under \"zlktr 9P2000 keys\" from the kept key || E (E",
     "# = yr*Yc), expand to 32 bytes under \"zlktr 9P2000 to server\" / \"to client\" / \"binding\"",
-    "# || SHA-512(challenge || response). docs/ninep-plan.md, The handshake and keying (O42).",
+    "# || SHA-512(challenge || response). docs/spec/pairing.md, The keys.",
     "# Made by tools/resume_vectors.py, with ristretto255 from RFC 9496 and nothing of the Zig code.",
     "# resume key server client sid random_s random_c challenge response confirmation to_server to_client binding",
 ]

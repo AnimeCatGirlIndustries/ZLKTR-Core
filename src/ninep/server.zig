@@ -1,5 +1,5 @@
 //! One connection of a 9P server: whole messages in, replies out, the same machine on the
-//! deck and on the desktop. docs/spec/ninep.md, The server machine.
+//! deck and on the desktop. docs/spec/ninep-server.md.
 //!
 //! No I/O, no allocation, no clock, no random of its own. The caller owns the socket and
 //! the thread; the tree is served through `Host`, a type chosen at compile time, and a

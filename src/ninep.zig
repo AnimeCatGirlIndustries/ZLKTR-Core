@@ -1,5 +1,5 @@
-//! 9P2000 between devices: the codec over whole messages. docs/spec/ninep.md; the rules
-//! are docs/spec/wire.md's.
+//! 9P2000 between devices: the codec over whole messages. docs/spec/ninep.md,
+//! which names a page for each part.
 //!
 //! This file is the map and nothing else.
 //!

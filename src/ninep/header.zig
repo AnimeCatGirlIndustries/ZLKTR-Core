@@ -1,5 +1,5 @@
 //! A message's size and an `Rread`'s header apart from the payload, and the negotiated
-//! message size. docs/spec/ninep.md, A header apart from its payload.
+//! message size. docs/spec/ninep.md.
 //!
 //! A reader of a stream takes a message's first four bytes and learns from them how many
 //! more to receive. A sender of an `Rread` writes the header alone, and the data go from

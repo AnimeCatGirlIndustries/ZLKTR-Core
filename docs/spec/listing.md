@@ -5,7 +5,7 @@ Source: `src/listing.zig`.
 
 A folder's entries as values, whatever holds the folder, and a window of its names in order, kept
 while it is shown. The bytes of a listing are 9P's own
-([ninep.md](ninep.md#a-directorys-entries)): what another machine sends is a listing as it stands,
+([ninep.md](ninep.md#a-directorys-read)): what another machine sends is a listing as it stands,
 and a drive's entries are written into the same form.
 
 ## Implements

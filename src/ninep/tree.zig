@@ -1,5 +1,5 @@
 //! The places every device's tree is made of, as values, and the one rule for each thing a
-//! server says of them. docs/spec/tree.md, The fixed places, defined once.
+//! server says of them. docs/spec/tree.md.
 //!
 //! A program serves them through its own `Host` (server.zig): it keeps its nodes, the files
 //! below `audio/` and when it answers. No I/O, no allocation, no state between calls.

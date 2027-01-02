@@ -1,7 +1,6 @@
 //! One outgoing connection's life, from the connect to the socket's close: what it waits
 //! for, when it is given up, and when it may be tried again. Who answers is the opening's to
-//! check. The same value on the deck and on the desktop. docs/spec/ninep.md,
-//! Reaching a peer.
+//! check. The same value on the deck and on the desktop. docs/spec/reach.md.
 //!
 //! No I/O, no clock, no log, no allocation: the caller gives each time, does what it is
 //! told, and says what came of it. The socket and the session are the caller's.

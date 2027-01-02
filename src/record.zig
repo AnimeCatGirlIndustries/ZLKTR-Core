@@ -1,5 +1,5 @@
 //! Records: the model's values in a fixed layout, for what a device's tree serves and what
-//! sync moves. docs/spec/wire.md, Records.
+//! sync moves. docs/spec/records.md.
 //!
 //! A record is its length (`u32`, little endian, the bytes after it), then its fields in a
 //! stated order. Integers are little endian at their width; text is a `u16` length and

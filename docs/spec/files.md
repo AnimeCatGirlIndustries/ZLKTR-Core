@@ -12,7 +12,7 @@ know which of them it is on. A folder's names in order are [listing.md](listing.
 
 | Definition | Here |
 |---|---|
-| spec:drive/layout#path "None is empty, `.` or `..`, or has a zero byte in it" | `op.wellFormed`, the one rule for a path. The 9P client ([ninep.md](ninep.md)) and a [`ctl` line](ctl.md) add what their wire asks |
+| spec:drive/layout#path "None is empty, `.` or `..`, or has a zero byte in it" | `op.wellFormed`, the one rule for a path. The 9P client ([ninep-client.md](ninep-client.md)) and a [`ctl` line](ctl.md) add what their wire asks |
 | spec:drive/layout#written-whole "In this order: the copy is written; the flag is made; the file is removed, then made again and written; the flag is removed; the copy is removed" | `whole.Write` |
 | spec:drive/layout#over-a-cut-save "the copy is left as it is and the save begins at the file's removal" | `whole.Write`, which looks for both first |
 | spec:drive/layout#read-back "Where the flag and the copy are both there, the copy is read" | `whole.Read` |
@@ -31,7 +31,7 @@ know which of them it is on. A folder's names in order are [listing.md](listing.
 | `Done` | `opened` with the file's length and stamp, `read`, `listed`, `wrote`, `ok`, or `failed` and a `Fault` |
 | `Fault` | `gone`, the volume left; `late`; `not_found`; `not_a_file`; `no_space`; `read_only`; `refused`; `failing` |
 | `Flights(Who, shape)` | every op handed over and not yet answered |
-| `Peer(Id, shape)` | another machine's 9P session asked the same ops ([ninep.md](ninep.md#a-session-as-a-volume)) |
+| `Peer(Id, shape)` | another machine's 9P session asked the same ops ([peer-files.md](peer-files.md)) |
 | `whole.Write`, `whole.Read` | machines: `next()` names the op to ask, null at the end; `done()` takes its result; `outcome` says how it ended |
 
 An op's memory, a path, the bytes written or the buffer read into, is its asker's, and nobody else
@@ -44,7 +44,7 @@ touches it from the op handed over to its result.
 | Op | |
 |---|---|
 | `read` | short only at the file's end |
-| `list` | whole entries, in [listing's form](ninep.md#a-directorys-entries), from where the last list ended, in no order; none at the folder's end. The buffer holds at least `op.list_least`, one entry of the longest name |
+| `list` | whole entries, in [listing's form](ninep.md#a-directorys-read), from where the last list ended, in no order; none at the folder's end. The buffer holds at least `op.list_least`, one entry of the longest name |
 | `write` | all of its bytes, or a fault |
 | `close` | the file is let go, whatever the result |
 

@@ -58,5 +58,5 @@ reads and saves that again. No file a DJ wrote is among them.
 | Open | Settled by |
 |---|---|
 | A whole number is read more widely than its definition says: `+700`, `1_500` and `-0` are taken | `settings.zig`, which takes digits alone |
-| A configuration written through another machine's tree: its words cross as refusals, a group of `Refusal` to be added, with a word for the file's size that is not a track's `too_long` | the [tree's](tree.md) config file, [open.md](../open.md) |
+| A configuration written through another machine's tree: its words cross as refusals, a group of `Refusal` to be added, with a word for the file's size that is not a track's `too_long` | the [tree's](tree-rest.md) settings, [open.md](../open.md) |
 | A line for a setting that a venue has fixed is to be wrong by a reason of its own, and the codec would take the fixed ones beside the table | [device-keys.md](device-keys.md#a-venues-visit) |

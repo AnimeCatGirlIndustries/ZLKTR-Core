@@ -1,6 +1,6 @@
 //! What makes a 9P session, as a machine of its own: the version agreed, `Tauth` carrying
 //! CPace by a code or by a kept session key, the root attached, the auth fid clunked.
-//! docs/spec/ninep.md, The opening.
+//! docs/spec/opening.md.
 //!
 //! Apart from the client so that the handshake can be thought again
 //! without the client changing: it gives the agreed message size and the session key, and the

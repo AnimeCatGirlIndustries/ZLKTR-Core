@@ -1,272 +1,87 @@
-# The device tree: one 9P tree a device serves
+# The places every tree is made of
 
-The device API uses a 9P2000 file tree. See the [codec](ninep.md), [model](model.md) and [device state](device-state.md).
+Status: Built.
+Source: `src/ninep/tree.zig`.
 
-**Proposed, but for four nodes.** Built: `device` on the desktop and on the deck;
-`lib/<library uid>/audio/<root>/<path>` on the desktop, read only; and `ctl` on the desktop,
-for its `played` line alone, which Core parses and writes ([ctl.md](ctl.md)). Every other node, the three
-kinds of file as a rule for them, and the deck's rules below describe what is to be built:
-read each present tense here as the proposal.
+The places of the tree that a machine serves, as values, and the one rule for each thing a server says of
+them. The player and the desktop both serve them so. Each program keeps its own nodes, its files below
+`audio/`, and when it answers. What is to join them is in [tree-rest.md](tree-rest.md).
 
-## The protocol
+## Implements
 
-| Topic | |
+| Definition | Here |
 |---|---|
-| Dialect | 9P2000, the original, all thirteen requests and nothing added ([wire.md](wire.md#9p2000)). Its error is a string, so a refusal travels by its word |
-| Pairing | `Tauth` carries CPace; an attach that is not paired fails `not_paired` ([ninep.md](ninep.md#pairing)) |
-| Sealing | every message from `Tattach` on crosses inside a sealed record ([ninep.md](ninep.md#the-seal)) |
-| Not used | `remove` outside `incoming/`; `Twstat` is refused everywhere (its word is to choose); links, modes and owners mean nothing and are fixed |
-| Transport | TCP. `msize` never below `constants.ninep.msize_min`; what each device asks for is its own ([wire.md](wire.md#9p2000)) |
-| Who serves | every device, the same tree. The desktop is a client of a deck; a deck may be a client of another device. Ports and advertised endpoints are [discovery.md](discovery.md#scope)'s (draft, O35) |
-| Discovery | automatic local discovery and service announcements, with the shared record and lifetime contract in [discovery.md](discovery.md) (draft, O35). Application traffic remains on TCP/9P |
-| Version | `version` negotiates `9P2000`. The tree has no version of its own yet, and no client refuses a device by one |
-
-## Three kinds of file
-
-Every file in the tree is one of these.
-
-| Kind | Is used by | Example |
-|---|---|---|
-| **Value** | read it: the current value, whole, from offset 0 | `device`, `state` |
-| **Request** | open it, write one request, read the answer on the same fid, clunk. Each open is its own conversation | `query` |
-| **Bytes** | read at an offset, write at an offset: an ordinary file | `audio/...`, `library.db` |
-
-Two files are neither: `ctl` (write a command a line) and `events` (a read waits until there
-is something to return).
-
-A value or an answer holds **records** ([wire.md](wire.md#records)). Commands and settings
-are text, one a line. An error is 9P's own `error` reply whose string is a `Refusal`'s word
-([model.md](model.md#refusals)).
-
-## On the deck
-
-Checked with the disk subsystem, which owns the disk thread.
-
-| Rule | Because |
-|---|---|
-| The server is a thread of its own, not the disk thread: it accepts connections, runs the connection machine, reads the published tables for `state` and `events`, and hands over requests: a chunk to write and a file to read to the disk thread, a query to [the library's](schema.md#the-thread-that-calls-it) | a stick's files and its database each have one owner |
-| `ctl`'s `load`, `unload` and `preview` go where the same act from the screen goes (the controller, then the disk thread), never straight to the disk thread ([device-state.md](device-state.md#a-remote-command)) | two askers would race for a lane |
-| `query` runs on the library's thread under the browser's own bound: one screen along an index a request, and a cap on rows examined | a query with much hidden must not hold the thread |
-| A screen may come back short, with the cursor to continue from | the cap above, the deck's, **to measure** |
-| `library.db` is read whole and consistent: a deck reads it between its own commits, checked by SQLite's change counter | [wire.md](wire.md#records) |
-| `clock` sets no system clock: the deck keeps the offset from its monotonic clock and dates the running session's anchor once | |
-
-## The tree
+| spec:link/machines-files#library "16 hexadecimal digits in small letters" | `names`, `parseAudio` |
+| spec:link/machines-files#root "the folder it is served under" | the first name of what `parseAudio` gives |
+| spec:link/machines-files#left-out "A name that begins with a dot" | `step` answers it `no_such_file`, below `audio/` too |
+| spec:link/machines-files#read-only "Nothing in the tree can be written" | `opensToRead`, and for `ctl` alone `opensToWrite` |
 
 ```
 /
-  device                 value    Device: uid, kind, name, program, connections_free
-  state                  value    the device's state (device-state.md)
-  events                 stream   a read returns the events since the last; with none, it waits
-  ctl                    command  one command a line (below)
-  settings               bytes    the settings in force as deck.conf text; a write stages a configuration
-  tie                    value    what a tied drive keeps of this desktop (device-keys.md); proposed
-  jobs                   value    one record a job: kind, state (waiting, running, done, failed), done and to do, first error
-  lib/
-    <library uid>/
-      info               value    LibraryState (device-state.md)
-      library.db         bytes    the library's database, read whole for browsing; read only
-      store              bytes    the tracks' store that the database names now (store.md),
-                                  read only; proposed
-      waveforms.small    bytes    the browser's waveforms that go with it, by the numbers in
-                                  it (waveform-sizes.md), read only; proposed
-      query              request  rows, a track, lists, sessions, plays (below)
-      audio/<root>/<path>  bytes  the library's audio files, by their root's name and their
-                                  path below it (A path to an audio file, below); read only.
-                                  As they are, or converted to a deck's page form under
-                                  the same name (audio-form.md)
-      lists/<list uid>   value    a list whole, with its revision (profiles.md); proposed
-      lists/edit         request  an edit of one, and its answer (profiles.md); proposed
-      incoming/<name>    bytes    files being sent to this library (below)
+  device                 the machine's own record (records.md)
+  lib/<library>/audio/   the desktop's library; the program's below here
+  ctl                    commands (ctl.md)
 ```
 
-An attach names the device's tree, or a library's uid as text for that library's directory
-([ninep.md](ninep.md#the-server-machine)). Nothing outside a library's roots can be named,
-and nothing in the tree is the host's own file system.
+## Interfaces
 
-### A path to an audio file
-
-`lib/<library>/audio/<root>/<path>`. The desktop serves its library so: a library there has
-several roots, the folders a person added.
-
-| Part | Is |
+| Call | Does |
 |---|---|
-| `<library>` | the library's uid, drawn once and kept with it: another computer that is given the library serves it by the same |
-| `<root>` | the root's name, its folder in the listing of `audio/`: given when the root is added and kept, so neither a restart, a disk's return nor another root's coming or going changes it. A name by `files.op.isName`, not hidden, valid UTF-8, that no other root of the library has. A library of one root has the folder too: without it a second root would change every path |
-| `<path>` | the file's path below the root, as the file system gives it, `/` between names |
+| `Tree{ lib, library, ctl }` | what a program serves now. The player: `device` alone. The desktop: all, with a library once it serves one |
+| `step(at, name, root)` | one name walked: a `place`, `below` for a name under `audio/` that may be looked up, `no_such_file` or `not_a_directory` |
+| `stat(place, device_bytes, text)` | a place's stat, its name copied into `text`. Null when it does not fit, or for a library not served |
+| `read(place, device_bytes, offset, into)` | a directory's read, but `audio/`'s: whole entries, and 0 at the end alone. Or `Malformed` |
+| `qid(place)` | the same in every program |
+| `opensToRead(mode)`, `opensToWrite(mode)` | whether an open asks for that and nothing more |
+| `parseAudio(path)` | `lib/<library>/audio/<path>` taken apart: the library's uid, and the path with its root's name first. A view. Null for any other path |
 
-The whole of it, from `lib/`, is held to `constants.files.path_bytes`, since that is what a client
-holds a path in: 4,069 bytes are left for `<root>/<path>`. A file whose path is longer is not
-served and is never served cut.
+## Behaviour
 
-The path is a name for the wire, not what a file is. A root removed leaves its name free, and
-another added later may take it: the same path is then another file. So who holds the library
-turns the name into the root's uid as it takes a path, and a store keeps the root's uid and the path
-below it, as a `file` row does ([tables.md](tables.md)).
+### A walk
 
-Who holds a path of another device's keeps it with the file's version. For a file without a row in the
-library, one found there at another length is said to be changed, never taken for the one that was
-meant ([which file an entry means](deck-transport.md#which-file-an-entry-means)). A track with a row is known by its row, not by its path: what writes a tag into its file, a
-play count among them, moves the version and leaves it the same track. Proposed, with the rows.
+`step` asks in this order:
 
-### `ctl`
+1. From `device` or `ctl` any name is `not_a_directory`, `..` too.
+2. `..` is the place above, or the same at the root a client attached to.
+3. A name that is no file's name, or is hidden, is `no_such_file`.
 
-One command a line; the write succeeds or fails with the refusal's word.
+It is told `audio` for all that lies below it. There the program answers `..` and a name from a file.
 
-| Command | Does |
+### What a client is answered
+
+| | |
 |---|---|
-| `load <deck> <library> <track>` | as a load from the deck's own screen. Succeeds when the load is *opened*; readiness arrives as a `deck` event. Refusals as [device-state.md](device-state.md#a-remote-command) lists them, or the disk thread's own |
-| `unload <deck>` | takes the item off |
-| `preview <deck> <library> <track> <frame>` | plays it on the deck's utility lane; refused `heard` on a deck that is heard |
-| `eject <library>` | asked of a library: its decks unloaded, writes flushed, unmounted; succeeds when it may be pulled |
-| `scan <library>` | a job of a desktop's: [the scan](scan.md). A running player scans nothing and refuses it |
-| `commit <library> <name> <hash>` | a file in `incoming/` is whole: verified, synced, moved into place (below). The one way to commit |
-| `cancel <job>` | |
-| `clock <ms>` | the wall time now, from a device that has a clock: the deck has none, and dates its running session from this |
-| `played <library> <play> file <version> <path>`, `played <library> <play> track <uid>` | a play that counted, of a file the player read from this device: parsed by core ([ctl.md](ctl.md)), answered and kept by [plays.md](plays.md#the-holder)'s rule. One command a write |
-| `end` | proposed: the player ends the [grant](device-keys.md#what-a-grant-opens) that this session is by |
+| A qid's number | a place's is its number and 1. A file's has its top bit set, so none is a place's. Two files' may be equal: a client tells files apart by their paths |
+| A walk past a file | `not_a_directory` for the first name, a short walk for a later one |
+| A stat | its mode is `0o555` for a directory, `0o444` for `device` and `0o222` for `ctl`. Its times are 0 and its owners empty |
+| An open to write, to empty or to remove at its close | `read_only`, but that `ctl` is opened to write and for nothing else |
+| A directory's read | [whole entries](ninep.md#a-directorys-read). A folder read from the disk as it is asked is read from 0, or from where its last read ended |
+| The stamp of a place | 0, of `device` too, though its record changes: it is read anew each time |
 
-Nothing here plays, cues or moves a deck's lanes: transport stays in the DJ's hands at the
-unit. `played` reports a play that happened elsewhere; it plays nothing.
+### A path
 
-### `events`
+- `parseAudio` takes one spelling alone: a path [a volume would take](files.md), its library in small
+  letters, and something after `audio/`.
+- The whole, from `lib/`, is at most `constants.files.path_bytes`, which leaves 4,069 bytes for
+  `<root>/<path>`. A file with a longer one is not served, and never served cut.
+- A path is a name for the wire and not what a file is: a root's name may be given to another later. So
+  who holds the library turns the name into the root's uid as it takes a path, and who holds another's
+  path keeps it with the file's stamp.
 
-A read returns every event since that fid's last read, as records; with none it waits, so a
-client keeps one read outstanding. Each is a tagged union: `library` (appeared, scanning
-*n*, ready, read-only, refused, gone, and its `library_rev`), `deck` (its state), `play`
-(begun, ended), `job` (progress), `fault` (raised, cleared), `settings`. A reader that falls
-too far behind is sent `resync` and reads `state` again. Deck state is sent at most once a
-frame and only when it changed; position a few times a second while playing.
+## Limits and budgets
 
-### `query`
+A call is a fixed few steps and takes no memory. A listing is written into a buffer on the stack, sized
+from the longest names the places have.
 
-One request a conversation, as a line of text; the answer is records.
+## How it is checked
 
-| Request | Answer |
+The tests beside the code hold each of these, but for the three the programs answer: a walk that ends
+short (both programs' tests), where a folder's next read begins (the desktop's), and a file's top bit,
+which no test has. The two programs are run against each other by the umbrella's `tools/test desktop-deck`.
+
+## Open
+
+| Open | Settled by |
 |---|---|
-| `rows list=<uid> sort=<column> [desc] [hide=played,explicit,not_clean,live,not_live] [after=<cursor>] [limit=<n>] [q=<text>]` | a screen of `Listing`s, the last key examined and whether the range ended. Keyset, as the database is read; no offsets, no totals |
-| `track <uid>` | the `Track`, its stems and files, points, tags, notes, and the other tracks of its song |
-| `lists` | the tree: folders, playlists, filter views |
-| `sessions [after=<cursor>]` | sessions, newest first |
-| `plays session=<uid>` or `plays track=<uid>` | plays in order, each with its timing |
-
-`hide` is what the DJ has switched off ([tables.md](tables.md#hiding)); `q` is a text typed, found as
-[a search on the deck](tracks.md#what-is-typed) finds it. One that is not valid UTF-8, or is longer than the 64 bytes held there, is refused. On a deck a query is one request to the library's
-thread, bounded as every query there is; one that would starve a playing deck fails `busy`.
-
-## The fixed places, defined once
-
-[`src/ninep/tree.zig`](../../src/ninep/tree.zig): the places every tree is made of, as values. No
-I/O, no lock, no allocation, and no host: each program keeps its own nodes, its files below
-`audio/` and when it answers. The deck and the desktop serve them so, and so do two hosts of their
-tests: the desktop's controller (`zlktr-desktop`'s `src/app/net/testing.zig`) and the deck's
-desktop in its machine tests (`zlktr-xz`'s `tests/machine/drive/desktop.zig`). The host of the
-deck's `tests/system/deck/peer_test.zig` has a root and nodes of its own and takes nothing here.
-
-```zig
-pub const names = struct { ... };               // root "/", device "device", lib "lib", audio "audio", ctl "ctl"
-/// Grows at its end alone, so a place keeps its qid's number.
-pub const Place = enum(u8) { root, device, lib, library, audio, ctl };
-
-/// What a program serves of them. The deck: `device` alone. A desktop: all.
-pub const Tree = struct {
-    lib: bool,                  // whether `lib/` is there
-    library: ?[Uid.text_bytes]u8, // the one library served now; none while nothing is shared
-    ctl: bool,                  // whether `ctl` is there
-
-    pub fn step(tree, at: Place, name, root: Place) Step;  // one name walked, `..` too
-    /// Its name, qid, mode and length. The name is copied into `text`; null when it does
-    /// not fit, or for a library when none is served. `device_bytes` is the `device`
-    /// record's length now.
-    pub fn stat(tree, place: Place, device_bytes: u32, text: []u8) ?Stat;
-    /// A directory's read, but `audio`'s: whole entries put at the start of `into`, and
-    /// how many bytes. 0 is the end alone. Keeps nothing between two reads. Never asked of
-    /// `device`, `ctl` or `audio`, whose reads are the program's: asserted.
-    pub fn read(tree, place: Place, device_bytes: u32, offset: u64, into: []u8) error{Malformed}!usize;
-};
-pub const Step = union(enum) { place: Place, below, no_such_file, not_a_directory };
-pub fn qid(place: Place) Qid;                    // the same in every program; version 0
-pub fn opensToRead(mode: u8) bool;
-pub fn opensToWrite(mode: u8) bool;             // `ctl`'s only mode
-pub const Audio = struct { library: Uid, path: []const u8 };
-pub fn parseAudio(path) ?Audio;                  // lib/<library>/audio/<path>, its root's name first
-```
-
-`step` asks in this order. From `device` or `ctl` any name is `not_a_directory`, `..` too. `..` is the
-place above, or the same place at the root attached to; below the top of `audio/` it is the
-program's, which knows the folder it is in. Then a name that is not `files.op.isName`, or is
-hidden, is `no_such_file`, below `audio/` too. So `below` is a name under `audio/` that may be
-looked up, and looking it up is the program's own. `step` is told `audio` for the whole of what
-lies below it, so the program asks it neither for `..` below the top nor for a name from a file
-there, which the program answers `not_a_directory`.
-
-A stat's mode is `dir | 0o555`, `0o444` for `device` or `0o222` for `ctl`; both times are 0 and the three owner texts
-are empty, as every program gives them today.
-
-`read` takes an offset where an entry starts, or the end; any other is `Malformed`, as is an
-`into` with no room for the next entry. That is `codec.wholeStats`'s rule
-([ninep.md](ninep.md#a-directorys-entries)), which `read` asks. `read` writes the listing into a buffer of its own, whose size is a
-constant beside it, from the longest names the places can have.
-
-`parseAudio` is null unless the path is `files.op.wellFormed`, the library is sixteen hexadecimal
-digits in lower case, as a uid is written, and something follows `audio/`. So a path has one spelling, and the uid written back is
-the directory's name. Its `path` is a view of the text it was given, and it copies nothing.
-
-These have version 0, `device` too although its record changes: it is read anew each time. A
-place added later may have a version of its own (a list's would move with its revision). One
-library is served at a time, whatever number of folders it is made of. A second one is not designed
-here: a place would have to say which library it is in, and with it `qid`, `step` and the root a
-client attached to. A player that serves [its drives](profiles.md#the-players-drives-seen-from-the-desktop) needs
-it, with a name under `lib/` for a drive that has no library too, and a place for its folders and its
-settings.
-
-| What a client is answered | |
-|---|---|
-| A qid's `path` | a place's number and 1. A file's under `audio/` has its top bit set, so none equals a place's. Two files' may be equal, as they are hashes of their paths: no client of ours tells files apart by it, but by their paths |
-| A walk past `device` or `ctl` | `not_a_directory` for the first name, a short walk for a later one, `..` too: 9P walks from a directory alone |
-| `..` at the root a client attached to | stays there |
-| An open's mode | reading, or executing, which reads the file and no more. Any other is refused `read_only`, one that also asks to empty the file or to remove it at its close too. `ctl` is opened to write and nothing else |
-| A directory's read | whole entries, and nothing at the end alone. With no room for the next entry, or from an offset that is neither an entry's start nor the end, it is refused `malformed`. A folder read from the disk as it is asked, as the desktop's `audio/` and those below it, is read from 0 or from where its last read ended alone, and any other offset is refused `malformed`, an earlier entry's start too. Core's client asks for no other |
-| A library's digits in a path | sixteen in lower case. A deck reports no play from a directory named otherwise |
-
-A listing's entry as sent is one function too. `listing.stat(entry, path)` gives the stat, its
-times the entry's version, which is the file's time in seconds. The desktop sends it with its
-path's number; `listing.put` writes it with 0 for the path, as in the deck's own listing of a
-drive, where nothing asks for it.
-
-Core's tests hold each of these but the three that are the program's. A walk that ends short is
-held by the desktop's tests and the deck's; where a folder read from the disk goes on from, by the
-desktop's; that a file's qid has its top bit set, by no test. That no client of ours asks for an
-open or a directory's read refused here is read from both clients. The
-deck's client is tested against the desktop's real server, in the desktop's tests. The
-desktop's client against the deck's server is not, and is open.
-
-## Sending files to a library
-
-The sender writes; the device that holds the drive stores. On a deck the bytes reach the
-stick only through its disk thread.
-
-| Step | |
-|---|---|
-| 1 | `create` `lib/<library>/incoming/<name>` and `write` it in order. The holder writes it under the drive's own `incoming/`, so the rename to come never crosses file systems |
-| | A `write` is answered only when the disk thread has taken the chunk: the sender is paced by the stick. A chunk is no larger than `msize`, one is in the disk thread's hands at a time, taken between page reads |
-| | On a deck no chunk is written, and no rows sent with the files are committed, while a lane of that stick holds audio: both take space. They wait until its lanes are idle |
-| | The hash is computed as the bytes are written, never by reading the file back |
-| 2 | `ctl`: `commit <library> <name> <hash>`, on the connection that wrote the file. The holder compares the hash, syncs, and renames the file into place; a mismatch fails `hash_mismatch` and the file is gone. `commit` answers once synced, which may take a set: the reader sets no deadline on it |
-| | A file left in `incoming/` by a dropped connection or a pulled stick is removed at the next mount |
-| 3 | Only then is a row written that names it. How rows cross is not designed ([library.md](library.md#7-two-libraries-kept-alike)) |
-
-`<name>` is the path the file will have in the library. A sync interrupted restarts at the
-first file not committed. Progress is a `job` event from the holder.
-
-## Gaps
-
-| Gap |
-|---|
-| Nothing is built or measured past the connection machine: what a `rows` query costs behind a playing deck, a file written to a stick over the network while decks play |
-| Each file's record layout comes with the record codec and its vectors |
-| `hash_mismatch` and `Twstat`'s word are not yet cases of `Refusal` |
-| Whether a load from the network needs consent at the deck |
-| How what is in the packs, the large waveforms and the whole tracks' among it, is read [from another device](library.md#6-what-is-kept-beside-the-database) |
-| `eject` and `scan` name a library by its uid. A drive with no library is to be named by its socket, agreed with the deck and not in the commands yet |
-| `incoming/<name>`: `<name>` is the file's path in the library (`Artist/Album/file.flac`), and a `Tcreate` makes one name in one directory. Either the path is flattened to one name, or the holder makes the directories under `incoming/`: to decide with the desktop and `zlktr-xz` before the client's writing requests (found by the desktop, 2026-11-22) |
+| A tree with more than one library: a place would say which it is in, and `qid`, `step` and the root with it | [a player's drives served](profiles.md#the-players-drives-seen-from-the-desktop) |
+| A test that a file's number has its top bit set | the next change to a program's tree |

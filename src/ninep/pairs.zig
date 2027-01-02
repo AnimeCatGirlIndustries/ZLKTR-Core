@@ -1,6 +1,6 @@
 //! What a serving device keeps of pairing: the code a person asked to be shown, the session
 //! keys accepted pairings gave, by the client's uid, and what a screen draws of it. The
-//! same value on the deck and on the desktop. docs/spec/ninep.md, What a server keeps.
+//! same value on the deck and on the desktop. docs/spec/pairing.md.
 //!
 //! `pairing.Shown` is the code; the server machine judges a response against a copy of it
 //! and says what that came to (`server.Judged`), and this applies it to the code itself: a

@@ -57,7 +57,7 @@ pub fn isName(text: []const u8) bool {
 /// of names (`isName`), so no `/` at either end and none doubled. So a path cannot be absolute and
 /// cannot climb out of its volume's root, on a drive and on another device alike. The one
 /// rule: this library's 9P client and a `ctl` line's path are held to it, each adding only
-/// what its wire asks (docs/spec/ninep.md, A path; docs/spec/ctl.md).
+/// what its wire asks (docs/spec/ninep-client.md, Requests; docs/spec/ctl.md).
 pub fn wellFormed(path: []const u8) bool {
     if (path.len == 0) return true;
     if (path.len > path_bytes) return false;

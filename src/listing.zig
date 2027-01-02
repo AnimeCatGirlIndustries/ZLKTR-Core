@@ -1,6 +1,6 @@
 //! A directory's entries as values, the same whatever holds the directory: a drive, or
 //! another device over 9P. What lists a directory reads entries and never the form they
-//! came in. docs/spec/ninep.md, A directory's entries.
+//! came in. docs/spec/listing.md.
 //!
 //! A listing's bytes are 9P's own: stat entries, one after another, as a directory's read
 //! carries them (`ninep.codec.encodeStat`). So what another device's directory gives is a
@@ -101,7 +101,7 @@ pub const Shape = struct {
 /// The names of a directory nearest a boundary, after it or before it, in name order, from
 /// a listing's entries in any order: as many as the shape holds, kept while the directory is
 /// shown, so that a page of it is read from here and asks no op. What it is handed it keeps:
-/// what is not shown is its caller's to leave out. docs/spec/files.md.
+/// what is not shown is its caller's to leave out. docs/spec/listing.md.
 pub fn Window(comptime shape: Shape) type {
     comptime {
         std.debug.assert(shape.entries != 0 and shape.batch != 0 and shape.name_bytes != 0);

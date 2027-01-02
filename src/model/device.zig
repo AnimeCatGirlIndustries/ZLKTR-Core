@@ -1,5 +1,5 @@
 //! A device as it says itself in its tree's `device` file: who it is, what it runs, and how
-//! many more connections it would take. docs/spec/tree.md, `device`.
+//! many more connections it would take. docs/spec/records.md.
 //!
 //! Its record, in this order: uid (`u64`), kind (`u8`), name (text), program (text),
 //! connections_free (`u8`). Vectors: `src/testdata/device.txt`.

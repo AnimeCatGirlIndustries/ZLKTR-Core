@@ -2,7 +2,7 @@
 //! middle. What every program kept for itself around the machines (bytes gathered into
 //! whole messages, a message's bytes held until they are sent, a pending request's buffers
 //! kept until it is answered) is here once, for the deck and the desktop alike.
-//! docs/spec/ninep.md, The link.
+//! docs/spec/link.md.
 //!
 //! No I/O, no allocation, no clock. The caller owns the socket and the wait: it receives
 //! into `space` and says how much came (`arrived`), sends what `pending` gives and says how
@@ -20,7 +20,7 @@
 //! crosses in a record (`seal.zig`), from the attach on. The link adds the record's room to
 //! the capacities it gives its machines, so a caller's own prefix and suffix are unchanged,
 //! and a caller never sees a record: what it is given and what it hands over are messages.
-//! docs/spec/ninep.md, The link; docs/ninep-plan.md, The seal.
+//! docs/spec/link.md, The seal.
 const std = @import("std");
 const p = @import("protocol.zig");
 const header = @import("header.zig");

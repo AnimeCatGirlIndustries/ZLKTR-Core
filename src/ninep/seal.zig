@@ -1,5 +1,5 @@
 //! A sealed record: one whole 9P message under ChaCha20-Poly1305, as every message crosses
-//! once a connection's pairing or resume has checked. docs/spec/ninep.md, The seal.
+//! once a connection's pairing or resume has checked. docs/spec/link.md, The seal.
 //!
 //!   length[4]   little endian: what follows, the message and the tag
 //!   message     sealed under the direction's key; the nonce is four zero bytes and the

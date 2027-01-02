@@ -1,6 +1,6 @@
 //! Another device's files as a volume: this library's file ops asked of a 9P session, and
 //! its answers as the ops' own results, so what reads a file does not know which it is on.
-//! docs/spec/ninep.md, A session as a volume.
+//! docs/spec/peer-files.md.
 //!
 //! No I/O, no clock, no log, no allocation. The caller owns the socket and moves its bytes
 //! through `link`; it keeps the table of files, whose entries hold a `Held`, and each op's

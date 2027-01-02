@@ -3,7 +3,7 @@
 Status: Built.
 Source: `src/ctl.zig`.
 
-The commands one machine writes to another's `ctl` ([tree.md](tree.md#ctl)), read and written here
+The commands one machine writes to another's `ctl` ([tree-rest.md](tree-rest.md#commands)), read and written here
 so that every machine has one grammar. There is one: [a play sent](../../../docs/specs/link/play-sent.md).
 
 ## Implements

@@ -1,4 +1,4 @@
-//! Pairing: what `Tauth`'s file carries. docs/spec/ninep.md, Pairing.
+//! Pairing: what `Tauth`'s file carries. docs/spec/pairing.md.
 //!
 //! The serving device shows a code; the person types it on the device that wants access.
 //! The two run CPace, the balanced PAKE of draft-irtf-cfrg-cpace-21, over ristretto255
@@ -10,7 +10,7 @@
 //! again resumes without the code: a resume makes a fresh exchange of its own on the base
 //! point, its tags under the kept key over both uids and both points, so a key learned
 //! later opens no connection recorded before. Either way one key schedule gives the
-//! connection's seal keys and its binding. docs/ninep-plan.md, The handshake and keying.
+//! connection's seal keys and its binding. docs/spec/pairing.md, The keys.
 //!
 //! Pure: the random bits, the time and every buffer are the caller's.
 const std = @import("std");
@@ -57,7 +57,7 @@ pub const Kind = enum(u8) {
     confirmed = 4,
     /// The challenge: the code's point, or zero, and the resume's point.
     challenge = 5,
-    // 6: kept for the parked venue response (docs/spec/ninep.md, Parked).
+    // 6: kept for the parked venue response (docs/spec/venue-key.md).
     /// A response that resumes with a kept key, with a point of its own.
     by_session = 7,
 

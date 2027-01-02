@@ -1,6 +1,6 @@
 //! One connection of a 9P client after its opening: requests in as values, messages to
 //! send out, whole received messages in, results out; the same machine on the deck and on
-//! the desktop. docs/spec/ninep.md, The client machine.
+//! the desktop. docs/spec/ninep-client.md.
 //!
 //! No I/O, no allocation, no clock, no random of its own, no atomics: every call is made
 //! on one thread. The caller owns the socket, every buffer and every deadline. Each call
