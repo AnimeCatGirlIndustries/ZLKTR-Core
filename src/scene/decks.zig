@@ -14,6 +14,7 @@ const PadMode = @import("../deck/sent.zig").PadMode;
 const LoopView = @import("../deck/model.zig").LoopView;
 /// A stretch of the track: a stored loop's two ends.
 const Loop = @import("../sinc.zig").Loop;
+const Said = @import("../ui/said.zig").Said;
 
 pub fn Of(comptime N: type) type {
     return struct {
@@ -68,6 +69,9 @@ pub fn Of(comptime N: type) type {
             slip: bool = false,
             /// What the deck's lane says of the load asked of it, beside the track it holds.
             next: Next = .none,
+            /// What its band says for a while of a press that did nothing, in place of the third
+            /// line.
+            said: Said = .none,
         };
 
         /// A load asked of a deck's lane and not yet held: the file's name while it loads, or why it
@@ -223,6 +227,11 @@ pub fn Of(comptime N: type) type {
 
         const loading = "LOADING";
         const not_loaded = "NOT LOADED";
+        /// What a press that did nothing wants.
+        const said_words: std.enums.EnumArray(Said, []const u8) = .init(.{
+            .none = "",
+            .keep_stop = "KEEP STOP DOWN TO EJECT",
+        });
         /// Characters of the cue's line at most: CUE, a space, and a time of an hour at most to the
         /// hundredth (`60:00.00`).
         const cue_chars = "CUE 60:00.00".len;
@@ -238,6 +247,7 @@ pub fn Of(comptime N: type) type {
         comptime {
             // the third line at its widest is LOADING, a space and the rest of the line a name
             std.debug.assert(loading.len + 1 + (text_w - (loading.len + 1) * face.advance) / face.advance == text_w / face.advance);
+            for (said_words.values) |word| std.debug.assert(word.len * face.advance <= text_w);
         }
 
         /// The frame for these decks, written into `list` from nothing; `blink_on`, the screen's one
@@ -253,6 +263,9 @@ pub fn Of(comptime N: type) type {
                 const x = b.x + pad;
                 const second = b.y + 2 * pad + face.line;
                 const third = b.y + third_line;
+                // what a press that did nothing wants has the third line for its while
+                const says = said_words.get(deck.said);
+                if (says.len != 0) list.text(&face.face, x, third, says, text_w, palette.chosen, whole);
                 var why: [core.Refusal.max_word_bytes]u8 = undefined;
                 // a deck that holds no track says only what is asked of it: the file it loads, dim,
                 // and LOADING on the blink; or NOT LOADED and why
@@ -261,11 +274,11 @@ pub fn Of(comptime N: type) type {
                         .none => {},
                         .loading => |name| {
                             list.text(&face.face, x, b.y + pad, name, text_w, palette.dim, whole);
-                            if (blink_on) list.text(&face.face, x, third, loading, text_w, palette.dim, whole);
+                            if (blink_on and says.len == 0) list.text(&face.face, x, third, loading, text_w, palette.dim, whole);
                         },
                         .refused => |r| {
                             list.text(&face.face, x, b.y + pad, not_loaded, text_w, palette.dim, whole);
-                            list.text(&face.face, x, third, r.capitals(&why), text_w, palette.chosen, whole);
+                            if (says.len == 0) list.text(&face.face, x, third, r.capitals(&why), text_w, palette.chosen, whole);
                         },
                     }
                     continue;
@@ -284,7 +297,7 @@ pub fn Of(comptime N: type) type {
                 list.text(&face.face, right, second, tempo, text_w, palette.label, whole);
                 // under them, the next track: LOADING and its name on the blink, or why it was refused;
                 // with none, where the cue point is
-                switch (deck.next) {
+                if (says.len == 0) switch (deck.next) {
                     .none => if (deck.frames != 0) {
                         // while looping, the loop's length in place of the cue point
                         var buf3: [@max(cue_chars, loop_chars)]u8 = undefined;
@@ -303,7 +316,7 @@ pub fn Of(comptime N: type) type {
                         list.text(&face.face, after, third, name, text_w - (loading.len + 1) * face.advance, palette.dim, whole);
                     },
                     .refused => |r| list.text(&face.face, x, third, r.capitals(&why), text_w, palette.chosen, whole),
-                }
+                };
                 // the whole track down its strip, the deck's number its source; and where the
                 // playhead is on it: a mark as far down the strip as the playhead is into the track
                 const s = strip(which);
@@ -918,6 +931,31 @@ pub fn Of(comptime N: type) type {
             try testing.expectEqual(@as(i32, playhead_y + 100), rowOf(44_100, 0));
             // under half a row from the playhead's is its row
             try testing.expectEqual(@as(i32, playhead_y), rowOf(44_100, 44_100 + 220));
+        }
+
+        test "what a press that did nothing wants: in the mark's ink on the band's third line, in place of all that stands there, on a deck with a track and without, loading or refused; the other lines as they were" {
+            // with a grid, so that the tempo in beats a minute stands there too
+            const grid: core.model.grid.Grid = .{ .grid = try .of(&.{0}, &.{0}, core.units.beatFramesFromMicroBpm(44_100, 120_000_000)) };
+            const holding: DeckView = .{ .name = "A", .at = 100, .cue = 1, .frames = 1000, .grid = &grid };
+            for ([_]DeckView{ .{}, holding }) |deck| {
+                for ([_]Next{ .none, .{ .loading = "NEXT.WAV" }, .{ .refused = .no_stick } }) |next| {
+                    var saying = deck;
+                    saying.next = next;
+                    var list: List = .{};
+                    var first: [64]u8 = undefined;
+                    build(&list, &.{ saying, .{} }, true);
+                    const name = bandLine(&list, .left, pad, &first);
+                    saying.said = .keep_stop;
+                    build(&list, &.{ saying, .{} }, true);
+                    var buf: [64]u8 = undefined;
+                    try testing.expectEqualStrings("KEEPSTOPDOWNTOEJECT", bandLine(&list, .left, third_line, &buf));
+                    for (list.items()) |c| {
+                        if (c.op == .glyphs and c.rect.y == third_line) try testing.expectEqual(palette.chosen, c.ink);
+                    }
+                    try testing.expectEqualStrings(name, bandLine(&list, .left, pad, &buf));
+                    try testing.expectEqualStrings("", bandLine(&list, .right, third_line, &buf));
+                }
+            }
         }
 
         test "a deck with a track: the cue's tick on the strip under the playhead's mark, its line across the lane, and CUE on the third line" {

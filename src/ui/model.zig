@@ -9,6 +9,7 @@ const Action = @import("input.zig").Action;
 const Input = @import("input.zig").Input;
 const keys = @import("keys.zig");
 const Listing = @import("browser.zig").Listing;
+const Said = @import("said.zig").Said;
 const Showing = @import("target.zig").Showing;
 const Target = @import("target.zig").Target;
 const Way = @import("target.zig").Way;
@@ -151,7 +152,9 @@ pub const Model = extern struct {
     /// input showed the mark on its button.
     progress: Showing.Progress = .none,
     progress_marked: bool = false,
-    _: u8 = 0,
+    /// The sources whose drive is in use, a bit each by the source's number, as its holder last
+    /// said it.
+    in_use: u8 = 0,
     /// Each deck's, by the deck's number.
     panels: [decks]Panel = @splat(.{}),
     pairing: Pairing = .{},
@@ -165,6 +168,14 @@ pub const Model = extern struct {
     /// When BACK went down in the browser below its first page, and 0 when it is up, did
     /// something else or its hold has ended.
     leaving: units.MonoNs = .from(0),
+    /// What each deck's band says of a press that did nothing, by the deck's number: the last.
+    notices: [decks]Notice = @splat(.{}),
+
+    const Notice = extern struct {
+        at: units.MonoNs = .from(0),
+        said: Said = .none,
+        _: [7]u8 = @splat(0),
+    };
 
     pub const decks = 2;
     /// The sources with a control of their own that lets their drive go.
@@ -672,7 +683,11 @@ pub const Model = extern struct {
         // a drive's own, whatever is in sight: what it may not be let go for is its holder's
         switch (asked.action) {
             .eject_first, .eject_second => {
-                model.ejecting[@intFromBool(asked.action == .eject_second)] = if (asked.value != 0) at else .from(0);
+                const source = @intFromBool(asked.action == .eject_second);
+                const since = &model.ejecting[source];
+                // let go before its time: what it wants is about neither deck, so both say it
+                if (asked.value == 0 and since.value() != 0 and model.in_use >> source & 1 != 0) model.notices = @splat(.{ .at = at, .said = .keep_stop });
+                since.* = if (asked.value != 0) at else .from(0);
                 return;
             },
             // come up, whatever has come over the browser since
@@ -797,23 +812,24 @@ pub const Model = extern struct {
 };
 
 comptime {
-    for (.{ Focus, Panel, Pairing, Asking, Question, Model }) |T| @import("layout.zig").whole(T);
+    for (.{ Focus, Panel, Pairing, Asking, Question, Model.Notice, Model }) |T| @import("layout.zig").whole(T);
     std.debug.assert(@sizeOf(Model) <= constants.ui.model_most_bytes);
     // its size and each field's place, in bytes: a layout that moves one fails here
-    std.debug.assert(@sizeOf(Model) == 160);
+    std.debug.assert(@sizeOf(Model) == 192);
     std.debug.assert(@offsetOf(Model, "over") == 0);
     std.debug.assert(@offsetOf(Model, "tab") == 1);
     std.debug.assert(@offsetOf(Model, "scroll") == 2);
     std.debug.assert(@offsetOf(Model, "beneath") == 3);
     std.debug.assert(@offsetOf(Model, "tab_rows") == 4);
     std.debug.assert(@offsetOf(Model, "browser") == 12);
-    std.debug.assert(@offsetOf(Model, "no_decks") == 36 and @offsetOf(Model, "progress") == 37 and @offsetOf(Model, "progress_marked") == 38);
+    std.debug.assert(@offsetOf(Model, "no_decks") == 36 and @offsetOf(Model, "progress") == 37 and @offsetOf(Model, "progress_marked") == 38 and @offsetOf(Model, "in_use") == 39);
     std.debug.assert(@offsetOf(Model, "panels") == 40);
     std.debug.assert(@offsetOf(Model, "pairing") == 72);
     std.debug.assert(@offsetOf(Model, "focus") == 88 and @sizeOf(Focus) == 16);
     std.debug.assert(@offsetOf(Model, "question") == 104 and @sizeOf(Question) == 24 and @sizeOf(Asking) == 24);
     std.debug.assert(@offsetOf(Model, "progress_at") == 128);
     std.debug.assert(@offsetOf(Model, "ejecting") == 136 and @offsetOf(Model, "leaving") == 152);
+    std.debug.assert(@offsetOf(Model, "notices") == 160 and @sizeOf(Model.Notice) == 16 and @offsetOf(Model.Notice, "said") == 8);
 }
 
 /// The model after one input. `S` is the scene at the target's layout, whose targets say
@@ -998,6 +1014,24 @@ pub fn unheld(model: *Model, action: Action) void {
         else => {},
     }
 }
+
+/// Whether a source's drive is in use, as `browser.Standing.use` says it (one being let go is
+/// not): from the drives' holder, when it changes. `source` is less than `Model.source_count`.
+pub fn used(model: *Model, source: u8, in_use: bool) void {
+    std.debug.assert(source < Model.source_count);
+    const bit = @as(u8, 1) << @intCast(source);
+    if (in_use) model.in_use |= bit else model.in_use &= ~bit;
+}
+
+/// What a deck's band says at a time of a press that did nothing. `deck` is less than
+/// `Model.decks`. A time before the press, as a reader on another thread may have, counts as
+/// the press's own.
+pub fn said(model: *const Model, deck: u8, at: units.MonoNs) Said {
+    const notice = model.notices[deck];
+    return if (at.value() -| notice.at.value() < notice_ns) notice.said else .none;
+}
+
+const notice_ns = constants.ui.refusal_ms * std.time.ns_per_ms;
 
 /// The holder could not take the page asked for: one may be asked for again. For no other
 /// effect.
@@ -2784,6 +2818,51 @@ test "a hold whose time was up before its control came up acts though no tick ca
     const out = ask(&model, 5 + hold_ns, .eject_first, 0);
     try testing.expectEqualSlices(Effect, &.{.asked(.eject_source, .{ .row = 0 })}, out.slice());
     try testing.expectEqual(0, ticked(&model, 9 * hold_ns).count);
+}
+
+test "a source's eject let go before its time says on both decks that it is to be kept down, for a while and only while that source's drive is in use; one that acted, or whose control is not known to be down, says nothing" {
+    for ([_]Action{ .eject_first, .eject_second }, 0..) |action, source| {
+        var model: Model = .{ .over = .browser };
+        used(&model, @intCast(source), true);
+        try testing.expectEqual(0, ask(&model, 5, action, 1).count);
+        try testing.expectEqual(Said.none, said(&model, 0, .from(5)));
+        try testing.expectEqual(0, ask(&model, 9, action, 0).count);
+        for (0..Model.decks) |deck| {
+            try testing.expectEqual(Said.keep_stop, said(&model, @intCast(deck), .from(9)));
+            try testing.expectEqual(Said.keep_stop, said(&model, @intCast(deck), .from(8 + notice_ns)));
+            try testing.expectEqual(Said.none, said(&model, @intCast(deck), .from(9 + notice_ns)));
+        }
+
+        // a reader whose time is before the press; and a second press inside the first one's
+        // time, told for as long as the first
+        try testing.expectEqual(Said.keep_stop, said(&model, 0, .from(8)));
+        _ = ask(&model, notice_ns, action, 1);
+        _ = ask(&model, 1 + notice_ns, action, 0);
+        try testing.expectEqual(Said.keep_stop, said(&model, 0, .from(2 * notice_ns)));
+        try testing.expectEqual(Said.none, said(&model, 0, .from(1 + 2 * notice_ns)));
+
+        // kept down for its time, it has acted
+        const late = 9 + 2 * notice_ns;
+        _ = ask(&model, late, action, 1);
+        try testing.expectEqual(1, ask(&model, late + hold_ns, action, 0).count);
+        try testing.expectEqual(Said.none, said(&model, 0, .from(late + hold_ns)));
+
+        // a control that was found down began nothing, and one not known to be down ended
+        const unknown = late + 2 * hold_ns;
+        _ = ask(&model, unknown, action, 0);
+        try testing.expectEqual(Said.none, said(&model, 0, .from(unknown)));
+        _ = ask(&model, unknown, action, 1);
+        unheld(&model, action);
+        _ = ask(&model, unknown + 1, action, 0);
+        try testing.expectEqual(Said.none, said(&model, 0, .from(unknown + 1)));
+
+        // the other source's drive in use is not this one's
+        used(&model, @intCast(source), false);
+        used(&model, @intCast(1 - source), true);
+        _ = ask(&model, unknown + 2, action, 1);
+        _ = ask(&model, unknown + 3, action, 0);
+        try testing.expectEqual(Said.none, said(&model, 0, .from(unknown + 3)));
+    }
 }
 
 test "a source's eject acts whatever is over the decks, a question's box and a progress too, and moves nothing of them" {

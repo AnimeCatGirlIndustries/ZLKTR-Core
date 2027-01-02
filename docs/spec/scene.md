@@ -35,7 +35,7 @@ what lies over it. `rate` is the frames a second that a deck's places are counte
 
 | What is given | Is |
 |---|---|
-| `decks.DeckView` | its name, transport, tempo, waveform sources, place and length, cue point, loop and how many beats that is, hot cues, stored loops, a pointer to its grid, what its pads do, quantize, slip, and the next track loading or why it was refused. One left at its default draws nothing |
+| `decks.DeckView` | its name, transport, tempo, waveform sources, place and length, cue point, loop and how many beats that is, hot cues, stored loops, a pointer to its grid, what its pads do, quantize, slip, the next track loading or why it was refused, and what [a press that did nothing](ui.md#a-press-that-did-nothing) wants, which has the band's third line in place of all else. One left at its default draws nothing |
 | `decks.rows_behind`, `rows_ahead` | the rows a lane shows before and after the playhead's own at the most: what [a window of rows](waveform.md) holds round it |
 | `overlay.PanelView` | [the times](control.md#the-times), the lock, the knob's place and which time it sets, and two moments |
 | `menu.Shown` | the tabs' names, the one shown, its scroll, and its rows: each a label, a value or none for a heading, dim or not, touched or not |
