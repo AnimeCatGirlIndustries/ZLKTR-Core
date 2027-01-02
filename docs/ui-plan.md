@@ -26,11 +26,11 @@ different answer changes the rows named.
 | 5 | The chosen drive pulled | the settings in force stay, with another drive in or none | the other drive's file applies | the events' table |
 | 6 | A chosen drive with a file | its values replace those there were, whatever was changed before; those that change what is heard have [a rule of their own](spec/settings-store.md#the-chosen-drive). Today, after any settings change, such a drive is ignored and then overwritten | the settings in force win and are written to it | the events' table |
 | 7 | Brightness and pointer rows | travel on the DJ's drive, as levels each device maps | kept for one controller, as rows of [the player's own](spec/settings-store.md#the-players-own-settings) | "The rows added" |
-| 11 | The rest of the keys | the rows of the table in [spec/ui.md](spec/ui.md#actions) that 19 does not settle, as first values. A key outside the table does nothing, whatever a keyboard has | the owner's own rows | `ui.keys`: built as recommended, so an answer changes rows of one table |
+| 11 | The rest of the keys | the rows of the tables in [spec/ui.md](spec/ui.md#keys) and [spec/ui-rest.md](spec/ui-rest.md#keys) that 19 does not settle, as first values. A key outside the table does nothing, whatever a keyboard has | the owner's own rows | `ui.keys`: built as recommended, so an answer changes rows of one table |
 | 14 | A controller writing to a drive nobody prepared | at the first change made while it is chosen it makes `.zlktr/` and `settings.conf` there, and nothing else | a controller saves only to a drive a desktop prepared | "The files" |
 | 15 | A settings file with a mistake in it. **Landed for a wrong line**, which costs itself alone and is kept as a comment by the next save. Proposed with it: the menu says how many and the first | a file too long is never written over: the settings in force stay and nothing is saved to that drive until the file is put right | a file too long replaced at the next change | the events' table |
 | 16 | How far brightness reaches | the panel continuously, by a slider on the settings screen, over the widest range the backlight trial shows the part to accept, each jog display in five, the keys' and pads' lights in two. Twelve key lights are wired on or off and cannot dim | a third lights level if a sitting shows every controller has one | "The rows added" |
-| 18 | A press a deck's state refuses | shown on that deck's panel for `constants.ui.refusal_ms`, with the deck's reason, as [spec/ui.md](spec/ui.md) proposes (`deck_refused`) | counted by reason and not shown | U17; step 3's row |
+| 18 | A press a deck's state refuses | shown on that deck's panel for `constants.ui.refusal_ms`, with the deck's reason, as [spec/ui-rest.md](spec/ui-rest.md#inputs) proposes (`deck_refused`) | counted by reason and not shown | U17; step 3's row |
 
 Settled, kept for the rows that cite them by number:
 
@@ -43,7 +43,7 @@ Settled, kept for the rows that cite them by number:
 | 10 | The controller called power. **Decided: `erp`** | `/dev/mcu-erp`, the schematic's name for it, in the kernel, the emulator and the controller's program (the kernel's task `mculink.node-names`, done). Still to do: described everywhere as the decks' and power controller (the kernel's and the emulator's prose in step 6), and in step 6 the outputs' names as the mute's release | `mcu-decks`, which describes more and hides the supply's role; or no rename | audit, Names |
 | 12 | This plan and the deck's foundation plan (ZLKTR-XZ's `docs/components/deck/foundation-plan.md`) both rework the controls thread and the step. **Settled by the split the foundation plan states** | split by what a thing is. A deck's controls, its key rules and its lights' rule are the foundation plan's, which takes the per-deck half of the step to Core and leaves it the menu, the browser, the touch screen, the mixer and pairing. That interface half is this plan's, with the keyboard and the pointer. The lights module is the one place both route through: a deck's light state in from Core's `deck.lights`, the levels and their settings from this plan's step 6. Steps 1 and 2 here move no deck behaviour; on a file both change, the second to land rebases | one plan that orders both | steps 3 and 6 |
 | 13 | The two programs' ports. **Landed: one, 5640** | `constants.ninep.port`, which an unprivileged process can bind and both programs' defaults read | | none |
-| 19 | The keys that move about. **Settled** | `control`+`tab` between the views, `tab` between the objects, `escape` back, `shift`+`escape` and `home` to the decks, `super`+`space` the search on a controller, `super` and a figure a profile, `super`+`tab` the next one ([spec/ui.md](spec/ui.md#actions)) | | none |
+| 19 | The keys that move about. **Settled** | `control`+`tab` between the views, `tab` between the objects, `escape` back, `shift`+`escape` and `home` to the decks, `super`+`space` the search on a controller, `super` and a figure a profile, `super`+`tab` the next one ([spec/ui-rest.md](spec/ui-rest.md#keys)) | | none |
 | 17 | The table's system class. **Landed: removed** | a venue's pinned setting, deferred, is a wrong line by a reason of its own ([config-file.md](spec/config-file.md), its gap) | | none |
 
 ## Blockers and gaps
@@ -123,8 +123,8 @@ touches to them ([spec/ui.md](spec/ui.md)). Left:
 | Core: the C declarations of `ui.Model`, `ui.Input` and `ui.Effect`; the scene's moments as `MonoNs`; the pairing's said time, the blink and the overlay's times in `constants.ui` | U15, T7, K1 | Core's tests, host and 32-bit |
 | ZLKTR-XZ: a deck's controls' actions made by the map, which is then the only file with bytes | I6 | the far area |
 | The controls thread as values with one turn each; the model published on change, status apart | U6, U7, U16, N7 | the display area |
-| [A question](spec/ui.md#a-question)'s first asker, in ZLKTR-XZ | | its tests; the display area |
-| Core: a page's facts for [pages that are not files](spec/ui.md#pages-that-are-not-files-proposed), and a row's three cells, with the first such page | | Core's tests; the drive area |
+| [A question](spec/question.md)'s first asker, in ZLKTR-XZ | | its tests; the display area |
+| Core: a page's facts for [pages that are not files](spec/ui-rest.md#pages-that-are-not-files), and a row's three cells, with the first such page | | Core's tests; the drive area |
 | The browser's page read by the display alone, and its summary by the controls thread | U5 | the drive area |
 | Core and ZLKTR-XZ, if 18 is answered as recommended: `deck_refused`, the refusal and its reason on the deck's panel, from the deck's count by reason | U17's showing | Core's tests; the display area |
 
@@ -190,7 +190,7 @@ ZLKTR-XZ and Core's `draw.pace`.
 | Work | Closes | Checks |
 |---|---|---|
 | A vertical-blank event as the idle wake; a frame built when what is drawn would differ | R4, R11, B8 | the display area: the rate with a deck playing unchanged, no frame painted with nothing changed |
-| [The lanes' zoom](spec/ui.md#the-lanes-zoom-proposed), after step 2's keeper and a track's rows of detail kept whole: the setting turned in the step, the scene's lanes by it, the seconds in sight said | | Core's tests of the step and of a lane at each size; the display area: a turn to a picture |
+| [The lanes' zoom](spec/ui-rest.md#the-lanes-zoom), after step 2's keeper and a track's rows of detail kept whole: the setting turned in the step, the scene's lanes by it, the seconds in sight said | | Core's tests of the step and of a lane at each size; the display area: a turn to a picture |
 
 ### 8. The desktop on the same model
 

@@ -39,7 +39,7 @@ what lies over it. `rate` is the frames a second that a deck's places are counte
 | `decks.rows_behind`, `rows_ahead` | the rows a lane shows before and after the playhead's own at the most: what [a window of rows](waveform.md) holds round it |
 | `overlay.PanelView` | [the times](control.md#the-times), the lock, the knob's place and which time it sets, and two moments |
 | `menu.Shown` | the tabs' names, the one shown, its scroll, and its rows: each a label, a value or none for a heading, dim or not, touched or not |
-| `question.Shown`, `progress.Shown` | their words and state, and whether their button takes a press at the frame's time ([ui.md](ui.md#a-question)) |
+| `question.Shown`, `progress.Shown` | their words and state, and whether their button takes a press at the frame's time ([question.md](question.md), [progress.md](progress.md)) |
 | the selection | the target that its mark is on, as `ui.focused` gives it, or none |
 
 ## Behaviour
@@ -116,4 +116,4 @@ The scene imports the standard library and this one only, allocates nothing, and
 | Open | Decides it |
 |---|---|
 | The covers, the 8 rows and the inks' colours are first values | a look at the unit |
-| A desktop's window drawn from the same scene | [ui.md](ui.md#shown) |
+| A desktop's window drawn from the same scene | [ui-rest.md](ui-rest.md#shown) |

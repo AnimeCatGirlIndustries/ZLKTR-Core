@@ -1,4 +1,4 @@
-//! A place of the screen something can be done at, by its name (docs/spec/ui.md, "Targets").
+//! A place of the screen something can be done at, by its name (docs/spec/selection.md).
 //! Where each is, is `scene.targets`' to say: its `at` finds the one at a place.
 pub const Target = extern struct {
     kind: Kind = .none,

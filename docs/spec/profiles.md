@@ -70,7 +70,7 @@ by its number.
 
 #### The keys
 
-Which keys they are is decided, and [ui.md](ui.md#actions) binds them. What the next one is, and the rest here, is proposed.
+Which keys they are is decided, and [ui-rest.md](ui-rest.md#keys) binds them. What the next one is, and the rest here, is proposed.
 
 | Asked by | Chooses |
 |---|---|

@@ -57,7 +57,7 @@ The drawing side does this, and nothing of it is kept.
 
 | Place | Pixels along it | Spans | In sight | Draws |
 |---|---|---|---|---|
-| A deck's lane | 480 | 38, 19, 9.6, 4.8, 2.4 or 1.2 s: [the dial's](ui.md#the-lanes-zoom-proposed) 80 to 2.5 ms a pixel | 2 | the rows, or the spectrogram |
+| A deck's lane | 480 | 38, 19, 9.6, 4.8, 2.4 or 1.2 s: [the dial's](ui-rest.md#the-lanes-zoom) 80 to 2.5 ms a pixel | 2 | the rows, or the spectrogram |
 | The edit screen's view, its two wide sizes | 800 | 40 and 10 ms a pixel | 1 | the rows. Never the spectrogram |
 | The same, its closer sizes | 800 | 2.5 ms a pixel, to single samples | 1 | the audio in memory, as points are set by what is seen there. Where that is not there the rows, wider. Never the spectrogram |
 | A deck's strip | 408 | the track | 2 | the whole track |

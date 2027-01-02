@@ -109,7 +109,10 @@ A page is **built** or **proposed**. Those marked below are proposed, and no pro
 | [settings.md](spec/settings.md) | the settings' table |
 | [config-file.md](spec/config-file.md) | a configuration file, read and written |
 | [settings-store.md](spec/settings-store.md) | where settings are kept, and which are in force (proposed) |
-| [ui.md](spec/ui.md) | the interface's model |
+| [ui.md](spec/ui.md) | the interface's state: what changes it, and what it leaves to be done |
+| [selection.md](spec/selection.md) | the places a press acts on, and the one that is selected |
+| [question.md](spec/question.md), [progress.md](spec/progress.md) | a question before what cannot be undone; a tool at work |
+| [ui-rest.md](spec/ui-rest.md) | the interface's part that is not built (proposed) |
 | [scene.md](spec/scene.md), [draw.md](spec/draw.md) | what is on a screen, and the drawing of it |
 | [draw-reference.md](spec/draw-reference.md) | the painter that the others are checked against |
 

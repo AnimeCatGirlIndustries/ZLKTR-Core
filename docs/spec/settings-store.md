@@ -51,10 +51,10 @@ values.
 | `display.brightness` | integer, 1 to 1,000 | from a trial on the unit | a machine with a panel | the panel's light, in parts of a thousand of the machine's own range, mapped by its own curve |
 | `jog.brightness` | integer, 1 to 5 | 3 | one with jogs' displays | each jog's display's light, in the five levels that its controller has |
 | `lights.brightness` | choice: `dim`, `bright` | `bright` | one with lights | the keys' and the pads' lights. Two levels are what every controller has in common |
-| `display.scale` | choice of six, in the order of [the lanes' zoom](ui.md#the-lanes-zoom-proposed) | 10 ms a pixel | one that draws lanes | how much of a track a lane shows, for every deck. It is turned where the lanes are, and has no row in the menu |
-| `display.waveform` | choice: `waveform`, `spectrogram` | `waveform` | the same | what a lane shows of its track, for every deck ([ui.md](ui.md#what-a-lane-shows-proposed)) |
+| `display.scale` | choice of six, in the order of [the lanes' zoom](ui-rest.md#the-lanes-zoom) | 10 ms a pixel | one that draws lanes | how much of a track a lane shows, for every deck. It is turned where the lanes are, and has no row in the menu |
+| `display.waveform` | choice: `waveform`, `spectrogram` | `waveform` | the same | what a lane shows of its track, for every deck ([ui-rest.md](ui-rest.md#what-a-lane-shows)) |
 | `pointer.speed` | integer, 1 to 9 | 5 | a player | how far a pointing device rolls to move the selection a place, 9 the least. 5 is `constants.ui.motion_step` counts, and the others' are not set |
-| `keyboard.onscreen` | choice: `auto`, `always`, `never` | `auto` | one with a touch panel | when the keyboard on the screen comes up ([ui.md](ui.md#text-and-the-on-screen-keyboard-proposed)) |
+| `keyboard.onscreen` | choice: `auto`, `always`, `never` | `auto` | one with a touch panel | when the keyboard on the screen comes up ([ui-rest.md](ui-rest.md#text-and-the-on-screen-keyboard)) |
 
 What a level is on the XDJ-XZ, light by light, is that player's own.
 
@@ -221,7 +221,7 @@ and in order.
 ### Saving
 
 No message carries a change to the keeper, so none can be lost or come out of order. It is woken when the
-model's count of changed settings moves ([ui.md](ui.md)), and at its own deadlines.
+model's count of changed settings moves ([ui-rest.md](ui-rest.md#effects)), and at its own deadlines.
 
 | A save is begun | In its place among the drive's transfers |
 |---|---|

@@ -1,5 +1,5 @@
 //! Which key, with which modifiers, asks what: one table for every target
-//! (docs/spec/ui.md, "Actions"). A target maps its platform's codes to `Key` and knows no
+//! (docs/spec/ui.md, "Keys"). A target maps its platform's codes to `Key` and knows no
 //! binding; the step reads the table.
 const std = @import("std");
 const Action = @import("input.zig").Action;

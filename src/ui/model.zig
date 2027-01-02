@@ -1,5 +1,4 @@
-//! The interface's state and the one function that changes it (docs/spec/ui.md, "The
-//! model"): what is over the decks, the menu's tab and how far it is scrolled, the file
+//! The interface's state and the one function that changes it (docs/spec/ui.md): what is over the decks, the menu's tab and how far it is scrolled, the file
 //! browser, the decks' panels, the pairing box, the question's, a tool's progress, and the selection.
 const std = @import("std");
 const constants = @import("../constants.zig");
@@ -53,7 +52,7 @@ pub const Pairing = extern struct {
     }
 };
 
-/// The question as its asker last said it (docs/spec/ui.md, "A question"): what a program's one
+/// The question as its asker last said it (docs/spec/question.md): what a program's one
 /// asker publishes, handed in by `ui.questioned`. Its words stay the asker's.
 pub const Asking = extern struct {
     /// When it came, and when it ended by itself; the second read only when `ended`.
@@ -420,7 +419,7 @@ pub const Model = extern struct {
     /// The selection moved along the list it is in by `by`, held at the list's ends: the
     /// menu's rows, or the browser's page from wherever in the browser it stood, while a row can
     /// be chosen on it; or along the question's two buttons. With the decks alone a turn is the lanes' and nothing of the selection's
-    /// (docs/spec/ui.md, "The lanes' zoom").
+    /// (docs/spec/ui-rest.md, "The lanes' zoom").
     fn along(model: *Model, comptime S: type, at: units.MonoNs, by: i32) void {
         const is = model.showing(S, at);
         if (is.over == .none and !is.covered()) return;
