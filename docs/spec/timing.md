@@ -49,7 +49,8 @@ whole number of beats the last beat is cut short.
 `Bar` is where in the bars a beat is, of a track or of a clock: the bar's number, the place
 in it, the signature in force and `One`, who says where the bars begin: a person set it, a
 file, a library or a clock's sender states it, an analysis found it, or nothing says it and
-beat 0 is taken. A beat pulse is drawn from it alone.
+beat 0 is taken. [A beat pulse](scene.md#the-beat-pulse) is drawn
+from it and how far the sound goes in one refresh.
 
 ## A track's bars
 

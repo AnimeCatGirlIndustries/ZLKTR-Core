@@ -39,7 +39,7 @@ name on a drive. The values are not repeated here: the file is the one place.
 | `ninep` | the dialect, the message sizes, the service name, the default port | [tree.md](tree.md); the deck's streaming plan |
 | `mdns` | DNS wire limits and bits, multicast endpoint, copied TXT and receive bounds | [mdns.md](mdns.md); [discovery.md](discovery.md) |
 | `time` | conversions between units of time | |
-| `ui` | an input's size, a model's most, the most tabs a menu has, the room for one input's effects, the most places one motion moves the selection. Provisional: the counts of a pointing device's motion that move it one place, the least time between two motions a caller sends for motion alone | [ui.md](ui.md) |
+| `ui` | an input's size, a model's most, the most tabs a menu has, the room for one input's effects, the most places one motion moves the selection. Provisional: the counts of a pointing device's motion that move it one place, the least time between two motions a caller sends for motion alone, how long a question is in sight before its act takes a press and how long it says why it ended, and how long `back` is kept down for the browser's first page | [ui.md](ui.md) |
 | `rt` | the "never published" generation, the widest atomic | Runtime/Supervisor |
 
 ## A provisional constant

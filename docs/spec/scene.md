@@ -57,7 +57,7 @@ what lies over it. `rate` is the frames a second that a deck's places are counte
 ### The beat pulse
 
 `pulse.build` puts a beat pulse into a list: a ring cut into the bar's segments, as many as the signature's upper number, with the present one
-lit. Its look and its covers are [the design's](../../../docs/design/screens/decks.md). Only the pictures call it: its place is in a transport that is
+lit. Its look and its covers are [the design's](../../../docs/design/screens/decks.md#the-beat-pulse). Only the pictures call it: its place is in a transport that is
 not built, and the inks of the ring and of its edge are not in the palette, so the caller gives both.
 
 | It is given | |

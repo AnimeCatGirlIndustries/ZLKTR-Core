@@ -53,13 +53,14 @@ it.
 ## How it is checked
 
 - The tests in `src/draw/reference.zig`: each rule, with every expected pixel written out and worked by hand, none made by a call of the painter,
-  of `text.place` or of another painter.
+  of `text.place` or of another painter. But for a ring: eight of its pixels are, its cover is held by [its own vectors](draw.md#how-it-is-checked), and that it
+  is in the middle of a wide or a tall rectangle is judged against the painter's picture of the square alone.
 
 ## Open
 
 | Open | Decides it |
 |---|---|
-| A standing case that holds a player's painter to this: for every picture case, the panel's picture read from the emulator equals `paint` in red, green and blue. The expected picture is `paint` of a list the case builds from the model it states, never of one read back from the program | zlktr-xz's `display` area. Its painter differs in the four points below |
+| A standing case that holds a player's painter to this: for every picture case, the panel's picture read from the emulator equals `paint` in red, green and blue. The expected picture is `paint` of a list the case builds from the model it states, never of one read back from the program | zlktr-xz's `display` area. Its painter differs in the points below |
 | The rounding of a glyph's part cover and a waveform's is from the emulator's model, and not from the unit. Its probe cases agree with the unit to within 2 a channel | a probe case on the unit with a page of known coverage |
 | What `paint` costs for the largest frame at 800 by 480, on a desktop and on a player's processor | the first caller on each |
 | A desktop's deck view painted by it, in the same call that builds the list. The desktop's conditions: the deck view alone; two pictures at the least, the one that is shown never painted; only when something differs and at most once a refresh, on a task of its own, never the owner's or an audio thread; input given back as a place in the picture's own pixels; a screen reader told from the model; and where the largest frame does not fit a refresh, a faster `paint` or fewer frames, never a second painter. [ui.md](ui.md#shown) has the scene draw all that a player also shows, and a list with a byte form, where the desktop asks for its deck view alone, and pixels | the interface, with the desktop |
@@ -73,3 +74,4 @@ Where zlktr-xz's painter (`display/xdj_xz/Painter.zig`) draws otherwise:
 | does not assert a glyph not within the page, a page longer than its size, or an ink the palette lacks on a command that draws nothing | the caller's errors | an assert of each there |
 | keeps one picture of a source's rows a frame, so of two commands of one source the first shows the last one's rows where they share it | each command its own rows | one command a source, as a limit of a display's that the scene keeps to. It draws each source once |
 | draws a strip wider than 256 or taller than 512 as one of that size | a strip of any size | a strip's greatest size in `display.Limits`. The scene's are within 256 by 512 today |
+| has no `ring` | [a part of a ring](draw.md#a-ring) | a case for it there, which its first program built with this command needs |
