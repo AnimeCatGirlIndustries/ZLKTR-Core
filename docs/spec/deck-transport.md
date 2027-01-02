@@ -88,10 +88,9 @@ Turned on while a start is in progress, the deck is at the tempo's step
 from its next block, with no cut said, as when a start time of 0 is sent
 then.
 
-The SLIP light shows it by a pulse that reads the same with SLIP on or off:
-a short dark in a lit light, a short lit in a dark one. The pattern is the
-deck's ([deck.md](deck.md), "A deck's lights"); the target has its times and
-writes the light.
+The SLIP light shows it by a pulse, whose pattern is the deck's
+([deck.md](deck.md), "A deck's lights"); the target has its times and writes
+the light.
 
 ## Travel
 

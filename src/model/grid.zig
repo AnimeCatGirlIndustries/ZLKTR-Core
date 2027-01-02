@@ -283,6 +283,15 @@ pub const Grid = union(enum) {
         return null;
     }
 
+    /// Whether `frame` is in the first half of its beat: where something that shows the beat
+    /// is lit. Null with no beat's place (`none`, `tempo`).
+    pub fn firstHalf(self: *const Grid, frame: Frames) ?bool {
+        return switch (self.*) {
+            .none, .tempo => null,
+            .grid => |*a| @mod(a.beatAt(frame), units.beat) < @divExact(units.beat, 2),
+        };
+    }
+
     /// The frame of the grid's beat nearest `frame`, in a track `length` frames long: where
     /// a point set there is put, on the beat. Null with no beat's place (`none`, `tempo`),
     /// and when the nearest beat is past the track's end. A beat before the file's first
@@ -578,6 +587,21 @@ test "the beat nearest a frame and the beat a frame is coming to: on a beat's fr
     try testing.expectEqual(@as(?Frames, null), tempo_only.beatNear(5, length));
     try testing.expectEqual(@as(?Frames, null), tempo_only.beatFrom(5, length));
     try testing.expectEqual(@as(?Frames, null), (Grid{ .none = .no_source }).beatFrom(5, length));
+}
+
+test "the half of its beat a frame is in: the first from the beat's own frame to before its middle, before the first anchor too; none with no beat's place" {
+    const one = 22_050;
+    const grid = gridOf(&.{1_000}, &.{0}, at120);
+    for ([_]u64{ 0, 1, 7 }) |n| {
+        const beat = 1_000 + n * one;
+        try testing.expectEqual(true, grid.firstHalf(beat).?);
+        try testing.expectEqual(true, grid.firstHalf(beat + one / 2 - 1).?);
+        try testing.expectEqual(false, grid.firstHalf(beat + one / 2).?);
+        try testing.expectEqual(false, grid.firstHalf(beat + one - 1).?);
+    }
+    try testing.expectEqual(false, grid.firstHalf(999).?);
+    try testing.expectEqual(null, (Grid{ .tempo = at120 }).firstHalf(0));
+    try testing.expectEqual(null, (Grid{ .none = .no_source }).firstHalf(0));
 }
 
 test "the frame a number of beats on or back: by the grid's beats across a change of tempo, a loop's beats on from its start its end; by a tempo's frames; none before the file's first frame, nor with no beat's length" {
