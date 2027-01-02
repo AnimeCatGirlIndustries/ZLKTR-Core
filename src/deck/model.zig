@@ -560,6 +560,9 @@ pub fn Of(comptime d: Description) type {
             /// The platter's state the last block was made in: a hold begins at the platter's own
             /// speed, never a line from what was heard before it.
             made_as: platter.Tag = .free,
+            /// The last block ran off the track's start: the deck rests on its first frame, which
+            /// that block gave, and a block that goes on back from there gives nothing.
+            off_start: bool = false,
             /// The cue point, a whole frame: the track's first frame at a load, moved by CUE on a
             /// stopped deck and by a jump to a point.
             cue: u32 = 0,
@@ -1225,6 +1228,7 @@ pub fn Of(comptime d: Description) type {
             const moved = !std.meta.eql(to, now.at);
             const looped = now.loop.played();
             now.at = to;
+            now.off_start = false;
             switch (why) {
                 .cue_set => now.cue = to.frame,
                 .hot_cue => |hot| now.cue = hot.point,
@@ -2044,6 +2048,8 @@ pub fn Of(comptime d: Description) type {
         pub const Stepped = struct {
             /// The deck as the block begins: its platter after what the clock moved, and a loaded
             /// deck's place where a rest or a scrub put it, its motor, step and slide the block's.
+            /// One that ran off its start and goes on back is at `Position.before_start`, for the
+            /// block's walk alone: `after` has it on its first frame.
             deck: Deck,
             /// The step the block slides from, and the step it asks.
             from: Step = 0,
@@ -2243,6 +2249,10 @@ pub fn Of(comptime d: Description) type {
                         };
                         slip.* = .of(within(under, playing.frames));
                     }
+                    // run off its start and still going back: nothing is there, where a walk from
+                    // the first frame would give that frame again in every block. A loop takes
+                    // the deck round
+                    if (now.off_start and now.loop.played() == null and sinc.position.heading(from, to) < 0 and to <= 0) now.at = .before_start;
                     begun.track = .{ .loaded = now };
                     return .{ .deck = begun, .from = from, .asked = asked, .held_place = held_place, .jumped = jumped, .taken = went, .correction = correction, .past_newest = past_newest, .noted = ticked.noted, .platter_at = a };
                 },
@@ -2317,6 +2327,7 @@ pub fn Of(comptime d: Description) type {
                     // run back off the track's start, the deck rests on its first frame
                     const off_start = std.meta.eql(outcome.at, Position.before_start);
                     now.at = if (off_start) .{ .frame = 0 } else outcome.at;
+                    now.off_start = off_start;
                     // held past the greatest: the place the deck cannot reach is given up, the anchor
                     // moved so that the deck is on it at the block's end
                     var given_up: u32 = 0;
@@ -3013,6 +3024,58 @@ test "a hand pushing a held record on against its track's end counts one end: th
     }
     try testing.expectEqual(@as(u32, 1), ends);
     try testing.expectEqual(@as(u32, long_frames), deck.track.loaded.at.frame);
+}
+
+test "a deck resting on its track's first frame and still going back gives nothing: in rev slip, or under a hand that turns on against the start; a deck that only reached that frame gives it once, and a loop from it goes round" {
+    // 200 frames and a block in, then back over them: the third block runs off
+    var back = play(longTrack()).deck;
+    back.track.loaded.at = .{ .frame = 200 };
+    _ = renderBlocks(&back, 1);
+    back = censorDown(back).deck;
+    for (0..3) |_| try testing.expect(renderBlocks(&back, 1).first != null);
+    for (0..20) |_| {
+        const r = renderBlocks(&back, 1);
+        try testing.expectEqual(@as(?u32, null), r.first);
+        try testing.expectEqual(-unit, r.step);
+        try testing.expectEqual(Position{ .frame = 0 }, back.track.loaded.at);
+    }
+    // whole blocks from the first frame: it is reached, and given by the block after
+    back.track.loaded.at = .{ .frame = 2 * block_frames };
+    back.track.loaded.off_start = false;
+    _ = renderBlocks(&back, 2);
+    try testing.expectEqual(Position{ .frame = 0 }, back.track.loaded.at);
+    try testing.expectEqual(@as(?u32, 0), renderBlocks(&back, 1).first);
+    try testing.expectEqual(@as(?u32, null), renderBlocks(&back, 1).first);
+    // the hand, back at twice the record's speed until well past the start
+    var held = longTrack();
+    held.track.loaded.at = .{ .frame = 400 };
+    var h = handAt(&held, 0);
+    h.press(&held, 1 * ms, true);
+    var t: u64 = 1 * ms;
+    var wake: u64 = 4 * ms;
+    var past: u32 = 0;
+    for (0..200) |_| {
+        t += 1 * ms;
+        while (wake < t) : (wake += block_ns) {
+            const off = held.track.loaded.off_start;
+            const r = h.block_(&held, wake);
+            if (!off) continue;
+            past += 1;
+            try testing.expectEqual(@as(?u32, null), r.first);
+            try testing.expectEqual(Position{ .frame = 0 }, held.track.loaded.at);
+        }
+        h.reply(&held, t, -7, periodFor(1944));
+    }
+    try testing.expect(past > 20);
+    // a loop from the first frame: read, and on from the loop's end
+    var around = told(play(longTrack()).deck, .reverse);
+    around.track.loaded.at = .{ .frame = 1000 };
+    _ = renderBlocks(&around, 1);
+    around.track.loaded.at = .{ .frame = 0 };
+    around.track.loaded.off_start = true;
+    around.track.loaded.loop = .{ .looping = .{ .in = 0, .out = 4096 } };
+    try testing.expectEqual(@as(?u32, 0), renderBlocks(&around, 1).first);
+    try testing.expectEqual(Position{ .frame = 4096 - block_frames }, around.track.loaded.at);
 }
 
 test "a held deck moved a tenth of a turn and left at rest comes to its place, to within the correction's dead band" {
