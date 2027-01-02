@@ -1,6 +1,6 @@
 //! A deck's lights: what its keys and pads show, from the deck's view (`model.View`), what is
 //! about it (`About`: its hot cues, its grid, its load, what is chosen and a setting) and a clock.
-//! docs/spec/deck.md, "A deck's lights".
+//! docs/spec/deck-lights.md.
 //!
 //! The lights blink, and each blink begins when what it shows began: so they are a state,
 //! which takes each view as it is seen (`seen`), and a function of that state and the time
@@ -12,9 +12,9 @@
 //! default here.
 //!
 //! SOURCES. The patterns of PLAY, CUE, LOOP IN and LOOP OUT are candidates, not authority:
-//! read from frames a stock program wrote, each state seen once or twice, and never checked
+//! read from frames written to the lights, each state seen once or twice, and never checked
 //! against a unit's lights. So are the pad mode keys' colours, from one frame. The loop's
-//! patterns and the other lights' are our own choice (docs/spec/deck.md, "A deck's lights").
+//! patterns and the other lights' are our own choice (docs/spec/deck-lights.md).
 const std = @import("std");
 const model = @import("model.zig");
 const sent = @import("sent.zig");
@@ -74,7 +74,7 @@ pub const Colour = struct {
 };
 
 /// A deck's lights, each key's by its name. A key whose function is not built is not here
-/// (docs/spec/deck.md, "Open").
+/// (docs/spec/deck-lights.md, "Open").
 pub const Lights = struct {
     play: bool = false,
     cue: bool = false,
@@ -258,7 +258,7 @@ pub fn Of(comptime View: type, comptime rate: u32) type {
                             if (since < times.marked_for_ms) lights.loop_in = blink(since, times.loop_in_ms);
                         }
                         const loop_ms = now_ms -| state.loop_since_ms;
-                        // OUR OWN CHOICE, no source: no capture of the stock program has a
+                        // OUR OWN CHOICE, no source: no frame that was read has a
                         // loop begun or played. Both loop patterns are candidates.
                         switch (state.loop) {
                             .none => {},

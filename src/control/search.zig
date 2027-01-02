@@ -1,5 +1,5 @@
 //! SEARCH's numbers: how long a key is down before it is a hold and no tap, how far a
-//! tap takes a deck, and how a held key scans. docs/spec/deck-transport.md, "Search". First values, one definition
+//! tap takes a deck, and how a held key scans. docs/spec/deck-search.md. First values, one definition
 //! for every program that plays a deck: a program's deck takes them as they stand
 //! (`deck.Description.search`).
 

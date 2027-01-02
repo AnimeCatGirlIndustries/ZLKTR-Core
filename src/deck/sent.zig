@@ -1,7 +1,6 @@
 //! What a deck is sent: events, one tagged union, each applied in the order it is sent. The
-//! deck holds every level they change; nothing is published beside them. docs/spec/deck.md; what each means at the unit is zlktr-xz's deck spec, "What a
-//! deck is sent, and what it reads". Defined here once: what runs a deck and what sends to
-//! it both switch on every case. The deck reads its jog itself. The ring the events come by
+//! deck holds every level they change; nothing is published beside them. docs/spec/deck.md.
+//! Defined here once: what runs a deck and what sends to it both switch on every case. The deck reads its jog itself. The ring the events come by
 //! is the program's.
 //!
 //! A command is small and holds no pointer: a load is a handle and a number, never the
@@ -10,34 +9,33 @@
 //! `Of(Loaded)`'s.
 const std = @import("std");
 
-/// The loop's end the jog moves while its key is held (zlktr-xz's deck spec, "IN and OUT
-/// ADJUST"): IN's while LOOP IN is down, else OUT's while LOOP OUT is down. The deck's own
-/// reading of the keys it holds (`Holds.adjust`).
+/// The loop's end the jog moves while its key is held (docs/spec/deck-loops.md): IN's while
+/// LOOP IN is down, else OUT's while LOOP OUT is down. The deck's own reading of the keys it
+/// holds (`Holds.adjust`).
 pub const Adjust = enum(u8) { none, in, out };
 
-/// What the jog's keys did at a reply (zlktr-xz's deck spec, "What a deck is sent"): PLAY or
-/// CUE went down; CUE came up, or the link stopped answering while it was down.
+/// What the jog's keys did at a reply: PLAY or CUE went down; CUE came up, or the link stopped answering while it was down.
 pub const Pressed = struct {
     play: bool = false,
     cue: bool = false,
     cue_up: bool = false,
 };
 
-/// CALL pressed (docs/spec/deck.md, "Stored loops and the beat jump"): which way from where
-/// the deck is the stored loop called lies.
+/// CALL pressed (docs/spec/deck-loops.md): which way from where the deck is the stored loop
+/// called lies.
 pub const LoopCall = enum(u8) { next, previous };
 
-/// A SEARCH key (docs/spec/deck-transport.md, "Search"): the way it takes a deck.
+/// A SEARCH key (docs/spec/deck-search.md): the way it takes a deck.
 pub const Search = enum(u8) { forward, back };
 
-/// A jump of beats (docs/spec/deck.md, "Stored loops and the beat jump"): two to the power
-/// `exp` beats, as a beat loop's length is said, on or back.
+/// A jump of beats (docs/spec/deck-loops.md): two to the power `exp` beats, as a beat loop's
+/// length is said, on or back.
 pub const BeatJump = struct {
     exp: i8,
     back: bool,
 };
 
-/// What a deck's pads do (docs/spec/deck.md, "The pads"): chosen by the deck's pad mode
+/// What a deck's pads do (docs/spec/deck-points.md): chosen by the deck's pad mode
 /// keys, and the deck's own.
 pub const PadMode = enum(u8) {
     hot_cue,
@@ -79,10 +77,10 @@ pub fn Of(comptime Loaded: type) type {
             /// The deck holds nothing from here.
             unload,
             /// TEMPO RESET pressed: what it does goes by the lock and by SHIFT as the deck
-            /// holds it (docs/spec/deck.md, "The tempo's range").
+            /// holds it (docs/spec/deck-tempo.md).
             tempo_reset,
-            /// IN went down: the loop's start where the deck is (zlktr-xz's deck spec, "Cues and
-            /// loops"). The deck holds the key down until `loop_in_up`: held its time it is a
+            /// IN went down: the loop's start where the deck is (docs/spec/deck-loops.md).
+            /// The deck holds the key down until `loop_in_up`: held its time it is a
             /// loop of four beats, and on a looping deck the jog moves the loop's start.
             loop_in,
             /// OUT went down: the loop's end where the deck is, and the deck loops. The deck
@@ -124,11 +122,11 @@ pub fn Of(comptime Loaded: type) type {
             brake_ms: u16,
             start_ms: u16,
             lift_ms: u16,
-            /// SLIP pressed: the deck's slip turned over (docs/spec/deck.md, "Slip"), or with
-            /// the deck's SHIFT down its instant start (docs/spec/deck-transport.md).
+            /// SLIP pressed: the deck's slip turned over (docs/spec/deck-slip.md), or with
+            /// the deck's SHIFT down its instant start (docs/spec/deck-step.md).
             slip,
             /// Quantize as it is to stand: its key pressed, a kept setting, or a deck sent its
-            /// levels afresh (docs/spec/deck.md, "Quantize").
+            /// levels afresh (docs/spec/deck-points.md).
             quantize: bool,
             /// Events before this one were lost, a key's let-go perhaps among them: every pad
             /// the deck took as held is let go. Its sender follows it with the levels as
@@ -144,7 +142,7 @@ pub fn Of(comptime Loaded: type) type {
             /// `control.tempo.ranges_ppm`: set, when a drive's settings are applied or a
             /// deck is sent its levels afresh.
             tempo_range_kept: u8,
-            /// REV pressed: the deck's direction turned over (docs/spec/deck.md, "Reverse"); or,
+            /// REV pressed: the deck's direction turned over (docs/spec/deck-step.md); or,
             /// with SHIFT down, or with SLIP on and the deck playing forward, a rev slip begun for
             /// as long as the key is held.
             reverse,
@@ -153,7 +151,7 @@ pub fn Of(comptime Loaded: type) type {
             /// A SEARCH key went down: the deck holds it from here, and times it.
             search: Search,
             /// A SEARCH key came up: let go before its hold's time it was a tap, a jump
-            /// (docs/spec/deck-transport.md, "Search").
+            /// (docs/spec/deck-search.md).
             search_up: Search,
         };
     };

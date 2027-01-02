@@ -81,10 +81,10 @@ pub const rows = [_]Row{
     .{ .name = "mixer.master_eq", .kind = .{ .choice = &.{ .{ .name = "master_out" }, .{ .name = "master_out_and_booth" } } }, .default = 0, .label = "Master EQ" },
     .{ .name = "mixer.peak_limiter", .kind = .boolean, .default = 1, .label = "Peak limiter" },
     // QUANTIZE, one key for every deck: a point set on the nearest beat, a jump taken on the
-    // beat (docs/spec/deck.md, "Quantize"). On until the key says otherwise: a first value
+    // beat (docs/spec/deck-points.md). On until the key says otherwise: a first value
     .{ .name = "quantize", .kind = .boolean, .default = 1, .label = "Quantize" },
     // a deck's tempo range, which TEMPO RANGE goes through in the options' order
-    // (docs/spec/deck.md, "The tempo's range"). A choice: 10 until the key says
+    // (docs/spec/deck-tempo.md). A choice: 10 until the key says
     // otherwise
     .{ .name = "tempo.range", .kind = .{ .choice = &tempo_ranges }, .default = 1, .scope = .deck, .label = "Tempo range", .unit = "%" },
 };

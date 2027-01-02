@@ -3,8 +3,8 @@
 //! (`after`). All pure: the state is a value, each function returns the whole of what
 //! changed, and nothing here is shared, stored atomically or read from a clock. A program's
 //! deck thread holds the one `Deck`, and its jog tracker beside it, and nobody else reads
-//! them: others read what the program reports of them. docs/spec/deck.md; what a deck does
-//! at the unit is zlktr-xz's deck spec and its controls spec.
+//! them: others read what the program reports of them. docs/spec/deck.md, and the page of each
+//! of its functions beside it.
 //!
 //! A state is a union: a deck is empty or holds a track,
 //! and only a deck that holds one has a position, a length and a transport. The position
@@ -96,7 +96,7 @@ pub const LoopView = struct {
 };
 
 /// A key that holds a deck, where a hold can be one of several keys, in one namespace
-/// (docs/spec/deck-transport.md, "Holds").
+/// (docs/spec/deck.md, "What is kept up").
 pub const Key = packed struct(u8) {
     kind: Kind = .none,
     n: u5 = 0,
@@ -129,7 +129,7 @@ pub const Key = packed struct(u8) {
     }
 };
 
-/// What holds a deck (docs/spec/deck-transport.md, "Holds"): the one registry of every
+/// What holds a deck (docs/spec/deck.md, "What is kept up"): the one registry of every
 /// hold a deck can have, a place for each. Nothing else says which key sounds a stopped
 /// deck, what keeps a deck away with slip, which loop key is down or since when. A load
 /// and an unload end them all.
@@ -353,7 +353,7 @@ const Edit = union(enum) {
     }
 };
 
-/// A jump that waits for its beat (docs/spec/deck.md, "Quantize"): pressed on a playing deck
+/// A jump that waits for its beat (docs/spec/deck-points.md): pressed on a playing deck
 /// with QUANTIZE on, it is taken at the start of the block that would reach the beat the
 /// deck was coming to, so that the beat lands on the point. One at a time.
 pub const Waiting = struct {
@@ -375,9 +375,8 @@ pub const Waiting = struct {
     };
 };
 
-/// A loop's end moved by the jog (zlktr-xz's deck spec, "IN and OUT ADJUST"): which, and
-/// where the jog's counts have put it past that whole frame, in 2^-32 of a frame: within half
-/// a frame.
+/// A loop's end moved by the jog (docs/spec/deck-loops.md): which, and where the jog's counts
+/// have put it past that whole frame, in 2^-32 of a frame: within half a frame.
 pub const Adjusting = struct {
     rest: i32 = 0,
     end: End,
@@ -385,7 +384,7 @@ pub const Adjusting = struct {
     pub const End = enum(u8) { in, out };
 };
 
-/// A deck's loop (zlktr-xz's deck spec, "Cues and loops"): its start set; a loop set and not
+/// A deck's loop (docs/spec/deck-loops.md): its start set; a loop set and not
 /// played round; a loop played round. Its ends are whole frames, `in < out <= frames`.
 pub const Loop = union(enum) {
     none,
@@ -458,7 +457,7 @@ pub const There = struct {
 };
 
 /// What there is of a deck's track, where the deck is, once no more of it will come: its drive pulled, its file no
-/// longer read (docs/spec/deck.md, "A track that can no longer be read"). `in < out <= frames`,
+/// longer read (docs/spec/deck-emergency-loop.md). `in < out <= frames`,
 /// in whole frames, and the loop a deck makes by itself as it comes to either end.
 pub const Remains = struct {
     in: u32,
@@ -673,7 +672,7 @@ pub fn Of(comptime d: Description) type {
             adjusting: ?Adjusting = null,
             /// A jump waiting for its beat.
             waiting: ?Waiting = null,
-            /// With slip (docs/spec/deck.md, "Slip"), the deck is away from where its motor
+            /// With slip (docs/spec/deck-slip.md), the deck is away from where its motor
             /// would have it: the place the motor has gone on to underneath, from where the
             /// deck was when the first of what holds it away began (`Holds.away`), gone on
             /// each block by the motor's step. When nothing holds it any longer the deck is
@@ -689,7 +688,7 @@ pub fn Of(comptime d: Description) type {
             loaded: Playing,
         };
 
-        /// What is shown of a deck (docs/spec/deck.md, "What a deck shows"): each level and
+        /// What is shown of a deck (docs/spec/deck-lights.md): each level and
         /// state of the deck that something shows or says today, read from the deck in one
         /// place, so that no reader derives its own. A field is added with its first
         /// reader. A value with no pointer: a program publishes it as it is.
@@ -781,10 +780,10 @@ pub fn Of(comptime d: Description) type {
             /// SLIP on: the deck's own, turned over by its key, read when something begins to
             /// take the deck away.
             slip: bool = false,
-            /// The direction is reverse (docs/spec/deck.md, "Reverse"): the deck's own, turned
+            /// The direction is reverse (docs/spec/deck-step.md): the deck's own, turned
             /// over by its key. A load makes it forward.
             reverse: bool = false,
-            /// Instant start (docs/spec/deck-transport.md, "Instant start"): the deck's own,
+            /// Instant start (docs/spec/deck-step.md): the deck's own,
             /// turned over by SHIFT and SLIP, kept across a load. While on, a start takes no
             /// time (`startMs`).
             instant: bool = false,
@@ -794,7 +793,7 @@ pub fn Of(comptime d: Description) type {
 
         comptime {
             // the whole of what a deck's thread reads of its deck every block, measured as built
-            // at zlktr-xz's numbers (its deck spec, "A deck's state"): held for every description
+            // at zlktr-xz's numbers: held for every description
             if (@sizeOf(Deck) > 264) @compileError(std.fmt.comptimePrint("a deck is {d} bytes", .{@sizeOf(Deck)}));
         }
 
@@ -1491,7 +1490,7 @@ pub fn Of(comptime d: Description) type {
             holds.end(.preview);
         }
 
-        /// Why a deck's place is written (docs/spec/deck-transport.md, "The move").
+        /// Why a deck's place is written (docs/spec/deck.md, "The move").
         const Why = union(enum) {
             /// CUE on a playing deck, and the key that sounds a stopped deck let go: back to
             /// the cue point.
@@ -1529,7 +1528,7 @@ pub fn Of(comptime d: Description) type {
         /// The deck's place written, `to`, at a block's start. Every write of `Playing.at`
         /// that is not a block's own walk (`after`) or a load is this one, and what follows
         /// of the cue point, the loop, slip, a jump that waits and the platter is by `why`
-        /// alone, never by the caller: the table of docs/spec/deck-transport.md, "The move".
+        /// alone, never by the caller: the table of docs/spec/deck.md, "The move".
         /// The platter told is `Platter.cued` at the place's frame. What is returned is the
         /// cut the write is when the deck sounds: the caller knows whether it does. Slip's
         /// return to where the deck is already is none.
@@ -1604,7 +1603,7 @@ pub fn Of(comptime d: Description) type {
             };
         }
 
-        /// CUE pressed (zlktr-xz's deck spec, "Cues and loops"). On a playing deck: back to the
+        /// CUE pressed (docs/spec/deck-points.md). On a playing deck: back to the
         /// cue point and stopped, at once, whatever the platter does (a hold goes on from the cue, a
         /// spin ends). On a stopped deck standing on its cue point, with the platter free or nudged:
         /// it sounds from there at the tempo's speed, at once, while CUE is held. On any other
@@ -1675,7 +1674,7 @@ pub fn Of(comptime d: Description) type {
             return true;
         }
 
-        /// A hot cue's pad pressed (docs/spec/deck.md, "Hot cues"). A point not set is set where
+        /// A hot cue's pad pressed (docs/spec/deck-points.md). A point not set is set where
         /// the deck is, and the deck goes on as it was. A point set: the deck goes to it, the cue
         /// point with it. Playing, it plays on from there; stopped with the motor heard, it sounds
         /// from there at the tempo's speed while the pad is held; under a hand the hold goes on
@@ -1828,7 +1827,7 @@ pub fn Of(comptime d: Description) type {
             return marks.grid.expOf(.{ .in = l.in, .out = l.out }, frames);
         }
 
-        /// A loop of beats asked (docs/spec/deck.md, "Beat loops"): a loop of two to the power
+        /// A loop of beats asked (docs/spec/deck-loops.md): a loop of two to the power
         /// `exp` beats from where the deck is, and the deck loops at once, on as it was; with
         /// QUANTIZE on it starts on the nearest beat, and a deck past its end is where it
         /// would have been in it. Asked
@@ -1855,7 +1854,7 @@ pub fn Of(comptime d: Description) type {
             return .{ .deck = to, .cut = cut };
         }
 
-        /// A SLIP LOOP pad pressed (docs/spec/deck.md, "Slip"): on a playing deck, a loop of
+        /// A SLIP LOOP pad pressed (docs/spec/deck-slip.md): on a playing deck, a loop of
         /// two to the power `exp` beats from where the deck is, as a loop of beats is made, for
         /// as long as the pad is held, the deck's motor going on underneath whatever SLIP is.
         /// The pad has the hold from any other. Refused on a deck that is empty or not playing,
@@ -1889,7 +1888,7 @@ pub fn Of(comptime d: Description) type {
             playing.loop = playing.loop.left();
         }
 
-        /// What an event or the clock began or ended of slip (docs/spec/deck.md, "Slip"), the
+        /// What an event or the clock began or ended of slip (docs/spec/deck-slip.md), the
         /// deck's track `was` before it and its platter `was_platter`. With SLIP on, a hand
         /// that takes the record of a playing deck, and a playing deck that begins to loop,
         /// hold the deck away from where its motor would have it, from where it was. A hand
@@ -1934,7 +1933,7 @@ pub fn Of(comptime d: Description) type {
             return move(playing, &deck.holds, &deck.platter, jog_, .seam, .of(to));
         }
 
-        /// IN held its time (docs/spec/deck.md, "Beat loops"): a loop of
+        /// IN held its time (docs/spec/deck-loops.md): a loop of
         /// four beats from the start IN set, and the deck loops; a deck that has played past
         /// its end is where it would have been in it. On a looping deck IN held is the jog's
         /// (IN ADJUST), and nothing is changed. Refused with no start set.
@@ -1958,7 +1957,7 @@ pub fn Of(comptime d: Description) type {
 
         const Resize = enum { halve, double };
 
-        /// The loop halved or doubled (docs/spec/deck.md, "Beat loops"): its end moved, its
+        /// The loop halved or doubled (docs/spec/deck-loops.md): its end moved, its
         /// start kept. A loop a power of two of beats long by the grid becomes the grid's loop
         /// of half or twice the beats, so it stays on the beat however often it is resized; any
         /// other, and one past the lengths the grid gives, half or twice its frames. Never
@@ -2011,7 +2010,7 @@ pub fn Of(comptime d: Description) type {
             return null;
         }
 
-        /// MEMORY pressed (docs/spec/deck.md, "Stored loops and the beat jump"): the deck's
+        /// MEMORY pressed (docs/spec/deck-loops.md): the deck's
         /// loop, set or played, is kept in the first of the track's places not in use. The deck
         /// is unchanged and the loop goes into the marks. Refused with no loop, with every place
         /// in use, and for a loop kept already.
@@ -2139,7 +2138,7 @@ pub fn Of(comptime d: Description) type {
             return .{ .deck = to, .cut = if (playing.transport == .playing) cut else null };
         }
 
-        /// A SEARCH key held its time begins a scan (docs/spec/deck-transport.md, "Search"):
+        /// A SEARCH key held its time begins a scan (docs/spec/deck-search.md):
         /// a new place, so the loop the deck plays is left, still set, slip ends where the
         /// deck is and a jump that waits ends. Refused on a scrubbing deck and while the jog
         /// moves a loop's end: the key is then down and scans nothing.
@@ -2171,7 +2170,7 @@ pub fn Of(comptime d: Description) type {
             std.debug.assert(scan_blocks + 1 <= std.math.maxInt(u14));
         }
 
-        /// A SEARCH key tapped (docs/spec/deck-transport.md, "Search"): a playing deck goes
+        /// A SEARCH key tapped (docs/spec/deck-search.md): a playing deck goes
         /// `search.tap_beats` of the grid's beats, or `search.tap_no_grid_ms` where the track
         /// has no grid; a paused one a step of `1 / search.steps_a_second` s; with SHIFT
         /// either goes `search.large_ms`. Held to the track's ends, the part of a frame kept
@@ -2200,7 +2199,7 @@ pub fn Of(comptime d: Description) type {
         }
 
         /// The end of the loop the jog is moving, if it is: LOOP IN or LOOP OUT held on a looping
-        /// deck (zlktr-xz's deck spec, "IN and OUT ADJUST").
+        /// deck (docs/spec/deck-loops.md).
         fn adjustingOf(deck: Deck) ?Adjusting {
             return switch (deck.track) {
                 .empty => null,
@@ -2383,9 +2382,8 @@ pub fn Of(comptime d: Description) type {
             platter_at: tracker.At,
         };
 
-        /// The step of the deck's next block, and the deck as it begins (zlktr-xz's deck spec, "A
-        /// block's step"). Pure: the deck, its tracker and the turn's wake give it, and nothing is read of a
-        /// track. A deck that is empty or stopped has its step of 0 by this same call. The platter
+        /// The step of the deck's next block, and the deck as it begins (docs/spec/deck-step.md).
+        /// Pure: the deck, its tracker and the turn's wake give it, and nothing is read of a track. A deck that is empty or stopped has its step of 0 by this same call. The platter
         /// is read `look_back_ms` before `wake_ns`, or at a reply that showed it stopped.
         pub fn step(deck: Deck, jog_: *const Tracker, limits: *const platter.Limits, wake_ns: u64) Stepped {
             var begun = deck;
@@ -2598,7 +2596,7 @@ pub fn Of(comptime d: Description) type {
             return if (motor != 0) motor < 0 else reverse;
         }
 
-        /// How a jump that waits for its beat stands (docs/spec/deck.md, "Quantize").
+        /// How a jump that waits for its beat stands (docs/spec/deck-points.md).
         const Standing = enum {
             /// A scrub takes no jump: the wait ends, and the deck stays.
             ended,
@@ -3729,10 +3727,10 @@ const stops = [_]Stop{
 
 /// The counts a platter stopped dead at `thousandths` may run the deck on: the speed stands
 /// until the next count was due, a cadence on, and a block more, since a block reads the
-/// platter once at its time and slides its step across its 2.9 ms; then it falls by stock's
-/// formula, two counts over the time overdue, from the period's time to the still speed's
+/// platter once at its time and slides its step across its 2.9 ms; then it falls to
+/// two counts over the time overdue, from the period's time to the still speed's
 /// 11.1 ms; and a count either way for where between counts the platter stopped and the
-/// deck's own dead band. Stock's 10 ms wait ran the deck 35 counts past at the record's speed.
+/// deck's own dead band. A fixed wait of 10 ms would run it 35 counts past at the record's speed.
 fn runOn(thousandths: u32, cadence_ms: u32) f64 {
     const speed: f64 = @as(f64, @floatFromInt(thousandths)) / 1000;
     const counts_a_ms = speed * 3.6;
@@ -3741,7 +3739,7 @@ fn runOn(thousandths: u32, cadence_ms: u32) f64 {
     return counts_a_ms * (@as(f64, @floatFromInt(cadence_ms)) + block_ms) + 2 * @log(11.1 / period_ms) + 2;
 }
 
-test "a platter stopped dead runs the deck on no further than its cadence and stock's formula allow, and the deck ends within one count of it" {
+test "a platter stopped dead runs the deck on no further than its cadence and the fall of its speed allow, and the deck ends within one count of it" {
     var failed = false;
     for (stops) |stop| {
         var deck = told(longTrack(), .{ .brake_ms = 2000 });
@@ -6535,7 +6533,7 @@ test "a jog reply on a deck whose loop was left while an end was held moves no e
     try testing.expectEqual(@as(?Adjusting, null), held.track.loaded.adjusting);
 }
 
-test "the holds: a place for each, begun and ended alone; a hold keeps its key or the wake it began at; away is the hand, a loop or a pad; a deck's holds are 16 bytes" {
+test "the holds: a place for each, begun and ended alone; a hold keeps its key or the wake it began at; away is the hand, a loop, a pad or a rev slip; a deck's holds are 20 bytes" {
     var holds: Holds = .{};
     try testing.expect(!holds.away() and !holds.waiting());
     try testing.expectEqual(command.Adjust.none, holds.adjust());

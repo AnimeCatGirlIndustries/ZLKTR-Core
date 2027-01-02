@@ -1,5 +1,5 @@
 //! A list of tracks in fixed memory: its entries in play order, each with a uid of its own.
-//! docs/spec/deck-transport.md, "A prepare playlist as a value".
+//! docs/spec/list.md.
 const std = @import("std");
 const constants = @import("../constants.zig").list;
 const Uid = @import("../ids.zig").Uid;

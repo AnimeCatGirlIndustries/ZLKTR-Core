@@ -252,7 +252,7 @@ pub const drive = struct {
     pub const settings_max_bytes = 16 * 1024;
 };
 
-/// A list of tracks. docs/spec/deck-transport.md, "A prepare playlist as a value". Choices.
+/// A list of tracks. docs/spec/list.md. Choices.
 pub const list = struct {
     /// The number of the form that a list's file is written in. Another is not read.
     pub const form = 1;
@@ -366,7 +366,7 @@ pub const sinc = struct {
 /// A deck's times that a program does not choose.
 pub const deck = struct {
     /// The last of a track, in seconds as it is heard, in which the player says that it runs
-    /// out (docs/spec/deck.md, "A deck's lights").
+    /// out (docs/spec/deck-lights.md).
     pub const ending_s = 30;
 };
 
