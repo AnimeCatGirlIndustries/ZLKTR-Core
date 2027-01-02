@@ -334,7 +334,7 @@ CREATE TABLE asset (
     offset_bytes  INTEGER NOT NULL CHECK (offset_bytes >= 0),
     length_bytes  INTEGER NOT NULL CHECK (length_bytes >= 0),
     version       INTEGER NOT NULL,  -- of its kind's layout
-    content_hash  INTEGER NOT NULL   -- XxHash64, seed 0, of the entry's body, as the entry's header holds it; what file.artwork names
+    content_hash  INTEGER NOT NULL   -- goes: an entry has a hash for each block; what file.artwork names
 );
 CREATE INDEX asset_audio_key ON asset (audio_key, kind, part);
 CREATE INDEX asset_hash      ON asset (content_hash);

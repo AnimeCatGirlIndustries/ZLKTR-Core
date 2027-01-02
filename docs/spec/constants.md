@@ -31,6 +31,7 @@ name on a drive. The values are not repeated here: the file is the one place.
 | `browser` | the bytes kept of a row's name, a page's most rows | [browser.md](browser.md) |
 | `sort_key` | a key's length, the tables' bound | [sort-key.md](sort-key.md) |
 | `drive` | the names of what a drive holds. Provisional | [drive.md](drive.md) |
+| `pack` | an entry's mark and layout, its hashes' seed, a block, the longest body, a pack's length and the step it grows by | [pack.md](pack.md) |
 | `files` | the longest name and the longest path a device asks for, sends or holds | [files.md](files.md) |
 | `ninep` | the dialect, the message sizes, the service name, the default port | [tree.md](tree.md); the deck's streaming plan |
 | `mdns` | DNS wire limits and bits, multicast endpoint, copied TXT and receive bounds | [mdns.md](mdns.md); [discovery.md](discovery.md) |

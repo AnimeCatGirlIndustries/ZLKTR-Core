@@ -101,7 +101,7 @@ ahead in fixed steps (`SQLITE_FCNTL_CHUNK_SIZE`) with free pages kept inside it.
 | `play` | a track played in a session, and how | |
 | `note` | a note on a track, session, play or list | |
 | `rev_writer` | one transaction: its `rev` and the device that committed it | written once a commit by whoever commits; it names each row's writer, and is kept as tombstones are |
-| `asset` | where one asset's bytes are | its `kind`, the `audio_key` it belongs to, its `part` (a detail waveform's chunk number, else 0), the file it lies in (relative to `.zlktr`), the offset and the length of its whole entry, header and body, its layout's `version` and its `content_hash`, the XxHash64 of the body its entry's header holds. Never merged by sync: each library writes rows for its own packs. The packs are [proposed](library.md#6-what-is-kept-beside-the-database) |
+| `asset` | where one asset's bytes are | its `kind`, the `audio_key` it belongs to, its `part` (a detail waveform's chunk number, else 0), the file it lies in (relative to `.zlktr`), the offset and the length of its whole entry, head and body, and its form's `version`. Its `content_hash` goes, as [an entry](pack.md#an-entry) has a hash for each block and artwork is named by its own. Never merged by sync: each library writes rows for its own packs. The packs are [proposed](library.md#6-what-is-kept-beside-the-database) |
 
 Not in the database: settings (`deck.conf` at a drive's root), the bytes of an asset (in the
 container; the database holds where they are), and

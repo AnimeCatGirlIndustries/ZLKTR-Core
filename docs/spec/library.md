@@ -238,14 +238,14 @@ the container; packs of bounded size; who tidies them; and whether a deck keeps 
 |---|---|
 | A few packs of bounded size under `.zlktr`, any kind in any pack. Not a file a track, nor a file a kind | exFAT finds a name by reading its directory, and a library has 43,669 tracks; the waveforms' rows alone are [11.8 GiB](waveform-sizes.md#what-is-kept), and the spectrograms about 5.6, or 10.6 at [50 steps a second](spectrogram.md), which one file could not be tidied without writing again |
 | A pack is grown ahead in fixed steps, while no load reads the drive | a deck's write then takes no space and changes no directory. Measured on the deck's kernel in the emulator: 4 KiB written inside a grown file and synced wrote its own 4 KiB and nothing more |
-| An entry is written past every entry a row names, and synced, and then its row is committed. Nothing is written over in place | a pull leaves bytes that no row names, and the old entry or the new one |
+| Nothing is written over in place, and an entry is [synced before its row is committed](pack.md#writing-one) | a pull leaves bytes that no row names, and the old entry or the new one |
 | An entry says what it is, its form, whose audio it is, and has [a hash for each 4 KiB of its body](pack.md#an-entry) | one that does not pass is absent and made again |
-| One entry for a track's whole detail, and one for its spectrogram, each hash over whose block it is and which, never its place in the pack | a row for each block makes the database nearly four times as large; a hash over the whole would read 144 KB to show ten seconds; a block left by another track, or of another kind, cannot pass; and tidying copies blocks as they are |
+| One entry for a track's whole detail, and one for its spectrogram, and none says its place in the pack | a row for each block makes the database nearly four times as large; a hash over the whole would read 144 KB to show ten seconds; a block left by another track, or of another kind, cannot pass; and tidying copies blocks as they are |
 | A grid that a person edited is a row of the database | it cannot be made again, so losing a pack loses nothing |
 | A browser row's waveform is in [a file with all the others'](waveform-sizes.md#the-small-ones-together), and in no pack | a page of the browser shows tracks from anywhere, and a place on a drive takes 20 to 30 ms to reach |
 | Desktop makes packs, tidies and deletes them. A deck adds to space already grown, and may grow a pack while no load reads the drive. With no room it writes nothing | tidying rewrites up to a pack |
 | What a deck makes of a waveform as it loads is its peaks alone, marked so, in rows made at its engine's rate. Desktop puts a full one in its place | the deck makes no bands |
-| First figures | 1 GiB a pack, grown 16 MiB at a time, 2,048 pairs at most in a sample index. About 19.7 GiB in all for 43,669 tracks, 11.8 of it the waveforms' rows, 5.6 spectrograms and at most 1.8 [transients](#what-is-found-in-a-tracks-audio), or 24.7 with the spectrograms at 50 steps a second |
+| First figures | [a pack's](pack.md#writing-one); 2,048 pairs at most in a sample index. About 19.7 GiB in all for 43,669 tracks, 11.8 of it the waveforms' rows, 5.6 spectrograms and at most 1.8 [transients](#what-is-found-in-a-tracks-audio), or 24.7 with the spectrograms at 50 steps a second |
 
 ### What is found in a track's audio
 
