@@ -964,6 +964,7 @@ test "a version asked again after the confirmation's read wants a proof of its o
     _ = (try rig.ask(p.no_tag, .{ .tversion = .{ .msize = big, .version = "9P2000" } })).rversion;
     try testing.expect(rig.server.sealing() == null);
     try rig.refusedWith(6, .{ .tattach = .{ .fid = 0, .afid = 9, .uname = client_uname, .aname = "" } }, "not_paired");
+    _ = (try rig.ask(7, .{ .tauth = .{ .afid = 9, .uname = client_uname, .aname = "" } })).rauth;
 }
 
 test "a sealed connection takes no second proof: its binding would not be of the keys in use" {
