@@ -416,6 +416,55 @@ pub const Loop = union(enum) {
     }
 };
 
+/// What there is of a deck's track once no more of it will come: its drive pulled, its file no
+/// longer read (docs/spec/deck.md, "A track that can no longer be read"). `in < out <= frames`,
+/// in whole frames, and the loop a deck makes by itself as it comes to either end.
+pub const Remains = struct {
+    in: u32,
+    out: u32,
+    /// The loop at the end is from here to `out`, and the one at the start from `in` to here.
+    last: u32,
+    first: u32,
+
+    /// The longest loop made, as a power of two of beats, and the shortest.
+    const longest = 2;
+    const shortest = -1;
+
+    /// The frames of `there`, in a track of `marks`: a loop at each end of four beats, or of two,
+    /// one or a half, the longest there is room for; with no beat's length of `seconds` frames;
+    /// and of all there is where that is less.
+    fn of(there: sinc.Loop, marks: *const Marks, seconds: u32) Remains {
+        const room = there.out - there.in;
+        var r: Remains = .{ .in = there.in, .out = there.out, .last = there.in, .first = there.out };
+        if (marks.grid == .none) {
+            r.last = there.out - @min(room, seconds);
+            r.first = there.in + @min(room, seconds);
+            return r;
+        }
+        var exp: i8 = longest;
+        while (exp >= shortest) : (exp -= 1) {
+            const from = marks.grid.frameOn(there.out, -grid.beatsOf(exp).?) catch continue;
+            if (from >= there.in and from < there.out) {
+                r.last = @intCast(from);
+                break;
+            }
+        }
+        exp = longest;
+        while (exp >= shortest) : (exp -= 1) {
+            const to = marks.grid.frameOn(there.in, grid.beatsOf(exp).?) catch continue;
+            if (to <= there.out and to > there.in) {
+                r.first = @intCast(to);
+                break;
+            }
+        }
+        return r;
+    }
+
+    fn has(self: Remains, frame: u32) bool {
+        return frame >= self.in and frame < self.out;
+    }
+};
+
 /// The deck's one tempo: its value, its range, whether it is locked, and whether the slider
 /// has caught it since a reset, an unlock or a change of range left it elsewhere.
 pub const Tempo = struct {
@@ -489,6 +538,8 @@ pub const Refused = enum {
     /// A SEARCH key on an empty deck; a tap or a scan's start on a scrubbing deck or while
     /// the jog moves a loop's end; a tap where the loop the deck plays would leave the track.
     search,
+    /// A jump to a place of the track that can no longer be read.
+    unreadable,
 };
 
 /// A reply of a deck's jog, as the deck learns of it: what it changed of the platter, what
@@ -577,6 +628,8 @@ pub fn Of(comptime d: Description) type {
             /// each block by the motor's step. When nothing holds it any longer the deck is
             /// put on that place.
             slip: ?Position = null,
+            /// What there is of the track, once no more of it will come; null while it may.
+            remains: ?Remains = null,
         };
 
         pub const Track = union(enum) {
@@ -690,7 +743,7 @@ pub fn Of(comptime d: Description) type {
         comptime {
             // the whole of what a deck's thread reads of its deck every block, measured as built
             // at zlktr-xz's numbers (its deck spec, "A deck's state"): held for every description
-            if (@sizeOf(Deck) > 240) @compileError(std.fmt.comptimePrint("a deck is {d} bytes", .{@sizeOf(Deck)}));
+            if (@sizeOf(Deck) > 264) @compileError(std.fmt.comptimePrint("a deck is {d} bytes", .{@sizeOf(Deck)}));
         }
 
         /// The step of a tempo: the track's own step and the tempo's part of it, in whole numbers.
@@ -719,6 +772,10 @@ pub fn Of(comptime d: Description) type {
             /// has read them: what the deck has not set itself is taken from them
             /// (`TrackMarks.fill`). The program sends them for the load the deck holds.
             marks: *const Marks,
+            /// No more of the track will come, and these frames of it are there, without a gap:
+            /// those round the deck, or the nearest to it. Null: it can be read again. The
+            /// program sends it for the load the deck holds.
+            remains: ?sinc.Loop,
             /// An event sent it, one of the program's ring.
             command: Command,
             /// A reply of its jog, just taken in by its tracker: what it changed of the platter,
@@ -781,6 +838,7 @@ pub fn Of(comptime d: Description) type {
         /// platter's state machine.
         pub fn next(deck: Deck, marks: *TrackMarks, jog_: *const Tracker, limits: *const platter.Limits, event: Event, wake_ns: u64) Next {
             var out = taken(deck, &marks.marks, jog_, limits, event, wake_ns);
+            if (astray(deck, out.deck, event)) |kept| out = .{ .deck = kept, .refused = .unreadable };
             // 4 BEAT's hold is of the loop its press made: once the deck plays that loop no
             // more, left or another begun, nothing comes of the hold
             if (deck.holds.of(.four_beat).flag and !std.meta.eql(loopStart(deck), loopStart(out.deck))) out.deck.holds.end(.four_beat);
@@ -802,7 +860,18 @@ pub fn Of(comptime d: Description) type {
                     else => {},
                 },
                 // a deck with no track has no marks to fill
-                .marks => |file| if (out.deck.track == .loaded) marks.fill(file),
+                .marks => |file| switch (out.deck.track) {
+                    .empty => {},
+                    .loaded => |*now| {
+                        marks.fill(file);
+                        // the loops at the ends of what there is are the grid's
+                        if (now.remains) |r| now.remains = .of(.{ .in = r.in, .out = r.out }, &marks.marks, remains_frames);
+                    },
+                },
+                .remains => |there| switch (out.deck.track) {
+                    .empty => {},
+                    .loaded => |*now| now.remains = if (sinc.position.Loop.of(there, now.frames)) |l| .of(l, &marks.marks, remains_frames) else null,
+                },
                 .wake, .reply => {},
             }
             if (out.edit) |edit| switch (out.deck.track) {
@@ -810,6 +879,61 @@ pub fn Of(comptime d: Description) type {
                 .loaded => |playing| edit.apply(marks, playing.frames),
             };
             return .{ .deck = out.deck, .cut = out.cut, .refused = out.refused, .noted = out.noted };
+        }
+
+        /// The loop a deck makes at an end of what there is of a track with no beat's length.
+        const remains_frames: u32 = 2 * d.rate;
+
+        /// The deck to keep when a press would take it, at once or on a beat to come, to a place
+        /// of its track that can no longer be read; null when the press stands. A key let go and
+        /// the hand are never refused: a deck they leave at such a place is put in a loop by its
+        /// next block (`remainsLoop`).
+        fn astray(deck: Deck, to: Deck, event: Event) ?Deck {
+            var kept = deck;
+            switch (event) {
+                .command => |sent| switch (sent) {
+                    .pad, .reloop, .loop_call => {},
+                    .search_up => |way| kept.holds.end(searchSlot(way)),
+                    else => return null,
+                },
+                .wake, .marks, .remains, .reply => return null,
+            }
+            const was = if (deck.track == .loaded) deck.track.loaded else return null;
+            const now = if (to.track == .loaded) to.track.loaded else return null;
+            const there = now.remains orelse return null;
+            const moved = !std.meta.eql(was.at, now.at) and !there.has(now.at.frame);
+            const waits = if (now.waiting) |wait| !std.meta.eql(was.waiting, now.waiting) and !there.has(wait.to) else false;
+            return if (moved or waits) kept else null;
+        }
+
+        /// A playing deck whose track can no longer be read comes to an end of what there is in
+        /// a block that heads `way` and covers `span`, or is outside it: it loops the last beats
+        /// there, so that it is never silent. The loop is put round the deck as it stands, and the
+        /// walk takes the deck round; one outside on the near side is put where whole lengths of
+        /// the loop take it, on the beat still. Nothing is made at an end that is the track's own,
+        /// nor where the deck plays a loop that is whole inside. The cut of a deck put elsewhere.
+        fn remainsLoop(now: *Playing, holds: *Holds, state: *platter.State, jog_: *const Tracker, way: Step, span: u64) ?Cut {
+            const there = now.remains orelse return null;
+            if (now.transport != .playing or way == 0) return null;
+            const at = now.at.fixed();
+            const low = @as(u64, there.in) << 32;
+            const high = @as(u64, there.out) << 32;
+            const outside = if (way > 0) at < low else at >= high;
+            const played = now.loop.played();
+            const inside: ?sinc.Loop = if (played) |l| (if (l.in >= there.in and l.out <= there.out) l else null) else null;
+            if (!outside) {
+                if (inside != null) return null;
+                // the end it comes to: of what there is, or of a loop that would take it outside
+                const comes = if (way > 0)
+                    (there.out < now.frames or played != null) and at + span >= @min(high, if (played) |l| @as(u64, l.out) << 32 else high)
+                else
+                    (there.in > 0 or played != null) and at < span + @max(low, if (played) |l| @as(u64, l.in) << 32 else low);
+                if (!comes) return null;
+            }
+            const l: sinc.Loop = inside orelse if (way > 0) .{ .in = there.last, .out = there.out } else .{ .in = there.in, .out = there.first };
+            now.loop = .{ .looping = l };
+            if (!outside) return null;
+            return move(now, holds, state, jog_, .seam, .of(@intCast(sinc.position.round(@intCast(at), -way, l))));
         }
 
         /// The start of the loop the deck plays round, null for a deck that plays none.
@@ -1048,7 +1172,7 @@ pub fn Of(comptime d: Description) type {
                         return .{ .deck = to, .cut = cut };
                     },
                 },
-                .marks => return .{ .deck = to },
+                .marks, .remains => return .{ .deck = to },
                 .wake => {
                     var out: Taken = .{ .deck = to };
                     // 4 BEAT held its time: the loop its press made doubled, once (a hold whose
@@ -2252,6 +2376,7 @@ pub fn Of(comptime d: Description) type {
                     // slip: a loop the block's own jump began; then the place underneath gone on
                     // by this block's motor, round a loop that is not slip's, held to the track
                     went = slipSettle(playing, deck.platter, deck.slip, &now, &begun.holds, &begun.platter, jog_) orelse went;
+                    went = remainsLoop(&now, &begun.holds, &begun.platter, jog_, sinc.position.heading(from, to), @as(u64, @max(@abs(from), @abs(to))) * d.block_frames) orelse went;
                     if (now.slip) |*slip| {
                         var under: i64 = @as(i64, @intCast(slip.fixed())) + @divTrunc(playing.motor + motor, 2) * d.block_frames;
                         // the way the motor went, as the walk takes a deck round
@@ -7334,4 +7459,216 @@ test "instant start and a turn with a brake time: the deck brakes over its time,
     try testing.expectEqual(@as(Step, 0), deck.track.loaded.step);
     try testing.expectEqual(-unit, renderBlocks(&deck, 1).step);
     try testing.expect(command_(deck, .unload).deck.instant);
+}
+
+/// A deck told that no more of its track will come, and what there is.
+fn remaining(deck: D.Deck, marks: *const Marks, in: u32, out: u32) D.Deck {
+    return nextOf(deck, marks, &idle, deck_limits, .{ .remains = .{ .in = in, .out = out } }, 0).deck;
+}
+
+/// The long track played at its own speed from `from`, a whole frame.
+fn playingFrom(from: u32) D.Deck {
+    var deck = playingAt384();
+    deck.track.loaded.at = .{ .frame = from };
+    return deck;
+}
+
+test "a playing deck whose track can no longer be read plays what there is, and then goes round its last four beats, each pass on the beat and nothing outside read" {
+    const marks = marksAt(256);
+    var deck = remaining(playingFrom(384), &marks, 0, 3000);
+    var heard: u32 = 384;
+    for (0..200) |_| {
+        const r = render(deck, &idle, deck_limits, 0);
+        try testing.expectEqual(heard, r.first.?);
+        try testing.expectEqual(@as(?Cut, null), r.taken);
+        deck = r.deck;
+        heard += block_frames;
+        if (heard >= 3000) heard -= 1024;
+        // made as the deck comes to the end, and not before
+        const made = r.first.? + block_frames >= 3000;
+        if (deck.track.loaded.loop == .none) try testing.expect(!made);
+    }
+    try testing.expectEqual(Loop{ .looping = .{ .in = 1976, .out = 3000 } }, deck.track.loaded.loop);
+    try testing.expectEqual(Transport.playing, deck.track.loaded.transport);
+}
+
+test "the loop at the end of what there is: two beats, one or a half where there is no room for four, all there is where that is less, and two seconds with no beat's length" {
+    const beats = marksAt(256);
+    const Case = struct { marks: *const Marks, in: u32, out: u32, last: u32, first: u32 };
+    for ([_]Case{
+        .{ .marks = &beats, .in = 2000, .out = 3024, .last = 2000, .first = 3024 },
+        .{ .marks = &beats, .in = 2000, .out = 3023, .last = 2511, .first = 2512 },
+        .{ .marks = &beats, .in = 2000, .out = 2511, .last = 2255, .first = 2256 },
+        .{ .marks = &beats, .in = 2000, .out = 2255, .last = 2127, .first = 2128 },
+        .{ .marks = &beats, .in = 2000, .out = 2127, .last = 2000, .first = 2127 },
+        .{ .marks = &no_marks, .in = 2000, .out = 3000, .last = 2000, .first = 3000 },
+    }) |case| {
+        const r = remaining(playingFrom(2010), case.marks, case.in, case.out).track.loaded.remains.?;
+        try testing.expectEqual(Remains{ .in = case.in, .out = case.out, .last = case.last, .first = case.first }, r);
+    }
+    const long = command_(.{}, .{ .load = .{ .of = lane0, .frames = 10 * rate } }).deck;
+    const r = remaining(long, &no_marks, 100, 5 * rate).track.loaded.remains.?;
+    try testing.expectEqual(@as(u32, 3 * rate), r.last);
+    try testing.expectEqual(@as(u32, 100 + 2 * rate), r.first);
+}
+
+test "a grid read after the track was lost makes the loop the grid's" {
+    var own: TrackMarks = .{};
+    const marks = marksAt(256);
+    var deck = D.next(playingFrom(384), &own, &idle, deck_limits, .{ .remains = .{ .in = 0, .out = 3000 } }, 0).deck;
+    try testing.expectEqual(@as(u32, 0), deck.track.loaded.remains.?.last);
+    deck = D.next(deck, &own, &idle, deck_limits, .{ .marks = &marks }, 0).deck;
+    try testing.expectEqual(@as(u32, 1976), deck.track.loaded.remains.?.last);
+}
+
+test "in reverse the loop is at the other end of what there is, and REV pressed in a loop goes round it backward" {
+    const marks = marksAt(256);
+    var deck = remaining(playingFrom(2000), &marks, 200, 3000);
+    deck = command_(deck, .reverse).deck;
+    _ = renderBlocks(&deck, 200);
+    try testing.expectEqual(Loop{ .looping = .{ .in = 200, .out = 1224 } }, deck.track.loaded.loop);
+    try testing.expect(deck.track.loaded.motor < 0 and deck.track.loaded.transport == .playing);
+    var on = remaining(playingFrom(2900), &marks, 200, 3000);
+    _ = renderBlocks(&on, 2);
+    on = command_(on, .reverse).deck;
+    for (0..300) |_| {
+        const r = render(on, &idle, deck_limits, 0);
+        try testing.expect(r.first.? >= 1976 and r.first.? < 3000);
+        on = r.deck;
+    }
+}
+
+test "an end that is the track's own makes no loop: the deck plays to it and is stopped there" {
+    const marks = marksAt(256);
+    var deck = remaining(playingFrom(15_000), &marks, 9000, long_frames);
+    _ = renderBlocks(&deck, 20);
+    try testing.expectEqual(Transport.stopped, deck.track.loaded.transport);
+    try testing.expectEqual(Loop.none, deck.track.loaded.loop);
+    try testing.expectEqual(@as(u32, long_frames), deck.track.loaded.at.frame);
+    // and in reverse onto its first frame
+    var back = command_(remaining(playingFrom(1000), &marks, 0, 3000), .reverse).deck;
+    _ = renderBlocks(&back, 100);
+    try testing.expectEqual(Transport.stopped, back.track.loaded.transport);
+    try testing.expectEqual(Loop.none, back.track.loaded.loop);
+    try testing.expectEqual(@as(u32, 0), back.track.loaded.at.frame);
+}
+
+test "a loop of the person's inside what there is plays on; one that reaches past it gives way at the end; and a loop left is made again at the end" {
+    const marks = marksAt(256);
+    var deck = remaining(playingFrom(1000), &marks, 0, 3000);
+    deck.track.loaded.loop = .{ .looping = .{ .in = 900, .out = 1412 } };
+    _ = renderBlocks(&deck, 100);
+    try testing.expectEqual(Loop{ .looping = .{ .in = 900, .out = 1412 } }, deck.track.loaded.loop);
+    deck.track.loaded.loop = .{ .looping = .{ .in = 900, .out = 3100 } };
+    _ = renderBlocks(&deck, 100);
+    try testing.expectEqual(Loop{ .looping = .{ .in = 1976, .out = 3000 } }, deck.track.loaded.loop);
+    // one that would go back to before what there is gives way too, at its end
+    var early = remaining(playingFrom(1000), &marks, 800, 3000);
+    early.track.loaded.loop = .{ .looping = .{ .in = 500, .out = 1500 } };
+    for (0..100) |_| {
+        const r = render(early, &idle, deck_limits, 0);
+        try testing.expect(r.first.? >= 1000 and r.first.? < 3000);
+        // never taken outside and put back, which would be a cut
+        try testing.expectEqual(@as(?Cut, null), r.taken);
+        early = r.deck;
+    }
+    // left by its key, the deck plays to the end and round again
+    deck = command_(deck, .reloop).deck;
+    try testing.expect(deck.track.loaded.loop == .set);
+    for (0..100) |_| {
+        const r = render(deck, &idle, deck_limits, 0);
+        try testing.expect(r.first.? < 3000);
+        deck = r.deck;
+    }
+    try testing.expect(deck.track.loaded.loop == .looping);
+}
+
+test "a pad, CALL, RELOOP and SEARCH to a place that can no longer be read are refused and the deck is as it was, now or on a beat to come; to a place that is there they are as ever" {
+    var marks = marksAt(256);
+    marks.points.set(.{ .hot_cue = 0 }, 9000, long_frames) catch unreachable;
+    marks.points.set(.{ .hot_cue = 1 }, 600, long_frames) catch unreachable;
+    marks.points.setLoop(0, 9000, 9500, long_frames) catch unreachable;
+    for ([_]bool{ false, true }) |plays| {
+        var deck = remaining(playingFrom(1000), &marks, 0, 3000);
+        if (!plays) deck = play(deck).deck;
+        if (!plays) _ = renderBlocks(&deck, 50);
+        for ([_]bool{ false, true }) |quantize| {
+            deck.quantize = quantize;
+            const far = commandWith(deck, &marks, .{ .pad = 0 });
+            try testing.expectEqual(@as(?Refused, .unreadable), far.refused);
+            try testing.expectEqual(deck, far.deck);
+            try testing.expectEqual(@as(?Refused, null), commandWith(deck, &marks, .{ .pad = 1 }).refused);
+        }
+        try testing.expectEqual(@as(?Refused, .unreadable), commandWith(deck, &marks, .{ .loop_call = .next }).refused);
+        var set = deck;
+        set.track.loaded.loop = .{ .set = .{ .in = 9000, .out = 9500 } };
+        try testing.expectEqual(@as(?Refused, .unreadable), commandWith(set, &marks, .reloop).refused);
+        // with SHIFT a tap of SEARCH is 20 s: past what there is
+        var shifted = deck;
+        shifted.shift = true;
+        shifted = commandWith(shifted, &marks, .{ .search = .forward }).deck;
+        const tapped = commandWith(shifted, &marks, .{ .search_up = .forward });
+        try testing.expectEqual(@as(?Refused, .unreadable), tapped.refused);
+        try testing.expect(!tapped.deck.holds.on(.search_forward));
+        try testing.expectEqual(deck.track, tapped.deck.track);
+    }
+}
+
+test "a stopped deck makes no loop; played from a place that can no longer be read it is put in the loop, on the beat it was on, a cut; and told the track can be read again it plays on past" {
+    const marks = marksAt(256);
+    var deck = play(playingFrom(5000)).deck;
+    _ = renderBlocks(&deck, 50);
+    deck.track.loaded.at = .{ .frame = 100 };
+    deck = remaining(deck, &marks, 2000, 6000);
+    _ = renderBlocks(&deck, 10);
+    try testing.expectEqual(Loop.none, deck.track.loaded.loop);
+    try testing.expectEqual(@as(u32, 100), deck.track.loaded.at.frame);
+    deck = play(deck).deck;
+    const r = render(deck, &idle, deck_limits, 0);
+    try testing.expectEqual(@as(?Cut, .reloop), r.taken);
+    try testing.expectEqual(Loop{ .looping = .{ .in = 4976, .out = 6000 } }, r.deck.track.loaded.loop);
+    // five lengths of the loop on from 100
+    try testing.expectEqual(@as(?u32, 5220), r.first);
+
+    var back = remaining(playingFrom(2900), &marks, 0, 3000);
+    back = nextOf(back, &marks, &idle, deck_limits, .{ .remains = null }, 0).deck;
+    _ = renderBlocks(&back, 10);
+    try testing.expectEqual(Loop.none, back.track.loaded.loop);
+    try testing.expect(back.track.loaded.at.frame > 3000);
+}
+
+test "a deck stopped as it comes to the end of what there is runs down past it and makes no loop" {
+    const marks = marksAt(256);
+    var deck = command_(playingFrom(2900), .{ .brake_ms = 200 }).deck;
+    deck = play(remaining(deck, &marks, 0, 3000)).deck;
+    _ = renderBlocks(&deck, 200);
+    try testing.expectEqual(Transport.stopped, deck.track.loaded.transport);
+    try testing.expect(deck.track.loaded.at.frame > 3000);
+    try testing.expectEqual(Loop.none, deck.track.loaded.loop);
+}
+
+test "slip's place underneath gone past what there is: the deck let go of is in the loop, and not silent" {
+    const marks = marksAt(256);
+    var deck = playingFrom(2000);
+    deck.slip = true;
+    deck = command_(deck, .reverse).deck;
+    try testing.expect(deck.holds.on(.rev_slip));
+    deck = remaining(deck, &marks, 0, 3000);
+    _ = renderBlocks(&deck, 12);
+    try testing.expect(deck.track.loaded.slip.?.frame > 3000);
+    deck = command_(deck, .reverse_up).deck;
+    for (0..50) |_| {
+        const r = render(deck, &idle, deck_limits, 0);
+        try testing.expect(r.first.? < 3000);
+        deck = r.deck;
+    }
+}
+
+test "a load has all of its track to come; frames that are none of the track's say nothing" {
+    const marks = marksAt(256);
+    const deck = remaining(playingFrom(384), &marks, 0, 3000);
+    try testing.expectEqual(@as(?Remains, null), command_(deck, .{ .load = .{ .of = lane0, .frames = long_frames } }).deck.track.loaded.remains);
+    try testing.expectEqual(@as(?Remains, null), remaining(playingFrom(384), &marks, 3000, 3000).track.loaded.remains);
+    try testing.expectEqual(@as(?Remains, null), remaining(playingFrom(384), &marks, 0, long_frames + 1).track.loaded.remains);
+    try testing.expectEqual(D.Deck{}, remaining(.{}, &marks, 0, 3000));
 }

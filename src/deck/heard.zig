@@ -618,6 +618,9 @@ fn misheard(t: *const Turn, names: *const [block]f32) ?[]const u8 {
         if (n >= walked.made) return "past the track's end is silence";
         if (!(name > -1 and name < @as(f32, @floatFromInt(now.frames)) + 1)) return "a sample heard is of the track";
         const place = Position.of(t.places[n]);
+        // but in a block that turns round inside it
+        const turns = (t.stepped.from > 0 and t.stepped.asked < 0) or (t.stepped.from < 0 and t.stepped.asked > 0);
+        if (now.remains) |there| if (now.transport == .playing and !turns and (place.frame < there.in or place.frame >= there.out)) return "a playing deck reads only what there is of a track that can no longer be read";
         // across a loop's seam and at the track's ends the kernel has frames of elsewhere, or none
         if (seam or place.frame < near or place.frame + near >= now.frames) continue;
         const at = @as(f64, @floatFromInt(place.fixed())) / @as(f64, @floatFromInt(unit));
@@ -651,7 +654,11 @@ fn anything(p: *Player, r: std.Random) D.Event {
             2 => r.intRangeAtMost(i32, -240, 240),
             else => r.intRangeAtMost(i32, -9_000, 9_000),
         },
-        4 => return .{ .marks = &file_marks },
+        4 => if (r.uintLessThan(u8, 4) != 0) return .{ .marks = &file_marks } else {
+            // no more of the track to come, of a part of it round anywhere, or all of it again
+            const in = r.uintLessThan(u32, track_frames);
+            return .{ .remains = if (r.uintLessThan(u8, 4) == 0) null else .{ .in = in, .out = in + r.intRangeAtMost(u32, 1, track_frames) } };
+        },
         // replies of the jog's that never came, or its link lost
         5 => if (r.boolean()) {
             p.seq +%= r.uintLessThan(u32, 5);
@@ -694,7 +701,7 @@ fn keyOf(command: D.Command) ?model.Holds.Slot {
 /// Whether an event may put a stopped deck elsewhere, which is no cut to say.
 fn moves(was: D.Deck, event: D.Event) bool {
     return switch (event) {
-        .marks => false,
+        .marks, .remains => false,
         // a key held its time
         .wake => was.holds.waiting(),
         .reply => |reply| reply.pressed.cue or reply.pressed.cue_up or reply.edges.moved != 0,
@@ -710,7 +717,7 @@ fn cues(event: D.Event) bool {
     return switch (event) {
         .reply => |reply| reply.pressed.cue,
         .command => |command| command == .pad or command == .loop_call,
-        .wake, .marks => false,
+        .wake, .marks, .remains => false,
     };
 }
 
@@ -766,7 +773,7 @@ fn mistaken(was: D.Deck, idle: *const D.Next, now_ns: u64, touch: bool, marks: *
                 // of two keys due at once one may be refused and the other not
                 alone = due <= 1;
             },
-            .reply, .marks => {},
+            .reply, .marks, .remains => {},
         }
         if (alone and (!std.meta.eql(same, n.deck) or !std.meta.eql(marks.*, marks_now.*) or !std.meta.eql(n.cut, cut))) return "an event refused changes nothing but its own key";
     }
