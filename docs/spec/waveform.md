@@ -71,7 +71,7 @@ Where a column's low, mid and high lie, and how loud each is.
 | Put together | the greatest of each, as for the peak: a wider size is made from the rows, without the sound |
 | Why the largest and not the power | in 10 ms the power of a 30 Hz note swings by half, and its largest sample falls by a fifth at most |
 | A rate with no sound above an edge, or whose edge is over three eighths of it: under 7,467 Hz for the upper, under 800 for the lower | the bands above it are 0, and the band below takes the rest. With an edge nearer to half the rate the filters would ring on for long |
-| From where | the track's start. Begun `runIn`, a fiftieth of a second, before a row, from rest, the row is the same to one level, whatever came before: so a part of a track can be made alone, by `split`, `rowFrame` and `level`. `Rows` counts from the track's start |
+| From where | the track's start. Begun `runIn`, a fiftieth of a second, before a row, from rest, the row is the same to one level, whatever came before at up to full scale: so a part of a track can be made alone, by `split`, `rowFrame` and `level`. `Rows` counts from the track's start |
 | Late by | 2 ms at the lower edge at most, which is the filters' own delay |
 
 **Measured**, 2027-01-02, on 15 whole tracks under open licences, 60.5 minutes, at 44,100 Hz and 200 rows a second, of the rows whose peak is above 8:

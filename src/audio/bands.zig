@@ -200,6 +200,9 @@ test "each side of an edge falls 24 dB an octave, as the filter's own law has it
 }
 
 test "a rate with no sound above an edge has none in the bands above it, and loses none" {
+    // an edge is there up to three eighths of the rate
+    try testing.expect(Edge.at(300, 799) == null and Edge.at(300, 800) != null);
+    try testing.expect(Edge.at(2_800, 7_466) == null and Edge.at(2_800, 7_467) != null);
     const at_5k = levelsOf(5_000, 997, 1);
     try testing.expectEqual(@as(f64, 0), at_5k[2]);
     try testing.expectApproxEqAbs(@as(f64, 1), at_5k[1], 0.01);
@@ -286,6 +289,8 @@ test "a click is in the row that its frame is in and no other, at a row's first 
         try testing.expectEqual(@as(u32, 3), rows.take(&frames, room.parts(frames.len), false, &out));
         try testing.expectEqual(@as(u32, 1), rows.take(&.{}, room.parts(0), true, &out));
         try testing.expectEqual(@as(u8, if (own == 3) 128 else 0), out[0].peak);
+        // told once more
+        try testing.expectEqual(@as(u32, 0), rows.take(&.{}, room.parts(0), true, &out));
         // and a track that ends with a row has no more of them
         rows = .begin(44_100, 200);
         try testing.expectEqual(@as(u32, 2), rows.take(frames[0..441], room.parts(441), false, &out));

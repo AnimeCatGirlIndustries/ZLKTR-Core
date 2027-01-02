@@ -72,7 +72,7 @@ pub const Rows = struct {
                 finished += 1;
             }
         }
-        if (last and self.at != model.waveform.rowFrame(self.number, self.rate_hz, self.per_second)) {
+        if (last and self.at > model.waveform.rowFrame(self.number, self.rate_hz, self.per_second)) {
             out[finished] = self.finish();
             finished += 1;
         }
