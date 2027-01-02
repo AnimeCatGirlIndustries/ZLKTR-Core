@@ -12,7 +12,7 @@ BLOCK = 4096
 
 def body(length):
     """Bytes that differ from block to block."""
-    return bytes((i * 31 + (i >> 8) * 7 + 5) & 0xFF for i in range(length))
+    return bytes((i * 31 + (i >> 8) * 7 + (i >> 16) * 13 + 5) & 0xFF for i in range(length))
 
 
 def entry(kind, form, method, part, rate, key, frames, skip, length):
@@ -30,8 +30,8 @@ def entry(kind, form, method, part, rate, key, frames, skip, length):
 
 
 print("# Entries of a pack, as docs/spec/pack.md has them. Made by tools/pack_vectors.py, apart")
-print("# from the Zig code. A body's byte i is (i * 31 + (i >> 8) * 7 + 5) mod 256. Given are the")
-print("# head with its hashes, as hex, and the XxHash64 of the whole entry with its zeros.")
+print("# from the Zig code. A body's byte i is (i * 31 + (i >> 8) * 7 + (i >> 16) * 13 + 5) mod")
+print("# 256. Given are the head with its hashes, as hex, and the XxHash64 of the whole entry with its zeros.")
 print("# kind form method part rate key frames skip body-length entry-length head whole")
 KEY = 0x0123456789ABCDEF
 CASES = [

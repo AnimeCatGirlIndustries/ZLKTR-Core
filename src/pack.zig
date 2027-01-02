@@ -18,7 +18,7 @@ const fixed_bytes = checked_bytes + hash_bytes;
 const part_bit: u8 = 1;
 /// The longest head with its hashes.
 pub const head_bytes_most = fixed_bytes + hash_bytes * (body_bytes_most / block_bytes);
-/// Room for the longest head as `write` makes it, to the block where its body begins.
+/// Room for the longest head as `Entry.of` makes it, to the block where its body begins.
 pub const head_room = std.mem.alignForward(u32, head_bytes_most, block_bytes);
 
 /// What an entry's body is. A number is never given twice.
@@ -49,15 +49,16 @@ pub const What = struct {
     /// What the entry is counted in. 0 for a kind that is not of a track's sound.
     rate_hz: u32,
     key: AudioKey,
-    /// The track's, at that rate, counted behind `skip` samples left out at the file's start.
+    /// The track's, at that rate.
     frames: u64,
+    /// The file's own samples, at its own rate, that are left out at its start.
     skip: u32,
 };
 
 pub const Error = error{
     /// Other bytes than an entry begins with.
     NotAnEntry,
-    /// An entry of a layout that this build does not read.
+    /// A whole entry, of a layout or with a bit that this build does not know.
     AnotherLayout,
     /// A value out of its bounds, or a check that does not hold.
     Malformed,
@@ -101,7 +102,6 @@ pub const Head = struct {
     pub fn bytes(first: []const u8) Error!u32 {
         if (first.len < fixed_bytes) return error.CutShort;
         if (!std.mem.eql(u8, first[0..4], &constants.mark)) return error.NotAnEntry;
-        if (first[4] != constants.layout or first[5] & ~part_bit != 0) return error.AnotherLayout;
         const body = std.mem.readInt(u32, first[36..40], .little);
         if (body > body_bytes_most) return error.Malformed;
         return Layout.of(body).head_bytes;
@@ -115,6 +115,8 @@ pub const Head = struct {
         const hashes = head[fixed_bytes..];
         if (std.mem.readInt(u64, head[checked_bytes..fixed_bytes], .little) != check(head[0..checked_bytes], hashes))
             return error.Malformed;
+        // behind the check, so that a damaged head is never taken for a newer program's
+        if (head[4] != constants.layout or head[5] & ~part_bit != 0) return error.AnotherLayout;
         const kind: Kind = @fromBackingInt(std.mem.readInt(u16, head[6..8], .little));
         const rate_hz = std.mem.readInt(u32, head[12..16], .little);
         if (rate_hz == 0 and kind.timed()) return error.Malformed;
@@ -245,7 +247,7 @@ comptime {
 const testing = std.testing;
 
 fn fill(body: []u8) void {
-    for (body, 0..) |*b, i| b.* = @truncate(i *% 31 +% (i >> 8) *% 7 +% 5);
+    for (body, 0..) |*b, i| b.* = @truncate(i *% 31 +% (i >> 8) *% 7 +% (i >> 16) *% 13 +% 5);
 }
 
 /// The entry's bytes as they lie in a pack.
@@ -426,6 +428,11 @@ test "a head cut short, or whose length says anything, is refused with no read p
     }
 }
 
+/// The check made good again over a head of one block that was changed.
+fn remake(given: *[fixed_bytes + hash_bytes]u8) void {
+    std.mem.writeInt(u64, given[checked_bytes..fixed_bytes], check(given[0..checked_bytes], given[fixed_bytes..]), .little);
+}
+
 test "what is no entry, one of another layout, and one of no rate, each by its name" {
     const body = [_]u8{1};
     var held: [head_room]u8 = undefined;
@@ -437,16 +444,25 @@ test "what is no entry, one of another layout, and one of no rate, each by its n
     try testing.expectError(error.NotAnEntry, Head.read(&zeros));
     given[0] = 'z';
     given[4] = 2;
+    try testing.expectError(error.Malformed, Head.read(&given)); // damage, not a newer layout
+    remake(&given);
     try testing.expectError(error.AnotherLayout, Head.read(&given));
     given[4] = 1;
-    given[5] = 2;
-    try testing.expectError(error.AnotherLayout, Head.read(&given));
+    for (1..8) |bit| {
+        given[5] = @as(u8, 1) << @intCast(bit);
+        try testing.expectError(error.Malformed, Head.read(&given));
+        remake(&given);
+        try testing.expectError(error.AnotherLayout, Head.read(&given));
+    }
     given[5] = 0;
+    remake(&given);
     _ = try Head.read(&given);
-    // its check made good again, so that the rate alone is what is wrong
     @memset(given[12..16], 0);
-    std.mem.writeInt(u64, given[checked_bytes..fixed_bytes], check(given[0..checked_bytes], given[fixed_bytes..]), .little);
-    try testing.expectError(error.Malformed, Head.read(&given));
+    for ([_]u8{ 1, 2 }) |kind| {
+        given[6] = kind;
+        remake(&given);
+        try testing.expectError(error.Malformed, Head.read(&given));
+    }
 }
 
 test "a kind that this build does not know is read" {
@@ -472,6 +488,7 @@ test "where the next entry goes: a new pack, one with room, one grown by a step 
     try testing.expectEqual(Place{ .at = 3 * step, .size = 4 * step }, place(3 * step, step, b).?);
     try testing.expectEqual(Place{ .at = 0, .size = 5 * step }, place(0, 5 * step, b).?);
     try testing.expectEqual(Place{ .at = most - b, .size = most }, place(most - b, most - step, b).?);
+    try testing.expectEqual(Place{ .at = most - b, .size = most }, place(most - b, most, b).?);
     try testing.expectEqual(@as(?Place, null), place(most - b, most, 2 * b));
     try testing.expectEqual(@as(?Place, null), place(most, most, b));
     // a file whose length is no step stays so while there is room

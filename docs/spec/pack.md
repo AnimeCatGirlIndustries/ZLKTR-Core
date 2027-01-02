@@ -15,14 +15,14 @@ All numbers little-endian.
 |---:|---:|---|
 | 0 | 4 | `zlkp` |
 | 4 | 1 | the layout of this head: 1. Its audio keys are of [rule](audio-key.md) 1; another rule is another layout |
-| 5 | 1 | bit 0: the body is a part of what its form has, as a player makes it: [a waveform's peaks alone](library.md#6-what-is-kept-beside-the-database). It is used, and a whole one takes its place. The other bits are 0 |
+| 5 | 1 | bit 0: the body is a part of what its form has, as a player makes it: [a waveform's peaks alone](library.md#6-what-is-kept-beside-the-database). It is used until there is a whole one. The other bits are 0 |
 | 6 | 2 | the kind, below |
 | 8 | 2 | the form of the body: the kind's own number, which its page states |
-| 10 | 2 | the method that made it: a newer one makes the entry again, and a reader does not ask |
-| 12 | 4 | the rate, Hz, that the entry is counted in: that of the file whose audio it is, and never of a converted copy; of a player's part, 44,100 |
+| 10 | 2 | the method that made it. A reader does not ask |
+| 12 | 4 | the rate, Hz, that the entry is counted in: the own one of the file whose audio it is, and never a converted copy's; 44,100 of what a player makes, a part or a whole, from the sound it holds |
 | 16 | 8 | whose it is: the audio key |
 | 24 | 8 | the track's frames at that rate |
-| 32 | 4 | the samples left out at the file's start (`skip`), under which the frames are counted |
+| 32 | 4 | `skip`: the samples left out at the file's start, always the file's own samples at its own rate, whatever the rate above. The frames are counted from behind them |
 | 36 | 4 | the body's length, 0 to 8,388,608 |
 | 40 | 8 | the check of the head: XxHash64, seed 0, of the 40 bytes before it and then of the hashes behind it |
 | 48 | 8 for each block of the body | each block's hash |
@@ -52,8 +52,10 @@ sample index and [the jog's artwork](drive.md#a-tracks-artwork-for-a-decks-jog).
 | The head | its first block is read at the place that the store gives. `Head.bytes` says from it how long the head is, and what is missing is read. Then `Head.read` checks it whole |
 | Is it the one asked for | the kind, the form and the audio key are compared by the reader with what it wants (`Head.is`), never taken from the entry |
 | A block | is read by its number, and checked with its hash before any of it is used (`Head.passes`) |
-| What does not pass | is as if it were not there, and is made again. It is never an error that stops a load. The reasons are told apart, to be counted: `NotAnEntry`; `AnotherLayout`, or a bit that is not known; `Malformed`, a length out of its bounds, a waveform with a rate of 0, a check that does not hold; `CutShort`, fewer bytes than the head has |
-| A newer program's | one whose layout, form or method is greater than the reader's own is not replaced by it. What it cannot use it does without |
+| What does not pass | is as if it were not there, and is made again. It is never an error that stops a load. The reasons are told apart, to be counted: `NotAnEntry`; `AnotherLayout`, a whole head of another layout, or with a bit that is not known; `Malformed`, a length out of its bounds, a waveform with a rate of 0, a check that does not hold; `CutShort`, fewer bytes than the head has |
+| What replaces one | a whole one takes the place of a part, whatever method made either, and a part never takes a whole one's. Else an entry of the greater form, and of one form the greater method, takes the place of the lesser |
+| A newer program's | one of another layout, or with a bit, that the reader does not know is not replaced by it, nor is a whole one of a greater form or method. What it cannot use it does without |
+| In every layout | the mark, the layout, the body's length and its bound, the check and the hashes stay where they are and as they are. So a head is checked before its layout is looked at, and a damaged one is made again, never taken for a newer program's |
 
 No step reads outside what it was given, whatever the bytes say.
 
