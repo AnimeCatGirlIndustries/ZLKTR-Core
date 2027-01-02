@@ -237,7 +237,7 @@ pub fn nameOk(name: []const u8) bool;
 
 | What it does | |
 |---|---|
-| A change of address | keeps the peers, so a lease renewed does not empty a laptop's table. The address lost lets them go |
+| A change of address | keeps the peers, so a lease renewed does not empty a laptop's table. The address lost lets them go. Both programs let them go at a change as well, since the link may have changed with it: the deck gives none before the new one, and the desktop begins anew |
 | The announcement | the PTR, SRV, TXT and A, in one datagram. A question for the host's A is answered with the same |
 | A peer | is kept from one datagram that gives the PTR, SRV and TXT and an A for the SRV's target. Heard again with nothing new but its expiry, it is no change |
 | TXT | is read as the profile says: keys without regard to ASCII case, the first of a duplicate, a `uid` of exactly 16 hexadecimal digits, a `name` that `nameOk` takes. An SRV port of 0 is no endpoint |

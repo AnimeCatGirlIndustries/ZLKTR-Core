@@ -107,7 +107,7 @@ the design on a host: `src/pictures.zig`, a program of its own and no part of th
 | What is made up | all a case says: the rows, the names, the code, and the track, whose grid and waveform are worked out from formulas. Nothing is taken from a drive, a library or a unit, and no time is read, so a build gives the same pictures each time |
 | A PNG | red, green and blue a byte each, its rows stored and not packed: 1.2 MB for an 800 by 480 picture |
 | The directory | a picture there of a case since renamed or removed stays until it is deleted by hand |
-| Never in Git | a picture is an answer to a build. No test compares one with a file |
+| Never in this repository | a picture is an answer to a build. No test compares one with a file. The umbrella's manual keeps packed copies of those it shows, made anew by its `tools/manual-pictures`, so a case's name is the manual's too |
 
 It says what a screen looks like by the rules. How colours, sharpness and a finger's reach
 are on the panel is judged on the unit.
