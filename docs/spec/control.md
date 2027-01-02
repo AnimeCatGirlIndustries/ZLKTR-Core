@@ -1,119 +1,113 @@
-# control: what a deck's controls mean
+# What a deck's controls mean
 
-What a controller's knobs, keys and slider mean to a deck, with no controller's bytes in it:
-an absolute control that catches up with the value it sets; a key held, with a cool-down
-after it is let go; a tempo slider's reading as where it stands, and the tempo a slider
-there asks over a deck's range; a deck's vinyl times
-(brake, start, lift), their lock and the presets. The deck program reads the XDJ-XZ's
-controls through these; the desktop sets the same times and shows the same presets; another
-controller is these with its own numbers. How they behave at the XDJ-XZ's controls is in
-`zlktr-xz`'s `docs/components/deck/spec/controls.md`, "The controls thread's state", and what the
-screen says of the vinyl times in its `screen.md`.
+Status: Built.
+Source: `src/control.zig`, `src/control/`.
 
-| File | Holds |
+What a player's knobs, keys and sliders mean to a deck, with no player's bytes in it: a control that
+catches up with the value it sets, a key that counts as kept up for a moment after it is let go, the tempo
+that a slider asks, a search's numbers, and a deck's brake, start and lift with their presets and lock. A
+target reads its own controls and gives its own numbers. Which control is which is the target's map.
+
+## Implements
+
+| Definition | Here |
 |---|---|
-| `src/control.zig` | the map: `catchup`, `hold`, `search`, `tempo`, `vinyl` |
-| `control/catchup.zig` | `Line`, `Curve`, `value`, `Catch`, `Turned`: an absolute control's reading as a value, its dead band and stop zones, its catch-up |
-| `control/hold.zig` | `Hold`: up, down, or cooling until a time |
-| `control/search.zig` | `Numbers`: SEARCH's hold time and how far a tap takes a deck, one definition for every program ([deck.md](deck.md), "Search") |
-| `control/tempo.zig` | `Calibration`, `travel`, `place`, `over`, `ranges_ppm`, `range_default`, `next`: a slider's reading as where it stands in its travel, the tempo a slider there asks over a range, and the ranges a deck goes through |
-| `control/vinyl.zig` | `Knob`, `Times`, `Preset`, `PresetTimes`, `presets`, `most`, `names`, `Kept`, `Vinyl`: the brake, start and lift, the lock, the presets, the knob that sets them, and what the settings table keeps of them |
+| spec:deck/brake-start-lift#catches "reaches the time or passes it" | `catchup.Catch.turned` |
+| spec:deck/brake-start-lift#caught-anew "the control is caught only if it asks the time there is" | `Catch.uncatch`, after a preset, an unlock and times put back; `Catch.follow`, when what it sets has changed |
+| spec:deck/brake-start-lift#sets-locked "Where the control stands is remembered" | `Vinyl.turned`: the place is read, and nothing is caught or set |
+| spec:deck/brake-start-lift#preset "The lift's stays" | `Vinyl.choose`. A `PresetTimes` has no lift |
+| spec:deck/brake-start-lift#preset-locked "nothing" | `Vinyl.choose` |
+| spec:deck/brake-start-lift#lock "The times stay" and spec:deck/brake-start-lift#unlock "The times stay" | `Vinyl.toggleLock` |
+| spec:deck/brake-start-lift#span "A time is from 0 to 5 s" | the rows `vinyl.*` of `src/settings.zig` have the span and the times a deck begins with. `vinyl.most` reads it |
+| spec:deck/brake-start-lift#one-control "One control may set all three" | `vinyl.Knob`, given with each reading |
+| spec:deck/brake-start-lift#short-lift "more finely near 0" | `Vinyl.curve`: the lift on `.square`, the other two on `.line` |
+| spec:deck/brake-start-lift#times-kept "kept with a drive's settings" | `vinyl.Kept`, `Vinyl.kept` and `Vinyl.apply`. When they are put back is the caller's |
+| spec:deck/tempo#middle-holds "asks exactly zero" | `tempo.place`, `hold` readings either side of the middle |
+| spec:deck/tempo#range-steps "the first after the last" | `tempo.next`, over the options of the row `tempo.range` |
+| spec:deck/search#tap-beats "it jumps 4 beats" and spec:deck/search#tap-no-grid "it jumps 2 s" | `search.Numbers`, `tap_beats` and `tap_no_grid_ms` |
+| spec:deck/search#tap-step "a 150th of a second" and spec:deck/search#tap-far "it jumps 20 s" | `steps_a_second`, `large_ms` |
+| spec:deck/search#kept-time "330 ms" and spec:deck/search#heard-and-skips "133 ms" | `hold_ms`, and `scan_heard_ms` with how far a skip goes either way |
 
-The first file is `catchup`, not `catch`: `catch` is a word of Zig's own and cannot name a
-declaration.
-
-| Caller | For |
-|---|---|
-| `zlktr-xz`, `src/deck/control/step.zig` | each deck's `Vinyl` and its two `Hold`s (SHIFT, JOG MODE) in the controls' state; each knob reading to `Vinyl.turned`; each slider reading to `tempo.place` with that slider's calibration |
-| `src/scene/overlay.zig` | what the overlay draws of a deck: its `Vinyl` (the times, the lock, the knob's place and whether it is caught) |
-| `zlktr-xz`, `src/deck/config.zig` | the XDJ-XZ's numbers, given as parameters (the knob's top and band, the cool-down, each slider's calibration, the hold and the range) |
-| the desktop | the same times and presets shown and set, kept through the settings table's `vinyl.*` rows |
+That a tempo's slider is caught is the deck's own ([deck.md](deck.md)).
 
 ## Interfaces
 
-Every type is a value; nothing allocates, does I/O or reads a clock. A time is an argument, a
-`units.MonoNs`. No float: a value is an integer, a wide product is taken in `i64` or `u64`.
+Every type is a value that the caller keeps and gives back. Nothing allocates, does I/O or reads a clock: a
+time is an argument, a `units.MonoNs`. There is no float.
 
-| Type | Is | Kind |
-|---|---|---|
-| `catchup.Line` | `top: u16` (its highest reading), `band: u16` (readings that are no change, and each stop zone's width), `most: u32` (the value at the top stop) | value |
-| `catchup.Curve` | `.line` or `.square`: between the stop zones the value rises with the reading, or with its square over the same range (fine near the bottom, every value still reached) | enum |
-| `catchup.value(line: Line, curve: Curve, reading: u16) u32` | within `band` of 0 it is 0; within `band` of `top`, or above, `most`; between, the curve. A reading above `top` is `top`; a `Line` with no room between its zones is all stops, never a fault | function |
-| `catchup.Turned` | `moved: bool` (a value moved: a hand's change), `seen: bool` (a change past the band, not a level: what shows the overlay) | value |
-| `catchup.Catch` | `reading: ?u16` (its last change's, clamped to `top`), `place: ?u32` (its place as a value on the curve of what it sets), `caught: bool` | value |
-| `Catch.turned(self: *Catch, line: Line, curve: Curve, held: *u32, reading: u16, level: bool) Turned` | a reading taken; `held` set when the control has caught it and moved it | method |
-| `Catch.follow(self: *Catch, line: Line, curve: Curve, held: u32) void` | what the control sets has changed: its place read on the new curve, caught only if it stands on `held` | method |
-| `Catch.uncatch(self: *Catch, held: u32) void` | the value changed under it (a preset, an unlock, a drive's file): caught only if it stands on it | method |
-| `hold.Hold` | `.up`, `.down`, `.cooling: units.MonoNs` (held until then) | union |
-| `Hold.next(self: Hold, is_down: bool, now: units.MonoNs, cool_down_ns: u64) Hold` | down is `.down`; let go after down cools for `cool_down_ns` (saturating at the clock's end); up told again does not start it over | method |
-| `Hold.holding(self: Hold, now: units.MonoNs) bool` | down, or cooling and not yet past | method |
-| `tempo.Calibration` | one slider's readings: `bottom`, `centre`, `top` (`u16`) | value |
-| `tempo.travel` | 1,000,000: a slider at a stop, in the parts a place is counted in | value |
-| `tempo.place(cal: Calibration, hold: u16, reading: u16) i32` | where the slider stands: 0 within `hold` readings of the centre; past it a line to `-travel` at the top and `+travel` at the bottom; held at each beyond its stop, and on a side with no room past the hold | function |
-| `tempo.over(range_ppm: u32, at: i32) i32` | the tempo a slider at `at` asks over a range, in parts a million of the track's own speed: `range_ppm * at / travel` towards 0. A place past the travel asks the range; a range above `maxInt(i32)` is taken as it. The deck calls it with its own range (deck.md, "The tempo's range") | function |
-| `tempo.ranges_ppm`, `tempo.range_default`, `tempo.next(range: u8) u8` | the ranges a deck goes through, each the tempo at the slider's stop in parts a million, made from the options of the settings row `tempo.range` (60,000, 100,000, 160,000 and 500,000); the row's default, a range's place; the range TEMPO RANGE takes after one, the first after the last | values, function |
-| `vinyl.Knob` | `.brake`, `.start`, `.lift`: what the knob sets | enum |
-| `vinyl.Times` | `brake_ms`, `start_ms`, `lift_ms` (`u16`): the time to lose, gain, and regain after a let-go, a speed of one; each defaults to its row's default. A deck holds them as this (`Deck.times`) | value |
-| `vinyl.Preset`, `vinyl.PresetTimes`, `vinyl.presets` | `.immediate` (0, 0), `.turntable` (700, 700), `.power` (4,000, 2,000): `PresetTimes{ brake_ms, start_ms }`, never the lift; `presets` a const `std.enums.EnumArray(Preset, PresetTimes)`; `Preset.times()`, `Preset.holds(vinyl) bool` | enum, data |
-| `vinyl.most(knob: Knob) u32` | the longest time a knob, a preset or a drive sets as `knob`: its row's `max` | function |
-| `vinyl.names`, `vinyl.Kept` | the four rows' names, each found in the table at compile time (a missing one does not compile); `Kept{ times: Times, locked: bool }`, with `Kept.of(Table, values: *const Table.Values, deck) Kept` and `kept.into(Table, values: *Table.Values, deck)` for a table `settings.Settings(decks)` | value |
-| `vinyl.Vinyl` | `times: Times`, `locked: bool` (its row's default), `knob: catchup.Catch`, `sets: Knob` (what the knob set when its catch was last worked out) | value |
-| `Vinyl.of(self: Vinyl, knob: Knob) u32`, `Vinyl.curve(knob: Knob) catchup.Curve` | the time the knob sets as `knob`; its curve, the lift on `.square`, the brake and start on `.line` | method, function |
-| `Vinyl.follow(self: *Vinyl, line: catchup.Line, sets: Knob) void` | what the knob sets is now `sets`: if it changed, `Catch.follow` on the new curve; for a caller that changes it without a reading (SHIFT or JOG MODE pressed) | method |
-| `Vinyl.turned(self: *Vinyl, line: catchup.Line, reading: u16, level: bool, sets: Knob) catchup.Turned` | `follow(line, sets)`, then the reading to that time, the line's `most` held to `most(sets)`; locked, the place is read but nothing is caught or set, and `seen` still says a change | method |
-| `Vinyl.choose(self: *Vinyl, preset: Preset) void`, `Vinyl.toggleLock(self: *Vinyl) void` | a preset refused while locked; the lock always toggles, and unlocked uncatches; a preset taken uncatches | method |
-| `Vinyl.apply(self: *Vinyl, from: Kept) void`, `Vinyl.kept(self: Vinyl) Kept` | from and to the settings table's `vinyl.brake_ms`, `vinyl.start_ms`, `vinyl.lift_ms`, `vinyl.locked`; `Kept.of` holds a time past its row's `max` to the `max`; the knob uncatches. The names, defaults and ranges are that table's ([src/settings.zig](../../src/settings.zig)), never repeated here: the code reads them from its rows, and keeps them in a small `Kept` struct read from and written to the table's `Values` | method |
-
-Lifetimes: none outlives a call but the caller's own values; `Catch`, `Hold` and `Vinyl` are
-the caller's, kept in its state and handed back each call.
-
-## Rules
-
-| Rule | How |
+| Type or call | Is |
 |---|---|
-| The knob is absolute and catches up | after the start, a preset, an unlock, a drive's file, or what it sets changing, it sets nothing until its reading reaches or passes the held value; never read before, only on it |
-| A dead band, for a change and a level alike | a reading within `band` of the last change's is nothing. A level (a link's first reply, or the first after lost replies) past the band is taken and shows nothing; the very first reading is taken whatever it is |
-| A held value at either end is reached | each stop zone is `band` wide, so a pot resting short of its stop still reaches 0 or `most` |
-| No float | the square in `u64`; the slider's line `travel * along / whole` and the range's share `range_ppm * at / travel` in `i64` |
-| A reading out of range is clamped | above `top` is `top`; a slider past a stop is held at that stop; a time past its row's `max`, from a drive or a knob whose `most` is larger, is the `max`. Never a panic or an assert on a caller's number |
-| The presets are data | a const table both programs show. A preset is never stored: what is kept is the times and the lock, so no preset has a stored number |
-| Machine numbers are parameters | the knob's `Line`, the cool-down, each `Calibration` and the slider's hold come from the caller; the ranges are the settings table's |
-| Times | every time is `units.MonoNs`; `Hold`'s cool-down a parameter in ns |
+| `catchup.Line` | a control's numbers: `top`, its highest reading; `band`, the readings that are no change and the width of each stop's zone; `most`, the value at the top stop |
+| `catchup.Curve` | `.line`, the value rising with the reading, or `.square`, with its square: fine near the bottom, and every value still reached |
+| `catchup.value(line, curve, reading)` | the value a reading asks |
+| `catchup.Catch` | a control: its last change's `reading`, its `place` as a value, and whether it is `caught` |
+| `Catch.turned(line, curve, held, reading, level)` | takes a reading, and sets `held` when the control has caught it and moved it. Gives `Turned`: `moved`, a hand changed the value; `seen`, a hand turned it, which is what shows a panel |
+| `Catch.follow(line, curve, held)` | what the control sets has changed: its place is read again on the new curve |
+| `Catch.uncatch(held)` | the value changed under it |
+| `hold.Hold` | a key: `.up`, `.down`, or `.cooling` until a time |
+| `Hold.next(is_down, now, cool_down_ns)` | the key after a reading |
+| `Hold.holding(now)` | whether it counts as kept up |
+| `tempo.Calibration` | a slider's readings at its `bottom`, `centre` and `top` |
+| `tempo.place(cal, hold, reading)` | where the slider stands, from `-travel` at the top to `+travel` at the bottom. `travel` is 1,000,000 |
+| `tempo.over(range_ppm, at)` | the tempo a slider there asks over a range, in parts a million of the track's own speed |
+| `tempo.ranges_ppm`, `tempo.range_default`, `tempo.next(range)` | the ranges, the one a deck begins at, and the one after another |
+| `search.Numbers` | a search's numbers, each in the source with its unit. A deck takes them as they stand |
+| `vinyl.Times` | `brake_ms`, `start_ms`, `lift_ms` |
+| `vinyl.Preset`, `vinyl.presets` | `.immediate`, `.turntable`, `.power`, and the two times of each. `Preset.holds(vinyl)` says whether the times there are, are a preset's |
+| `vinyl.Vinyl` | a deck's: its `times`, whether they are `locked`, the `knob` as a `Catch`, and what it `sets` |
+| `Vinyl.turned(line, reading, level, sets)` | a reading to the time that the knob sets |
+| `Vinyl.follow(line, sets)` | what the knob sets is now `sets`, with no reading: another key was pressed |
+| `Vinyl.choose(preset)`, `Vinyl.toggleLock()` | a preset, and the lock |
+| `vinyl.Kept` | the times and the lock as a table of settings has them, from it (`of`) and into it (`into`). `Vinyl.apply` and `Vinyl.kept` go to and from it |
 
-## What stays in zlktr-xz
+## Behaviour
 
-The control map (which byte is which control), the touch screen's routing (the panel's
-geometry), the controls thread, the step, and every XDJ-XZ number.
+### A control that catches up
+
+- It sets nothing until its reading reaches or passes the value that is held, and follows it from then on.
+  A control that has never been read is caught only when its first reading is on the value.
+- A reading within `band` of the last change's is nothing.
+- A level is a reading that nobody made: a link's first reply, or the first after replies were lost. Past
+  the band it is taken and is not `seen`. The very first reading is taken whatever it is.
+- Each stop has a zone `band` wide. So a knob that rests short of its stop still reaches 0 or `most`, and a
+  value held at either end can be caught.
+- A reading above `top` is `top`. A `Line` with no room between its zones is all stops.
+
+### A key let go
+
+A key let go after it was down counts as kept up for the cool-down. One that is told up again does not begin
+it anew. A cool-down past the clock's end stops there.
+
+### A slider
+
+- Within `hold` readings of its centre it stands at 0. Past that it goes in a line to either stop, and a
+  reading past a stop is the stop. On a side with no room past the hold it is at that stop.
+- `over` rounds towards 0, and a place past the travel asks the range.
+
+### The times
+
+- The names, spans and first values of the three times and the lock are rows of `src/settings.zig`. A name
+  that is not there does not compile.
+- A time read from a table past its row's most is the most.
+- A preset is not stored: what is kept is the times.
+
+## Limits and budgets
+
+Every call is a few whole-number operations, in 64 bits where a product needs them. No reading, time or
+calibration a caller can give is a fault.
 
 ## How it is checked
 
-Pure tests beside each file, each at the parameters it
-names:
-
-- the line's stops and zones, and its monotony for both curves;
-- the square's step at a lift of 100 ms (about 13 ms past the band, against about 45 on the
-  line);
-- catch-up on and over the value, either way;
-- the band for a change and for a level;
-- a held value at either end caught at its stop;
-- `follow` rereading the place;
-- the lock and the presets;
-- `Hold`'s cool-down, and a level not restarting it;
-- the slider's hold, its first step past it, and each stop.
-
-The XDJ-XZ's numbers, each given in the test: the knob's band 8, top 1,023,
-most 5,000 ms; the lift's default 100 ms; SHIFT's cool-down 500 ms; each slider's calibration
-(left 17, 8,130, 16,354; right 15, 7,678, 16,337), the hold 96 and the range 100,000 ppm.
-Also: a reading above the top and a line with no room between its zones; a cool-down
-past the clock's end; a calibration with no room past its hold, and the widest range; the
-presets' table; the vinyl kept through `settings.Settings(2)`'s rows, one deck at a time; a
-time past its row's range held to it.
-
-Then the deck's 32-bit tests in the ARMv7 container, and `zlktr-xz`'s whole emulator check.
+The tests beside each file, at numbers that each test gives: both curves rising throughout and the square's
+fineness near 0; the catch on a value and over it, from either side, and at either end; the band for a turn
+and for a level; `follow` reading the place again; the lock and the presets; a cool-down not begun anew, and
+one past the clock's end; a slider's hold, its first step past it, each stop, and a calibration with no
+room; times through a table of settings, one deck at a time, and one past its span. They run on the host and
+in the deck's 32-bit build.
 
 ## Open
 
-- Whether a preset chosen uncatches the knob (today) or lets a turn update the time is the
-  owner's question in `zlktr-xz`; it changes `Vinyl.choose` alone.
-- The step's own rules (what a SHIFT, a slider, a knob mean to a deck) follow once
-  `zlktr-xz`'s step takes a controller's vocabulary in place of the XDJ-XZ's map.
+| Open | Settled by |
+|---|---|
+| Whether the next turn after a preset should take the time over, and not wait to reach it. It changes `Vinyl.choose` alone | [the definition's open point](../../../docs/specs/deck/brake-start-lift.md#open) |
+| What a key, a knob and a slider do to a deck, in the words of no player: today each target's own step says it | the interface, when a deck's vocabulary moves here |

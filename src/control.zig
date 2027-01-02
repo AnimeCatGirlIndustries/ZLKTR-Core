@@ -8,7 +8,7 @@
 //!   catchup  `Line`, `Curve`, `value`, `Catch`, `Turned`: an absolute control and its catch-up
 //!   hold     `Hold`: up, down, or cooling until a time
 //!   search   `Numbers`: SEARCH's hold time and how far a tap goes
-//!   tempo    `Calibration`, `Line`, `ppm`: a slider's reading as parts a million of the track's speed
+//!   tempo    `Calibration`, `place`, `over`, `next`: a slider's reading as where it stands, the tempo it asks, and the ranges
 //!   vinyl    `Knob`, `Times`, `Preset`, `presets`, `Kept`, `Vinyl`: the brake, start and lift, the lock, the presets
 pub const catchup = @import("control/catchup.zig");
 pub const hold = @import("control/hold.zig");
