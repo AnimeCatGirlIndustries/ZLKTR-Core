@@ -1,102 +1,72 @@
-# decoders: a file's frames out of its bytes
+# A file's frames out of its bytes
 
-[`src/audio/pcm.zig`](../../src/audio/pcm.zig), [`src/audio/flac.zig`](../../src/audio/flac.zig), [`src/mp3.zig`](../../src/mp3.zig). The decoding side, after the
-reading side ([audio.md](audio.md)): a WAV's or an AIFF's frames unpacked, a FLAC frame
-decoded, an MP3's frames decoded by the vendored minimp3. Each is handed bytes its caller
-holds and the facts `audio.parse` gave, and writes the frames into the caller's memory.
-The deck's loader decodes a file this way as it arrives through its load window, a page's
-frames at a time, but for one in the page form ([audio-form.md](audio-form.md)), whose bytes
-it stores; the desktop decodes the same files the same way to make a library's
-waveforms ([waveform.md](waveform.md)) and to play a preview.
+Status: Built.
+Source: `src/audio/decoding.zig`, `src/audio/pcm.zig`, `src/audio/flac.zig`, `src/mp3.zig`.
 
-| File | Holds |
+A file's frames for a run of them, out of as much of the file as has arrived: a WAV's and an AIFF's
+unpacked, a FLAC's and an MP3's decoded in order. The player's loader and a desktop's converter have a
+file's frames by this one path. What a file is, [its start](audio.md) has said.
+
+## Implements
+
+| Definition | Here |
 |---|---|
-| `audio/pcm.zig` | `unpack`, beside `Info`: a WAV's or an AIFF's frames at 24-bit scale |
-| `audio/flac.zig` | beside `Info`, `parse` and `Blocks`: `FrameError`, `FrameHeader`, `Frame`, `Samples`, `frameHeader`, `decode`: a frame's header checked against itself and the file, and the frame decoded |
-| `src/mp3.zig`, `third_party/minimp3/` | `Decoder`: MP3 frames one after another through minimp3. A module of its own, `zlktr_mp3`, since it links C (design.md, "How a piece arrives"), as the library's database is; never reached from `src/root.zig` |
-
-| Caller | For |
-|---|---|
-| `audio/decoding.zig` (`Decoding`), below | `pcm.unpack` for a run's frames out of the window; `flac.decode` and the MP3 decoder's `frame` a frame at a time, each from the byte the last ended at, and again from a resume point |
-| `zlktr-xz`, `src/deck/disk/Loader.zig` | `Decoding` for a page's frames as a file not in the page form arrives through its load window, a frame a call with its clock looked at between calls |
-| `audio/converting.zig`, the desktop's converter | `Decoding` over a file front to back, with no bound a call ([audio-form.md](audio-form.md)) |
-| `zlktr-xz`, `tests/encoded/` | the loader's decoding over the reference encoders' files: stays there, as a check of the program's path |
-| the desktop | the same three over a file read front to back, for its waveforms; and from a resume point for a preview |
+| spec:audio/files-that-play#flac-damaged "A FLAC is read no further than a block of sound that does not decode" | `lost`, with `failed` |
+| spec:audio/files-that-play#cut-is-silence "What it lacks is silence, up to the length it says it has" | a run past the last byte of a file that will hold no more |
+| spec:audio/files-that-play#mp3-damaged "passed over, counted and played" | the frames come by `mp3.Walk`, as they were counted |
 
 ## Interfaces
 
-Every call is pure: the bytes are borrowed for the call, the frames written into memory the
-caller hands over, nothing kept but what a decoder's own value holds. A frame of the output
-is `[2]i32` at 24-bit scale (a 16-bit sample times 256), the form a 24-bit page stores; an
-MP3's samples are `f32`, as minimp3 gives them, between -1 and 1 or a little beyond, and the
-caller makes them words with `audio.sample.wordOf` ([convert.md](convert.md#a-sample-as-a-word)).
+A frame is `[2]i32` at the scale of 24 bits: a sample of 16 bits is times 256. An MP3's samples are made
+words by [`wordOf`](convert.md#a-sample-as-a-word).
 
-| Type | Is | Kind |
-|---|---|---|
-| `flac.FrameError` | `BadFrame`, the bytes begin no frame or it does not hold together; `BadChecksum`, its own check failed; `Truncated`, it ends past the bytes given; `Mismatch`, it is not as the file's header said (channels, depth, more samples than `constants.audio.flac_max_block`) | |
-| `flac.FrameHeader` | `first: u64`, the track's frame its first sample is; `samples: u16`; `channels: u4` (1 as they are, 8, 9, 10 the three stereo forms); `len`, its bytes with its check | value |
-| `flac.Frame` | `first: u64`, `samples: u16`, `bytes: usize`, what a decoded frame was | value |
-| `flac.Samples` | `[2][flac_max_block]i32`: a frame's samples, each channel its own (`flac.Block` is a metadata block, `audio.md`'s) | the caller's memory, 128 KiB: never on a stack |
-| `zlktr_mp3.Decoder` | minimp3's state (its bit reservoir and overlap) and the last frame's samples, interleaved: `pcm: [2 * mp3.max_frame_samples]f32`. `init()` | value, placed and kept by the caller across frames |
-| `zlktr_mp3.Decoder.Frame` | `samples: u32`, a channel's in `pcm`; `channels: u32`, one or two | value |
+`Decoding(source_most, Mp3)` is one file's decoding. `source_most` is the most frames that one run asks
+for. `Mp3` is the MP3 decoder's type, handed in by the program since that one links C.
 
-| Function | Does | Effects |
-|---|---|---|
-| `pcm.unpack(info, bytes, out: [][2]i32)` | the frames `bytes` holds, at 24-bit scale, into `out`; a frame of `out` past what the bytes hold is silence (a file ended short of its header) | writes `out` |
-| `flac.frameHeader(info, bytes) FrameError!FrameHeader` | the frame header `bytes` begins with, checked: its sync, its own CRC-8, the channels, depth and block the file allows. A place that passes is a frame's start | none |
-| `flac.decode(info, bytes, out: *Samples) FrameError!Frame` | the frame `bytes` begins with, decoded into `out`: constant, verbatim, fixed and LPC subframes, Rice-coded residuals of both kinds, wasted bits, the three stereo forms, checked by its CRC-16 | writes `out` |
-| `zlktr_mp3.Decoder.frame(bytes) Frame` | the frame that is `bytes`, whole and no more, decoded into `pcm`. Where each frame is is `audio.mp3.Walk`'s to find, which counts the length of a file that does not say its own by the same rule ([audio.md](audio.md#an-mp3-that-does-not-say-its-length)); minimp3 looks for none. A frame whose bit reservoir is not whole (the first after a decoding begun mid-file), or that does not hold together, is silence of its length, so frames are counted from a resume point as from the start | changes only the decoder |
-
-## What the rules ask, and how it meets them
-
-| Rule ([design.md](../design.md)) | Here |
+| Call | Does |
 |---|---|
-| std only, no I/O, no allocation | `pcm` and `flac` import `std` and this library; the MP3 decoder links minimp3, compiled freestanding: what it takes of a C library (`memcpy`, `memmove`, `memset`, `memcmp`) is the Zig compiler's runtime's, and `third_party/minimp3/include/` stands in for `string.h` and `stdlib.h` |
-| C only as a module of its own | `zlktr_mp3`; a program takes it beside `zlktr_core` |
-| A machine's numbers as compile-time parameters | none here: a FLAC frame's most samples is the format's (`constants.audio.flac_max_block`) |
-| `f32` only for samples | the MP3 decoder's output samples; every place and count is a whole number |
+| `begin(header)` | from the file's start |
+| `resumeAt(header, point)` | from a point `noted` when a run was first had |
+| `keepFrom(header, needs)` | the first byte that any run from there on wants |
+| `frames(header, window, needs, most)` | a run's frames: `ready`; `wait`, for more of the file; `later`, after `most` compressed blocks; `lost` |
+| `frames_decoded`, `clipped`, `noted`, `failed` | the blocks decoded since `begin`; the samples held to full scale; the run's resume point; why it stopped |
 
-The vendored decoder is minimp3 at commit `48e3a085f0e1a99446b34614e1e7f17f09dc2e82`
-(CC0 1.0), its `minimp3.h` and `LICENSE` as that commit has them, by SHA-256, with the unit
-that compiles it (Layer III alone, float samples).
+A `Window` is what has arrived of a file: its bytes, from where, and whether more will come.
 
-## A file's decoding
-
-[`src/audio/decoding.zig`](../../src/audio/decoding.zig): a file's decoding as a whole, so that a deck's loader and a desktop's converter have
-a file's frames by one path. It reads no file and no clock.
-
-| Name | Is |
+| By itself | Does |
 |---|---|
-| `Window` | what has arrived of a file: its bytes from `base`, the file's size, whether more will come. `arrived()`; `readAt`, as the header's parser and the picture's finder read: past what has arrived fails until no more comes |
-| `Decoding(source_most, Mp3)` | one file's decoding, a value of fixed size, too large for a stack: the frames decoded and held, the resume points, the decoders' memory. `source_most`, the most of a file's frames one run asks for, is the program's number. `Mp3` is `zlktr_mp3.Decoder`, which a program hands in because that module links C and this one does not reach it |
-| `begin(header)`, `resumeAt(header, point)` | from the file's start, or from a run's resume point (`noted` when the run was first had), in memory that may hold anything: they set all a decoding reads; `keepFrom(header, needs)` is the first byte any run from there wants |
-| `frames(header, window, needs, most) Supply` | the run's frames at 24-bit scale: `ready`; `wait`, more of the file is wanted; `later`, `most` frames of a compressed file were decoded and the run wants more; `lost`, the bytes end before them or a frame does not decode (`failed`). `most` is how a caller with a deadline bounds a call: it hands in 1 and looks at its clock between calls; a caller with none hands in as many as there are; never 0. `needs` is of `source_most` frames at most. The frame that reaches the track's end makes its run ready in the same call, the silence past the end with it |
-| `frames_decoded`, `clipped`, `noted`, `failed` | frames of a compressed file decoded since `begin`, a try that came to no frame not among them (it wraps; a caller timing a call knows by it whether the call decoded); samples held to full scale; the resume point of the run last asked for; why decoding stopped |
+| `pcm.unpack(info, bytes, out)` | frames as they lie. Past the bytes is silence |
+| `flac.frameHeader(info, bytes)` | a block's head, checked by its own CRC-8 |
+| `flac.decode(info, bytes, out)` | a block decoded and checked by its CRC-16, or `BadFrame`, `BadChecksum`, `Truncated`, `Mismatch` |
+| `zlktr_mp3.Decoder.frame(bytes)` | one block of an MP3, as `f32`. One whose data began in blocks not had is silence of its length, so frames are counted from a resume point as from the start |
 
-The deadline is frames handed in, not a clock. A FLAC frame that is not where the last ended is
-refused `out_of_place` whatever is held: a file whose frames skip never reads before the frames
-held.
+## Behaviour
 
-So a FLAC whose first frame is not numbered from 0 (one cut out of a longer stream and not
-numbered again) is refused: `lost`, with `failed.why` `out_of_place` at its first frame's
-byte. A deck says it by that word.
+- **A deadline is blocks handed in, and not a clock.** A caller with one asks for one block a call and
+  looks at its clock between calls. A caller with none asks for as many as there are.
+- The block that reaches the track's end makes its run ready in the same call, with the silence past it.
+- A FLAC's block that is not where the last one ended is `out_of_place`, whatever is held. So a FLAC cut
+  out of a longer one and not numbered again is refused at its first block.
 
-Tested: a WAV's and an AIFF's samples unpacked, little and big endian, and silence past the bytes
-(`audio/pcm.zig`); a FLAC frame's header against its own check and cut short (`audio/flac.zig`); an
-MP3 frame whose reservoir is not whole, silence of its length (`src/mp3.zig`); samples that lie as they are, from windows that begin anywhere, waiting, lost and
-ended short (`audio/decoding.zig`); a FLAC of frames written by field, a run across
-frames, a frame a call against all at once, a resume point noted and resumed from, a
-frame failing its check, out of its place, not a frame, and bytes ending early, runs with
-everything held let go between them, and a first frame not numbered 0
-(`audio/flac.zig`); an MP3 through the decoder a frame a call, three and as many as
-there are, a file damaged and with no tag in pieces of any size, a frame not wholly arrived, the track's last run and the call its last frame
-is decoded in (`src/mp3.zig`). Not tested here: more frames held than there is room for
-(`too_many`), and the ring of resume points past its 64. A FLAC's and an MP3's samples
-through it against the reference encoders' files are `zlktr-xz`'s `tests/encoded/`.
+The MP3 decoder is [minimp3](../../third_party/minimp3/) at commit
+`48e3a085f0e1a99446b34614e1e7f17f09dc2e82` (CC0 1.0), Layer III alone with float samples, compiled with
+no C library. It is the module `zlktr_mp3`, which a program takes beside `zlktr_core`.
 
-## What stays in the program
+## Limits and budgets
 
-`zlktr-xz` keeps the loader's use of the decoding: its load window, which runs it asks for,
-the turn's budget and the clock that keeps it, and the longest a frame took. Its
-build takes `zlktr_mp3` from this library at the commit its `build.zig.zon` names, compiled
-as this build compiles it.
+- No file is read, no clock and no memory taken.
+- A `Decoding` is large and is placed once, never on a stack. A FLAC's block decoded is 128 KiB.
+- A run is at most `source_most` frames. 64 resume points are kept.
+
+## How it is checked
+
+The tests beside the code: samples unpacked from windows that begin anywhere; a FLAC written field by
+field, across blocks, one a call against all at once, resumed, and failing in each way; an MP3 whole,
+damaged, cut and in pieces of any size. XZ's `tests/encoded/` compares a FLAC's and an MP3's samples with
+what the reference encoders made.
+
+## Open
+
+| Open | Settled by |
+|---|---|
+| Two cases that no test has: more frames held than there is room for, and the ring of resume points past its 64 | a test of each |

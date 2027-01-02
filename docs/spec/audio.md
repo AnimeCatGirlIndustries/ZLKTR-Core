@@ -1,196 +1,114 @@
-# audio: where a file's audio lies, what it is, and its embedded picture
+# A file's start: where its audio lies and what it is
 
-[`src/audio.zig`](../../src/audio.zig), [`src/audio/`](../../src/audio/). A file's header read
-through a source of bytes at an offset, giving where its audio lies and what it is, and the
-JPEG embedded in it, found as the file is read. The deck's loader reads both as a file
-arrives through its load window. The desktop reads the same to scan a library. With the
-audio key ([audio-key.md](audio-key.md)) and the tag readers ([tags.md](tags.md)), this is
-all a scan reads of a file before any decoding. The decoders ([decoders.md](decoders.md)), the
-waveforms ([waveform.md](waveform.md)) and the conversion ([convert.md](convert.md)) come after it.
+Status: Built.
+Source: `src/audio/header.zig`, `src/audio/chunks.zig`, `src/audio/wav.zig`, `src/audio/aiff.zig`, `src/audio/flac.zig`, `src/audio/mp3.zig`, `src/audio/tail.zig`, `src/audio/picture.zig`.
 
-| File | Holds |
+What is read of an audio file before any of it is decoded: its format, where its frames begin, how many
+there are and at what rate, and the picture in it. The player's loader reads it as a file arrives, and a
+desktop's scan over a whole one. [`src/audio.zig`](../../src/audio.zig) names every file of the module.
+After it come the [decoders](decoders.md) and the [conversion](convert.md).
+
+## Implements
+
+| Definition | Here |
 |---|---|
-| `src/audio.zig` | the map: one line a file |
-| `audio/header.zig` | `Header`, `Error`, `parse`, `refusal`: the one choice among the containers, by a file's first four bytes |
-| `audio/pcm.zig` | `Depth`, `Info`: the samples of a WAV or an AIFF as they lie, where a run of frames is found by arithmetic |
-| `audio/chunks.zig` | `Chunks`: the walk over a RIFF or FORM file's chunks, which the WAV and AIFF readers, the picture find and `tags.id3Chunk` share |
-| `audio/wav.zig` | `parse`: a RIFF/WAVE file's `pcm.Info` |
-| `audio/aiff.zig` | `parse`: a FORM/AIFF or AIFF-C file's `pcm.Info` |
-| `audio/flac.zig` | `Info`, `parse`, `Blocks`: a FLAC's header, and the walk over its metadata blocks that the picture find and `tags`' comment search share |
-| `audio/mp3.zig` | `Info`, `parse`: an MP3's header, its delay and its length, from the encoder's tag or `Counting` its frames |
-| `audio/tail.zig` | `endOf`: where an MP3's or a FLAC's audio ends, before the tags at the file's end |
-| `audio/picture.zig` | `Find`, `Result`: the JPEG embedded in any of them |
+| spec:audio/files-that-play#looked-at "Of a WAV or an AIFF the first 64 chunks are looked at" | `constants.audio.max_chunks` and `max_blocks`, for every walk |
+| spec:audio/files-that-play#tags-before "At an MP3's start up to four ID3v2 tags are passed over" | `mp3_front_tags` and `mp3_looked_over` |
+| spec:audio/files-that-play#mp3-length "An MP3's length is what its encoder wrote of it" | the `Xing` or `Info` tag, or `Counting` |
+| spec:audio/files-that-play#mp3-damaged "to the next block of sound that has another after it" | `mp3.Walk`, which counts and decodes by one rule |
+| spec:audio/files-that-play#wav-length-unsaid "has all the rest of the file for its audio" | `wav.parse` |
+| spec:audio/files-that-play#aiff-length "the fewer of the frames it states and the frames it has" | `aiff.parse` |
+| spec:audio/files-that-play#refused-by-name "A file is refused with one word" | `refusal`, one word an error |
 
-| Caller | For |
-|---|---|
-| `zlktr-xz`, `src/deck/disk/Loader.zig` | `start` over what has arrived of a file, run again as more arrives, then for an MP3 that does not say its length `Counting.run`, which goes on from where it stood; `refusal` for a LOAD refused; `Find` stepped as more arrives, its JPEG passed to the jog as it is; `Header.audioOffset` where the frames begin |
-| the decoders, `audio/flac.zig`, `src/mp3.zig` and `audio/pcm.zig` through `audio/decoding.zig` | `flac.Info` for the FLAC frame decoder; `mp3.Info.skip` for the MP3 decoder; `pcm.Info` for its unpacking |
-| the desktop's scan | `parse`; `Header.region` for the audio key; `Find` for the embedded art a track's artwork asset is made from ([drive.md](drive.md#a-tracks-artwork-for-a-decks-jog)) |
+Whether a rate plays, and a file that holds less than it states, are `form_file.refusalOf`'s: it is asked
+before a file is played or converted, and a library lists such a file all the same.
 
 ## Interfaces
 
-A **source** is anything with `readAt(offset: u64, buffer: []u8) error{ReadFailed}!usize`,
-chosen at compile time ([design.md](../design.md#side-effects)). It gives fewer bytes than
-asked only at the file's end. `ReadFailed` means the bytes are not to be had now: a
-drive's failure, or on the deck bytes that have not arrived yet. Nothing here keeps a
-source or a byte of it between calls.
+A **source** is anything with `readAt(offset, buffer) error{ReadFailed}!usize`, chosen when it is
+compiled. It gives fewer bytes than asked only at the file's end. `ReadFailed` says that the bytes are not
+to be had now: a drive that failed, or bytes that have not arrived.
 
-| Type | Is | Kind |
-|---|---|---|
-| `pcm.Depth` | `s16`, `s24`; `frameBytes` (4, 6) | value |
-| `pcm.Info` | `audio_offset: u64`, where the first frame is; `audio_bytes: u64`, the bytes the file's chunk says its audio is, or the rest of the file where a WAV's does not say; `frames: u64`; `rate: u32`; `depth`; `order: std.builtin.Endian`, little in a WAV, big in an AIFF unless `sowt`; `bytesOf(first, count)`, where a run of frames lies | value |
-| `flac.Info` | `audio_offset: u64`, the first frame's first byte; `frames: u64`; `rate: u32`; `depth`; `min_block`, `max_block: u16`, a frame's fewest and most samples; `bits()` | value |
-| `mp3.Info` | `audio_offset: u64`, the first frame of audio (after the encoder's tag frame); `frames: u64`, the samples a channel that were encoded, no more; `rate: u32`; `skip: u32`, decoded samples to pass over at the start | value |
-| `Header` | `union(enum) { pcm, flac, mp3 }`; `frames()`, `rate()`, `bits() ?u8` (none for an MP3, whose samples its decoder makes), `audioOffset()`, `region(source, file_bytes) !units.Span` | value |
-| `Error` | the readers' errors, below | |
-| `chunks.Chunks` | `init(source) Error!?Chunks`, a walk from the first chunk in the container's own byte order (RIFF little, FORM big), null for neither; `next(source) Error!?Chunk`, a `Chunk` being `id: [4]u8` and `body: units.Span`, null after `constants.audio.max_chunks` or at the file's end | value |
-| `flac.Blocks` | `init(source) Error!?Blocks`, null for no `fLaC`; `next(source) Error!?Block`, a `Block` being `kind: u7`, `last: bool`, `body: units.Span`, null after the last block or `constants.audio.max_blocks` | value |
-| `picture.Find` | where the find stands in a file and any picture found and not yet copied. `of(header)`; `step(source, file_bytes, out: []u8) Result` | value: no pointer; the caller keeps it between steps |
-| `picture.Result` | `jpeg: usize`, that many bytes copied to the front of `out`; `none`; `wait`, step again when more of the file is held | value |
+| Call | Gives |
+|---|---|
+| `parse(source, file_bytes)` | a `Header`: a WAV's or an AIFF's samples as they lie, a FLAC's facts, or an MP3's |
+| `start(source, file_bytes)` | the same; or, for an MP3 that does not say its length, a `Counting`, whose `run` counts to the file's end and goes on after a `ReadFailed` from where it stood. For a caller that holds a part of a file at once |
+| `refusal(error)` | the word for an error |
+| `Header.frames`, `rate`, `bits`, `audioOffset` | the length, the rate, the depth (none of an MP3) and where the frames begin |
+| `Header.region(source, file_bytes)` | the bytes an [audio key](audio-key.md) is made of: a WAV's or an AIFF's audio that is present; a FLAC's and an MP3's from its first frame to the tags at the file's end |
+| `pcm.Info.bytesOf(first, count)` | where a run of a WAV's or an AIFF's frames lies |
+| `chunks.Chunks`, `flac.Blocks` | the walk over a WAV's or an AIFF's chunks, and over a FLAC's metadata blocks. The [tags](tags.md) are found by them too |
+| `mp3.Walk.next(source)` | the next block of sound, where it is and its length. `parted` after a stretch passed over |
+| `picture.Find.step(source, file_bytes, out)` | the picture copied into `out`, `none`, or `wait` until more of the file is there |
 
-| Function | Does | Effects |
-|---|---|---|
-| `start(source, file_bytes) Error!Start` | as `parse`, and for an MP3 whose tag does not say its length, `count`: a `mp3.Counting`, whose `run(source)` counts to the file's end and gives its `Info`. For a caller that holds part of a file at once: `run` goes on after a `ReadFailed` from where it stood, and reads nothing before `walk.at` | none, but to the `Counting` |
-| `parse(source, file_bytes) Error!Header` | reads the first four bytes and hands the file to the reader they name | none; a `ReadFailed` changes nothing, so the caller calls it again when it holds more |
-| `refusal(e: Error) Refusal` | each error to the one set ([refusal.zig](../../src/refusal.zig)) | none |
-| `Header.region(source, file_bytes)` | the audio key's region: a WAV's or an AIFF's audio bytes that are present, `min(audio_bytes, file_bytes - audio_offset)`; a FLAC's from its first frame, and an MP3's from its first frame of audio (`audio_offset`, so behind the encoder's frame), to the tags at the file's end ([library.md](library.md#1-when-two-files-hold-the-same-audio)) | `ReadFailed`, of a FLAC's or an MP3's alone: at most three reads, of 3, 32 and 10 bytes |
-| `Find.step` | looks on from where it stands: copies the JPEG it takes into `out`, or says there is none, or waits | changes only `Find` and `out` |
-| `mp3.Walk.next(source) ?Place` | the next frame, where it is and its length, by the rules [below](#an-mp3-that-does-not-say-its-length); null at the file's end. `Info.walk(at)` begins one at a frame. The one finder of an MP3's frames: the count's and the decoding's | moves the `Walk` |
-| `mp3.frameHeader(b)` | a Layer III frame header's samples, rate, length in bytes, side information and channels, from its four bytes; null for none. | none |
+## Behaviour
 
-| Error | Refusal | When |
-|---|---|---|
-| `UnknownFormat` | `unknown_format` | none of the first four bytes' choices |
-| `NotWav`, `NotAiff`, `NotFlac` | `not_wav`, `not_aiff`, `not_flac` | the container's magic, or its format chunk or block, does not hold together |
-| `NotMp3` | `not_mp3` (44) | no Layer III frame after an ID3v2 tag or none, or one alone and no tag in it. |
-| `Incomplete` | `incomplete` | a WAV or an AIFF with no format or no audio chunk among the chunks looked at; a FLAC that does not say its length. A WAV or an AIFF that holds less audio than it states is read all the same, so that a library can list it; `form_file.refusalOf` says `incomplete` for it, and a program asks that before it plays or converts a file. The desktop and the deck's loader do |
-| `UnsupportedEncoding` | `unsupported_encoding` | not integer PCM: compressed, floating point |
-| `UnsupportedChannels` | `unsupported_channels` | a WAV, an AIFF or a FLAC that is not stereo. An MP3 of one channel plays, the same on both channels |
-| `UnsupportedDepth` | `unsupported_depth` | not 16 or 24 bits a sample |
-| `UnsupportedRate` | `unsupported_rate` | an AIFF's rate that is no whole number of frames a second. Which rates load is never judged here: the caller asks of the rate a header gives |
-| `UnsupportedBlock` | `unsupported_block` | a FLAC whose frames hold more than `constants.audio.flac_max_block` samples, or fewer than 16 |
-| `Empty` | `empty` | no audio |
-| `ReadFailed` | `read_failed` | the source's |
+### What each format is read for
 
-`TooLong` is not among them: `frames` is `u64`, the width of `units.Frames`, and whether a
-length is too long is the caller's (the deck's, by its arena's share).
+| Format | Read |
+|---|---|
+| WAV | `fmt `, its first 40 bytes: the encoding 1, or the extensible form with PCM in it. `data` after it: its body, its stated length. Little endian |
+| AIFF, AIFF-C | `COMM`: channels, frames, depth, and the rate, an 80-bit number read with whole numbers alone. The compression `NONE`, `twos` or `sowt`, which is little endian. `SSND`, its offset passed over |
+| FLAC | `STREAMINFO`: the fewest and most samples a block, the rate, channels, depth and length. The audio follows the last metadata block |
+| MP3 | the first header of Layer III, the encoder's tag after its side information, and the encoder's delay and padding where LAME or FFmpeg wrote them |
 
-## What each reader reads
-
-| Container | Taken | Refused |
-|---|---|---|
-| Choice | `RIFF` a WAV; `FORM` an AIFF; `fLaC` a FLAC, behind an ID3v2 tag too; any other `ID3`, or a frame's sync (`0xFF`, then three high bits set), an MP3 | anything else, `UnknownFormat` |
-| WAV | `RIFF`, `WAVE`, then chunks by their lengths, each padded to even. `fmt `, at least 16 bytes, at most 40 read: encoding 1 (PCM), or `0xFFFE` (extensible) with PCM in the first two bytes of its sub-format, 24 bytes in. `data`, after `fmt `: `audio_offset` its body, `audio_bytes` its stated length, or for a length of 0xFFFFFFFF, which a program that writes to a pipe leaves, the rest of the file; `frames` that over the frame's bytes. Little endian | a `data` before `fmt ` is `Incomplete`; any other encoding, `UnsupportedEncoding` |
-| AIFF | `FORM`, `AIFF` or `AIFC`, then chunks, big endian. `COMM`, 18 bytes (22 in AIFF-C): channels, frames, bits, the rate as an 80-bit IEEE extended number; AIFF-C's compression `NONE` or `twos` (big endian) or `sowt` (little). `SSND`: its offset field passed over; `audio_bytes` what follows it. `frames` the fewer of what `COMM` says and what `SSND` holds | any other compression, `UnsupportedEncoding`; a rate with a part below the point, negative or past 32 bits, `UnsupportedRate` |
-| FLAC | `fLaC`, at the file's start or after an ID3v2 tag, then metadata blocks to the one marked last. `STREAMINFO` (kind 0), 34 bytes: the fewest and most samples a frame, the rate (20 bits), channels, bits a sample, total samples (36 bits). `audio_offset` follows the last block | a block of kind 127, or no `STREAMINFO`, `NotFlac`; total samples 0, `Incomplete` (`NotFlac` when the rate is 0 too) |
-| MP3 | an ID3v2 tag at the file's start passed over by its syncsafe length, and ten bytes more for a footer; so is another right behind it, up to `constants.audio.mp3_front_tags` in all, as a program that did not see the first puts its own before it; the first frame after it, in the `constants.audio.mp3_looked_over` places from there on, is the first header with a frame of its rate after it, as some taggers leave zeros or the end of a longer tag behind theirs. Right at the tag's end, as at the start of a file with none, a frame that holds an encoder's tag needs no other after it. The first frame's header: Layer III, MPEG-1, 2 or 2.5, not a reserved index. After its side information the encoder's `Xing` or `Info` tag, and past its optional fields the encoder's delay and padding, 12 bits each, where the encoder is LAME or FFmpeg (`LAME`, `Lavf`, `Lavc`). `frames` = the tag's frames times the samples a frame, less delay and padding. `skip` = the delay plus `constants.audio.mp3_decoder_delay`, the filter bank's 529 every decoder of the format has | no Layer III frame where one must start, `NotMp3`; [an MP3 that does not say its length](#an-mp3-that-does-not-say-its-length) is counted |
+- An MP3's first block of sound is the first header that has another of its rate after it. Right at a tag's
+  end, or at the file's first byte, one that holds an encoder's tag needs none after it.
+- A count of frames includes the delay and the padding, which are taken off. `skip` says how many decoded
+  samples to pass over first: the delay, and the decoder's own 529.
+- Chunks are walked in the container's byte order, and never in the samples': an AIFF-C of `sowt` has
+  big-endian lengths.
 
 ### An MP3 that does not say its length
 
-One with no tag, with a Xing tag that has no frames flag, or with a Fraunhofer `VBRI` tag, whose
-count is not taken, as what it includes differs between versions. Its frames are counted by their
-headers, none of them decoded, by the walk its decoding takes: a track is as long as it plays.
-
-| | |
-|---|---|
-| The first frame | of audio where it holds no tag, and another must then follow it, or the file is no MP3 |
-| A frame | a header of the first one's rate, and so of its version, whatever its bit rate; the whole of it in the file. One whose damaged header says a length not its own may take the frames in that length with it |
-| Anything else | passed over to the next frame that has another after it: a damaged stretch, or a tag at the end. The frame found is decoded as the first of a file is, `Place.parted`: its data may begin in the frames before, and those across the stretch are not its own |
-| `frames`, `skip` | as from a tag's count. With no word of the padding, the track ends where the decoder does, its delay of 529 taken off |
-| Cost | one read of 5 bytes a frame, some 2,300 a minute; 256 bytes a read while it looks for one. `parse` pays it each time |
+- Its blocks of sound are counted by their headers, and none is decoded. Each is of the first one's rate
+  and lies whole in the file.
+- Anything else is passed over to the next that has another after it. That one is decoded as the first of
+  a file is, since its data may begin in blocks that were passed over.
+- A damaged header that says a length not its own may take the blocks within that length with it.
 
 ### The picture
 
-| Container | Where it is |
+| In | Lies in |
 |---|---|
-| FLAC | a `PICTURE` block (kind 6) among the metadata blocks |
-| MP3 | the ID3v2 tag at the file's start: an `APIC` frame (2.3, 2.4) or `PIC` (2.2) |
-| WAV | an `id3 ` or `ID3 ` chunk holding an ID3v2 tag, anywhere among the chunks, often after the audio |
-| AIFF | an `ID3 ` chunk, the same |
+| a FLAC | a `PICTURE` metadata block |
+| an MP3 | an `APIC` frame, or `PIC` in version 2.2, of the ID3v2 tag at its start |
+| a WAV, an AIFF | the same, in a chunk `id3 ` or `ID3 `, often after the audio |
 
-A front cover (picture type 3) is taken over any other, and else the first. Only a JPEG is
-taken: MIME type `image/jpeg` or `image/jpg`, or 2.2's format `JPG`. Its bytes are copied as
-they lie, and only if they fit `out` whole. A frame whose body is not its picture's own
-bytes (compressed, encrypted, grouped, unsynchronised, or led by a data length: not
-`tags.Frame.plain`) is passed over, as an unsynchronised tag is. Nothing here reads the JPEG itself. Whether it is
-in the form a jog takes is the caller's to check.
-
-A find that meets bytes the source does not hold returns `wait` and keeps where it stood.
-That includes the bytes of a picture already found, so stepping again copies them. The
-caller decides when no more will come (the deck: when its read of the file has ended).
-
-## The rules, and why
-
-| Rule | Because |
-|---|---|
-| One walk over a RIFF or FORM file's chunks (`Chunks`), used by both readers, the picture find and `tags.id3Chunk`; one walk over a FLAC's blocks (`flac.Blocks`), used by `flac.parse`, the picture find and `tags`' comment search; the ID3v2 frames through `tags.Frames` | one way to do each. A walk is never bounded by a count read from the file alone: `Frames` stops at `constants.tags.max_frames` |
-| `tags.Frames` takes version 2.2: six-byte frame headers, three-letter identifiers (given as `[4]u8` with a trailing space) | the picture find reads 2.2's `PIC`. `readObject` finds nothing in a 2.2 tag, as Serato writes none |
-| The chunks are walked in the container's byte order, never the samples' | a picture in an AIFF-C `sowt` file is found only so: its samples are little endian and its chunk lengths are not |
-| A picture found whose bytes are not all held waits, kept by the find | a tag arrives before its picture's last bytes |
-| An unsynchronised ID3v2 tag: its text, objects and tempo are read, no picture to the find | `tags` undoes it ([tags.md](tags.md)); a picture is given as a span of the file, where it does not lie as its own bytes |
-| A FLAC behind an ID3v2 tag is a FLAC | some taggers leave one |
-| `frames` is `u64`; no reader refuses `TooLong` | a count is `units.Frames`' width; a length's limit is one program's |
-| Every `Info` says where its audio lies as `audio_offset`, and `Header.audioOffset()` gives it | one name |
-| `pcm.Info` has `audio_bytes` | the audio key's region for a WAV and an AIFF is the audio chunk's present bytes ([audio-key.md](audio-key.md)), which `frames` loses: an odd byte past the last frame, and an AIFF's `COMM` count |
-| `NotMp3` is refused `not_mp3`, 44 in the format group | a word for each fault |
-| The bounds are `constants.audio`: `max_chunks` 64 and `max_blocks` 64, which the tag readers walk by too; `flac_max_block` 16,384; `mp3_decoder_delay` 529 | one place a number. A file with more before its audio is refused by every reader alike |
-
-`flac_max_block` is a format fact by design.md's test: it decides which files a deck refuses,
-and the desktop must agree to say so before a file is sent. 16,384 is four times the FLAC
-subset's 4,608 at these rates. MPEG's 1,152 and 576 samples a frame are the format's own and
-stay in `mp3.zig`. Buffer sizes local to a function stay there: at most 40 bytes of a WAV's
-`fmt `, 34 of a `STREAMINFO`, 256 of the start of an `APIC` frame, 32 of a MIME type.
+- A front cover is taken over any other, and otherwise the first.
+- Only a JPEG is taken, by its stated type, as its bytes lie, and only where it fits `out` whole. Whether
+  it is in the form a jog takes is the caller's to look at.
+- One whose bytes do not lie in the tag as they are (compressed, encrypted, unsynchronised) is passed
+  over.
+- A picture found before its last bytes have arrived waits, and the find keeps where it stood.
 
 ## Limits and budgets
 
-None of it is a hot path. It runs on the deck's disk thread and on the desktop's scan, and
-it is held to the same rules: no allocation, every buffer the caller's, every walk bounded
-by a constant and never by a count read from the file. One is not: the frames of an MP3 that
-does not say its length are counted to the file's end, as nothing else says it. A caller
-that may not read a whole file at once asks `start`, and hands `Counting.run` as much of the
-file at a time as it reads in a turn.
+- No memory is taken and every buffer is the caller's. No call reads more than 256 bytes at once but the
+  picture's copy. `parse` of an MP3 takes some 1.5 KB of stack in a 64-bit build.
+- No walk goes by a count read from the file alone. One has no other bound: an MP3 that does not say its
+  length is counted to its end, one read of 5 bytes a block of sound, some 2,300 a minute.
+- A caller whose file is still arriving calls `parse` again with more, and pays its reads again.
 
-| Call | Reads at most | Each at most |
-|---|---|---|
-| `parse`, a WAV or an AIFF | 1 + 2 a chunk, `max_chunks` chunks: 129 | 40 bytes |
-| `parse`, a FLAC | 1 + 2 a block, `max_blocks` blocks: 129 | 34 bytes |
-| `parse`, an MP3 whose tag says its length | 5: the magic, a FLAC's magic, the ID3v2 header, the first frame's header, the encoder's tag; 1 more behind an ID3v2 tag, for a FLAC's magic there | 156 bytes (a Xing tag's fields and the LAME tag's start) |
-| `start`, any other MP3 | the same and 1 for a `VBRI` tag, 2 with no tag. What is not a frame right behind an ID3v2 tag costs one read more each 253 bytes looked over, one for each header in them, three more for one right at the tag's end, and one to see that it is not a second tag; a second tag costs two: some 22,000 in all for 64 KiB of nothing but headers, which no file holds but one made for it. A caller whose bytes are still arriving pays them again each time it asks | 256 bytes |
-| `parse`, the same | those, then one a frame of audio and one each 253 bytes of what is none, to the file's end | 256 bytes |
-| `Find.step` | the walk's headers (`max_chunks` or `max_blocks`, then `max_frames` frames of one tag), 2 a picture frame or block, and the copy | 256 bytes; the copy `out.len` |
-| The stack | some 1.5 KB in `parse` of an MP3, the compiled frames of its calls added up in an optimised 64-bit ARM build; `Find.step` and the deck's 32-bit build are not measured | |
+| Call | Reads at most |
+|---|---|
+| `parse`, a WAV, an AIFF or a FLAC | 129 |
+| `parse`, an MP3 that says its length | 6 |
+| `start`, any other MP3 | 2 more; and one for each 253 bytes looked over behind a tag |
+| `region`, a FLAC or an MP3 | 3 |
 
 ## How it is checked
 
-| Check | |
-|---|---|
-| Vectors | `src/audio/testdata/headers.txt` (68) `src/audio/testdata/pictures.txt` (19) and `src/audio/testdata/regions.txt` (77: an MP3 or a FLAC, and its region's offset and length), in the text form of [design.md](../design.md#vectors), each file's header stating its form. A header vector: `name file(hex) expected`, expected being a refusal's word or the `Header` written with no spaces (`pcm:offset=44,bytes=4000,frames=1000,rate=44100,depth=16,order=little`; `flac:` and `mp3:` the same way). A picture vector: `name room held file(hex) at_held whole`: the find, given `room` bytes, stepped over a source holding the file's first `held` bytes (a read past them fails), giving `at_held`; a fresh find over the whole file gives `whole`, and so does the first stepped on when `at_held` is `wait`; `jpeg=<offset>+<len>` (the bytes at that place in the file), `none` or `wait`. The tests in `header.zig` and `picture.zig` embed them |
-| Made by | `tools/audio_vectors.py`, `uv run --no-project python tools/audio_vectors.py src/audio/testdata`: a second implementation of each layout written from this spec, apart from the Zig code. The bytes are made up: no file from a real program, no captured sample |
-| The cases | every test of the deck's readers, as vectors: each container's plain form, chunks or blocks before the audio (an odd one padded), an odd byte past the last frame, WAV's extensible form, AIFF-C's three uncompressed compressions and a compressed one, a rate not whole, an `SSND` offset past its end, a FLAC past 32 bits of frames, with no length and with too large or small a block, an MP3 behind an ID3v2 tag with and without a footer and with every Xing field, its delay and padding, an `Info` tag, no tag, MPEG-2, Layer II, a tag length not syncsafe; every refusal; FLAC front cover over another, back cover alone, PNG passed over, too large for `room`; ID3v2.2, 2.3 and 2.4, a syncsafe frame size, a UTF-16 description, an unsynchronised tag passed over; a WAV's tag after its audio, waiting and then found; a picture in an AIFF-C `sowt` file; a front cover found while its bytes are not held, `wait` then the JPEG; a picture past `max_frames` frames, not found; a 2.4 frame flagged unsynchronised passed over, and a 2.3 front cover flagged compressed passed over for a plain picture after it |
-| Tests beside the code | the 80-bit rate's round trip at rates from 1 to 2^32 - 1 and its refusals; the chunk and block walks stopping at their bounds; each fault its own refusal, `not_mp3` at 44; `Header`'s accessors; `region` of a WAV whole, with an odd byte and cut short; an MP3's and a FLAC's by vectors, behind and before each tag; a FLAC's audio key with a tag behind it and without; MPEG frame headers; a run of frames past 32 bits. `tags`' own tests run through the shared walks: a version 1 and a version 5 tag stand for "another version", and a 2.2 tag's frames are read and a compressed 2.2 tag is not |
-| Builds | `zig build` for every target, freestanding among them; `zig build test-deck-container`, whose 32-bit `core-test` runs in the ARMv7 container |
-| In `zlktr-xz` | its loader's machine tests (`-Dtest-area=drive`) and `tests/encoded/`, the decoders against files the reference encoders made |
+Vectors in `src/audio/testdata/`: `headers.txt`, `pictures.txt` and `regions.txt`, made by
+`tools/audio_vectors.py`, a second reading of each layout written apart from the code. Their bytes are
+made up. Each file's head states its form.
 
-## The rules, and how they are met
-
-| Rule ([design.md](../design.md)) | How |
-|---|---|
-| Standard library only; no OS call; no C | none; the source is the caller's |
-| No `usize` in arithmetic with a frame count | offsets and counts are `u64`, frames `u64`, rates `u32`; a `usize` is only a buffer's length or index |
-| No float | the AIFF rate's 80-bit number is read with integers: its exponent and mantissa, a part below the point refused |
-| No allocation; no large value on the stack | every buffer is the caller's; the largest local is 256 bytes |
-| A constant, stated bound | [above](#limits-and-budgets), with its one exception |
-| I/O the caller's, through `readAt` | every read; after a `ReadFailed` a call is made again from its start, and `Counting` and `Find` go on from where they stood |
-| A stored or sent enum keeps its numbers | `not_mp3` is added at 44; nothing is renumbered |
-
-## What stays in `zlktr-xz`
-
-The load window as a source (`src/deck/disk/Loader.zig`), every call, and which rates load
-(`config.arena.file_rates`).
+The tests beside the code: the AIFF's rate there and back; the walks stopping at their bounds; each fault's
+own word; the picture waited for; a length past 32 bits. Files from real encoders are read by XZ's
+`tests/encoded/`.
 
 ## Open
 
-| | |
+| Open | Settled by |
 |---|---|
-| What is refused | mono in any file but an MP3, 8 and 32 bits, floating point, compressed AIFF-C: what no deck plays. Whether the desktop lists such files in a library is its own choice |
-| Real files | none here; `zlktr-xz`'s `tests/encoded/` checks against reference encoders' files, and stays there |
+| The stack that `Find.step` takes, and both in the player's 32-bit build | a reading of that build |
