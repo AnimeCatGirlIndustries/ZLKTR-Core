@@ -310,24 +310,20 @@ pub const Model = extern struct {
     }
 
     /// The selection moved along the list it is in by `by`, held at the list's ends: the
-    /// menu's rows, the browser's page from wherever in the browser it stood, while a row can
-    /// be chosen on it, a panel's parts in their order.
+    /// menu's rows, or the browser's page from wherever in the browser it stood, while a row can
+    /// be chosen on it. With the decks alone a turn is the lanes' and nothing of the selection's
+    /// (docs/spec/ui.md, "The lanes' zoom").
     fn along(model: *Model, comptime S: type, at: units.MonoNs, by: i32) void {
-        const on = model.selected(S, model.showing(S, at));
+        const is = model.showing(S, at);
+        if (is.over == .none and !is.pairing) return;
+        const on = model.selected(S, is);
         if (!model.seen(on)) return;
         switch (on.kind) {
             .menu_row => model.rowBy(S, on, by),
             .browser_row, .browser_row_end, .browser_button => if (model.browser.shown() != null) model.browse(S, by),
-            .part => {
-                model.panels[on.deck].adjust(S, at);
-                const parts = &S.targets.touched;
-                const from: i32 = @intCast(partNumber(S, on));
-                const to = std.math.clamp(from +| by, 0, @as(i32, parts.len) - 1);
-                model.focus.on = .{ .kind = .part, .deck = on.deck, .index = @backingInt(parts[@intCast(to)]) };
-            },
             .none => if (model.nowhereInBrowser(S, at)) model.buttons(S),
-            .opener, .pairing => {},
-            .panel, .menu_tab => unreachable,
+            .pairing => {},
+            .opener, .part, .panel, .menu_tab => unreachable,
         }
     }
 
@@ -1168,7 +1164,7 @@ test "a touch acts on what it touched, puts the selection there and takes the ma
     var decks_up: Model = .{};
     const t = 10 * stay_ns;
     given(&decks_up, &touch(t, .press, .{ .kind = .opener, .deck = 1 }));
-    acted(&decks_up, .next, 1);
+    acted(&decks_up, .object_next, 1);
     try testing.expectEqual(@as(?Target, .{ .kind = .opener, .deck = 1 }), marked(&decks_up, t));
     // anywhere on the browser: on its chosen row
     var browser = browsing(folder);
@@ -1494,7 +1490,7 @@ test "a part marked before its panel went is not marked when the panel is out ag
     const first: Target = partOf(0, targets.touched[0]);
     var model: Model = .{};
     adjusted(TestScene, &model, 0, .from(t));
-    given(&model, &.happened(.from(t + pop_ns), .action, .{ .action = .next, .value = 1 }));
+    given(&model, &.happened(.from(t + pop_ns), .action, .{ .action = .object_next }));
     try testing.expectEqual(@as(?Target, first), marked(&model, t + pop_ns));
     // gone by itself, with no input; then its knob turned again
     const again = t + 10 * stay_ns;
@@ -1506,11 +1502,11 @@ test "a part marked before its panel went is not marked when the panel is out ag
     try testing.expectEqual(@as(usize, 1), ask(&model, again + pop_ns, .activate, 1).count);
 }
 
-test "a turn, a roll and a push that only show the mark on a part do not keep its panel up; the next one does" {
+test "a key, a roll and a push that only show the mark on a part do not keep its panel up; the next one does" {
     const t = 10 * stay_ns;
     const at = t + pop_ns;
     for ([_]Input{
-        .happened(.from(at), .action, .{ .action = .next, .value = 1 }),
+        .happened(.from(at), .action, .{ .action = .object_next }),
         .happened(.from(at), .motion, .{ .dx = 0, .dy = stride }),
         .happened(.from(at), .action, .{ .action = .activate }),
     }) |input| {
@@ -1589,6 +1585,28 @@ test "a wheel's notches are a control's turn" {
     try testing.expectEqual(@as(?Target, rowAt(0)), marked(&wheeled, 1));
     given(&wheeled, &.happened(.from(1), .wheel, .{ .notches = std.math.maxInt(i32) }));
     try testing.expectEqual(@as(u8, 30 - targets.rows_fit), wheeled.scroll);
+}
+
+test "with the decks alone a turn and a wheel's notches leave the selection, its mark and a panel's time as they are; on a pairing code they show CANCEL's mark" {
+    const t = 10 * stay_ns;
+    const w = t + pop_ns;
+    for ([_]bool{ false, true }) |panel| {
+        for ([_]bool{ false, true }) |mark| {
+            var model: Model = .{};
+            if (panel) adjusted(TestScene, &model, 0, .from(t));
+            if (mark) _ = ask(&model, w, .object_next, 1);
+            const before = model;
+            for ([_]i16{ 1, -1, 40 }) |by| {
+                _ = ask(&model, w, .next, by);
+                given(&model, &.happened(.from(w), .wheel, .{ .notches = by }));
+            }
+            try testing.expectEqual(before, model);
+        }
+    }
+    var code: Model = .{};
+    paired(&code, .{ .standing = true });
+    acted(&code, .next, 1);
+    try testing.expectEqual(targets.PairingPart.cancel, @as(targets.PairingPart, @fromBackingInt(marked(&code, 1).?.index)));
 }
 
 test "a view put up has the selection at its first place" {
@@ -1882,7 +1900,7 @@ test "back is one step: a code given up, the folder above, the browser closed on
     _ = ask(&decks, t, .activate, 1);
     _ = ask(&decks, t, .activate, 1);
     const w = t + pop_ns;
-    _ = ask(&decks, w, .next, 1);
+    _ = ask(&decks, w, .object_next, 1);
     try testing.expectEqual(@as(?Target, partOf(0, targets.touched[0])), marked(&decks, w));
     _ = ask(&decks, w, .back, 1);
     try testing.expect(!decks.showing(TestScene, .from(w)).panelOf(0));
@@ -1934,14 +1952,6 @@ test "a deck's block pressed opens its panel; the selection is then on the panel
     }
     // pressed: its part, by the deck
     try testing.expectEqualSlices(Effect, &.{.asked(.part, .{ .deck = 0, .row = @backingInt(targets.Part.one) })}, ask(&model, w + 10, .activate, 1).slice());
-    // a control's turn is along the parts in their order, held at the ends
-    _ = ask(&model, w + 11, .next, -1);
-    try testing.expectEqual(@as(?Target, partOf(0, .half)), marked(&model, w + 11));
-    _ = ask(&model, w + 12, .next, -40);
-    try testing.expectEqual(@as(?Target, partOf(0, .lock)), marked(&model, w + 12));
-    _ = ask(&model, w + 13, .next, 40);
-    try testing.expectEqual(@as(?Target, partOf(0, .one)), marked(&model, w + 13));
-    try testing.expectEqual(w + 13, model.panels[0].adjusted.value());
     // past the panel's edge towards the other deck: that deck's block, where up and down are
     // nowhere and open nothing; and back is this deck's panel at its first part
     roll(&model, w + 14, stride, 0);
@@ -1956,11 +1966,11 @@ test "a deck's block pressed opens its panel; the selection is then on the panel
     try testing.expectEqual(@as(?Target, .{ .kind = .opener, .deck = 1 }), marked(&model, w + 16));
     click(&model, w + 17);
     try testing.expectEqual(@as(?Target, partOf(0, .lock)), marked(&model, w + 17));
-    // the panel gone by itself, the mark is gone with it, and the next turn shows it on that
+    // the panel gone by itself, the mark is gone with it, and the next key shows it on that
     // deck's block
     const gone = w + 14 + stay_ns + pop_ns;
     try testing.expectEqual(@as(?Target, null), marked(&model, gone));
-    _ = ask(&model, gone, .next, 1);
+    _ = ask(&model, gone, .object_next, 1);
     try testing.expectEqual(@as(?Target, .{ .kind = .opener, .deck = 0 }), marked(&model, gone));
     // the second deck's panel: its first column's edge is towards the first deck
     var second: Model = .{};

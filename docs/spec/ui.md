@@ -155,7 +155,7 @@ One vocabulary for what a control asks, in two groups.
 | Action | Does |
 |---|---|
 | `menu`, `browser` | puts up the settings menu or the file browser, or closes it |
-| `next` | moves the selection along the list it is in by the value, held at the list's ends: the browser's page, the menu's rows, a deck's panel's parts. It never changes a value |
+| `next` | with the menu or the browser up, moves the selection along the list it is in by the value, held at the list's ends: the menu's rows, the browser's page. With the decks alone it is [the lanes' zoom](#the-lanes-zoom-proposed), and never the selection's. It never changes a setting's value |
 | `activate` | presses the selection: what a touch's press there does, but for the browser's chosen row, which it enters where it can be entered |
 | `load_first`, `load_second` | the browser's chosen file into that deck; with the browser closed, puts it up |
 | `go_up`, `go_down`, `go_left`, `go_right` | move the selection one place that way, as a pointing device's roll does |
@@ -238,6 +238,7 @@ Proposed:
 | Field | Is |
 |---|---|
 | `focus` | whether a row's number is being changed |
+| `zoom` | the lanes' size, by its place in the scene's list ([below](#the-lanes-zoom-proposed)) |
 | `text` | the text field in use: which, its bytes (at most `constants.ui.text_most`, proposed 64), its length and the caret |
 | `keyboard` | whether the on-screen keyboard is up, and its page (letters, figures) |
 | `devices` | whether a keyboard is present |
@@ -271,13 +272,27 @@ built but for the last.
 |---|---|
 | Where it stands | in the view that is up, at its first place until an input puts it elsewhere. The menu: a row of its tab, each of them, also one that only says something; nowhere on a tab with no rows. The browser: its chosen row, that row's right end where it ejects a stick, or a button; nowhere on a page with no row to choose (one asked for, being read, not read, or empty), and a move there puts it on the first button, `object_previous` on the last. A page met at its first row has it on that row, whatever part of the last page's row it was on. The decks: a deck's block, and a part of its panel while the panel is whole, the block again when the panel goes. While a pairing code stands, the box's CANCEL, and nowhere while the box says why one ended; the place in the view beneath is kept, and is where it stands when the box has gone |
 | A way | one place, by where things are. A row above or below; from the browser's first row up to its buttons, along them, and down to the chosen row; a row's right end and back; from a deck's block to the other deck; on a panel the cell that way, so down a column stays in it, up or down into a row whose cell of that column takes no touch to that row's other cell (up from IMMEDIATE is LOCK), sideways towards a cell that takes none nowhere, and past the edge towards the other deck that deck. A deck's first place is its block, or the first part of its panel while the panel is whole. Nothing where there is no place that way. A move on a panel keeps it up |
-| `next` and a wheel | along the list the selection is in, by the value or the notches, held at its ends; from a button of the browser, along its page, staying on the button where the page has no row to choose. On a deck's block, nothing |
+| `next` and a wheel | along the list the selection is in, by the value or the notches, held at its ends; from a button of the browser, along its page, staying on the button where the page has no row to choose. With the decks alone nothing of the selection's, a deck's panel up or not: no mark is shown, nothing is moved and no panel is kept up |
 | A motion | `constants.ui.motion_step` counts along an axis (24, provisional) are one place that way, and clear what the other axis had, so a roll that drifts does not wander. At most `constants.ui.motion_steps_most` places an input (8), and what a longer motion has beyond them is dropped. Every input that is not a motion clears both axes, so a roll goes on from wherever a key, a turn or a touch put the selection |
 | The secondary button | moves between the sections of the view that is up, round from the last to the first: clicked, to the next; held, a sideways roll of `motion_step` counts moves to the one on that side, once a hold, and letting go is then no click. The menu's sections are its tabs, the decks' are the decks, a panel counting as its deck; the browser has one, its devices, so nothing moves there, and its playlists before them are proposed. Under the pairing box nothing moves, and a hold is not spent. The middle button does nothing |
-| The mark shows | where a turn, a push, a key that moves, a roll or a click put the selection, until a finger touches the panel. Where something else has moved it (a knob brings a deck's panel out or the panel goes, a pairing code comes or ends, a page is met afresh with the selection on a row of it) no mark shows. An input or a deck's knob that finds the selection elsewhere ends the mark, and it does not come back with the place. With neither, a mark on a deck's block shows again when that deck's panel has gone. A button of the browser keeps its mark as the page changes, so NEXT can be pressed again. A control that puts a view up or closes one keeps a mark that showed, on that view's first place. The first turn, push, moving key, roll or click with no mark showing shows it where the selection stands and does nothing else: nothing is moved from or pressed that nobody saw marked. What acts at once: the browser's chosen row, since its own bar always shows; a control or a key that names what it does (`menu`, `browser`, `load_first`, `load_second`, `back`, `home`, the two of the views, and in the browser the two of a page); and, where the selection stands nowhere, a move to the browser's buttons and a click to the menu's next tab. No time hides the mark |
+| The mark shows | where a turn in the menu or the browser, a push, a key that moves, a roll or a click put the selection, until a finger touches the panel. Where something else has moved it (a knob brings a deck's panel out or the panel goes, a pairing code comes or ends, a page is met afresh with the selection on a row of it) no mark shows. An input or a deck's knob that finds the selection elsewhere ends the mark, and it does not come back with the place. With neither, a mark on a deck's block shows again when that deck's panel has gone. A button of the browser keeps its mark as the page changes, so NEXT can be pressed again. A control that puts a view up or closes one keeps a mark that showed, on that view's first place. The first turn, push, moving key, roll or click with no mark showing shows it where the selection stands and does nothing else: nothing is moved from or pressed that nobody saw marked. What acts at once: the browser's chosen row, since its own bar always shows; a control or a key that names what it does (`menu`, `browser`, `load_first`, `load_second`, `back`, `home`, the two of the views, and in the browser the two of a page); and, where the selection stands nowhere, a move to the browser's buttons and a click to the menu's next tab. No time hides the mark |
 | A touch | acts on the target touched and takes the mark away. A press puts the selection there where the view that is up has that target: on a row of the menu that is there, on a deck's block or a part with the decks alone, and on the chosen row for a press anywhere on the browser. Any other press leaves the selection where it was |
 | A row of the browser | a touch chooses it; `activate` and OPEN enter the one chosen. It is the one target where `activate` differs from a touch |
 | A desktop (proposed) | its window system's cursor is shown, and the scene's mark with it. Moving it sends `place`, which puts the selection on the target under it. A click is a press at its place, and over empty ground it is nothing. When any other input moves the selection the step leaves a `selected` effect with the target, and the program puts the cursor on the middle of that target's box, so that a hand on the mouse goes on from there. The program does so only while it is active, the painted view has the keyboard's focus, no button is down and the cursor is not in that box already |
+
+### The lanes' zoom (proposed)
+
+With the decks alone a controller's encoder and a pointing device's wheel change how much of
+a track is in sight in the lanes. Built of it: there they do nothing to the selection, and so
+nothing at all.
+
+| | |
+|---|---|
+| Asked by | `next`, by its value, and a wheel, by its notches, with neither the menu nor the browser up and no pairing box. To the right, and a positive notch, is closer |
+| Changes | one size for every deck's lane, a place in a list of sizes the scene has, held at both ends. In the step that takes the turn |
+| Kept | as a row of [the settings](settings-store.md#the-rows-added), so with the chosen profile |
+| Is not | a move of the playhead, which stays on its line, nor of the overview strip, which always shows the whole track |
+| The sizes | the scene's to list, each with the rows of detail a deck then needs about its playhead, which the deck's loader must be able to keep for every deck at once. Open until the two are counted |
 
 ### The menu
 
