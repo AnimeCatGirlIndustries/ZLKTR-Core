@@ -288,13 +288,13 @@ nothing at all.
 
 | | |
 |---|---|
-| Asked by | `next`, by its value, and a wheel, by its notches, with neither the menu nor the browser up and no pairing box. To the right, and a positive notch, is closer |
+| Asked by | `next`, by its value, and a wheel, by its notches, with neither the menu nor the browser up and no pairing box. To the right is closer, towards the list's end, and so is a notch away from the hand, which a wheel counts as negative |
 | Changes | the setting [`display.scale`](settings-store.md#the-rows-added), one for every deck's lane, one place in its list a detent, held at both ends. In the step that takes the turn |
 | Kept | as every setting is, so with the chosen profile |
-| The sizes | six, closest first: 4 and 2 pixels for each row of a track's detail, then 1, 2, 4 and 8 rows for each pixel. 1 row a pixel at first. A wider size draws the greatest of the rows a pixel covers, in groups counted from the track's start, so that the picture does not change as it moves |
+| The sizes | six, widest first: 8, 4, 2 and 1 rows of a track's detail for each pixel, then 2 and 4 pixels for each row. 1 row a pixel at first. A wider size draws the greatest of the rows a pixel covers, in groups counted from the track's start, so that the picture does not change as it moves |
 | Said | the seconds of the track in sight, on each lane, for `constants.ui.scale_said_ms` (1,500, a first value) after the last detent. A detent past an end says it again and changes nothing |
 | Is not | a move of the playhead, which stays on its line, nor of the overview strip, which always shows the whole track |
-| Needs | a track's rows of detail kept whole, where a deck's window about the playhead is enough only for 1 row a pixel. The two closest sizes draw the same rows wider until a program makes finer ones |
+| Needs | for the three sizes wider than 1 row a pixel, a track's rows of detail kept whole: a deck's window about the playhead holds too few. The two closest sizes draw the same rows wider until a program makes finer ones |
 
 ### The menu
 
@@ -328,7 +328,7 @@ source. It is not a panel and never holds the focus.
 
 | `keyboard.onscreen` | When a text field takes the focus |
 |---|---|
-| `auto` | the keyboard comes up if no keyboard device is present. While the field is focused, a keyboard device arriving takes it down and the last one leaving puts it up |
+| `auto` | the keyboard comes up if no keyboard device is present. While the field is focused, a keyboard device arriving takes it down and the last one leaving puts it up: one that goes while another is there is said gone and the other present at the same time, and the keyboard is put up by what stands after both |
 | `always` | the keyboard comes up |
 | `never` | it does not |
 

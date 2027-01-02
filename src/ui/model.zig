@@ -665,7 +665,7 @@ pub fn step(comptime S: type, model: *Model, input: *const Input, effects: *Effe
             const asks = keys.asked(pressed.key, pressed.with) orelse return;
             if (!pressed.repeat or asks.action.repeats()) model.act(S, input.at, asks, effects);
         },
-        // the last pointing device gone: the button it held is let go, and that is no click
+        // a pointing device gone: the button held is let go, and that is no click
         .device => if (!input.of.device.present) {
             focus.held = false;
             focus.moved = false;
@@ -1559,7 +1559,7 @@ test "every input that is not a motion ends what a roll had begun" {
     }
 }
 
-test "the last pointing device gone lets go the button it held, and that is no click" {
+test "a pointing device gone lets go the button held, and that is no click" {
     var model = menu(&.{ 3, 3 });
     click(&model, 1);
     given(&model, &button(2, .secondary, true));
