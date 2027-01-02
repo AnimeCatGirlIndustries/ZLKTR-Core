@@ -1,53 +1,54 @@
-# A device's `ctl`, parsed and written
+# A line written to `ctl`
 
-[`src/ctl.zig`](../../src/ctl.zig): the commands another device writes to a device's `ctl`
-([tree.md](tree.md#ctl)), parsed and written here so every device that serves the tree reads
-one grammar and a device that reports to one can write it. Pure: a line in and a view of it
-out, or a value in and its line out; work bounded by the line's length, nothing allocated.
+Status: Built.
+Source: `src/ctl.zig`.
+
+The commands one machine writes to another's `ctl` ([tree.md](tree.md#ctl)), read and written here
+so that every machine has one grammar. There is one: [a play sent](../../../docs/specs/link/play-sent.md).
+
+## Implements
+
+| Definition | Here |
+|---|---|
+| spec:link/play-sent#path "No name in it is empty, `.` or `..`, or begins with a dot" | a path a volume takes (`files.op.wellFormed`) that is not the root, is UTF-8 and has no hidden name (`listing.hidden`). So nothing outside the library's `audio` can be named |
+| spec:link/play-sent#one-command "Two lines in a write, or a part of one, are refused `malformed`" | nothing is put together from two writes, so each answer is for exactly one play |
 
 ## Interfaces
 
-| Function | Takes | Gives |
-|---|---|---|
-| `parsePlayed(text)` | what one `Twrite` to `ctl` carried | a `Played`, a view into `text`, or `Malformed` |
-| `writePlayed(out, played)` | a buffer and a play | the play's line, a slice of `out`: the one `parsePlayed` reads back to the same play, uids in lower case, one newline at its end. `Malformed`, with nothing written, for a path the grammar refuses, so no writer sends what a reader would not take. `NoSpaceLeft`, with nothing written, when `out` is shorter than the line |
-| `played_bytes_most` | | the longest line of any play |
-| `playedBytes(played)` | a play | its line's length, the newline counted: what `out` must hold |
+| Call | Gives |
+|---|---|
+| `parsePlayed(text)` | from what one write carried, a `Played`, a view into `text`; or `Malformed` |
+| `writePlayed(out, played)` | the line that `parsePlayed` reads back to the same play: uids in small letters, one line feed at its end. `Malformed` for a path the grammar refuses, and `NoSpaceLeft` for an `out` too short, with nothing written for either |
+| `reportable(path)` | whether a play of the file there has a line: a path of the grammar with no line feed in it |
+| `playedBytes(played)`, `played_bytes_most` | a line's length, its line feed counted; the longest of any play |
 
 ```zig
 pub const Played = struct {
     library: Uid,
-    play: Uid,     // the player's uid for the play: asked again, counted once
+    play: Uid,
     what: union(enum) {
-        file: struct { version: u32, path: []const u8 },  // under the library's audio/
+        file: struct { version: u32, path: []const u8 }, // the file's stamp, its path under audio/
         track: Uid,
     },
 };
 ```
 
-## `played`
+## Behaviour
 
-`played <library> <play> file <version> <path>`, or `played <library> <play> track <uid>`
-([plays.md](plays.md)).
+A holder takes the whole line or refuses it, and never answers a short count: a client asks on after
+one, and the rest of the line would come as a second command.
 
-| Part | Rule |
-|---|---|
-| A write | one command, with at most one newline, at its end. Two commands in a write, or a part of one, is `Malformed`, never put together, so each answer is exactly one play |
-| Fields | separated by one space; an empty field is `Malformed` |
-| `<library>`, `<play>`, `<uid>` | a `Uid` as text ([units](units.md#identities)): sixteen hexadecimal digits |
-| `<version>` | the file's qid version as the player saw it at its open: a decimal `u32`, no leading zero |
-| `<path>` | the rest of the line: a path a volume takes ([files.md](files.md)'s `wellFormed`: names separated by `/`, none empty, none `.` or `..`, no zero byte, a name at most 765 bytes and the path at most 4,096) that is not the root, is UTF-8 and has no name beginning with a dot. So nothing outside the library's `audio/` can be named. Spaces are a name's own: no quoting is needed |
-| `track <uid>` | nothing after the uid |
-| A holder's answer | the whole line taken, or a refusal: never a short count. The client asks on after a short count, so a holder that took part of a line would be sent the rest as a second command |
+## Limits and budgets
 
-What counts as a play, what a holder does with one and its answers are [plays.md](plays.md)'s.
+One pass over the line, nothing allocated.
 
 ## How it is checked
 
-Vectors as data, written by hand from the grammar: [`src/testdata/ctl_played.txt`](../../src/testdata/ctl_played.txt),
-six lines that parse (a newline at the end, a path of three names with spaces, text beyond
-ASCII, the largest version, a track, uids in upper and mixed case) and over twenty that are `Malformed`. Beside them in
-the tests: a path's names in order; a zero byte and bytes that are no UTF-8; each line that
-parses written back as its own fields in lower case, a path the grammar refuses not
-written (a newline at a path's end, a name past 765 bytes and a path past 4,096 among them, the last two refused by the reader too and a path at the cap taken), a buffer one byte short refused for a file
-and for a track.
+[`src/testdata/ctl_played.txt`](../../src/testdata/ctl_played.txt), written by hand from the grammar:
+lines that are right, and over twenty that are not. The tests beside the code add what a text file
+cannot hold, a zero byte and bytes that are no UTF-8; and write each play back, with a path the
+grammar refuses, one at its longest and a buffer one byte short.
+
+## Open
+
+None.

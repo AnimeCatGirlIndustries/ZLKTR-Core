@@ -1,43 +1,46 @@
-# The sort key: text folded so that bytes order it
+# The sort key
 
-**Built**, in `src/sortkey.zig` and `src/sortkey/`. Desktop orders its rows by it, and by it finds
-that two folders' served names would be read as one. No key is stored anywhere yet; why a stored one is a key and not a
-collation is in [schema.md](schema.md#sorting-text-a-sort-key).
+Status: Built.
+Source: `src/sortkey.zig`, `src/sortkey/`.
 
-The key is for finding by eye, so it errs toward folding together what a DJ would type the same.
+Text folded so that a plain comparison of bytes orders it as a person reads it. It is for finding by
+eye, so it errs toward folding together what a DJ would type the same. Why a stored one is a key and
+not a collation is in [schema.md](schema.md#sorting-text-a-sort-key).
 
-| File | Holds |
+## Implements
+
+| Definition | Here |
 |---|---|
-| `sortkey.zig` | the map |
-| `sortkey/table.zig` | step 2: one code point folded, from tables built at compile time; their size, asserted |
-| `sortkey/unicode.txt` | the Unicode properties the tables are built from, made by `tools/sortkey_unicode.py` |
-| `sortkey/fold.zig` | every step in order: `key`, `Articles` |
-| `testdata/sortkey.txt` | the vectors, made by `tools/sortkey_vectors.py`, a second fold written apart from the Zig code |
+| spec:library/finding-a-track#text-order "A text is ordered as a person reads it" | `key` with `.english` |
 
-## The call
+A desktop also finds by it, with no article dropped, that two roots' names would be read as one. A
+player folds no text yet.
 
-| Topic | |
+## Interfaces
+
+| Call | Gives |
 |---|---|
-| In | text, any valid UTF-8; whether a leading "the" is dropped; the caller's buffer |
-| Out | a key of at most 64 bytes in that buffer, cut at a code point's boundary |
-| Refused | invalid UTF-8, by name (`error.InvalidUtf8`), wherever in the text it lies, before anything is folded. Nothing is guessed at. Text read from a file's tags is always valid ([import.md](import.md)) |
-| Work | a constant amount a code point: a table lookup, never a search. A code point is read at most a few times: once to judge a leading article, once ahead of a run of digits, once to write it |
-| Memory | none taken. The tables are constants built at compile time: 9,852 bytes in all, asserted at compile time to be within 32 KiB |
+| `key(text, articles, out: *[64]u8) error{InvalidUtf8}![]u8` | the key, a slice of `out`, valid while `out` is. `articles` is `.english`, which drops "the", or `.none` |
 
-Two texts whose keys are equal, or alike in their first 64 bytes, are the caller's to order.
-
-| Function | Lifetimes |
+| | |
 |---|---|
-| `key(text, articles, out: *[64]u8) error{InvalidUtf8}![]u8` | the key is a slice of `out`, valid while `out` is. `articles` is `.english`, which drops "the", or `.none` |
+| In | any valid UTF-8. Text read from a file's tags always is ([tags.md](tags.md)) |
+| Refused | invalid UTF-8, wherever in the text it lies, before anything is folded |
+| Two texts of one key, or alike in their first 64 bytes | are the caller's to order |
 
-## What the key is made from
+### What the key is made from
 
-The caller chooses the text. Where a file carries a sort name (ID3 `TSOT`, `TSOP`, `TSOA`;
-Vorbis `TITLESORT`, `ARTISTSORT`), the key is to be made from that and not from the text shown:
-it is the only thing that orders kanji by reading, and it is how "Bowie, David" comes
-under B. Those tags are not read yet.
+The caller chooses the text. Where a file carries a sort name (ID3 `TSOT`, `TSOP`, `TSOA`; Vorbis
+`TITLESORT`, `ARTISTSORT`), the key is to be made from that and not from the text shown: it is the
+only thing that orders kanji by reading, and it is how "Bowie, David" comes under B. Those tags are
+not read yet.
 
-## The fold, in order
+## Behaviour
+
+Keys are compared as bytes. Folded text is UTF-8, so the order is: a space, digits, Latin, every other
+script by its code points (Greek, Cyrillic, kana, kanji, Hangul), and the empty text last.
+
+### The fold, in order
 
 | | Step | Rule | Example |
 |---|---|---|---|
@@ -67,7 +70,7 @@ and would join labels a DJ keeps apart ("The Warmup" and "Warmup", "Set 01" and 
 Not the key's work, and not attempted: "DJ", "MC", "feat."; "&" against "and"; a symbol
 standing for a letter (Ke$ha, P!nk, deadmau5).
 
-## The tables
+### The tables
 
 One table, built at compile time by `sortkey/table.zig` from `sortkey/unicode.txt`: each
 code point's general category, its decomposition and its simple lower case, copied from
@@ -96,13 +99,7 @@ fold tabulates. The rules are code over that data, not a list of cases written b
 | The voiced and semi-voiced kana | 380 |
 | All | 9,852, asserted within 32 KiB |
 
-## Order
-
-A key is compared as bytes. Folded text is UTF-8, so the order is: a space, then digits,
-then Latin, then every other script by code point (Greek, Cyrillic, kana, kanji, Hangul),
-then the empty text.
-
-## Numbers
+### Numbers
 
 A run of digits is written as one byte for its length and then its digits, leading zeros
 dropped: the length byte is the digit `0` plus the count of digits, held at `9`. A digit is
@@ -120,13 +117,20 @@ nine digits is compared by its first digits, not its size: its length byte is `9
 digit follows, to the cut. A period between digits is dropped by step 4 first, so `1.5` is
 one run, `215`.
 
-## Vectors
+## Limits and budgets
 
-`src/testdata/sortkey.txt`, made by `tools/sortkey_vectors.py`: the fold written a second
-time in Python from this text, with Python's own Unicode functions (NFD, NFC, NFKD, lower
-case) where the Zig code reads `unicode.txt`. Each line is the articles dropped (`english` or
-`none`), a name, a text and its key in hexadecimal. The Zig test embeds the file and checks every
-line. They hold:
+| | |
+|---|---|
+| A key | `constants.sort_key.max_bytes`, 64 |
+| Work | a constant amount a code point: a table lookup, never a search. Each is read at most a few times: once to judge an article, once ahead of a run of digits, once to write it |
+| Memory | none taken. The tables are constants built at compile time, held there within `constants.sort_key.max_table_bytes`, 32 KiB |
+
+## How it is checked
+
+[`src/testdata/sortkey.txt`](../../src/testdata/sortkey.txt), made by `tools/sortkey_vectors.py`: the
+fold written a second time in Python from this text, with Python's own Unicode functions where the Zig
+code reads `unicode.txt`. Each line is the articles dropped, a name, a text and its key in
+hexadecimal. They hold:
 
 | Case |
 |---|
@@ -143,20 +147,17 @@ line. They hold:
 | "!!!", "..."; the empty text; a text of nothing but spaces, and of other spaces |
 | The-Dream |
 
-Beside the vectors, the tests check that keys sort 2 Unlimited before 10cc and the empty
-text last, that invalid UTF-8 is refused wherever it lies, and that every tabulated code point,
-folded, folds to itself. Every tabulated code point's fold was also compared, once, between the Zig table
-and the Python tool: all 2,304 agree.
+The tests beside the code hold the order of whole keys, that invalid UTF-8 is refused wherever it
+lies, and that every tabulated code point, folded, folds to itself. Every one of the 2,304 was also
+compared once between the Zig table and the Python tool, and all agree.
 
-## Gaps
+## Open
 
-| Gap |
-|---|
-| `007` and `7` have one key. Accepted by the desktop |
-| The articles are not a DJ's to choose. That is proposed, with stored keys, in [schema.md](schema.md#sorting-text-a-sort-key) |
-| Kanji with no sort tag order by code point, which is no order a reader of Japanese or Chinese expects. Only a sort tag fixes it |
-| Letters with no canonical decomposition and no named case keep their shape (þ, ð, ħ, ŋ, ſ, ĳ, ǆ); compatibility decompositions are used only for the full-width and half-width forms. Greek Extended, the Latin letters beyond U+1EFF (U+2Cxx, U+A7xx) and Cyrillic Supplement are not tabulated |
-| Invisible format characters (a byte order mark, a zero-width space, a soft hyphen) are themselves, not dropped: a title that begins with one sorts after Latin. The scanner should not store them |
-| Punctuation and spaces outside the tabulated pages (U+1680, U+FE50 and on, U+2E3A) are letters to the fold |
-| Step 2 alone, for telling tag names apart ([tables.md](tables.md#the-tables)), has no function of its own yet |
-| The cost of a fold on the unit is not measured. No deck folds a text yet |
+| Open | Settled by |
+|---|---|
+| Which articles are dropped is not a DJ's to choose | [schema.md](schema.md#sorting-text-a-sort-key), proposed with stored keys |
+| Kanji with no sort name are in the order of their code points, which is no order a reader of Japanese or Chinese expects | the sort names, once they are read |
+| Letters with no canonical decomposition and no named case keep their shape (þ, ð, ħ, ŋ, ſ, ĳ, ǆ). Greek Extended, the Latin letters beyond U+1EFF and Cyrillic Supplement are not tabulated, and punctuation and spaces outside the tabulated pages (U+1680, U+FE50 and on, U+2E3A) are letters to the fold | titles that show it |
+| A byte-order mark, a zero-width space and a soft hyphen are themselves: a title that begins with one sorts after Latin. A scan takes them out ([import.md](import.md)) | none needed while it does |
+| Step 2 alone, for telling tag names apart ([tables.md](tables.md#the-tables)), has no function of its own | the library's storage |
+| What a fold costs on the unit is not measured | a player that folds text |

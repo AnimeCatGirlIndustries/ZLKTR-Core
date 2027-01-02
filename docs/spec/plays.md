@@ -1,93 +1,90 @@
 # Plays
 
-[`src/plays.zig`](../../src/plays.zig): when a load counts as a play, the report of it to the
-device that holds its file, and what that device answers and keeps. Every device uses it, so a
-play means one thing. Nothing here makes a call, reads a clock or allocates.
+Status: Built.
+Source: `src/plays.zig`, `src/plays/`.
 
-## When a load counts
+When a load counts as a play, the report of it to the machine that holds its file, and what that
+machine answers and keeps. What a play is, and what two machines say of one, are
+[defined](../../../docs/specs/library/plays.md) [twice over](../../../docs/specs/link/play-sent.md):
+by every program alike. The line that crosses is [ctl.md](ctl.md)'s.
 
-Once, when it has been heard for 30 s in total (`constants.play.counted_heard_ms`).
+## Implements
 
-| `Meter`, one a deck | |
+| Definition | Here |
 |---|---|
-| `tick(load, now, playing, on_air)` | the deck as it is now. `load` is the caller's number for the load the deck itself says it holds. `playing`: its track is being played; a hand turning a paused one is no play. `on_air`: its channel is heard, so cueing on headphones is not; null where no mixer says, and a track being played then counts |
-| Time credited | what is so at a tick is taken to have been so since the last one, for at most `constants.play.gap_most_ms` (200 ms) |
-| Another load, or none | begins at nothing, and one not yet reported is gone |
-| `due()`, `taken()` | the load to report, given for as long as the deck holds the load, until the caller says it is taken, then never again. So a full ring delays a play and never makes two |
+| spec:library/plays#heard-in-all "A load counts as a play once its track has been heard for 30 s in all" | `Meter`, and `constants.play.counted_heard_ms` |
+| spec:library/plays#no-mixer "Where no mixer says whether a channel is on air, a deck that plays is heard" | `on_air` is null |
+| spec:library/plays#stall "counts at most 200 ms for that while" | `constants.play.gap_most_ms` |
+| spec:link/play-sent#again-by-its-uid "A play with no answer is told again by the same uid" | `Reports`. The wait is its caller's `retry_ms` |
+| spec:link/play-sent#gives-way "Where the line is full, the first in it is lost for a new one" | `Reports.add`, which counts it in `dropped` |
+| spec:link/play-sent#kept-already "a play of that uid kept" | `answer`, which asks the definition's questions in its order |
 
-## The report
+## Interfaces
 
-The player asks the device that holds the file, which does the writing ([the owner's
-answers](library.md#the-owners-answers)). What crosses is a play, not a count: a count sent is lost
-when two decks play one track, and doubled when an answer is lost. A play has a uid its player
-draws, by which one asked again is known.
+| Call | Who | |
+|---|---|---|
+| `Meter.tick(load, now, playing, on_air)` | the thread that looks at the deck, one meter a deck | `load` is the caller's number for the load the deck itself says it holds. `playing`: its track is being played; a hand that turns a stopped one is no play |
+| `Meter.due()`, `taken()` | the same | the load to report, given for as long as the deck holds it, until the caller says that it is taken. So a full queue delays a play and never makes two |
+| `Reports(.{ .most, .retry_ms })` | the one thread that asks files of another machine | placed once: an op it gives borrows its storage |
+| `add`, `reached`, `waiting`, `due`, `next`, `asked`, `done` | the same | a play added, its path copied; the machine reached now; the [op](files.md) to ask next, and its result |
+| `kept.answer(played, library, known, version)` | the machine that holds the file | the decision alone: `keep`, `kept` or `refused` and why. The caller says whether the play's uid is known, and the stamp of the file there now |
+| `kept.Entry.write`, `kept.Log.next` | a holder with no database | a play as a line of its log, and the lines read back |
 
-`Reports(.{ .most, .retry_ms })` holds the plays not yet answered in a line, in the order they
-came but for one told "not now". Each is kept with the device its file was read from and is asked
-of that device alone, in three ops: its `ctl` opened to write, [the line](ctl.md) written in one
-message, the file closed.
+All are values. Nothing makes a call, reads a clock or allocates.
 
-| The holder's answer | The player |
+## Behaviour
+
+### A report
+
+A play is asked of its holder in three ops: `ctl` opened to write, the line written in one message,
+the file closed. The write's answer is the holder's, however the close went.
+
+| The op's fault | The play |
 |---|---|
-| the whole line taken | forgets the play: it is kept there |
-| `busy`, or the op late or failed | asks again after `retry_ms`, behind the plays already waiting: one that is never taken holds up no other. Nothing is asked of any device in that wait |
-| the session ended first | asks again, by the same uid, when that device is next reached. Over a tied drive's [grant](device-keys.md#what-a-grant-opens) (proposed) `ctl` takes `played` too |
-| any other refusal, or no `ctl` at all | forgets it: asking again changes nothing |
+| `late`, `failing` (`busy` is one) | goes behind the others, and nothing is asked of any machine for `retry_ms` |
+| `gone`: the session ended first | keeps its place, and is asked again when that machine is next reached, with no wait |
+| any other | is forgotten |
 
-With every place held the first in line gives way and is counted: after a "not now" that need not
-be the oldest. Plays not yet answered are in memory alone: a restart of the player loses them.
-
-## The holder
-
-Any paired device may report plays over its sealed connection; the line can do nothing but add one.
-`ctl` is one of [the fixed places](tree.md#the-fixed-places-defined-once), and is opened to write
-alone.
-
-`answer(played, library, known, version)` is the decision, asked in this order:
-
-| | Answer |
-|---|---|
-| A play of that uid is kept | success, whatever has become of the file since: the first answer may have been lost long ago |
-| Another library | `no_such_library` |
-| No file at the path, or its version is not the one the player saw | `unknown_item`: a file put in its place is another track. So a file whose tags were written between its load and its count loses that one play |
-| A play named by a track's row | `unknown_item`, while no program has rows |
-| Else | to be kept: success once it is on the disk, `busy` when it could not be put there |
-
-Success always means kept, never held in memory. Reports are decided one at a time: one that comes
-while another of its uid is being put on the disk waits for that, and is then known.
+`add` refuses a path that the line cannot carry: [`ctl.reportable`](ctl.md#interfaces).
 
 ### The log
 
-A text file of its own, a play a line. Desktop keeps one of the files it serves; a library's database,
-when there is one, is to hold plays in its place.
+Text, a play a line:
 
-`<milliseconds since 1970> <device> <play> <root> <version> <path>`
+`<milliseconds since 1970> <device> <play> <root> <stamp> <path>`
 
 | | |
 |---|---|
-| The file | by the uid of the folder served and the path below it, as the name a folder is served by may be another's later |
-| `Entry.write` | the line with its newline, at most `Entry.bytes_most`. None for a path with a newline in it |
-| `Log.next` | the entries in order. A whole line that is no entry is passed over and counted in `wrong` |
+| The file | by the uid of its root and the path below it, as the name a root is served by may be another's later |
+| `Entry.write` | none for a path that names no file or has a line feed in it, and none for a time before 1970 |
+| `Log.next` | the entries in order. A whole line that is no entry is passed over, and counted in `wrong` |
 | A line cut short | is no entry. The log ends at `Log.whole`, and the caller cuts the file there before it adds to it, or the next line would be lost with it |
-| A write or a sync that failed | the file is cut back to where the entry began, then `busy` is answered: the player asks again, and the line would stand twice. A file that cannot be cut back takes no more entries until it is |
+| A write or a sync that failed | the caller cuts the file back to where the entry began before it answers `busy`, as the play is told again and the line would stand twice. A file that cannot be cut back takes no more entries until it is |
 | A uid in two entries | one play, the first entry: a cut may fail, or the power go before it |
-| Its size | about 150 bytes a play, so 100,000 plays are some 15 MB. A player asks again for as long as it runs, with no limit, so every uid is known: 8 bytes a play |
-| A track's count | what its file's tag says, and the plays in the log for the file |
 
-No audio file is written. Writing the count into a file's tag moves the file's version under the
-deck that is playing it; when and by whom it is written waits on the owner ([the drive's
-log](drive.md#the-drives-log-proposed)).
+Writing the count into a file's own tag would move its stamp under the deck that plays it, so the
+log is apart from the files.
+
+## Limits and budgets
+
+| | |
+|---|---|
+| `Meter.tick` | constant work, for a thread that looks at a deck some hundred times a second |
+| `Reports` | `most` plays, each with a path of `constants.files.path_bytes`. Its moves are of whole plays: for a thread with no deadline |
+| A line of the log | at most `Entry.bytes_most`, some 150 bytes for a usual path: 100,000 plays are about 15 MB |
+| The plays known | the caller's to hold, 8 bytes each. Every uid is needed: a play is told again for as long as its player runs |
 
 ## How it is checked
 
-The tests beside each file, a clock and a holder made of values. The meter: time heard in parts,
-on headphones, with the deck stopped, over a stall, and across loads. The reports: each answer, a
-session ending at each op, a play never taken among others, a full list. The log: cut at every byte.
+The tests beside each file, over values for the clock and the holder. `meter.zig`: time heard in
+parts, on headphones, with the deck stopped, over a stall and across loads. `reports.zig`: each
+answer, a session that ends at each op, a play never taken among others, a full line. `kept.zig`: each
+answer, and a log cut at every byte.
 
-## Gaps
+## Open
 
-| Gap |
-|---|
-| A play from a drive in the deck makes nothing: who writes it there is the owner's question |
-| The desktop gives a folder a new uid each time it is added: one removed and added again has none of the plays its files had in the log, though their lines stay |
-| A deck that holds a library does not serve it, so another deck cannot report to it |
+| Open | Settled by |
+|---|---|
+| A play of a file on a drive is kept by nobody | the drive's log, proposed in [drive.md](drive.md#the-drives-log-proposed) |
+| A play named by a track's uid is refused `unknown_item`: no program has rows | the library's storage |
+| The log is for a machine with no database, which is to hold the plays in its place | the same |
