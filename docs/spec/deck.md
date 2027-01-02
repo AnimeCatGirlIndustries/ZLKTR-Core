@@ -364,15 +364,17 @@ A loop a number of beats long, from where the deck is, looping at once.
 
 ### A track that can no longer be read
 
-Built: `Event.remains`, `Remains`, `outgrown` and `keptThere` in [`deck/model.zig`](../../src/deck/model.zig),
-with its cases there and in `deck/heard.zig`. No program sends the event yet.
+Built: `Event.remains`, `There`, `Remains`, `inRun`, `outgrown`, `putInside` and `keptThere` in
+[`deck/model.zig`](../../src/deck/model.zig), with its cases there and in `deck/heard.zig`. No
+program sends the event yet.
 
 A drive is pulled, or a file can no longer be read, in the middle of a set. What is in memory
 still plays. So that a deck's motor never plays it into silence, it makes a loop by itself when
 it comes to the end of that.
 
 A program sends `remains` once no more of the track will come: the runs of frames that are
-there (`There`), each without a gap. Of a long track these are the one round the deck and those
+there (`There`), each without a gap and with a gap between any two: two that touch are sent as
+one. Of a long track these are the one round the deck and those
 round its cue point, hot cues and loops. They are kept with the track's marks; the deck has the
 one it is in, or the nearest, and that is "what there is" below. A track that is there whole needs none, and audio that is only
 late is no cause. Sent with null, the track can be read again; runs that are none of the
@@ -382,19 +384,19 @@ a block between two frames, or at another speed, reads that far past its last pl
 
 | | |
 |---|---|
-| Made | in the block that would reach the end of what there is the way the motor goes, whatever moves the deck: the motor, a scan, a hand that pushes it on. Until then the deck plays all it has, and its loop keys do as ever |
+| Made | in the block that would reach the end of what there is that the deck's direction goes to, whatever moves the deck there: the motor, a scan, a hand that pushes it on. Until then the deck plays all it has, and its loop keys do as ever |
 | The loop | the last four beats there, up to the last frame, on a beat or not: a length of whole beats keeps the deck on the beat. Two beats, one or a half where there is no room for four, the longest that fits; all there is where that is less. With no beat's length, 2 s |
 | In reverse | the first beats there, from the first frame |
-| The other end | a hand that pulls the record back to it, or a rev slip, rests there, silent, as at the track's own start, up to a block before it. Let go, the deck plays on from there, and slip puts it where it would have been. No loop is made |
+| The other end | a hand that pulls the record back to it, a rev slip, or a motor that still turns round after REV, rests there, silent, as at the track's own start, up to a block before it. Let go, the deck plays on from there, and slip puts it where it would have been. No loop is made |
 | An end that is the track's own | makes none: the deck plays to it and is stopped there |
-| A loop the deck plays, whole inside | plays on. One that would take the deck outside is left where it would go round, still set, and the deck plays on to the end of what there is |
-| LOOP EXIT | leaves the loop. The deck plays to the end of what there is and round again |
-| A pad, CUE, RELOOP, CALL or a tap of SEARCH to another run | goes there, and what there is is that run from then. With QUANTIZE on it is at once: no block goes on from one run to another |
+| A loop the deck plays, whole inside | plays on. One that would take the deck outside is left, still set, where it would go round or at the end of what there is, whichever comes first, and the deck plays on from there. With SLIP on, slip puts it where it would have been |
+| LOOP EXIT | leaves the loop. The deck plays to the end of what there is and round again. A stopped deck's loop is left wherever the deck stands: leaving is no jump |
+| A pad, CUE, RELOOP, CALL or a tap of SEARCH to another run | goes there, and what there is is that run from then. With QUANTIZE on it is at once: no block goes on from one run to another. Slip ends where the deck is put, as in a scan, and so does a jump that waits for a beat of the run it left |
 | A pad, RELOOP, CALL or a tap of SEARCH to a place in none | refused, counted (`unreadable`), at once or with a beat to wait for, and of a stopped deck that stands on that place already; the deck is as it was. SEARCH's key is up all the same |
 | A jump that waits for its beat | made first where its beat is there, and at once where it is not. One to a place that is not in the deck's run ends when the program says so |
 | SEARCH held | the scan keeps to what there is, and is over at either end of it: the deck plays on from there |
-| A deck found outside, as by PLAY on one that stood there | put inside by whole lengths of the beats at that end, a cut, said as `reloop`. So it is on the beat it was on where that is a whole number of beats and the tempo does not change between. Past the end the motor goes to, it is in the loop; before the other, it plays on from there |
-| Slip's place underneath | goes round the loop too, once it is at the end of what there is |
+| A deck found outside, as by PLAY on one that stood there | put inside by whole lengths of the beats at that end, a cut, said as `reloop`. So it is on the beat it was on where that is a whole number of beats and the tempo does not change between. Past the end its direction goes to, it is in the loop; before the other, it plays on from there. A hand at rest on it goes on from there too |
+| Slip's place underneath | goes round the loop too, once it is at the end of what there is; at the other end it waits for the motor to turn round. One that is in no run when the program says so ends slip |
 | A stopped deck | makes none. CUE goes to its point, there or not |
 | A grid that comes late (`Event.marks`) | makes the loops its own beats, if none is made yet |
 | Kept | nowhere: it is the deck's loop, lit as one, and no point of the track is changed. SLIP does not hold the deck away by it |
