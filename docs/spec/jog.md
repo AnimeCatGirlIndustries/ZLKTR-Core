@@ -23,7 +23,7 @@ names the program's track by a type parameter.
 |---|---|
 | `deck` (`src/deck/model.zig`: `next`, `step`), for `zlktr-xz`'s `src/deck/threads/deck.zig` | each reply's `Sample` fed to the deck's `Tracker`, and its edges given to the platter's transitions; `tick`, the follow point and the correction once a block |
 | `zlktr-xz`, `src/deck/jog/root.zig` | the deck's `Tracker(jog)` and its `Limits`, both from `config.deck.jog` |
-| `zlktr-xz`, `src/deck/jog/reply.zig` | stays there: the XDJ jog's 24 bytes made into a `Sample`, and PLAY's and CUE's edges (its `Keys`); neither is the tracker's |
+| `zlktr-xz`, `src/devices/links/jog_reply.zig` | stays there: the XDJ jog's 24 bytes made into a `Sample`, and PLAY's and CUE's edges (its `Keys`); neither is the tracker's |
 | `zlktr-xz`, `tools/jog-replay/` | a recorded trace replayed through both, with `Limits` given on the command line |
 | the desktop | a deck's platter on the desktop; another controller's jog, made into a `Sample` by that controller's own reader |
 
@@ -86,7 +86,7 @@ Times kept in the state are `MonoNs`: a hold's `off` (let go then) and `still_si
 
 ## What stays in zlktr-xz
 
-The jog's bytes and keys (`jog/reply.zig`); the deck's `Jog` and `Limits` from its config
+The jog's bytes and keys (`jog_reply.zig`); the deck's `Jog` and `Limits` from its config
 (`jog/root.zig`); the making of a block (`deck.make`, `engine/block.zig`, the arena); the
 thread, the trace and the report. The deck's step, `next` and state are core's `deck`
 ([deck.md](deck.md)).
