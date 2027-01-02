@@ -13,7 +13,8 @@
 const std = @import("std");
 
 /// How far the audio readers look (audio/), and what a file must be for a deck to play
-/// it. docs/spec/audio.md, docs/spec/convert.md.
+/// it: the umbrella's ../docs/specs/audio/files-that-play.md. docs/spec/audio.md,
+/// docs/spec/convert.md.
 pub const audio = struct {
     /// Chunks of a WAV or an AIFF looked at, by the header readers, the picture find and
     /// the tag readers alike. A file with more before what is looked for is refused.
@@ -125,8 +126,7 @@ pub const signature = struct {
     pub const max_groups = 8;
 };
 
-/// A deck kept to a clock: first values, but for the lengths a slide has.
-/// docs/spec/clock-join.md.
+/// A deck kept to a clock: first values. docs/spec/clock-join.md.
 pub const sync = struct {
     /// The beats of the clock a slide into the beat can take, the first the one it begins as.
     pub const slide_beats = [_]u8{ 8, 16, 32, 4 };
@@ -344,7 +344,8 @@ pub const play = struct {
 };
 
 /// Multicast DNS wire facts and the discovery profile's bounded representation.
-/// docs/spec/mdns.md.
+/// A size is in bytes and a mask is of a 16-bit word. Where no source is named it is RFC 1035's
+/// or RFC 6762's. docs/spec/mdns.md.
 pub const mdns = struct {
     pub const header_bytes = 12;
     /// RFC 6762 appendix C includes 255 octets plus the terminating zero.

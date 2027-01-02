@@ -139,7 +139,7 @@ pub const Clock = struct {
     /// How many bars, or parts of a beat, the clock has reached at a moment: the number of
     /// the last one begun. One who keeps the count it acted on last, and acts on what is
     /// past it, acts on each once, however the moments it asks at fall and through changes
-    /// of tempo. What else moves a count is in the specification, A clock.
+    /// of tempo. What else moves a count is in docs/spec/clock.md, Behaviour.
     pub fn countAt(self: Clock, moment: Moment, every: Every) i64 {
         const beat: i128 = self.beatAt(moment);
         return std.math.lossyCast(i64, switch (every) {

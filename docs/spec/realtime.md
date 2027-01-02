@@ -9,7 +9,7 @@ a caller guards itself.
 
 ## Implements
 
-No definition: it is what the others are built on.
+None: it is what the others are built on.
 
 ## Interfaces
 

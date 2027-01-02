@@ -10,9 +10,9 @@ program uses it yet. What a person sees of it is in [sync](../../../docs/specs/d
 
 | Definition | Here |
 |---|---|
-| spec:deck/sync#first-leads, spec:deck/sync#master-taken, spec:deck/sync#master-refused, spec:deck/sync#master-passes | [who is master](#who-is-master) |
+| spec:deck/sync#can-lead, spec:deck/sync#first-leads, spec:deck/sync#master-taken, spec:deck/sync#master-refused, spec:deck/sync#master-passes | [who is master](#who-is-master). A deck that waits to start is the deck's to hold back, and is not built |
 | spec:deck/sync#master-follows-none, spec:deck/sync#no-circle, spec:deck/sync#no-clock | [who follows what](#who-follows-what) |
-| spec:deck/sync#hand-over, spec:deck/sync#master-moves-nobody | [what a deck owes the rules](#what-a-deck-owes-the-rules) |
+| spec:deck/sync#hand-over, spec:deck/sync#master-moves-nobody | [what a deck owes the rules](#what-a-deck-owes-the-rules), proposed. The count that runs on, `shift`, is built |
 
 ## Interfaces
 
@@ -42,7 +42,7 @@ master deck is `state.master`.
 | A deck can lead | while it plays a track with beats and has published a clock that holds |
 | The first that can | is master. Of two in one turn, the first by number |
 | A deck that can lead is made the master | it is. Of two asked for in one turn, the later by number |
-| One that cannot is asked for | refused, counted, and not kept for when it can |
+| A deck that cannot lead is asked to be the master | refused, counted, and not kept for when it can |
 | The master can lead no more, and another can | the other is master. It is not given back unasked |
 | The master can lead no more, and none can | it stays the master, and `leads` is false: there is no such clock to follow |
 | Its count, when it changes hands | runs on, to the nearest beat. Its beats are the new deck's own, so `shift`, what is added to that deck's count, is a whole number of beats. With both in the beat nothing moves. Its bars are the new deck's. Where the old one has no clock left, `shift` stays |
@@ -62,7 +62,7 @@ master deck is `state.master`.
 
 ### What a deck owes the rules
 
-As the one who writes its clock:
+Proposed: no deck does it yet. As the one who writes its clock, a deck is to keep it so:
 
 | | |
 |---|---|
@@ -74,7 +74,8 @@ As the one who writes its clock:
 
 ## Limits and budgets
 
-A turn is constant work for the decks, ports and followers of a `shape`. Nothing is allocated.
+A turn is constant work for the decks, ports and followers of a `shape`. Whole numbers only. No clock is
+read, and nothing is allocated.
 
 ## How it is checked
 
@@ -82,7 +83,7 @@ The tests beside the code:
 
 - the first to be master
 - a master that stops or has no beats
-- each deck made the master, one that cannot lead, both at once, and the count of them wrapped
+- each deck made the master, one that cannot lead, both at once, and the count of presses wrapped
 - ten thousand changes of hands with the count unmoved, and changes out of the beat
 - the master's own choice
 - who counts as following

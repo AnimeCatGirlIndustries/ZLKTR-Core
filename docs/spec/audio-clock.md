@@ -9,14 +9,14 @@ ends, all the time. No program uses it yet.
 
 ## Implements
 
-No definition: it is what the others are built on.
+None: it is what the others are built on.
 
 ## Interfaces
 
 | Call | Is |
 |---|---|
-| `Relation(shape).begin(now, rate)` | before any stream: the clock's first frame, and the rate that the program gives |
-| `update(which, number, edge)` | a period's end read from a stream: the frames it had played, and when. Answers what became of it, `moved` among them |
+| `Relation(shape).begin(now, rate)` | before any stream: the clock's first frame, and the rate that the program gives. A stream that had already begun by then is given no place |
+| `update(which, number, edge)` | a period's end read from a stream: the frames it had played, and when, as `units.MonoNs`, the processor's clock. Answers what became of it, `moved` among them |
 | `end(which)` | a stream is over |
 | `place(which, number)` | the clock frame that the stream's first frame is, for that stream's number alone, and how far the measure was from the whole number |
 | `audio()` | all of it as a value to publish: the line, and each stream's number and place |
@@ -26,7 +26,6 @@ No definition: it is what the others are built on.
 |---|---|
 | `streams`, `window`, `lock`, `reject_ns` | its decks, and how many ends the fit holds, how many place a stream, and how far is too far |
 | a stream's number | another each time its device is begun |
-| `begin`, before any stream | the clock's first frame. A stream that had already begun by then is given no place |
 | an end of 0 frames | nothing: no period has ended, and it is not looked at |
 
 ## Behaviour
@@ -34,7 +33,7 @@ No definition: it is what the others are built on.
 | Rule | |
 |---|---|
 | One rate | the streams of a machine run on one audio clock, so the ends of those that are placed give one slope together. A rate more than a thousandth from the one the program gave is no device's: it is not taken, and the last one stays |
-| A place for each stream | the clock frame its first frame is: a whole number, found from its first `lock` ends. `place(stream, number)` gives it for that stream's number alone, and with it how far the measure was from the whole number |
+| A place for each stream | the clock frame its first frame is: a whole number, found from its first `lock` ends |
 | How it is found | against the ends of the stream the line is taken from, in the same stretch of time, so what makes both late together is in neither. An end further than `reject_ns` from the middle of the stream's own is left out, and of the rest the earliest eighth and the latest. Where there is no such stream, or fewer than half of `lock` ends of it were read in that stretch, it is found by the line |
 | It is measured again | after each `lock` ends. Two measures together that are more than 5/8 of a frame from it put it where the second says, and `update` answers `moved`: whoever follows by it is brought in again. So a place found while the stamps were late is put right, and one that a steady lateness gave, which is within half a frame, stays. One stream alone that is later than it was by 5/8 of a frame (14 us) or more for two measures is moved while that lasts, and back after it |
 | The line | `line`, a value to publish: a clock frame, its time, and a frame's length in 2^-32 of a nanosecond. It is taken from one stream that is placed, and passes to another only when that one ends or begins again |
@@ -45,6 +44,9 @@ No definition: it is what the others are built on.
 | An end read twice | one end, whether it was taken or left out |
 
 ## Limits and budgets
+
+Whole numbers only. No clock is read, and nothing waits or is allocated. A period's end is a constant
+amount of work, whatever the window; one in `lock` sorts as many ends of two streams.
 
 The whole number is right while one stream's stamps are not later than the other's, as a rule, by near
 half a frame, which is 11.3 us at 44,100 Hz. With 64 ends each 0 to 15 us late, every one of 400 tries

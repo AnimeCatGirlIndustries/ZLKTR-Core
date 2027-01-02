@@ -7,12 +7,12 @@ One place by which a program's threads give each other their clocks. No program 
 
 ## Implements
 
-No definition: it is what the others are built on.
+None: it is what the others are built on.
 
 ## Interfaces
 
 `Board(shape)` is placed once by a program. Each value on it is a published one
-([realtime.md](realtime.md)) on cache lines of its own: a write never waits, and a read is one attempt.
+([realtime.md](realtime.md)) on cache lines of its own.
 
 | On it | Written by |
 |---|---|
@@ -36,7 +36,7 @@ none: a follower told to follow a clock that is null goes on as it was until the
 
 ## Limits and budgets
 
-A write never waits, and a read of each value is one attempt. Every value has cache lines of its own.
+A write never waits, and a read of each value is one attempt. Nothing is allocated.
 
 ## How it is checked
 
@@ -49,4 +49,4 @@ The tests beside the code:
 
 ## Open
 
-Nothing.
+None.

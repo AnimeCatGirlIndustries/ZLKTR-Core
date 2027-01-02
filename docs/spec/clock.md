@@ -83,4 +83,4 @@ The tests beside the code:
 
 | Open | Settled by |
 |---|---|
-| What keeps the machine's own clock: its tempo set, tapped, started and stopped | the thread that calls [`turn`](master.md) |
+| What keeps the global clock: its tempo set, tapped, started and stopped | the thread that calls [`turn`](master.md) |

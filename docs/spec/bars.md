@@ -69,10 +69,11 @@ sections that hold.
 | More than 16 | `Sections.of` refuses them, `TooMany`. What is kept where one source or several give more is [library.md](library.md#what-is-found-in-a-tracks-audio)'s |
 | The track's frames are moved, or its first anchors lost, as in a file that begins later | the sections stay as they are and are at the same sound, as they are counted in beats |
 
-`Sections.holds()` is the one check, of stored bytes too, made by [`Grid.holds`](grid.md): it refuses a
-`one` that is none of the four, and reserved bytes that are not
-0. Which sections a track has, of a person's, a library's and the analysis's, is
-   [library.md](library.md#what-is-found-in-a-tracks-audio)'s.
+`Sections.holds()` is the one check, of stored bytes too, made by [`Grid.holds`](grid.md). It refuses a
+`one` that is none of the four, and a reserved byte that is not 0.
+
+Which sections a track has, of a person's, a library's and the analysis's, is
+[library.md](library.md#what-is-found-in-a-tracks-audio)'s.
 
 ## Limits and budgets
 
@@ -82,11 +83,13 @@ sections that hold.
 | sections | 16 (`grid.max_sections`) | a first value |
 | a section | 24 bytes | a format fact |
 
+Nothing is allocated.
+
 ## How it is checked
 
 The tests beside the code:
 
-- bars in 4/4, 3/4, 6/8 and 7/8
+- a bar's length in beats, in 4/4, 3/4, 6/8 and 7/8
 - what is no signature
 - the unit and the beat of a place
 - every unit of a bar as long as the next to a micro-beat
@@ -100,4 +103,4 @@ The tests beside the code:
 
 ## Open
 
-Nothing.
+None.

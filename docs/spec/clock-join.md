@@ -12,6 +12,7 @@ elsewhere, from which place. No program uses it yet.
 |---|---|
 | spec:deck/sync#same-tempo "exactly and not to a shown number" | the speed of a deck in the beat |
 | spec:deck/sync#half-and-double "the one that changes the track's own speed least" | `Factor.of` |
+| spec:deck/sync#beats-not-bars | `distance` looks at the beat alone |
 | spec:deck/sync#past-the-range "more than twice the track's own speed is not followed" | `next` answers null |
 | spec:deck/sync#nudge-stays "A nudge moves the deck against the clock and it stays there" | `offset`, which `nudged` sets |
 | spec:deck/sync#loop-as-set "no return is put right" | `looped`, which `returned` adds to and `left` drops |
@@ -35,9 +36,9 @@ follow, and again as its clock becomes another or its factor is chosen again.
 
 | Call | Gives |
 |---|---|
-| `next(clock, block, track, at, speed, how)` | the block's speed, and the place to begin it at where the deck is put elsewhere. `speed` is that of the block before. Null where the deck cannot follow: it is brought in when it can again |
+| `next(clock, block, track, at, speed, how)` | the block's speed, and the place to begin it at where the deck is put elsewhere. `speed` is that of the block before. `how` is the way chosen, `By`, and a slide's beats. Null where the deck cannot follow: it is brought in when it can again |
 | `Factor.of(track, clock, speed)` | the factor whose speed is nearest the one given, the track's own or the deck's, as a ratio, of those of at most twice the track's own; null where there is none |
-| `distance(…)` | how far past the beat a place is, the nearer way |
+| `distance(…)` | how far a place is past where the deck is to be, the nearer way. What a nudge and a loop's returns made of it is left out |
 | `nudged(…)` | the deck is kept where it now is, as a hand left it |
 | `returned(track, in, out, times)`, `left()` | the deck went round its loop so many times, either way; the loop is left |
 
@@ -57,7 +58,7 @@ grid and the deck's place, so nothing adds up.
 | in the beat | at the speed at which its beats are as long as the clock's, half as long or twice, to 2^-32 of a frame a frame. That is one number while neither tempo changes. Within half a frame of its place nothing is added |
 | up to 1/32 of a beat off, and within 1 part in 1,000 of the clock's tempo | the same and a small change of speed: what would close the distance in 4,096 frames, 2 in a hundred at the most, which comes and goes over 2,048 |
 | up to 1/32 of a beat off, at another tempo | brought in as from further off, but for that no jump moves it: it takes the tempo and then closes the distance as above |
-| further off, and slides | over `slide_beats` beats of the clock, x from 0 to 1. Its speed past the clock's goes as `faster * (1 - x)`, and with it a bend of `6x(1 - x)` of what that line leaves, to the nearest beat. So the most it bends is one and a half times what is left, shared over the beats |
+| further off, and slides | over `slide_beats` beats of the clock, x from 0 to 1. Its speed past the clock's goes as `faster * (1 - x)`, where `faster` is how much faster than the clock the deck went as the slide began, and with it a bend of `6x(1 - x)` of what that line leaves, to the nearest beat. So the most it bends is one and a half times what is left, shared over the beats |
 | further off, and jumps | put at the nearest place in the beat, or the next one on where that is before the track's start, at the clock's tempo |
 | further off, and waits for the beat | as it was, until the block that reaches the clock's next beat. That block begins as a jump does, so the deck's own beat is on the clock's to the frame |
 
@@ -73,9 +74,9 @@ its end by a few frames at most, and they are closed as any small distance.
 ### A deck or a clock that is moved
 
 A slide knows how far from the beat it is to be at each of its beats, and where its clock is to be as a
-block begins. More than 1/32 of a beat from either, one of them has been moved, as by a nudge, a loop
-that was left or a clock put elsewhere. A slide as long as any then begins from where the deck is, at
-the speed it has.
+block begins. More than 1/32 of a beat from either, the deck or its clock has been moved, as by a nudge,
+a loop that was left or a clock put elsewhere. A slide as long as any then begins from where the deck
+is, at the speed it has.
 
 A deck that waits for a beat of a clock that is put elsewhere waits for the next one, unless it is put
 no more than 1/32 past that beat.
@@ -83,7 +84,7 @@ no more than 1/32 past that beat.
 ## Limits and budgets
 
 Whole numbers only, in a constant amount of work for a block: no clock is read, and nothing waits or is
-allocated. The numbers are `constants.sync`, first values but for the lengths of a slide.
+allocated. The numbers are `constants.sync`, all first values.
 
 ## How it is checked
 
@@ -95,4 +96,4 @@ that is moved on the way, an hour in the beat, and any numbers with no overflow.
 
 | Open | Settled by |
 |---|---|
-| The program that calls it: when a deck follows, its own clock, the start and the jumps that wait | step 6 of the [timing plan](../../../docs/development/timing-plan.md) |
+| The program that calls it: when a deck follows, and the start and the jumps that wait. Its own clock is [master.md](master.md#open)'s | step 6 of the [timing plan](../../../docs/development/timing-plan.md) |
