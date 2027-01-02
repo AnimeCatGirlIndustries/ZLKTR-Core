@@ -188,7 +188,7 @@ The kernel, the emulator, Core and `zlktr-xz`. The kernel's part is one landing 
 | MIDI, REKORDBOX, TAG LIST and INFO are dark, as no definition gives them a meaning | their meanings. The twelve key lights cannot dim as they are wired | |
 | The mixer's and the jog's frames have fields sent as they were recorded | each field that the firmware reads from a setting or a stated default, the rest zero | the links' tests |
 | Each jog is sent four frames a tick, 400 a second, whatever its deck does. By the firmware's analysis no microcontroller has a limit of time on its host, a jog drops a frame whose sequence is the last one's, and the driver repeats the frame that stands | a frame when its view changed or a part is owed. The rate while playing by a look at the display | frames a second before and after; the unit |
-| The erp microcontroller is `erp` in every identifier. The prose of the kernel, the emulator and the loader calls it the power controller, and so does the name of the kernel's `power-controller.md` | the erp microcontroller, [the glossary's](../../docs/specs/glossary.md) word | the docs check |
+| The erp microcontroller is `erp` in every identifier. The prose of the kernel, the emulator and the loader calls it the power controller, and so does the name of the kernel's `power-controller.md`. `zlktr-xz`'s calls it the erp controller | the erp microcontroller, [the glossary's](../../docs/specs/glossary.md) word | the docs check |
 | `OutputsState`, `os/power.zig`, `erp_second_key_byte`, `jog_mode`; the emulator's `mcu-panel` | the mute's release, `os/reboot.zig`, `standby_key_byte`, `vinyl_key`; `mcu-panel-update`, as the kernel has it | compiling |
 
 ### Step 7: a frame when something changed

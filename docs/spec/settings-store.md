@@ -49,8 +49,8 @@ values.
 | Name | Kind | Default | Applies to | Is |
 |---|---|---|---|---|
 | `display.brightness` | integer, 1 to 1,000 | from a trial on the unit | a machine with a panel | the panel's light, in parts of a thousand of the machine's own range, mapped by its own curve |
-| `jog.brightness` | integer, 1 to 5 | 3 | one with jogs' displays | each jog's display's light, in the five levels that its controller has |
-| `lights.brightness` | choice: `dim`, `bright` | `bright` | one with lights | the keys' and the pads' lights. Two levels are what every controller has in common |
+| `jog.brightness` | integer, 1 to 5 | 3 | one with jogs' displays | each jog's display's light, in the five levels that its microcontroller has |
+| `lights.brightness` | choice: `dim`, `bright` | `bright` | one with lights | the keys' and the pads' lights. Two levels are what every microcontroller has in common |
 | `display.scale` | choice of six, in the order of [the lanes' zoom](ui-rest.md#the-lanes-zoom) | 10 ms a pixel | one that draws lanes | how much of a track a lane shows, for every deck. It is turned where the lanes are, and has no row in the menu |
 | `display.waveform` | choice: `waveform`, `spectrogram` | `waveform` | the same | what a lane shows of its track, for every deck ([ui-rest.md](ui-rest.md#what-a-lane-shows)) |
 | `pointer.speed` | integer, 1 to 9 | 5 | a player | how far a pointing device rolls to move the selection a place, 9 the least. 5 is `constants.ui.motion_step` counts, and the others' are not set |
@@ -281,6 +281,6 @@ Nothing is built. What is to hold it:
 | What a save costs beside two playing decks. Two drives read at once on the XDJ-XZ each ran at 73% of one alone, as both share one link, and no write was made. What a read waits for behind a sync is not measured, and nine may be too many | the unit: saves at these waits while both decks play from the two drives |
 | A save's place among a drive's transfers is the shuttle's ([shuttle.md](shuttle.md)), which is not built. Until it is, a save waits while a load reads that drive | the shuttle |
 | How loud the click of a mixer's row is. Should the master attenuator's be too loud, the decks' own sound can be drawn down and up round the step, by some 40 to 50 ms, worked out and not measured. A microphone hears it in any case | a recording of the output over a change of each row, with a steady tone |
-| The levels of `lights.brightness` and `jog.brightness` are known from the controllers' analysis, and have not been looked at on the unit. The decks' controller's is fixed in the driver | a look at the unit, and the driver. An option is added if every controller shows a third level |
+| The levels of `lights.brightness` and `jog.brightness` are known from the microcontrollers' analysis, and have not been looked at on the unit. The erp microcontroller's is fixed in the driver | a look at the unit, and the driver. An option is added if every microcontroller shows a third level |
 | How a slider, a stepped row, and a row that waits look in the menu | the design's [menu](../../../docs/design/screens/menu.md) |
 | Decided: `deck.conf` in a drive's root is not read. The development drives have one, and are moved by hand | the change that builds this |

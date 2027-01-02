@@ -241,6 +241,7 @@ By tests, written first:
 | Open | Decides it |
 |---|---|
 | The keys of [the table above](#keys) and of [the one built](ui.md#keys), but for those of the views, the objects, `back`, `home`, a player's `search`, `profile` and `profile_next`, which are decided: they are first values, and a key outside the tables does nothing, whatever a keyboard has. The other way is the owner's own rows | the owner |
+| The word for each reason that a press is refused for, its place on the deck, and `ui.refusal_ms`. Proposed in [the design](../../../docs/design/elements.md#a-banner) | the design, with the interface |
 | The names of a deck's controls are a player's map of its bytes today. A key for one waits for them in this library | the deck's plan |
 | No text field exists yet. The first is the library's search. Until then the field and the keyboard are checked by Core's tests and by a picture of a field made for the test | the prepared drive, in the library's order of work ([library.md](library.md#9-order-of-work)) |
 | One keyboard layout: which characters a key makes is the program's, and a player has only a US layout until a setting names another | a row, when a second layout is wanted |
