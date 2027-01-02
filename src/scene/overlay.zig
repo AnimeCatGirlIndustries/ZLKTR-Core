@@ -263,6 +263,22 @@ pub fn Of(comptime N: type) type {
             try testing.expect(hasText(&list, targets.opener(.right), "5.00S"));
         }
 
+        test "a flank block's three times lie inside it, as far from its foot as from its top" {
+            var list: List = .empty;
+            const decks: [N.deck_count]PanelView = @splat(.{});
+            build(&list, &decks, .{ .lit_ns = 0, .refresh = 0 });
+            const r = targets.opener(.left);
+            var top: i32 = layout.panel_height;
+            var foot: i32 = 0;
+            for (list.items()) |c| {
+                if (c.op != .glyphs or c.rect.x >= @as(i32, r.x) + r.w) continue;
+                top = @min(top, c.rect.y);
+                foot = @max(foot, c.rect.y + @as(i32, c.rect.h));
+            }
+            try testing.expectEqual(@as(i32, r.y) + layout.overlay_block_pad, top);
+            try testing.expectEqual(@as(i32, r.y) + r.h - layout.overlay_block_pad, foot);
+        }
+
         test "popping: the box alone, out of the deck's outer edge, eased; no text until it is whole" {
             var list: List = .empty;
             const deck: PanelView = .{ .overlay = up };

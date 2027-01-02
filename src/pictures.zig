@@ -20,6 +20,8 @@ const Case = struct {
     browser: ?Scene.browser.Shown = null,
     pairing: ?Scene.pairing.Pairing = null,
     panels: [2]Scene.overlay.PanelView = .{ .{}, .{} },
+    /// What the selection's mark is on, while it shows.
+    mark: ?core.ui.Target = null,
     /// The ground alone.
     dark: bool = false,
 };
@@ -118,13 +120,19 @@ const cases = [_]Case{
     .{ .name = "decks-loop-and-hot-cues", .decks = .{ marked, paused } },
     .{ .name = "decks-loading-and-refused", .decks = .{ with(playing, .{ .next = @as(Scene.decks.Next, .{ .loading = "third track.wav" }) }), .{ .next = .{ .refused = .no_stick } } } },
     .{ .name = "panel", .decks = both, .panels = .{ .{ .overlay = whole_panel }, .{} } },
+    .{ .name = "panel-mark", .decks = both, .panels = .{ .{ .overlay = whole_panel }, .{} }, .mark = .{ .kind = .part, .index = @backingInt(Scene.targets.Part.turntable) } },
+    .{ .name = "block-mark", .decks = both, .mark = .{ .kind = .opener } },
     .{ .name = "panel-locked", .decks = both, .panels = .{ .{}, .{ .vinyl = .{ .locked = true }, .overlay = whole_panel } } },
     .{ .name = "menu", .decks = both, .menu = .{ .tabs = &tabs, .tab = 1, .rows = &mixer_rows } },
+    .{ .name = "menu-mark", .decks = both, .menu = .{ .tabs = &tabs, .tab = 1, .rows = &mixer_rows }, .mark = .{ .kind = .menu_row, .index = 1 } },
     .{ .name = "browser-devices", .decks = both, .browser = .{ .selection = .{}, .page = &.{ .rows = &device_rows } } },
+    .{ .name = "browser-devices-mark", .decks = both, .browser = .{ .selection = .{}, .page = &.{ .rows = &device_rows } }, .mark = .{ .kind = .browser_row_end } },
     .{ .name = "browser-folder", .decks = both, .browser = .{ .selection = .{ .selected = 2 }, .page = &.{ .path = "USB 1/MUSIC", .up = true, .after = true, .rows = &folder_rows, .stands = .{ .first = 0, .total = 120 } } } },
+    .{ .name = "browser-folder-mark", .decks = both, .browser = .{ .selection = .{ .selected = 2 }, .page = &.{ .path = "USB 1/MUSIC", .up = true, .after = true, .rows = &folder_rows, .stands = .{ .first = 0, .total = 120 } } }, .mark = .{ .kind = .browser_row, .index = 2 } },
     .{ .name = "browser-empty", .decks = both, .browser = .{ .selection = .{}, .page = &.{ .path = "USB 1/NOTHING", .up = true } } },
     .{ .name = "browser-reading", .decks = both, .browser = .{ .selection = .{}, .page = &.{ .state = .reading, .path = "USB 1/MUSIC", .up = true } } },
     .{ .name = "pairing", .decks = both, .pairing = .{ .code = .{ 1, 2, 3, 4, 5, 6 }, .until_ns = lit_ns + 30 * std.time.ns_per_s, .tries = 3 } },
+    .{ .name = "pairing-mark", .decks = both, .pairing = .{ .code = .{ 1, 2, 3, 4, 5, 6 }, .until_ns = lit_ns + 30 * std.time.ns_per_s, .tries = 3 }, .mark = .{ .kind = .pairing } },
     .{ .name = "pairing-ended", .decks = both, .pairing = .{ .ended = .expired, .ended_ns = lit_ns } },
     .{ .name = "dark", .dark = true },
 };
@@ -187,7 +195,7 @@ const Picture = draw.reference.Picture;
 /// A case as pixels, over whatever `picture` held.
 fn paint(picture: Picture, case: Case, track: *const Track) void {
     var list: screen.List = .empty;
-    if (case.dark) screen.ground(&list) else screen.build(&list, &case.decks, case.menu, case.browser, if (case.pairing) |*p| p else null, &case.panels, null, frame);
+    if (case.dark) screen.ground(&list) else screen.build(&list, &case.decks, case.menu, case.browser, if (case.pairing) |*p| p else null, &case.panels, case.mark, frame);
     std.debug.assert(list.dropped == 0);
     draw.reference.paint(picture, .{ .face = &Scene.face.face, .page = Scene.face.page, .palette = &Scene.palette.built_in }, list.items(), list.placed(), &track.sources());
 }

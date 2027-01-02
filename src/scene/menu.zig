@@ -40,9 +40,12 @@ pub fn Of(comptime N: type) type {
             rows: []const Row,
         };
 
+        /// A row's text stands a character in from each of its ends, as a browser's does.
+        const inset = face.advance;
+        const text_w = targets.rowBox(0).w - 2 * inset;
         /// The width a row's label has, and its value the rest, right of it.
         const label_w = layout.menu_label_chars * face.advance;
-        const value_w = targets.rowBox(0).w - label_w;
+        const value_w = text_w - label_w;
         /// The most characters a value is: the rest of its row.
         pub const value_chars = value_w / face.advance;
 
@@ -51,7 +54,7 @@ pub fn Of(comptime N: type) type {
         /// text as its row holds.
         pub const worst = struct {
             pub const commands = 1 + 2 * layout.menu_tabs + 1 + 3 * targets.rows_fit;
-            pub const glyphs = layout.menu_tabs * (targets.tabBox(0).w / face.advance) + targets.rows_fit * (targets.rowBox(0).w / face.advance);
+            pub const glyphs = layout.menu_tabs * (targets.tabBox(0).w / face.advance) + targets.rows_fit * (text_w / face.advance);
         };
 
         /// The open menu, written into `list` over the decks' view.
@@ -78,11 +81,12 @@ pub fn Of(comptime N: type) type {
         /// mark's; its value, if any, right of it.
         fn line(list: *List, n: u16, row: Row) void {
             const r = cell.rect(targets.rowBox(n));
+            const x = r.x + inset;
             const y = r.y + @as(i16, @intCast((r.h - face.line) / 2));
             const ink = if (row.dim) palette.dim else palette.label;
             const heading = row.value == null and !row.dim;
-            list.text(&face.face, r.x, y, row.label, if (row.value == null) r.w else label_w, if (heading) palette.chosen else ink, whole);
-            if (row.value) |t| list.text(&face.face, r.x + label_w, y, t, value_w, ink, whole);
+            list.text(&face.face, x, y, row.label, if (row.value == null) text_w else label_w, if (heading) palette.chosen else ink, whole);
+            if (row.value) |t| list.text(&face.face, x + label_w, y, t, value_w, ink, whole);
         }
 
         const testing = std.testing;
@@ -161,6 +165,24 @@ pub fn Of(comptime N: type) type {
             build(&list, .{ .tabs = &tab_names, .tab = info_tab, .scroll = 400, .rows = rows });
             try testing.expectEqualStrings("R04", rowTexts(&list, 0, &buf)[0].?.said);
             try testing.expectEqualStrings("R18", rowTexts(&list, 14, &buf)[0].?.said);
+        }
+
+        test "a row's text stands in from the row's ends: a heading's from its left, the longest value's from its right" {
+            var list: List = .empty;
+            const long: [80]u8 = @splat('W');
+            build(&list, .{ .tabs = &tab_names, .tab = 1, .rows = &.{ .{ .label = "HEADING" }, .{ .label = "LABEL", .value = &long } } });
+            const r = targets.rowBox(0);
+            var starts: [2]i32 = @splat(layout.panel_width);
+            var end: i32 = 0;
+            for (list.items()) |c| {
+                if (c.op != .glyphs) continue;
+                for (&starts, 0..) |*start, n| {
+                    if (targets.rowBox(@intCast(n)).holds(c.rect.x, c.rect.y)) start.* = @min(start.*, c.rect.x);
+                }
+                if (targets.rowBox(1).holds(c.rect.x, c.rect.y)) end = @max(end, c.rect.x + @as(i32, c.rect.w));
+            }
+            try testing.expectEqual([2]i32{ r.x + face.advance, r.x + face.advance }, starts);
+            try testing.expectEqual(@as(i32, r.x) + r.w - face.advance, end);
         }
 
         test "a row a touch acts on is a cell; a value longer than its row is cut to it" {
