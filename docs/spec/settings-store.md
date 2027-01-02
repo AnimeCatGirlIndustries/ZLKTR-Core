@@ -109,7 +109,7 @@ present generation, so a change made before a drive was chosen is never taken fo
 made after.
 
 **The program started again alone is not a start.** The chosen profile, the chosen drive's values with which of them are not yet saved,
-and the values in force but for the mixer's are kept in a file that ends with the power, under `/run` on the player. The keeper writes it whole when the choice, a value in force or what is in a socket changes, and the next program
+and the values in force but for the mixer's are kept in a file that ends with the power, under `/run` on the player. The keeper writes it whole whenever anything in it changes, a save that has ended and a file just read among them, and the next program
 reads it before it looks at a drive. It has the socket the chosen drive was last in too, and the identity of the drive in each other socket, so that the next profile is counted from the
 right place and a copy of the chosen drive in another socket is not taken for its return. So a program that ends in the middle of a set comes back with the same profile, and keeps a change that is not yet
 on its drive, a row that waits and a drive that was pulled. With that file gone or unreadable it is a start. Where the file lies is the consumer's.
@@ -123,8 +123,10 @@ crash too, and none of the chosen drive's comes in force over it. Where the driv
 | on | those in `system.conf` |
 | off | the defaults until the chosen drive is read, and then its own |
 
-In both the master attenuator stays as it stands and is shown as left. A frame that leaves the attenuator as it stands says
-nothing of it, and it is shown as left then too. Whether the mixer is locked is what `system.conf` says. Where the seven
+The master attenuator alone stays as it stands then, and is shown as left: until the chosen drive is read with the lock off,
+and with it on until it is changed by hand. A frame that leaves the attenuator as it stands says nothing of it, and it is
+shown as left then too, until a profile's row comes in force or a hand changes it. While it is shown as left a write of
+`system.conf` leaves its line there as it was. Whether the mixer is locked is what `system.conf` says. Where the seven
 there differ from the frame's, as after a write that failed, the frame's stay in force, and the next write has those.
 
 There are two sets of values: the chosen drive's, which a save writes, and those in force. They differ while a deck's
@@ -153,7 +155,7 @@ A deck plays while its stream runs and its transport is playing or its `step` is
 | a deck starting | yes, from the press |
 | a deck running down after a stop | yes, until its `step` is 0 |
 | a deck whose channel's fader is down | yes: the mixer's faders are not asked |
-| no deck, a microphone or a line input sounding | no: a profile's levels then step, and are heard (proposed) |
+| no deck, a microphone, a line input or a computer's sound in the mixer | no: a profile's levels then step, and are heard (proposed) |
 
 ### The mixer's rows
 
@@ -176,7 +178,7 @@ two keeps its mixer, and one that has stopped by then gets the profile's.
 | the program started again alone | as they were, by [its own rule](#the-chosen-drive) | as they were, by the same |
 | a row changed by hand | in force, and the chosen drive's | in force, and written to `system.conf`. The chosen drive's file keeps what its DJ set |
 | the lock is put on, also while a deck plays | | the seven in force are written to `system.conf` with it. What is heard does not change. While the attenuator is shown as left it has no value to keep, and the press is refused with that as its reason |
-| the lock is let go | the mixer stays as it is until a profile is chosen with no deck playing. From then a row changed by hand is the chosen drive's again. The seven stay in `system.conf`, unused, until the lock is next put on | |
+| the lock is let go | the mixer stays as it is until a profile is chosen with no deck playing. A row changed by hand is the chosen drive's again from when the lock is let go. The seven stay in `system.conf`, unused, until the lock is next put on | |
 
 **Rows that were left out do not wait.** When the music stops the mixer stays as it is. They come in force at the next choice of
 a profile with no deck playing and the lock off, and choosing the profile that is chosen already is such a choice.
@@ -189,7 +191,7 @@ drive's file as its DJ set them.
 seven whether it differs from the chosen drive's, and that the mixer is locked: how each is marked is the design's.
 
 **A level that changes steps.** A profile cannot step a level that a deck is sounding; a hand can, and either can with a
-microphone or a line input sounding. It is not ramped, and may be heard as a click:
+microphone, a line input or a computer sounding. It is not ramped, and may be heard as a click:
 
 | Row | Changes a level |
 |---|---|
