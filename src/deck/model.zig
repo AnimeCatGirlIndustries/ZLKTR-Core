@@ -1228,8 +1228,9 @@ pub fn Of(comptime d: Description) type {
             const moved = !std.meta.eql(to, now.at);
             const looped = now.loop.played();
             now.at = to;
-            // a hand at rest, or a scrub, back against the start leaves the deck off it
-            now.off_start = now.off_start and why == .platter and !moved;
+            // put on the first frame it rests on, as by a hand at rest there, the deck is off
+            // its start still
+            now.off_start = now.off_start and !moved;
             switch (why) {
                 .cue_set => now.cue = to.frame,
                 .hot_cue => |hot| now.cue = hot.point,
@@ -2354,7 +2355,9 @@ pub fn Of(comptime d: Description) type {
                     // A censored deck is stopped by neither end: it rests there until the let-go
                     // puts it back on its place.
                     const censored = stepped.deck.holds.on(.censor);
-                    const at_start = outcome.ended and off_start and was.transport == .playing and now.motor < 0 and !censored;
+                    // A hand that rests there has the deck still, its motor under it: the motor
+                    // ends it at the let-go.
+                    const at_start = outcome.ended and off_start and was.transport == .playing and now.motor < 0 and sinc.position.heading(stepped.from, stepped.asked) < 0 and !censored;
                     const at_end = at_start or (outcome.ended and !off_start and (was.transport == .playing or to != 0) and !censored);
                     if (at_end) {
                         now.transport = .stopped;
@@ -3086,6 +3089,38 @@ test "a deck that ran back off its track's start gives nothing until it goes for
     try testing.expect(past > 60);
     try testing.expectEqual(@as(u32, 1), given);
     try testing.expect(held.track.loaded.at.frame > 0);
+    // a deck turned to reverse under a hand that rests off the start plays on, and ends when
+    // its motor has it again
+    var rested = told(told(play(longTrack()).deck, .{ .brake_ms = 0 }), .{ .start_ms = 0 });
+    rested.track.loaded.at = .{ .frame = 400 };
+    var resting = handAt(&rested, 0);
+    resting.press(&rested, 1 * ms, true);
+    t = 1 * ms;
+    wake = 4 * ms;
+    for ([_]i32{ -7, 0 }) |counts| for (0..100) |_| {
+        t += 1 * ms;
+        while (wake < t) : (wake += block_ns) _ = resting.block_(&rested, wake);
+        resting.reply(&rested, t, counts, if (counts == 0) null else periodFor(1944));
+    };
+    try testing.expect(rested.track.loaded.off_start);
+    rested = told(rested, .reverse);
+    for (0..20) |_| {
+        const r = resting.block_(&rested, wake);
+        wake += block_ns;
+        try testing.expectEqual(@as(Step, 0), r.step);
+        try testing.expect(!r.ended);
+        try testing.expectEqual(Transport.playing, rested.track.loaded.transport);
+    }
+    resting.press(&rested, wake, false);
+    var ended: u32 = 0;
+    for (0..200) |_| {
+        wake += block_ns;
+        const r = resting.block_(&rested, wake);
+        ended += @intFromBool(r.ended);
+        try testing.expectEqual(@as(?u32, null), r.first);
+    }
+    try testing.expectEqual(@as(u32, 1), ended);
+    try testing.expectEqual(Transport.stopped, rested.track.loaded.transport);
     // PLAY in reverse from there, a still block between
     var played = told(play(longTrack()).deck, .reverse);
     played.track.loaded.at = .{ .frame = 100 };
