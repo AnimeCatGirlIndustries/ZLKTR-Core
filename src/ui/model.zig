@@ -1,11 +1,12 @@
 //! The interface's state and the one function that changes it (docs/spec/ui.md, "The
 //! model"): what is over the decks, the menu's tab and how far it is scrolled, the file
-//! browser, the decks' panels, the pairing box, and the selection.
+//! browser, the decks' panels, the pairing box, the question's, and the selection.
 const std = @import("std");
 const constants = @import("../constants.zig");
 const units = @import("../units.zig");
 const Browser = @import("browser.zig").Browser;
 const Effects = @import("effect.zig").Effects;
+const Action = @import("input.zig").Action;
 const Input = @import("input.zig").Input;
 const keys = @import("keys.zig");
 const Listing = @import("browser.zig").Listing;
@@ -52,6 +53,61 @@ pub const Pairing = extern struct {
     }
 };
 
+/// The question as its asker last said it (docs/spec/ui.md, "A question"): what a program's one
+/// asker publishes, handed in by `ui.questioned`. Its words stay the asker's.
+pub const Asking = extern struct {
+    /// When it came, and when it ended by itself; the second read only when `ended`.
+    came_at: units.MonoNs = .from(0),
+    ended_at: units.MonoNs = .from(0),
+    /// Its number, which no other question of the program's has had; 0 while none is asked.
+    number: u32 = 0,
+    /// Its act can be done now.
+    can: bool = false,
+    ended: bool = false,
+    _: [2]u8 = @splat(0),
+};
+
+/// The question's box: the question last asked, what became of it, and the box's own
+/// selection.
+pub const Question = extern struct {
+    came_at: units.MonoNs = .from(0),
+    /// When it ended by itself; read only in that state.
+    ended_at: units.MonoNs = .from(0),
+    number: u32 = 0,
+    state: State = .none,
+    can: bool = false,
+    /// The selection is on the act, and not on CANCEL.
+    act: bool = false,
+    /// An input showed the mark there.
+    marked: bool = false,
+
+    /// None; asked and not answered; answered; ended by itself.
+    pub const State = enum(u8) { none, stands, no, yes, ended };
+
+    /// What its box is at a time: asking, saying why it ended, or not up.
+    pub fn showing(question: Question, at: units.MonoNs) Showing.Question {
+        return switch (question.state) {
+            .stands => .stands,
+            .ended => if (at.value() -| question.ended_at.value() < said_ns) .ended else .none,
+            .none, .no, .yes => .none,
+        };
+    }
+
+    const said_ns = constants.ui.question_said_ms * std.time.ns_per_ms;
+    const guard_ns = constants.ui.question_guard_ms * std.time.ns_per_ms;
+
+    fn on(question: Question, comptime S: type) Target {
+        const part: S.targets.QuestionPart = if (question.act) .act else .cancel;
+        return .{ .kind = .question, .index = @backingInt(part) };
+    }
+
+    /// Answered: the box goes in this step.
+    fn answer(question: *Question, yes: bool, effects: *Effects) void {
+        question.state = if (yes) .yes else .no;
+        effects.add(.asked(.answered, .{ .generation = question.number, .row = @intFromBool(yes) }));
+    }
+};
+
 /// The selection: the one target a controller's encoder, a keyboard's keys and a pointing
 /// device act on, and whether its mark shows.
 const Focus = extern struct {
@@ -94,12 +150,13 @@ pub const Model = extern struct {
     panels: [decks]Panel = @splat(.{}),
     pairing: Pairing = .{},
     focus: Focus = .{},
+    question: Question = .{},
 
     pub const decks = 2;
 
     /// What is over the decks at a time.
     fn showing(model: *const Model, comptime S: type, at: units.MonoNs) Showing {
-        var is: Showing = .{ .over = model.over, .pairing = model.pairing.up(S, at) };
+        var is: Showing = .{ .over = model.over, .pairing = model.pairing.up(S, at), .question = model.question.showing(at) };
         for (model.panels, 0..) |panel, deck| {
             if (panel.times(S).whole(at.value())) is.panels |= @as(u8, 1) << @intCast(deck);
         }
@@ -142,7 +199,8 @@ pub const Model = extern struct {
         } };
     }
 
-    /// Where the selection stands with `showing` over the decks. On the pairing box's
+    /// Where the selection stands with `showing` over the decks. On one of the question's two
+    /// buttons while one is asked, and nowhere while its box says why it ended. On the pairing box's
     /// CANCEL while a code stands, and nowhere while the box only says why one ended. Else
     /// in the view that is up, where it was last put if that is still there and at the
     /// view's first place if not: a row of the menu's tab, by its count from the top of
@@ -151,6 +209,11 @@ pub const Model = extern struct {
     /// Nowhere on a tab with no rows, nor on a page with no row to choose until it is put
     /// on a button.
     fn selected(model: *const Model, comptime S: type, is: Showing) Target {
+        switch (is.question) {
+            .stands => return model.question.on(S),
+            .ended => return .{},
+            .none => {},
+        }
         if (is.pairing) return if (model.pairing.standing) .{ .kind = .pairing, .index = @backingInt(S.targets.PairingPart.cancel) } else .{};
         const on = model.focus.on;
         switch (model.over) {
@@ -188,11 +251,13 @@ pub const Model = extern struct {
     /// Whether the mark shows with the selection standing on `on`: an input showed it, and
     /// put the selection there. On the browser's row it stays with the row chosen, which
     /// says by itself which row that is. The pairing box has the one target, and its coming
-    /// took the mark away.
+    /// took the mark away. The question's box has a mark of its own.
     fn marked(model: *const Model, on: Target) bool {
+        if (on.kind == .question) return model.question.marked;
         if (!model.focus.marked) return false;
         const put_on = model.focus.on;
         return switch (on.kind) {
+            .question => unreachable,
             .pairing => true,
             .browser_row, .browser_row_end => on.kind == put_on.kind,
             else => on.kind == put_on.kind and on.deck == put_on.deck and on.index == put_on.index,
@@ -214,6 +279,10 @@ pub const Model = extern struct {
     fn seen(model: *Model, on: Target) bool {
         if (on.kind == .none) return true;
         const was = model.marked(on);
+        if (on.kind == .question) {
+            model.question.marked = true;
+            return was;
+        }
         model.focus.marked = true;
         // the place in the view under the pairing box is kept for when the box has gone
         if (on.kind != .pairing) model.focus.on = on;
@@ -251,13 +320,17 @@ pub const Model = extern struct {
     /// right end and back; the other deck's block; the cell of a panel that way, which
     /// keeps the panel up, and past the panel's edge towards the other deck that deck's
     /// first place; on a page with no row to choose, the browser's first button. Nothing where
-    /// there is no place that way. False when it only showed the mark.
+    /// there is no place that way. Under the question's box, between its two buttons. False when
+    /// it only showed the mark.
     fn go(model: *Model, comptime S: type, at: units.MonoNs, way: Way) bool {
         const is = model.showing(S, at);
         const on = model.selected(S, is);
+        // a way up or down is nothing of the question's box's
+        if (on.kind == .question and (way == .up or way == .down)) return true;
         if (!model.seen(on)) return false;
         const focus = &model.focus;
         switch (on.kind) {
+            .question => model.question.act = way == .right,
             .menu_row => switch (way) {
                 .up => model.rowBy(S, on, -1),
                 .down => model.rowBy(S, on, 1),
@@ -308,22 +381,26 @@ pub const Model = extern struct {
 
     /// Whether the selection stands nowhere because the browser's page has no row to choose.
     fn nowhereInBrowser(model: *const Model, comptime S: type, at: units.MonoNs) bool {
-        return model.over == .browser and !model.pairing.up(S, at);
+        const is = model.showing(S, at);
+        return is.over == .browser and is.question == .none and !is.pairing;
     }
 
     /// The selection moved along the list it is in by `by`, held at the list's ends: the
     /// menu's rows, or the browser's page from wherever in the browser it stood, while a row can
-    /// be chosen on it. With the decks alone a turn is the lanes' and nothing of the selection's
+    /// be chosen on it; or along the question's two buttons. With the decks alone a turn is the lanes' and nothing of the selection's
     /// (docs/spec/ui.md, "The lanes' zoom").
     fn along(model: *Model, comptime S: type, at: units.MonoNs, by: i32) void {
         const is = model.showing(S, at);
-        if (is.over == .none and !is.pairing) return;
+        if (is.over == .none and is.question == .none and !is.pairing) return;
         const on = model.selected(S, is);
         if (!model.seen(on)) return;
         switch (on.kind) {
             .menu_row => model.rowBy(S, on, by),
             .browser_row, .browser_row_end, .browser_button => if (model.browser.shown() != null) model.browse(S, by),
             .none => if (model.nowhereInBrowser(S, at)) model.buttons(S),
+            .question => if (by != 0) {
+                model.question.act = by > 0;
+            },
             .pairing => {},
             .opener, .part, .panel, .menu_tab => unreachable,
         }
@@ -357,11 +434,14 @@ pub const Model = extern struct {
     /// browser's buttons, then its page's rows, each followed by its right end where that
     /// ejects a stick; a deck's block, or its panel's parts while the panel is whole. Past a
     /// section's last it goes on with the next section's first, round, and back likewise.
-    /// Nothing but the mark shown where none was, and nothing under the pairing box.
+    /// Nothing but the mark shown where none was, and nothing under the pairing box. Under the
+    /// question's, its other button.
     fn object(model: *Model, comptime S: type, at: units.MonoNs, forward: bool) void {
         const is = model.showing(S, at);
         const on = model.selected(S, is);
-        if (!model.seen(on) or is.pairing) return;
+        if (!model.seen(on)) return;
+        if (on.kind == .question) model.question.act = !model.question.act;
+        if (is.question != .none or is.pairing) return;
         const by: i8 = if (forward) 1 else -1;
         // from a tab with no rows, or a page with none to choose
         model.focus.marked = true;
@@ -448,11 +528,12 @@ pub const Model = extern struct {
         model.put(S, at, ring[@intCast(@mod(from + by, @as(i32, ring.len)))]);
     }
 
-    /// One step back, the first of these that there is: a code that stands given up, as its
+    /// One step back, the first of these that there is: a question answered no; a code that stands given up, as its
     /// CANCEL does; the panel the selection is on put away; in the browser the folder above,
     /// and on its first page the browser closed as its CLOSE does; the menu closed. Nothing
     /// while the pairing box says why a code ended: that goes by itself.
     fn back(model: *Model, comptime S: type, at: units.MonoNs, effects: *Effects) void {
+        if (model.question.state == .stands) return model.question.answer(false, effects);
         if (model.pairing.standing) return effects.add(.asked(.cancel, .{}));
         if (model.pairing.up(S, at)) return;
         switch (model.over) {
@@ -470,10 +551,10 @@ pub const Model = extern struct {
     /// The selection moved to the next section of the view that is up, or the one before,
     /// round from the last to the first; with no mark showing it is shown, and that is all.
     /// The menu's sections are its tabs, the decks' the decks; the browser has one. Nothing
-    /// under the pairing box, which is the one case it says false.
+    /// under the pairing box and the question's, which is the one case it says false.
     fn section(model: *Model, comptime S: type, at: units.MonoNs, by: i8) bool {
         const is = model.showing(S, at);
-        if (is.pairing) return false;
+        if (is.question != .none or is.pairing) return false;
         const on = model.selected(S, is);
         if (!model.seen(on)) return true;
         model.focus.marked = true;
@@ -522,8 +603,20 @@ pub const Model = extern struct {
         focus.rolled = .{ @intCast(x), @intCast(y) };
     }
 
+    /// What of the interface's an action is while the question's box is up: a move between its
+    /// buttons, a press and a step back. What any other would act on may be covered.
+    fn ofQuestion(action: Action) bool {
+        return switch (action) {
+            .activate, .back, .next, .go_left, .go_right, .object_next, .object_previous => true,
+            else => false,
+        };
+    }
+
     /// What a control's action, or a key's, does.
     fn act(model: *Model, comptime S: type, at: units.MonoNs, asked: Input.Asked, effects: *Effects) void {
+        const question = model.question.showing(at);
+        // while it says why it ended nothing is done: it goes by itself
+        if (question == .ended or (question == .stands and !ofQuestion(asked.action))) return;
         switch (asked.action) {
             .menu => model.put(S, at, if (model.over == .menu) .none else .menu),
             .browser => model.put(S, at, if (model.over == .browser) .none else .browser),
@@ -564,7 +657,7 @@ pub const Model = extern struct {
             .browser_row, .browser_row_end, .browser_button => if (model.over == .browser) {
                 model.focus.on = first(.browser);
             },
-            .none, .panel, .pairing, .menu_tab => {},
+            .none, .panel, .pairing, .question, .menu_tab => {},
         };
     }
 
@@ -576,6 +669,13 @@ pub const Model = extern struct {
             else => {},
         }
         if (phase == .press) model.press(S, at, target, effects);
+    }
+
+    /// Whether the question's act takes a press now.
+    fn takes(model: *const Model, comptime S: type, at: units.MonoNs) bool {
+        var panels: [decks]S.overlay_times.Times = undefined;
+        for (model.panels, &panels) |panel, *times| times.* = panel.times(S);
+        return questionTakes(S, model.question, &panels, at);
     }
 
     /// What a press on a target does.
@@ -594,6 +694,11 @@ pub const Model = extern struct {
             },
             .part => effects.add(.asked(.part, .{ .deck = target.deck, .row = target.index })),
             .pairing => if (@as(S.targets.PairingPart, @fromBackingInt(target.index)) == .cancel and model.pairing.standing) effects.add(.asked(.cancel, .{})),
+            .question => switch (@as(S.targets.QuestionPart, @fromBackingInt(target.index))) {
+                .cancel => model.question.answer(false, effects),
+                .act => if (model.takes(S, at)) model.question.answer(true, effects),
+                .box => {},
+            },
             .menu_tab => model.tabTo(target.index),
             // what a row does is its holder's: the model says which was pressed
             .menu_row => {
@@ -606,10 +711,10 @@ pub const Model = extern struct {
 };
 
 comptime {
-    for (.{ Focus, Panel, Pairing, Model }) |T| @import("layout.zig").whole(T);
+    for (.{ Focus, Panel, Pairing, Asking, Question, Model }) |T| @import("layout.zig").whole(T);
     std.debug.assert(@sizeOf(Model) <= constants.ui.model_most_bytes);
     // its size and each field's place, in bytes: a layout that moves one fails here
-    std.debug.assert(@sizeOf(Model) == 104);
+    std.debug.assert(@sizeOf(Model) == 128);
     std.debug.assert(@offsetOf(Model, "over") == 0);
     std.debug.assert(@offsetOf(Model, "tab") == 1);
     std.debug.assert(@offsetOf(Model, "scroll") == 2);
@@ -620,6 +725,7 @@ comptime {
     std.debug.assert(@offsetOf(Model, "panels") == 40);
     std.debug.assert(@offsetOf(Model, "pairing") == 72);
     std.debug.assert(@offsetOf(Model, "focus") == 88 and @sizeOf(Focus) == 16);
+    std.debug.assert(@offsetOf(Model, "question") == 104 and @sizeOf(Question) == 24 and @sizeOf(Asking) == 24);
 }
 
 /// The model after one input. `S` is the scene at the target's layout, whose targets say
@@ -638,6 +744,7 @@ pub fn step(comptime S: type, model: *Model, input: *const Input, effects: *Effe
         .touch => {
             // a finger on the panel: the mark is not what is in use
             focus.marked = false;
+            model.question.marked = false;
             model.land(S, input.at, input.of.touch, effects);
         },
         .motion => model.rolled(S, input.at, input.of.motion),
@@ -702,6 +809,47 @@ pub fn paired(model: *Model, pairing: Pairing) void {
     model.pairing = pairing;
 }
 
+/// The question from its asker, when what it says moved. One with another number than the
+/// last comes, its box up with the selection on CANCEL, in the place of any before it; a later
+/// word of the same one says whether its act can be done and whether it ended. One that ended
+/// says why, unless it was answered no. The place beneath is kept and its mark goes, as with
+/// the pairing box.
+pub fn questioned(model: *Model, asking: Asking) void {
+    const question = &model.question;
+    if (asking.number == 0) {
+        question.state = .none;
+    } else if (asking.number != question.number) {
+        question.* = .{ .number = asking.number, .came_at = asking.came_at, .ended_at = asking.ended_at, .can = asking.can, .state = if (asking.ended) .ended else .stands };
+        model.focus.marked = false;
+    } else {
+        question.can = asking.can;
+        if (asking.ended and (question.state == .stands or question.state == .yes)) {
+            question.ended_at = asking.ended_at;
+            question.state = .ended;
+            model.focus.marked = false;
+        }
+    }
+}
+
+/// An answer could not be handed to the asker: its question stands again as if it came at
+/// `at`, where it is the last one the asker said and has not ended.
+pub fn unanswered(model: *Model, number: u32, at: units.MonoNs) void {
+    const question = &model.question;
+    if (question.number != number or (question.state != .no and question.state != .yes)) return;
+    question.* = .{ .number = number, .came_at = at, .can = question.can, .state = .stands };
+    model.focus.marked = false;
+}
+
+/// Whether a question's act takes a press at a time: it stands, its act can be done, and its
+/// box has been in sight for `constants.ui.question_guard_ms` with no deck's panel over it.
+/// The step asks at a press, and a frame at the time it is lit, from the panels' times.
+pub fn questionTakes(comptime S: type, question: Question, panels: *const [Model.decks]S.overlay_times.Times, at: units.MonoNs) bool {
+    if (question.state != .stands or !question.can) return false;
+    var since = question.came_at.value();
+    for (panels) |panel| since = @max(since, panel.goneAt());
+    return at.value() -| since >= Question.guard_ns;
+}
+
 /// A page from the listing's holder, when its generation or its state moved.
 pub fn listed(model: *Model, listing: Listing) void {
     if (!model.browser.heard(listing)) return;
@@ -744,7 +892,7 @@ fn given(model: *Model, input: *const Input) void {
     std.debug.assert(effects.count == 0);
 }
 
-fn acted(model: *Model, action: @import("input.zig").Action, value: i16) void {
+fn acted(model: *Model, action: Action, value: i16) void {
     given(model, &.happened(.from(1), .action, .{ .action = action, .value = value }));
 }
 
@@ -790,7 +938,7 @@ fn click(model: *Model, at: u64) void {
 }
 
 /// What a control's action leaves at a time.
-fn ask(model: *Model, at: u64, action: @import("input.zig").Action, value: i16) Effects {
+fn ask(model: *Model, at: u64, action: Action, value: i16) Effects {
     return left(model, &.happened(.from(at), .action, .{ .action = action, .value = value }));
 }
 
@@ -1435,7 +1583,7 @@ test "a push aimed at what the pairing box came up over does not press its CANCE
     try testing.expectEqualSlices(Effect, &.{.asked(.cancel, .{})}, ask(&model, 1, .activate, 1).slice());
     paired(&model, .{ .ended = true, .ended_at = .from(1) });
     try testing.expectEqual(@as(?Target, null), marked(&model, 2));
-    for ([_]@import("input.zig").Action{ .activate, .next, .activate }) |action| acted(&model, action, 1);
+    for ([_]Action{ .activate, .next, .activate }) |action| acted(&model, action, 1);
     roll(&model, 2, 0, stride);
     try testing.expectEqual(@as(?Target, null), marked(&model, 2));
     // the box gone, no mark until the next input, which shows it on the menu's row it was on
@@ -1623,12 +1771,245 @@ test "a view put up has the selection at its first place" {
 }
 
 /// A key pressed, with these modifiers.
+const guard_ns = Question.guard_ns;
+
+/// A question that came at a time and whose act can be done.
+fn askingOf(number: u32, at: u64) Asking {
+    return .{ .number = number, .came_at = .from(at), .can = true };
+}
+
+fn answered(number: u32, yes: bool) Effect {
+    return .asked(.answered, .{ .generation = number, .row = @intFromBool(yes) });
+}
+
+fn buttonOf(part: targets.QuestionPart) Target {
+    return .{ .kind = .question, .index = @backingInt(part) };
+}
+
+test "a question's two buttons: two pushes at once are a CANCEL, and a yes by the selection is a turn or a way and a push, held at the two or round them" {
+    const t = 10 * stay_ns;
+    var model = menu(&.{3});
+    acted(&model, .next, 1);
+    acted(&model, .next, 2);
+    questioned(&model, askingOf(7, t));
+    try testing.expectEqual(@as(?Target, null), marked(&model, t));
+    const asked = model;
+    // the first push only shows the mark
+    try testing.expectEqualSlices(Effect, &.{}, ask(&model, t, .activate, 1).slice());
+    try testing.expectEqual(@as(?Target, buttonOf(.cancel)), marked(&model, t));
+    try testing.expectEqualSlices(Effect, &.{answered(7, false)}, ask(&model, t, .activate, 1).slice());
+    // gone in that step, the row beneath the selection again, its mark for the next input to show
+    try testing.expectEqual(Showing.Question.none, model.question.showing(.from(t)));
+    try testing.expectEqual(@as(?Target, null), marked(&model, t));
+    _ = ask(&model, t, .next, 1);
+    try testing.expectEqual(@as(?Target, rowAt(2)), marked(&model, t));
+
+    const late = t + guard_ns;
+    for ([_]struct { Action, i16, targets.QuestionPart }{
+        .{ .next, 1, .act },               .{ .next, 5, .act },           .{ .next, -3, .cancel },
+        .{ .go_right, 1, .act },           .{ .go_left, 1, .cancel },     .{ .go_left, 1, .cancel },
+        .{ .object_next, 1, .act },        .{ .object_next, 1, .cancel }, .{ .object_previous, 1, .act },
+        .{ .object_previous, 1, .cancel },
+    }, 0..) |case, n| {
+        if (n == 0) {
+            model = asked;
+            _ = ask(&model, late, .next, 1);
+            try testing.expectEqual(@as(?Target, buttonOf(.cancel)), marked(&model, late));
+        }
+        _ = ask(&model, late, case[0], case[1]);
+        try testing.expectEqual(@as(?Target, buttonOf(case[2])), marked(&model, late));
+    }
+    roll(&model, late, stride, 0);
+    try testing.expectEqual(@as(?Target, buttonOf(.act)), marked(&model, late));
+    given(&model, &.happened(.from(late), .wheel, .{ .notches = -1 }));
+    given(&model, &.happened(.from(late), .wheel, .{ .notches = 1 }));
+    try testing.expectEqualSlices(Effect, &.{answered(7, true)}, left(&model, &button(late, .primary, true)).slice());
+    // answered once: neither its buttons' places nor a later word of the same number is a second
+    _ = ask(&model, late, .menu, 1);
+    questioned(&model, askingOf(7, t));
+    for ([_]targets.QuestionPart{ .cancel, .act }) |part| given(&model, &touch(late, .press, buttonOf(part)));
+}
+
+test "the act takes a press only when it can be done and the box has been in sight for the guard with no deck's panel over it, by a finger and the selection alike; CANCEL at any time" {
+    const t = 10 * stay_ns;
+    const act = touch(0, .press, buttonOf(.act));
+    const Case = struct { asking: Asking, panel: ?u64, at: u64, takes: bool };
+    const gone = t + stay_ns + pop_ns;
+    for ([_]Case{
+        .{ .asking = askingOf(1, t), .panel = null, .at = t + guard_ns - 1, .takes = false },
+        .{ .asking = askingOf(1, t), .panel = null, .at = t + guard_ns, .takes = true },
+        // a time before it came, as another thread's may be
+        .{ .asking = askingOf(1, t), .panel = null, .at = t - 1, .takes = false },
+        .{ .asking = .{ .number = 1, .came_at = .from(t) }, .panel = null, .at = t + guard_ns, .takes = false },
+        // a panel over it growing, whole, going, and gone for less than the guard; the whole
+        // panel's place is its own, and is asked for by the selection alone
+        .{ .asking = askingOf(1, t - stay_ns), .panel = t, .at = t + 1, .takes = false },
+        .{ .asking = askingOf(1, t), .panel = t, .at = gone - 1, .takes = false },
+        .{ .asking = askingOf(1, t), .panel = t, .at = gone + guard_ns - 1, .takes = false },
+        .{ .asking = askingOf(1, t), .panel = t, .at = gone + guard_ns, .takes = true },
+        // one that went before the question came
+        .{ .asking = askingOf(1, gone), .panel = t, .at = gone + guard_ns, .takes = true },
+    }) |case| {
+        var model = browsing(folder);
+        if (case.panel) |at| adjusted(TestScene, &model, 1, .from(at));
+        questioned(&model, case.asking);
+        const want: []const Effect = if (case.takes) &.{answered(1, true)} else &.{};
+        var panels: [Model.decks]TestScene.overlay_times.Times = undefined;
+        for (model.panels, &panels) |panel, *times| times.* = panel.times(TestScene);
+        try testing.expectEqual(case.takes, questionTakes(TestScene, model.question, &panels, .from(case.at)));
+        var by_finger = model;
+        var pressed = act;
+        pressed.at = .from(case.at);
+        try testing.expectEqualSlices(Effect, want, left(&by_finger, &pressed).slice());
+        var by_push = model;
+        _ = ask(&by_push, case.at, .go_right, 1);
+        _ = ask(&by_push, case.at, .go_right, 1);
+        try testing.expectEqualSlices(Effect, want, ask(&by_push, case.at, .activate, 1).slice());
+        try testing.expectEqualSlices(Effect, &.{answered(1, false)}, left(&model, &touch(case.at, .press, buttonOf(.cancel))).slice());
+    }
+}
+
+test "an act whole panels lie over takes no push, and one that becomes possible with the mark on it takes the next" {
+    const t = 10 * stay_ns;
+    var model = browsing(folder);
+    questioned(&model, askingOf(1, t - stay_ns));
+    _ = ask(&model, t, .go_right, 1);
+    _ = ask(&model, t, .go_right, 1);
+    adjusted(TestScene, &model, 1, .from(t));
+    const whole = t + pop_ns;
+    try testing.expect(model.showing(TestScene, .from(whole)).panelOf(1));
+    try testing.expectEqualSlices(Effect, &.{}, ask(&model, whole, .activate, 1).slice());
+    questioned(&model, .{ .number = 1, .came_at = .from(t - stay_ns) });
+    const late = t + 2 * stay_ns;
+    try testing.expectEqualSlices(Effect, &.{}, ask(&model, late, .activate, 1).slice());
+    questioned(&model, askingOf(1, t - stay_ns));
+    try testing.expectEqualSlices(Effect, &.{answered(1, true)}, ask(&model, late, .activate, 1).slice());
+}
+
+test "while a question is asked no other action, no touch beside its box and no section moves anything, and back is its CANCEL; a deck's panel acts as ever" {
+    const t = 10 * stay_ns;
+    for ([_]Model{ browsing(folder), menu(&.{3}), .{} }) |view| for ([_]bool{ false, true }) |code| {
+        var model = view;
+        paired(&model, .{ .standing = code });
+        questioned(&model, askingOf(3, t));
+        const asked = model;
+        for (std.enums.values(Action)) |action| {
+            if (Model.ofQuestion(action)) continue;
+            try testing.expectEqualSlices(Effect, &.{}, ask(&model, t, action, 1).slice());
+            try testing.expectEqual(asked, model);
+        }
+        for ([_]Target{ .{ .kind = .browser_row }, .{ .kind = .browser_button }, .{ .kind = .menu_tab, .index = 1 }, buttonOf(.box) }) |target| {
+            // the box covers the rows beneath it, and a place of theirs beside it is their edge
+            var beside = touch(t, .press, target);
+            if (target.kind != .question) beside.of.touch.place = .{ .x = @intCast(targets.boxOf(target).x), .y = @intCast(targets.boxOf(target).y) };
+            given(&model, &beside);
+            try testing.expectEqual(asked, model);
+        }
+        roll(&model, t, 0, stride);
+        model.focus.rolled = @splat(0);
+        try testing.expectEqual(asked, model);
+        // the secondary button's hold is not spent
+        given(&model, &button(t, .secondary, true));
+        roll(&model, t, stride, 0);
+        try testing.expect(model.focus.held and !model.focus.moved);
+        given(&model, &button(t, .secondary, false));
+        model.focus.rolled = @splat(0);
+        try testing.expectEqual(asked, model);
+
+        given(&model, &touch(t, .press, .{ .kind = .opener }));
+        try testing.expect(model.showing(TestScene, .from(t + pop_ns)).panelOf(0));
+        const lock = partOf(0, .lock);
+        try testing.expectEqualSlices(Effect, &.{.asked(.part, .{ .row = lock.index })}, left(&model, &touch(t + pop_ns, .press, lock)).slice());
+        try testing.expectEqualSlices(Effect, &.{answered(3, false)}, ask(&model, t + pop_ns, .back, 1).slice());
+        // a code beneath stands still, and its box is up again
+        try testing.expectEqual(code, model.showing(TestScene, .from(t + pop_ns)).pairing);
+    };
+}
+
+test "a question's coming takes the mark beneath away, also where it goes before any input; and a finger takes the mark off its buttons" {
+    var model = menu(&.{3});
+    acted(&model, .next, 1);
+    try testing.expectEqual(@as(?Target, rowAt(0)), marked(&model, 1));
+    questioned(&model, askingOf(1, 1));
+    var gone = model;
+    questioned(&gone, .{});
+    try testing.expectEqual(@as(?Target, null), marked(&gone, 1));
+    acted(&model, .next, 1);
+    acted(&model, .next, 1);
+    try testing.expectEqual(@as(?Target, buttonOf(.act)), marked(&model, 1));
+    given(&model, &touch(1, .press, buttonOf(.box)));
+    try testing.expectEqual(@as(?Target, null), marked(&model, 1));
+}
+
+test "a question that ended by itself says why for its time, one answered yes too and one answered no not; meanwhile nothing reaches what is beneath, and it is never answered" {
+    const t = 10 * stay_ns;
+    const ended: Asking = .{ .number = 5, .came_at = .from(t), .ended_at = .from(t + 1), .ended = true };
+    for ([_]Model{ browsing(folder), menu(&.{3}) }) |view| {
+        var model = view;
+        questioned(&model, askingOf(5, t));
+        var no = model;
+        try testing.expectEqualSlices(Effect, &.{answered(5, false)}, ask(&no, t, .back, 1).slice());
+        questioned(&no, ended);
+        try testing.expectEqual(Showing.Question.none, no.question.showing(.from(t + 1)));
+        var yes = model;
+        try testing.expectEqualSlices(Effect, &.{answered(5, true)}, left(&yes, &touch(t + guard_ns, .press, buttonOf(.act))).slice());
+        questioned(&yes, ended);
+        try testing.expectEqual(Showing.Question.ended, yes.question.showing(.from(t + 1)));
+
+        questioned(&model, ended);
+        const says = model;
+        for (std.enums.values(Action)) |action| {
+            try testing.expectEqualSlices(Effect, &.{}, ask(&model, t + guard_ns, action, 1).slice());
+            try testing.expectEqual(says, model);
+        }
+        for (std.enums.values(targets.QuestionPart)) |part| given(&model, &touch(t + guard_ns, .press, buttonOf(part)));
+        given(&model, &button(t + guard_ns, .primary, true));
+        given(&model, &.happened(.from(t + guard_ns), .wheel, .{ .notches = 1 }));
+        try testing.expectEqual(says, model);
+        try testing.expectEqual(@as(?Target, null), marked(&model, t + guard_ns));
+        const gone = t + 1 + Question.said_ns;
+        try testing.expectEqual(Showing.Question.ended, model.question.showing(.from(gone - 1)));
+        try testing.expectEqual(Showing.Question.none, model.question.showing(.from(gone)));
+        // an end no answer can follow
+        unanswered(&model, 5, .from(t + 2));
+        try testing.expectEqual(says, model);
+    }
+}
+
+test "a question takes the place of the one before, and goes when its asker says none; an answer not carried puts up its own alone, its guard anew" {
+    const t = 10 * stay_ns;
+    var model = menu(&.{3});
+    questioned(&model, askingOf(1, t));
+    _ = ask(&model, t, .go_right, 1);
+    _ = ask(&model, t, .go_right, 1);
+    questioned(&model, askingOf(2, t + guard_ns));
+    try testing.expectEqual(@as(?Target, null), marked(&model, t + guard_ns));
+    given(&model, &touch(t + guard_ns, .press, buttonOf(.act)));
+    const late = t + 2 * guard_ns;
+    try testing.expectEqualSlices(Effect, &.{answered(2, true)}, left(&model, &touch(late, .press, buttonOf(.act))).slice());
+    const gone = model;
+    unanswered(&model, 1, .from(late));
+    try testing.expectEqual(gone, model);
+    unanswered(&model, 2, .from(late));
+    try testing.expectEqual(Showing.Question.stands, model.question.showing(.from(late)));
+    given(&model, &touch(late + guard_ns - 1, .press, buttonOf(.act)));
+    // standing, it has no answer to give back
+    const again = model;
+    unanswered(&model, 2, .from(late + 1));
+    try testing.expectEqual(again, model);
+    questioned(&model, .{});
+    try testing.expectEqual(Showing.Question.none, model.question.showing(.from(late)));
+    // the same one said again has gone, and an answer given back after that puts up nothing
+    questioned(&model, askingOf(2, t));
+    unanswered(&model, 2, .from(late));
+    try testing.expectEqual(Showing.Question.none, model.question.showing(.from(late)));
+}
+
 fn key(which: keys.Key, with: keys.With) Input {
     return .happened(.from(1), .key, .{ .key = which, .with = with });
 }
 
 test "each key is what its control is, the same model and the same effects; its going up is nothing, and its repeats are the press again for a move and nothing for the rest; no other key asks anything" {
-    const Action = @import("input.zig").Action;
     const rows = [_]struct { keys.Key, keys.With, Action, enum { repeats, once } }{
         .{ .tab, .{ .control = true }, .view_next, .once },
         .{ .tab, .{ .control = true, .shift = true }, .view_previous, .once },
@@ -1693,7 +2074,7 @@ test "each key is what its control is, the same model and the same effects; its 
 test "each way asked is one place that way, and each section the one on that side" {
     var model = menu(&.{ 3, 2, 4 });
     acted(&model, .go_down, 1);
-    for ([_]struct { @import("input.zig").Action, u8, u8 }{
+    for ([_]struct { Action, u8, u8 }{
         .{ .go_down, 0, 1 },
         .{ .go_down, 0, 2 },
         .{ .go_up, 0, 1 },
@@ -1707,7 +2088,7 @@ test "each way asked is one place that way, and each section the one on that sid
     }
     var decks: Model = .{};
     acted(&decks, .go_right, 1);
-    for ([_]struct { @import("input.zig").Action, u8 }{ .{ .go_right, 1 }, .{ .go_left, 0 } }) |one| {
+    for ([_]struct { Action, u8 }{ .{ .go_right, 1 }, .{ .go_left, 0 } }) |one| {
         acted(&decks, one[0], 1);
         try testing.expectEqual(@as(?Target, .{ .kind = .opener, .deck = one[1] }), marked(&decks, 1));
     }
@@ -1823,7 +2204,7 @@ test "home with the decks alone leaves the selection where it is, and the decks 
     const t = 10 * stay_ns;
     const w = t + pop_ns;
     adjusted(TestScene, &model, 0, .from(t));
-    for ([_]@import("input.zig").Action{ .home, .back, .menu, .view_previous }) |action| {
+    for ([_]Action{ .home, .back, .menu, .view_previous }) |action| {
         model.tab_rows[0] = 2;
         _ = ask(&model, w, .menu, 1);
         // the first turn shows the mark on the tab's row

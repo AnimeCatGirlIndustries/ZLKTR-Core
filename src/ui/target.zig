@@ -19,6 +19,8 @@ pub const Target = extern struct {
         panel,
         /// The pairing box's parts (`targets.PairingPart`).
         pairing,
+        /// The question box's parts (`targets.QuestionPart`).
+        question,
         browser_button,
         browser_row,
         /// A row's right end: on the first page, where a stick is ejected.
@@ -40,9 +42,13 @@ pub const Showing = struct {
     /// Each deck's brake, start and lift panel, by the deck's number, when whole.
     panels: u8 = 0,
     pairing: bool = false,
+    question: Question = .none,
     over: Over = .none,
 
     pub const Over = enum(u8) { none, menu, browser };
+
+    /// The question box: not up, asking, or saying why its question ended by itself.
+    pub const Question = enum(u8) { none, stands, ended };
 
     pub fn panelOf(showing: Showing, deck: u8) bool {
         return showing.panels >> @intCast(deck) & 1 != 0;

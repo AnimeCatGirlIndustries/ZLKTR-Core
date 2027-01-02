@@ -19,6 +19,7 @@ const Case = struct {
     menu: ?Scene.menu.Shown = null,
     browser: ?Scene.browser.Shown = null,
     pairing: ?Scene.pairing.Pairing = null,
+    question: ?Scene.question.Shown = null,
     panels: [2]Scene.overlay.PanelView = .{ .{}, .{} },
     /// What the selection's mark is on, while it shows.
     mark: ?core.ui.Target = null,
@@ -44,6 +45,13 @@ fn onBeat(n: Frames) Frames {
 const lit_ns = 100 * std.time.ns_per_s;
 const frame: screen.Frame = .{ .lit_ns = lit_ns, .refresh = 0 };
 const whole_panel = (Scene.overlay_times.Times{}).adjust(lit_ns - Scene.overlay_times.pop_ns);
+
+const format: Scene.question.Words = .{
+    .what = "FORMAT THE DRIVE IN USB 2",
+    .means = &.{ "EVERYTHING ON IT IS LOST", "SUMMER SETS", "15,931,539,456 BYTES, TABLE 5A3C91E0", "IT IS THEN EMPTY AND MADE READY FOR THE PLAYER" },
+    .act = "FORMAT",
+    .ended = "THE DRIVE WAS PULLED",
+};
 
 const playing: Scene.decks.DeckView = .{
     .name = "FIRST TRACK",
@@ -134,6 +142,10 @@ const cases = [_]Case{
     .{ .name = "pairing", .decks = both, .pairing = .{ .code = .{ 1, 2, 3, 4, 5, 6 }, .until_ns = lit_ns + 30 * std.time.ns_per_s, .tries = 3 } },
     .{ .name = "pairing-mark", .decks = both, .pairing = .{ .code = .{ 1, 2, 3, 4, 5, 6 }, .until_ns = lit_ns + 30 * std.time.ns_per_s, .tries = 3 }, .mark = .{ .kind = .pairing } },
     .{ .name = "pairing-ended", .decks = both, .pairing = .{ .ended = .expired, .ended_ns = lit_ns } },
+    .{ .name = "question", .decks = both, .menu = .{ .tabs = &tabs, .tab = 1, .rows = &mixer_rows }, .question = .{ .words = &format, .takes = true }, .mark = .{ .kind = .question } },
+    .{ .name = "question-guarded", .decks = both, .question = .{ .words = &format } },
+    .{ .name = "question-under-a-panel", .decks = both, .panels = .{ .{ .overlay = whole_panel }, .{} }, .question = .{ .words = &format } },
+    .{ .name = "question-ended", .decks = both, .question = .{ .words = &format, .ended = true } },
     .{ .name = "dark", .dark = true },
 };
 
@@ -195,7 +207,14 @@ const Picture = draw.reference.Picture;
 /// A case as pixels, over whatever `picture` held.
 fn paint(picture: Picture, case: Case, track: *const Track) void {
     var list: screen.List = .empty;
-    if (case.dark) screen.ground(&list) else screen.build(&list, &case.decks, case.menu, case.browser, if (case.pairing) |*p| p else null, &case.panels, case.mark, frame);
+    if (case.dark) screen.ground(&list) else screen.build(&list, .{
+        .decks = .{ .views = &case.decks, .panels = &case.panels },
+        .menu = case.menu,
+        .browser = case.browser,
+        .pairing = if (case.pairing) |*p| p else null,
+        .question = case.question,
+        .selection = case.mark,
+    }, frame);
     std.debug.assert(list.dropped == 0);
     draw.reference.paint(picture, .{ .face = &Scene.face.face, .page = Scene.face.page, .palette = &Scene.palette.built_in }, list.items(), list.placed(), &track.sources());
 }

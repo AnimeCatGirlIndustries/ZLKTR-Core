@@ -323,6 +323,14 @@ pub const ui = struct {
     /// besides, however soon after the last.
     /// PROVISIONAL: a first value, unmeasured on the unit.
     pub const motion_ms = 16;
+    /// How long a question has been in sight, with no deck's panel over it, before its act
+    /// takes a press, in milliseconds: the second tap of a double tap, and a push meant for
+    /// what was there before, are no yes.
+    /// PROVISIONAL: a first value for the owner's hand on the unit.
+    pub const question_guard_ms = 400;
+    /// How long the question's box says why it ended by itself, in milliseconds.
+    /// PROVISIONAL: a first value for the owner's hand on the unit.
+    pub const question_said_ms = 3_000;
 };
 
 /// The primitives between threads.

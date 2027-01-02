@@ -9,14 +9,15 @@ window is drawn from the same scene.
 |---|---|
 | `src/scene.zig` | the map, and `Scene(comptime layout: Layout) type`, the namespace every part is reached through |
 | `scene/layout.zig` | `Layout`: a machine's numbers for its screen, integers and one enum type |
-| `scene/screen.zig` | the whole frame: the decks' view, the browser or the menu over it, the pairing box, the overlays, and the selection's mark drawn with what it is on: a row or a button under the pairing box and the overlays, CANCEL under the overlays, a deck's block or a part of its panel over all; the ground alone while the panel is dark; the blink, counted in panel refreshes |
+| `scene/screen.zig` | the whole frame: the decks' view, the browser or the menu over it, the pairing box or a question's in its place, the overlays, and the selection's mark drawn with what it is on: a row or a button under a box and the overlays, a box's button under the overlays, a deck's block or a part of its panel over all; the ground alone while the panel is dark; the blink, counted in panel refreshes |
 | `scene/decks.zig` | each deck's band (its track's name, PLAY or PAUSE, its tempo, the next track loading or refused, its CUE or LOOP line, a loop that is a power of two of the grid's beats said in beats, `LOOP 4 BEATS`, `LOOP 1/2 BEAT`), its whole-track strip with the playhead's mark, the cue's tick, each hot cue's tick and the loop's span, and its scrolling lane with the cue's and the loop's lines and each hot cue's line, its number (1 to 8) over the line's left end. The hot cues share one ink, `hot`. Each stored loop is a span on the strip at half the deck's own loop's cover and under it, and its in and out lines across the lane, fainter than the deck's own (`stored_cover`). The grid's beats are lines across the lane in the ink `beat`, a bar's first whole and the others fainter (`beat_cover`), from the grid's anchors alone: a tempo with no anchor has no beat's place and draws none, and no beat is drawn before the first row or past the last the lane shows. Beats nearer than 8 rows (`beat_rows_least`, so more than `lane_beats` in sight) are not drawn: lines that close say nothing, and the list holds a known most. At the right end of the band's first line, dim, what the pads send (`HOT CUE`, `BEAT LOOP`, `SLIP LOOP`, `BEAT JUMP`), `Q` before it while quantize is on and `S` before that while slip is, a space between, the name giving up that room and a space; at the right end of the third line, beside CUE or LOOP, the deck's tempo in beats a minute to the hundredth (`128.00`): the grid's at the playhead, at the deck's tempo, and nothing with no grid or above `999.99`. The covers, the 8 rows and the two inks' colours are choices, first values for an eye at the panel |
 | `scene/overlay.zig`, `scene/overlay_times.zig` | each deck's brake, start and lift panel and its flank block, from `control.vinyl` ([control.md](control.md)); when it is out, from two times |
 | `scene/menu.zig` | the settings menu: its tabs, named by the caller, and a tab's rows of text, scrolled |
 | `scene/browser.zig` | the file browser: its buttons, the path, a page of rows each a name, what it is and whether OPEN enters it; at the path's right, where the page stands in its folder and how many names are not shown; in the rows' place, why a folder was not read (`files.Fault`, a line for each) or that it has nothing to show |
 | `scene/pairing.zig` | the pairing code's box, its figures drawn as fills, from `ninep.pairs`' view |
+| `scene/question.zig` | the box that asks before what cannot be undone: what will be done, what that means, CANCEL and the act |
 | `scene/targets.zig` | every touch target's place, by the same boxes the scene draws, the target at a place (`at`), which `ui.step` asks ([ui.md](ui.md)), and a target's box (`boxOf`), which the mark is drawn in |
-| `scene/cell.zig`, `scene/palette.zig` | a cell's text, its chosen bar and the selection's mark: a frame as wide as the bar (`cell.bar`, 2 pixels), in the ink `focus`, just inside the target's box. Four fills; on a target whose chosen bar is along its foot (the browser's chosen row, a preset in force, the lock while it holds: `overlay.barred`) that bar is the frame's foot, and the mark is three. None is drawn where the frame does not show the target: a browser row of another page than the choice's, a part of a panel not whole at the frame's time, CANCEL with no code standing. The inks by what each is for, and their colours |
+| `scene/cell.zig`, `scene/palette.zig` | a cell's text, its chosen bar and the selection's mark: a frame as wide as the bar (`cell.bar`, 2 pixels), in the ink `focus`, just inside the target's box. Four fills; on a target whose chosen bar is along its foot (the browser's chosen row, a preset in force, the lock while it holds: `overlay.barred`) that bar is the frame's foot, and the mark is three. None is drawn where the frame does not show the target: a browser row of another page than the choice's, a part of a panel not whole at the frame's time, CANCEL with no code standing, a button of a question that has ended. The inks by what each is for, and their colours |
 | `scene/face.zig`, `scene/face/` | the face: Spleen 8x16, read at compile time into a `draw.Face` and its page |
 | `scene/testing.zig` | what the parts' tests share: what a run of glyphs says (`saidBy`) and a moment on the clock (`t0`). Test code alone |
 
@@ -47,11 +48,15 @@ program:
 | `panel_width`, `panel_height` | the panel, in pixels |
 | `Deck` | the program's deck enum type, two members: the first drawn on the left, the second mirrored on the right |
 | `flank_width`, `header_height`, `overview_width`, `marker_height`, `cue_tick_height`, `lane_margin`, `playhead_row` | the side columns, the bands, the strip, its marks, the lane and the playhead's row |
-| `overlay_*`, `menu_*` (with `menu_tabs`, `menu_label_chars`), `pairing_*`, `browser_row_end` | the overlay's, the menu's, the pairing box's and the browser's sizes |
+| `overlay_*`, `menu_*` (with `menu_tabs`, `menu_label_chars`), `pairing_*`, `question_button_gap`, `browser_row_end` | the overlay's, the menu's, the pairing box's and the browser's sizes, and the space between a question's two buttons, whose box and lines are the pairing's |
 | `loop_strip_cover`, `loop_lane_cover`, `loop_out_looping`, `overlay_dark` | covers and line heights |
 | `rate` | the frames a second a deck's places are in (the deck's 44,100) |
 | `blink_frames` | the screen's one blink, counted in panel refreshes |
 | `overlay_hide_ns`, `overlay_pop_ns`, `pairing_said_ns` | spans, in nanoseconds, never a bare count of milliseconds |
+
+`screen.build` takes them as one value, `screen.Shown`, and a frame's place in time. The decks with
+their panels are one part of it, and none for a program that has no decks: its frame is the
+ground and what lies over it.
 
 The model's parts, in the scene's own types or this library's:
 
@@ -63,7 +68,7 @@ The model's parts, in the scene's own types or this library's:
 | A menu, `menu.Shown` | the tabs' names, the tab shown, its scroll and its rows, each a label, a value or none for a heading, dim or not, touched or not |
 | A browser page | this library's `browser.Page` ([browser.md](browser.md#a-row-and-a-page)) |
 | The pairing, `pairing.Pairing` | core's `ninep.pairs` view, and the last desktop's name, a `discovery.Name` |
-| The question, proposed | its words (what will be done, at most five lines of what that means, the act's word), or what it says when it ended by itself; and whether the act takes a press at the frame's time, as `ui.questionTakes` gives it, without which its word is `dim`. In the pairing box's place and at its size, and never drawn with it, so a frame's most takes the larger of the two ([ui.md](ui.md#a-question-proposed)) |
+| The question, `question.Shown` | its words (`Words`: what will be done and at most five lines of what that means, 56 characters each, the act's word, 18, and what it says when it ended by itself, 56: none is cut, and `Words.fit` is for its asker's test); whether it has ended by itself; and whether the act takes a press at the frame's time, as `ui.questionTakes` gives it, without which its word is `dim`. In the pairing box's place and at its size, and never drawn with it, so a frame's most takes the larger of the two ([ui.md](ui.md#a-question)) |
 | The selection, `ui.Target` | the target its mark is on, as `ui.focused` gives it; none while no mark shows |
 
 Of this library the scene takes `control.vinyl`, `Refusal`, `browser` (a page, its rows, a
