@@ -8295,3 +8295,18 @@ test "SHIFT and LOOP IN to a loop's start in another run ends a jump that waits"
     try testing.expectEqual(@as(u32, 3000), deck.track.loaded.remains.?.out);
     try testing.expectEqual(null, deck.track.loaded.waiting);
 }
+
+test "a jump whose beat is in the last block of what there is, to a point as near its first frame, is made in that block: no loop is made in its place" {
+    var own: TrackMarks = .{ .marks = marksAt(256) };
+    own.marks.points.set(.{ .hot_cue = 0 }, 2010, long_frames) catch unreachable;
+    const there = thereOf(&.{.{ .in = 2000, .out = 2820 }});
+    var deck = playingFrom(2780);
+    deck.quantize = true;
+    deck = D.next(deck, &own, &idle, deck_limits, .{ .remains = &there }, 0).deck;
+    deck = D.next(deck, &own, &idle, deck_limits, .{ .command = .{ .pad = 0 } }, 0).deck;
+    try testing.expectEqual(@as(u32, 2816), deck.track.loaded.waiting.?.beat);
+    const r = render(deck, &idle, deck_limits, 0);
+    try testing.expectEqual(@as(u32, 2000), r.first.?);
+    try testing.expectEqual(Loop.none, r.deck.track.loaded.loop);
+    try testing.expectEqual(null, r.deck.track.loaded.waiting);
+}
