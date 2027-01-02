@@ -163,6 +163,9 @@ pub const Model = extern struct {
     /// Each source's eject being held, by the source's number: when its control went down, and
     /// 0 when it is up or its hold has acted.
     ejecting: [source_count]units.MonoNs = @splat(.from(0)),
+    /// When BACK went down in the browser below its first page, and 0 when it is up, did
+    /// something else or its hold has ended.
+    leaving: units.MonoNs = .from(0),
 
     pub const decks = 2;
     /// The sources with a control of their own that lets their drive go.
@@ -574,7 +577,10 @@ pub const Model = extern struct {
                 model.focus.on = .{ .kind = .opener, .deck = on.deck };
             },
             .menu => if (!model.no_decks) model.put(S, at, .none),
-            .browser => if (model.browser.listing.inside) model.browser.turn(.up, effects) else model.shut(S, at),
+            .browser => if (model.browser.listing.inside) {
+                model.browser.turn(.up, effects);
+                model.leaving = at;
+            } else model.shut(S, at),
         }
     }
 
@@ -636,15 +642,22 @@ pub const Model = extern struct {
 
     /// The holds whose time is up by `at`, each acting once. Every step asks, so the input that
     /// brings a control's coming up late still finds the time it was down.
-    fn held(model: *Model, at: units.MonoNs, effects: *Effects) void {
+    fn held(model: *Model, comptime S: type, at: units.MonoNs, effects: *Effects) void {
         for (&model.ejecting, 0..) |*since, source| {
             if (since.value() == 0 or at.value() -| since.value() < eject_ns) continue;
             since.* = .from(0);
             effects.add(.asked(.eject_source, .{ .row = @intCast(source) }));
         }
+        if (model.leaving.value() == 0 or at.value() -| model.leaving.value() < back_ns) return;
+        // the folder above was asked for as it went down: its page comes before another is asked
+        const shown = model.over == .browser and !model.showing(S, at).covered();
+        if (shown and model.browser.pending) return;
+        model.leaving = .from(0);
+        if (shown) model.browser.sources(effects);
     }
 
     const eject_ns = constants.ui.eject_hold_ms * std.time.ns_per_ms;
+    const back_ns = constants.ui.back_hold_ms * std.time.ns_per_ms;
 
     /// Whether an action is the interface's while a question's box or a progress is up: a move,
     /// a press and a step back. What any other would act on may be covered.
@@ -663,6 +676,11 @@ pub const Model = extern struct {
                 model.ejecting[@intFromBool(asked.action == .eject_second)] = if (asked.value != 0) at else .from(0);
                 return;
             },
+            // come up, whatever has come over the browser since
+            .back => if (asked.value == 0) {
+                model.leaving = .from(0);
+                return;
+            },
             else => {},
         }
         const question = model.question.showing(at);
@@ -673,7 +691,7 @@ pub const Model = extern struct {
         } else if (question == .ended or (question == .stands and !ofCover(asked.action))) return; // one that says why it ended goes by itself
         // with no decks there is nothing beside the menu, nor beneath it
         if (model.no_decks) switch (asked.action) {
-            .browser, .load_first, .load_second, .view_next, .view_previous => return,
+            .browser, .load_first, .load_second, .source_first, .source_second, .view_next, .view_previous => return,
             .menu, .home => return if (model.over != .menu) model.put(S, at, .menu),
             else => {},
         };
@@ -684,6 +702,10 @@ pub const Model = extern struct {
             .load_first, .load_second => if (model.over != .browser) {
                 model.put(S, at, .browser);
             } else model.browser.load(@intFromBool(asked.action == .load_second), effects),
+            .source_first, .source_second => {
+                if (model.over != .browser) model.put(S, at, .browser);
+                model.browser.source(@intFromBool(asked.action == .source_second), effects);
+            },
             .next => model.along(S, at, asked.value),
             .activate => model.activate(S, at, effects),
             .go_up => _ = model.go(S, at, .up),
@@ -779,7 +801,7 @@ comptime {
     for (.{ Focus, Panel, Pairing, Asking, Question, Model }) |T| @import("layout.zig").whole(T);
     std.debug.assert(@sizeOf(Model) <= constants.ui.model_most_bytes);
     // its size and each field's place, in bytes: a layout that moves one fails here
-    std.debug.assert(@sizeOf(Model) == 152);
+    std.debug.assert(@sizeOf(Model) == 160);
     std.debug.assert(@offsetOf(Model, "over") == 0);
     std.debug.assert(@offsetOf(Model, "tab") == 1);
     std.debug.assert(@offsetOf(Model, "scroll") == 2);
@@ -792,7 +814,7 @@ comptime {
     std.debug.assert(@offsetOf(Model, "focus") == 88 and @sizeOf(Focus) == 16);
     std.debug.assert(@offsetOf(Model, "question") == 104 and @sizeOf(Question) == 24 and @sizeOf(Asking) == 24);
     std.debug.assert(@offsetOf(Model, "progress_at") == 128);
-    std.debug.assert(@offsetOf(Model, "ejecting") == 136);
+    std.debug.assert(@offsetOf(Model, "ejecting") == 136 and @offsetOf(Model, "leaving") == 152);
 }
 
 /// The model after one input. `S` is the scene at the target's layout, whose targets say
@@ -802,7 +824,7 @@ pub fn step(comptime S: type, model: *Model, input: *const Input, effects: *Effe
     comptime std.debug.assert(S.layout.menu_tabs <= constants.ui.menu_tabs_most);
     std.debug.assert(model.tab < S.layout.menu_tabs);
     effects.count = 0;
-    model.held(input.at, effects);
+    model.held(S, input.at, effects);
     // a tick is no hand's: the mark and a roll begun stay as they are
     if (input.what == .tick) return;
     const focus = &model.focus;
@@ -839,10 +861,13 @@ pub fn step(comptime S: type, model: *Model, input: *const Input, effects: *Effe
         },
         .wheel => model.along(S, input.at, input.of.wheel.notches),
         // a key acts as it goes down; what it asks is the table's, and its repeats ask again
-        // only for a move
+        // only for a move. Its coming up ends the hold of an action that has one
         .key => {
             const pressed = input.of.key;
-            if (!pressed.down) return;
+            if (!pressed.down) {
+                if (keys.released(pressed.key)) |action| model.act(S, input.at, .{ .action = action, .value = 0 }, effects);
+                return;
+            }
             const asks = keys.asked(pressed.key, pressed.with) orelse return;
             if (!pressed.repeat or asks.action.repeats()) model.act(S, input.at, asks, effects);
         },
@@ -970,6 +995,7 @@ pub fn unheld(model: *Model, action: Action) void {
     switch (action) {
         .eject_first => model.ejecting[0] = .from(0),
         .eject_second => model.ejecting[1] = .from(0),
+        .back => model.leaving = .from(0),
         else => {},
     }
 }
@@ -2306,7 +2332,7 @@ test "with no decks the menu is always up: back, its own control and home leave 
     acted(&model, .next, 1);
     try testing.expectEqual(@as(?Target, rowAt(1)), marked(&model, 1));
     const was = model;
-    for ([_]Action{ .back, .menu, .home, .browser, .load_first, .load_second, .view_next, .view_previous }) |action| {
+    for ([_]Action{ .back, .menu, .home, .browser, .load_first, .load_second, .view_next, .view_previous, .source_first, .source_second }) |action| {
         acted(&model, action, 1);
         try testing.expectEqual(was, model);
     }
@@ -2334,7 +2360,7 @@ fn key(which: keys.Key, with: keys.With) Input {
     return .happened(.from(1), .key, .{ .key = which, .with = with });
 }
 
-test "each key is what its control is, the same model and the same effects; its going up is nothing, and its repeats are the press again for a move and nothing for the rest; no other key asks anything" {
+test "each key is what its control is, the same model and the same effects; its going up is nothing but the end of a hold, as its control's is, and its repeats are the press again for a move and nothing for the rest; no other key asks anything" {
     const rows = [_]struct { keys.Key, keys.With, Action, enum { repeats, once } }{
         .{ .tab, .{ .control = true }, .view_next, .once },
         .{ .tab, .{ .control = true, .shift = true }, .view_previous, .once },
@@ -2391,6 +2417,7 @@ test "each key is what its control is, the same model and the same effects; its 
             }
             pressed.of.key = .{ .key = which, .with = with, .down = false };
             given(&typed, &pressed);
+            if (action.holds()) try testing.expectEqual(0, ask(&controlled, 1, action, 0).count);
             try testing.expectEqual(controlled, typed);
         }
     }
@@ -2801,4 +2828,86 @@ test "a tick ends neither the selection's mark nor what a roll has begun" {
     try testing.expectEqual(was, model);
     roll(&model, 4, 0, 1);
     try testing.expectEqual(@as(?Target, rowAt(1)), marked(&model, 4));
+}
+
+const back_hold_ns = constants.ui.back_hold_ms * std.time.ns_per_ms;
+
+test "BACK kept down in the browser is the folder above and, its time up, the first page, once that folder's page has come; let go sooner it is the folder above alone" {
+    const above: Listing = .{ .generation = 5, .count = 3, .ready = true, .inside = true, .up = true };
+    var model = browsing(folder);
+    try testing.expectEqualSlices(Effect, &.{.asked(.up, .{ .generation = 4, .row = 0 })}, ask(&model, 5, .back, 1).slice());
+    // the folder above has not come: nothing more is asked until it has
+    try testing.expectEqual(0, ticked(&model, 5 + back_hold_ns).count);
+    listed(&model, above);
+    try testing.expectEqualSlices(Effect, &.{.asked(.sources, .{ .generation = 5 })}, ticked(&model, 6 + back_hold_ns).slice());
+    try testing.expectEqual(0, ticked(&model, 9 * back_hold_ns).count);
+
+    model = browsing(folder);
+    _ = ask(&model, 5, .back, 1);
+    listed(&model, above);
+    try testing.expectEqual(0, ticked(&model, 4 + back_hold_ns).count);
+    try testing.expectEqual(0, ask(&model, 4 + back_hold_ns, .back, 0).count);
+    try testing.expectEqual(0, ticked(&model, 9 * back_hold_ns).count);
+}
+
+test "BACK kept down does nothing more where its press closed the browser, where the folder above was the first page, and where the browser has gone or is covered by its time" {
+    var model = browsing(sources);
+    try testing.expectEqual(0, ask(&model, 5, .back, 1).count);
+    try testing.expectEqual(Showing.Over.none, model.over);
+    acted(&model, .browser, 1);
+    try testing.expectEqual(0, ticked(&model, 9 * back_hold_ns).count);
+
+    model = browsing(folder);
+    _ = ask(&model, 5, .back, 1);
+    listed(&model, sources);
+    try testing.expectEqual(0, ticked(&model, 9 * back_hold_ns).count);
+
+    for ([_]bool{ false, true }) |covered| {
+        model = browsing(folder);
+        _ = ask(&model, 5, .back, 1);
+        listed(&model, folder);
+        model.browser.pending = false;
+        if (covered) questioned(&model, .{ .number = 1, .came_at = .from(6) }) else acted(&model, .menu, 1);
+        try testing.expectEqual(0, ticked(&model, 6 + back_hold_ns).count);
+        // and not later either, with the browser in sight again
+        questioned(&model, .{});
+        if (!covered) acted(&model, .browser, 1);
+        try testing.expectEqual(0, ticked(&model, 9 * back_hold_ns).count);
+    }
+}
+
+test "BACK not known to be down asks for no first page" {
+    var model = browsing(folder);
+    _ = ask(&model, 5, .back, 1);
+    listed(&model, .{ .generation = 5, .count = 3, .ready = true, .inside = true });
+    unheld(&model, .back);
+    try testing.expectEqual(0, ticked(&model, 9 * back_hold_ns).count);
+}
+
+test "a keyboard's ESCAPE is kept down and let go as BACK is, whatever modifier it is let go with" {
+    var model = browsing(folder);
+    _ = left(&model, &.happened(.from(5), .key, .{ .key = .escape }));
+    listed(&model, .{ .generation = 5, .count = 3, .ready = true, .inside = true });
+    var held = model;
+    try testing.expectEqualSlices(Effect, &.{.asked(.sources, .{ .generation = 5 })}, ticked(&held, 5 + back_hold_ns).slice());
+    given(&model, &.happened(.from(6), .key, .{ .key = .escape, .with = .{ .shift = true }, .down = false }));
+    try testing.expectEqual(0, ticked(&model, 9 * back_hold_ns).count);
+}
+
+test "a source's key puts up the browser on that source, from the decks, the menu and the browser itself, and asks nothing more while a page is awaited or a question is up" {
+    for ([_]Action{ .source_first, .source_second }, 0..) |action, number| {
+        const asks: Effect = .asked(.source, .{ .generation = 4, .row = @intCast(number) });
+        for ([_]Showing.Over{ .none, .menu, .browser }) |over| {
+            var model: Model = .{ .over = over };
+            listed(&model, folder);
+            try testing.expectEqualSlices(Effect, &.{asks}, ask(&model, 5, action, 1).slice());
+            try testing.expectEqual(Showing.Over.browser, model.over);
+            try testing.expectEqual(0, ask(&model, 6, action, 1).count);
+        }
+        var model: Model = .{};
+        questioned(&model, .{ .number = 1, .came_at = .from(1) });
+        const was = model;
+        try testing.expectEqual(0, ask(&model, 5, action, 1).count);
+        try testing.expectEqual(was, model);
+    }
 }

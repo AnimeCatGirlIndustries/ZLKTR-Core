@@ -34,6 +34,11 @@ pub const Effect = extern struct {
         /// Of the listing's holder: the drive of a source let go, the source's number in `row`.
         /// It names no page, as it was asked by no row.
         eject_source,
+        /// Of the listing's holder: a source's first level asked for, the source's number in
+        /// `row`, or the first page, the sources, where it is not there; and the first page.
+        /// Each names the page's generation, as a page asked for does.
+        source,
+        sources,
     };
 
     /// A row of the page that was seen, so that a page gone since names no other file.

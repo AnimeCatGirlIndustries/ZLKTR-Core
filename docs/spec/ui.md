@@ -7,7 +7,7 @@ decks; `ui.step`, `ui.listed`,
 `ui.progressed`, `ui.progressTakes`, `ui.browsed` and `ui.focused`; the inputs
 `action` and `key`, with the actions and the keys' table named as built
 [below](#actions), `touch`, `motion`, `button`, `wheel`, `device` (of a pointer) and `tick`; the effects for a page
-asked for, `load`, `eject`, `eject_source`, `cancel`, `part`, `row`, `answered`, `stop` and `read`. ZLKTR-XZ's controls step is its
+asked for, `load`, `eject`, `eject_source`, `source`, `sources`, `cancel`, `part`, `row`, `answered`, `stop` and `read`. ZLKTR-XZ's controls step is its
 user, which asks no question yet and has no progress to show.
 The rest is **proposed**, in [the plan](../ui-plan.md)'s order, and each section says which
 of it is built: the other inputs and actions, a desktop's keys and its cursor, the lanes' zoom, the distance a
@@ -94,7 +94,7 @@ A built input's bytes, each integer in the machine's byte order, signed where it
 
 | Input | Offset | Size | Is |
 |---|---|---|---|
-| `action` | 12 | 1 | the action: 0 `menu`, 1 `browser`, 2 `next`, 3 `activate`, 4 `load_first`, 5 `load_second`, 6 `go_up`, 7 `go_down`, 8 `go_left`, 9 `go_right`, 10 `object_next`, 11 `object_previous`, 12 `section_next`, 13 `section_previous`, 14 `view_next`, 15 `view_previous`, 16 `page_next`, 17 `page_previous`, 18 `back`, 19 `home`, 20 `eject_first`, 21 `eject_second` |
+| `action` | 12 | 1 | the action: 0 `menu`, 1 `browser`, 2 `next`, 3 `activate`, 4 `load_first`, 5 `load_second`, 6 `go_up`, 7 `go_down`, 8 `go_left`, 9 `go_right`, 10 `object_next`, 11 `object_previous`, 12 `section_next`, 13 `section_previous`, 14 `view_next`, 15 `view_previous`, 16 `page_next`, 17 `page_previous`, 18 `back`, 19 `home`, 20 `eject_first`, 21 `eject_second`, 22 `source_first`, 23 `source_second` |
 | | 13 | 1 | 0 |
 | | 14 | 2 | its value, signed |
 | `touch` | 12 | 2 | `x`, signed, in pixels of the view from its left |
@@ -153,8 +153,8 @@ One vocabulary for what a control asks, in two groups.
 
 | Group | Actions | Goes to |
 |---|---|---|
-| Interface, built | `menu`, `browser`, `next` (a value: how many, negative towards the start), `activate`, `load_first`, `load_second`, `go_up`, `go_down`, `go_left`, `go_right`, `object_next`, `object_previous`, `section_next`, `section_previous`, `view_next`, `view_previous`, `page_next`, `page_previous`, `back`, `home`, `eject_first`, `eject_second` | the model |
-| Interface, proposed | `search`, `profile` (a number), `profile_next`, `source_first`, `source_second`, `source_network`, `details`, `prepare_add`, `prepare_show`, `time_mode`, `waveform`, `increase`, `decrease`, `pair`, `keyboard`, `standby` | the model |
+| Interface, built | `menu`, `browser`, `next` (a value: how many, negative towards the start), `activate`, `load_first`, `load_second`, `go_up`, `go_down`, `go_left`, `go_right`, `object_next`, `object_previous`, `section_next`, `section_previous`, `view_next`, `view_previous`, `page_next`, `page_previous`, `back`, `home`, `eject_first`, `eject_second`, `source_first`, `source_second` | the model |
+| Interface, proposed | `search`, `profile` (a number), `profile_next`, `source_network`, `details`, `prepare_add`, `prepare_show`, `time_mode`, `waveform`, `increase`, `decrease`, `pair`, `keyboard`, `standby` | the model |
 | A deck's, proposed | Core's deck controls ([control.md](control.md)): a deck, a control, its level or value | that deck, as an effect |
 
 | Action | Does |
@@ -166,9 +166,9 @@ One vocabulary for what a control asks, in two groups.
 | `go_up`, `go_down`, `go_left`, `go_right` | move the selection one place that way, as a pointing device's roll does |
 | `object_next`, `object_previous` | move the selection to the next target in reading order, or the one before, and past a section's last into the next section, round. The order is a tab's rows; the browser's buttons from left to right, then its rows, each followed by its right end where that ejects a stick; a deck's block, or its panel's parts while the panel is whole, which keeps the panel up. Back from a section's first is the last of the section before. A tab with no rows is one place, where no mark shows. Nothing under the pairing box but the mark on its CANCEL |
 | `section_next`, `section_previous` | move to the next section of the view that is up, or the one before, as the secondary button does |
-| `view_next`, `view_previous` | put up the next of the three views, the browser, the decks and the menu, a ring in that order, left to right. Under the pairing box these, `home`, `menu` and `browser` change the view beneath it |
+| `view_next`, `view_previous` | put up the next of the three views, the browser, the decks and the menu, a ring in that order, left to right. Under the pairing box these, `home`, `menu`, `browser`, `source_first` and `source_second` change the view beneath it |
 | `page_next`, `page_previous` | in the browser the folder's next page or its last, asked of its holder, and nothing under the pairing box; in the menu the selection moved by as many rows as are in sight; nothing with the decks alone |
-| `back` | one step back, the first of these that applies: a pairing code that stands given up, as its CANCEL does; the panel the selection is on put away; in the browser the folder above, and on its first page the browser closed as its CLOSE does; the menu closed. Nothing while the pairing box says why a code ended, which goes by itself. Before all of these: a question's CANCEL, and the way out of a progress that has ended. Proposed after those two: the on-screen keyboard down, the text field left |
+| `back` | [kept down](#holds) for `constants.ui.back_hold_ms` after a press that asked for the folder above, the browser's first page, the sources. At the press, one step back, the first of these that applies: a pairing code that stands given up, as its CANCEL does; the panel the selection is on put away; in the browser the folder above, and on its first page the browser closed as its CLOSE does; the menu closed. Nothing while the pairing box says why a code ended, which goes by itself. Before all of these: a question's CANCEL, and the way out of a progress that has ended. Proposed after those two: the on-screen keyboard down, the text field left |
 | `home` | the decks, whatever is over them; with the decks alone, nothing. In [a program with no decks](#a-program-with-no-decks) the menu, whatever is over it |
 | `search` | the browser with its search field selected. Nothing until the library's search exists |
 | `profile` | asks for the profile of that number: in essence a drive, with its own prepare playlist, selected playlist, place in the folders and view. The number is its socket's (proposed). Nothing is built for it |
@@ -176,7 +176,8 @@ One vocabulary for what a control asks, in two groups.
 | `eject_first`, `eject_second` | [kept down](#holds) for `constants.ui.eject_hold_ms`, the first or the second source's drive is let go, as the browser's EJECT does, whatever is in sight: under a box and a progress too, since it acts on nothing that they cover. A press that is shorter does nothing |
 | `increase`, `decrease` | change the selected row's value a step; nothing on a target with no value |
 | `details` | asks for the chosen row's own page, where [it has one](#pages-that-are-not-files-proposed) (proposed) |
-| `source_first`, `source_second`, `source_network`, `prepare_add`, `prepare_show`, `time_mode` | named for the controls that will ask them. What each does is not stated yet |
+| `source_first`, `source_second` | the browser put up on the first or the second source, at its first level, or at the sources where that one is not there; with the browser up already, the same. Nothing while a page is awaited, under a question and a progress, and with no decks |
+| `source_network`, `prepare_add`, `prepare_show`, `time_mode` | named for the controls that will ask them. What each does is not stated yet |
 | `waveform` | with the decks alone, the lanes' waveform or their spectrogram, whichever they do not show: [what a lane shows](#what-a-lane-shows-proposed). Nothing with anything over the decks |
 | `keyboard` | puts the on-screen keyboard up or down for the focused text field, whatever its setting |
 
@@ -201,16 +202,16 @@ proposed: it differs where its system or its own menus have a key already.
 | `load_first`, `load_second` | `f5`, `f6` | none |
 
 A controller's browse encoder sends `next` with its steps, towards the start when negative, its
-push `activate`, and its LOAD 1 and LOAD 2 `load_first` and `load_second`. Proposed: its BACK
-sends `back`, and with SHIFT `home`; SHIFT with the encoder's push is `waveform`. Decided, not built: SHIFT with LOAD 1 or LOAD 2 is `profile` 1 or 2.
+push `activate`, and its LOAD 1 and LOAD 2 `load_first` and `load_second`. Its BACK
+sends `back`, and with SHIFT `home`. Proposed: SHIFT with the encoder's push is `waveform`. Decided, not built: SHIFT with LOAD 1 or LOAD 2 is `profile` 1 or 2.
 
 On a desktop these keys are the model's only while the painted view has the keyboard's
 focus, but for `search` and the two of the views. The step says which view was asked for and
 does not assume that it is the one that draws it: a desktop's browser and settings are its
 own, and its program puts them up.
 
-A row's modifiers are matched exactly. A key acts as it goes down, and its going up asks
-nothing. A held key's repeats ask again only where the action
+A row's modifiers are matched exactly. A key acts as it goes down, and its going up only
+ends [a hold](#holds). A held key's repeats ask again only where the action
 is a move (`next`, a way, an object, a page; `increase` and `decrease`): a held key opens a
 panel, presses a target, changes a section or a view or loads a deck once. A repeat is read with
 the modifiers held as it comes, as a press is: `control` let go before `tab` leaves `tab`'s
@@ -224,14 +225,15 @@ rows of the same table, added when the deck's vocabulary is in Core.
 
 ### Holds
 
-Built, for `eject_first` and `eject_second`.
+Built, for `eject_first`, `eject_second` and `back`, whose press acts too.
 
 | Rule | |
 |---|---|
 | The step times a hold | a source sends a control's going down and its coming up, and never how long it was. The time is a constant of `constants.ui` |
 | The act comes at its time | with the control still down, at the first input at or after it, a `tick` where nothing else happens. It comes once, and the coming up after it does nothing |
+| A page awaited | a hold whose act is to ask for a page waits for the one its press asked for, and then acts. It is given up where the control comes up before that page is there, however long it was down, where its browser has gone or is covered by its time, or where that page is the first |
+| A key | of a keyboard is told going down and up, and its coming up ends the hold of the action it asks, whatever modifiers are held by then |
 | A coming up told late | acts all the same, where its own time is the hold's or more after the going down |
-| A keyboard's key | asks none of them yet |
 | A level is no press | a control found down at a link's first reply, or the first after a gap, begins no hold. `ui.unheld` ends one that was begun, with no act however long it was, since what the control did in the gap is not known. So it does for each of a source's controls when the source goes silent. Nothing else in the model moves with it |
 
 ## The model
@@ -251,6 +253,7 @@ Built:
 | `question` | the question as the asker last said it: its number, when it came or its answer was given back, whether its act can be done, and whether it stands, was answered and how, or ended by itself and when; which of its two buttons the selection is on, and that mark |
 | `progress` | a tool's progress as its holder last said it ([below](#a-progress)), when that last changed, and whether its button's mark shows |
 | `ejecting` | each source's [hold](#holds) for its eject: when its control went down, and 0 while none is running |
+| `leaving` | the [hold](#holds) of `back`: when it went down and asked for the folder above, and 0 while none is running |
 | `no_decks` | the program has [no decks](#a-program-with-no-decks), which it says once, before the first input |
 | `focus` | the selection: the target an input last put it on, whether an input showed its mark, the counts of a pointing device's motion that have not yet made a step, and the secondary button held. Where the selection stands now is found from it and from what is over the decks. `ui.focused` gives the target the mark is on at a time, or none; a controller gives it the time it publishes at |
 
@@ -462,7 +465,7 @@ A fixed list, `constants.ui.effects_most` an input (16). No input makes more: on
 did stops at the list's assertion, in a build with safety checks, which the controller's
 is.
 
-Built: a page asked for, `load`, `eject`, `eject_source`, `cancel`, `part`, `row`, `answered`, `stop` and `read`. The others are
+Built: a page asked for, `load`, `eject`, `eject_source`, `source`, `sources`, `cancel`, `part`, `row`, `answered`, `stop` and `read`. The others are
 proposed.
 
 | Effect | To |
@@ -471,7 +474,7 @@ proposed.
 | `deck` | a deck's ring: a control, a load, a row, and `part` in place of the caller's carrying |
 | `set` | the target: a device row to act on (a brightness, the pointer's speed) |
 | `row` | the caller: a row of the menu pressed, by its tab and its number in the tab, while the menu's content is the target's. What the row does is its holder's |
-| a page asked for (`up`, `previous`, `next`, `refresh`, `enter`), `load`, `eject`, `search` | the listing's holder. Each names the page's generation and the row, so a page gone since names no other file. After a page is asked for nothing more is asked or chosen until a page of another generation comes, or `ui.refused` says that the asking could not be taken. The holder answers every page asked for with a new generation, also where it finds nothing to do, but for one that names an older generation than its own, or, proposed, than the one its page's [rows came afresh at](#pages-that-are-not-files-proposed): that is already answered, and it does nothing with it. `ui.refused` is the caller's, for a ring that was full. The browser put up again starts at the page's first row, or, proposed, at the one the page is met at, and may ask, whatever was left unanswered. `search` carries the field's text at `enter`; a query as it is typed is not sent |
+| a page asked for (`up`, `previous`, `next`, `refresh`, `enter`; `source`, the first level of the source whose number is in `row`, or the first page where it is not there; `sources`, the first page), `load`, `eject`, `search` | the listing's holder. Each names the page's generation and the row, so a page gone since names no other file. After a page is asked for nothing more is asked or chosen until a page of another generation comes, or `ui.refused` says that the asking could not be taken. The holder answers every page asked for with a new generation, also where it finds nothing to do, but for one that names an older generation than its own, or, proposed, than the one its page's [rows came afresh at](#pages-that-are-not-files-proposed): that is already answered, and it does nothing with it. `ui.refused` is the caller's, for a ring that was full. The browser put up again starts at the page's first row, or, proposed, at the one the page is met at, and may ask, whatever was left unanswered. `search` carries the field's text at `enter`; a query as it is typed is not sent |
 | `eject_source` | the listing's holder: a source's drive let go, by the source's number, 0 the first. It names no page, as no row asked it. Nothing with no drive there to let go |
 | `pair`, `cancel` (the code that stands) | the network's holder |
 | `answered` | the asker: the question's number, and yes or no |
@@ -557,7 +560,7 @@ of this module waits.
 | two pushes one after the other on a question that has just come are a CANCEL; a press on the act inside the guard, or with a deck's panel in sight, is nothing, by a finger and by the selection; a question that ended is never answered; one is answered once; every action that is neither its own nor a source's eject leaves the model and the effects as they were, and so does a touch beside the box; a push after it ended by itself reaches nothing beneath; an answer given back puts up its own question alone, its guard anew; the row beneath is the selection again after it | Core's tests |
 | under each state of a progress every input but a press of its button and a source's eject leaves the model and the effects as they were, over the decks, the menu, the browser and a code; its button is marked first and pressed second; a question that is up when it comes is never answered, and one that comes under it waits; what was beneath is as it was | Core's tests |
 | with no decks nothing closes the menu, and no place is a deck's | Core's tests |
-| a source's eject kept down leaves its effect once, at its time and not before, whatever is in sight; let go sooner it leaves none, and told late it still acts; a tick leaves the mark and a roll begun as they were | Core's tests |
+| a source's eject kept down leaves its effect once, at its time and not before, whatever is in sight; let go sooner it leaves none, and told late it still acts; `back` kept down asks for the first page once, after the folder above has come; a tick leaves the mark and a roll begun as they were | Core's tests |
 | a walk by objects, on and back, goes through every place of each view once and round, both decks' panels whole among them | Core's tests |
 | the mark is four fills over its target, or three on a target with the chosen bar along its foot; it is drawn only on a target the frame shows, under the pairing box or a deck's panel that covers it; and the frame at its largest holds it | the scene's tests |
 | the model and an input fit their bounds, the model's size and each field's offset are the numbers written out, and no struct of the three has a byte of padding | compile time |

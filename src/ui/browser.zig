@@ -149,8 +149,22 @@ pub const Browser = extern struct {
     }
 
     fn ask(browser: *Browser, what: effects_of.Effect.What, effects: *Effects) void {
+        browser.askOf(what, browser.selected, effects);
+    }
+
+    /// A source's first level, by the source's number.
+    pub fn source(browser: *Browser, number: u8, effects: *Effects) void {
+        browser.askOf(.source, number, effects);
+    }
+
+    /// The first page, the sources, from anywhere in one.
+    pub fn sources(browser: *Browser, effects: *Effects) void {
+        if (browser.listing.inside) browser.askOf(.sources, 0, effects);
+    }
+
+    fn askOf(browser: *Browser, what: effects_of.Effect.What, row: u8, effects: *Effects) void {
         if (browser.pending) return;
-        effects.add(.asked(what, .{ .generation = browser.listing.generation, .row = browser.selected }));
+        effects.add(.asked(what, .{ .generation = browser.listing.generation, .row = row }));
         browser.pending = true;
     }
 };
