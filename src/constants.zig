@@ -48,7 +48,7 @@ pub const audio = struct {
 
 /// How far the tag readers look (tags.zig): every walk over a tag's frames or a FLAC's
 /// comments stops at these, and over a file's chunks or blocks at `audio`'s, so a damaged
-/// file costs a bounded number of reads.
+/// file costs a bounded number of reads. docs/spec/tags.md.
 pub const tags = struct {
     /// Frames of an ID3v2 tag looked at.
     pub const max_frames = 256;
@@ -75,7 +75,7 @@ pub const tags = struct {
     pub const picture_mime_bytes = 64;
 };
 
-/// A track's defined points.
+/// A track's defined points. docs/spec/points.md.
 pub const points = struct {
     /// Hot cues and saved loops a track may define. Serato's format, which the first
     /// markers are read from, has eight of each.
@@ -83,7 +83,7 @@ pub const points = struct {
     pub const loops = 8;
 };
 
-/// A beat grid.
+/// A beat grid. docs/spec/grid.md.
 pub const grid = struct {
     /// The most anchors a stored grid holds. A source with more is no grid: it is never
     /// cut short. The deck's `config.stream.grid_anchors`.
@@ -103,7 +103,7 @@ pub const grid = struct {
     pub const beat_frames_max = 1 << 24;
 };
 
-/// Musical time.
+/// Musical time. docs/spec/units.md.
 pub const tempo = struct {
     /// Micro-beats in a beat: the unit of a musical position, and the Link SDK's own.
     pub const micro_per_beat = 1_000_000;
@@ -115,7 +115,7 @@ pub const tempo = struct {
     pub const max_bpm = 999;
 };
 
-/// A time signature, as a grid's section stores it.
+/// A time signature, as a grid's section stores it. docs/spec/timing.md.
 pub const signature = struct {
     /// The most units in a bar, and the shortest note a unit is.
     pub const max_count = 32;
@@ -125,6 +125,7 @@ pub const signature = struct {
 };
 
 /// A deck kept to a clock: first values, but for the lengths a slide has.
+/// docs/spec/timing.md.
 pub const sync = struct {
     /// The beats of the clock a slide into the beat can take, the first the one it begins as.
     pub const slide_beats = [_]u8{ 8, 16, 32, 4 };
@@ -140,7 +141,7 @@ pub const sync = struct {
     pub const near_frames = 4_096;
 };
 
-/// Waveforms, as they are kept.
+/// Waveforms, as they are kept. docs/spec/waveform.md.
 pub const waveform = struct {
     /// Bytes in one column: a peak and three band levels.
     pub const column_bytes = 4;
@@ -292,6 +293,7 @@ pub const browser = struct {
 /// device asks for, sends or is asked to hold. The aim is that a path one device names
 /// another can hold; a program whose own buffer is shorter falls short of it until it takes
 /// these. A limit on the text alone: a system may still refuse to open a path within it.
+/// docs/spec/files.md.
 pub const files = struct {
     /// The longest name a path may hold between two `/`: what exFAT allows, 255 UTF-16
     /// units, which is at most three bytes each as UTF-8.
@@ -301,7 +303,7 @@ pub const files = struct {
     pub const path_bytes = 4096;
 };
 
-/// 9P2000 between devices.
+/// 9P2000 between devices. docs/spec/ninep.md.
 pub const ninep = struct {
     pub const version = "9P2000";
     /// The least message size ever accepted: one page of a deck's arena and its header must
@@ -325,6 +327,7 @@ pub const ninep = struct {
 };
 
 /// What counts as a play: every device counts alike, so a count written back means one thing.
+/// docs/spec/plays.md.
 pub const play = struct {
     /// A load counts once it has been heard this long in total. Cueing and previewing are not
     /// heard, and do not count.
@@ -335,6 +338,7 @@ pub const play = struct {
 };
 
 /// Multicast DNS wire facts and the discovery profile's bounded representation.
+/// docs/spec/mdns.md.
 pub const mdns = struct {
     pub const header_bytes = 12;
     /// RFC 6762 appendix C includes 255 octets plus the terminating zero.
@@ -358,10 +362,9 @@ pub const mdns = struct {
     pub const pointer_limit: u16 = 0x4000;
 };
 
-/// Time.
 /// The windowed-sinc resampler's shape both programs play with (sinc.zig, `shape.shared`),
 /// so that what the desktop previews sounds as the deck plays: a fact of the SYSTEM. Each is
-/// PROVISIONAL: a proposal of the deck's owner, never settled (docs/plan.md). What each
+/// PROVISIONAL: proposed, and not settled (docs/plan.md). What each
 /// gives is docs/spec/sinc.md's.
 pub const sinc = struct {
     /// Source frames the kernel reads at a step up to 1. PROVISIONAL: "the number to build
@@ -378,13 +381,14 @@ pub const sinc = struct {
     pub const greatest_step = 8;
 };
 
-/// A deck's times that a program does not choose.
+/// A deck's times that a program does not choose. docs/spec/deck-lights.md.
 pub const deck = struct {
     /// The last of a track, in seconds as it is heard, in which the player says that it runs
-    /// out (docs/spec/deck-lights.md).
+    /// out.
     pub const ending_s = 30;
 };
 
+/// Time.
 pub const time = struct {
     pub const ns_per_ms = std.time.ns_per_ms;
     pub const ms_per_s = std.time.ms_per_s;
@@ -435,7 +439,7 @@ pub const ui = struct {
     pub const question_said_ms = 3_000;
 };
 
-/// The primitives between threads.
+/// The primitives between threads. docs/spec/realtime.md.
 pub const rt = struct {
     /// A published value's generation before anything was published. Never a generation
     /// of a value: the counter skips it when it wraps.

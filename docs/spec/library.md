@@ -28,7 +28,7 @@ one, each with its own cues.
 
 | File | From | To |
 |---|---|---|
-| WAV, AIFF | as [audio-key.md](audio-key.md) has it, built | |
+| WAV, AIFF | as [the fingerprint](../../../docs/specs/audio/fingerprint.md#layout) has it, built | |
 | FLAC | the first frame | the file's end, less the tags there |
 | MP3 | the first frame of audio, behind the encoder's own frame | the file's end, less the tags there |
 
@@ -78,7 +78,7 @@ measured reads. The cache seldom waits for it ([track-cache.md](track-cache.md#t
 the whole file, says that a copy arrived whole, and is made when a file is sent. Neither is
 against forgery.
 
-**Its limit**, accepted in audio-key.md: two files of one length that differ only outside the three
+**Its limit**, `not-a-checksum` of [the fingerprint](../../../docs/specs/audio/fingerprint.md#the-number): two files of one length that differ only outside the three
 pieces have one key.
 
 **A file a desktop has converted** has other bytes than its source. Its mark is to carry the
