@@ -65,6 +65,12 @@ pub const Writer = struct {
         try self.put(value);
     }
 
+    /// Bytes that need not be text, such as a path: a `u16` length, and they as they are.
+    pub fn raw(self: *Writer, value: []const u8) EncodeError!void {
+        try self.int(u16, std.math.cast(u16, value.len) orelse return error.Malformed);
+        try self.put(value);
+    }
+
     pub fn enumeration(self: *Writer, comptime E: type, value: E) EncodeError!void {
         try self.int(@typeInfo(E).@"enum".tag_type, @backingInt(value));
     }
@@ -120,6 +126,11 @@ pub const Reader = struct {
         const value = try self.take(try self.int(u16));
         if (!std.unicode.utf8ValidateSlice(value)) return error.Malformed;
         return value;
+    }
+
+    /// Bytes that need not be text, as a slice of the record's buffer.
+    pub fn raw(self: *Reader) DecodeError![]const u8 {
+        return self.take(try self.int(u16));
     }
 
     /// The enum a stored number names, or null for a number this build does not know: the

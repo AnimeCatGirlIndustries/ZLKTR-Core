@@ -30,7 +30,7 @@ src/
   root.zig           the map: one line a module, nothing else
   constants.zig      every number and name the library fixes
   units.zig          Frames; MonoNs, WallMs; Beats, BeatFrames, MicroBpm; Colour; Span
-  ids.zig            Uid, AudioKey
+  ids.zig            Uid, AudioKey, Drive
   text.zig           text held in a value, at most so many bytes of it
   refusal.zig        the one closed set of refusals
   model.zig          the index of model/
@@ -54,6 +54,8 @@ src/
   ctl.zig            a device's ctl commands, parsed and written: played
   plays.zig          the index of plays/
   plays/             plays counted alike by every device: meter.zig, reports.zig, kept.zig
+  list.zig           the index of list/
+  list/              a list of tracks as a value: reference.zig, value.zig, edit.zig, tie.zig, place.zig, file.zig
   browser.zig        a page of a browser: its rows, what each is, how a socket's drive stands
   listing.zig        a directory's entries as values, in 9P's stat form; a folder's names kept
   files.zig          the index of files/

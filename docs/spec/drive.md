@@ -17,7 +17,7 @@ rest. The consumer owns mounting and filesystem operations.
 | `.zlktr/`'s track store | proposed: [store.md](store.md) | the desktop, or recovery where it scans the drive |
 | `.zlktr/`'s log | proposed: [below](#the-drives-log-proposed) | the desktop, or recovery where it makes the library, makes it; the deck adds to it |
 | `.zlktr/access.key` | proposed, not built: the drive's key, by which it asks one desktop for its library and this drive's profile there ([device-keys.md](device-keys.md#a-drives-access-key)) | the deck, when a person ties the drive or unties it there |
-| `.zlktr/prepare.list` | proposed, not built: the drive's prepare playlist ([profiles.md](profiles.md#what-is-on-the-drive)) | the drive's holder, whole |
+| `.zlktr/prepare.list` | its layout is built (`list.file`), no program writes it yet: the drive's prepare playlist ([profiles.md](profiles.md#what-is-on-the-drive)) | the drive's holder, whole |
 | `.zlktr/place.conf` | proposed, not built: where the browser was left, and the selected playlist (the same) | the drive's holder, whole |
 | `.zlktr/incoming/` | a file being sent, before its `commit`; removed at the next mount if left there ([tree.md](tree.md#sending-files-to-a-library)). It is flat (no directories) and holds at most one file a connection, so the removal is one directory read and a bounded number of unlinks: the deck never walks a drive unasked, and a walk costs about 65 ms a directory on the unit (measured) | the holder, for a sender |
 | `deck.conf`, at the drive's root | the DJ's settings for a deck ([config-file.md](config-file.md)) | the deck's disk thread, whole; the desktop |

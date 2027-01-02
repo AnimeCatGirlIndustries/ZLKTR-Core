@@ -1,7 +1,7 @@
 # Records, 9P and the device tree
 
-**Outline; the codec is built ([ninep.md](ninep.md)), records and the tree's files are
-not.** The tree is [tree.md](tree.md); this says the rules the
+**Outline; the codec is built ([ninep.md](ninep.md)), as are a device's record and a list's;
+the tree's files are not.** The tree is [tree.md](tree.md); this says the rules the
 code keeps.
 
 ## Records
@@ -13,10 +13,11 @@ What a value or an answer in the tree holds: the model's types in a fixed layout
 | Layout | little endian, fields in a stated order, no implied padding: a record's bytes are written field by field, never by copying a struct |
 | Text | a `u16` length and UTF-8 bytes, as 9P's own strings |
 | Optional | a presence byte, then the value |
+| Bytes that need not be text, as a path | a `u16` length, and they as they are (`raw`) |
 | Enum | its stored number, in its tag's width |
 | Growth | a record begins with its length (`u32`), so a reader skips what it does not know. A field may be added at a record's end and nowhere else: a reader of the older layout passes over it; a reader of the newer gives it its stated default when the record ends before it |
 | Version | a type's layout is fixed by its test vectors; any change but a field added at the end is a new record kind, not an edit |
-| Built | `src/record.zig` (the writer and reader); `model.device.Device`, the first record, with vectors in `src/testdata/device.txt` made by `tools/device_vectors.py` |
+| Built | `src/record.zig` (the writer and reader); `model.device.Device`, the first record, with vectors in `src/testdata/device.txt` made by `tools/device_vectors.py`; a list's file (`src/list/file.zig`), with vectors in `src/testdata/list.txt` made by `tools/list_vectors.py` |
 
 | The code | |
 |---|---|
@@ -68,5 +69,5 @@ in a server.
 
 | Gap |
 |---|
-| No record's layout is defined; each comes with its vectors |
+| The layouts of the other records are not defined; each comes with its vectors |
 | The multicast discovery profile is drafted in [discovery.md](discovery.md); O35 and its implementation gaps remain open. Pairing is [ninep.md](ninep.md)'s |

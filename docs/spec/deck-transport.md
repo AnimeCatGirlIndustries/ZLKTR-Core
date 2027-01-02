@@ -321,14 +321,14 @@ and whether playing on, at a track's end, skips an entry whose file is missing, 
 
 ### A prepare playlist as a value
 
-Proposed. What anything that shows a prepare playlist, plays from it or
+Built as a value ([`src/list/value.zig`](../../src/list/value.zig)), and used by no program yet. What anything that shows a prepare playlist, plays from it or
 converts ahead for it is handed; not where it is stored.
 
 | Part | Is |
 |---|---|
 | `uid` | the list's own, 64 random bits. Two copies of a drive have the same list, each with changes of its own ([profiles.md](profiles.md#a-tied-profile)) |
 | `revision` | a count and 64 random bits, another after every change to the list. Compared for "the same or not" |
-| `entries` | in play order, at most 500, whose paths together are at most 64 KiB, whichever fills first: about 130 bytes an entry on average, for its path and that of the drive's own copy where it has one. Both a choice, not a measurement, and to be named in the constants. An add that does not fit is refused whole, so half an album is never added |
+| `entries` | in play order, at most 500, whose paths together are at most 64 KiB, whichever fills first: about 130 bytes an entry on average, for its path and that of the drive's own copy where it has one. Both a choice, not a measurement (`constants.list`). An add that does not fit is refused whole, so half an album is never added |
 | An entry | its uid, its place's id, a title and an artist to show, and [a reference to a track](tracks.md#a-reference-to-a-track), with the drive's own copy where it names one. For a file a desktop serves, the source is the desktop's library by its uid, and the path is the one under that library's `audio/`, its root's name first (`<root>/<path>`, [tree.md](tree.md)), as `played` has them ([ctl.md](ctl.md)). Moving a folder does not make it another library |
 
 | Question | Answer |
@@ -365,7 +365,7 @@ of the deck's tree ([tree.md](tree.md#three-kinds-of-file)), under the drive's `
 | | |
 |---|---|
 | Served by | the deck's network thread, from a copy the list's holder publishes: no request reaches the thread that changes the list, or the disk thread |
-| One revision | an open keeps the copy it began with to its clunk, however many reads it takes. The memory for that is set aside at the start, one copy a connection: a second list opened before the first is clunked is refused as busy. A copy at the capacity above is about 218 KiB, worked out: 64 of paths, and 315 bytes an entry: its uid and its place's id 16, the device's and the library's uid 16, length, version and the path's length 14, the track's uid, the key and its rule's number, the frames and the rate 29, the own copy's length, version and the path's length 14, the title and the artist with their lengths 226. The layout is not fixed |
+| One revision | an open keeps the copy it began with to its clunk, however many reads it takes. The memory for that is set aside at the start, one copy a connection: a second list opened before the first is clunked is refused as busy. A copy at the capacity above is about 228 KiB: 64 of paths, and at most 335 bytes an entry (`list.file.entry_bytes`), by the layout of a drive's [`prepare.list`](profiles.md#what-is-on-the-drive) without its tie. Whether it is served in that layout is proposed |
 | That it moved | the file's qid version moves with the revision, so a `stat` says it without a read. Once the tree has `events`, an event says it and nothing is polled |
 | A lost connection | mended by reading again: nothing is owed, resent or put in order |
 | Changed by the desktop | by asking the deck ([an edit](profiles.md#asking-the-holder)) |

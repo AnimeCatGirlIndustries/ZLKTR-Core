@@ -5,7 +5,7 @@
 //!
 //!   constants   every number and name the library fixes, once
 //!   units       frames, the two kinds of time, musical time and tempo, colour
-//!   ids         Uid, AudioKey
+//!   ids         Uid, AudioKey, Drive
 //!   text        text held in a value, at most so many bytes of it
 //!   refusal     the one closed set of refusals, by word
 //!   model       a track's grid, points, marks and waveform, and what a device says of itself
@@ -21,6 +21,7 @@
 //!   ctl         a device's ctl: the commands another device writes to it, parsed and written
 //!   plays       when a load counts as a play, its report, and what its file's holder keeps
 //!   listing     a directory's entries as values, whatever holds the directory; a folder's names kept
+//!   list        a list of tracks as a value, its edits, and two machines' changes put together
 //!   browser     a page of a browser: its rows, what each is, how a socket's drive stands
 //!   files       an act on a file as a value, what is in flight, a file written whole
 //!   mdns        bounded DNS messages for local discovery, with no socket or clock
@@ -55,6 +56,7 @@ pub const ninep = @import("ninep.zig");
 pub const ctl = @import("ctl.zig");
 pub const plays = @import("plays.zig");
 pub const listing = @import("listing.zig");
+pub const list = @import("list.zig");
 pub const browser = @import("browser.zig");
 pub const files = @import("files.zig");
 pub const import = @import("import.zig");
@@ -91,6 +93,7 @@ test {
     _ = ctl;
     _ = plays;
     _ = listing;
+    _ = list;
     _ = browser;
     _ = files;
     _ = mdns;

@@ -91,6 +91,7 @@ reader. It is not alpha.
 |---|---|---|
 | `Uid` | a row, the same in every library it is copied to: 64 random bits | whoever creates the row, from random bits the caller supplies. The library draws none |
 | `AudioKey` | a file's audio ([audio-key.md](audio-key.md)) | `audio_key.compute` |
+| `Drive` | a drive, by its uid, its volume's serial number and its length: [which drive it is](library.md#2-which-drive-it-is). `Drive.same` is that rule but for its copies | whoever mounted it |
 
 ### A controller's uid
 

@@ -1,6 +1,6 @@
 # Files, tracks, songs and lists
 
-**Nothing of it is built.** What a library is made of and how the parts name each other. How a library
+**Built: [a reference to a track](#a-reference-to-a-track) alone**, in [`src/list/reference.zig`](../../src/list/reference.zig). What a library is made of and how the parts name each other. How a library
 learns what is on a disk is [scan.md](scan.md); the tables and the store follow both
 ([tables.md](tables.md#to-settle-before-the-tables-are-fixed)).
 

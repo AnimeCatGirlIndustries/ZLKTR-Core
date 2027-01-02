@@ -56,6 +56,23 @@ pub fn controllerUid(address: *const [constants.device.ethernet_address_bytes]u8
     return Uid.from(std.mem.readInt(u64, digest[0..8], .little));
 }
 
+/// Which drive it is, whatever socket it is in and whatever it is named.
+/// docs/spec/library.md, "Which drive it is".
+pub const Drive = struct {
+    /// Drawn by what made the drive a library; none on any other.
+    uid: ?Uid,
+    /// The exFAT volume's serial number, and its length in sectors.
+    serial: u32,
+    sectors: u64,
+
+    /// Whether the two are one drive: by their uids where both have one, so that one prepared
+    /// since is still known by its volume. A serial number of 0 names no volume.
+    pub fn same(a: Drive, b: Drive) bool {
+        if (a.uid != null and b.uid != null) return a.uid.? == b.uid.?;
+        return a.serial != 0 and a.serial == b.serial and a.sectors == b.sectors;
+    }
+};
+
 /// What names a file's audio, whatever the file is called and wherever it lies:
 /// audio_key.zig computes it.
 pub const AudioKey = enum(u64) {
@@ -90,6 +107,21 @@ test "a controller's uid is as the vectors say" {
         cases += 1;
     }
     try std.testing.expectEqual(@as(u32, 4), cases);
+}
+
+test "two drives are one by their uids, or by their volumes where either has none" {
+    const bare: Drive = .{ .uid = null, .serial = 7, .sectors = 100 };
+    const prepared: Drive = .{ .uid = .from(1), .serial = 7, .sectors = 100 };
+    try std.testing.expect(bare.same(bare));
+    // prepared since
+    try std.testing.expect(bare.same(prepared) and prepared.same(bare));
+    // both have a uid: the volumes say nothing
+    try std.testing.expect(prepared.same(.{ .uid = .from(1), .serial = 8, .sectors = 5 }));
+    try std.testing.expect(!prepared.same(.{ .uid = .from(2), .serial = 7, .sectors = 100 }));
+    try std.testing.expect(!bare.same(.{ .uid = null, .serial = 7, .sectors = 101 }));
+    try std.testing.expect(!bare.same(.{ .uid = .from(1), .serial = 8, .sectors = 100 }));
+    const unnamed: Drive = .{ .uid = null, .serial = 0, .sectors = 100 };
+    try std.testing.expect(!unnamed.same(unnamed));
 }
 
 test "a key is written as sixteen digits" {

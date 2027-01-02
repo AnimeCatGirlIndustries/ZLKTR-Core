@@ -1,6 +1,6 @@
 # Profiles: a drive, and the desktop it may be tied to
 
-**Nothing of it is built.** A DJ chooses a profile by number, and gets back their settings, their
+**Built: [step 1](#in-steps) alone**, the list as a value and what changes it, in [`src/list.zig`](../../src/list.zig); no program uses it yet. A DJ chooses a profile by number, and gets back their settings, their
 lists and the place they left. What is decided is in one table; the rest is proposed, and the
 deck, Desktop and the interface agree to it.
 
@@ -103,9 +103,9 @@ the desktop's, with the changes that the desktop has not yet taken put on top.**
 |---|---|
 | Linked, by a [grant](device-keys.md#how-long-an-enable-lasts) | a change shows at once where it is made, and within about a second on the other side (a goal, not measured) |
 | The desktop away, or its person has not clicked Enable | the copy serves in full, and is changed as ever |
-| The desktop back | the player reads its list, puts its own changes on top, and sends them as [edits](#an-edit), one at a time: the next is sent when the last is answered |
+| The desktop back | the player reads its list, puts its own changes on top, and sends them as [edits](#an-edit), one at a time: the next is sent when the last is answered. What it removed goes first, then the rest in its list's order, so that what an entry goes behind is there. When nothing more is owed and something was sent, it reads the list once more: the desktop may have left a part of an edit, as an entry that was removed there since, and its list then has not moved. It does one of the two at a time: a list read while an edit was on its way is thrown away, and nothing is put on top of it. After an edit that is refused, or whose answer is lost, it reads the list and puts its changes on top again before it asks what is owed |
 | An answer is lost | the player kept what it sent, beside the list as last taken: each entry's uid and each value's new id. What it finds of them in the desktop's list was taken, and counts as last taken from then on. So what is changed again meanwhile is a change to that, and neither comes back nor loses to itself. An edit of a link that is over is not taken once its successor is open. What was sent is on the drive only after the next write: if the power goes before that, a change made again with the desktop away can lose to the one that was sent |
-| The drive in the Mac | the desktop takes the changes in the drive's file by the same rule, as from a player, saves them, and only then writes the copy. It knows the drive by its key file, and no Enable is asked for, as the drive is at the desktop itself. A drive that is blocked there is neither read for its lists nor written, and the application says so |
+| The drive in the Mac | the desktop does the player's part for it: it reads the drive's file, puts its changes on top of a copy of its own list, which also settles an answer that was lost, asks what is owed, applies each edit to its own list (after one that is refused, the changes are put on top of a new copy first), saves that, and only then writes the copy. Its own list is changed by edits alone: the list with changes on top is never kept as the desktop's. It knows the drive by its key file, and no Enable is asked for, as the drive is at the desktop itself. A drive that is blocked there is neither read for its lists nor written, and the application says so |
 | A copy of the drive | is the same profile, and each has its own last-taken list. In two players one is linked and the other works as with the desktop away; in one player both are linked |
 | A revision the desktop does not know (its data was lost, or put back from a backup; or it let the id go, below) | the two lists are joined by their entries' uids: the desktop's in its order, and each entry it lacks after the one it follows on the drive. A track removed before may be back |
 | The tie ends | the drive keeps its last copy and is a drive alone |
@@ -191,8 +191,8 @@ the new id and the one it replaces, which is the one last taken. So an edit that
 
 | Edit | Comes twice, or late |
 |---|---|
-| add entries after an entry, or at the start | those there are left, and so are those removed since |
-| remove entries | those gone are no error |
+| add entries after an entry, or at the start | those there are left, and so are those removed since. With none left to add it is no error, though the entry they go after has gone |
+| remove entries | those gone are no error, and are remembered as removed all the same, so that an addition which comes after its removal is left |
 | move an entry, rename or select | done when the value has the new id; made when it has the replaced one; else dropped |
 | clear | is a removal of the entries its sender saw |
 | make a playlist | one that is there, or was deleted since, is left |
@@ -223,7 +223,7 @@ machine that has it open may ask, and every one is told that a list moved.
 
 | | |
 |---|---|
-| The track a deck plays is removed | it plays on. The deck's place is between the entries that are still there: next is the first of those that followed, previous the last of those before |
+| The track a deck plays is removed | it plays on. The deck's place is between the entries that are still there: next is the first of those that followed, previous the last of those before. Once none that followed is left, what stands right behind the previous one is next, or the list's first where there is no previous |
 | It is moved | the deck goes with it |
 | Another track is now next, or before | it is chosen again at once and read ahead |
 | The list is deleted | the deck plays on. TRACK SEARCH to another track is refused. Back still goes to the start of the track that plays |
@@ -236,7 +236,7 @@ machine that has it open may ask, and every one is told that a list moved.
 | File | Is | Written |
 |---|---|---|
 | `.zlktr/access.key` | the key and the tie ([device-keys.md](device-keys.md#the-file)) | by the player, when a person ties or unties the drive |
-| `.zlktr/prepare.list` | the prepare playlist as it is now, and the uids, place ids and order of its entries as last taken. Also the uid and the new ids of what was sent and not answered. At most about 233 KiB for 500 entries: 64 KiB of paths, the drive's own copies' among them, [315 bytes an entry](deck-transport.md#a-prepare-playlist-as-a-value), 16 an entry of the last taken and 16 of the edit that was sent (worked out) | soon after each change |
+| `.zlktr/prepare.list` | the prepare playlist as it is now, and the uids and place ids of its entries as last taken. Also the uid and the new ids of what was sent and not answered; a removal that was sent is not in it, and is owed again. At most 249,096 bytes for 500 entries (`list.file.bytes_most`): 64 KiB of paths, the drive's own copies' among them, 335 bytes an entry, 16 an entry of the last taken and 16 of the edit that was sent. One [record](wire.md), then the XxHash64 of its bytes, so that a file cut short or changed is refused | soon after each change |
 | `.zlktr/place.conf` | the selected playlist, by its uid; the folder, by its drive or library and its path; the chosen row of each, by uid or name; the browser's section; the songs [opened or closed](tracks.md#what-is-kept), 32 at most | when the profile is left: another chosen, an eject, a standby, a stop. And after 60 s with no further move, a first value |
 
 Each is written whole ([drive.md](drive.md#what-a-drive-holds)), so a pull leaves an older state and never a
@@ -295,9 +295,9 @@ player may be a guest's. The rest of this section is proposed. How the page look
 
 | | | Needs |
 |---|---|---|
-| 1 | Core: a list as a value, its edits, `apply`, and a list with changes put on top | |
+| 1 | Core: a list as a value, its edits, `apply`, and a list with changes put on top. **Built** for a list's entries; a playlist's name, making and deleting one, the selected one and the place come with step 5 and step 2 | |
 | 2 | A drive alone: its prepare playlist and its place, on the player | 1 |
-| 3 | The tie: the key, Enable, Desktop's profiles, the synchronising | 1, 2, the drive's page on the player |
+| 3 | The tie: the key, Enable, Desktop's profiles, the synchronising. With it, what a list's holder changes in an entry by itself: its source, its track's uid, its copy | 1, 2, the drive's page on the player |
 | 4 | The player serving its drives, and edits asked of it | 1, 2, 3, several libraries under `lib/` |
 | 5 | The other playlists, a drive's database by `query`, and a load by the same audio | the library's tables, and an audio key on both sides |
 | 6 | A drive in a Mac, opened by a player | 4's `lib/` |

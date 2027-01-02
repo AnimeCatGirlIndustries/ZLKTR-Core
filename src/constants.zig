@@ -182,6 +182,18 @@ pub const drive = struct {
     pub const settings_max_bytes = 16 * 1024;
 };
 
+/// A list of tracks. docs/spec/deck-transport.md, "A prepare playlist as a value". Choices.
+pub const list = struct {
+    /// The number of the form that a list's file is written in. Another is not read.
+    pub const form = 1;
+    pub const entries_most = 500;
+    /// Every entry's paths together, a drive's own copies' among them.
+    pub const paths_bytes = 64 * 1024;
+    /// The longest title and artist an entry keeps, to show when its file cannot be opened.
+    pub const title_bytes = 128;
+    pub const artist_bytes = 96;
+};
+
 /// A browser's page. docs/spec/browser.md. Choices.
 pub const browser = struct {
     /// The bytes kept of a row's name, for the screen, whose line shows fewer.
