@@ -37,20 +37,21 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | The database module: what the deck holds its API to (proposed) | [spec/schema.md](spec/schema.md) |
 | How text is folded to a key that sorts | [spec/sort-key.md](spec/sort-key.md) |
 | The settings a DJ chooses, one table for every program | [spec/settings.md](spec/settings.md) |
-| Where settings live: the file in a drive's dot folder, the primary drive, applying and saving (proposed) | [spec/settings-store.md](spec/settings-store.md) |
+| Where settings live: the file in a drive's dot folder, the chosen drive, applying and saving (proposed) | [spec/settings-store.md](spec/settings-store.md) |
 | The interface's state and its inputs, built for the menu, the browser, the decks' panels, the pairing box and a pointing device's cursor; the hotkeys, focus and the on-screen keyboard (proposed) | [spec/ui.md](spec/ui.md) |
 | The audit of the interface, settings, drawing, links and lights across the projects, and the order of work from it (proposed) | [ui-audit.md](ui-audit.md), [ui-plan.md](ui-plan.md) |
 | What is ours on a drive; a track's artwork for a jog | [spec/drive.md](spec/drive.md) |
 | Text held in a value; a browser's row and page and a socket's drive in words | [spec/browser.md](spec/browser.md) |
 | The track store: a library's tracks as an Arrow file, a column a field (proposed) | [spec/store.md](spec/store.md) |
-| Proposed device keys, a drive's access key, pairing keys kept in a file, and visit records | [spec/device-keys.md](spec/device-keys.md) |
+| Profiles: a drive, alone or tied to a desktop; its lists, how they are changed from both sides and kept alike (proposed) | [spec/profiles.md](spec/profiles.md) |
+| Proposed device keys, a drive's access key, and visit records | [spec/device-keys.md](spec/device-keys.md) |
 
 ## Words
 
 | Word | Means |
 |---|---|
 | Consumer | a program that imports this library: the deck program or desktop |
-| Device | a controller or a computer taking part |
+| Device | in the code and on the wire, a controller or a computer taking part. In the browser and in [profiles](spec/profiles.md), a drive or a shared library |
 | Library | a set of audio files and the one database describing them: a drive, or a computer's own |
 | Item | what a deck loads: a stem set (a plain file is a set of one) or a deck program |
 | Format fact | a number true of what is stored or sent, the same on every device |

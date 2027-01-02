@@ -31,7 +31,7 @@ message, the file closed.
 |---|---|
 | the whole line taken | forgets the play: it is kept there |
 | `busy`, or the op late or failed | asks again after `retry_ms`, behind the plays already waiting: one that is never taken holds up no other. Nothing is asked of any device in that wait |
-| the session ended first | asks again, by the same uid, when that device is next reached. Not over a session opened by [a drive's access key](device-keys.md#what-it-opens) (proposed), which has no `ctl` |
+| the session ended first | asks again, by the same uid, when that device is next reached. Over a tied drive's [grant](device-keys.md#what-a-grant-opens) (proposed) `ctl` takes `played` too |
 | any other refusal, or no `ctl` at all | forgets it: asking again changes nothing |
 
 With every place held the first in line gives way and is counted: after a "not now" that need not

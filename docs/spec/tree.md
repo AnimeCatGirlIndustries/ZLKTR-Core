@@ -60,8 +60,8 @@ Checked with the disk subsystem, which owns the disk thread.
   events                 stream   a read returns the events since the last; with none, it waits
   ctl                    command  one command a line (below)
   settings               bytes    the settings in force as deck.conf text; a write stages a configuration
+  tie                    value    what a tied drive keeps of this desktop (device-keys.md); proposed
   jobs                   value    one record a job: kind, state (waiting, running, done, failed), done and to do, first error
-  prepare/<1 or 2>       value    a prepare playlist held on the device (deck-transport.md); proposed
   lib/
     <library uid>/
       info               value    LibraryState (device-state.md)
@@ -71,6 +71,8 @@ Checked with the disk subsystem, which owns the disk thread.
                                   path below it (A path to an audio file, below); read only.
                                   As they are, or converted to a deck's page form under
                                   the same name (audio-form.md)
+      lists/<list uid>   value    a list whole, with its revision (profiles.md); proposed
+      lists/edit         request  an edit of one, and its answer (profiles.md); proposed
       incoming/<name>    bytes    files being sent to this library (below)
 ```
 
@@ -118,6 +120,7 @@ One command a line; the write succeeds or fails with the refusal's word.
 | `cancel <job>` | |
 | `clock <ms>` | the wall time now, from a device that has a clock: the deck has none, and dates its running session from this |
 | `played <library> <play> file <version> <path>`, `played <library> <play> track <uid>` | a play that counted, of a file the player read from this device: parsed by core ([ctl.md](ctl.md)), answered and kept by [plays.md](plays.md#the-holder)'s rule. One command a write |
+| `end` | proposed: the player ends the [grant](device-keys.md#what-a-grant-opens) that this session is by |
 
 Nothing here plays, cues or moves a deck's lanes: transport stays in the DJ's hands at the
 unit. `played` reports a play that happened elsewhere; it plays nothing.
@@ -207,10 +210,12 @@ digits in lower case, as a uid is written, and something follows `audio/`. So a 
 the directory's name. Its `path` is a view of the text it was given, and it copies nothing.
 
 These have version 0, `device` too although its record changes: it is read anew each time. A
-place added later may have a version of its own (a prepare playlist's would be its revision). One
+place added later may have a version of its own (a list's would move with its revision). One
 library is served at a time, whatever number of folders it is made of. A second one is not designed
 here: a place would have to say which library it is in, and with it `qid`, `step` and the root a
-client attached to.
+client attached to. A player that serves [its drives](profiles.md#the-players-drives-seen-from-the-desktop) needs
+it, with a name under `lib/` for a drive that has no library too, and a place for its folders and its
+settings.
 
 | What a client is answered | |
 |---|---|

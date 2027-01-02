@@ -140,11 +140,12 @@ pub const Coverage = struct {
 
 | Part | Stands |
 |---|---|
-| A list | a folder, a library's view, an album, a playlist or a prepare playlist, with the sort and search that made it. It answers the entry before and after, the end, or "changed" ([deck-transport.md](deck-transport.md#the-prepare-playlists)) |
+| A list | a folder, a library's view, an album, a playlist or a prepare playlist, with the sort and search that made it. It answers the entry before and after, the end, or that the list is gone ([deck-transport.md](deck-transport.md#the-prepare-playlists)) |
 | A deck follows one | the list its track was loaded from. TRACK SEARCH back and forward walk it |
 | Leaving a list | proposed: the deck loads a track from another list, and browsing elsewhere is not leaving (question 2) |
-| A prepare playlist | proposed as a value, with its capacity and how a desktop reads a deck's ([deck-transport.md](deck-transport.md#a-prepare-playlist-as-a-value)). Questions 10 to 13 are open |
-| To write | rows and storage, the screen, and what a change to a list does to the deck following it |
+| A prepare playlist | one a drive, kept on it ([profiles.md](profiles.md)). Proposed as a value, with its capacity and how a desktop reads a deck's ([deck-transport.md](deck-transport.md#a-prepare-playlist-as-a-value)). Questions 11 and 12 are open |
+| A list that is changed | from the deck or the desktop, each change one [edit](profiles.md#an-edit), and [what it does](profiles.md#a-list-that-changes-under-a-deck-or-a-screen) to a deck that follows the list |
+| To write | rows, and the screen |
 
 ## 5. The rest of the library (outline)
 
@@ -174,8 +175,10 @@ pub const Coverage = struct {
 | One database file a library | and what can be made again from the audio, the beat grid among it, in a container format of our own. Assets are a table that points to a file, which the [store](store.md) would change. All of it under `.zlktr` (2026-11-29) |
 | A library made on a deck | a deck's scan may make one on a stick that has none: yes, at the version the deck knows (relayed, 2026-11-22) |
 | The deck's library | "the library thread should certainly be it's own thing" ([schema.md](schema.md#the-thread-that-calls-it)) |
-| Settings | a file in the drive's one dot folder, which the library is in too; kept over a restart, saved as each is changed, and changed when the primary drive is (2026-12-24). Today `deck.conf` at the root. Proposed name: `.zlktr/settings.conf`. Not asked: settings with no drive in, and whether a controller makes the folder on a drive nobody prepared ([ui-plan.md](../ui-plan.md), 3 and 14) |
-| Next and previous track | from the view the track was loaded from, in its order. Two prepare playlists. A playlist may wrap at its end |
+| Settings | a file in the drive's one dot folder, which the library is in too; kept over a restart, saved as each is changed, and changed when the chosen drive is ([settings-store.md](settings-store.md#the-chosen-drive); 2026-12-24). Today `deck.conf` at the root. Proposed name: `.zlktr/settings.conf`. Not asked: settings with no drive in, and whether a controller makes the folder on a drive nobody prepared ([ui-plan.md](../ui-plan.md), 3 and 14) |
+| Next and previous track | from the view the track was loaded from, in its order. A playlist may wrap at its end |
+| Prepare playlists | one a drive: SHIFT + USB 1 shows the one of the drive in USB 1, SHIFT + USB 2 the other's. Adding goes to the chosen drive's, either deck plays from either, and it is kept on the drive when the player is switched off (relayed, 2027-01-02) |
+| A drive and a desktop | may be tied into one profile, the desktop its primary. A drive put in only asks, and a person clicks Enable in the application every time. Lists are changed from both sides, and an entry is a reference to a file ([profiles.md](profiles.md#what-is-decided); relayed, 2027-01-02) |
 | Two libraries kept alike | "simple dumb syncing" for now, taken up later |
 
 Open too, for when their part comes: whether a rating is written to a file, and
@@ -217,10 +220,11 @@ Later, and not designed in full. What the tables are to allow, and what is propo
 | A row deleted | stays, marked, until every known peer has it |
 | The same track in both | by `uid` if it was copied from one to the other. Else by section 1's media, and the receiver takes the sender's `uid` |
 | Plays | both sides' are kept, each once by its `uid`, so counts add up |
+| A tied drive's lists | as [profiles.md](profiles.md#a-tied-profile) has it: the desktop is the primary. A copy is kept aside only at a first tie |
 | Anything else | changed on one side: that side's. On both: this computer's, the drive's kept aside and shown. Not agreed by the owner |
 | A value a person set | wins over one a file gave, on either side. A point a person cleared is kept as long as its track, or the file's next reading brings it back ([import.md](import.md#what-is-a-persons)) |
 | What a file told of plays (`file_plays`) | where the other side has those as plays, neither adding nor the higher is right. Open |
-| A list changed on both sides | both are kept, the other as a copy named for its drive |
+| A list changed on both sides, the drive not tied | both are kept, the other as a copy named for its drive |
 | A row whose track the other side has not | the sender sends the track with it, or is asked for it |
 | A track deleted here | whether it goes from a drive, and its file with it, is open |
 | A library's key, where its files are, its packs' rows | never cross |
@@ -283,13 +287,11 @@ The rest of the library waits for these:
 | 7 | Two copies of a track in one library: one row? | yes |
 | 8 | A track whose files are all gone, with nothing of yours on it: forget it? | yes |
 | 9 | The track list as an Arrow file beside SQLite, and tags, notes and filter views after the first version? | yes to both |
-| 10 | Prepare playlists 1 and 2: the left deck's and the right's, or either deck's? | either |
 | 11 | At a prepare playlist's end: back to the list before it? | yes |
 | 12 | Does a deck play from it as soon as it holds a track, or only when chosen? | as soon as it holds one |
-| 13 | Is it kept when the unit is switched off? | no, at first |
 
 [import.md](import.md) calls question 5 its 54, question 8 its 55, and question 9 its 28 and 29,
-and says what changes there if the answer is another. Four smaller ones are in
-[deck-transport.md](deck-transport.md#the-prepare-playlists): whether a prepare playlist belongs
-to one drive, whether a played entry leaves it, what an entry whose file is missing shows, and
-whether playing skips it.
+and says what changes there if the answer is another. 10 and 13 are [answered](#the-owners-answers). Two
+smaller ones are in [deck-transport.md](deck-transport.md#the-prepare-playlists): whether a played entry leaves a
+prepare playlist, and whether playing on, at a track's end,
+skips one whose file is missing.

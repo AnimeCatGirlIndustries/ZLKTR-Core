@@ -4,7 +4,7 @@
 dot folder, read and written by every program through [the settings table](settings.md) and
 [the file's form](config-file.md). What is built today, and where it differs, is in
 [the audit](../ui-audit.md#settings); the order of work is in [the plan](../ui-plan.md).
-The owner's open decisions 2 to 7, 14, 15 and 16 change it
+The owner's open decisions 3 to 7, 14, 15 and 16 change it
 ([the plan](../ui-plan.md#decisions-for-the-owner)); each rule below is written to the
 recommended answer.
 
@@ -12,12 +12,12 @@ recommended answer.
 
 | Rule | |
 |---|---|
-| One store | the settings in force are one `Settings.Values` with one writer, the program's interface ([ui.md](ui.md)). Every other holder reads it or is sent a row as a message |
-| On a drive | `.zlktr/settings.conf` on the primary drive. No settings file at a drive's root and none on a controller's own storage |
+| One store | the settings in force are one `Settings.Values`, and the chosen drive's another where a row waits ([below](#the-chosen-drive)), both with one writer, the program's interface ([ui.md](ui.md)). Every other holder reads it or is sent a row as a message |
+| On a drive | `.zlktr/settings.conf` on the [chosen drive](#the-chosen-drive). No settings file at a drive's root and none on a controller's own storage |
 | Applied at once | a change is in force in the step that takes its input, with no prompt, confirmation or save action |
-| Saved without asking | a change is written to the primary drive after `constants.settings.save_after_ms` with no further change, and without that wait at an eject, a stop or a standby |
-| The drive's word | a drive that becomes primary with a file replaces the settings in force, whatever was changed before |
-| Never unasked | a drive is written only after a change made while it is primary. Becoming primary writes nothing |
+| Saved without asking | a change is written to the chosen drive after `constants.settings.save_after_ms` with no further change, and without that wait at an eject, a stop or a standby |
+| The drive's word | the chosen drive's file, or the defaults where it has none, replaces the settings, whatever was changed before. The one exception is that drive's own return after a pull, [below](#the-chosen-drive). After an eject its return is a new choice |
+| Never unasked | a drive is written only after a change made while it is chosen. Being chosen writes nothing |
 | With no drive | the settings in force are kept in memory and changes apply; a start with no drive is the defaults |
 
 ## What this replaces
@@ -57,47 +57,53 @@ later one.
 | What the folder then is | not a library: a folder with no `drive.conf` is settings alone, to a controller and to a desktop, and what prepares the drive as a library adds to it |
 | A drive read-only or full | gets no folder |
 
-## The primary drive
+## The chosen drive
 
-A machine names its drive sockets in order. The XDJ-XZ's are USB 1, then USB 2. A drive is
-**present** when its volume is mounted and its root can be read: a drive refused (not
-exFAT, encrypted), failed to mount, stuck, or ejected and still in its socket is not. A
-drive mounted read-only is present: its file is read and nothing is saved to it.
+The settings are those of one drive, the chosen [profile](profiles.md#which-is-chosen)'s, which has the rule for which
+that is at a start, a pull, an eject and an arrival. A drive is **present** when its volume is mounted and its root
+can be read: a drive refused (not exFAT, encrypted), failed to mount, stuck, or ejected and still in its socket is
+not. A drive mounted read-only is present: its file is read and nothing is saved to it.
 
-| Sockets | Primary |
-|---|---|
-| USB 1 holds a present drive | USB 1 |
-| only USB 2 does | USB 2 |
-| neither | none |
-
-A socket still being checked or mounted is waited for at a start before the primary is
+A socket still being checked or mounted is waited for at a start before one is
 chosen, for at most `constants.settings.settle_ms` (proposed 2,000, to be set from the
-longest mount measured), so that two drives in at a start give the same primary every
-time. A socket that is empty, refused or stuck is not waited for. A desktop has no primary:
-it edits the file of the drive a person chose.
+longest mount measured), so that two drives in at a start give the same choice every
+time. A socket that is empty, refused or stuck is not waited for. A desktop chooses none:
+it edits the file of the drive a person opened.
 
-Each time the primary changes the keeper's primary generation moves. The model's settings
+Each time the choice changes the keeper's generation moves. The model's settings
 carry the generation they were last read under, and the keeper writes only values of the
-present generation, so a change made before a drive became primary is never taken for one
+present generation, so a change made before a drive was chosen is never taken for one
 made after.
 
-| Event | The settings in force | The drive |
+There are two sets of values: the chosen drive's, which the menu shows and a save writes, and those in force. They
+differ only while a row waits.
+
+| A row, when another drive is chosen | Comes in force |
+|---|---|
+| `mixer.*` | when no deck plays, or when a person presses the waiting row in the menu, whose first press puts it in force and steps nothing. They change what the room hears: from -12 dB to 0 is a jump of 12 |
+| `tempo.range`, `vinyl.*` | deck by deck, when that deck does not play: over a load too, before the new track plays. TEMPO RANGE pressed meanwhile wins. What a save writes is the value that waits |
+| every other | at once |
+
+A deck plays while its stream runs and its transport is playing or its `step` is not 0: a hand that turns a paused deck
+is heard. A row changed by hand goes to both sets at once. Another drive chosen meanwhile replaces the first set.
+The chosen drive pulled or ejected meanwhile, its values still come in force. The mixer's rows do not wait for an input
+that is no deck: a microphone hears them change.
+
+| Event | The chosen drive's values | The drive |
 |---|---|---|
-| a start, a primary with a file | the file's values over the defaults | untouched |
-| a start, a primary with no file | the defaults | untouched |
-| a drive becomes primary, with a file | replaced by the file's values over the defaults | untouched |
-| a drive becomes primary, with no file | kept | untouched until the next change, which writes every setting in force that differs from its default |
-| a drive arrives in USB 1 while USB 2's is primary | as USB 1's becoming primary | USB 2's owed save is begun at once, as at an eject, and USB 1's file is read when that save has ended or failed |
-| the primary leaves, the other socket's drive present | as that drive's becoming primary: its file, if it has one, replaces the settings in force | |
-| the primary leaves, none present | kept | nothing is saved until a drive becomes primary and a change is made |
+| a start, a chosen drive with a file | the file's over the defaults | untouched |
+| a drive is chosen, with a file | the file's over the defaults | untouched |
+| a drive is chosen, with no file | the defaults | untouched until the next change, which writes every setting that differs from its default |
+| another is chosen | as above | the old one's owed save is begun at once, as at an eject, and the new one's file is read when that save has ended or failed |
+| the chosen drive leaves, another in or none | kept | nothing is saved until it is back or another is chosen |
+| it is back after a pull | the file's over the defaults, and over those each row that was changed by hand since the last save | such a row is a change like any other and is saved |
 | a change | the row's new value, in the same step | saved by the rule below |
 | a file with wrong lines | every right line's value over the defaults, as any file's; the count of wrong lines, and the first of them by number and reason, in the store's state | untouched until the next change. The save then keeps each wrong line as a comment where it stood ([config-file.md](config-file.md)), so what a DJ meant is still there to put right |
 | a file too long | kept; `too_long` in the store's state | never written while that file stands: the store is `failed` until the drive leaves or the file is put right |
 | a file that cannot be read (a fault of the drive) | kept | never written; `failed`, `unreadable` |
 
-A row of a deck's scope reaches a deck as an event on its ring ([deck.md](deck.md)). How a
-deck that plays takes a row that arrives with a drive is that contract's: this one delivers
-the row once, in order.
+A row of a deck's scope reaches a deck as an event on its ring ([deck.md](deck.md)). It is sent
+when it comes in force, by the table above, once and in order.
 
 ## Saving
 
@@ -165,8 +171,8 @@ and `links.md`.
 
 | Check | Where |
 |---|---|
-| the primary's table above, each row a case, with two drives arriving in either order and leaving in either order | the keeper's tests, a host |
-| a change is in force in the same step and written once after the wait; twenty changes are one write; a change made before a drive became primary is not written as one made after | the keeper's tests |
+| the events' table above and the profile's rule for the choice, each row a case, with two drives arriving in either order and leaving in either order; each row that waits, through a handover in which one deck or the other always plays | the keeper's tests, a host |
+| a change is in force in the same step and written once after the wait; twenty changes are one write; a change made before a drive was chosen is not written as one made after | the keeper's tests |
 | a file too long or unreadable is never written, nor a drive after a sync that failed | the keeper's tests |
 | a wrong line costs itself alone and is named; a save keeps a person's lines and comments in place | the codec's vectors, landed ([config-file.md](config-file.md)) |
 | a file with wrong lines applies its right ones and shows the count and the first; a file too long is never written | the keeper's tests |
@@ -183,5 +189,4 @@ and `links.md`.
 | A slider (`display.brightness`) and a stepped row (`jog.brightness`, `pointer.speed`) are not in the menu's design, which has rows that cycle | the menu's design in the interface's step 3: a slider dragged by touch or pointer; a stepped row touched steps to its next value |
 | `display.brightness` has no lowest value, curve or default yet: two levels were seen on the unit (2026-12-05, by eye, 89 and 248 of the 248 the tree then had), the light rising with the level, and nothing else | the backlight trial on the unit: the lowest value that reads, and levels between |
 | The levels of `lights.brightness` and `jog.brightness` are fields the controllers' firmware reads, stated from its analysis (ZLKTR-XZ's `links.md`): a jog's key lights full or half, the decks' controller's level of two that differ, a jog display's backlight of five. None has been looked at on the unit, and the decks' controller's level is fixed in the kernel's driver, in no call | the confirmation ZLKTR-XZ's `links.md` lists ("What a look at the unit confirms"); the kernel project's field. An option is added to `lights.brightness` if it shows a third level every controller has |
-| A playing deck's taking of an arriving row | [deck.md](deck.md) |
 | An existing `deck.conf` at a drive's root is not read | no drive but the development drives holds one; they are moved by hand |

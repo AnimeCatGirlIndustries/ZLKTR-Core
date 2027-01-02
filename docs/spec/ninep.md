@@ -101,7 +101,7 @@ connection's seal keys and its binding (the design and its reasons:
 |---|---|
 | 2, 4, 5, 7 | the response by code, the confirmation, the challenge, the response by key |
 | 6 | kept for the parked venue response |
-| 8, 9 | proposed: the response by a drive's access key and its confirmation ([device-keys.md](device-keys.md#a-drives-access-key)). Not built: a server refuses them `malformed` |
+| 8 to 11 | proposed: a request by a key, what both ends make their digits from, its answer, which waits for a person, and that it waits ([device-keys.md](device-keys.md#the-exchange)). With them the challenge grows by 32 bytes, a resume by 8, and kind 2, the response by code, [is to go](device-keys.md#the-code-goes). Not built: a server refuses them `malformed` |
 
 `Shown.judge` gives `accepted` with the session key, the confirmation and the keys; `wrong`; or
 `spent` when the code as judged was already accepted, past its minute or out of tries. It
@@ -398,7 +398,7 @@ pub const Failed = union(enum) {
 | Topic | Rule |
 |---|---|
 | What it is given | this device's uid, the uid of the device that must answer, the message size to ask, the attach's name (empty for the device's tree, a library's uid as text for its directory), the proof, and 32 random bytes for a pairing's scalar. It reads no clock and no random source. `aname` and a typed code are borrowed until the opening ends |
-| What it gives | the agreed size for `Client.init`; the session key, the caller's to keep in memory for a resume and never to store ([a change to that is proposed](device-keys.md#pairing-keys-across-a-restart)); the root's qid. The client is told the size and nothing of how the session was keyed |
+| What it gives | the agreed size for `Client.init`; the session key, the caller's to keep in memory for a resume and never to store; the root's qid. The client is told the size and nothing of how the session was keyed |
 | Order | one message at a time, each sent when the one before has answered: `send` is `idle` while a reply is awaited. The confirmation is checked before `Tattach` is sent, so nothing more goes to what never saw the code. `Tversion` goes under `NOTAG`, the rest under tag 0 |
 | Its end | `receive` gives `session` or `failed` once, and the same again to any later call; `send` is then `idle`, or `ended` for a failure that is an `End`. `closed()` is the caller's socket ended, or its deadline passed |
 | `out` | `outBytes(aname.len)` holds every message, the longest being the attach; shorter, the opening fails `short_buffer`. Messages before the attach are never sealed, so it keeps no room for the seal |
@@ -774,5 +774,5 @@ cancelled, replaced or timed out between its offer and its response.
 | An open is never flushed: a server that holds an open's step for ever holds its slot until the caller's deadline ends the session |
 | The client is tested against this library's server only; no server that is not ours is run against it |
 | The seal's cost on the deck's A9: about 1.1 ms a page, 22.5 MB/s (ninep-plan.md, Readings): a fifth of a core at sixteen lanes, on the disk thread. Zig's ChaCha20-Poly1305 does not use NEON there |
-| The keys `Pairs` keeps are in memory only: a restart of either end means pairing again. Keeping them in a file is [proposed](device-keys.md#pairing-keys-across-a-restart) |
+| The keys `Pairs` keeps are in memory only: a restart of either end means pairing again. Proposed: it stays so, and every connection [is asked for](device-keys.md#how-long-an-enable-lasts) |
 | A sealed session between a deck and a desktop has not crossed a real network: sealed sessions have run desktop to desktop over loopback, and the deck's threads against core's link on the emulator ([ninep-plan.md](../ninep-plan.md#readings)); a deck against the desktop's `serve` on the new core has not run |

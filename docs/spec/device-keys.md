@@ -6,303 +6,313 @@ Proposed device data. Nothing of it is built.
 
 A drive may carry its own public signing key. Its private half stays on the preparing desktop.
 
-The public key occupies the library row with its algorithm number (Ed25519 is 1), and is at most 64 bytes. An act that needs the key is refused by name where the library has none.
+The public key occupies the library row with its algorithm number (Ed25519 is 1), and is at most 64 bytes. An act
+that needs the key is refused by name where the library has none.
 
 ## A drive's access key
 
-Proposed, not built. A person gives a drive access to one library on a desktop. A deck
-holding that drive then opens the library with no code typed.
+Proposed, not built. It is what ties a drive to a desktop ([profiles.md](profiles.md)): a key pair of the
+drive's own, made in a player. With it a player that holds the drive asks for the desktop's library and this
+profile's lists. **The key alone opens nothing: each connection waits until a person clicks Enable in the
+desktop's application.** That is decided, as is that the drive only begins the handshake.
 
-This is not the library's signing key above. That one is public, says whose library the
-drive holds and opens nothing. This one is a secret on the drive, and whoever holds the
-drive, or a copy of it, has what it opens.
+This is not the library's signing key above. That one is public and says whose library the
+drive holds. This one is a secret on the drive, and whoever holds the drive, or a copy of it, can ask as it.
 
-### What it opens
+| Word | Means |
+|---|---|
+| Tie | what both sides keep for good: the drive its key and which desktop it is tied to, the desktop the drive's public key, its name and its profile |
+| Request | a connection that has shown its key and waits for Enable |
+| Grant | what one Enable gives: one drive, in one player, until the grant ends. It is in memory alone on both sides |
+
+### From a drive put in to a link
+
+| | A drive that is not tied | A tied drive |
+|---|---|---|
+| Who begins | a person on the player picks the desktop from those [found](discovery.md). Putting the drive in sends nothing | the player, when the drive's profile is chosen and its desktop is on the network |
+| The key | is made in the player, if the drive has none, and written to it before anything is sent. Until [the drive can take it](profiles.md#what-is-on-the-drive) the player says that it waits for the drive, and leaving that page drops the request with nothing sent. A drive that cannot be written cannot be tied, and the player says so | is on the drive |
+| Both screens show | six digits, the same on both | no digits: each end checks the other's signature |
+| The person at the desktop | compares the digits and clicks Enable, for a new profile or for any it has. Beside one that has a drive it says that the old drive stops | clicks Enable, one click |
+| The application then | says that it waits for a yes on the player, for at most 5 minutes from the click | is linked |
+| The person at the player | says once, after the Enable, whether the desktop shows those digits. Only a yes goes on: the player then attaches | nothing |
+| A no there, or no answer in those 5 minutes | the player closes the connection and ties nothing. The application, with nobody attached, keeps nothing of it and says that it ended at the player. Leaving the page is no answer: the drive's row says that it waits for a person | |
+| Then | the desktop's entry stands from the attach, and only now does a profile's old drive stop. The player writes the tie to the drive, and the two are [synchronised](profiles.md#the-first-tie) | the two are synchronised |
+
+Until Enable the player works from the drive's copy, as with the desktop away. Its drive's row says that it waits,
+and for which desktop.
+
+Both persons compare the first time because neither end knows the other yet. Without the one at the player, a
+program on the network that calls itself by the desktop's name could enable itself and be tied to the drive. Where
+the digits differ somebody may be between the two, who attaches to the desktop at once. The player cannot tell the
+application so in a way it could believe, so the page after a no says to end the link and block it there as well.
+
+The player asks with digits only when a person there presses for it, never again by itself, and says so when such a
+request fails on its way: each one that fails unseen is a free try for whoever is between ([why C](#the-exchange)).
+
+### How long an Enable lasts
+
+That every connection is asked for is decided; what one connection is, is not. This is the working choice:
+
+| | |
+|---|---|
+| A grant lasts | while the drive stays in that player, the player stays up and the application runs |
+| The network is lost | for at most 10 minutes: the link is made again with no click. It is proved by the grant's own key, which only these two hold and only in memory, never by the drive's key. 10 minutes is a first value, to outlast a cable put back or a router's restart, and is not measured. It is counted on a clock that runs while the Mac sleeps (`.boot`) |
+| After longer | the player asks again |
+| It ends at once | when the drive is pulled or ejected, either side restarts, the player goes to standby, or a person ends it in the application. A player that ends one says so by [`end`](#what-a-grant-opens). After a pull the link it was made by [only finishes what it had begun](profiles.md#the-link) |
+| A drive is pulled while its request waits | the request is withdrawn |
+| Another profile is chosen | the grant stays, and its link too ([the link](profiles.md#the-link)), so going back needs no click |
+| The same key asks while it has a grant | from the same player, where the link there was is gone: the request says that it asks again, as after a power cut, and its Enable takes the place of the grant there was. From another, or with that link alive: it says at which player the drive is linked now, since one of the two is a copy or was stolen. Either way the grant there was goes on until that Enable |
+| Two copies of a drive in one player | are one key in one player, so one grant and one link serve both, each with its own list, until the last leaves |
+| A grant with no tied drive | ends with the link's loss past the limit, at a restart of either side, or when a person ends it on either |
+
+In a set this is one click for each drive put in. A DJ whose Mac is out of reach plays from the drive's copy,
+and from the other files on the drive.
+
+### The request in the application
+
+| | |
+|---|---|
+| Shows, of a known drive | the name and the profile that the application itself has recorded, when it was last enabled, and the player's name, which is the player's own word. Apart from the new ones |
+| Shows, of a new one | the drive's name and socket, the player's name and the digits. The names are the other side's word: cut to their most, with control characters removed. A known key whose drive has no tie yet, after a pull in the middle of the first, is shown so too |
+| Says | what Enable gives: reading the whole library, and changing this profile's prepare playlist, and the library's playlists once they are served |
+| Enable | answers that one request |
+| Not now | ends it. The player says that it was not enabled, and asks again only when a person asks there or the drive is put in again. Beside asking again its page offers to tie the drive, since a desktop that lost its list can only refuse |
+| Block | the key is remembered as blocked. It is refused at once from then on, and nothing is shown |
+| Nobody answers | a known drive's request waits as long as the player's connection does, as the DJ may be far from the Mac. A new one's ends after 5 minutes, and a person on the player asks again |
+| Places, of known drives | one request a key and player, 4 a key and 16 in all, first values. A copy that asks hides no other until the key's four places are taken: the application says how many players ask as this drive, and a person can block it. The player's uid is its own word, as is that it asks again |
+| Places, of requests with digits | one an address and 4 in all, first values, a known key whose drive has no tie yet among them. **One that was given its digits keeps its place and its row for its 5 minutes, also when the one who asked has gone**, so no more than 4 digits are given in 5 minutes. Such a row says that the other side has gone, and its Enable is off. Not now or Block on it frees its place at once, as each is a person's click |
+| No place | is `busy`, and is not shown. At a first tie the player then says that the application may still show an earlier request, to be dismissed there |
+| Who takes whose | known requests, those with digits and the players that are linked each have places of their own. Four addresses can keep other new drives out for as long as they go on, and no known one. Who holds a copy of a key can take that key's four, and no other drive's. New keys cost nothing to make, so addresses and the total are counted |
+| A switch | "Let new drives ask", on by default. Off, known drives still ask |
+
+How it looks, that it takes no focus and that no key enables by default are Desktop's.
+
+### What a grant opens
 
 The attach is the usual one, with an empty `aname`, and the tree the usual tree
-([tree.md](tree.md#the-tree)) with everything else left out of it. So a client's paths are the
-same however it was let in.
+([tree.md](tree.md#the-tree)) with everything else left out of it.
 
-| Of the tree | Over such a session |
+| Of a desktop's tree | To a player, over a tied drive's grant |
 |---|---|
-| `device` | read, as by any client: it is how a client learns the versions |
+| `device` | read: it is how a client learns the versions |
+| `tie` | read: what the player writes to the drive ([the file](#the-file)) |
 | `lib/` | holds the one library |
 | That library's `info`, `library.db`, `audio/` | read |
 | Its `query` | asked: a request is opened, written and its answer read on it alone |
+| Its `lists/` | this profile's prepare playlist, read and [edited](profiles.md#an-edit); another profile's is in no listing. With the library's tables also its playlists, which are the library's and so other profiles' too |
+| `events` | read, once it is built: that one of these lists moved, and nothing else |
+| `ctl` | takes `played`, and `end`, by which the player ends the grant: no new open is taken, and the files that are open are read to their close. Every other command is refused `read_only` |
 | Any other open that writes, one that empties or removes at its close, and every create, remove and wstat | refused `read_only` |
-| Every other name (its `incoming/`, `ctl`, `state`, `events`, `settings`, `jobs`, another library) | `no_such_file`, and in no listing |
+| Every other name (its `incoming/`, `state`, `settings`, `jobs`, another library) | `no_such_file`, and in no listing |
 
 | | |
 |---|---|
 | An `aname` | the library's own uid is taken as [tree.md](tree.md#the-tree) has it; any other is refused `no_such_library` |
 | The library is no longer served | the attach is refused `no_such_library` |
-| All of it | a desktop serves one library, made of every folder the person added. Giving access says so to the person |
-| A play | of a track loaded over such a session is not reported: there is no `ctl`, and the deck keeps none for later. Plays it already holds for that desktop are not asked over such a session, since a holder with no `ctl` has them forgotten: they wait for one opened by a session key |
-| Who is trusted | the drive, not the deck. The deck's uid in `Tauth` is its own word here, so a host keys, names and ends nothing by `Peer.client` when `proved` is the drive, and keeps no session key for it |
+| A play | is reported as over any session, and is counted once by its uid ([plays.md](plays.md)) |
+| A player with no tied drive | may ask for a desktop's library alone, by a key made for that run of the program and never stored. Both persons compare the digits each time. It opens the same, but for the prepare playlists and `tie` |
+| A desktop that looks into a player | over a tied drive's grant opens a connection of its own, proved by the grant's key: [that drive at once, each other after a yes](profiles.md#a-yes-for-each-other-drive). With no tied drive there it asks as above, and is answered only while a person has the player's page for it open: else `busy`, and nothing comes up on the player's screen. The player gives digits once for each time that page is opened, and a request that ends or fails closes it with a word |
+| Who is trusted | the drive, not the player: the player's uid and name are its own word, so a host ends nothing by them |
 
-### Which key a deck uses
-
-| When | The deck |
+| Of a player's tree | To a desktop |
 |---|---|
-| It has a session key for the desktop | resumes with it, since it opens more |
-| That is refused `not_paired` (the desktop was restarted, or forgot it) | tries the drive's key at once, on a new connection. It keeps the session key: a refusal is not authenticated, so anyone answering at that address could otherwise make it forget a pairing |
-| It is paired while a drive's session is open | goes on with that session, and uses the session key at the next |
-| The drive's key is refused `not_paired` | does not try it again until the drive is mounted anew |
-| It is refused `busy` | tries again after its usual wait. A desktop that cannot read its list yet, its store of secrets still locked, answers so |
-| It is paired with one desktop and holds a drive for another | is not settled ([Gaps](#gaps)) |
-| The drive goes | forgets the key and ends a session opened with it. One opened by a session key stays. A track already whole in memory plays on |
+| `device` | read, with the sockets that have a drive, and for one it may not see nothing more |
+| `lib/` | the drives it may see |
+| Of such a drive: its folders and files, its `info`, its lists, its settings | read. Its lists are edited too |
+| Its `query` | asked, once the player has the library |
+| `events` | read, once it is built: that one of those lists moved, a drive came or left, or a yes was given or taken back |
+| Everything else | as above: `read_only`, or `no_such_file` and in no listing |
+
+### The code goes
+
+Pairing by a typed code ([ninep.md](ninep.md#pairing)) is built, and is proposed to go when this is. With a click
+for each connection it would be a second way in, which opens more and is not asked for. What it does for a player
+with no tied drive, for a desktop that opens a player, and between two players is the request above with a key of
+one run. It goes in the change that brings the request, so that there is never a build with neither. What is lost:
+a code cannot be typed wrongly and pass, while digits can be clicked through without a look. What stays of it is
+the resume, which is how a grant outlasts a lost network.
 
 ### The file
 
-`.zlktr/access.key`, 96 bytes, integers little endian. One a drive.
+`.zlktr/access.key`, 136 bytes, integers little endian. One a drive.
 
 | Bytes | Field |
 |---|---|
 | 8 | `ZLKTRKEY` |
 | 2 | version, 1: Ed25519 and the exchange below |
-| 6 | zero |
+| 1 | the length of the desktop's name |
+| 5 | zero |
 | 8 | the desktop's uid |
 | 8 | the library's uid on that desktop |
+| 8 | the profile's uid, drawn by the desktop |
 | 32 | the desktop's public key for this drive |
 | 32 | the drive's private key, as its Ed25519 seed |
+| 32 | the desktop's name, UTF-8, zeros after it: the most of `discovery.Name`. For the screen while the desktop is away |
 
-Another length, mark or version, or a byte set where zero is due, is no access key: the
-drive plays and opens nothing.
+A drive with a key and no tie has zero in every field of the desktop's. Another length, mark or version, a byte set
+where zero is due, a desktop's part that is neither whole nor all zero, or a name that is too long or not UTF-8,
+is no access key: the drive plays and is not tied.
 
 | | |
 |---|---|
-| Written | by the desktop alone, whole, by [the drive's rule](drive.md#what-a-drive-holds). That rule is built for the volume's root; this file needs it in `.zlktr/` |
-| Read | by the same rule: the copy where it and `.ready` are there. A deck never writes the file, so it does not finish a save that was cut; the desktop does when it next has the drive |
-| A copy left with no `.ready` | holds the secret too. The desktop removes it when it next has the drive |
+| Written | by the player, whole, by [the drive's rule](drive.md#what-a-drive-holds) and when [the drive can take a write](profiles.md#what-is-on-the-drive), so a request may wait for it: first the key, before the first request; then the desktop's part, which [`tie`](#what-tie-says) gives over the sealed link |
+| Tied to another desktop | the key stays the drive's, and the old tie stands until the new one is whole: a request that comes to nothing costs no tie |
+| A pull between the two | the drive has a key and no tie. A person asks again, and the desktop knows the key and offers the same profile |
+| The drive has a key file that cannot be read as one | a person's asking replaces it, and never a mount |
+| Read | by the same rule: the copy where it and `.ready` are there |
+| Removed | when a person unties the drive on the player, after a yes: the file, its copy and `.ready` |
+| In memory | the player wipes the key when the drive goes, and the bytes it read |
 | Kept private | the file and its copy are never served, synced, logged or shown. Names beginning with a dot are already passed over by a server (`listing.hidden`); a server that serves anything from `.zlktr/` names what it serves, and never these |
 
+#### What `tie` says
+
+81 bytes, integers little endian: the library's uid[8], the profile's[8], the desktop's public key for this drive[32],
+the length of the desktop's name[1], the name[32], zeros after it. Its checks are the file's.
+
+The desktop's uid is not in it: the player takes that from the challenge it checked.
+
+It is read at each link. Over a tied drive's link only the name may differ from the file's, which is then written
+again. Any other difference ends the link, is said, and changes nothing: else a desktop could move a tie with nobody
+asked.
+
 It is a file and not a column of `library.db` because a row is read by every reader of the
-library and the deck needs the key with no database open.
+library and the player needs the key with no database open. It is the tie: nothing else on the drive says
+that there is one.
 
 ### What the desktop keeps
 
-An entry for each drive given access: the drive's public key, the private half of the
-desktop's key for that drive, the library's uid, a name for a person to know it by, and while
-it is new, that it is `pending` and which entry it replaces. Both pairs are made when access is
-given. The desktop never keeps the drive's private key.
+An entry for each drive: its public key, the private half of the desktop's key for that drive, the uids of the
+library and the profile, a name for a person to know it by, and whether it is blocked. That an entry is there is
+no permission. A new entry is saved before Enable is answered, and an Enable that cannot be saved is not given; it is
+dropped if the player never attaches. For a known drive only the date of its last Enable is saved, and one that
+cannot be does not stop it.
 
 | A person | Then |
 |---|---|
-| Gives a drive access | a pending entry is kept, then the file is written. Once the file is whole the entry is no longer pending. Preparing a drive does not do it unasked |
-| Gives it again | the same, with new pairs, the pending entry naming the one whose key the drive's file holds. Once the file is whole the entry it replaces is dropped, with any other pending one that was to replace it. The person is told that every other copy of the drive stops |
-| Takes access away | the entry, and a pending one that replaces it, are dropped. The drive need not be there. If one is there whose file or copy holds that entry's key, the file, the copy and `.ready` are removed; a file with another key is left |
+| Ends a grant | its sessions end at once, in the middle of a read too. The drive may ask again |
+| Invalidates a drive, lost or stolen | its entry is blocked and its grant ends. The drive need not be there. That key is not asked about again, unless the person enables it in the list. The profile and its lists stay, and another drive can be enabled for them |
+| Enables another drive for a profile that has one | once that drive's player has attached, the profile has the new drive and the old one's entry is blocked. The person was told that every copy of the old drive stops |
 
-Dropping an entry ends its open sessions at once. An attach looks the entry up again, under the
-lock a removal takes, and is refused `not_paired` when it is gone: the response may have been
-judged before the removal. So the host is given the drive's public key with the peer.
+An attach looks the grant up again, under the lock that an end takes, and is refused `not_enabled` when it is gone.
+So the host is given the grant with the peer.
 
-A pull, a write that fails, or the program's end can come between the entry and the file. What settles it is the
-key seen in use, by a proof from a deck or in the drive's file when the desktop next has it:
-
-| The key seen | Then |
+| The stored list | |
 |---|---|
-| a pending entry's | the file was written: the entry is no longer pending, and the one it replaces is dropped |
-| an entry's that a pending one is to replace | nothing: the drive seen may be a copy made before, a backup as well as a stolen one, and the drive that was given the new key may hold it. The pending entry stays, marked unfinished |
-| none, or the file is missing or damaged | nothing. Both entries stay in the list, the pending one marked unfinished, for a person to take away or give again |
+| One program | holds it, under a lock taken before its read and kept to its end. The lock is on something never renamed or removed, since each write puts a new file in the list's place. A second program never writes it, and says so |
+| Written | whole, beside itself, synced, renamed over the file, and the directory synced; readable by its user alone before a byte of it is written. A new file left by a cut write holds secrets, and the next start that may write removes it |
+| It cannot be read | this run answers every request `busy`, tells the person, and never writes it: it may be good |
+| An invalidation that could not be saved | stands in memory. The person is told that it is not for good, and the write is tried again at the next change, when the person asks again, and at the program's end |
+| A backup put back | brings back drives invalidated since it was made. They can ask, and still open nothing without a click |
+| The list is lost | a tied drive is refused, since the desktop cannot prove itself to it. A person ties it anew from the player, which joins its lists as at a first tie |
+| Its content | never served, synced, logged or traced |
 
-A pull can also leave the new key in the copy alone, with the drive still read by its old file. Who
-reads that copy and proves the new key ends the old one, and the drive is then refused until
-access is given again: it errs to the closed side.
+A copy of the drive has the same key, and the desktop cannot tell the two apart. Each asks for itself, and
+invalidating ends both.
 
-Until it is settled the old key still opens the library, and the list says so. Access that is
-given again to a drive whose file is missing or damaged replaces no entry: the old one stays in
-the list for a person to take away.
+### The exchange
 
-Access ends only when a person takes it away. An expiry is not proposed: the desktop could
-judge one, and a drive that stopped opening a library during a set is worse than an entry a
-person has to remove.
-
-### The proof
-
-A third response on the auth file, beside the code's and the session key's
-([ninep.md](ninep.md#pairing)). The challenge is unchanged. The deck connects only to the
-desktop whose uid the file names, and goes on only when the challenge gives that uid.
+On the auth file, as a pairing and a resume are ([ninep.md](ninep.md#pairing)). The one that asks is the client.
 
 | Step | Bytes |
 |---|---|
-| The response | kind 8[1] Yc[32] drive public key[32] signature[64]: 129 bytes. Yc is a fresh point on the base point, as a resume's |
-| The confirmation | kind 9[1] signature[64]: 65 bytes |
+| The challenge, from the server | as it stands, 89 bytes, and C[32] after it, 121 in all. N is 32 random bytes of this offer, so an offer takes 80 and not 48, and C the first 32 of SHA-512 over `zlktr 9P2000 commit`, sid and N |
+| The request | kind 8[1], what is asked[1], socket[1], the player's name[32], the drive's[33], Yc[32], the asker's public key[32], signature[64]: 196 bytes. Yc is a fresh point on the base point, as a resume's. 33 bytes are the most of an exFAT volume's name. A name is UTF-8 with zeros after it and none in it, and a request with another is `malformed` |
+| The opening of C | kind 9[1] N[32]: 33 bytes, read at once, for what is asked as 1 or 3, below. Both ends then have the digits |
+| Waiting | kind 11[1]: the answer to a read while the person has not answered, given within 2 s. The asker then reads again. So a wait of any length is within the 5 s of an opening and the 10 s of silence that the programs hold a connection to, each counted from the last of these. A player whose own person has still to say that the digits agree reads the answer again in the same way, and gets the same one. Both ends seal from the message after the first kind 10, those reads included |
+| The answer | kind 10[1] signature[64]: 65 bytes |
+| An offer | takes one request. A second write to the auth fid is refused, whatever came of the first |
+
+| What is asked | Number | The client's key | The server's signature |
+|---|---|---|---|
+| A first tie | 1 | the drive's | zero: nothing to check it by yet |
+| A link for a tied drive | 2 | the drive's | by the desktop's key for this drive |
+| A library, or a player's drives, with no tie | 3 | of this run, the drive's name and socket zero | zero |
 
 | | |
 |---|---|
-| The transcript D | lv_cat of `zlktr 9P2000 drive`, the server's uid, the client's, sid, Yr, Yc, the desktop's public key, the drive's public key, the library's uid. A uid is 8 bytes, little endian |
-| The drive signs | the bytes of `zlktr 9P2000 drive client`, then D |
-| The desktop signs | the bytes of `zlktr 9P2000 drive server`, then D, with its key for this drive |
+| The transcript D | lv_cat of `zlktr 9P2000 request`, the client's uid of `Tauth` (8 bytes, little endian), the challenge's bytes, which hold the server's uid, and the request's before its signature |
+| The client signs | the bytes of `zlktr 9P2000 request client`, then D |
+| The server signs | the bytes of `zlktr 9P2000 request server`, then D |
 | The signatures | Ed25519 as RFC 8032 has it, with no prehash and no context. A check refuses an encoding that is not canonical and a public key of small order |
-| The seal's keys | the key schedule as it stands, its secret E = yr·Yc = yc·Yr alone, over the 89 bytes of the challenge and the 129 of the response |
-| A kept key | none is made. Each connection is proved by the drive |
+| The digits | SHA-512 over `zlktr 9P2000 digits`, D and N; its first 8 bytes as a little endian number, its remainder by 1,000,000, written with all six digits |
+| The seal's keys | the key schedule as it stands, its secret E = yr·Yc = yc·Yr alone, over the 121 bytes of the challenge and the 196 of the request |
+| The grant's key | SHA-512 over `zlktr 9P2000 session`, E, and the SHA-512 over the challenge's bytes and the request's |
+| A resume | names its grant, as one desktop may have granted two drives in one player: the first 8 bytes of SHA-512 over `zlktr 9P2000 grant` and the grant's key. Its response is kind 7[1], that name[8], Yc[32], tag[64]: 105 bytes in place of 97, the name in the transcript T after the two uids. A host is asked for a key by the name and not by the client's uid, and either end may be the one that connects |
 
-The desktop works in this order, and stops at the first that fails: the entry of the public
-key; the signature; Yc decoded and E worked out, refused when it is the identity; its own
-signature. Each failure is `not_paired`, one word for all; a list it cannot read yet is `busy`,
-before any of them. The time still differs: who knows a
-drive's public key can tell whether it is listed. A failure also spends the offer: every later
-read or write of that auth fid is `not_paired` until it is clunked, and another try needs
-another `Tauth`. A removed entry is no entry.
-The deck refuses a Yr that does not decode or an E that is the identity before it sends
-anything, and a kind 9 that does not check is `impostor`, as a wrong confirmation is now.
+**Why C.** Somebody between the two ends has a different E with each, so the digits differ. Without C they would see
+Yr, and could try points Yc until the digits agreed, a million tries. With it each end's share is fixed before the
+last random value is seen, so they have one chance in a million at each request that is given its N.
 
-Why signatures and not a token: the desktop's list then holds nothing that opens it as a
-drive, the secret never crosses, and the deck knows the desktop is the one that gave the
-access. Both points are signed, so an end in the middle cannot take the exchange over.
+That holds only if such requests are few. They could finish with one end, so that its digits stand on its screen,
+and then ask the other again and again, dropping each request whose digits do not fit: at 300 tries a second, one
+in eleven within 5 minutes (worked out). So whoever serves gives few: a desktop 4 in 5 minutes, about one chance
+in 20,000 over an hour of them, each a row that the person sees, and a player one for each opening of its page.
+And whoever asks with digits does so once for each press of a person, and says when it failed.
+
+The server works in this order, and stops at the first that fails: room under the limits, else `busy`, as is a
+list it cannot read; the key not blocked, and known where a tied drive asks; the signature; Yc decoded and E
+worked out, refused when it is the identity. Only then are N given and the person asked. Each refusal after the
+first is `not_enabled`, one word, a person's "Not now" too. Who knows a drive's public key can still tell a
+blocked key from a person's no, by how soon it comes. A failure spends the offer: another try needs another
+`Tauth`.
+
+The client refuses a Yr that does not decode or an E that is the identity before it sends anything, an N that is not
+C's before it shows digits, and for a tied drive a signature that does not check: `impostor`. It goes on only when
+the challenge gives the uid of the desktop it means. A refusal is not signed, so anyone answering at that
+address could send one: the player never removes a tie for it and never writes it down.
+
+### Who can do what
 
 | A person who | Can |
 |---|---|
-| finds or copies the drive | read that library, on the desktop's network, until its access is taken away |
-| listens | see the drive's public key and the deck's uid, which cross before the seal, and so know the same drive again. Not the library, nor anything after the attach |
+| finds, steals or copies the drive | ask, on the desktop's network, and open nothing until somebody there clicks Enable. Once the drive is invalidated its key cannot even ask; but they can put a new key on it and ask as a new drive, under the name the person knows, with digits that no player of the person's shows. With a click given by mistake: read all the music and the database that the desktop serves; change, clear and delete this profile's prepare playlist, and the library's playlists once they are served; report plays; show the desktop false folders and titles. Not reach a file outside the served folders, change another profile's prepare playlist, a file, a tag or a setting. With no network: what is on the drive |
+| listens | see the public key, both names, the drive's name and the player's uid, which cross before the seal, and so know the same drive again. Not the library, nor anything after the attach |
 | records a connection and later gets the drive | not read the recording: E is gone |
-| poses as the desktop | not complete it. They are sent the drive's public key |
+| poses as the desktop | not complete it with a tied drive. At a first tie only if the person at the player says that the digits agree when they do not |
+| poses as the player | not ask as a tied drive without its private key |
 | reads the desktop's list | pose as the desktop to those drives, and not as a drive |
-| writes to the drive | put there a file naming a desktop of their own. The deck then reads that one's library and plays its audio with no code. Whoever can write a drive can already put audio on it; here it comes over the network |
-| knows a drive's public key | make the desktop check one signature for each `Tauth`, beside the multiplication a `Tauth` costs already |
+| writes to the drive | put there a tie to a desktop of their own. The player then asks that one, which enables itself: its library is shown, and it sees that drive, and another only after [a yes on the player's screen](profiles.md#a-yes-for-each-other-drive) |
+| is on the network | raise requests, up to the limits. Each costs the desktop a signature's check and a multiplication, beside the one that a `Tauth` costs already |
 
 ### Who changes what
 
 | | |
 |---|---|
-| Core | the file's name and size in `constants.drive`, its reader and writer; `files.whole` in a directory; kinds 8 and 9, with a response's length known by its kind; `Opening`'s third `Proof`; `Session.key` absent when none was made; `Peer.proved` with the drive's public key and library; the host's answer for the entry of a public key; the tree as such a session sees it |
-| Desktop | giving and taking away access, the list and what settles a pending entry, the check at attach, ending sessions, its log's words for a peer that is a drive |
-| The deck | the read at mount, the choice of desktop by the file's uid, the order of keys, the session's end with the drive, plays asked only over a session opened by a session key |
+| Core | the file's name and size in `constants.drive`, its reader and writer; `files.whole` in a directory; C in the challenge; kinds 8 to 11 and the resume's name, with a response's length known by its kind; the digits; an opening that waits for a person; the refusal `not_enabled`, which is no word of [model.md](model.md#refusals) yet; grants in place of `Pairs`, and the resume that names one; `end` in `ctl`; when each side seals; `Peer.proved` with the public key, library, profile and grant; `tie` and the tree as such a session sees it. Then the code's removal |
+| Desktop | the requests, Enable, Not now, Block and the limits; the stored list; invalidating; ending a grant; the connection to a player by a grant |
+| The player | making a key and writing the file; picking a desktop; the digits and the wait on its screen; a grant's end with the drive; a person's untying |
 
 ### Tests it starts from
 
-- An independent vector for each signature and for the keys they give.
-- Every field of D changed in turn: refused. A kind 9 from another key: `impostor`.
-- A read and a second response after a failed kind 8: refused with no signature checked.
-- Each row of what such a session sees: read, asked, `read_only`, or `no_such_file` and in no
+- Independent vectors: C, each signature, the digits with a leading zero among them, the seal's keys, the grant's
+  key and its name.
+- Every byte of the challenge and the request changed in turn: refused. An N that is not C's: no digits shown.
+- An end in the middle, with a made random source: the digits of the two sides differ.
+- A tied drive answered with a signature of zero, or by another key: `impostor`.
+- Digits by the thousand from many keys and addresses, each dropped at once: no more than 4 in 5 minutes, and each
+  leaves its row. At a player that asks: a request that
+  fails after it was sent is said, and no second goes out by itself. At one that is asked: one N while its page is
+  open, however often it is asked, and the page closes when the request ends.
+- A row whose asker has gone: its Enable does nothing, and a person's Not now frees the place for the next.
+- A second request on one offer: refused.
+- An Enable, then a no at the player, no answer, and a pull: the desktop keeps nothing, and a profile's old drive
+  still links.
+- `tie` with each field but the name changed, over a tied drive's link: the link ends and the file is as it was.
+- A request that waits for longer than an opening's and a silence's limits, answered: linked.
+- Nothing is given before the click: an attach while the request waits, a resume by the drive's key, each refused.
+- Each row of what such a session sees: read, asked, edited, `read_only`, or `no_such_file` and in no
   listing. A walk of `..` from the library reaches `lib/` and shows nothing more.
-- After such a session, the deck's uid has no key at the desktop: a resume is refused. A
-  paired deck's uid claimed by a drive's session ends and renames nothing of that deck's.
-- Access taken away during a read, and between the response and the attach: the session ends,
-  or the attach is refused.
-- A pull at each step of giving access and of giving it again, then each row of what settles it.
-  An old copy put in the desktop after a pull: the drive with the new key still opens the library.
-- Access given twice over with a pull between: one entry is left.
-- Plays held for a desktop that is then reached by the drive's key: still held.
-- A session key refused: the drive's key is tried, and the session key is still held.
-- The file cut short at each length, and with each fixed byte changed: no key, the drive plays.
-
-## Pairing keys across a restart
-
-Proposed, not built. Both ends hold session keys in memory alone, so a restart of either
-means typing a code again. Each end keeps them in one file, of one form, and takes them back
-at its start. What the exchange sends is unchanged.
-
-### The file
-
-Integers little endian. One a device, of `32 + 72 n + 32` bytes for `n` keys.
-
-| Bytes | Field |
-|---|---|
-| 8 | `ZLKTRPRS` |
-| 2 | version, 1 |
-| 2 | `n`, the keys that follow, at most `constants.ninep.pairing.kept_most` (64), which `Pairs` is held to as well |
-| 4 | zero |
-| 8 | the uid of the device the file is for |
-| 8 | zero |
-| 72 each | a peer's uid[8] and its session key[64], the key kept longest ago first |
-| 32 | SHA-256 of all the bytes before |
-
-Core has the reader and the writer, over bytes. It opens, syncs and names nothing. The check
-finds damage and not a forger: who can write the file can write its check.
-
-| Read | Then |
-|---|---|
-| The file is not there | no keys, and nothing is said: a first start, or a device that never paired |
-| `n` over the most, or another length than `n` gives, mark, version or device, a byte set where zero is due, a uid twice, or a check that fails | no keys at all, none taken from the part that reads. The program runs, says so once, and the next write replaces the file, if this run may write it (below) |
-| It is there and cannot be read (no handle left, a permission, a fault of the disk) | no keys, said once with the file's name, so that a person can mend or remove it. The file may be good, so this run does not write it (below), and the next start reads it |
-| More keys than the program has places for | the newest that fit |
-
-The device's uid is in it because both uids are in every resume's proof. A file carried to another
-device, or one left by an identity since replaced, opens nothing and would hold places.
-
-### What `Pairs` gains
-
-| Call | Does |
-|---|---|
-| all keys | gives each peer's uid and key, the key kept longest ago first |
-| take back | at a start, before the device serves or connects: holds the keys given, in that order. The view is untouched, so no screen shows a pairing |
-| a key's number | each keeping of a key has one, from a count that only goes up while the program runs (`turn` today, which is private). `keep`, and `keyFor` and `forServer` for a resume, give it with the key, and `server.Peer` carries it, so a connection holds the number of the key it was proved by |
-| drop a peer | its key is forgotten, and the answer says whether one was held. The code shown is untouched |
-
-### Writing it
-
-| | |
-|---|---|
-| When | a pairing keeps a key, whether this end served or connected, and a person forgets a device. A resume changes nothing and writes nothing |
-| What | always the whole of what `Pairs` holds at the moment of writing. Two changes close together may be one write, and an older state is never written after a newer |
-| How | whole, beside itself, synced, renamed over the file, and the directory synced. The new file is readable by its user alone before a byte of it is written |
-| Not at all | by a run whose own uid is not kept: settings that cannot be read or that hold no uid, and a first start whose save of its uid failed, give that run one of its own, and the file is the real device's. It reads none of it and never writes it. Nor by a run that could not read the file. Each pairing and each device forgotten is then a write that failed, and is not tried again |
-| One program | a device's file has one program at a time, which holds a lock from before its read to its end. Two would each write the whole of what they hold, and bring back what the other forgot. The lock is on something never renamed or removed, a file of its own beside this one or the directory: each write puts a new file in this one's place, and a lock on the old one would stop nobody. It may cover more than this file. A second program runs as a run that may not write, and says so. A device is forgotten by the program that runs |
-| A new file left by a cut write | holds keys: the next start that may write removes it |
-| By whom | never the thread that answers the network. The pairing does not wait for it, and the two ends' writes are not one step: a power cut between leaves one end with the key, whose resume is refused, and a code pairs them again |
-| At the program's end | a write asked for before the program is told to stop is finished before it ends, and one that failed is tried once more |
-| Afterwards | the copy the writer held is wiped, as are the bytes read at a start once `Pairs` has them |
-| It fails for a pairing | the key stands in memory, and the person is told the pairing will not outlast a restart |
-| It fails for a device forgotten | the key is gone from memory and its sessions are ended, but the file still holds it, and a restart would bring it back. The person is told the device is not forgotten for good. The write is tried again at the next change, and when the person asks again, though no key is held then |
-
-### Forgetting a device
-
-| | |
-|---|---|
-| A person forgets one | the key is dropped, the file written, and every session with that device that was opened by a code or by a session key ends, whichever end opened it |
-| An attach on its way | its key's number is looked up again under the lock a removal takes, and the attach is refused `not_paired` unless that very keeping stands. A key of that uid is not enough: the device may have been forgotten and paired anew while a connection proved by the old key waited, or have paired again with no Forget. So the number goes to the host with the peer |
-| A connection this end opens | has its key's number looked up again once it is open, and is ended when that keeping is gone. The other end still holds the key, and would let it in |
-| The other end | holds a dead key. Its resume is refused `not_paired` and a code pairs them again |
-| A refused resume | never drops a key at the client. The refusal is not authenticated, so anyone answering at that address could otherwise make it forget. The client says a code is needed |
-| A key that gives way for a newer | is gone from the file at that write. Its open sessions go on, as now, and the device stays in the person's list while one does, so that forgetting it still ends them |
-| With time | nothing ends. A key is good until a person forgets the device or its place is taken |
-
-### Where
-
-| | |
-|---|---|
-| Desktop | a file of its own in the application's directory, beside `desktop.conf` and never in it. The store of secrets that Desktop's spec describes needs a signing team; until there is one this file is the answer |
-| The deck | `/var/lib/config/pairs`, mode 0600, the new file beside it: the first use of the `config` volume, which the owner has still to agree to. The disk thread writes it, as it writes `deck.conf`: the network thread changes `Pairs`, marks it changed and wakes the disk thread, which copies the whole under a lock that covers the copy and no I/O. The write, both syncs and the rename go on its io_uring ring or to its helper thread, as `deck.conf`'s do, so slow flash delays the word that the key is kept and not a playing track. That lock is new work: `Pairs` is the network thread's alone today, and the disk thread has published copies of the keys, so a Forget publishes the list again. The deck asks whether the volume is mounted before it reads or writes, since the bare directory can be read, and written where the root is in memory: one that is not is a read and a write that failed |
-| Never | on a drive |
-| Its content | never served, synced, logged or traced, the new file beside it included. What is said of it is its name, a count and why it was refused |
-
-### What it costs
-
-| Who has | Can |
-|---|---|
-| a stolen deck | open the desktops it paired with, until each forgets it |
-| a copy of the desktop's file, a backup of that computer included | open every deck it paired with, until each forgets it |
-| a backup, put back | the keys forgotten since it was made |
-| either of the first two | pose as the other end too, since a session key is the same at both. Recordings stay closed: a resume makes its own exchange |
-
-Today a restart ends all of that. Afterwards only a person does, so the command to forget a
-device comes with the file and not after it.
-
-### Tests it starts from
-
-- A file of no keys, of one, and of the most: written, read back in order, and byte for byte
-  one made by hand from the table above.
-- Cut at each length, each byte changed in turn, a uid twice, another device's: no key.
-- More keys than places: the newest, and the next pairing takes the oldest one's place.
-- Keys taken back, then a pairing of each end: the order of giving way is the same as with no
-  restart.
-- Both ends restarted: a resume with no code. One forgotten at either end: refused, and its
-  open session ended.
-- A device forgotten between its response and its attach: refused. The same with the device paired
-  again before the attach, and with a pairing again and no Forget.
-- A device forgotten while this end opens a connection to it: ended once open.
-- A file that cannot be opened at a start, then a pairing and a Forget: the file is as it was, the person
-  is told of both, and the next start has its keys.
-- A Forget whose write failed, then a stop: tried again. A second program, started
-  before the first has written and after: refused the lock, and does not write.
-- A write that fails, for a pairing and for a device forgotten: what the person is told, and
-  the file as it was.
-- A power cut at each step of the write: the old keys or the new, never none.
-- A start with settings that cannot be read, a pairing, then a good start: the old keys are there.
-- A program told to stop just after a pairing: the key is in the file.
-
-Not measured: whether a write to the unit's flash slows the other work of the same CPU.
+- Each way a grant ends, then a resume: refused. A network lost for less than the limit: resumed with no click. For
+  longer: a request.
+- A copy of the drive asks while the first has a grant: the first goes on, until the Enable.
+- The same with two drives of one player granted by one desktop: each resumes its own.
+- Not now, Block, no answer, and the limits at their most and one over, over many new keys from one address.
+- An invalidation during a read, and between the answer and the attach: the session ends, or the attach is refused.
+  The same with its save failed, then a stop: tried again, and the person told.
+- A second program on the stored list, and a list that cannot be read: neither is written.
+- A pull at each step of a first tie, and the drive put back: one entry at the desktop, one profile.
+- The file cut short at each length, with each fixed byte changed, with a desktop's part half zero, and with a name
+  that is not UTF-8: no key, the drive plays.
 
 ## A venue's visit
 
@@ -320,20 +330,19 @@ Names are UTF-8 in NFC, checked by the desktop before it sends and enforced by t
 
 ## Gaps
 
-- The cost of a signature and a check on the deck is not measured. A resume's longest call
-  read 6.9 ms without them, in a benchmark. The signature falls in the call that takes the
-  challenge and the check in the one that takes the confirmation.
+- The cost of a signature and a check on the unit is not measured. A resume's longest call
+  read 6.9 ms without them, in a benchmark. A player that asks signs once and checks once at the most.
 - Where the desktop keeps its private halves before it has a keychain it can use is Desktop's
   to settle.
-- One drive, one desktop. A second desktop giving access replaces the first's file, and
-  the first's entry stays good for a copy of the old one until a person takes it away.
-- The deck reaches one desktop at a time. Which one is the deck's to specify when two drives
-  name different desktops, and when a deck paired with one holds a drive for another. The
-  second is a visitor's drive in a house deck, a main use of this: as the deck chooses today
-  the drive's key would not be used.
+- One drive, one desktop. Tied to a second, the drive's file names that one, and the first desktop's entry stays
+  good for the drive's key, so for a copy of the old file, until a person invalidates it.
+- A player holds one link to a desktop today. Two are specified ([the link](profiles.md#the-link)), and neither
+  built nor measured.
 - exFAT has no permissions, so the file is readable on any computer the drive is put in, and
-  a file removed may still be read from the space it left. Taking access away is what ends a key.
-- A forged `not_paired` keeps a deck from using the drive's key until the drive is put in again.
+  a file removed may still be read from the space it left. The click, and invalidating, are what guard the library.
+- A forged refusal keeps a player from asking until the drive is put in again or a person asks.
+- What a code opens today beyond the rows above (a desktop's `ctl` but for `played`, `settings`, `incoming/`, `jobs`)
+  is given by no grant. Each needs a question of its own when it is built.
 
 Visit handling is not designed, and neither is a venue that locks a deck's settings. Pairing gives
 no right to lock them.

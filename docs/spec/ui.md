@@ -117,7 +117,7 @@ borrowed for the call. `listing` and `pairing` are built; `store` is proposed:
 |---|---|---|
 | `listing` | a page's generation, count, whether it can be chosen from, and what it offers: which rows open or eject, a bit a row, and whether there is a page above, before and after; never its rows. Handed in by `ui.listed` | the listing's holder |
 | `pairing` | the pairing's standing: whether a code stands, and when the last one ended (`ui.paired`) | the network's holder |
-| `store` | the settings store's state and, when a primary drive brought a file, its values and the primary's generation ([settings-store.md](settings-store.md)) | the store's keeper |
+| `store` | the settings store's state and, when a chosen drive brought a file, its values and its generation ([settings-store.md](settings-store.md)) | the store's keeper |
 
 Built of the rules below: motion never reaches a deck. The others are proposed with the
 keys and the decks' controls:
@@ -221,7 +221,7 @@ Proposed:
 | `text` | the text field in use: which, its bytes (at most `constants.ui.text_most`, proposed 64), its length and the caret |
 | `keyboard` | whether the on-screen keyboard is up, and its page (letters, figures) |
 | `devices` | whether a keyboard is present. Of a pointing device the model holds its cursor alone |
-| `settings` | the settings in force, `Settings.Values`: the one copy, and the generation of the primary drive they were last read from |
+| `settings` | the settings in force, `Settings.Values`, and the generation of the chosen drive they were last read from. Proposed: the chosen drive's values beside them, which the menu shows and a save writes, as [a row may wait](settings-store.md#the-chosen-drive) |
 | `store` | the store's state, for the menu's header |
 | `now` | the time of the last input, so nothing reads a clock |
 

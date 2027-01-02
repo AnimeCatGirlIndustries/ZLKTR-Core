@@ -22,15 +22,14 @@ different answer changes the rows named.
 
 | # | Decision | Recommended | The other choice | Changes |
 |---|---|---|---|---|
-| 2 | Which drive is primary | USB 1 while it holds a present drive, else USB 2; a drive arriving in USB 1 becomes primary at once | the first drive present, kept until it leaves | [settings-store.md](spec/settings-store.md#the-primary-drive) |
 | 3 | Settings with no drive in | in force in memory, lost at a restart; nothing is written to the controller's own storage | a copy on the controller's flash, which every change would write | "With no drive" |
 | 4 | "Saved immediately" | applied in the same step; written 1 s after the last change and at most 5 s after the first, without the wait at an eject or a stop; never a prompt | a write a change: twenty writes of nine syncs each for one control turned, on the link both drives and a playing deck share | `constants.settings` |
-| 5 | The primary pulled | with no other drive in, the settings in force stay. With the other socket's drive in, that drive becomes primary and its file applies: a changeover | the defaults in the first case; nothing applied in the second | the primary's table |
-| 6 | A drive that becomes primary with a file | its values replace those in force, whatever was changed before. Today, after any settings change, such a drive is ignored and then overwritten | the settings in force win and are written to it | the primary's table |
+| 5 | The chosen drive pulled | the settings in force stay, with another drive in or none | the other drive's file applies | the events' table |
+| 6 | A chosen drive with a file | its values replace those there were, whatever was changed before; the ones that change the sound wait until no deck plays. Today, after any settings change, such a drive is ignored and then overwritten | the settings in force win and are written to it | the events' table |
 | 7 | Brightness and pointer rows | travel on the DJ's drive like every row, as levels each device maps | kept for one controller, which needs a store on it (decision 3) | "The rows added" |
 | 11 | The hotkeys | the table in [spec/ui.md](spec/ui.md#actions), as first values: a subset of keys, the arrows, enter, escape, tab, the letters and figures for text and the few bound to actions. A key outside the table does nothing, whatever a keyboard has | the owner's own table | `ui.keys` |
-| 14 | A controller writing to a drive nobody prepared | at the first change made while it is primary it makes `.zlktr/` and `settings.conf` there, and nothing else | a controller saves only to a drive a desktop prepared | "The files" |
-| 15 | A settings file with a mistake in it. **Landed for a wrong line**, which costs itself alone and is kept as a comment by the next save. Proposed with it: the menu says how many and the first | a file too long is never written over: the settings in force stay and nothing is saved to that drive until the file is put right | a file too long replaced at the next change | the primary's table |
+| 14 | A controller writing to a drive nobody prepared | at the first change made while it is chosen it makes `.zlktr/` and `settings.conf` there, and nothing else | a controller saves only to a drive a desktop prepared | "The files" |
+| 15 | A settings file with a mistake in it. **Landed for a wrong line**, which costs itself alone and is kept as a comment by the next save. Proposed with it: the menu says how many and the first | a file too long is never written over: the settings in force stay and nothing is saved to that drive until the file is put right | a file too long replaced at the next change | the events' table |
 | 16 | How far brightness reaches | the panel continuously, by a slider on the settings screen, over the widest range the backlight trial shows the part to accept, each jog display in five, the keys' and pads' lights in two. Twelve key lights are wired on or off and cannot dim | a third lights level if a sitting shows every controller has one | "The rows added" |
 | 18 | A press a deck's state refuses | shown on that deck's panel for `constants.ui.refusal_ms`, with the deck's reason, as [spec/ui.md](spec/ui.md) proposes (`deck_refused`) | counted by reason and not shown | U17; step 3's row |
 
@@ -38,6 +37,7 @@ Settled, kept for the rows that cite them by number:
 
 | # | Decision | As settled | The other choice | Changes |
 |---|---|---|---|---|
+| 2 | Which drive's settings are in force | the chosen [profile](spec/profiles.md#which-is-chosen)'s: a person chooses it by number, and that is decided. At a start the lowest number with a drive; one that arrives takes over from none | a drive arriving in USB 1 takes over at once | [settings-store.md](spec/settings-store.md#the-chosen-drive) |
 | 1 | The dot folder's name. **`.zlktr`**, as [drive.md](spec/drive.md) has it | the one directory of ours on a drive; no constant names it until a program makes it | | none |
 | 8 | A name in a file that the program does not know. **Landed** | the line is wrong, sets nothing and is named; every other line applies, and a save keeps it where it stood as a comment ([config-file.md](spec/config-file.md)) | | none |
 | 9 | `deck.conf` at a drive's root. **Decided: not read**, as no form is kept for an earlier file | not read; the development drives are moved by hand | read once when the new file is absent, code kept for a file no released program wrote | none |
@@ -109,7 +109,7 @@ Core, then ZLKTR-XZ.
 | Core: the menu's tabs and rows from the table | U1 | Core's tests |
 | ZLKTR-XZ: `Values` held once by the step; the frames and the screen read it; `Preferences`, the row enums and the hand-written words removed | S6, T1, T2 | the step's and the screen's tests |
 | ZLKTR-XZ, the deck's work: a refused press counted by its reason in the deck's report | U17 | the deck's tests |
-| Core: the keeper, with the primary rule, the store's state and the new waits; the file in the dot folder; the store's state in the menu's header as the menu is today | S1 to S5, S12, D13 | the keeper's tests; the drive area |
+| Core: the keeper, with the chosen drive's rule, the store's state and the new waits; the file in the dot folder; the store's state in the menu's header as the menu is today | S1 to S5, S12, D13 | the keeper's tests; the drive area |
 
 ### 3. The model in Core
 

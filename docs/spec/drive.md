@@ -16,7 +16,9 @@ rest. The consumer owns mounting and filesystem operations.
 | `.zlktr/settings.conf` | decided, not built: `deck.conf`, moved into the folder. The name is proposed | the deck and the desktop. Whether a deck makes the folder on a drive nobody prepared is open ([ui-plan.md](../ui-plan.md), 14) |
 | `.zlktr/`'s track store | proposed: [store.md](store.md) | the desktop |
 | `.zlktr/`'s log | proposed: [below](#the-drives-log-proposed) | the desktop makes it; the deck adds to it |
-| `.zlktr/access.key` | proposed, not built: a secret that opens one library on one desktop ([device-keys.md](device-keys.md#a-drives-access-key)) | the desktop, when a person gives the drive access |
+| `.zlktr/access.key` | proposed, not built: the drive's key, by which it asks one desktop for its library and this drive's profile there ([device-keys.md](device-keys.md#a-drives-access-key)) | the deck, when a person ties the drive or unties it there |
+| `.zlktr/prepare.list` | proposed, not built: the drive's prepare playlist ([profiles.md](profiles.md#what-is-on-the-drive)) | the drive's holder, whole |
+| `.zlktr/place.conf` | proposed, not built: where the browser was left, and the selected playlist (the same) | the drive's holder, whole |
 | `.zlktr/incoming/` | a file being sent, before its `commit`; removed at the next mount if left there ([tree.md](tree.md#sending-files-to-a-library)). It is flat (no directories) and holds at most one file a connection, so the removal is one directory read and a bounded number of unlinks: the deck never walks a drive unasked, and a walk costs about 65 ms a directory on the unit (measured) | the holder, for a sender |
 | `deck.conf`, at the drive's root | the DJ's settings for a deck ([config-file.md](config-file.md)) | the deck's disk thread, whole; the desktop |
 | the audio files | wherever their owner put them; audio a desktop sends goes under one directory it owns there, `Artist/Album/file` from the tags | the desktop; a deck only as it stores a file pushed to it, whole. A file's play count is written back into its tags: by whom and when is proposed with [the log](#the-drives-log-proposed). Points are not written back into a file's tags |
@@ -64,7 +66,7 @@ Limits:
   well, so what the directory shows may not be on the drive. After a failed sync, the program
   that writes does not write that drive again until it is mounted anew.
 - The volume's root alone: `files.whole` syncs the root directory and takes a name with no
-  directory. A file elsewhere (`.zlktr/access.key`, `settings.conf`, a note in `incoming/`) needs its own directory
+  directory. A file elsewhere (`.zlktr/access.key`, `prepare.list`, `settings.conf`, a note in `incoming/`) needs its own directory
   synced, which comes with the first of them.
 - Two files of one name are known for `deck.conf` alone. Two copies of one name, or two
   `.ready`, are not looked for: this rule leaves neither, and Linux, which remembers a name
@@ -80,7 +82,7 @@ Limits:
   that writes a drive. The next writer needs it in the file layer.
 
 Written so: `deck.conf`, by the deck (`xz:src/deck/disk/preferences.zig`), its only writer and
-reader today. The desktop writes nothing to a drive yet. To be written so when built: `.zlktr/access.key`, `settings.conf`,
+reader today. The desktop writes nothing to a drive yet. To be written so when built: `.zlktr/access.key`, `prepare.list`, `place.conf`, `settings.conf`,
 `drive.conf`, a note of a file being added (below), a pack's first bytes. Not so: the database, which is
 SQLite's, and audio (below).
 
@@ -141,9 +143,9 @@ Open:
 
 ## The drive's log (proposed)
 
-It waits for the owner's word. What a deck adds to a drive that has a library: plays. Cues and a
-prepare playlist would be further kinds, if they are kept on a drive at all. It is not called a
-journal, which is the name of SQLite's own file in the same folder.
+It waits for the owner's word. What a deck adds to a drive that has a library: plays. Cues
+would be a further kind, if they are kept on a drive at all. A prepare playlist has [its own
+file](profiles.md#what-is-on-the-drive). It is not called a journal, which is the name of SQLite's own file in the same folder.
 
 It changes how an answer of the owner's is carried out, and needs the owner's word: [as
 answered](library.md#the-owners-answers), a controller updates the count of what it plays, and the

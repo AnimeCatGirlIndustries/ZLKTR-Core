@@ -38,7 +38,7 @@ Decided. `SHIFT` is the deck's own, as it holds it.
 | SEARCH held, the jog turned | The jog sets the scan's speed and direction |
 | TRACK SEARCH back, forward | [The track before or after](#track-search) |
 | A touch on the waveform | [Needle search](#needle-search) |
-| SHIFT + USB 1, SHIFT + USB 2 | Prepare playlist 1, prepare playlist 2 shown ([The prepare playlists](#the-prepare-playlists)) |
+| SHIFT + USB 1, SHIFT + USB 2 | The prepare playlist of the drive in USB 1, of the one in USB 2 shown ([The prepare playlists](#the-prepare-playlists)) |
 | LINK | The network drive shown |
 
 On the XZ, REV and SEARCH are charted in the erp controller's reply and
@@ -186,7 +186,9 @@ the overview's: 1,024 columns.
 | Held | repeats every 500 ms four times, then every 100 ms: first values, slow enough to count the first tracks and fast enough to cross a long list |
 | The transport | kept: a playing deck plays the track it arrives on, a paused one stays paused: the key changes the track, not what the deck is doing |
 | A list's end | decided: wraps to the other end, by a setting `track_search.wrap`, on by default, that a playlist may set for itself |
-| The entry gone from its list | the list's answer is "changed": the deck stays on its track and the key is refused, counted |
+| The entry gone from its list | the deck's place is between the entries still there, and the key goes to the next of them ([profiles.md](profiles.md#a-list-that-changes-under-a-deck-or-a-screen)) |
+| The list itself gone | the answer is "changed": the deck stays on its track and a key to another track is refused, counted. Back to the track's own start needs no list and always works |
+| Its track cannot be opened now, its drive not there or its desktop away | the key is refused, counted, and the deck stays ([profiles.md](profiles.md#a-list-that-changes-under-a-deck-or-a-screen)) |
 | The neighbour not yet known | the key waits, counted, and blocks nothing: the switch is made when the neighbour is resident. A held key's repeats past the one that waits are dropped |
 
 The deck does not know a list. It says "the track before" or "the track
@@ -308,20 +310,14 @@ specify.
 | | |
 |---|---|
 | The list a deck follows | by default a deck's next and previous track come from the view its track was loaded from, in the order that view showed: a playlist open, forward goes to the next track there. A place in a list is the list value and an entry's identity, never a row's number, the same pair the interface's focus on a row holds (the interface's spec, proposed on its own branch) |
-| A prepare playlist | tracks added to it play before the followed list is returned to. A track, an album, a playlist or a selection is added by "add to prepare playlist"; its order can be rearranged. What is added is copied then, each entry with its whole source (volume, path, version): a prepare playlist refers to no album or playlist afterwards, and may hold tracks of several volumes. Its capacity is fixed and named with its unit in the constants, the deck's memory for it set aside at the start; an addition past it is refused |
-| Two prepare playlists | SHIFT + USB 1 shows prepare playlist 1 and SHIFT + USB 2 prepare playlist 2. LINK shows the network drive |
-| A list, to the deck | a value with a kind (a folder, a library's view, a playlist, a prepare playlist), a volume where the kind has one, and for a library's view what made it (the sort and what narrowed it: an artist, an album, a search's text), so that its order is made again, never remembered. A position is the entry's own identity in that list, never an index and never the track's: a folder's is the name; a playlist and a prepare playlist, which may hold a track twice, give each entry a number that a rearrangement keeps. It answers the entry after and before, "end" at either end, "changed" when the entry is no longer in it |
+| A prepare playlist | tracks added to it play before the followed list is returned to. A track, an album, a playlist or a selection is added by "add to prepare playlist"; its order can be rearranged. What is added is a reference to each track's file, made then: a prepare playlist refers to no album or playlist afterwards, and may hold tracks of several volumes. Its capacity is fixed and named with its unit in the constants, the deck's memory for it set aside at the start; an addition past it is refused |
+| One a profile | decided: each drive has its own, kept on it when the player is switched off. SHIFT + USB 1 shows the one of the drive in USB 1 and SHIFT + USB 2 the other's. What is added goes to the chosen [profile](profiles.md)'s, and either deck plays from either. LINK shows the network drive |
+| A list, to the deck | a value with a kind (a folder, a library's view, a playlist, a prepare playlist), a volume where the kind has one, and for a library's view what made it (the sort and what narrowed it: an artist, an album, a search's text), so that its order is made again, never remembered. A position is the entry's own identity in that list, never an index and never the track's: a folder's is the name; a playlist and a prepare playlist, which may hold a track twice, give each entry a uid that a rearrangement keeps. It answers the entry after and before, for an entry since removed the nearest still there, "end" at either end, "changed" when the list is gone |
 | A playlist's wrap | the setting a playlist has for itself is written by the desktop and read by the deck |
 
-Open: whether prepare playlist 1 is the left deck's and 2 the right's, or
-each deck may follow either; whether a prepare playlist belongs to one drive
-(1 to USB 1) or to none; what its end does (the followed list resumed, or
-`track_search.wrap`); whether a deck plays from it as soon as it holds a
-track, as written above, or only when it is the list chosen; whether it is
-kept, and if so where: the library's
-store is read-only on a deck, so beside it or on the unit's own settings
-volume; whether a played entry leaves the list; what is shown for an entry
-whose file is missing, and whether playing skips it.
+Open: what its end does (the followed list resumed, or `track_search.wrap`); whether a deck plays from it as soon
+as it holds a track, as written above, or only when it is the list chosen; whether a played entry leaves the list;
+and whether playing on, at a track's end, skips an entry whose file is missing, which the list shows as missing. The key does not.
 
 ### A prepare playlist as a value
 
@@ -330,16 +326,15 @@ converts ahead for it is handed; not where it is stored.
 
 | Part | Is |
 |---|---|
-| `holder` | the uid of the device that holds the list. Revisions of two holders are never compared |
-| `which` | 1 or 2. Each holder and `which` together is a list of its own |
-| `revision` | a number that is another after every change to the list. Compared for "the same or not", never for order. A holder gives no number to two contents while it runs; a reader that lost its connection takes the list as new |
-| `entries` | in play order, at most 500, whose paths together are at most 64 KiB, whichever fills first: about 130 bytes a path on average. Both a choice, not a measurement, and to be named in the constants. An add that does not fit is refused whole, so half an album is never added |
-| An entry | `number`, its own identity, kept through a rearrangement and given to no other entry of that list while the holder runs; and its source: volume, path, version, and for a track that has a row in its library also the row's uid and, where the row has one, its audio key with its count of frames ([audio-key.md](audio-key.md)). For a file a desktop serves, the volume is the device's uid and the library's in its tree, and the path is the one under that library's `audio/`, its root's name first (`<root>/<path>`, [tree.md](tree.md)), as `played` has them ([ctl.md](ctl.md)). The library's uid is kept with it, so moving a folder does not make it another volume |
+| `uid` | the list's own, 64 random bits. Two copies of a drive have the same list, each with changes of its own ([profiles.md](profiles.md#a-tied-profile)) |
+| `revision` | a count and 64 random bits, another after every change to the list. Compared for "the same or not" |
+| `entries` | in play order, at most 500, whose paths together are at most 64 KiB, whichever fills first: about 130 bytes an entry on average, for its path and that of the drive's own copy where it has one. Both a choice, not a measurement, and to be named in the constants. An add that does not fit is refused whole, so half an album is never added |
+| An entry | its uid, its place's id, a title and an artist to show, and the drive's own copy where it names one ([an entry](profiles.md#an-entry)); and its source: volume, path, length, version, and for a track that has a row in its library also the row's uid and, where the row has one, its audio key with its count of frames ([audio-key.md](audio-key.md)). For a file a desktop serves, the volume is the device's uid and the library's in its tree, and the path is the one under that library's `audio/`, its root's name first (`<root>/<path>`, [tree.md](tree.md)), as `played` has them ([ctl.md](ctl.md)). The library's uid is kept with it, so moving a folder does not make it another volume |
 
 | Question | Answer |
 |---|---|
 | What the revision covers | which entries there are, their order and each one's source; not whether a file is there or converted, nor what a deck plays |
-| What order means | the first entry plays first. For converting ahead it is the order of work, list 1 before list 2. Nothing tells a desktop which track a deck plays next |
+| What order means | the first entry plays first. For converting ahead it is the order of work, the chosen profile's list before the other's. Nothing tells a desktop which track a deck plays next |
 | What changes it | an add (an album or a playlist: one change for all its tracks), a removal, a rearrangement, a clear, a source replaced |
 | The same track twice, in one list or several | an entry each; converted once |
 | A file that is missing, its disk away or its root removed | the entry stays and the revision does not move. A converter passes over it and looks again at the next revision; an open finds what is there in any case |
@@ -358,7 +353,8 @@ is the same.
 | An entry | Is found by |
 |---|---|
 | With a row's uid | the uid. Where the library holds no such row, the audio key with its count of frames, if exactly one track there has them. Else the entry is missing. Never by its path, which is only where the file was last: the library's holder gives the path of now. Another version is no change |
-| Without one | its path, and played only at the version it was added with. Another version is said to be changed |
+| Without one, served by a desktop | its path, and played only at the version it was added with. Another version is said to be changed |
+| Without one, on a drive | its path and length. Another version alone refuses nothing, since two systems may read one file's time differently ([an entry](profiles.md#an-entry)). Another length is said to be changed |
 | Added without a row, its library having one later | as it was added. The holder may give it the row's uid only while the file has the entry's version: a source replaced, so the revision moves |
 
 The uid alone is not enough past a sync: where two libraries scanned the same
@@ -366,22 +362,23 @@ audio, the receiver's track takes the sender's uid ([library.md](library.md#7-tw
 has no audio key until its rule is decided, so after such a sync its entry is
 missing, and never another track. Rows need the stored library, which is not
 built: until then every entry is one without a row, and one kept past a
-restart is changed by any tag written into its file.
+restart is changed by any tag written into its file, on a drive by one that moves its length.
 
 #### A deck's list, read by a desktop
 
-A list made on a deck reaches the desktop as a value file of the deck's tree
-([tree.md](tree.md#three-kinds-of-file)), `prepare/1` and `prepare/2`:
+The list of a drive tied to that desktop is the desktop's own, and the deck sends it what was changed
+([profiles.md](profiles.md#a-tied-profile)). Any other list of a drive in the deck reaches a desktop as a value file
+of the deck's tree ([tree.md](tree.md#three-kinds-of-file)), under the drive's `lists/`:
 
 | | |
 |---|---|
 | Served by | the deck's network thread, from a copy the list's holder publishes: no request reaches the thread that changes the list, or the disk thread |
-| One revision | an open keeps the copy it began with to its clunk, however many reads it takes. The memory for that is set aside at the start, one copy a connection: a second list opened before the first is clunked is refused as busy. A copy at the capacity above is about 77 KiB with no row in any entry: 64 of paths, and 26 bytes an entry (its number 4, the device's and the library's uid 8 each, the version 4, the path's length 2). With a row in every entry it is about 88: 24 bytes more each (the row's uid, the key and the frames, 8 each). The layout is not fixed |
-| That it moved | the file's qid version is the revision, so a `stat` says it without a read. Once the tree has `events`, an event says it and nothing is polled |
+| One revision | an open keeps the copy it began with to its clunk, however many reads it takes. The memory for that is set aside at the start, one copy a connection: a second list opened before the first is clunked is refused as busy. A copy at the capacity above is about 215 KiB, worked out: 64 of paths, and 310 bytes an entry: its uid and its place's id 16, the device's and the library's uid 16, length, version and the path's length 14, the row's uid, the key and the frames 24, the own copy's length, version and the path's length 14, the title and the artist with their lengths 226. The layout is not fixed |
+| That it moved | the file's qid version moves with the revision, so a `stat` says it without a read. Once the tree has `events`, an event says it and nothing is polled |
 | A lost connection | mended by reading again: nothing is owed, resent or put in order |
-| Why not lines to the desktop's `ctl` | each change would have to arrive once and in order, so the deck would queue and resend them from its disk thread, and a desktop that joins late would have to be sent the whole list all the same |
+| Changed by the desktop | by asking the deck ([an edit](profiles.md#asking-the-holder)) |
 
-The desktop must have paired with the deck, and keeps one connection to it
+The desktop is let in by [a grant](device-keys.md#what-a-grant-opens), and keeps one connection to the deck
 while it prepares for it. A deck serves two at once (XZ's `net.connections`: a
 desktop and another deck), so that connection is the desktop's place: with two
 desktops preparing for one deck, another deck waits, and the count is raised
@@ -390,7 +387,7 @@ its place: the deck closes a connection whose far end no longer answers, which
 is part of this work.
 
 Not built on either side: the deck serves `device` alone, and the desktop opens
-a connection for each request. A list made on the desktop needs none of this.
+a connection for each request.
 
 ## What a deck says, and whose files
 

@@ -76,7 +76,8 @@ A counted play writes its `play` row alone. A track's `play_count`, `last_played
 `last_played_ms` are worked out from `play` in a lull or by the desktop (agreed by the
 desktop and the database module, 2026-11-22). Everything else (tracks added, lists,
 tags, filters worked out, rotation, a scan) is written by the desktop, or by the deck only
-when nothing plays.
+when nothing plays. A list changed on a deck ([profiles.md](profiles.md)) is the exception proposed: its `list`
+and `list_track` rows are written by [that rule](profiles.md#what-is-on-the-drive), while a set plays too.
 
 A transaction made while playing overwrites blocks already allocated: the file is grown
 ahead in fixed steps (`SQLITE_FCNTL_CHUNK_SIZE`) with free pages kept inside it.
@@ -271,6 +272,16 @@ view holds an expression ([below](#the-filter-grammar)) and shows what matches.
 `list_track.position` values are spaced `list_position_step` apart on
 insert, so a move writes one row; a list is renumbered only when a gap runs out, in one
 transaction.
+
+Proposed with [profiles](profiles.md#an-edit), and to settle with question 9:
+
+| | |
+|---|---|
+| An entry | needs a uid of its own, and an id for its place. A list needs one for its name and one for its place. None is in [schema.sql](schema.sql) |
+| `position` | is where the entry stands in this library and no more. The place's id says whether two sides mean the same move |
+| A file on another drive | may be named by an entry, and has no row of `track` in this library, which `list_track.track` requires |
+| A removed row | stays, marked `deleted`, among the last 65,536 removed from its list ([an edit](profiles.md#an-edit)): what an edit that comes late needs |
+| A prepare playlist | is a file of its own on the drive and no row, so a drive with no library has one |
 
 The desktop evaluates a filter live. For a drive it works the matches out when it writes the
 drive and stores them as `list_track` rows, with the library's `rev` in
