@@ -52,6 +52,73 @@ Integers throughout: a place is in pixels (`i16`, `u16`) or in 256ths of a wavef
 (`wave.one`); no `f32`. A command names an ink, a palette's index; the palette and its colours
 are the caller's.
 
+## Proposed: the reference painter
+
+Nothing of this section is built. It adds `draw/reference.zig` and changes no
+command, list, face or source.
+
+`cmd.zig` and `wave.zig` say what a command draws. Nothing in Core says what a
+pixel then is: the blend is stated today in zlktr-xz's picture tests, as the
+emulator's model of the unit's 3D core gives it. The reference painter is
+that statement in Core, as code: **it is the definition of what a list looks
+like, and every display is held to it.** It is not a display and has none of
+a display's calls.
+
+| | |
+|---|---|
+| `Picture` | the caller's pixels, `w` by `h`, a `u32` a pixel as `0x00RRGGBB`, rows from the top |
+| `Given` | what a display is given once: the palette, a colour an ink in the same form, and the face's `text.Page` |
+| `paint(picture, given, commands, placed, sources) void` | draws `commands` in order over what the picture holds, with the list's placed glyphs and the frame's waveform sources. Pure: no allocation, no I/O, no float |
+
+What a pixel is, for a command that reaches it:
+
+| Rule | |
+|---|---|
+| The share `a` of a `fill` | the command's cover |
+| The share of `glyphs` | `c * cover / 255`, rounded down, `c` the page's coverage at the glyph's own pixel there: one pixel of the page a pixel of the picture, none between |
+| The share of `wave_whole` and `wave_up` | `look.cover * cover / 255`, rounded down, where `wave.lit` says the row lights the pixel (`wave.wholeRow`, `wave.windowRow`, `wave.look`, called and never restated); a pixel a row does not light is not touched |
+| The pixel then | each of red, green and blue is `(s * a + d * (255 - a) + 127) / 255`, `s` the ink's and `d` what was there. So a share of 0 leaves the pixel and 255 replaces it |
+| Off the picture | a command is drawn where it lies on the picture and nowhere else |
+| An ink the palette lacks, a source the frame lacks, a glyph past the list's | the caller's error, asserted: a list and what it is drawn with are one build's |
+
+Its work is bounded by the commands' areas on the picture, and for a whole
+track's row by the columns the row shows. It is for a host, a test and a
+window; no real-time turn on a controller calls it.
+
+### One definition, and how each painter is held to it
+
+There is one painter for each way of reaching pixels, and none is a second
+description of the rules:
+
+| Painter | Is | Held equal by |
+|---|---|---|
+| The reference | the rules above | its own vectors here: each rule with pixels worked by hand, the cases zlktr-xz's picture tests work by formula today among them |
+| A controller's, on its own graphics (zlktr-xz's `display/xdj_xz`) | the same picture by that machine's means | a standing case of the emulator's display area (the umbrella's `tools/test machine display`): for every picture case, the panel's whole picture read from the machine equals `paint` of the same list, palette, page and sources, every pixel. The pixels those cases name by hand today are replaced by it |
+| The emulator's model of that machine's graphics | what links the two to the hardware: fitted to the unit on probe cases | the emulator's own tests. Where the unit is found to round otherwise, the model, the rules above and the vectors change in one change |
+| A desktop's window, and any target with no graphics of its own to drive | not a painter: it calls `paint` into its window's pixels | nothing to hold: it is the reference |
+
+A display may do less work than the reference (one draw for a run of
+commands, a waveform kept from frame to frame) and may not draw a different
+pixel. The reference takes no option a display lacks, so there is nothing one
+can do that the other cannot.
+
+### Callers
+
+| Caller | For |
+|---|---|
+| A picture tool, a build step here | the scene at a layout, with a palette, a page and a model from a small text file, to a PNG: a picture of every screen and state for the design's documents and the manual. Its own contract is [scene.md](scene.md)'s, written with it |
+| zlktr-xz's picture tests | the expected picture |
+| A desktop's window ([ui.md](ui.md#shown)) | the frame it shows. Its list is then built and painted on this side of the language boundary and only pixels cross, so the byte form of a list is not needed for it |
+
+### Open
+
+| Open | Closes it |
+|---|---|
+| The share's rounding is the emulator's model's (`unorm8` of the shaded alpha in its 3D core, then its blend): read from its source, not yet from the unit for a glyph's part cover | a probe case on the unit with a page of known coverage, when a smoothed face is built |
+| A window at twice a panel's density: each pixel shown as four, or the scene at a layout and a page twice the size | the desktop's first window from the scene |
+| What `paint` costs for the largest frame at 800 by 480 on a desktop | measured with the first caller; a frame drawn only on a change ([ui-plan.md](../ui-plan.md), step 7) bounds how often |
+| More than one page, a colour a command, a clip, a program for a waveform | each is a change to a command first, and the reference's rule is written with it, before any display's |
+
 ## Rules met
 
 - std and core only: `model.waveform.Column` for a waveform's column, a relative import here.
