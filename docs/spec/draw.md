@@ -96,9 +96,9 @@ Each is closed with the standing case below, by that painter:
 
 | The controller's painter today | The reference | Closed by |
 |---|---|---|
-| draws nothing for a source the frame lacks, or one at or past its own `wave_sources` (4), and nothing for one of the other kind | the caller's error | an assert on each command there: today the count of a frame's sources is asserted against `display.Limits`, and a command's own source is not |
+| draws nothing for a source the frame lacks, or one at or past its own `wave_sources` (4), and nothing for one of the other kind | the caller's error, but for a fifth source, which is past that display's limit and not the reference's | an assert on each command there: today the count of a frame's sources is asserted against `display.Limits`, and a command's own source is not |
 | asserts nothing of a glyph whose rectangle is not within the page, which it draws from what is beside the page in its atlas; of a page longer than `width * height`; or of an ink the palette lacks on a command that draws nothing | the caller's errors | an assert of each there |
-| keeps one picture of a source's rows a frame, so two commands of one source that differ in their strip's size or place both show the last one's rows | each command its own rows | one command a source, as a limit of a display's that the scene keeps to, and an assert there. The scene draws each source once |
+| keeps one picture of a source's rows a frame, so of two commands of one source the first shows the last one's rows where they share it: a whole track's strips of another size, scrolling strips of another width, or scrolling strips whose rows in sight meet modulo 512 | each command its own rows | one command a source, as a limit of a display's that the scene keeps to, and an assert there. The scene draws each source once |
 | a strip wider than 256 or taller than 512 is drawn as one of that size, its rows those of the smaller height | a strip of any size, each row its own | a strip's greatest size as a limit in `display.Limits`, and an assert there. The scene's strips are within 256 by 512 at today's layout |
 
 Its work is bounded by the commands' areas on the picture, and for a whole
