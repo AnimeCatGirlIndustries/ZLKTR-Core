@@ -156,6 +156,7 @@ the deck's and are not in it, having none yet.
 | `cue` | the cue point |
 | `loop` | `LoopView`: the loop's state by name and its ends, 0 for an end it has none of |
 | `slip` | where the motor has gone on to while slip holds the deck away, null otherwise |
+| `slip_loop` | the loop is one that holds the deck away, so that `slip` does not go round it |
 | `tempo`, `locked`, `caught` | the tempo in parts a million, its lock, whether the slider has caught it. The lock and the catch are read by a program's trace of the deck's state; whether a screen or a jog's display shows them is open (proposed: both do) |
 | `range` | the tempo's range: its place in `control.tempo.ranges_ppm`, the settings row's value |
 | `slip_on`, `instant`, `quantize`, `shift`, `pads` | the deck's levels and what its pads do. SHIFT is read by a program's trace of the deck's state |
@@ -167,7 +168,8 @@ bytes at zlktr-xz's numbers.
 
 ### A deck's lights
 
-`deck.lights.Of(View)` is what a deck's keys and pads show. The
+`deck.lights.Of(View, rate)` is what a deck's keys and pads show, its LOAD key and its jog's
+ring with them, for a deck whose frames are `rate` a second. The
 lights blink, and a blink begins when what it shows began, so they are a `State` that takes
 each view as it is seen and a function of that state and a time. A program keeps one
 `State` a deck and holds no rule of its own, and sees a view at each look: SLIP's beat (below)
@@ -176,7 +178,9 @@ program's (`lights.Times`), since they are a machine's; none of them is 0.
 
 | Call | Does |
 |---|---|
-| `State.seen(view, hot, first_half, loading, now_ms) State` | what the lights show after this view, `hot` the hot cues set in the track it holds, `first_half` whether the place underneath is in the first half of its beat (`Grid.firstHalf` at `View.slip`; null with no such place, or no beat known there): no track, a track loading (whatever the deck holds), on the cue point, playing, stopped elsewhere, and since when; the loop's state and since when; a cue marked when the deck comes to stand on its cue point from playing or from elsewhere, or when the same track's cue point moves, and not by a load; SLIP, reverse, instant start and since when, the pad mode |
+| `State.seen(view, about, now_ms) State` | what the lights show after this view: no track, a track loading (whatever the deck holds), on the cue point, playing, stopped elsewhere, and since when; the loop's state and since when; a cue marked when the deck comes to stand on its cue point from playing or from elsewhere, or when the same track's cue point moves, and not by a load; SLIP, reverse, instant start and since when, the pad mode; whether the track runs out, and since when |
+| `About` | what the lights go by beside the view, each of it optional: the hot cues set in the track the deck holds; that track's grid; whether the deck's next track loads; whether what LOAD would load is a track (the browser's chosen row, where the browser is shown); whether the ring is to say that the track runs out, which is the setting `jog.end_warning` |
+| `ending(view) bool` | whether the track runs out: the deck plays forward, and what is left of the track is heard, at the deck's tempo, within `constants.deck.ending_s` (30 s). Held away, by the place it goes back to, and so also while that rests on the track's end, as the let-go ends the track. Not round a loop, unless the loop is what holds the deck away (`slip_loop`): the track then runs out beneath it |
 | `State.at(times, now_ms) Lights` | the lights then, each blink lit first, but for SLIP's beat: a key's lit or not; a pad's and a pad mode key's a `Colour`, each of red, green and blue a share of 255 of its full light, all 0 for dark, and whether it is dim. A program turns a share into its light's own number |
 
 | The deck | PLAY | CUE | LOOP IN | LOOP OUT | Source |
@@ -197,9 +201,13 @@ The other lights:
 | RELOOP | lit while a loop is set; blinks with LOOP IN while the loop is played round; dark with no loop, one only started, no track, or a track loading |
 | REV | lit while the deck's direction is reverse, and while a rev slip is held |
 | SLIP | lit while the deck's SLIP is on. Instant start turns the light over for `instant_for_ms` every `instant_every_ms`, from when it was turned on: a short dark in a lit light, a short light in a dark one. While something holds the deck away from its place underneath (`View.slip`, [Slip](#slip)), neither shows: the light is lit for the first half of each of the track's beats as that place passes them, and dark for the second, so it beats where the deck will be. A loop no longer than half a beat underneath can keep it in one half. Where no beat is known there, and once the place has stood still for `away_ms` (a deck paused in a loop, the track's end), it blinks, `away_ms` lit and as long dark, counted from when the deck went away |
+| TEMPO RESET | lit while the track held is at its own speed, playing or not; dark off it and with no track |
+| LOAD | blinks with LOOP IN while the deck loads; else lit while what it would load is a track |
+| the jog's ring | lit; blinks, `ending_ms`, while the track runs out, unless `jog.end_warning` is off |
 | HOT CUE, BEAT LOOP, SLIP LOOP, BEAT JUMP | white, orange, blue, red; the chosen pad mode's lit, the others dim |
 | the pads, in HOT CUE | white where the hot cue is set in the track held, dark where it is not, through a load of the next too; white until a point has a colour (Open) |
-| the pads, in the other three modes | dark: what they show is not decided |
+| the pads, in BEAT LOOP and SLIP LOOP | the pad whose loop is played round blinks with the loop's lights, in its mode's colour, and the others are dark. It is known by the loop's length, whatever made the loop and on a loop made longer or shorter; none blinks for a length no pad has, with no beat's length known, or through a load |
+| the pads, in BEAT JUMP | dark |
 
 The sources, so that neither table is read as authority:
 
@@ -683,6 +691,5 @@ themselves it publishes from its `Marks` when one changes, not every block.
   bars.
 - **A press is taken at the turn**, 3 to 10 ms after it on the unit: a first value, as for
   the keys built today.
-- **Lights with no meaning yet**: the pads in BEAT LOOP, SLIP LOOP and BEAT JUMP, VINYL,
-  MASTER, SYNC, MASTER TEMPO and TEMPO RESET. The keys' have no field until they have a
-  meaning ([A deck's lights](#a-decks-lights)).
+- **Lights whose function is not built**: VINYL, MASTER, SYNC and MASTER TEMPO. Each gets its
+  field with its function ([A deck's lights](#a-decks-lights)).

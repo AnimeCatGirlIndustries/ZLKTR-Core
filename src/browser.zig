@@ -23,10 +23,29 @@ pub const Standing = enum {
     /// It could not be let go.
     stuck,
 
+    /// Whether the drive may be pulled: what the light beside its socket says.
+    pub fn use(self: Standing) Use {
+        return switch (self) {
+            .checking, .mounting, .present, .stuck => .in_use,
+            .leaving => .letting_go,
+            .absent, .refused, .ejected => .free,
+        };
+    }
+
     /// The one word for each.
     pub fn word(self: Standing) []const u8 {
         return standing_words.get(self);
     }
+};
+
+/// What a socket's drive is to whoever would pull it.
+pub const Use = enum {
+    /// Not to be pulled: lit.
+    in_use,
+    /// Nor yet: blinking.
+    letting_go,
+    /// It may be, or there is none: dark.
+    free,
 };
 
 const standing_words: std.enums.EnumArray(Standing, []const u8) = .init(.{
@@ -100,6 +119,14 @@ test "OPEN enters a folder, a present drive and a desktop that is reached, and n
         try testing.expect(!(Row{ .what = what }).opens());
     for (std.enums.values(Standing)) |standing|
         try testing.expectEqual(standing == .present, (Row{ .what = .{ .drive = standing } }).opens());
+}
+
+test "a drive may be pulled once it is let go or was never taken, and not while it is looked at, mounted, being let go or stuck" {
+    for (std.enums.values(Standing)) |standing| try testing.expectEqual(switch (standing) {
+        .absent, .refused, .ejected => Use.free,
+        .leaving => .letting_go,
+        .checking, .mounting, .present, .stuck => .in_use,
+    }, standing.use());
 }
 
 test "a drive's states have a word each, no two the same" {

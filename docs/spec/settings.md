@@ -28,6 +28,7 @@ for every program that reads or writes the file. The file's form is
 | `vinyl.lift_ms` | integer, 0 to 5000 | 100 | deck | Lift (ms) | `zlktr-xz`'s controls: a speed of one regained in this many ms when a hand lifts off the jog; 100 ms is a choice |
 | `vinyl.locked` | boolean | off | deck | Lock | `control.vinyl`: while on, the knob and a preset set none of the three |
 | `jog.display` | choice: `info`, `simple`, `artwork` | simple | one | Jog display | `zlktr-xz`'s jog display, one value for both jogs; `simple` is the mode of the other program's status frame kept from the unit |
+| `jog.end_warning` | boolean | on | one | Track end warning | a jog's ring blinks while its deck's track runs out ([deck.md](deck.md#a-decks-lights)), one value for both jogs |
 | `mixer.channel_fader_curve` | choice: `curve1`, `curve2`, `curve3` | curve2 | one | Channel fader curve | each `mixer.*` row is a field of the frame `zlktr-xz` writes to the unit's mixer (its `src/deck/links/mixer_frame.zig`; its links.md, "The mixer's settings"), a choice's options the field's values in their order; the defaults are the other program's, as its frame was recorded on the unit; the mixer's own values at its start are not measured ([ui-audit.md](../ui-audit.md), X3) |
 | `mixer.crossfader_curve` | choice: `curve1`, `curve2`, `curve3` | curve2 | one | Crossfader curve | the same |
 | `mixer.master_attenuator` | choice: `0db`, `-6db`, `-12db`, standing for 0, -6 and -12 dB | 0db | one | Master attenuator (dB) | the same |
