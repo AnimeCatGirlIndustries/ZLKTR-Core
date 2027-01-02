@@ -8055,6 +8055,27 @@ test "4 BEAT held as its loop gives way ends the hold: the loop made in its plac
     try testing.expect(!deck.holds.of(.four_beat).flag);
 }
 
+test "4 BEAT held as its loop is left for what there is, and held from a press that made no loop as the last beats are looped, is a hold of neither loop" {
+    const marks = marksAt(256);
+    // 1300 to 2324, whose start goes: left at its end, and nothing made there
+    var left = commandWith(playingFrom(1300), &marks, .four_beat).deck;
+    _ = renderBlocks(&left, 3);
+    left = remaining(left, &marks, 1500, 9000);
+    try testing.expect(left.holds.of(.four_beat).flag);
+    _ = renderBlocks(&left, 6);
+    try testing.expectEqual(Loop{ .set = .{ .in = 1300, .out = 2324 } }, left.track.loaded.loop);
+    try testing.expect(!left.holds.of(.four_beat).flag);
+
+    // no grid, no loop: the key is down all the same
+    const pressed = commandWith(playingFrom(2700), &no_marks, .four_beat);
+    try testing.expectEqual(@as(?Refused, .beat_loop), pressed.refused);
+    var made = remaining(pressed.deck, &marks, 0, 3000);
+    try testing.expect(made.holds.of(.four_beat).flag);
+    _ = renderBlocks(&made, 6);
+    try testing.expectEqual(Loop{ .looping = .{ .in = 1976, .out = 3000 } }, made.track.loaded.loop);
+    try testing.expect(!made.holds.of(.four_beat).flag);
+}
+
 test "what there is said while a jump waits to go elsewhere ends the wait; and a stopped deck on a hot cue, a loop's start or a stored loop that is not there is not sounded from it" {
     var marks = marksAt(256);
     marks.points.set(.{ .hot_cue = 0 }, 9000, long_frames) catch unreachable;
