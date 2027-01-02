@@ -30,7 +30,7 @@ on a page a function:
 |---|---|
 | spec:conventions#acts-where-it-is "the whole frame nearest where its next sound starts, held within the track" | `here` |
 | spec:conventions#cut-on-its-frame "begins exactly there, at the speed it is to play, with no fade" | `Cut`, and a block at one step |
-| spec:conventions#refused-changes-nothing | `Refused`: `next` gives back the deck as it was, but for what the event says of the key itself: a loop key or a search key is then down, or up, and a hold whose time came is made |
+| spec:conventions#refused-changes-nothing | `Refused`, which says why: `next` gives back the deck as it was, but for what the event says of the key itself: a loop key or a search key is then down, or up, and a hold whose time came is made |
 | spec:conventions#one-set-of-consequences "by why it was made" | `move` ([the move](#the-move)) |
 | spec:conventions#hand-goes-on-holding | `move`, by the platter's `cued` |
 | spec:conventions#empty-deck, spec:conventions#moved-by-hand | each press's own test of the track and of `scrub` |
@@ -72,7 +72,7 @@ run time, so that a recording is run again with others without a build.
 
 | Call | Does |
 |---|---|
-| `next(deck, marks, tracker, limits, event, wake)` | applies one event. Gives the deck after it, the cut it made, the press it refused, what the platter's machine noted, and what the press changed of the track's points (`edit`). The marks are changed in place |
+| `next(deck, marks, tracker, limits, event, wake)` | applies one event. Gives the deck after it, the cut it made, why it refused a press if it did, what the platter's machine noted, and what the press changed of the track's points (`edit`). The marks are changed in place |
 | `step(deck, tracker, limits, wake)` | the step of the next block, and the deck as the block begins ([deck-step.md](deck-step.md)) |
 | `after(before, stepped, outcome)` | the deck after that block, from where the block's walk left it |
 | `stepOf(tempo)` | the step of a tempo. No other place makes a speed from a tempo |
