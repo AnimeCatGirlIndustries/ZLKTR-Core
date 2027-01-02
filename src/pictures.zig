@@ -32,9 +32,10 @@ const beat = second * 60 / beats_a_minute;
 const first_beat = second / 4;
 const grid: core.model.grid.Grid = .{ .grid = core.model.grid.Anchors.of(&.{first_beat}, &.{0}, core.units.beatFramesFromMicroBpm(second, beats_a_minute * 1_000_000), 0) catch unreachable };
 
-/// Where beat `n` is: the grid's own whole frame, since a beat is no whole number of them.
+/// Where beat `n` is: the grid's own whole frame, rounded up, since a beat is no whole number
+/// of them.
 fn onBeat(n: Frames) Frames {
-    return first_beat + n * (second * 60) / beats_a_minute;
+    return first_beat + (n * (second * 60) + beats_a_minute - 1) / beats_a_minute;
 }
 
 /// When every frame is lit, and what came before it.
