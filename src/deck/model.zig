@@ -933,9 +933,7 @@ pub fn Of(comptime d: Description) type {
                         // runs that are none of the track's say nothing
                         if (said == null or there.count != 0) {
                             marks.there = there;
-                            now.remains = if (there.near(now.at.frame)) |run| .of(run, &marks.marks, remains_frames) else null;
-                            // a jump that waits, to a place that is not there, or is in another run
-                            if (waitsElsewhere(&out.deck)) now.waiting = null;
+                            if (there.near(now.at.frame)) |run| inRun(now, &out.deck.holds, .of(run, &marks.marks, remains_frames)) else now.remains = null;
                         }
                     },
                 },
@@ -949,7 +947,7 @@ pub fn Of(comptime d: Description) type {
             if (out.refused == null) switch (out.deck.track) {
                 .empty => {},
                 .loaded => |*now| if (now.remains) |r| if (!r.has(now.at.frame)) if (marks.there.at(now.at.frame)) |run| {
-                    now.remains = .of(run, &marks.marks, remains_frames);
+                    inRun(now, &out.deck.holds, .of(run, &marks.marks, remains_frames));
                 },
             };
             return .{ .deck = out.deck, .cut = out.cut, .refused = out.refused, .noted = out.noted };
@@ -961,27 +959,42 @@ pub fn Of(comptime d: Description) type {
         /// The deck to keep when a press would take it, at once or on a beat to come, to a place
         /// of its track that can no longer be read, or sound it from one; null when the press
         /// stands. A key let go and the hand are never refused: a deck they leave at such a place
-        /// is put in what there is by its next block (`keptThere`).
+        /// is put in what there is by its next block (`putInside`).
         fn astray(deck: Deck, out: *const Taken, event: Event, there: *const There) ?Deck {
             const was = if (deck.track == .loaded) &deck.track.loaded else return null;
             const now = if (out.deck.track == .loaded) &out.deck.track.loaded else return null;
             if (now.remains == null or out.refused != null) return null;
             var kept = deck;
-            const goes = switch (event) {
+            switch (event) {
                 .command => |sent| switch (sent) {
-                    // a deck that stands on the place already is sounded from it, or loops from
-                    // it. A point set where the deck stands is no jump
-                    .pad, .reloop, .loop_call => out.edit == null and !std.meta.eql(deck, out.deck),
-                    .search_up => |way| tapped: {
-                        kept.holds.end(searchSlot(way));
-                        break :tapped !std.meta.eql(was.at, now.at);
-                    },
+                    .pad, .reloop, .loop_call => {},
+                    .search_up => |way| kept.holds.end(searchSlot(way)),
                     else => return null,
                 },
                 .wake, .marks, .remains, .reply => return null,
-            };
+            }
+            // put there, looping from there, or sounded from the place it stands on. A point set
+            // where a deck stands and a loop left there are no jump
+            const loops = now.loop.played() != null and !std.meta.eql(was.loop, now.loop);
+            const sounds = was.transport != .playing and now.transport == .playing;
+            const goes = loops or sounds or !std.meta.eql(was.at, now.at);
             const waits = if (now.waiting) |wait| !std.meta.eql(was.waiting, now.waiting) and there.at(wait.to) == null else false;
             return if (waits or (goes and there.at(now.at.frame) == null)) kept else null;
+        }
+
+        /// The run of what there is that a deck is in, as it is said or as the deck comes to
+        /// another. A place underneath and a jump that waits are of the run they were begun in,
+        /// and no block goes on from one to another: slip ends where the deck is, as in a scan,
+        /// and so does the wait.
+        fn inRun(now: *Playing, holds: *Holds, run: Remains) void {
+            now.remains = run;
+            if (now.slip) |under| if (!run.has(under.frame)) {
+                now.slip = null;
+                holds.endAway();
+            };
+            if (now.waiting) |wait| if (!run.has(wait.to)) {
+                now.waiting = null;
+            };
         }
 
         /// Whether a deck's jump waits for a beat to go outside the run of what there is that the
@@ -1011,9 +1024,9 @@ pub fn Of(comptime d: Description) type {
         };
 
         /// A loop the deck plays that reaches outside what there is of its track is left as the
-        /// deck comes to go round it, in a block that slides from `from` to `to`, and at once by a
-        /// deck outside, which is put elsewhere: it stays set, and the deck plays on to the end of
-        /// what there is. Before slip is settled, which such a
+        /// deck comes to go round it or to an end of what there is, in a block that slides from
+        /// `from` to `to`, and at once by a deck outside, which is put elsewhere: it stays set, and
+        /// the deck plays on to the end of what there is. Before slip is settled, which such a
         /// loop may hold the deck away with.
         fn outgrown(now: *Playing, holds: *Holds, from: Step, to: Step) void {
             const there = now.remains orelse return;
@@ -1021,8 +1034,9 @@ pub fn Of(comptime d: Description) type {
             if (now.transport != .playing or there.holds(l)) return;
             const at = now.at.fixed();
             const back = travel(-from, -to);
-            const round = at + travel(from, to) >= @as(u64, l.out) << 32 or (back != 0 and at < back + (@as(u64, l.in) << 32));
-            if (there.has(now.at.frame) and !round) return;
+            const ends = at + travel(from, to) >= @as(u64, @min(l.out, there.out)) << 32;
+            const starts = back != 0 and at < back + (@as(u64, @max(l.in, there.in)) << 32);
+            if (there.has(now.at.frame) and !ends and !starts) return;
             now.loop = now.loop.left();
             // 4 BEAT's hold is of the loop its press made
             if (holds.of(.four_beat).flag) holds.end(.four_beat);
@@ -1033,61 +1047,52 @@ pub fn Of(comptime d: Description) type {
             return @as(u64, @intCast(@max(from, to, 0))) * d.block_frames;
         }
 
-        /// What a block does at the ends of what there is of a track that can no longer be read.
-        const Kept = struct {
-            /// The cut of a deck put elsewhere.
-            cut: ?Cut = null,
-            /// The block goes against the motor onto an end: the deck rests where it is, silent.
-            rests: bool = false,
-        };
+        /// A playing deck found outside what there is of its track, its direction `forward` or
+        /// back, is put inside by whole lengths of the loop at that end, so a loop of whole beats
+        /// keeps it on the beat. Past the end it plays to, it is in that loop; before the other, it
+        /// plays on from there. Before the platter is read, so that a hand goes on from there too.
+        /// The cut it is.
+        fn putInside(now: *Playing, holds: *Holds, state: *platter.State, jog_: *const Tracker, forward: bool) ?Cut {
+            const there = now.remains orelse return null;
+            if (now.transport != .playing) return null;
+            const past = there.out < now.frames and now.at.frame >= there.out;
+            if (!past and now.at.frame >= there.in) return null;
+            const played = now.loop.played();
+            const l = played orelse there.loopAt(past);
+            if (played == null and past == forward) now.loop = .{ .looping = l };
+            return move(now, holds, state, jog_, .seam, .of(@intCast(sinc.position.round(@intCast(now.at.fixed()), if (past) unit else -unit, l))));
+        }
 
         /// A playing deck whose track can no longer be read, held to what there is of it in a
-        /// block that slides from `from` to `to`, its motor taking it `forward` or back:
+        /// block that slides from `from` to `to`, its direction `forward` or back. The block is to
+        /// rest, silent, when this is true:
         ///
-        /// - found outside, it is put inside by whole lengths of the loop at that end, so a loop
-        ///   of whole beats keeps it on the beat
-        /// - coming the motor's way to the end of what there is, it loops the last beats there,
-        ///   so that it is never silent. A jump that waits for a
-        ///   beat before that end was made before this
-        /// - coming to the other end, as under a hand or in a rev slip, it rests there, as at the
-        ///   track's own start
+        /// - coming to the end of what there is that the deck plays to, it loops the last beats
+        ///   there, so that it is never silent. A jump that waits for a beat before that end was
+        ///   made before this
+        /// - coming to the other end, as under a hand, in a rev slip or while the motor still
+        ///   turns round, it rests, as at the track's own start
         ///
-        /// Nothing is done at an end that is the track's own, nor while the deck plays a loop that
-        /// is whole inside, which the walk takes it round.
-        fn keptThere(now: *Playing, holds: *Holds, state: *platter.State, jog_: *const Tracker, from: Step, to: Step, forward: bool) Kept {
-            const there = now.remains orelse return .{};
-            if (now.transport != .playing) return .{};
-            const low = @as(u64, there.in) << 32;
-            const high = @as(u64, there.out) << 32;
-            const whole: ?sinc.Loop = if (now.loop.played()) |l| (if (there.holds(l)) l else null) else null;
-            const past = there.out < now.frames and now.at.fixed() >= high;
-            const before = now.at.fixed() < low;
-            var kept: Kept = .{};
-            if (past or before) {
-                const to_loop = sinc.position.round(@intCast(now.at.fixed()), if (past) unit else -unit, whole orelse there.loopAt(past));
-                kept.cut = move(now, holds, state, jog_, .seam, .of(@intCast(to_loop)));
-            }
+        /// Nothing is done at an end that is the track's own, nor while the deck plays a loop,
+        /// which is whole inside (`outgrown`) and which the walk takes it round.
+        fn keptThere(now: *Playing, holds: *Holds, from: Step, to: Step, forward: bool) bool {
+            const there = now.remains orelse return false;
+            if (now.transport != .playing) return false;
             const at = now.at.fixed();
             const on = travel(from, to);
             const back = travel(-from, -to);
-            const reaches_end = there.out < now.frames and on != 0 and at + on >= high;
-            const reaches_start = there.in > 0 and back != 0 and at < back + low;
-            if (whole) |l| {
+            const ends = there.out < now.frames and on != 0 and at + on >= @as(u64, there.out) << 32;
+            const starts = there.in > 0 and back != 0 and at < back + (@as(u64, there.in) << 32);
+            if (now.loop.played()) |l| {
                 // the walk takes the deck round it by the way the block begins: one that turns
                 // from a loop it has not come to is not taken round
                 const way = sinc.position.heading(from, to);
-                kept.rests = (way > 0 and now.at.frame < l.in and reaches_start) or (way < 0 and now.at.frame >= l.out and reaches_end);
-                return kept;
+                return (way > 0 and now.at.frame < l.in and starts) or (way < 0 and now.at.frame >= l.out and ends);
             }
-            const ends = reaches_end or (past and forward);
-            const starts = reaches_start or (before and !forward);
-            if (if (forward) ends else starts) {
-                now.loop = .{ .looping = there.loopAt(forward) };
-                if (holds.of(.four_beat).flag) holds.end(.four_beat);
-            } else {
-                kept.rests = ends or starts;
-            }
-            return kept;
+            if (!(if (forward) ends else starts)) return ends or starts;
+            now.loop = .{ .looping = there.loopAt(forward) };
+            if (holds.of(.four_beat).flag) holds.end(.four_beat);
+            return false;
         }
 
         /// The start of the loop the deck plays round, null for a deck that plays none.
@@ -2415,7 +2420,12 @@ pub fn Of(comptime d: Description) type {
                     };
                     // slip: what the clock or a jump made began or ended of it, before the
                     // platter is read, so a deck put back is made from there at its motor's step
+                    outgrown(&now, &begun.holds, 0, 0);
                     went = slipSettle(playing, deck.platter, deck.slip, &now, &begun.holds, &begun.platter, jog_) orelse went;
+                    // what there is of a track that can no longer be read
+                    const forward = !deck.reverse or deck.holds.on(.preview);
+                    went = putInside(&now, &begun.holds, &begun.platter, jog_, forward) orelse went;
+                    const stood = now;
                     // a rev slip: the deck heard the other way from its motor, which goes on as
                     // it would, the place underneath with it
                     // a scan: the deck heard forward at the tempo's step, playing or paused,
@@ -2535,10 +2545,8 @@ pub fn Of(comptime d: Description) type {
                     outgrown(&now, &begun.holds, from, to);
                     // slip: a loop the block's own jump began, or one just left; then the place underneath gone on
                     // by this block's motor, round a loop that is not slip's, held to the track
-                    went = slipSettle(playing, deck.platter, deck.slip, &now, &begun.holds, &begun.platter, jog_) orelse went;
-                    const kept = keptThere(&now, &begun.holds, &begun.platter, jog_, from, to, !goesBack(deck.reverse, motor));
-                    went = kept.cut orelse went;
-                    if (kept.rests) {
+                    went = slipSettle(stood, deck.platter, deck.slip, &now, &begun.holds, &begun.platter, jog_) orelse went;
+                    if (keptThere(&now, &begun.holds, from, to, forward)) {
                         from = 0;
                         asked = 0;
                         now.step = 0;
@@ -2549,10 +2557,11 @@ pub fn Of(comptime d: Description) type {
                         if (!begun.holds.on(.loop)) if (now.loop.played()) |l| {
                             under = sinc.position.round(under, playing.motor + motor, l);
                         };
-                        // and round the loop at the end of what there is, once it is there
+                        // and round the loop at the end of what there is, as the deck would; at the
+                        // other end it waits for the motor to turn round
                         if (now.remains) |there| {
-                            const way = playing.motor + motor;
-                            if (if (way > 0) there.out < now.frames else there.in > 0) under = sinc.position.round(under, way, there.loopAt(way > 0));
+                            if (if (forward) there.out < now.frames else there.in > 0) under = sinc.position.round(under, if (forward) unit else -unit, there.loopAt(forward));
+                            under = if (forward) @max(under, @as(i64, there.in) << 32) else @min(under, @as(i64, there.out) << 32);
                         }
                         slip.* = .of(@intCast(std.math.clamp(under, 0, @as(i64, now.frames) << 32)));
                     }
@@ -8066,10 +8075,9 @@ test "a block that turns round inside it keeps to what there is at both ends" {
         const from, const to, const at = case;
         var now = remaining(playingFrom(at), &marks, 1000, 3000).track.loaded;
         var holds: Holds = .{};
-        var state: platter.State = .{ .free = .{} };
-        const kept = D.keptThere(&now, &holds, &state, &idle, from, to, forward);
-        try testing.expectEqual(!forward == (at == 2990), kept.rests);
-        try testing.expectEqual(!kept.rests, now.loop == .looping);
+        const rests = D.keptThere(&now, &holds, from, to, forward);
+        try testing.expectEqual(!forward == (at == 2990), rests);
+        try testing.expectEqual(!rests, now.loop == .looping);
     };
     // nor is a block that turns taken round a loop the deck has not come to
     for ([_]struct { Step, Step, u32, bool }{
@@ -8083,8 +8091,7 @@ test "a block that turns round inside it keeps to what there is at both ends" {
         const loop: Loop = .{ .looping = .{ .in = 2000, .out = 2256 } };
         now.loop = loop;
         var holds: Holds = .{};
-        var state: platter.State = .{ .free = .{} };
-        try testing.expectEqual(rests, D.keptThere(&now, &holds, &state, &idle, from, to, true).rests);
+        try testing.expectEqual(rests, D.keptThere(&now, &holds, from, to, true));
         try testing.expectEqual(loop, now.loop);
     }
 }
@@ -8179,4 +8186,112 @@ test "a deck in no run is the nearest's; no more runs are taken than there is ro
     var full: There = .{};
     for (0..There.most + 1) |n| full.add(.{ .in = @intCast(10 * n), .out = @intCast(10 * n + 5) }, 1000);
     try testing.expectEqual(@as(u8, There.most), full.count);
+}
+
+test "with SLIP on a jump to another run of what there is ends slip: the deck plays on there when its pad comes up; and slip whose place is in no run ends as the runs are said" {
+    var own: TrackMarks = .{ .marks = marksAt(256) };
+    own.marks.points.set(.{ .hot_cue = 0 }, 1000, long_frames) catch unreachable;
+    const there = thereOf(&.{ .{ .in = 0, .out = 3000 }, .{ .in = 9000, .out = 12_000 } });
+    var deck = playingFrom(9500);
+    deck.slip = true;
+    const away = D.next(deck, &own, &idle, deck_limits, .{ .command = .{ .pad = 0 } }, 0).deck;
+    try testing.expect(away.track.loaded.slip != null);
+    deck = D.next(deck, &own, &idle, deck_limits, .{ .remains = &there }, 0).deck;
+    deck = D.next(deck, &own, &idle, deck_limits, .{ .command = .{ .pad = 0 } }, 0).deck;
+    try testing.expectEqual(null, deck.track.loaded.slip);
+    try testing.expect(!deck.holds.away());
+    _ = renderBlocks(&deck, 5);
+    const up = D.next(deck, &own, &idle, deck_limits, .{ .command = .{ .pad_up = 0 } }, 0);
+    try testing.expectEqual(@as(?Cut, null), up.cut);
+    try testing.expectEqual(@as(u32, 1000 + 5 * block_frames), up.deck.track.loaded.at.frame);
+    const said = D.next(away, &own, &idle, deck_limits, .{ .remains = &there }, 0).deck;
+    try testing.expectEqual(null, said.track.loaded.slip);
+    try testing.expect(!said.holds.away());
+}
+
+test "with SLIP on a loop that reaches past the end is left there: slip puts the deck where it would have been, and the loop made at the end holds nothing away" {
+    const marks = marksAt(256);
+    var deck = playingFrom(2500);
+    deck.slip = true;
+    deck = commandWith(remaining(deck, &marks, 0, 3000), &marks, .four_beat).deck;
+    _ = renderBlocks(&deck, 1);
+    try testing.expect(deck.holds.on(.loop));
+    for (0..30) |_| {
+        const r = render(deck, &idle, deck_limits, 0);
+        try testing.expect(r.first.? < 3000);
+        deck = r.deck;
+    }
+    try testing.expectEqual(Loop{ .looping = .{ .in = 1976, .out = 3000 } }, deck.track.loaded.loop);
+    try testing.expect(!deck.holds.away());
+}
+
+test "RELOOP/EXIT leaves the loop of a stopped deck that stands outside" {
+    const marks = marksAt(256);
+    var deck = play(playingFrom(100)).deck;
+    _ = renderBlocks(&deck, 50);
+    deck.track.loaded.at = .{ .frame = 100 };
+    deck.track.loaded.loop = .{ .looping = .{ .in = 2000, .out = 3000 } };
+    const left = commandWith(remaining(deck, &marks, 2000, 3000), &marks, .reloop);
+    try testing.expectEqual(@as(?Refused, null), left.refused);
+    try testing.expectEqual(Loop{ .set = .{ .in = 2000, .out = 3000 } }, left.deck.track.loaded.loop);
+}
+
+test "a deck whose motor still turns round at the end behind it rests there and then plays on, no loop made; its place underneath waits there too" {
+    const marks = marksAt(256);
+    for ([_]bool{ false, true }) |slips| {
+        var deck = playingFrom(2144);
+        deck = command_(deck, .reverse).deck;
+        _ = renderBlocks(&deck, 1);
+        deck.track.loaded.at = .{ .frame = 2144 };
+        deck = command_(deck, .{ .brake_ms = 100 }).deck;
+        deck = command_(remaining(deck, &marks, 2000, 9000), .reverse).deck;
+        if (slips) {
+            deck.track.loaded.slip = deck.track.loaded.at;
+            deck.holds.begin(.pad, .keyed(.hotCue(0)));
+        }
+        for (0..200) |_| {
+            const r = render(deck, &idle, deck_limits, 0);
+            try testing.expect(r.first.? >= 2000);
+            deck = r.deck;
+            if (deck.track.loaded.slip) |under| try testing.expect(under.frame >= 2000 and under.frame < 9000);
+            if (deck.track.loaded.at.frame > 4000) break;
+        }
+        try testing.expectEqual(Loop.none, deck.track.loaded.loop);
+        try testing.expect(deck.track.loaded.at.frame > 4000);
+    }
+}
+
+test "PLAY with a hand at rest on a deck outside puts it inside as without the hand, a cut" {
+    const marks = marksAt(256);
+    for ([_]struct { u32, u32 }{ .{ 3500, 3500 - 2 * 256 }, .{ 1300, 1300 + 1024 } }) |case| {
+        const from, const to = case;
+        for ([_]bool{ false, true }) |hand| {
+            var deck = play(playingFrom(from)).deck;
+            _ = renderBlocks(&deck, 50);
+            deck.track.loaded.at = .{ .frame = from };
+            deck = remaining(deck, &marks, 2000, 3000);
+            var h = handAt(&deck, 0);
+            if (hand) h.press(&deck, 1 * ms, true);
+            for (0..20) |n| _ = h.block_(&deck, 1 * ms + n * block_ns);
+            try testing.expectEqual(from, deck.track.loaded.at.frame);
+            deck = play(deck).deck;
+            const r = h.block_(&deck, 1 * ms + 20 * block_ns);
+            try testing.expectEqual(@as(?Cut, .reloop), r.taken);
+            try testing.expectEqual(to, r.first.?);
+        }
+    }
+}
+
+test "SHIFT and LOOP IN to a loop's start in another run ends a jump that waits" {
+    var own: TrackMarks = .{ .marks = marksAt(256) };
+    own.marks.points.set(.{ .hot_cue = 0 }, 9200, long_frames) catch unreachable;
+    const there = thereOf(&.{ .{ .in = 0, .out = 3000 }, .{ .in = 9000, .out = 12_000 } });
+    var deck = playingFrom(9700);
+    deck.quantize = true;
+    deck.track.loaded.loop = .{ .looping = .{ .in = 2000, .out = 9800 } };
+    deck = D.next(deck, &own, &idle, deck_limits, .{ .remains = &there }, 0).deck;
+    for ([_]D.Command{ .{ .pad = 0 }, .{ .shift = true }, .loop_in }) |sent| deck = D.next(deck, &own, &idle, deck_limits, .{ .command = sent }, 0).deck;
+    try testing.expectEqual(@as(u32, 2000), deck.track.loaded.at.frame);
+    try testing.expectEqual(@as(u32, 3000), deck.track.loaded.remains.?.out);
+    try testing.expectEqual(null, deck.track.loaded.waiting);
 }
