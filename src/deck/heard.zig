@@ -603,6 +603,9 @@ fn misheard(t: *const Turn, names: *const [block]f32) ?[]const u8 {
     // off its track's start and going on back: on its first frame still, and nothing of it heard
     const off_start = std.meta.eql(now.at, Position.before_start);
     if (off_start and (was.at.fixed() != 0 or t.walked.walked.made != 0)) return "a deck off its start is on its first frame, silent";
+    // and a deck that was off it has nothing made of it until it goes forward or is put elsewhere
+    const still_off = was.off_start and now.at.fixed() == 0 and now.loop.played() == null and t.stepped.taken == null;
+    if (still_off and sinc.position.heading(t.stepped.from, t.stepped.asked) <= 0) return "a deck off its start gives its first frame again";
     const moved = !off_start and !std.meta.eql(now.at, was.at);
     // a platter at rest puts the deck on its place, silently
     if (moved and t.stepped.taken == null and !t.stepped.jumped and (t.walked.first != 0 or t.walked.last != 0)) return "a deck heard is moved only by a cut that is said";

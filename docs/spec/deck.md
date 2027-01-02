@@ -511,7 +511,7 @@ said in the view.
 | The motor | a playing deck's wanted step is the tempo's step, negated in reverse |
 | A change of direction | passes through rest and is no cut: the brake time down to nothing, then the start time up the other way. With no brake time the start begins in the same block; with neither, the deck is at its step the other way at once |
 | The track's start | a deck the motor plays in reverse onto its first frame is stopped there and says it ended, once, as one that plays onto its end. It stays in reverse: PLAY there ends again |
-| A deck off its start | one that ran back off its first frame, and still goes back there in rev slip or under a hand, is silent: the block that ran off gave that frame, and no later one gives it again. A loop from the first frame takes the deck round |
+| A deck off its start | one that ran back off its first frame rests on that frame and is silent until it goes forward or is put elsewhere: in rev slip, under a hand that turns on, rests or scrubs against the start, in a block that turns from back to forward, and at PLAY in reverse. A deck that only reached its first frame gives it in the next block. A loop from the first frame takes the deck round |
 | CUE and a pad that sound a stopped deck | sound it forward, whatever the direction |
 | A nudge | bends the speed the hand's way: forward on the rim is a deck in reverse slower |
 | A loop | walked from its end to its start and from its end again, by the walk. The place underneath with slip goes round a loop that is not slip's the same way, by the walk's own rule (`sinc.position.round`), and a place at rest past a loop's end is in the loop |
