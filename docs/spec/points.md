@@ -81,7 +81,7 @@ What each action does on a deck, and when it is refused, is the umbrella's `docs
 | The order that CALL goes in | is by place, worked out as it is pressed: the nearest stored cue point or stored loop's start that is strictly after, or strictly before, where the deck is. Where one of each is at one frame of the deck it is one stop, and the loop is taken. Of two loops that begin at one frame it is the one in the lower slot, as built |
 | One at a frame that has one | a frame of the deck has one stored cue point at most. So a store there is refused, and so is a move onto it, where the one who asks sees it. Two can still come to one frame, where a file is shorter than the one they were set on: they are one stop then, and DELETE clears both |
 | What it has | a place. No colour and no name, until a screen is to show one |
-| The edit screen | moves and clears them (proposed). How one is chosen there, and a loop, as neither's slot is shown, is the umbrella's `docs/design/edit.md` |
+| The edit screen | moves and clears them (proposed). How one is chosen there, and a loop, as neither's slot is shown, is the umbrella's `docs/design/screens/edit.md` |
 
 ## A start and an end
 
@@ -114,7 +114,7 @@ A loop and a stored cue point are kept in a slot that nobody sees. So an act on 
 | | |
 |---|---|
 | A point put in a slot where the one who put it saw none, by MEMORY, on the edit screen or by an undo | has the slot if it is still free. If another was put there meanwhile, the later press has the slot, and the other the next free one. With none free the earlier is not kept, and that is said where it was pressed |
-| A clear and a move | name the point by its slot and its place: the deck's frame that it comes to, and for a loop both its ends. They are done to the point there, the one in the named slot first and else the one in another, and to nothing where it is gone |
+| A clear and a move | name the point by its slot and its place: the deck's frame that it comes to, and for a loop both its ends. They are done to the point there, the one in the named slot first and else the one in another, and to nothing where it is gone. Where two stored cue points have come to one frame, a clear is done to both |
 | A stored cue point that comes to a frame which has one, and a loop that comes to the two ends of a stored one | is that one: a store adds nothing, and one that was moved there goes |
 | A slot in an event | has the time at which the program did it, and not that of the press, and at one time the program's stands. The deck that pressed is always answered with what the slot that it named now holds, also where its press did nothing. So a press that came to nothing, or to another slot, leaves no deck with a set of its own |
 | On the drive | all slots that one act comes to are one change, so a pull between two of them loses none |
@@ -131,8 +131,8 @@ A hot cue is different: a person presses its number, so an act on one means the 
 | A drive pulled out before | what is not on it yet is kept until it is back, and is then written. At most 64 tracks that no deck has, a first value: past that the one let go longest ago is lost, and that is said. So is all of it when the player is switched off |
 | A drive that cannot be written | keeps nothing. The points work until the track leaves the last deck that has it, and it says "Not saved" for as long |
 | A drive with no library | the same ([tracks.md](tracks.md#a-drive-with-no-library)) |
-| A track that a desktop serves | its library is the desktop's. The same change goes there, as the rows of the slots that were changed, and harms nothing when it comes twice in a row. The request that carries it is not defined; it comes with the library's other edits over a link. Until then as a drive that cannot be written |
-| Undo | is the screen's own. It puts the rows of the slots back as they were before the act, as one change: where there was none of a person's, the file's is in use again. What a pad did to the same slot since goes with it. That is for hot cues, a start and an end. For a loop and a stored cue point it is the opposite act, by [the rules for two that cross](#two-that-cross): what was moved is moved back, what was made is cleared, and what was cleared is put back, in its own slot or the next free one. With none free it is refused, and that is said |
+| A track that a desktop serves | its library is the desktop's. The same change goes there, as the rows of the slots that were changed, and harms nothing when it comes twice in a row. A loop and a stored cue point go by the point, as [two that cross](#two-that-cross) do, so that none is written over one that the desktop put there. The request that carries it is not defined; it comes with the library's other edits over a link. Until then as a drive that cannot be written |
+| Undo | is the screen's own. It puts the rows of the slots back as they were before the act, as one change: where there was none of a person's, the file's is in use again. What a pad did to the same slot since goes with it. That is for hot cues, a start and an end. For a loop and a stored cue point it is the opposite act, by [the rules for two that cross](#two-that-cross): what was moved is moved back, what was made is cleared, and what was cleared is put back, in its own slot or the next free one. With none free it is refused, and that is said. It comes back as it was kept, and as the file's where it was the file's and its slot is free. A colour, a name and the file's taken back are undone on that point |
 | A track whose file is gone | can be edited, as its rate and its `skip` are the track's. It is heard only where [another file of its audio](tracks.md#a-reference-to-a-track) is found |
 | Points in a file's tags | are never written. So a point set here is not seen by another program |
 
@@ -142,7 +142,7 @@ A point is known by its track's `uid`, its kind, its slot and whose it is, and c
 [library.md](library.md#7-two-libraries-kept-alike), which is not agreed yet:
 
 - one slot changed by a person on both sides. Where that is one slot of a swap the other still crosses, so that a swap may end as half of one: a point lost, or there twice
-- a loop or a stored cue point put on each side into a slot that was free. No press's time crosses, so proposed: all such points of the track, from both sides, are taken together in the order of their places, of two loops that begin at one the shorter first, and the same one on both sides once. Each has its own slot if that is still free, else the first that is free on both sides. So it comes out the same on both. A change that waited for its drive, where a computer wrote meanwhile, goes by the same: a point that was put by this order, a clear and a move by place
+- a loop or a stored cue point put on each side into a slot that was free. No press's time crosses, so proposed: all such points of the track, from both sides, are taken together in the order of their places, of two loops that begin at one the shorter first, and the same one on both sides once. Each has its own slot if that is still free, else the first that is free on both sides. With none free, those last in the order are not kept, and that is said. So it comes out the same on both. A change that waited for its drive, where a computer wrote meanwhile, goes by the same: a point that was put by this order, a clear and a move by place
 - a start set on one side and an end on the other that meet the wrong way round. Neither is used then, until a person sets one
 
 ## The row
