@@ -514,7 +514,7 @@ pub const Keeper = struct {
     }
 
     /// Removes the files of a name of these that the library names no more. One that cannot be
-    /// removed stays until the next time, and is no error.
+    /// removed, as a folder cannot, stays until the next time, and is no error.
     fn sweep(self: *Keeper, all: []const []const store.Row, in_use: ?u32) Io.Cancelable!void {
         var packs: std.StaticBitSet(core.constants.store.packs_most + 2) = .empty;
         packs.set(self.filling);
@@ -523,7 +523,6 @@ pub const Keeper = struct {
         again: while (true) {
             var names = self.dir.iterate();
             while (names.next(self.io) catch |e| return if (e == error.Canceled) error.Canceled else {}) |is| {
-                if (is.kind != .file) continue;
                 const old = if (Names.number(.tracks, is.name)) |number|
                     in_use != number
                 else if (Names.number(.waveforms, is.name)) |number|
@@ -1365,6 +1364,10 @@ test "a file of a name of these that nothing names is removed, and no other" {
     // one that came meanwhile is not written over. What is no file stays
     try held.write("tracks-1.arrow", "x", 0);
     try held.tmp.dir.createDir(testing.io, "tracks-9.arrow", .default_dir);
+    for (20..40) |n| {
+        var buffer: [32]u8 = undefined;
+        try held.write(Names.of(.tracks, @intCast(n), &buffer), "x", 0);
+    }
     try keeper.settle(.none);
     try testing.expectEqual(2, (try held.library.inUse()).?.store);
     try held.tmp.dir.deleteDir(testing.io, "tracks-9.arrow");
@@ -1732,6 +1735,11 @@ test "a full disk says so and leaves no part of a store, and the last small plac
     try held.make();
     defer held.end();
     var row = trackOf(1, "a.mp3");
+    // more than is gathered for one write, so that the first comes from inside the writer
+    const long = try testing.allocator.alloc(u8, constants.write_bytes + 1000);
+    defer testing.allocator.free(long);
+    @memset(long, 'x');
+    row.texts.set(.comment, long);
     try held.put(row);
     const made: Made = .of(10);
     var keeper, var rows = try held.open();
@@ -1847,4 +1855,87 @@ test "an opening makes sure of what it read, before it lets anything go" {
         try testing.expect(try sqlite.step(turn));
         try testing.expectEqual(@as(i64, @intCast(time + 1)), sqlite.columnInt(turn, 0));
     }
+}
+
+test "a commit that failed and was made all the same: the store it named is the one that is read" {
+    var held: Held = undefined;
+    try held.make();
+    defer held.end();
+    var row = trackOf(1, "a.mp3");
+    try held.put(row);
+    const made: Made = .of(10);
+    var keeper, var first = try held.open();
+    defer first.deinit(testing.allocator);
+    defer keeper.close();
+    try held.keep(&keeper, &row, made.pictures(&row));
+    try keeper.settle(.none);
+    // the store is open from here on
+    try testing.expectEqualDeep(Places.of(&row), try keeper.placesOf(row.audio.?.key));
+    row.texts.set(.title, "another");
+    try held.put(row);
+    {
+        var now = try keeper.rows(testing.allocator);
+        defer now.deinit(testing.allocator);
+        const written = try keeper.writeStore(1, now.list, .none);
+        try held.library.begin();
+        try held.library.use(written, now.through);
+        try held.library.commit();
+    }
+    try held.keep(&keeper, &row, made.pictures(&row));
+    var rows = try keeper.rows(testing.allocator);
+    defer rows.deinit(testing.allocator);
+    try expectRows(&.{row}, rows.list);
+}
+
+test "a sound's pictures are found one by one, wherever one of its tracks has them" {
+    var held: Held = undefined;
+    try held.make();
+    defer held.end();
+    var keeper, var first = try held.open();
+    defer first.deinit(testing.allocator);
+    defer keeper.close();
+    const key: ids.AudioKey = .from(99);
+    // one in the store, and of the changes the first has none
+    for ([_]?u32{ 5, null, null }, [_]?store.PackPlace{ null, null, .{ .pack = 1, .at = 0 } }, 1..) |its_small, its_rows, n| {
+        var name: [8]u8 = undefined;
+        var row = trackOf(n, try std.fmt.bufPrint(&name, "{d}.mp3", .{n}));
+        row.audio.?.key = key;
+        row.small = its_small;
+        row.rows = its_rows;
+        try held.put(row);
+        if (n == 1) try keeper.settle(.none);
+    }
+    try testing.expectEqualDeep(Places{ .small = 5, .rows = .{ .pack = 1, .at = 0 } }, try keeper.placesOf(key));
+}
+
+test "a pack that was filled and is let go by a settling is not written to any more" {
+    var held: Held = undefined;
+    try held.make();
+    defer held.end();
+    var row = trackOf(1, "a.mp3");
+    try held.put(row);
+    const made: Made = .of(10);
+    var keeper, var first = try held.open();
+    defer first.deinit(testing.allocator);
+    defer keeper.close();
+    keeper.filling = 2;
+    try held.keep(&keeper, &row, made.pictures(&row));
+    try testing.expectEqual(2, row.whole.?.pack);
+    try held.take(0, "a.mp3");
+    try keeper.settle(.none);
+    row = trackOf(2, "b.mp3");
+    try held.put(row);
+    try held.keep(&keeper, &row, made.pictures(&row));
+    try testing.expectEqual(1, row.whole.?.pack);
+    try made.expect(&keeper, &row);
+}
+
+test "a database that has a track twice among its changes is refused" {
+    var held: Held = undefined;
+    try held.make();
+    defer held.end();
+    try held.put(trackOf(1, "a.mp3"));
+    for ([_][]const u8{ "CREATE TABLE other AS SELECT * FROM pending", "DROP TABLE pending", "ALTER TABLE other RENAME TO pending", "INSERT INTO pending SELECT * FROM pending", "UPDATE pending SET number = rowid" }) |sql|
+        try sqlite.exec(held.over.db, sql);
+    try testing.expectError(error.Unreadable, held.open());
 }

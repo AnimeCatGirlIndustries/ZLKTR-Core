@@ -821,8 +821,11 @@ test "nothing that was asked keeps another program from writing, nor a commit th
     _ = try library.uid();
     try sqlite.exec(other.db, write);
     _ = try library.inUse();
+    try sqlite.exec(other.db, write);
     _ = try library.small();
+    try sqlite.exec(other.db, write);
     _ = try library.lastPending();
+    try sqlite.exec(other.db, write);
     _ = try library.file(0, "a.mp3");
     try sqlite.exec(other.db, write);
     // a row that is given back holds it, until it is let go
