@@ -24,6 +24,7 @@ numbers and the machine's thresholds. A recording run again through the two give
 | spec:deck/jog#coast-nothing "does nothing until it has been still" | `free`, with `coasting` |
 | spec:deck/jog#nudge-bends "by more the faster the turn, to a limit" | `nudgePpm` |
 | spec:deck/jog#nudge-becomes-held "held, from where the deck is as that turn begins" | `turned`, in `nudge`, which keeps the way the platter left its rest |
+| spec:deck/jog#nudge-paused "the platter does nothing until it has been still" | `tick`: a nudge whose motor has come to rest is `free`, with `coasting` |
 | spec:deck/jog#through-first "that ends and the deck is moved through" | `turned`, with SHIFT: `scrub` |
 | spec:deck/jog#through-ends "else the platter is the motor's, coasting" | `unshifted` |
 | spec:deck/jog#second-way, spec:deck/jog#second-stopped, spec:deck/jog#way-changed | [all rim](#all-rim): `Seen.rim` |
