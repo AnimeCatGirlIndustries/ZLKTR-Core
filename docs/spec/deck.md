@@ -122,6 +122,7 @@ events with the jog's replies by the time at which each happened.
 | `brake_ms`, `start_ms`, `lift_ms` | a time | that time |
 | `slip` | | `slip` turned over, or `instant` with the modifier down |
 | `jog_mode` | | `rim` turned over ([all rim](jog.md#all-rim)) |
+| `track_back` | | the place, to the track's start ([deck-search.md](deck-search.md#the-tracks-start)) |
 | `quantize` | on or off | set. One control may be for several decks, so a press says what they are to have |
 | `reverse`, `reverse_up` | | the direction, or a rev slip |
 | `loop_in`, `loop_in_up`, `loop_out`, `loop_out_up`, `four_beat`, `four_beat_up`, `reloop` | | the loop |
@@ -167,7 +168,7 @@ table then says what follows. One caller adds to it: `jumpBy`, for a stopped dec
 | `loop_call`: a stored loop called | the loop's start | the one called, playing | ends | ends | yes | `cue` |
 | `jump`: a jump of beats, a tap of a search | stays | moves with the deck | stays | ends | yes | `jump` |
 | the same, for a stopped deck's step of a search | stays | stays where it is. Where the step takes the deck out by the end that its direction wraps at, left, still set | ends where the loop is left, with what kept the deck away | ends | yes | `jump` |
-| `scan`: a skip of a search kept up | stays | left, still set | ends, with what kept the deck away | ends | yes | `jump` |
+| `scan`: a skip of a search kept up, and back to the track's start | stays | left, still set | ends, with what kept the deck away | ends | yes | `jump` |
 | `slip`: slip's return | stays | stays | ends | ends | yes | `slip`, where the place is another |
 | `platter`: a held record at rest, a move through the track | stays | stays | stays | stays | no: the place is the platter's | none |
 

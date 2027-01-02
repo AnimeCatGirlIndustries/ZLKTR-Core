@@ -709,7 +709,7 @@ fn anything(p: *Player, r: std.Random) D.Event {
             .tempo_range_kept => .{ .tempo_range_kept = r.uintLessThan(u8, control.tempo.ranges_ppm.len + 1) },
             .search => .{ .search = oneOf(r, sent.Search) },
             .search_up => .{ .search_up = oneOf(r, sent.Search) },
-            inline .tempo_reset, .loop_in, .loop_out, .reloop, .four_beat, .loop_store, .loop_delete, .slip, .released, .loop_in_up, .loop_out_up, .four_beat_up, .tempo_range, .reverse, .reverse_up, .jog_mode => |bare| @unionInit(Command, @tagName(bare), {}),
+            inline .tempo_reset, .loop_in, .loop_out, .reloop, .four_beat, .loop_store, .loop_delete, .slip, .released, .loop_in_up, .loop_out_up, .four_beat_up, .tempo_range, .reverse, .reverse_up, .jog_mode, .track_back => |bare| @unionInit(Command, @tagName(bare), {}),
         } },
     }
     return .wake;
@@ -736,7 +736,7 @@ fn moves(was: D.Deck, event: D.Event) bool {
         .wake => was.holds.waiting(),
         .reply => |reply| reply.pressed.cue or reply.pressed.cue_up or reply.edges.moved != 0,
         .command => |command| switch (command) {
-            .load, .pad, .pad_up, .pad_mode, .search_up, .loop_call, .reloop, .loop_in, .loop_out, .four_beat, .released => true,
+            .load, .pad, .pad_up, .pad_mode, .search_up, .loop_call, .reloop, .loop_in, .loop_out, .four_beat, .released, .track_back => true,
             else => false,
         },
     };

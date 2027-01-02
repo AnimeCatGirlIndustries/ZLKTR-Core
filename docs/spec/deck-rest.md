@@ -9,7 +9,7 @@ What is designed for the model of a deck and not built. Each part joins the page
 
 | Definition | Here |
 |---|---|
-| spec:deck/track-search#next, spec:deck/track-search#previous, spec:deck/track-search#to-the-start, spec:deck/track-search#keeps-playing, spec:deck/track-search#its-own-points, spec:deck/track-search#waits | [another track](#another-track) |
+| spec:deck/track-search#next, spec:deck/track-search#previous, spec:deck/track-search#keeps-playing, spec:deck/track-search#its-own-points, spec:deck/track-search#waits | [another track](#another-track) |
 | spec:deck/track-search#repeats | the same: a key's hold, timed as [a deck's others](deck.md#what-is-kept-up) |
 
 ## Interfaces
@@ -32,13 +32,12 @@ What is designed for the model of a deck and not built. Each part joins the page
 
 ### Another track
 
-`track-next` asks for the track after, and `track-previous` for the one before, or the start of the deck's own when it is
-more than 2 s in. What answers is whoever holds the tracks in memory, from the two neighbours that it has and from
+`track-next` asks for the track after, and `track-previous` for the one before when the deck is 2 s into its own or less. What answers is whoever holds the tracks in memory, from the two neighbours that it has and from
 nothing else. A list is never asked on a key's path: after each change the holder asks for the new neighbours, which in
 a library may take a query.
 
 The switch is made when the neighbour is in memory. A key's repeats past one that waits are dropped. Back to the track's
-own start needs no list and always works.
+own start needs no list and is built ([deck-search.md](deck-search.md#the-tracks-start)).
 
 ### A strip touched
 
