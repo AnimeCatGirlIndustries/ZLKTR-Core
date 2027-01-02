@@ -1018,7 +1018,7 @@ const Rig = struct {
     }
 
     /// The opening by hand, from the codec and pairing: version, a pairing by the code
-    /// shown, the root attached as `root_fid`, the auth fid clunked.
+    /// shown, its confirmation read, the root attached as `root_fid`, the auth fid clunked.
     fn attach(self: *Rig) !void {
         const uname = "5555666677778888";
         const uid: Uid = .from(0x5555_6666_7777_8888);
@@ -1030,8 +1030,9 @@ const Rig = struct {
         var response: [cpace.response_bytes]u8 = undefined;
         pair.response.encode(&response);
         _ = (try self.ask(3, .{ .twrite = .{ .fid = 99, .offset = 0, .data = &response } })).rwrite;
-        _ = (try self.ask(4, .{ .tattach = .{ .fid = root_fid, .afid = 99, .uname = uname, .aname = "" } })).rattach;
-        _ = (try self.ask(5, .{ .tclunk = .{ .fid = 99 } })).rclunk;
+        _ = (try self.ask(4, .{ .tread = .{ .fid = 99, .offset = 0, .count = 100 } })).rread;
+        _ = (try self.ask(5, .{ .tattach = .{ .fid = root_fid, .afid = 99, .uname = uname, .aname = "" } })).rattach;
+        _ = (try self.ask(6, .{ .tclunk = .{ .fid = 99 } })).rclunk;
     }
 
     fn ask(self: *Rig, tag: u16, message: p.Message) !p.Message {

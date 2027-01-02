@@ -370,6 +370,8 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
         fn tattach(self: *Self, host: *Host, area: []u8, tag: u16, m: p.Tattach) Outcome {
             if (self.find(m.fid) != null) return self.refuse(area, tag, .fid_in_use);
             if (m.afid == p.no_fid or self.auth.stage != .accepted or self.auth.fid != m.afid) return self.refuse(area, tag, .not_paired);
+            // sealed from the confirmation's read: an attach without it would be a session in the clear
+            if (!self.sealed) return self.refuse(area, tag, .not_paired);
             if (self.freeFidCount() == 0) return self.refuse(area, tag, .out_of_memory);
             const slot = self.reserve(tag, .attach, m.fid) orelse return self.refuse(area, tag, .busy);
             const peer: Peer = .{ .client = self.auth.client, .proved = self.auth.proved, .binding = self.keyed.?.binding }; // accepted, so keyed
@@ -932,6 +934,25 @@ test "an attach without a pairing, and a uname that is no uid, are refused" {
     rig.host.shown = cpace.Shown.issue(1, rig.host.now);
     _ = try rig.ask(3, .{ .tauth = .{ .afid = 9, .uname = client_uname, .aname = "" } });
     try rig.refusedWith(4, .{ .tattach = .{ .fid = 0, .afid = 9, .uname = client_uname, .aname = "" } }, "not_paired");
+}
+
+test "an attach before the confirmation is read is refused: its session would not be sealed" {
+    var rig: Rig = .{};
+    _ = try rig.ask(p.no_tag, .{ .tversion = .{ .msize = big, .version = "9P2000" } });
+    rig.host.shown = cpace.Shown.issue(123_456, rig.host.now);
+    _ = try rig.ask(1, .{ .tauth = .{ .afid = 9, .uname = client_uname, .aname = "" } });
+    const challenge = (try rig.ask(2, .{ .tread = .{ .fid = 9, .offset = 0, .count = 100 } })).rread.data;
+    const pair = try cpace.pair("123456", try cpace.Challenge.decode(challenge[0..cpace.challenge_bytes]), client_uid, @splat(0x22));
+    var response: [cpace.response_bytes]u8 = undefined;
+    pair.response.encode(&response);
+    _ = (try rig.ask(3, .{ .twrite = .{ .fid = 9, .offset = 0, .data = &response } })).rwrite;
+
+    const attach: p.Message = .{ .tattach = .{ .fid = 0, .afid = 9, .uname = client_uname, .aname = "" } };
+    try rig.refusedWith(4, attach, "not_paired");
+    try testing.expect(rig.server.sealing() == null);
+    _ = (try rig.ask(5, .{ .tread = .{ .fid = 9, .offset = 0, .count = 100 } })).rread;
+    try testing.expect(rig.server.sealing() != null);
+    _ = (try rig.ask(6, attach)).rattach;
 }
 
 test "a Tauth in the server's own name is refused before a challenge is offered" {
