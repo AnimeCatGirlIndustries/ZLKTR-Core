@@ -54,6 +54,15 @@ pub const Layout = struct {
     /// The space between the question box's two buttons. The box is the pairing's, its lines at
     /// the pairing's heights and a menu row apart, its buttons as wide as the pairing's CANCEL.
     question_button_gap: comptime_int,
+    /// The progress of a tool: how far under the menu's top each of its lines is, and its bar,
+    /// whose height is the last.
+    progress_heading_top: comptime_int,
+    progress_keep_top: comptime_int,
+    progress_step_top: comptime_int,
+    progress_bar_top: comptime_int,
+    progress_figures_top: comptime_int,
+    progress_said_top: comptime_int,
+    progress_bar_height: comptime_int,
     /// The frames a second a deck's places are in.
     rate: comptime_int,
     /// The screen's one blink, counted in panel refreshes.
@@ -105,6 +114,13 @@ pub const for_tests: Layout = .{
     .pairing_left_gap = 16,
     .pairing_name_gap = 4,
     .question_button_gap = 40,
+    .progress_heading_top = 16,
+    .progress_keep_top = 48,
+    .progress_step_top = 96,
+    .progress_bar_top = 120,
+    .progress_figures_top = 144,
+    .progress_said_top = 192,
+    .progress_bar_height = 16,
     .rate = 44_100,
     .blink_frames = 15,
     .overlay_hide_ns = 1_500_000_000,

@@ -28,6 +28,9 @@ pub const Effect = extern struct {
         /// Of the asker: the question answered, its number in `generation`, and in `row` 1 for
         /// a yes and 0 for a no.
         answered,
+        /// Of the progress's holder: the tool is to be stopped, and how it ended has been read.
+        stop,
+        read,
     };
 
     /// A row of the page that was seen, so that a page gone since names no other file.

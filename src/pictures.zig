@@ -20,6 +20,9 @@ const Case = struct {
     browser: ?Scene.browser.Shown = null,
     pairing: ?Scene.pairing.Pairing = null,
     question: ?Scene.question.Shown = null,
+    progress: ?Scene.progress.Shown = null,
+    /// A program's that has no decks.
+    alone: bool = false,
     panels: [2]Scene.overlay.PanelView = .{ .{}, .{} },
     /// What the selection's mark is on, while it shows.
     mark: ?core.ui.Target = null,
@@ -146,6 +149,22 @@ const cases = [_]Case{
     .{ .name = "question-guarded", .decks = both, .question = .{ .words = &format } },
     .{ .name = "question-under-a-panel", .decks = both, .panels = .{ .{ .overlay = whole_panel }, .{} }, .question = .{ .words = &format } },
     .{ .name = "question-ended", .decks = both, .question = .{ .words = &format, .ended = true } },
+    .{ .name = "menu-alone", .alone = true, .menu = .{ .tabs = &tabs, .tab = 1, .rows = &mixer_rows } },
+    .{ .name = "progress", .alone = true, .progress = .{
+        .heading = "INITIALISE THE DRIVE IN USB 2",
+        .keep = "KEEP THE UNIT ON AND THE DRIVE IN",
+        .step = "STEP 3 OF 3  READS THE FILES",
+        .bar = .{ .done = 1_204, .of = 4_096 },
+        .figures = "1,204 OF 4,096 FILES, 3 COULD NOT BE READ",
+        .said = &.{"NOTHING NEW FOR 12 S"},
+        .is = .stoppable,
+    }, .mark = .{ .kind = .progress, .index = @backingInt(Scene.targets.ProgressPart.stop) } },
+    .{ .name = "progress-stopping", .alone = true, .progress = .{ .heading = "INITIALISE THE DRIVE IN USB 2", .keep = "KEEP THE UNIT ON AND THE DRIVE IN", .step = "STEP 3 OF 3  READS THE FILES", .bar = .{ .done = 1_204, .of = 4_096 }, .figures = "1,204 OF 4,096 FILES", .is = .stopping } },
+    .{ .name = "progress-ended", .alone = true, .progress = .{
+        .heading = "UPDATE",
+        .said = &.{ "STOPPED. THE UNIT WAS CHANGED", "THE STICK WAS PULLED", "START THE UPDATE AGAIN HERE. IT GOES ON FROM WHAT THE UNIT HOLDS", "UNTIL IT IS DONE THE UNIT MAY START THIS MENU AND NOT THE PLAYER" },
+        .is = .ended,
+    } },
     .{ .name = "dark", .dark = true },
 };
 
@@ -208,11 +227,12 @@ const Picture = draw.reference.Picture;
 fn paint(picture: Picture, case: Case, track: *const Track) void {
     var list: screen.List = .empty;
     if (case.dark) screen.ground(&list) else screen.build(&list, .{
-        .decks = .{ .views = &case.decks, .panels = &case.panels },
+        .decks = if (case.alone) null else .{ .views = &case.decks, .panels = &case.panels },
         .menu = case.menu,
         .browser = case.browser,
         .pairing = if (case.pairing) |*p| p else null,
         .question = case.question,
+        .progress = case.progress,
         .selection = case.mark,
     }, frame);
     std.debug.assert(list.dropped == 0);
