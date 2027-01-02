@@ -606,6 +606,7 @@ fn misheard(t: *const Turn, names: *const [block]f32) ?[]const u8 {
         .loaded => |now| now,
     };
     const was = t.before.track.loaded;
+    if (t.stepped.deck.rim and was.transport == .playing and t.stepped.deck.platter == .held) return "a jog that is all rim holds no record that plays";
     // off its track's start and going on back: on its first frame still, and nothing of it heard
     const off_start = std.meta.eql(now.at, Position.before_start);
     if (off_start and (was.at.fixed() != 0 or t.walked.walked.made != 0)) return "a deck off its start is on its first frame, silent";

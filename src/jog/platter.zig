@@ -274,6 +274,12 @@ pub fn Of(comptime jog: tracker.Jog, comptime rate: u32) type {
             return held;
         }
 
+        /// A record held when its deck plays and its jog is all rim: PLAY pressed with the wheel
+        /// turning. It goes to the motor's speed from the one it has.
+        pub fn takenUp(jog_: *const Tracker, seen: Seen) Spin {
+            return spinFrom(jog_, seen, false);
+        }
+
         /// A hold by motion, anchored at a reply and where the deck was then.
         fn holdAt(count: i64, frame: i64) Held {
             return .{ .anchor_count = count, .anchor_frame = frame, .follow = count, .by = .motion };
@@ -315,6 +321,17 @@ pub fn Of(comptime jog: tracker.Jog, comptime rate: u32) type {
             };
         }
 
+        /// The jog's way changed, to all rim (`rim`) or back: a record held is let go as if the
+        /// hand left it, held by a touch or by motion; and back, a hand on the top then holds it,
+        /// and a wheel that turns is judged anew, from its next turn. `seen` in either way.
+        pub fn wayChanged(state: State, jog_: *const Tracker, seen: Seen, rim: bool) Moved {
+            var felt_ = seen;
+            felt_.rim = false;
+            if (rim) return if (state == .held) touched(state, jog_, felt_, false) else .{ .state = state };
+            if (jog_.touch) return touched(state, jog_, felt_, true);
+            return .{ .state = if (state == .nudge) .{ .free = .{} } else state };
+        }
+
         /// A hold that a touch confirms: by the switch from here, nothing waiting to let go.
         fn confirmed(held: Held) Held {
             var by_touch = held;
@@ -335,14 +352,14 @@ pub fn Of(comptime jog: tracker.Jog, comptime rate: u32) type {
             if (seen.felt(jog_.touch)) return .{ .state = state };
             const way: i2 = if (moved > 0) 1 else -1;
             return switch (state) {
-                .free => |free| if (free.coasting) .{ .state = state } else blk: {
+                // all rim, a running motor is bent by whatever the wheel does, a coast too
+                .free => |free| if (free.coasting and !(seen.rim and seen.running())) .{ .state = state } else blk: {
                     // from rest: the count before this turn, and where the deck was at this reply
                     const rest: Rest = .{ .count = (jog_.count - moved) * one, .frame = atTime(seen, time), .way = way };
                     if (!seen.running() or (!seen.rim and @abs(jog_.speed) > handSpeed(seen.limits)))
                         break :blk .{ .state = .{ .held = holdAt(rest.count, rest.frame) }, .noted = .hold_by_motion };
                     break :blk .{ .state = .{ .nudge = .{ .rest = rest } } };
                 },
-                // all rim, it is bent by whatever the wheel does
                 .nudge => |nudge| if (seen.rim) .{ .state = state } else if (way != nudge.rest.way or @abs(jog_.speed) > handSpeed(seen.limits))
                     .{ .state = .{ .held = holdAt(nudge.rest.count, nudge.rest.frame) }, .noted = .hold_by_motion }
                 else
@@ -432,14 +449,14 @@ pub fn Of(comptime jog: tracker.Jog, comptime rate: u32) type {
         }
 
         /// What the clock alone moves, at the block's time `t` on the platter: a nudge or a coast
-        /// ending when the platter is still; an untouched hold (let go on a motor at rest, or begun
+        /// ending when the platter is still, a nudge with its motor too; an untouched hold (let go on a motor at rest, or begun
         /// by motion) ending once the platter has been still for the release time, Free on a motor
         /// at rest and a spin to the tempo on a running one; a provisional spin confirmed.
         pub fn tick(state: State, jog_: *const Tracker, seen: Seen, t: MonoNs) Moved {
             const still = jog_.at(t).speed == 0;
             return switch (state) {
                 .free => |free| .{ .state = .{ .free = .{ .coasting = free.coasting and !still } } },
-                .nudge => if (still) .{ .state = .{ .free = .{} } } else .{ .state = state },
+                .nudge => if (still or !seen.running()) .{ .state = .{ .free = .{} } } else .{ .state = state },
                 .held => |held| blk: {
                     const release = @as(u64, seen.limits.release_ms) * ns_per_ms;
                     if (!seen.felt(jog_.touch) and (held.off != null or held.by == .motion)) {

@@ -142,7 +142,7 @@ motor.
 | `free`, coasting | an untouched turn | `free`: nothing |
 | `free`, coasting | the platter still | `free`, not coasting |
 | `nudge` | faster than the hand's speed, or turned the other way | `held` by motion, anchored where the nudge began |
-| `nudge` | the platter still | `free` |
+| `nudge` | the platter still, or the motor at rest | `free` |
 | `held` | the touch off, the motor running | `spin`, provisional for `release_ms` |
 | `held` | the touch off, the motor at rest | `held`, let go |
 | `held`, let go or by motion | the touch on | `held` by the touch, its anchor kept |
@@ -165,17 +165,20 @@ and what the deck moved in between is not given back.
 ### All rim
 
 A jog has a second way, in which its top does not stop the record. The deck has it as its own state, `rim`, turned
-over by the command `jog_mode` and kept through a load. It changes what the platter is told and no state of it:
+over by the command `jog_mode` and kept through a load. The platter's states are the same ones:
 
 | | While the jog is all rim |
 |---|---|
 | The touch | is not felt: a turn with a hand on the top is an untouched turn, and wherever a state asks whether it is touched it is not |
-| A turn, the motor running | is a `nudge`, however fast, and stays one when it turns the other way. The bend goes by the speed as it is, up to `nudge_most_ppm` |
+| A turn, the motor running | is a `nudge`, however fast, and stays one when it turns the other way: of a `free` platter that coasts too. The bend goes by the speed as it is, up to `nudge_most_ppm` |
+| A record held as its deck begins to play (PLAY pressed with the wheel turning) | goes to the motor's speed from the one it has, a `spin`, before a block of it is heard |
 | A turn, the motor at rest | is a hold by motion, as an untouched one is |
 | A platter slowed in a `spin` | is no hand, and the record goes on to the motor's speed |
 | A turn with SHIFT | is a `scrub` |
 
-With a hand on the top as the way is changed, the record is let go as if the touch went off, or held as if it came on.
+`wayChanged` is the platter's part of the command. To all rim, a record held, by the touch or by motion, is let go as
+if the touch went off. Back, a hand on the top holds the record as if the touch came on, and a `nudge` with no hand there
+is `free`: the wheel's next turn is judged from where it is then.
 While a loop's end has the jog, the platter learns of it when it has the jog again.
 
 ### A hand before its touch

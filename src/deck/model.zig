@@ -1331,16 +1331,11 @@ pub fn Of(comptime d: Description) type {
                     },
                     .jog_mode => {
                         to.rim = !deck.rim;
-                        // a hand on the jog then is put on the record, or taken off it. While a
-                        // loop's end has the jog the platter is told when it has it again
-                        if (jog_.touch and adjustingOf(deck) == null) {
-                            var seen = seenOf(deck, limits, wake_ns);
-                            seen.rim = false;
-                            const moved = Platter.touched(deck.platter, jog_, seen, !to.rim);
-                            to.platter = moved.state;
-                            return .{ .deck = to, .noted = moved.noted };
-                        }
-                        return .{ .deck = to };
+                        // while a loop's end has the jog the platter is told when it has it again
+                        if (adjustingOf(deck) != null) return .{ .deck = to };
+                        const moved = Platter.wayChanged(deck.platter, jog_, seenOf(deck, limits, wake_ns), to.rim);
+                        to.platter = moved.state;
+                        return .{ .deck = to, .noted = moved.noted };
                     },
                     .quantize => |on| {
                         to.quantize = on;
@@ -2459,6 +2454,8 @@ pub fn Of(comptime d: Description) type {
                     // a spin whose deck has stopped is the platter followed until it is still, not a
                     // wind-down of the deck's own
                     if (begun.platter == .spin and playing.transport == .stopped) begun.platter = .{ .held = Platter.released(jog_, seenOf(deck, limits, wake_ns)) };
+                    // and a jog that is all rim holds no record that plays
+                    if (begun.platter == .held and deck.rim and playing.transport == .playing) begun.platter = .{ .spin = Platter.takenUp(jog_, seenOf(deck, limits, wake_ns)) };
                     // a jump that waits for its beat and can wait no longer is made before the
                     // platter is read, so a hold goes on from the point
                     var went: ?Cut = null;
@@ -4104,7 +4101,9 @@ test "JOG MODE with a hand on the jog: its record is let go as by the hand lifte
     const loaded = nextOf(deck, &no_marks, &h.jog, deck_limits, load, 3 * ms).deck;
     try testing.expect(loaded.rim and loaded.platter == .free);
     // pressed again with the hand still there: held from where the deck is
-    deck = nextOf(deck, &no_marks, &h.jog, deck_limits, pressed, 20 * ms).deck;
+    const back = nextOf(deck, &no_marks, &h.jog, deck_limits, pressed, 20 * ms);
+    try testing.expectEqual(platter.Noted.letgo_taken_back, back.noted.?);
+    deck = back.deck;
     try testing.expect(!deck.rim and !D.view(&deck).rim);
     try testing.expectEqual(platter.By.touch, deck.platter.held.by);
     try testing.expectEqual(@as(i64, @intCast(deck.track.loaded.at.fixed())), deck.platter.held.anchor_frame);
@@ -4112,6 +4111,99 @@ test "JOG MODE with a hand on the jog: its record is let go as by the hand lifte
     other.touch = false;
     const free = nextOf(lifted, &no_marks, &other.jog, deck_limits, pressed, 21 * ms).deck;
     try testing.expectEqualDeep(lifted.platter, free.platter);
+}
+
+test "JOG MODE with the wheel turning untouched: a playing deck's record held by that turn goes to the tempo, and the turn bends it at once; a stopped one's stays the wheel's until PLAY, and then goes to the tempo too" {
+    for ([_]bool{ true, false }) |playing| {
+        var deck = if (playing) play(longTrack()).deck else longTrack();
+        deck.track.loaded.frames = 1 << 30;
+        deck.track.loaded.at = .{ .frame = 1_000_000 };
+        var h = handAt(&deck, 0);
+        var wake: u64 = 1 * ms;
+        var t = wake;
+        const turnFor = struct {
+            fn of(hand: *Hand, d: *D.Deck, at: *u64, block_at: *u64, replies: usize) !void {
+                for (0..replies) |_| {
+                    at.* += 1 * ms;
+                    while (block_at.* < at.*) : (block_at.* += block_ns) {
+                        _ = hand.block_(d, block_at.*);
+                        if (d.rim and d.track.loaded.transport == .playing) try testing.expect(d.platter != .held);
+                    }
+                    hand.reply(d, at.*, -2, periodFor(550));
+                }
+            }
+        }.of;
+        try turnFor(&h, &deck, &t, &wake, 10);
+        try testing.expectEqual(platter.By.motion, deck.platter.held.by);
+        deck = nextOf(deck, &no_marks, &h.jog, deck_limits, .{ .command = .jog_mode }, t).deck;
+        try turnFor(&h, &deck, &t, &wake, 10);
+        if (!playing) {
+            try testing.expect(deck.platter == .held and deck.track.loaded.step < 0);
+            deck = play(deck).deck;
+        }
+        // the lift's time and the start's over, the wheel turning back all the while
+        try turnFor(&h, &deck, &t, &wake, 2_000);
+        try testing.expect(deck.platter == .nudge);
+        const bent = unit - deck.track.loaded.step;
+        try testing.expect(bent > 0 and bent <= @divTrunc(unit * deck_limits.nudge_most_ppm, 1_000_000) + 1);
+    }
+}
+
+test "JOG MODE back while the wheel bends a playing deck: a fast turn holds the record where the deck is then, and not where the bend began" {
+    var deck = told(play(longTrack()).deck, .jog_mode);
+    var h = handAt(&deck, 0);
+    var wake: u64 = 1 * ms;
+    var t = wake;
+    for (0..40) |_| {
+        t += 1 * ms;
+        while (wake < t) : (wake += block_ns) _ = h.block_(&deck, wake);
+        h.reply(&deck, t, 3, periodFor(800));
+    }
+    try testing.expect(deck.platter == .nudge);
+    deck = nextOf(deck, &no_marks, &h.jog, deck_limits, .{ .command = .jog_mode }, t).deck;
+    const here: i64 = @intCast(deck.track.loaded.at.fixed());
+    h.reply(&deck, t + 1 * ms, 3, periodFor(800));
+    // what the deck has played since that turn's reply is less than a block
+    try testing.expectEqual(platter.By.motion, deck.platter.held.by);
+    try testing.expect(@abs(deck.platter.held.anchor_frame - here) <= @as(i64, block_frames) << 32);
+}
+
+test "a wheel that bends a deck as it is paused moves the record once the motor is at rest, in either way" {
+    for ([_]bool{ false, true }) |rim| {
+        var deck = play(longTrack()).deck;
+        if (rim) deck = told(deck, .jog_mode);
+        var h = handAt(&deck, 0);
+        var wake: u64 = 1 * ms;
+        var t = wake;
+        for (0..40) |n| {
+            if (n == 20) {
+                try testing.expect(deck.platter == .nudge);
+                deck = play(deck).deck;
+            }
+            t += 1 * ms;
+            while (wake < t) : (wake += block_ns) _ = h.block_(&deck, wake);
+            h.reply(&deck, t, 1, periodFor(200));
+        }
+        try testing.expect(deck.platter == .held and deck.track.loaded.step > 0);
+    }
+}
+
+test "all rim, the way is the deck's with no track on it and with a loop's end in hand: a hand on the top holds nothing of the track loaded then, and JOG MODE there is the platter's when the jog is its own again" {
+    var deck = told(.{}, .jog_mode);
+    var h = handAt(&deck, 0);
+    h.press(&deck, 1 * ms, true);
+    try testing.expect(deck.platter == .free);
+    deck = command_(deck, .{ .load = .{ .of = lane0, .frames = long_frames } }).deck;
+    try testing.expect(deck.platter == .free);
+    try testing.expect(command_(deck, .unload).deck.rim);
+
+    h = looping(&deck);
+    deck = told(told(deck, .jog_mode), .loop_out);
+    h.press(&deck, 1 * ms, true);
+    deck = nextOf(deck, &no_marks, &h.jog, deck_limits, .{ .command = .jog_mode }, 1 * ms).deck;
+    try testing.expect(!deck.rim and deck.platter == .free);
+    deck = nextOf(deck, &no_marks, &h.jog, deck_limits, .{ .command = .loop_out_up }, 2 * ms).deck;
+    try testing.expect(deck.platter == .held);
 }
 
 test "all rim, a record on its way back is not caught by a braking hand, and a move with SHIFT ends with nothing held under the hand" {
