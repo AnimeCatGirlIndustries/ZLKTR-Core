@@ -65,8 +65,9 @@ A load's `no_stick` comes of no error: its drive or its desktop is not there.
 ## Waveforms
 
 [`model/waveform.zig`](../../src/model/waveform.zig). One column format for every
-waveform: `Column`, four bytes in a file and in memory alike: `peak` (the largest
+waveform that is drawn today: `Column`, four bytes in a file and in memory alike: `peak` (the largest
 absolute sample) and `low`, `mid`, `high` (the same in [each band](waveform.md#the-bands)), each 0 to 255.
+A small picture's column is `Tinted`, two bytes: `peak`, and `value`, [where the sound lies](waveform.md#the-spectral-value).
 
 | Waveform | Columns | Is |
 |---|---|---|

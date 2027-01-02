@@ -15,6 +15,8 @@
 //!   waveform the overview and a window of detail rows, made from the frames a chunk at a time,
 //!            and a whole track's rows with their bands, in order
 //!   bands    the sound split into a column's low, mid and high
+//!   spectral where a sound lies between low and high, from transforms of it, as one byte
+//!   pictures the whole track in 1,024 columns and in 96, each a peak and a spectral value
 //!   convert  a file's frames at a player's rate, a chunk at a time through the resampler
 //!   sample   a sample as a 24-bit word: the scale, and the one way a float becomes a word
 //!   form     a track in a deck's page form as a file: where its parts lie, its mark, its words
@@ -33,6 +35,8 @@ pub const tail = @import("audio/tail.zig");
 pub const picture = @import("audio/picture.zig");
 pub const waveform = @import("audio/waveform.zig");
 pub const bands = @import("audio/bands.zig");
+pub const spectral = @import("audio/spectral.zig");
+pub const pictures = @import("audio/pictures.zig");
 pub const convert = @import("audio/convert.zig");
 pub const sample = @import("audio/sample.zig");
 pub const form = @import("audio/form.zig");
@@ -59,6 +63,8 @@ test {
     _ = picture;
     _ = waveform;
     _ = bands;
+    _ = spectral;
+    _ = pictures;
     _ = convert;
     _ = sample;
     _ = form;

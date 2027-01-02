@@ -39,7 +39,7 @@ src/
   tags.zig           where an audio file's tags are and what they hold
   audio.zig          the index of audio/
   audio/             a file's header: header.zig, pcm.zig, chunks.zig, wav.zig, aiff.zig, flac.zig, mp3.zig, tail.zig, picture.zig;
-                     its samples: sample.zig, decoding.zig, convert.zig, waveform.zig, bands.zig;
+                     its samples: sample.zig, decoding.zig, convert.zig, waveform.zig, bands.zig, spectral.zig, pictures.zig;
                      the form a file is served in: form.zig, form_tags.zig, converting.zig,
                      form_file.zig
   mp3.zig            MP3 frames decoded by the vendored minimp3: its own module, `zlktr_mp3`, linking C

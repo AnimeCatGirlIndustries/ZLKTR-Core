@@ -1,6 +1,6 @@
 # The sizes of a track's waveform
 
-**Built**: the peaks of a whole track in 1,024 columns, and of rows at 100 a second in a window round the playhead; and a track's rows with their bands at any number a second, which nothing calls yet ([waveform.md](waveform.md)). Nothing is kept on a drive, and no other part of this page is built.
+**Built**: the peaks of a whole track in 1,024 columns, and of rows at 100 a second in a window round the playhead; and a track's rows with their bands at any number a second, and its two small pictures, which nothing calls yet ([waveform.md](waveform.md)). Nothing is kept on a drive, and no other part of this page is built.
 
 Decided (relayed, 2027-01-02): a track's pictures are made when it is analysed, and kept. A small one is only ever a waveform, and each of its columns has a spectral value, which is drawn as a hue, every hue looking equally strong.
 The [spectrogram](spectrogram.md) can be chosen in the large one's place. The fine rows are 200 a second for now, to be changed if they do not serve. The direction given, and not a fixed rule: of the large one the fine rows alone are kept, and every
@@ -25,9 +25,9 @@ Each has its form's number, and the rows' rate is one constant. So a later rate 
 | Column `c` of 1,024 | is the frames from `c` × the track's / 1,024, rounded down, to the next one's, as [built](waveform.md). Of the small one the same with 96 |
 | The peak | the greatest sample, as [built](waveform.md) |
 | The bands | [waveform.md](waveform.md#the-bands)'s |
-| The spectral value | [waveform.md](waveform.md#the-spectral-value-proposed)'s: where the column's sound lies between 40 Hz, which is 1, and 16 kHz, 255 |
+| The spectral value | [waveform.md](waveform.md#the-spectral-value)'s: where the column's sound lies between 40 Hz, which is 1, and 16 kHz, 255 |
 | A value of 0 | there is none: the column has no power, or no frame, and its peak is then 0; or its weighed power comes to none, as of sound too faint or that never swings; or its sound was read by a player alone. One with a peak and no value is drawn in the plain ink, so it is told from sound that is all low |
-| The small one's values | are made in the pass from [the same sums](waveform.md#the-spectral-value-proposed), and not from the 1,024's |
+| The small one's values | are made in the pass from [the same sums](waveform.md#the-spectral-value), and not from the 1,024's |
 
 ### Drawn at another size
 

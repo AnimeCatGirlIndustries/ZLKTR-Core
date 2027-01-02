@@ -15,6 +15,16 @@ pub const Column = extern struct {
     high: u8,
 };
 
+/// A column of a picture of the whole track, as it is kept for a strip or for a list's row
+/// (docs/spec/waveform-sizes.md). Two bytes, in this order.
+pub const Tinted = extern struct {
+    /// As `Column.peak`.
+    peak: u8,
+    /// Where the sound lies, 1 the lowest to 255 the highest (docs/spec/waveform.md, The
+    /// spectral value); 0 where that is not known.
+    value: u8,
+};
+
 /// The whole track, whatever its length.
 pub const Overview = [constants.waveform.overview_columns]Column;
 
@@ -36,6 +46,7 @@ pub fn rowFrame(row: u32, rate_hz: u32, per_second: u32) u64 {
 comptime {
     std.debug.assert(@sizeOf(Column) == constants.waveform.column_bytes);
     std.debug.assert(@alignOf(Column) == 1);
+    std.debug.assert(@sizeOf(Tinted) == 2 and @alignOf(Tinted) == 1);
 }
 
 test "a detail row is a hundredth of a second of the file's own audio" {

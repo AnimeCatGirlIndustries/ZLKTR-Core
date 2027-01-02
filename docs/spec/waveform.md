@@ -14,6 +14,8 @@ pass over the file. Nothing calls it yet.
 | `src/audio.zig` | the map |
 | `audio/waveform.zig` | `level`, `Rows`, `Overview`, `Detail`: a peak to a column's byte; a whole track's rows with their bands; the overview made a chunk at a time; a window of detail rows made a chunk at a time and moved |
 | `audio/bands.zig` | `Bands`, `Parts`, `runIn`: the sound split into low, mid and high |
+| `audio/spectral.zig` | `Transform`, `Sums`: a transform's power weighed and summed, and the byte the sums come to |
+| `audio/pictures.zig` | `Pictures`: the whole track in 1,024 columns and in 96, each a peak and a [spectral value](#the-spectral-value) |
 
 | Caller | For |
 |---|---|
@@ -37,6 +39,9 @@ chunk's number 32 bits.
 | `Bands` | the filters' state, for one track in order | value |
 | `Parts` | a run of frames in its three bands: `low`, `mid`, `high` | view, the caller's memory |
 | `Rows` | a whole track's rows being made: the row in hand and where it ends | value |
+| `Transform` | a transform of both channels at once, with its room and its weights for a rate | value, about 80 KB |
+| `Sums` | the two sums of any number of transforms | value |
+| `Pictures` | both pictures being made: the frames the next transform needs, a transform, and each column's peak and sums | value, 161 KB |
 | `Sight` | the rows a display shows beside the playhead's own: `behind: u32`, before it in the track, `ahead: u32`, after it | value |
 
 | Function | Does | Effects |
@@ -44,6 +49,9 @@ chunk's number 32 bits.
 | `level(frames) u8` | the largest absolute sample of either channel among `frames`, as a column's peak: 256 a full scale, held to 255; a sample that is not a number 0 | none |
 | `Bands.begin(rate_hz)`, `split(frames, out: Parts)` | a track's split, from its start or from `runIn(rate_hz)` frames before the first wanted; then its next frames, however many at a time. A sample that is not a number counts as 0, and one past 8 times full scale as that | changes itself and `out` |
 | `Rows.begin(rate_hz, per_second)`, `take(frames, parts, last, out) u32` | the track's next frames and the same split: the rows they finish, in `out`, at most `Rows.most` of them. The track's last run, which may be empty, finishes its last row, whole or not | changes itself and `out` |
+| `Transform.begin(rate_hz)`, `sums(early, late) Sums` | ready for a rate that has points (`pointsOf`); then the sums around one frame, whatever came before, from as many frames as it has points, in two runs: so a player can make them in any order | changes itself |
+| `Sums.add(other)`, `value() u8` | put together; the byte | changes itself; none |
+| `Pictures.begin(rate_hz, frames) bool`, `take(run)`, `end(whole, small)` | a track of that many frames, which are then given in order, a run of any length at a time, and no more of them; then both pictures. False, and nothing begun, for a rate that has no transform: 0, or above 192,000 Hz | changes itself and the two |
 | `Overview.begin(frames: units.Frames)` | a track of that many frames, nothing of it taken in. Columns that cover no frame (a track shorter than its columns) are finished at once | changes only itself |
 | `Overview.chunk(number, frames) bool` | chunk `number`, `frames` its frames: each column it touches takes the larger of its peak and the chunk's within it. True when `filled` moved. A chunk taken in again changes nothing that was not already true | changes only itself |
 | `Detail.begin(frames: units.Frames, row_frames: u32, first: u32)` | a track of that many frames, rows of `row_frames` frames each (`model.waveform.detailRowFrames` of the frames' own rate), the window from row `first`. Rows past the track's end are silence, and made | changes only itself |
@@ -90,9 +98,9 @@ On a busy M1 the peaks and the bands of a minute of audio took 52 to 90 ms of pr
 **A row of 5 ms is shorter than half a cycle of a note under 100 Hz**, so the height of a steady one goes up and down from row to row, of the peak as of the low band: at 50 Hz to 0.71 of its
 greatest and at 40 Hz to 0.59. At 10 ms it is 1.0 and 0.95. Two rows put together have no more of it than one of 10 ms.
 
-## The spectral value (proposed)
+## The spectral value
 
-Not built. One number for a column of [the whole track's picture and the small one](waveform-sizes.md): where its sound lies between low and high, which a display turns into a hue.
+One number for a column of [the whole track's picture and the small one](waveform-sizes.md): where its sound lies between low and high, which a display turns into a hue.
 
 | | |
 |---|---|
@@ -103,7 +111,7 @@ Not built. One number for a column of [the whole track's picture and the small o
 | A column's value | 1 + 254 × the mean of its bins' places by their weights, rounded, a half going up. 0 is none: where the weights' sum is 0, and [where else](waveform-sizes.md#what-is-kept) |
 | Put together | two sums are kept, of the weights and of the weights × the places. Those of two parts added are those of the whole. So it is the mean and not the median, which has no such sums |
 | The sums are whole numbers, 64 bits | a transform's own two are added in `f32`, from its lowest bin to its highest, a tone at full scale in one channel being a power of 1. Each is then rounded once to a whole number of 2^-36, which is 108 dB under that tone, and only whole numbers are added from there. So a track cut anywhere and taken in any order gives the same byte. A sample counts as in the bands, 8 times full scale at the most |
-| A column with no transform in it, of a track under about 10 s | has those of the one nearest its middle |
+| A column with no transform in it, of a track under about 10 s | has those of the one nearest its middle, the earlier of two as near |
 
 It is the same for the same sound in any track: nothing in it is worked out from the track.
 
@@ -118,6 +126,8 @@ It is the same for the same sound in any track: nothing in it is worked out from
 
 At 0.8 a track's own columns are spread the widest, and the middle of all of them is nearest the middle of the scale. Weights by the ear's own curve (A) and by loudness in its bands were tried too, and neither spread
 them more in Hz: loudness least of all, 594 to 2,177 Hz. From one transform in five the value is 30 or more off in one column of 20, so none is left out.
+
+On a busy M1 both pictures of a minute of audio took 121 to 223 ms of processor time, nearly all of it the transforms. On the 15 tracks every column of the 1,024 had the value of a second implementation in 64 bits.
 
 ## What the rules ask, and how it meets them
 
@@ -142,6 +152,12 @@ In `src/audio/bands.zig`: the rows of a made sound at five rates, at 100 and 200
 however the sound is cut; a tone in the middle of each band is that band's alone, on an edge half in each, and between them by the filters' own law; rates with no sound above an edge; a click at a row's
 first and last frame; what any sound can leave after a run-in, and a row made from one, with a 30 Hz note at nearly full scale cut anywhere; a sample that is not a number; the filters empty after silence.
 
+In `src/audio/spectral.zig`: sums put together in any order and the byte they come to, its halves among them; a tone at full scale in one channel, a power of 1 at each count of points.
+
+In `src/audio/pictures.zig`: both pictures of a made sound at six rates, and of tracks shorter than their columns, against those of a second implementation (`tools/spectral_vectors.py`), to one step, and the same to the
+byte however the sound is cut; a tone's value, its place on the scale at any rate and loudness; a loud low sound beside a quiet high one and the other way round; a click at a column's first and last frame; silence, a sound that
+never swings, a column of no frame and a track of none; a sample that is not a number.
+
 In `src/audio/waveform.zig`: a peak as a column's byte; an overview's chunks in order, out of order
 and across columns, a track shorter than its columns, of no frames and past 32 bits of frames; a
 detail row in one chunk and across two, chunks out of order and twice, the window moved, every row in sight of a
@@ -151,7 +167,7 @@ past the track's end, a window begun at a later row, and another rate's rows.
 ## Open
 
 - The bands on a player: what the filters cost on the unit is not timed. Its rows are peaks alone until it is.
-- The spectral value is measured and not built.
+- What the spectral value costs on a player is not timed either.
 - A rate that is not a whole number of frames a row has no detail waveform in this format
   (`detailRowFrames` is null): the desktop makes none for such a file; the deck converts
   every file to 44,100 Hz first and never meets one.

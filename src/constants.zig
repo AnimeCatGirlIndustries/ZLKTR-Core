@@ -124,7 +124,7 @@ pub const signature = struct {
     pub const max_groups = 8;
 };
 
-/// Waveforms, as the analysis file stores them.
+/// Waveforms, as they are kept.
 pub const waveform = struct {
     /// Bytes in one column: a peak and three band levels.
     pub const column_bytes = 4;
@@ -137,6 +137,16 @@ pub const waveform = struct {
     /// begins, Hz. Kept columns are by these: another pair is another form of them.
     pub const low_edge_hz = 300;
     pub const high_edge_hz = 2_800;
+    /// Columns of the small picture, a list's row's: the whole track too.
+    pub const small_columns = 96;
+    /// A small picture's spectral value: the transforms a second, the frequencies its scale
+    /// goes from and to, and the power of the frequency that a bin's power is weighed by.
+    pub const spectral = struct {
+        pub const per_second = 100;
+        pub const low_hz = 40;
+        pub const high_hz = 16_000;
+        pub const weight = 0.8;
+    };
 };
 
 /// A track in a deck's page form, as a file (audio/form.zig). docs/spec/audio-form.md.
