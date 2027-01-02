@@ -99,7 +99,7 @@ own frames. Nothing makes them from a file, and nothing gives them to a deck.
 
 | Piece | Is |
 |---|---|
-| `model.marks.Marks` | a track's marks: `points: Points` and `grid: Grid`, in one rate's frames, and no pointer. About 3.3 KiB, so a deck holds it beside its state in memory of its own, as it holds its jog's tracker, and gives it to `next` by `*const`. Everything here writes one through a pointer and returns none |
+| `model.marks.Marks` | a track's marks: `points: Points` and `grid: Grid`, in one rate's frames, and no pointer. About 3.6 KiB, so a deck holds it beside its state in memory of its own, as it holds its jog's tracker, and gives it to `next` by `*const`. Everything here writes one through a pointer and returns none |
 | `model.marks.pointsOf(entries, rate_hz, length, out) u32` | Serato's markers (`serato.markers`' entries) made the model's: a cue's milliseconds its nearest frame at the file's rate, its index the hot cue's, a loop's two ends a stored loop; an entry out of the track, a loop whose end is not past its start or an index past the model's eight is left out, and how many were is returned. Serato stores no main cue: `Points.cue` stays undefined. A cue's colour and name are read by `serato.markers` and not kept by `Points` (Open) |
 | `model.marks.gridOf(object, tag_tempo, rate_hz, length, scratch, out)` | a track's grid from its tags. Serato's beat grid (the bytes `tags.readObject` gave) made the model's: each marker's seconds its nearest frame, its beats to the next the anchor's beat number, the first marker beat 0 and no bar stated, the last marker's tempo the tail. With no such object, or one of no marker, the tag's stated tempo (`tags.tempoAt`) is `Grid.tempo`. `Grid.none` with its reason otherwise: no source, more markers than a grid holds, a tempo out of range, markers that do not hold together (`Grid.holds`). The only float is Serato's own value, read once into whole frames and millionths of a beat a minute |
 | `Marks.at(from_hz, to_hz, to_length, out) u32` | the same points and grid in another rate's frames (`units.framesAt`, `units.beatFramesAt`), for a track `to_length` frames long there, which whoever converted the audio says: a deck converts once, at its load. Two points that land on one frame stay two; a point past the shorter track's last frame is held on it; a loop left with no frame is left out and counted; anchors that no longer rise, or leave the track, make the grid `none`, `malformed` |
@@ -134,7 +134,7 @@ cleared; `filled`, its file's marks taken).
 | `load`, `unload` | emptied, with what the deck had made its own: another track's marks are none of this one's |
 | `Event.marks`, the track's file's marks once the program has read them | taken once a load (`TrackMarks.fill`): each point of the file's the deck has neither set nor cleared, and the grid when there is none. A point the deck set stays, and one it cleared stays cleared. A loop the deck stored keeps the place it took, and the file's loop of that place is not taken. Marks sent again for the same load, and marks sent a deck with no track, change nothing |
 
-The deck is a value of 240 bytes at the most and the marks about 3 KiB, so `next` takes
+The deck is a value of 240 bytes at the most and the marks about 3.6 KiB, so `next` takes
 the deck by value and the marks by a pointer; what shows or keeps the marks reads them
 after `next`.
 

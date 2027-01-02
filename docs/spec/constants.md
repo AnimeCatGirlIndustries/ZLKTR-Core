@@ -22,7 +22,8 @@ name on a drive. The values are not repeated here: the file is the one place.
 | `audio` | how far the audio readers look, what a file must be for a deck to play it (a FLAC's largest block, the rates taken), and the bits of a sample as a word | [audio.md](audio.md); [convert.md](convert.md#a-sample-as-a-word) |
 | `tags` | how far the tag readers look: chunks, frames, blocks, comments, a comment's longest value | [tags.md](tags.md) |
 | `points` | hot cues, loops | Serato's format; the deck `deck/model/points.zig` |
-| `grid` | the most anchors | the deck `config.stream.grid_anchors`; Timing |
+| `grid` | the most anchors, and the most sections | the deck `config.stream.grid_anchors`; Timing; [timing.md](timing.md#a-tracks-bars) |
+| `signature` | the most units in a bar, the shortest note, the most groups | [timing.md](timing.md#a-signature) |
 | `tempo` | micro-beats a beat, the fraction of frames a beat, the tempo range | the Link SDK; the deck `deck/timing/units.zig` |
 | `waveform` | a column's bytes, the overview's columns | the deck's library plan; Display/GPU |
 | `audio_form` | a file in a deck's page form: its rate, the two chunks' names, layouts and fixed sizes, the most bytes of tags before the audio, the converter's version | [audio-form.md](audio-form.md) |

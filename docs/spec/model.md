@@ -83,13 +83,16 @@ consumers resample.
 [`model/grid.zig`](../../src/model/grid.zig). A track's beat grid as a union over its
 state: `none` carries why (a load's reason, never stored), `tempo` carries one tempo, and
 `grid` carries `Anchors`: at most 256, their frames and their beats as two arrays, a tail
-tempo, and the bar's first beat. `Grid.holds(length)` is the one check, so a reader of a
+tempo, and the sections its bars are counted by
+([timing.md](timing.md#a-tracks-bars)): at most 16, and one taken, 4/4 from beat 0, where
+a source states none. `Grid.holds(length)` is the one check, so a reader of a
 grid that holds checks nothing: anchors rising in frame and in beat inside the track, and
 every tempo some tempo, a beat of 1 to 2^24 frames (`constants.grid`) between each two
 anchors, in the tail and for a tempo alone, which is what bounds the readers' arithmetic. A
 reader given a frame no track has holds its answer at its type's end and never overflows. `Anchors.beatAt`, `frameAt` and `beatFrames` are exact in
-128-bit integers. A grid is about
-3 KiB and is placed, never put on a small stack.
+128-bit integers, and `beatOn` and `placeAt` are the first two to 2^-32 of a frame.
+`Grid.barAt(frame)` is where in its bars a frame is, null where no beat has a place. A grid is about
+3.4 KiB and is placed, never put on a small stack.
 
 ## Points
 

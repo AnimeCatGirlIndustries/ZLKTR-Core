@@ -11,6 +11,8 @@ const signature = @import("signature.zig");
 const Beats = units.Beats;
 const BeatFrames = units.BeatFrames;
 const Signature = signature.Signature;
+const One = signature.One;
+const Bar = signature.Bar;
 
 /// The machine's audio clock in frames, from the program's start and never reset. A type of
 /// its own: it is no place in a track and no count of a stream's.
@@ -44,18 +46,6 @@ pub const Moment = struct {
         if (number < 0 or number >> 32 > std.math.maxInt(u64)) return null;
         return .{ .frame = .from(@intCast(number >> 32)), .part = @truncate(@as(u128, @intCast(number))) };
     }
-};
-
-/// Who says where a bar begins, the surest first.
-pub const One = enum(u8) {
-    /// A person set it.
-    set = 0,
-    /// The file, a library or a clock's sender states it.
-    stated = 1,
-    /// An analysis of the audio found it.
-    found = 2,
-    /// Nothing says it: beat 0 is taken.
-    taken = 3,
 };
 
 pub const Clock = struct {
@@ -129,18 +119,17 @@ pub const Clock = struct {
     pub fn barAt(self: Clock, moment: Moment) Bar {
         const from = self.beatAt(moment) -| self.bar_from;
         const long = self.signature.bar();
-        return .{ .number = @divFloor(from, long), .place = self.signature.place(@mod(from, long)) };
+        return .{
+            .number = @divFloor(from, long),
+            .place = self.signature.place(@mod(from, long)),
+            .signature = self.signature,
+            .one = self.one,
+        };
     }
 
     fn tempoOn(self: Clock, since: i128) i128 {
         return if (since < 0) self.before else self.tempo;
     }
-};
-
-pub const Bar = struct {
-    /// 0 for the bar that begins at the clock's `bar_from`; below 0 before it.
-    number: i64,
-    place: signature.Place,
 };
 
 const testing = std.testing;
@@ -302,9 +291,12 @@ test "bars are counted from the one, before it too, in the clock's own signature
     var c: Clock = .begin(.at(441_000), at_120);
     c.signature = .{ .count = 7, .unit = 8, .units_a_beat = 2, .groups = .{ 2, 2, 3, 0, 0, 0, 0, 0 } };
     c.bar_from = units.beat;
+    c.one = .stated;
     const first = c.barAt(c.momentOf(units.beat).?);
     try testing.expectEqual(@as(i64, 0), first.number);
     try testing.expectEqual(@as(u8, 0), first.place.segment);
+    try testing.expectEqual(c.signature, first.signature);
+    try testing.expectEqual(One.stated, first.one);
     // the next bar begins three and a half beats on
     const second = c.barAt(c.momentOf(4_500_000).?);
     try testing.expectEqual(@as(i64, 1), second.number);

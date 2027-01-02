@@ -8,7 +8,7 @@
 //! frames and millionths of a beat a minute, and no float goes further.
 //!
 //! LIFETIME. `Marks` is a value with no pointer in it: it may be copied and published. It
-//! holds a `Grid`, about 3 KiB, so it is placed in memory reserved for it and written
+//! holds a `Grid`, about 3.4 KiB, so it is placed in memory reserved for it and written
 //! through a pointer, never returned onto a small stack.
 const std = @import("std");
 const units = @import("../units.zig");
@@ -17,6 +17,7 @@ const tags = @import("../tags.zig");
 const bounds = @import("../constants.zig").tags;
 const grid = @import("grid.zig");
 const points = @import("points.zig");
+const timing = @import("../timing.zig");
 
 const Frames = units.Frames;
 const Grid = grid.Grid;
@@ -63,7 +64,7 @@ pub const Marks = struct {
                 out.grid = .{ .grid = .{
                     .count = a.count,
                     .tail = units.beatFramesAt(a.tail, from_hz, to_hz),
-                    .bar_beat = a.bar_beat,
+                    .sections = a.sections,
                     .frames = undefined,
                     .beats = undefined,
                 } };
@@ -208,7 +209,6 @@ fn ofSerato(found: serato.BeatGrid, rate_hz: u32, length: Frames, out: *Grid) vo
     var made: grid.Anchors = .{
         .count = @intCast(count),
         .tail = units.beatFramesFromMicroBpm(rate_hz, @intCast(micro_bpm)),
-        .bar_beat = 0,
         .frames = undefined,
         .beats = undefined,
     };
@@ -309,7 +309,7 @@ test "Serato's grid: each marker an anchor, beats counted from the first, the la
     try testing.expectEqualSlices(Frames, &.{ 22_050, 374_850, 948_150 }, a.frames[0..3]);
     try testing.expectEqualSlices(u32, &.{ 0, 16, 48 }, a.beats[0..3]);
     try testing.expectEqual(units.beatFramesFromMicroBpm(44_100, 150_000_000), a.tail);
-    try testing.expectEqual(@as(u32, 0), a.bar_beat);
+    try testing.expectEqual(timing.Sections.taken, a.sections);
     try testing.expect(g.holds(44_100 * 60));
     // 16 beats in 8 s: the first stretch is 120 beats a minute, a beat every 22,050 frames
     try testing.expectEqual(@as(?Frames, 22_050 + 4 * 22_050), a.frameAt(4 * units.beat));
@@ -418,12 +418,23 @@ test "at a lower rate a point on the file's last frame stays in the track, two p
     try testing.expectEqual(Grid{ .tempo = units.beatFramesFromMicroBpm(44_100, 120_000_000) }, to.grid);
 }
 
+test "a track's bars at another rate are at the same beats" {
+    const from = try testing.allocator.create(Marks);
+    defer testing.allocator.destroy(from);
+    const to = try testing.allocator.create(Marks);
+    defer testing.allocator.destroy(to);
+    from.* = .{ .grid = .{ .grid = try grid.Anchors.of(&.{480}, &.{0}, units.beatFramesFromMicroBpm(48_000, 120_000_000)) } };
+    from.grid.grid.sections = try .of(&.{.{ .from = units.beat, .signature = .{ .count = 3, .unit = 4, .units_a_beat = 1 }, .one = .set }});
+    try testing.expectEqual(@as(u32, 0), from.at(48_000, 44_100, 441_000, to));
+    try testing.expectEqual(from.grid.grid.sections, to.grid.grid.sections);
+}
+
 test "a grid whose anchors fall on one frame at a lower rate is no grid there, and a reason why none stays" {
     const from = try testing.allocator.create(Marks);
     defer testing.allocator.destroy(from);
     const to = try testing.allocator.create(Marks);
     defer testing.allocator.destroy(to);
-    from.* = .{ .grid = .{ .grid = try grid.Anchors.of(&.{ 10, 11 }, &.{ 0, 1 }, units.beatFramesFromMicroBpm(96_000, 120_000_000), 0) } };
+    from.* = .{ .grid = .{ .grid = try grid.Anchors.of(&.{ 10, 11 }, &.{ 0, 1 }, units.beatFramesFromMicroBpm(96_000, 120_000_000)) } };
     _ = from.at(96_000, 8_000, 8_000, to);
     try testing.expectEqual(Grid{ .none = .malformed }, to.grid);
     from.grid = .{ .none = .too_many };

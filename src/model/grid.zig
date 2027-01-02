@@ -11,15 +11,17 @@
 //!
 //!
 //! LIFETIME. A `Grid` is a value with no pointer in it: it may be copied and published. It
-//! is about 3 KiB, so it is placed in memory reserved for it, never put on a small stack.
+//! is about 3.4 KiB, so it is placed in memory reserved for it, never put on a small stack.
 const std = @import("std");
 const constants = @import("../constants.zig");
 const units = @import("../units.zig");
 const points = @import("points.zig");
+const timing = @import("../timing.zig");
 
 const Beats = units.Beats;
 const BeatFrames = units.BeatFrames;
 const Frames = units.Frames;
+const Sections = timing.Sections;
 
 /// The most anchors a grid holds. A source with more is no grid, with that reason: it is
 /// never cut short.
@@ -39,23 +41,27 @@ pub const Why = enum(u8) {
     tempo_range = 3,
 };
 
+/// A place in a track finer than a frame: a frame, and 2^-32 parts of the way to the next.
+pub const Place = struct { frame: Frames, part: u32 = 0 };
+
 /// Anchors and the tempo after the last. Sorted, strictly increasing in frame and in beat;
 /// `count` in use, at least one in a grid that `holds`.
 pub const Anchors = struct {
     count: u16,
     /// The tempo after the last anchor, and before the first.
     tail: BeatFrames,
-    /// A beat that is a bar's first. A source that states no bar gives 0.
-    bar_beat: u32,
+    /// Where its bars are. A source that states none has them taken: 4/4 from beat 0.
+    sections: Sections = .taken,
     frames: [max_anchors]Frames,
     beats: [max_anchors]u32,
 
-    /// A grid of the anchors `frames` and `beats`, alike in length, and a tail tempo.
+    /// A grid of the anchors `frames` and `beats`, alike in length, and a tail tempo; its
+    /// bars taken.
     /// `TooMany` for more than `max_anchors`: refused, never cut.
-    pub fn of(frames: []const Frames, beats: []const u32, tail: BeatFrames, bar_beat: u32) error{TooMany}!Anchors {
+    pub fn of(frames: []const Frames, beats: []const u32, tail: BeatFrames) error{TooMany}!Anchors {
         std.debug.assert(frames.len == beats.len);
         if (frames.len > max_anchors) return error.TooMany;
-        var a: Anchors = .{ .count = @intCast(frames.len), .tail = tail, .bar_beat = bar_beat, .frames = undefined, .beats = undefined };
+        var a: Anchors = .{ .count = @intCast(frames.len), .tail = tail, .frames = undefined, .beats = undefined };
         @memcpy(a.frames[0..frames.len], frames);
         @memcpy(a.beats[0..beats.len], beats);
         return a;
@@ -68,19 +74,39 @@ pub const Anchors = struct {
     /// The track's beat at a frame. Before the first anchor the first stretch's tempo is
     /// carried backwards, so a beat before the grid's first is negative.
     pub fn beatAt(self: *const Anchors, frame: Frames) Beats {
-        const seg = self.segment(self.byFrame(frame));
-        const df: i128 = @as(i128, frame) - seg.frame;
-        // held at the type's ends for a frame no track has
-        return std.math.lossyCast(Beats, seg.beats() + @divFloor(df * seg.num, seg.den));
+        return self.beatOn(.{ .frame = frame });
     }
 
-    /// The first frame at which the track's beat is at least `at`; null when that beat
-    /// falls before the file's first frame.
+    /// The same at a place between two frames: the last whole micro-beat reached.
+    pub fn beatOn(self: *const Anchors, place: Place) Beats {
+        const seg = self.segment(self.byFrame(place.frame));
+        const df: i128 = @as(i128, place.frame) - seg.frame;
+        // held at the type's ends for a frame no track has
+        return std.math.lossyCast(Beats, seg.beats() + @divFloor(df * seg.num + ((seg.num * place.part) >> 32), seg.den));
+    }
+
+    /// The first frame at which the track's beat is at least `at`; null when that frame is
+    /// before the file's first. So a beat less than a frame before the file is at frame 0.
     pub fn frameAt(self: *const Anchors, at: Beats) ?Frames {
-        const seg = self.segment(self.byBeat(at));
-        const db: i128 = @as(i128, at) - seg.beats();
-        const frame = seg.frame + -@divFloor(-(db * seg.den), seg.num);
+        const first = self.reached(at);
+        const frame = first.whole + @intFromBool(first.part != 0);
         return if (frame < 0) null else std.math.lossyCast(Frames, frame);
+    }
+
+    /// The first place at which the track's beat is at least `at`, to a part of a frame; null
+    /// when that is before the file's first frame.
+    pub fn placeAt(self: *const Anchors, at: Beats) ?Place {
+        const first = self.reached(at);
+        return if (first.whole < 0) null else .{ .frame = std.math.lossyCast(Frames, first.whole), .part = first.part };
+    }
+
+    /// The same, before the file's first frame as well.
+    fn reached(self: *const Anchors, at: Beats) struct { whole: i128, part: u32 } {
+        const seg = self.segment(self.byBeat(at));
+        const over = (@as(i128, at) - seg.beats()) * seg.den;
+        // rounded up, so it may be a whole frame
+        const part = -@divFloor(-(@mod(over, seg.num) << 32), seg.num);
+        return .{ .whole = seg.frame + @divFloor(over, seg.num) + (part >> 32), .part = @truncate(@as(u128, @intCast(part))) };
     }
 
     /// The frame `by` micro-beats on from `frame`, or back from it when `by` is negative, to
@@ -171,7 +197,7 @@ pub const Grid = union(enum) {
     /// What a grid must be to be one, in a track `length` frames long, so that whoever
     /// reads it checks nothing: a tempo that is some tempo; anchors at least one and at
     /// most `max_anchors`, strictly increasing in frame and in beat, each inside the track,
-    /// and a tail that is some tempo. Some tempo is a beat of `beat_frames_min` to
+    /// a tail that is some tempo, and sections that hold. Some tempo is a beat of `beat_frames_min` to
     /// `beat_frames_max` frames, in every stretch between two anchors as in the tail: what
     /// the readers' arithmetic is bounded by. Work bounded by `max_anchors`.
     pub fn holds(self: *const Grid, length: Frames) bool {
@@ -179,7 +205,7 @@ pub const Grid = union(enum) {
             .none => return true,
             .tempo => |t| return someTempo(t),
             .grid => |*a| {
-                if (a.count == 0 or a.count > max_anchors or !someTempo(a.tail)) return false;
+                if (a.count == 0 or a.count > max_anchors or !someTempo(a.tail) or !a.sections.holds()) return false;
                 for (0..a.count) |i| {
                     if (a.frames[i] >= length) return false;
                     if (i == 0) continue;
@@ -200,6 +226,15 @@ pub const Grid = union(enum) {
     fn someTempo(tempo: BeatFrames) bool {
         const one = 1 << constants.tempo.beat_frames_fraction_bits;
         return tempo >= beat_frames_min * one and tempo <= beat_frames_max * one;
+    }
+
+    /// Where in the track's bars a frame is: what its beat pulse is drawn from. Null where
+    /// no beat has a place.
+    pub fn barAt(self: *const Grid, frame: Frames) ?timing.Bar {
+        return switch (self.*) {
+            .none, .tempo => null,
+            .grid => |*a| a.sections.barAt(a.beatAt(frame)),
+        };
     }
 
     /// Why a loop of beats is refused.
@@ -369,7 +404,7 @@ const at120 = units.beatFramesFromMicroBpm(44_100, 120_000_000);
 const at150 = units.beatFramesFromMicroBpm(44_100, 150_000_000);
 
 fn gridOf(frames: []const Frames, beats: []const u32, tail: BeatFrames) Grid {
-    return .{ .grid = Anchors.of(frames, beats, tail, 0) catch unreachable };
+    return .{ .grid = Anchors.of(frames, beats, tail) catch unreachable };
 }
 
 test "what a grid promises" {
@@ -413,7 +448,7 @@ test "more anchors than a grid holds are refused, never cut" {
         f.* = i;
         b.* = @intCast(i);
     }
-    try testing.expectError(error.TooMany, Anchors.of(&frames, &beats, at120, 0));
+    try testing.expectError(error.TooMany, Anchors.of(&frames, &beats, at120));
 }
 
 test "one anchor: the tail's tempo both ways from it" {
@@ -677,4 +712,69 @@ test "the tempo at a frame: the grid's in the stretch the frame is in, a tempo a
     try testing.expectEqual(@as(?BeatFrames, at150), g.beatFramesAt(10_000_000));
     try testing.expectEqual(@as(?BeatFrames, at120), (Grid{ .tempo = at120 }).beatFramesAt(5));
     try testing.expectEqual(@as(?BeatFrames, null), (Grid{ .none = .no_source }).beatFramesAt(5));
+}
+
+test "a place between two frames and the beat there, both ways, across a change of tempo and before the first anchor" {
+    const g = gridOf(&.{ 1_000, 23_050 + 1, 60_000 }, &.{ 0, 1, 3 }, units.beatFramesFromMicroBpm(44_100, 133_333_333));
+    const a = &g.grid;
+    // half of the first stretch's 22,051 frames
+    try testing.expectEqual(@as(Beats, 500_000), a.beatOn(.{ .frame = 12_025, .part = 1 << 31 }));
+    try testing.expectEqual(Place{ .frame = 12_025, .part = 1 << 31 }, a.placeAt(500_000).?);
+    try testing.expectEqual(@as(Frames, 12_026), a.frameAt(500_000).?);
+    try testing.expectEqual(@as(Beats, 499_999), a.beatOn(.{ .frame = 12_025, .part = (1 << 31) - 1 }));
+    var at: Beats = -45_000;
+    while (at < 9_000_000) : (at += 7_919) {
+        const p = a.placeAt(at) orelse continue;
+        try testing.expectEqual(at, a.beatOn(p));
+        const fixed = (@as(u128, p.frame) << 32 | p.part) - 1;
+        try testing.expectEqual(at - 1, a.beatOn(.{ .frame = @intCast(fixed >> 32), .part = @truncate(fixed) }));
+    }
+    // a beat on a frame is there and no part past it
+    try testing.expectEqual(Place{ .frame = 60_000 }, a.placeAt(3 * units.beat).?);
+    try testing.expectEqual(@as(?Place, null), a.placeAt(-1_000_000));
+    // a beat less than 2^-32 of a frame short of a frame is on it
+    const near = gridOf(&.{0}, &.{0}, 85233626202203);
+    try testing.expectEqual(Place{ .frame = 61550930025255 }, near.grid.placeAt(3101583767769133).?);
+}
+
+test "where a frame is in the track's bars; none with no beat's place" {
+    var g = gridOf(&.{1_000}, &.{0}, at120);
+    g.grid.sections = try .of(&.{.{ .from = units.beat, .signature = .{ .count = 3, .unit = 4, .units_a_beat = 1 }, .one = .set }});
+    try testing.expect(g.holds(10 * 44_100));
+    for (0..3) |n| {
+        const bar = g.barAt(1_000 + 22_050 * (1 + n) + 11_025).?;
+        try testing.expectEqual(@as(u8, @intCast(n)), bar.place.segment);
+        try testing.expectEqual(@as(u16, 1 << 15), bar.place.part);
+        try testing.expectEqual(@as(i64, 0), bar.number);
+    }
+    try testing.expectEqual(@as(?timing.Bar, null), (Grid{ .tempo = at120 }).barAt(0));
+    try testing.expectEqual(@as(?timing.Bar, null), (Grid{ .none = .no_source }).barAt(0));
+    // a grid is none with sections that are not
+    g.grid.sections.count = 0;
+    try testing.expect(!g.holds(10 * 44_100));
+}
+
+test "a grid whose first stretch gives way keeps its bars at the same sound" {
+    var whole = gridOf(&.{ 100, 88_300, 264_700 }, &.{ 0, 4, 14 }, at120);
+    whole.grid.sections = try .of(&.{
+        .{ .from = 2 * units.beat, .signature = .{ .count = 3, .unit = 4, .units_a_beat = 1 }, .one = .set },
+        .{ .from = 9 * units.beat, .signature = .common, .one = .stated },
+    });
+    // the same audio begun 50,000 frames later: its first anchor is before the file
+    var cut = gridOf(&.{ 38_300, 214_700 }, &.{ 4, 14 }, at120);
+    cut.grid.sections = whole.grid.sections;
+    var frame: Frames = 88_300;
+    while (frame < 500_000) : (frame += 997) try testing.expectEqual(whole.barAt(frame).?, cut.barAt(frame - 50_000).?);
+}
+
+test "a beat less than a frame before the file's first is at that frame, and to a part of a frame it is nowhere" {
+    // a track cut on its beat: beat 0 is 0.18 of a frame before it
+    const g = gridOf(&.{22_050}, &.{1}, units.beatFramesFromMicroBpm(44_100, 119_999_000));
+    try testing.expectEqual(@as(?Place, null), g.grid.placeAt(0));
+    try testing.expectEqual(@as(?Frames, 0), g.grid.frameAt(0));
+    try testing.expectEqual(@as(?Frames, 0), g.beatNear(5_000, 44_100));
+    try testing.expectEqual(@as(?Frames, 0), g.beatFrom(0, 44_100));
+    // a frame before it and more is before the file
+    const early = gridOf(&.{22_049}, &.{1}, at120);
+    try testing.expectEqual(@as(?Frames, null), early.grid.frameAt(0));
 }

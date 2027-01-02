@@ -88,6 +88,8 @@ pub const grid = struct {
     /// The most anchors a stored grid holds. A source with more is no grid: it is never
     /// cut short. The deck's `config.stream.grid_anchors`.
     pub const max_anchors = 256;
+    /// The most sections a stored grid holds, each with its signature. A first value.
+    pub const max_sections = 16;
     /// The shortest and the longest loop of beats, each a power of two of a beat: a 64th of
     /// a beat, the least a whole count of micro-beats gives, to 65,536 beats, more than an
     /// hour holds at the fastest tempo.

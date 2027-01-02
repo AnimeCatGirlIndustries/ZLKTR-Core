@@ -4589,7 +4589,7 @@ test "a hot cue under a hand: the deck is on its point and the hold goes on anch
 /// A track's marks with a grid of one tempo: a beat `beat_frames` frames long, the first on
 /// the track's first frame.
 fn marksAt(beat_frames: u32) Marks {
-    return .{ .grid = .{ .grid = grid.Anchors.of(&.{0}, &.{0}, @as(u64, beat_frames) << 32, 0) catch unreachable } };
+    return .{ .grid = .{ .grid = grid.Anchors.of(&.{0}, &.{0}, @as(u64, beat_frames) << 32) catch unreachable } };
 }
 
 /// A command sent a deck whose track has `marks`.
@@ -4760,7 +4760,7 @@ test "a manual loop is halved and doubled by its frames, with no grid: its end m
 
 test "a loop of beats halved and doubled is the grid's loop of half and twice the beats from its start: a quarter of a beat to 32 beats and back exactly, on a tempo no beat of which is a whole frame; made of two beats' frames by IN and OUT it is one too" {
     // 128 beats a minute at 44,100: 20,671.875 frames a beat, the first at frame 1,234
-    var marks: Marks = .{ .grid = .{ .grid = grid.Anchors.of(&.{1_234}, &.{0}, units.beatFramesFromMicroBpm(44_100, 128_000_000), 0) catch unreachable } };
+    var marks: Marks = .{ .grid = .{ .grid = grid.Anchors.of(&.{1_234}, &.{0}, units.beatFramesFromMicroBpm(44_100, 128_000_000)) catch unreachable } };
     const frames = 4_000_000;
     var deck = play(command_(.{}, .{ .load = .{ .of = lane0, .frames = frames } }).deck).deck;
     _ = renderBlocks(&deck, 3);
@@ -6857,7 +6857,7 @@ test "a paused deck stepped to or past the end of the loop it plays leaves the l
 }
 
 test "a tap whose beats land past every track is held to the track's last frame, as a jump of beats is" {
-    const far_marks: Marks = .{ .grid = .{ .grid = grid.Anchors.of(&.{ 0, std.math.maxInt(u64) - 1 }, &.{ 0, 1 }, @as(u64, 300) << 32, 0) catch unreachable } };
+    const far_marks: Marks = .{ .grid = .{ .grid = grid.Anchors.of(&.{ 0, std.math.maxInt(u64) - 1 }, &.{ 0, 1 }, @as(u64, 300) << 32) catch unreachable } };
     const landed = tap(playingAt384(), &far_marks, .forward);
     try testing.expectEqual(@as(?Refused, null), landed.refused);
     try testing.expectEqual(Position{ .frame = long_frames - 1 }, landed.deck.track.loaded.at);

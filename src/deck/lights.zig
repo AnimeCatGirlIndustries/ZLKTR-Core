@@ -328,7 +328,7 @@ const L = Of(TestView, test_rate);
 const beats = [2]Grid{ gridFrom(0), gridFrom(10_000) };
 const a_beat: u32 = test_rate / 2;
 fn gridFrom(comptime first: u32) Grid {
-    return .{ .grid = comptime @import("../model/grid.zig").Anchors.of(&.{first}, &.{0}, units.beatFramesFromMicroBpm(test_rate, 120_000_000), 0) catch unreachable };
+    return .{ .grid = comptime @import("../model/grid.zig").Anchors.of(&.{first}, &.{0}, units.beatFramesFromMicroBpm(test_rate, 120_000_000)) catch unreachable };
 }
 fn beat(first_half: bool) *const Grid {
     return &beats[@intFromBool(!first_half)];

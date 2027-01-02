@@ -27,7 +27,7 @@ capacities and operating-system services belong to the host.
 | From | Requirement |
 |---|---|
 | Library/Disk | one closed set of refusals for what crosses the wire, from the deck's refusals; take the file and format refusals now and leave the lane-shaped ones, which change with the deck kinds |
-| Library/Disk | the grid's stored form is the in-memory one: anchors `{frame: u64, beat: u32}`, at most 256, a tail tempo in Q32.32, `bar_beat` with a known flag, three states |
+| Library/Disk | the grid's stored form is the in-memory one: anchors `{frame: u64, beat: u32}`, at most 256, a tail tempo in Q32.32, at most 16 sections of 24 bytes, each where a bar begins, the signature from there and who says so, three states |
 | Timing | for the grid as the stored form: a stated little-endian layout with no implied padding, and a version; tied to the file's rate; `Why` is a load's reason, not stored; the generation and the table stay the deck's; a source with more than 256 anchors is no grid |
 | Library/Disk | format facts: 8 stems, 8 hot cues, 8 loops, the cue, 256 anchors, the waveform's [three sizes](spec/waveform-sizes.md), `deck.conf`'s 16 KiB, 9P's 32 KiB minimum message, a name's 765 bytes and a path's 4,096. The deck's own: the arena's page, the detail row and chunk, lanes, decks, the engine's rate, every thread and queue size |
 | Orchestrator | machine facts: the deck count, lanes a deck, any per-deck settings scope. "8 stems" may be one: the deck-kinds plan ties it to a deck's lanes |

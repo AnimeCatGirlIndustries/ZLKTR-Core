@@ -83,7 +83,7 @@ const Turn = struct {
 };
 
 /// The track's marks as its file has them: a grid from its first frame.
-const file_marks: model.Marks = .{ .grid = .{ .grid = grid.Anchors.of(&.{0}, &.{0}, beat << 32, 0) catch unreachable } };
+const file_marks: model.Marks = .{ .grid = .{ .grid = grid.Anchors.of(&.{0}, &.{0}, beat << 32) catch unreachable } };
 
 /// A deck being played.
 const Player = struct {

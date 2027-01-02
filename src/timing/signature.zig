@@ -12,7 +12,8 @@ const Beats = units.Beats;
 /// The most groups a bar is felt in.
 pub const max_groups = constants.signature.max_groups;
 
-pub const Signature = struct {
+/// In the form it is stored in: a byte each, and no padding.
+pub const Signature = extern struct {
     /// The upper number: the units in a bar.
     count: u8,
     /// The lower number: the note a unit is.
@@ -76,6 +77,31 @@ pub const Place = struct {
     /// whole number of beats the last one is cut short.
     beat: u8,
     beat_part: u16,
+};
+
+/// Who says where a bar begins, the surest first.
+pub const One = enum(u8) {
+    /// A person set it.
+    set = 0,
+    /// The file, a library or a clock's sender states it.
+    stated = 1,
+    /// An analysis of the audio found it.
+    found = 2,
+    /// Nothing says it: beat 0 is taken.
+    taken = 3,
+    /// A stored byte that is none of them: no section that holds has one.
+    _,
+};
+
+/// Where in the bars a beat is, of a track or of a clock: what a beat pulse is drawn from.
+pub const Bar = struct {
+    /// 0 for the bar that the first section begins with, or a clock's `bar_from`; below 0
+    /// before it.
+    number: i64,
+    place: Place,
+    /// The signature in force there, and who says where its bars begin.
+    signature: Signature,
+    one: One,
 };
 
 const testing = std.testing;

@@ -391,8 +391,8 @@ pub fn Of(comptime N: type) type {
             list.fill(.{ .x = l.x, .y = @intCast(top), .w = l.w, .h = @intCast(foot - top) }, ink, cover);
         }
 
-        /// The grid's beats the lane `l` shows about the deck's playhead, a line each: a bar's
-        /// first whole, the others fainter. None when there are more than the lane draws.
+        /// The grid's beats the lane `l` shows about the deck's playhead, a line each: one that
+        /// begins a bar whole, the others fainter. None when there are more than the lane draws.
         fn beats(list: *List, l: Rect, deck: *const DeckView, anchors: *const core.model.grid.Anchors) void {
             const unit = core.units.beat;
             // the track's frames at the lane's foot and at its top, time running up
@@ -408,7 +408,8 @@ pub fn Of(comptime N: type) type {
             while (beat <= to) : (beat += 1) {
                 const frame = anchors.frameAt(beat * unit) orelse continue;
                 if (frame > last) break;
-                const strong = @mod(beat - anchors.bar_beat, 4) == 0;
+                const place = anchors.sections.barAt(beat * unit).place;
+                const strong = place.segment == 0 and place.part == 0;
                 across(list, l, rowOf(deck.at, @intCast(frame)), 1, palette.beat, if (strong) whole else beat_cover);
             }
         }
@@ -543,7 +544,7 @@ pub fn Of(comptime N: type) type {
             // the first on the lane's foot row: as many beats in sight as there can be
             const l = lanes(.left);
             const foot: u64 = full.at - @as(u64, @intCast(@as(i32, l.y) + l.h - 1 - playhead_y)) * row_frames;
-            const grid: core.model.grid.Grid = .{ .grid = try .of(&.{foot}, &.{0}, core.units.beatFramesFromMicroBpm(44_100, 750_000_000), 0) };
+            const grid: core.model.grid.Grid = .{ .grid = try .of(&.{foot}, &.{0}, core.units.beatFramesFromMicroBpm(44_100, 750_000_000)) };
             full.grid = &grid;
             build(&list, &.{ full, full }, true);
             try testing.expectEqual(@as(u32, 0), list.dropped);
@@ -608,7 +609,7 @@ pub fn Of(comptime N: type) type {
             // a minute's track heard at 30 s; beats half a second apart (120 a minute, 50 rows),
             // the first at the track's start: the playhead is on beat 60, a bar's first
             const at = 30 * 44_100;
-            var grid: core.model.grid.Grid = .{ .grid = try .of(&.{0}, &.{0}, core.units.beatFramesFromMicroBpm(44_100, 120_000_000), 0) };
+            var grid: core.model.grid.Grid = .{ .grid = try .of(&.{0}, &.{0}, core.units.beatFramesFromMicroBpm(44_100, 120_000_000)) };
             const deck: DeckView = .{ .name = "A", .at = at, .frames = 60 * 44_100, .grid = &grid };
             build(&list, &.{ deck, .{} }, false);
             const drawn = lanesFills(&list, palette.beat, &fills);
@@ -619,12 +620,27 @@ pub fn Of(comptime N: type) type {
                 try testing.expectEqual(Rect{ .x = l.x, .y = @intCast(playhead_y - (beat - 60) * 50), .w = l.w, .h = 1 }, line.rect);
                 try testing.expectEqual(@as(u8, if (@mod(beat, 4) == 0) whole else beat_cover), line.cover);
             }
-            // the bar's first stated as beat 1: the bars' lines move by one
-            grid.grid.bar_beat = 1;
+            // in 3/4 from beat 1: the bars' lines are where that has them
+            grid.grid.sections = try .of(&.{.{ .from = core.units.beat, .signature = .{ .count = 3, .unit = 4, .units_a_beat = 1 }, .one = .set }});
             build(&list, &.{ deck, .{} }, false);
             for (lanesFills(&list, palette.beat, &fills), 0..) |line, n| {
-                try testing.expectEqual(@as(u8, if (@mod(58 + n, 4) == 1) whole else beat_cover), line.cover);
+                try testing.expectEqual(@as(u8, if (@mod(58 + n, 3) == 1) whole else beat_cover), line.cover);
             }
+            // in 7/8 every other bar begins between two beats, where there is no line: of the
+            // beats in sight only 63 begins one
+            const seven: core.timing.Signature = .{ .count = 7, .unit = 8, .units_a_beat = 2 };
+            grid.grid.sections = try .of(&.{.{ .from = 0, .signature = seven, .one = .set }});
+            build(&list, &.{ deck, .{} }, false);
+            for (lanesFills(&list, palette.beat, &fills), 0..) |line, n| {
+                try testing.expectEqual(@as(u8, if (58 + n == 63) whole else beat_cover), line.cover);
+            }
+            // and in 4/4 from there on, with a bar of it first, none does
+            grid.grid.sections = try .of(&.{
+                .{ .from = 0, .signature = seven, .one = .set },
+                .{ .from = 3_500_000, .signature = .common, .one = .set },
+            });
+            build(&list, &.{ deck, .{} }, false);
+            for (lanesFills(&list, palette.beat, &fills)) |line| try testing.expectEqual(beat_cover, line.cover);
             // near the track's end no beat is drawn past it: heard a second before the end, the
             // beats to the end and none beyond
             var ending = deck;
@@ -633,7 +649,7 @@ pub fn Of(comptime N: type) type {
             const to_end = lanesFills(&list, palette.beat, &fills);
             try testing.expectEqual(Rect{ .x = l.x, .y = playhead_y - 100, .w = l.w, .h = 1 }, to_end[to_end.len - 1].rect);
             // beats two rows apart (3,000 a minute): more in sight than the lane draws, so none
-            grid = .{ .grid = try .of(&.{0}, &.{0}, core.units.beatFramesFromMicroBpm(44_100, 3_000_000_000), 0) };
+            grid = .{ .grid = try .of(&.{0}, &.{0}, core.units.beatFramesFromMicroBpm(44_100, 3_000_000_000)) };
             build(&list, &.{ deck, .{} }, false);
             try testing.expectEqual(@as(usize, 0), lanesFills(&list, palette.beat, &fills).len);
             // a tempo alone has no beat's place, and no grid none
@@ -658,7 +674,7 @@ pub fn Of(comptime N: type) type {
             // every beat's place, the tempo changing at ten seconds from 120 to 174.5: the
             // playhead's stretch is said
             deck.tempo_ppm = 0;
-            grid = .{ .grid = try .of(&.{ 0, 10 * 44_100 }, &.{ 0, 20 }, core.units.beatFramesFromMicroBpm(44_100, 174_500_000), 0) };
+            grid = .{ .grid = try .of(&.{ 0, 10 * 44_100 }, &.{ 0, 20 }, core.units.beatFramesFromMicroBpm(44_100, 174_500_000)) };
             try testing.expectEqualStrings("120.00", bpmText(&deck, &buf).?);
             deck.at = 20 * 44_100;
             try testing.expectEqualStrings("174.50", bpmText(&deck, &buf).?);
