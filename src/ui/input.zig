@@ -11,14 +11,13 @@ pub const Action = enum(u8) {
     menu,
     /// Put up the file browser, or close it.
     browser,
-    /// Move the choice along the browser's page, or scroll the menu's rows: by `value` rows,
-    /// towards the end when positive.
+    /// Move the selection along the list it is in, by `value` places, towards the end when
+    /// positive: the browser's page, the menu's rows, a deck's panel's parts.
     next,
-    /// Enter the chosen row of the browser, where it can be entered.
+    /// Press the selection: what a finger's press on it does, but for the browser's chosen
+    /// row, which is entered.
     activate,
     /// The chosen file into the first or the second deck; with the browser closed, put it up.
-    /// This and `activate` on a row a wheel left out of sight bring the page back to it, and
-    /// do no more.
     load_first,
     load_second,
 };
@@ -30,7 +29,7 @@ pub const Input = extern struct {
     _: [3]u8 = @splat(0),
     of: Of,
 
-    pub const What = enum(u8) { action, touch, motion, button, wheel, device, tick };
+    pub const What = enum(u8) { action, touch, motion, button, wheel, device };
 
     /// Which field stands is `what`'s to say.
     pub const Of = extern union {
@@ -40,7 +39,6 @@ pub const Input = extern struct {
         button: Clicked,
         wheel: Wheel,
         device: Device,
-        tick: Tick,
         /// All of it, so that no byte of an input is padding left unwritten.
         bytes: [12]u8,
     };
@@ -62,12 +60,11 @@ pub const Input = extern struct {
     pub const Button = enum(u8) { primary, secondary, middle };
     /// A wheel's notches, positive towards a list's end.
     pub const Wheel = extern struct { notches: i32 };
-    /// Whether a device of a kind is there: gone is said when the last of its kind goes.
+    /// Whether a device of a kind is there: gone is said when the last of its kind goes,
+    /// and lets go what it held.
     pub const Device = extern struct { kind: Kind, present: bool };
     /// 0 is the keyboard's, proposed.
     pub const Kind = enum(u8) { pointer = 1 };
-    /// The time alone, sent when the model said one is due (`ui.due`).
-    pub const Tick = extern struct {};
 
     /// An input of the kind `what` that happened at `at`.
     pub fn happened(at: units.MonoNs, comptime what: What, value: @FieldType(Of, @tagName(what))) Input {
@@ -79,14 +76,13 @@ pub const Input = extern struct {
 
 comptime {
     std.debug.assert(@sizeOf(Input) == constants.ui.input_bytes);
-    for (.{ Input, Input.Asked, Input.Place, Input.Touch, Input.Motion, Input.Clicked, Input.Wheel, Input.Device, Input.Tick }) |T| @import("layout.zig").whole(T);
+    for (.{ Input, Input.Asked, Input.Place, Input.Touch, Input.Motion, Input.Clicked, Input.Wheel, Input.Device }) |T| @import("layout.zig").whole(T);
     std.debug.assert(@offsetOf(Input, "what") == 8);
     std.debug.assert(@offsetOf(Input, "of") == 12);
     std.debug.assert(@sizeOf(Input.Motion) == 8 and @offsetOf(Input.Motion, "dy") == 4);
     std.debug.assert(@sizeOf(Input.Clicked) == 2 and @offsetOf(Input.Clicked, "down") == 1);
     std.debug.assert(@sizeOf(Input.Wheel) == 4);
     std.debug.assert(@sizeOf(Input.Device) == 2 and @offsetOf(Input.Device, "present") == 1);
-    std.debug.assert(@sizeOf(Input.Tick) == 0);
 }
 
 const testing = std.testing;
@@ -137,7 +133,5 @@ test "a pointing device's inputs are their tag, three bytes of nothing, their in
     try testing.expectEqualSlices(u8, &(.{ 4, 0, 0, 0 } ++ int(@as(i32, -2)) ++ @as([8]u8, @splat(0))), tail(&turned));
     const here: Input = .happened(.from(1), .device, .{ .kind = .pointer, .present = true });
     try testing.expectEqualSlices(u8, &(.{ 5, 0, 0, 0, 1, 1 } ++ @as([10]u8, @splat(0))), tail(&here));
-    const tick: Input = .happened(.from(1), .tick, .{});
-    try testing.expectEqualSlices(u8, &(.{ 6, 0, 0, 0 } ++ @as([12]u8, @splat(0))), tail(&tick));
-    try testing.expectEqualSlices(u8, &int(@as(u64, 1)), std.mem.asBytes(&tick)[0..8]);
+    try testing.expectEqualSlices(u8, &int(@as(u64, 1)), std.mem.asBytes(&here)[0..8]);
 }

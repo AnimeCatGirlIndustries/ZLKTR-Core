@@ -157,26 +157,39 @@ pub fn Of(comptime N: type) type {
                 cell.centred(list, cell.rect(targets.browserRow(0)), m, palette.dim);
                 return;
             }
-            // The publications can arrive in either order. Never mark a different generation's
-            // row as the user's selection.
-            const current = shown.selection.generation == page.generation;
-            const first = if (current) @min(shown.selection.scroll, page.rows.len -| 1) else 0;
+            const first = if (shown.selection.generation == page.generation) @min(shown.selection.scroll, page.rows.len -| 1) else 0;
             for (0..targets.browser_rows_fit) |n| {
                 const index = first + n;
                 if (index >= page.rows.len) break;
                 const row = &page.rows[index];
                 const r = cell.rect(targets.browserRow(@intCast(n)));
                 list.fill(r, palette.cell, whole);
-                const chosen = current and index == shown.selection.selected;
-                if (chosen) cell.mark(list, r);
+                const chosen = chosenAt(shown, @intCast(n));
                 const y = r.y + @as(i16, @intCast((r.h - face.line) / 2));
                 list.text(&face.face, r.x + face.advance, y, row.name.slice(), name_w, if (chosen) palette.chosen else palette.label, whole);
                 // a present stick's EJECT is a target: in a cell of its own, in the label's ink
                 const end = cell.rect(targets.browserRowEnd(@intCast(n)));
                 const eject = ejects(row.what);
                 if (eject) list.fill(end, palette.panel, whole);
+                // the whole row's foot, over a stick's own cell too
+                if (chosen) cell.mark(list, r);
                 cell.centred(list, end, said(row.what), if (eject) palette.label else palette.dim);
             }
+        }
+
+        /// Whether the row `n` from the top of those shown is drawn as the one chosen. The
+        /// page and the choice are published apart and can arrive in either order, so no row
+        /// is while the choice is of another generation's page, and none while the page's
+        /// rows are not what is drawn.
+        pub fn chosenAt(shown: Shown, n: u8) bool {
+            const page = shown.page;
+            const choice = shown.selection;
+            return page.state == .ready and !choice.pending and choice.generation == page.generation and choice.selected < page.rows.len and choice.scroll +| n == choice.selected;
+        }
+
+        /// Whether that row is the one chosen and its right end ejects a stick.
+        pub fn ejectsAt(shown: Shown, n: u8) bool {
+            return chosenAt(shown, n) and ejects(shown.page.rows[shown.selection.selected].what);
         }
 
         fn enabled(part: targets.BrowserPart, shown: Shown) bool {
@@ -263,7 +276,7 @@ pub fn Of(comptime N: type) type {
             const t = @import("testing.zig").t0;
             const up: overlays.PanelView = .{ .vinyl = .{ .locked = true }, .overlay = (N.overlay_times.Times{}).adjust(t) };
             var list: List = .empty;
-            frame.build(&list, &.{ .{}, .{} }, null, .{ .selection = .{ .generation = 8, .selected = 10, .scroll = 7 }, .page = &page }, null, &.{ up, up }, .{ .x = layout.panel_width / 2, .y = layout.panel_height / 2 }, .{ .lit_ns = t + std.time.ns_per_s, .refresh = 0 });
+            frame.build(&list, &.{ .{}, .{} }, null, .{ .selection = .{ .generation = 8, .selected = 10, .scroll = 7 }, .page = &page }, null, &.{ up, up }, .{ .kind = .browser_row_end, .index = 3 }, .{ .lit_ns = t + std.time.ns_per_s, .refresh = 0 });
             try testing.expectEqual(@as(u32, 0), list.dropped);
             list.reset();
             build(&list, .{ .selection = .{ .generation = 7, .selected = 10, .scroll = 7 }, .page = &page });

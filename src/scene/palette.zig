@@ -35,6 +35,8 @@ pub const loop: draw.Ink = 12;
 pub const hot: draw.Ink = 13;
 /// The track's beats: a line across the lane at each of its grid's beats.
 pub const beat: draw.Ink = 14;
+/// The selection's mark: the frame round the target the hands are on.
+pub const focus: draw.Ink = 15;
 
 /// The colour of each ink, by its number: the design guide's, and the overlay's, chosen beside them (a grey a step above the columns, a
 /// step above that, a grey between the strip's and the columns', and the playhead mark's
@@ -59,10 +61,12 @@ pub const built_in = [_]Colour{
     .rgb(0xAB, 0x47, 0xBC),
     // the beats' blue grey, a choice (zlktr-xz's screen.md, "Cues and loops")
     .rgb(0xB0, 0xBE, 0xC5),
+    // the selection's white, a first value
+    .rgb(0xFF, 0xFF, 0xFF),
 };
 
 comptime {
     // an ink is its colour's place
     std.debug.assert(background == 0 and column == 1 and label == 2 and overview == 3 and position == 4 and playhead == 5 and lane == 6);
-    std.debug.assert(panel == 7 and cell == 8 and dim == 9 and chosen == 10 and cue == 11 and loop == 12 and hot == 13 and beat == 14 and built_in.len == 15);
+    std.debug.assert(panel == 7 and cell == 8 and dim == 9 and chosen == 10 and cue == 11 and loop == 12 and hot == 13 and beat == 14 and focus == 15 and built_in.len == 16);
 }

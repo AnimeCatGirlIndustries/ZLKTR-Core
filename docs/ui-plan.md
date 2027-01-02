@@ -2,7 +2,7 @@
 
 **Proposed.** Built of it: in step 3, Core's `ui` for the menu, the browser, the decks'
 panels and the pairing box, with ZLKTR-XZ's controls step as its caller; in step 4, the pointer:
-Core's model and cursor and ZLKTR-XZ's reader of pointing devices; in step 6,
+ZLKTR-XZ's reader of pointing devices and Core's selection, which they move; in step 6,
 ZLKTR-XZ's lights module as the writer of the erp controller's lights and the LEDs. The work that takes the projects from
 what [the audit](ui-audit.md) found to the contracts in [spec/ui.md](spec/ui.md),
 [spec/settings-store.md](spec/settings-store.md) and ZLKTR-XZ's
@@ -27,7 +27,7 @@ different answer changes the rows named.
 | 5 | The chosen drive pulled | the settings in force stay, with another drive in or none | the other drive's file applies | the events' table |
 | 6 | A chosen drive with a file | its values replace those there were, whatever was changed before; the ones that change the sound wait until no deck plays. Today, after any settings change, such a drive is ignored and then overwritten | the settings in force win and are written to it | the events' table |
 | 7 | Brightness and pointer rows | travel on the DJ's drive like every row, as levels each device maps | kept for one controller, which needs a store on it (decision 3) | "The rows added" |
-| 11 | The hotkeys | the table in [spec/ui.md](spec/ui.md#actions), as first values: a subset of keys, the arrows, enter, escape, tab, the letters and figures for text and the few bound to actions. A key outside the table does nothing, whatever a keyboard has | the owner's own table | `ui.keys` |
+| 11 | The rest of the keys | the rows of the table in [spec/ui.md](spec/ui.md#actions) that 19 does not settle, as first values. A key outside the table does nothing, whatever a keyboard has | the owner's own | `ui.keys` |
 | 14 | A controller writing to a drive nobody prepared | at the first change made while it is chosen it makes `.zlktr/` and `settings.conf` there, and nothing else | a controller saves only to a drive a desktop prepared | "The files" |
 | 15 | A settings file with a mistake in it. **Landed for a wrong line**, which costs itself alone and is kept as a comment by the next save. Proposed with it: the menu says how many and the first | a file too long is never written over: the settings in force stay and nothing is saved to that drive until the file is put right | a file too long replaced at the next change | the events' table |
 | 16 | How far brightness reaches | the panel continuously, by a slider on the settings screen, over the widest range the backlight trial shows the part to accept, each jog display in five, the keys' and pads' lights in two. Twelve key lights are wired on or off and cannot dim | a third lights level if a sitting shows every controller has one | "The rows added" |
@@ -37,13 +37,14 @@ Settled, kept for the rows that cite them by number:
 
 | # | Decision | As settled | The other choice | Changes |
 |---|---|---|---|---|
-| 2 | Which drive's settings are in force | the chosen [profile](spec/profiles.md#which-is-chosen)'s: a person chooses it by number, and that is decided. At a start the lowest number with a drive; one that arrives takes over from none | a drive arriving in USB 1 takes over at once | [settings-store.md](spec/settings-store.md#the-chosen-drive) |
+| 2 | Which drive's settings are in force | the chosen [profile](spec/profiles.md#which-is-chosen)'s: a person chooses it by number. Whether the settings follow that choice or the drive in the first socket is to be confirmed. At a start the lowest number with a drive; one that arrives takes over from none | a drive arriving in USB 1 takes over at once | [settings-store.md](spec/settings-store.md#the-chosen-drive) |
 | 1 | The dot folder's name. **`.zlktr`**, as [drive.md](spec/drive.md) has it | the one directory of ours on a drive; no constant names it until a program makes it | | none |
 | 8 | A name in a file that the program does not know. **Landed** | the line is wrong, sets nothing and is named; every other line applies, and a save keeps it where it stood as a comment ([config-file.md](spec/config-file.md)) | | none |
 | 9 | `deck.conf` at a drive's root. **Decided: not read**, as no form is kept for an earlier file | not read; the development drives are moved by hand | read once when the new file is absent, code kept for a file no released program wrote | none |
 | 10 | The controller called power. **Decided: `erp`** | `/dev/mcu-erp`, the schematic's name for it, in the kernel, the emulator and the controller's program (the kernel's task `mculink.node-names`, done). Still to do: described everywhere as the decks' and power controller (the kernel's and the emulator's prose in step 6), and in step 6 the outputs' names as the mute's release | `mcu-decks`, which describes more and hides the supply's role; or no rename | audit, Names |
 | 12 | This plan and the deck's foundation plan (ZLKTR-XZ's `docs/components/deck/foundation-plan.md`) both rework the controls thread and the step. **Settled by the split the foundation plan states** | split by what a thing is. A deck's controls, its key rules and its lights' rule are the foundation plan's, which takes the per-deck half of the step to Core and leaves it the menu, the browser, the touch screen, the mixer and pairing. That interface half is this plan's, with the keyboard and the pointer. The lights module is the one place both route through: a deck's light state in from Core's `deck.lights`, the levels and their settings from this plan's step 6. Steps 1 and 2 here move no deck behaviour; on a file both change, the second to land rebases | one plan that orders both | steps 3 and 6 |
 | 13 | The two programs' ports. **Landed: one, 5640** | `constants.ninep.port`, which an unprivileged process can bind and both programs' defaults read | | none |
+| 19 | The keys that move about. **Settled** | `control`+`tab` between the views, `tab` between the objects, `escape` back, `shift`+`escape` and `home` to the decks, `super`+`space` the search on a controller, `super` and a figure a profile ([spec/ui.md](spec/ui.md#actions)) | | none |
 | 17 | The table's system class. **Landed: removed** | a venue's pinned setting, deferred, is a wrong line by a reason of its own ([config-file.md](spec/config-file.md), its gap) | | none |
 
 ## Blockers and gaps
@@ -130,32 +131,32 @@ touches to them ([spec/ui.md](spec/ui.md)). Left:
 
 Core, then ZLKTR-XZ, on step 3, in two halves.
 
-**The pointer**, built. In Core: the pointer's model (the inputs
-`motion`, `button`, `wheel`, `device` and `tick`; the cursor, its hiding and `ui.due`; a
-click as a touch's press; a wheel on the browser and the menu) and its drawing
-(`ui.cursor`, and the arrow `scene.screen.build` draws last) ([spec/ui.md](spec/ui.md)).
-In ZLKTR-XZ: the controls thread finds the touch panel's device and each pointing device by
-one look at its start and by the kernel's event after; a pointing device's node is opened
-and closed by the thread's ring's worker and read with the kernel's stamps, its buttons'
-levels afresh after a loss; the step is given the motion summed, for motion alone no more
-often than once in `motion_ms`, a button and the wheel at once, and a `tick` when `ui.due`
-says; and the cursor's place is handed to the screen, whose painter's commands and glyphs
-follow the screen's list (its `docs/components/deck/spec/controls.md` and `links.md`).
-The speed is a constant until decision 7 says where the row `pointer.speed` is kept. Left:
+**The pointer.** Built in Core: the inputs `motion`, `button`, `wheel` and `device`, and the
+selection they and a controller's encoder move, with its mark, which
+`scene.screen.build` draws ([spec/ui.md](spec/ui.md)).
+Built in ZLKTR-XZ: the controls thread finds the touch panel's device and each pointing
+device by one look at its start and by the kernel's event after; a pointing device's node is
+opened and closed by the thread's ring's worker and read with the kernel's stamps, its
+buttons' levels afresh after a loss; the step is given the motion summed, for motion alone no
+more often than once in `motion_ms`, a button and the wheel at once (its
+`docs/components/deck/spec/controls.md` and `links.md`).
+The counts a step takes are a constant until decision 7 says where the row `pointer.speed`
+is kept. Left:
 
 | Work | Closes | Checks |
 |---|---|---|
 | A link's node that went away opened again at its uevent | L9 and B7 | the links area: a node unbound and bound again |
 | A loss handled in the touch's decoder; the touch panel's device opened and closed by the ring's worker, as a pointing device's is | I4, I9 | the far area |
+| ZLKTR-XZ: the selection's mark drawn from `ui.focused` | U4 | the step's tests; the display area |
 | A motion through the controls thread and the draw thread to a picture | | the display area on the emulator |
-| The unit's keyboard with its pointer: found, moved, a click, the wheel, pulled and plugged again | | the unit |
+| The unit's keyboard with its ball: found, the selection moved, both buttons, pulled and plugged again | | the unit |
 | Attached while two decks play | | the unit, the decks' counters and the motions given the step a second |
 
 **The keys**, proposed, on decision 11:
 
 | Work | Closes | Checks |
 |---|---|---|
-| A keyboard found as the pointer is; keys to `ui.Input` by the table of decision 11; the model's focus and its marks drawn | I1 for a keyboard, U4 | a key to a picture |
+| A keyboard found as the pointer is; keys to `ui.Input` by the table of decisions 11 and 19; the actions the table adds | I1 for a keyboard | a key to a picture |
 | Both attached while two decks play | | the unit, the decks' counters and the controller's counts of what the step is given |
 
 ### 5. Text and the on-screen keyboard

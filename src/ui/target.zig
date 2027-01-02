@@ -32,6 +32,9 @@ comptime {
     @import("layout.zig").whole(Target);
 }
 
+/// A way the selection moves on the screen.
+pub const Way = enum(u8) { up, down, left, right };
+
 /// What is over the decks now, which decides what a place is.
 pub const Showing = struct {
     /// Each deck's brake, start and lift panel, by the deck's number, when whole.

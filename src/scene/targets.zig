@@ -104,6 +104,32 @@ pub fn Of(comptime N: type) type {
             return null;
         }
 
+        /// The part one cell `way` from `from`, of those a touch acts on: null past the panel's
+        /// edge. Up or down into a row whose cell of this column takes no touch is that row's
+        /// other cell; with no cell that way that takes one, it is `from` itself.
+        pub fn partBeside(from: Part, way: target.Way) ?Part {
+            const here = place(from);
+            const row = @as(i32, here.row) + @as(i32, switch (way) {
+                .up => -1,
+                .down => 1,
+                .left, .right => 0,
+            });
+            const column = @as(i32, here.column) + @as(i32, switch (way) {
+                .left => -1,
+                .right => 1,
+                .up, .down => 0,
+            });
+            if (row < 0 or row >= panel_rows or column < 0 or column > 1) return null;
+            var other = from;
+            for (touched) |part| {
+                const there = place(part);
+                if (there.row != row) continue;
+                if (there.column == column) return part;
+                if (way == .up or way == .down) other = part;
+            }
+            return other;
+        }
+
         /// The block on a deck's flank, the column down its side of the main screen, that shows its
         /// brake, start and lift and opens its panel: level with the panel's top, three rows tall but
         /// for the space under the last.
@@ -277,6 +303,22 @@ pub fn Of(comptime N: type) type {
             if (standing) return true;
             const ended = ended_ns orelse return false;
             return t_ns -| ended < pairing_said_ns;
+        }
+
+        /// Where a target is while it is shown: a row by its count from the top of those shown.
+        pub fn boxOf(of: Target) Box {
+            return switch (of.kind) {
+                .none => unreachable,
+                .opener => opener(@fromBackingInt(@intCast(of.deck))),
+                .part => box(@fromBackingInt(@intCast(of.deck)), @fromBackingInt(@intCast(of.index))),
+                .panel => panel(@fromBackingInt(@intCast(of.deck))),
+                .pairing => pairingBox(@fromBackingInt(of.index)),
+                .browser_button => browserButton(@fromBackingInt(@intCast(of.index))),
+                .browser_row => browserRow(of.index),
+                .browser_row_end => browserRowEnd(of.index),
+                .menu_tab => tabBox(of.index),
+                .menu_row => rowBox(of.index),
+            };
         }
 
         /// What is at a place, from what is drawn last down: the flanks' blocks and the decks'

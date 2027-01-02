@@ -1,6 +1,6 @@
 //! The interface's state and the one function that changes it (docs/spec/ui.md, "The
 //! model"): what is over the decks, the menu's tab and how far it is scrolled, the file
-//! browser, the decks' panels, the pairing box, and a pointing device's cursor.
+//! browser, the decks' panels, the pairing box, and the selection.
 const std = @import("std");
 const constants = @import("../constants.zig");
 const units = @import("../units.zig");
@@ -10,6 +10,7 @@ const Input = @import("input.zig").Input;
 const Listing = @import("browser.zig").Listing;
 const Showing = @import("target.zig").Showing;
 const Target = @import("target.zig").Target;
+const Way = @import("target.zig").Way;
 
 /// A deck's brake, start and lift panel in time, as `scene.overlay_times` reads it: when it
 /// last began to grow, and when it was last adjusted; 0 is never.
@@ -41,47 +42,27 @@ pub const Pairing = extern struct {
     }
 };
 
-/// The cursor a pointing device moves.
-const Cursor = extern struct {
-    /// When it was last used: it moved, a button of its device went down, or a wheel turned
-    /// while it was shown. Read only while `shown`.
-    used: units.MonoNs = .from(0),
-    /// Its place from the panel's top left, in parts of a pixel (`constants.ui.cursor_parts`),
-    /// so that motion slower than a pixel a count adds up.
-    x: i32 = 0,
-    y: i32 = 0,
-    shown: bool = false,
-    _: [7]u8 = @splat(0),
-
-    const parts = constants.ui.cursor_parts;
-
-    /// The pixel it is on.
-    fn place(self: Cursor) Input.Place {
-        return .{ .x = @intCast(@divFloor(self.x, parts)), .y = @intCast(@divFloor(self.y, parts)) };
-    }
-
-    /// Moved by a device's counts, `speed` parts of a pixel each, held to a panel of `width`
-    /// by `height` pixels, and shown.
-    fn move(self: *Cursor, at: units.MonoNs, by: Input.Motion, speed: i32, width: u15, height: u15) void {
-        self.x = held(self.x +| by.dx *| speed, width);
-        self.y = held(self.y +| by.dy *| speed, height);
-        self.use(at);
-    }
-
-    /// In use at a time: shown, and for a while after.
-    fn use(self: *Cursor, at: units.MonoNs) void {
-        self.used = at;
-        self.shown = true;
-    }
-
-    fn held(to: i32, pixels: u15) i32 {
-        return std.math.clamp(to, 0, @as(i32, pixels) * parts - 1);
-    }
-
-    /// When it is to be hidden, while it is shown.
-    fn hides(self: Cursor) ?units.MonoNs {
-        return if (self.shown) self.used.after(constants.ui.cursor_hide_ms * constants.time.ns_per_ms) else null;
-    }
+/// The selection: the one target a controller's encoder, a keyboard's keys and a pointing
+/// device act on, and whether its mark shows.
+const Focus = extern struct {
+    /// Where in the view that is up an input last put it. Where it stands now is
+    /// `Model.selected`'s to say: a panel that came or went, or the pairing box put up, leaves
+    /// this as it was.
+    on: Target = .{ .kind = .opener },
+    /// A move or an activate showed its mark, and since then no finger has touched the panel
+    /// and nothing else has moved the selection: an input or a deck's control that finds it
+    /// standing elsewhere clears this (`Model.settle`), as does a code that comes or ends and a
+    /// page met afresh.
+    marked: bool = false,
+    /// A pointing device's motion that has not yet made a step, in its counts, across and
+    /// down. Cleared by every input that is not a motion, so a roll starts from wherever
+    /// the selection was put.
+    rolled: [2]i16 = @splat(0),
+    /// The pointing device's secondary button is down, and a section was moved to since it
+    /// went down.
+    held: bool = false,
+    moved: bool = false,
+    _: [6]u8 = @splat(0),
 };
 
 pub const Model = extern struct {
@@ -102,8 +83,7 @@ pub const Model = extern struct {
     /// Each deck's, by the deck's number.
     panels: [decks]Panel = @splat(.{}),
     pairing: Pairing = .{},
-    /// A pointing device's, on a panel of the scene's size.
-    cursor: Cursor = .{},
+    focus: Focus = .{},
 
     pub const decks = 2;
 
@@ -116,55 +96,338 @@ pub const Model = extern struct {
         return is;
     }
 
+    /// A view put up, the selection at its first place.
     fn put(model: *Model, over: Showing.Over) void {
         if (over == .browser) model.browser.opened();
         if (over == .menu) model.scroll = 0;
         model.over = over;
         model.beneath = false;
+        model.focus.on = first(over);
     }
 
-    /// The browser closed by its own CLOSE: to the menu it was put up from, as that was.
+    /// The browser closed by its own CLOSE: to the menu it was put up from, its tab and its
+    /// rows as they were, the selection on the first of those shown.
     fn shut(model: *Model) void {
         if (model.beneath) {
             model.over = .menu;
             model.beneath = false;
+            model.focus.on = first(.menu);
         } else model.put(.none);
     }
 
-    /// The menu's rows scrolled by `by`, held to the tab's rows less those shown.
-    fn roll(model: *Model, comptime S: type, by: i32) void {
-        const most: i32 = S.targets.scrollMost(model.tab_rows[model.tab]);
-        model.scroll = @intCast(std.math.clamp(@as(i32, model.scroll) +| by, 0, most));
+    /// A view's first place.
+    fn first(over: Showing.Over) Target {
+        return .{ .kind = switch (over) {
+            .none => .opener,
+            .menu => .menu_row,
+            .browser => .browser_row,
+        } };
+    }
+
+    /// Where the selection stands with `showing` over the decks. On the pairing box's
+    /// CANCEL while a code stands, and nowhere while the box only says why one ended. Else
+    /// in the view that is up, where it was last put if that is still there and at the
+    /// view's first place if not: a row of the menu's tab, by its count from the top of
+    /// those shown; the browser's chosen row, that row's right end where it ejects a stick,
+    /// or a button; a deck's block, and a part of its panel while the panel is whole.
+    /// Nowhere on a tab with no rows, nor on a page with no row to choose until it is put
+    /// on a button.
+    fn selected(model: *const Model, comptime S: type, is: Showing) Target {
+        if (is.pairing) return if (model.pairing.standing) .{ .kind = .pairing, .index = @backingInt(S.targets.PairingPart.cancel) } else .{};
+        const on = model.focus.on;
+        switch (model.over) {
+            .menu => {
+                const rows = model.tab_rows[model.tab];
+                if (rows == 0) return .{};
+                if (on.kind == .menu_row and on.index < S.targets.rows_fit and model.scroll +| on.index < rows) return on;
+                return .{ .kind = .menu_row };
+            },
+            .browser => {
+                if (on.kind == .browser_button) return on;
+                const row = model.browser.shown() orelse return .{};
+                if (on.kind == .browser_row_end and model.browser.ejects()) return .{ .kind = .browser_row_end, .index = row };
+                return .{ .kind = .browser_row, .index = row };
+            },
+            .none => {
+                const deck: u8 = if (on.kind == .opener or on.kind == .part) on.deck else 0;
+                return if (on.kind == .part and is.panelOf(deck)) on else deckPlace(S, is, deck);
+            },
+        }
+    }
+
+    /// A deck's first place: the first part of its panel a touch acts on while it is whole,
+    /// else its block.
+    fn deckPlace(comptime S: type, is: Showing, deck: u8) Target {
+        if (!is.panelOf(deck)) return .{ .kind = .opener, .deck = deck };
+        return .{ .kind = .part, .deck = deck, .index = @backingInt(S.targets.touched[0]) };
+    }
+
+    /// Whether the mark shows with the selection standing on `on`: an input showed it, and
+    /// put the selection there. On the browser's row it stays with the row chosen, which
+    /// says by itself which row that is. The pairing box has the one target, and its coming
+    /// took the mark away.
+    fn marked(model: *const Model, on: Target) bool {
+        if (!model.focus.marked) return false;
+        const put_on = model.focus.on;
+        return switch (on.kind) {
+            .pairing => true,
+            .browser_row, .browser_row_end => on.kind == put_on.kind,
+            else => on.kind == put_on.kind and on.deck == put_on.deck and on.index == put_on.index,
+        };
+    }
+
+    /// The mark ended where an input or a deck's knob finds the selection elsewhere than an
+    /// input put it: it does not come back with the place, so a panel's part marked before
+    /// its panel went is not pressed the next time the panel is out. With neither between, a
+    /// mark on a deck's block shows again when that deck's panel has gone.
+    fn settle(model: *Model, comptime S: type, at: units.MonoNs) void {
+        if (!model.marked(model.selected(S, model.showing(S, at)))) model.focus.marked = false;
+    }
+
+    /// Whether the mark was showing where the selection stands, so that a move or an
+    /// activate acts. Where it was not it is shown, and that is all the input does: nothing
+    /// is moved from or pressed that nobody saw marked. But for the browser's chosen row,
+    /// whose own bar always shows, and a selection that stands nowhere, which has no mark.
+    fn seen(model: *Model, on: Target) bool {
+        if (on.kind == .none) return true;
+        const was = model.marked(on);
+        model.focus.marked = true;
+        // the place in the view under the pairing box is kept for when the box has gone
+        if (on.kind != .pairing) model.focus.on = on;
+        return was or on.kind == .browser_row;
+    }
+
+    /// The selection put on the browser's first button, its mark shown: where a move goes on
+    /// a page with no row to choose.
+    fn buttons(model: *Model, comptime S: type) void {
+        model.focus.on = .{ .kind = .browser_button, .index = @backingInt(S.targets.BrowserPart.up) };
+        model.focus.marked = true;
+    }
+
+    /// The selection moved along the menu's rows from `on` by `by`, held at the tab's ends,
+    /// the rows scrolled to keep it in sight.
+    fn rowBy(model: *Model, comptime S: type, on: Target, by: i32) void {
+        const rows: i32 = model.tab_rows[model.tab];
+        const fit: i32 = S.targets.rows_fit;
+        const to = std.math.clamp((@as(i32, model.scroll) + on.index) +| by, 0, rows - 1);
+        var scroll: i32 = model.scroll;
+        if (to < scroll) scroll = to;
+        if (to - scroll >= fit) scroll = to - fit + 1;
+        model.scroll = @intCast(scroll);
+        model.focus.on = .{ .kind = .menu_row, .index = @intCast(to - scroll) };
+    }
+
+    /// The browser's choice moved along its page by `by`, and the selection on it.
+    fn browse(model: *Model, comptime S: type, by: i32) void {
+        model.browser.move(by, S.targets.browser_rows_fit);
+        model.focus.on = .{ .kind = .browser_row };
+    }
+
+    /// The selection moved one place a way, by where things are: the row above or below;
+    /// from the browser's first row up to its buttons, along them, and down again; a row's
+    /// right end and back; the other deck's block; the cell of a panel that way, which
+    /// keeps the panel up, and past the panel's edge towards the other deck that deck's
+    /// first place; on a page with no row to choose, the browser's first button. Nothing where
+    /// there is no place that way. False when it only showed the mark.
+    fn go(model: *Model, comptime S: type, at: units.MonoNs, way: Way) bool {
+        const is = model.showing(S, at);
+        const on = model.selected(S, is);
+        if (!model.seen(on)) return false;
+        const focus = &model.focus;
+        switch (on.kind) {
+            .menu_row => switch (way) {
+                .up => model.rowBy(S, on, -1),
+                .down => model.rowBy(S, on, 1),
+                .left, .right => {},
+            },
+            .browser_row, .browser_row_end => switch (way) {
+                .up => if (model.browser.selected == 0) {
+                    focus.on = .{ .kind = .browser_button, .index = @backingInt(S.targets.BrowserPart.up) };
+                } else model.browse(S, -1),
+                .down => model.browse(S, 1),
+                .right => if (model.browser.ejects()) {
+                    focus.on = .{ .kind = .browser_row_end };
+                },
+                .left => focus.on = .{ .kind = .browser_row },
+            },
+            .browser_button => switch (way) {
+                .left => focus.on = .{ .kind = .browser_button, .index = on.index -| 1 },
+                .right => focus.on = .{ .kind = .browser_button, .index = @min(on.index + 1, std.enums.values(S.targets.BrowserPart).len - 1) },
+                .down => if (model.browser.shown() != null) {
+                    focus.on = .{ .kind = .browser_row };
+                },
+                .up => {},
+            },
+            .opener => switch (way) {
+                .left => focus.on = deckPlace(S, is, on.deck -| 1),
+                .right => focus.on = deckPlace(S, is, @min(on.deck + 1, decks - 1)),
+                .up, .down => {},
+            },
+            .part => {
+                model.panels[on.deck].adjust(S, at);
+                if (S.targets.partBeside(@fromBackingInt(@intCast(on.index)), way)) |to| {
+                    focus.on = .{ .kind = .part, .deck = on.deck, .index = @backingInt(to) };
+                } else if (way == .left and on.deck > 0) {
+                    focus.on = deckPlace(S, is, on.deck - 1);
+                } else if (way == .right and on.deck + 1 < decks) {
+                    focus.on = deckPlace(S, is, on.deck + 1);
+                }
+            },
+            .none => if (model.nowhereInBrowser(S, at)) {
+                model.buttons(S);
+                return false;
+            },
+            .pairing => {},
+            .panel, .menu_tab => unreachable,
+        }
+        return true;
+    }
+
+    /// Whether the selection stands nowhere because the browser's page has no row to choose.
+    fn nowhereInBrowser(model: *const Model, comptime S: type, at: units.MonoNs) bool {
+        return model.over == .browser and !model.pairing.up(S, at);
+    }
+
+    /// The selection moved along the list it is in by `by`, held at the list's ends: the
+    /// menu's rows, the browser's page from wherever in the browser it stood, while a row can
+    /// be chosen on it, a panel's parts in their order.
+    fn along(model: *Model, comptime S: type, at: units.MonoNs, by: i32) void {
+        const on = model.selected(S, model.showing(S, at));
+        if (!model.seen(on)) return;
+        switch (on.kind) {
+            .menu_row => model.rowBy(S, on, by),
+            .browser_row, .browser_row_end, .browser_button => if (model.browser.shown() != null) model.browse(S, by),
+            .part => {
+                model.panels[on.deck].adjust(S, at);
+                const parts = &S.targets.touched;
+                const from: i32 = for (parts, 0..) |part, i| {
+                    if (@backingInt(part) == on.index) break @intCast(i);
+                } else 0;
+                const to = std.math.clamp(from +| by, 0, @as(i32, parts.len) - 1);
+                model.focus.on = .{ .kind = .part, .deck = on.deck, .index = @backingInt(parts[@intCast(to)]) };
+            },
+            .none => if (model.nowhereInBrowser(S, at)) model.buttons(S),
+            .opener, .pairing => {},
+            .panel, .menu_tab => unreachable,
+        }
+    }
+
+    /// The selection's target pressed, with its mark showing: what a finger's press there
+    /// does, but for the browser's chosen row, which is entered where a finger chooses it.
+    /// What the press puts up or closes is the hand's doing, and the mark goes with it.
+    fn activate(model: *Model, comptime S: type, at: units.MonoNs, effects: *Effects) void {
+        const on = model.selected(S, model.showing(S, at));
+        if (!model.seen(on)) return;
+        switch (on.kind) {
+            .none => {},
+            .browser_row => model.browser.open(effects),
+            else => model.hit(S, at, on, .press, effects),
+        }
+    }
+
+    /// The selection moved to the next section of the view that is up, or the one before,
+    /// round from the last to the first; with no mark showing it is shown, and that is all.
+    /// The menu's sections are its tabs, the decks' the decks; the browser has one. Nothing
+    /// under the pairing box, which is the one case it says false.
+    fn section(model: *Model, comptime S: type, at: units.MonoNs, by: i8) bool {
+        const is = model.showing(S, at);
+        if (is.pairing) return false;
+        const on = model.selected(S, is);
+        if (!model.seen(on)) return true;
+        model.focus.marked = true;
+        switch (model.over) {
+            .menu => {
+                model.tab = @intCast(@mod(@as(i32, model.tab) + by, S.layout.menu_tabs));
+                model.scroll = 0;
+                model.focus.on = first(.menu);
+            },
+            .browser => {},
+            .none => model.focus.on = deckPlace(S, is, @intCast(@mod(@as(i32, on.deck) + by, decks))),
+        }
+        return true;
+    }
+
+    /// A pointing device's motion. Each `constants.ui.motion_step` counts along an axis
+    /// move the selection one place that way and clear what the other axis had, so a roll
+    /// that drifts does not wander; a step that only showed the mark clears both. With the
+    /// secondary button down a sideways roll of that much moves a section, once a hold. At
+    /// most `constants.ui.motion_steps_most` steps an input: what a longer motion has
+    /// beyond them is dropped.
+    fn rolled(model: *Model, comptime S: type, at: units.MonoNs, by: Input.Motion) void {
+        const one: i32 = constants.ui.motion_step;
+        const most: i32 = one * constants.ui.motion_steps_most;
+        const focus = &model.focus;
+        var x = std.math.clamp(@as(i32, focus.rolled[0]) +| by.dx, -most, most);
+        var y = std.math.clamp(@as(i32, focus.rolled[1]) +| by.dy, -most, most);
+        if (focus.held) {
+            y = 0;
+            if (!focus.moved and @abs(x) >= one) {
+                focus.moved = model.section(S, at, if (x > 0) 1 else -1);
+                x = 0;
+            }
+            if (focus.moved) x = 0;
+        } else while (@max(@abs(x), @abs(y)) >= one) {
+            const across = @abs(x) >= @abs(y);
+            const way: Way = if (across) (if (x > 0) .right else .left) else if (y > 0) .down else .up;
+            if (across) {
+                x -= std.math.sign(x) * one;
+                y = 0;
+            } else {
+                y -= std.math.sign(y) * one;
+                x = 0;
+            }
+            if (!model.go(S, at, way)) {
+                x = 0;
+                y = 0;
+            }
+        }
+        focus.rolled = .{ @intCast(x), @intCast(y) };
     }
 
     /// What a control's action does.
-    fn act(model: *Model, comptime S: type, asked: Input.Asked, effects: *Effects) void {
-        const browser = &model.browser;
+    fn act(model: *Model, comptime S: type, at: units.MonoNs, asked: Input.Asked, effects: *Effects) void {
         switch (asked.action) {
             .menu => model.put(if (model.over == .menu) .none else .menu),
             .browser => model.put(if (model.over == .browser) .none else .browser),
             // with the browser closed a load puts it up, so that a file can be chosen
             .load_first, .load_second => if (model.over != .browser) {
                 model.put(.browser);
-            } else browser.load(@intFromBool(asked.action == .load_second), S.targets.browser_rows_fit, effects),
-            .next => switch (model.over) {
-                .none => {},
-                .browser => browser.move(asked.value, S.targets.browser_rows_fit),
-                .menu => model.roll(S, asked.value),
-            },
-            .activate => if (model.over == .browser) browser.open(S.targets.browser_rows_fit, effects),
+            } else model.browser.load(@intFromBool(asked.action == .load_second), effects),
+            .next => model.along(S, at, asked.value),
+            .activate => model.activate(S, at, effects),
         }
     }
 
-    /// What a finger or a pointing device's click at a place does, at a time: a deck's panel
-    /// or its opener there is opened or kept up, and a press presses what is there.
+    /// What a finger at a place does, at a time: what is there is hit, and a press puts
+    /// the selection there where the view that is up has it: on a row of the menu, a deck's
+    /// block or a part of its panel with the decks alone, and on the browser's chosen row for
+    /// a press anywhere on the browser. Elsewhere it leaves the selection where it was.
     fn land(model: *Model, comptime S: type, at: units.MonoNs, on: Input.Touch, effects: *Effects) void {
         const target = S.targets.at(on.place.x, on.place.y, model.showing(S, at));
+        model.hit(S, at, target, on.phase, effects);
+        if (on.phase == .press) switch (target.kind) {
+            .opener, .part => if (model.over == .none) {
+                model.focus.on = target;
+            },
+            .menu_row => if (model.scroll +| target.index < model.tab_rows[model.tab]) {
+                model.focus.on = target;
+            },
+            // CLOSE has put the selection where it goes
+            .browser_row, .browser_row_end, .browser_button => if (model.over == .browser) {
+                model.focus.on = first(.browser);
+            },
+            .none, .panel, .pairing, .menu_tab => {},
+        };
+    }
+
+    /// A target hit, by a finger or as the selection: a deck's panel or its opener is
+    /// opened or kept up, and a press presses the target.
+    fn hit(model: *Model, comptime S: type, at: units.MonoNs, target: Target, phase: Input.Phase, effects: *Effects) void {
         switch (target.kind) {
             .opener, .part, .panel => model.panels[target.deck].adjust(S, at),
             else => {},
         }
-        if (on.phase == .press) model.press(S, target, effects);
+        if (phase == .press) model.press(S, target, effects);
     }
 
     /// What a press on a target does.
@@ -175,7 +438,7 @@ pub const Model = extern struct {
             .browser_row_end => browser.end(target.index, effects),
             .browser_button => switch (@as(S.targets.BrowserPart, @fromBackingInt(@intCast(target.index)))) {
                 .close => model.shut(),
-                .open => browser.open(S.targets.browser_rows_fit, effects),
+                .open => browser.open(effects),
                 .up => browser.turn(.up, effects),
                 .previous => browser.turn(.previous, effects),
                 .next => browser.turn(.next, effects),
@@ -186,6 +449,7 @@ pub const Model = extern struct {
             .menu_tab => {
                 model.tab = target.index;
                 model.scroll = 0;
+                model.focus.on = first(.menu);
             },
             // what a row does is its holder's: the model says which was pressed
             .menu_row => {
@@ -198,10 +462,10 @@ pub const Model = extern struct {
 };
 
 comptime {
-    for (.{ Cursor, Panel, Pairing, Model }) |T| @import("layout.zig").whole(T);
+    for (.{ Focus, Panel, Pairing, Model }) |T| @import("layout.zig").whole(T);
     std.debug.assert(@sizeOf(Model) <= constants.ui.model_most_bytes);
     // its size and each field's place, in bytes: a layout that moves one fails here
-    std.debug.assert(@sizeOf(Model) == 112);
+    std.debug.assert(@sizeOf(Model) == 104);
     std.debug.assert(@offsetOf(Model, "over") == 0);
     std.debug.assert(@offsetOf(Model, "tab") == 1);
     std.debug.assert(@offsetOf(Model, "scroll") == 2);
@@ -211,7 +475,7 @@ comptime {
     std.debug.assert(@offsetOf(Model, "_") == 36 and @sizeOf(@FieldType(Model, "_")) == 4);
     std.debug.assert(@offsetOf(Model, "panels") == 40);
     std.debug.assert(@offsetOf(Model, "pairing") == 72);
-    std.debug.assert(@offsetOf(Model, "cursor") == 88);
+    std.debug.assert(@offsetOf(Model, "focus") == 88 and @sizeOf(Focus) == 16);
 }
 
 /// The model after one input. `S` is the scene at the target's layout, whose targets say
@@ -221,80 +485,80 @@ pub fn step(comptime S: type, model: *Model, input: *const Input, effects: *Effe
     comptime std.debug.assert(S.layout.menu_tabs <= constants.ui.menu_tabs_most);
     std.debug.assert(model.tab < S.layout.menu_tabs);
     effects.count = 0;
+    const focus = &model.focus;
+    model.settle(S, input.at);
+    // a roll goes on from wherever anything else put the selection
+    if (input.what != .motion) focus.rolled = @splat(0);
     switch (input.what) {
-        .action => model.act(S, input.of.action, effects),
+        .action => model.act(S, input.at, input.of.action, effects),
         .touch => {
-            // a finger on the panel: the pointer is not what is in use
-            model.cursor.shown = false;
+            // a finger on the panel: the mark is not what is in use
+            focus.marked = false;
             model.land(S, input.at, input.of.touch, effects);
         },
-        .motion => {
-            const by = input.of.motion;
-            // a motion of nothing is no use of the cursor
-            if (by.dx != 0 or by.dy != 0) model.cursor.move(input.at, by, constants.ui.pointer_speed, S.layout.panel_width, S.layout.panel_height);
-        },
-        .button => if (input.of.button.down) {
-            const seen = model.cursor.shown;
-            model.cursor.use(input.at);
-            // a click with the cursor hidden only shows it: nobody saw what it was on
-            if (seen and input.of.button.button == .primary) model.land(S, input.at, .{ .place = model.cursor.place(), .phase = .press }, effects);
-        },
-        .wheel => if (input.of.wheel.notches != 0) {
-            // it keeps a cursor that is shown, and does not bring back a hidden one
-            if (model.cursor.shown) model.cursor.used = input.at;
-            const rows = input.of.wheel.notches *| constants.ui.wheel_rows;
-            switch (model.over) {
-                .none => {},
-                .browser => model.browser.slide(rows, S.targets.browser_rows_fit),
-                .menu => model.roll(S, rows),
+        .motion => model.rolled(S, input.at, input.of.motion),
+        .button => {
+            const clicked = input.of.button;
+            switch (clicked.button) {
+                .primary => if (clicked.down) model.activate(S, input.at, effects),
+                .secondary => if (clicked.down) {
+                    focus.held = true;
+                    focus.moved = false;
+                } else if (focus.held) {
+                    // let go with no roll between: the next section
+                    if (!focus.moved) _ = model.section(S, input.at, 1);
+                    focus.held = false;
+                },
+                .middle => {},
             }
         },
-        .device => switch (input.of.device.kind) {
-            // the last one gone hides the cursor; one that comes changes nothing
-            .pointer => if (!input.of.device.present) {
-                model.cursor.shown = false;
-            },
-        },
-        .tick => if (model.cursor.hides()) |at| {
-            if (input.at.value() >= at.value()) model.cursor.shown = false;
+        .wheel => model.along(S, input.at, input.of.wheel.notches),
+        // the last pointing device gone: the button it held is let go, and that is no click
+        .device => if (!input.of.device.present) {
+            focus.held = false;
+            focus.moved = false;
         },
     }
 }
 
-/// When the model next needs the time, which its caller sends as a `tick` at that time or
-/// after: when the cursor is to be hidden. Null when nothing is due, and no timer is needed.
-pub fn due(model: *const Model) ?units.MonoNs {
-    return model.cursor.hides();
-}
-
-/// The pixel the cursor's tip is on while it is shown, as the scene draws it
-/// (`scene.screen.build`); null while it is hidden.
-pub fn cursor(model: *const Model) ?Input.Place {
-    return if (model.cursor.shown) model.cursor.place() else null;
+/// The target the selection's mark is on at a time, which the scene draws
+/// (`scene.screen.build`); null while no mark shows.
+pub fn focused(comptime S: type, model: *const Model, at: units.MonoNs) ?Target {
+    const on = model.selected(S, model.showing(S, at));
+    return if (model.marked(on)) on else null;
 }
 
 /// A deck's brake, start or lift changed by its own control at a time: its panel shows it.
 /// `deck` is the deck's number, less than `Model.decks`.
 pub fn adjusted(comptime S: type, model: *Model, deck: u8, at: units.MonoNs) void {
+    model.settle(S, at);
     model.panels[deck].adjust(S, at);
 }
 
-/// The browser put up by a row of the menu: closed by its CLOSE, it shows the menu as it
-/// was. Put up with no menu shown, it is the browser alone.
+/// The browser put up by a row of the menu: closed by its CLOSE, it shows the menu's tab and
+/// its rows as they were, the selection on the first of those shown. Put up with no menu shown, it is the browser alone.
 pub fn browsed(model: *Model) void {
     const from_menu = model.over == .menu;
     model.put(.browser);
     model.beneath = from_menu;
 }
 
-/// The pairing's standing from the network's holder.
+/// The pairing's standing from the network's holder. A code that comes or ends moves the
+/// selection, so the mark goes.
 pub fn paired(model: *Model, pairing: Pairing) void {
+    if (pairing.standing != model.pairing.standing) model.focus.marked = false;
     model.pairing = pairing;
 }
 
 /// A page from the listing's holder, when its generation or its state moved.
 pub fn listed(model: *Model, listing: Listing) void {
-    model.browser.heard(listing);
+    if (!model.browser.heard(listing)) return;
+    // a page met afresh has another row chosen, and a stick's right end was the last one's.
+    // A button is where it was
+    if (model.focus.on.kind == .browser_row or model.focus.on.kind == .browser_row_end) {
+        model.focus.on = Model.first(.browser);
+        model.focus.marked = false;
+    }
 }
 
 /// The holder could not take the page asked for: one may be asked for again. For no other
@@ -310,25 +574,9 @@ const targets = TestScene.targets;
 const pop_ns = TestScene.overlay_times.pop_ns;
 const stay_ns = TestScene.overlay_times.hide_ns;
 
-/// Where a target is drawn.
-fn boxOf(of: Target) targets.Box {
-    return switch (of.kind) {
-        .none => unreachable,
-        .opener => targets.opener(@fromBackingInt(@intCast(of.deck))),
-        .part => targets.box(@fromBackingInt(@intCast(of.deck)), @fromBackingInt(@intCast(of.index))),
-        .panel => targets.panel(@fromBackingInt(@intCast(of.deck))),
-        .pairing => targets.pairingBox(@fromBackingInt(of.index)),
-        .browser_button => targets.browserButton(@fromBackingInt(@intCast(of.index))),
-        .browser_row => targets.browserRow(of.index),
-        .browser_row_end => targets.browserRowEnd(of.index),
-        .menu_tab => targets.tabBox(of.index),
-        .menu_row => targets.rowBox(of.index),
-    };
-}
-
 /// The middle of a target's place.
 fn middle(target: Target) Input.Place {
-    const b = boxOf(target);
+    const b = targets.boxOf(target);
     return .{ .x = @intCast(b.x + @as(i32, b.w / 2)), .y = @intCast(b.y + @as(i32, b.h / 2)) };
 }
 
@@ -371,6 +619,42 @@ fn menu(rows: []const u8) Model {
     return model;
 }
 
+/// The counts of motion that move the selection one place.
+const stride: i32 = constants.ui.motion_step;
+
+/// A pointing device's motion.
+fn roll(model: *Model, at: u64, dx: i32, dy: i32) void {
+    given(model, &.happened(.from(at), .motion, .{ .dx = dx, .dy = dy }));
+}
+
+fn button(at: u64, which: Input.Button, down: bool) Input {
+    return .happened(.from(at), .button, .{ .button = which, .down = down });
+}
+
+/// The secondary button pressed and let go.
+fn click(model: *Model, at: u64) void {
+    given(model, &button(at, .secondary, true));
+    given(model, &button(at, .secondary, false));
+}
+
+/// What a control's action leaves at a time.
+fn ask(model: *Model, at: u64, action: @import("input.zig").Action, value: i16) Effects {
+    return left(model, &.happened(.from(at), .action, .{ .action = action, .value = value }));
+}
+
+/// The target the mark is on.
+fn marked(model: *const Model, at: u64) ?Target {
+    return focused(TestScene, model, .from(at));
+}
+
+fn partOf(deck: u8, which: targets.Part) Target {
+    return .{ .kind = .part, .deck = deck, .index = @backingInt(which) };
+}
+
+fn rowAt(n: u8) Target {
+    return .{ .kind = .menu_row, .index = n };
+}
+
 test "the menu's and the browser's controls put each up and close it, one over the decks at a time" {
     var model: Model = .{};
     acted(&model, .menu, 1);
@@ -381,10 +665,6 @@ test "the menu's and the browser's controls put each up and close it, one over t
     try testing.expectEqual(Showing.Over.none, model.over);
     acted(&model, .menu, 1);
     acted(&model, .menu, 1);
-    try testing.expectEqual(Showing.Over.none, model.over);
-    // with nothing over the decks a turn and a push are nothing
-    acted(&model, .next, 3);
-    acted(&model, .activate, 1);
     try testing.expectEqual(Model{}, model);
 }
 
@@ -399,33 +679,46 @@ test "the menu's tab is chosen by a press and kept while the menu is closed" {
     try testing.expectEqual(last, model.tab);
 }
 
-test "a control's turn scrolls the menu's rows, held to the tab's rows less those shown; a tab pressed, and the menu put up again, are at the top" {
+test "a control's turn moves the selection along the menu's rows, held at the tab's ends, and the rows scroll to keep it in sight; a tab pressed, and the menu put up again, are at the top" {
     const fit: u8 = @intCast(targets.rows_fit);
     const second: Target = .{ .kind = .menu_tab, .index = 1 };
     var model = menu(&.{ 1, fit + 5 });
-    // the first tab's rows fit: nothing scrolls
+    // the first tab has one row: the selection stays on it and nothing scrolls
     acted(&model, .next, 3);
+    acted(&model, .next, 3);
+    try testing.expectEqual(@as(?Target, rowAt(0)), marked(&model, 1));
     try testing.expectEqual(@as(u8, 0), model.scroll);
     given(&model, &touch(1, .press, second));
+    acted(&model, .next, 1);
+    // within those shown nothing scrolls
     acted(&model, .next, 3);
-    try testing.expectEqual(@as(u8, 3), model.scroll);
+    try testing.expectEqual(@as(?Target, rowAt(3)), marked(&model, 1));
+    try testing.expectEqual(@as(u8, 0), model.scroll);
+    // past them the rows scroll, to the tab's last row at the foot
     acted(&model, .next, 40);
+    try testing.expectEqual(@as(?Target, rowAt(fit - 1)), marked(&model, 1));
     try testing.expectEqual(@as(u8, 5), model.scroll);
-    // a control turned back is a move of less than nothing
+    // a control turned back is a move of less than nothing: up the rows shown first
     acted(&model, .next, -2);
-    try testing.expectEqual(@as(u8, 3), model.scroll);
+    try testing.expectEqual(@as(?Target, rowAt(fit - 3)), marked(&model, 1));
+    try testing.expectEqual(@as(u8, 5), model.scroll);
     acted(&model, .next, -40);
+    try testing.expectEqual(@as(?Target, rowAt(0)), marked(&model, 1));
     try testing.expectEqual(@as(u8, 0), model.scroll);
     // its own tab pressed
-    acted(&model, .next, 2);
+    acted(&model, .next, fit + 1);
+    try testing.expectEqual(@as(u8, 2), model.scroll);
     given(&model, &touch(1, .press, second));
     try testing.expectEqual(@as(u8, 0), model.scroll);
     // closed and put up again
-    acted(&model, .next, 2);
+    acted(&model, .next, 1);
+    acted(&model, .next, fit + 1);
+    try testing.expectEqual(@as(u8, 2), model.scroll);
     acted(&model, .menu, 1);
     acted(&model, .menu, 1);
     try testing.expectEqual(Showing.Over.menu, model.over);
     try testing.expectEqual(@as(u8, 0), model.scroll);
+    try testing.expectEqual(@as(?Target, rowAt(0)), marked(&model, 1));
 }
 
 test "a press on a row of the menu's tab is left to its caller, by the tab and the row as scrolled; below the tab's rows it is nothing" {
@@ -437,7 +730,9 @@ test "a press on a row of the menu's tab is left to its caller, by the tab and t
     given(&model, &touch(2, .press, .{ .kind = .menu_row, .index = 2 }));
     // on the second tab, scrolled by three
     given(&model, &touch(2, .press, .{ .kind = .menu_tab, .index = 1 }));
-    acted(&model, .next, 3);
+    acted(&model, .next, 1);
+    acted(&model, .next, fit + 2);
+    try testing.expectEqual(@as(u8, 3), model.scroll);
     try testing.expectEqualSlices(Effect, &.{.asked(.row, .{ .row = 4, .tab = 1 })}, left(&model, &touch(3, .press, second)).slice());
 }
 
@@ -535,7 +830,7 @@ test "a load takes the file chosen into its deck, puts up a closed browser, and 
     try testing.expectEqualSlices(Effect, &.{.asked(.load, .{ .generation = 4, .row = 2, .deck = 0 })}, left(&model, &.happened(.from(1), .action, .{ .action = .load_first })).slice());
 }
 
-test "a page's button with no page that way, OPEN on a file's row and a push with the menu over ask nothing" {
+test "a page's button with no page that way, and OPEN and a push on a file's row, ask nothing" {
     // among the sources, with nothing above, before or after: no button asks
     var model = browsing(.{ .generation = 6, .count = 3, .opens = 0b001, .ready = true });
     for ([_]targets.BrowserPart{ .up, .previous, .next, .refresh }) |part| {
@@ -548,10 +843,6 @@ test "a page's button with no page that way, OPEN on a file's row and a push wit
     acted(&model, .activate, 1);
     try testing.expectEqual(@as(u8, 1), model.browser.selected);
     try testing.expect(!model.browser.pending);
-    // with the menu over, the push is nothing
-    var over = menu(&.{3});
-    acted(&over, .activate, 1);
-    try testing.expectEqual(Showing.Over.menu, over.over);
 }
 
 test "each target of the browser does its own thing, on a page scrolled and with one before it" {
@@ -679,408 +970,579 @@ test "the pairing box takes a press before the browser; CANCEL ends the code tha
     try testing.expect(!model.showing(TestScene, .from(t + targets.pairing_said_ns)).pairing);
 }
 
-const hide_ns = constants.ui.cursor_hide_ms * constants.time.ns_per_ms;
-/// The panel, in pixels.
-const wide = TestScene.layout.panel_width;
-const tall = TestScene.layout.panel_height;
-/// A pointing device's counts a pixel, at the speed the step moves the cursor by.
-const counts = constants.ui.cursor_parts / constants.ui.pointer_speed;
-comptime {
-    std.debug.assert(constants.ui.cursor_parts % constants.ui.pointer_speed == 0);
+test "no mark shows until a key, a turn or a roll, and the first one only shows it where the selection stands; on a tab with no rows there is nothing to mark" {
+    var model = menu(&.{ 3, 0 });
+    try testing.expectEqual(@as(?Target, null), marked(&model, 1));
+    const before = model.scroll;
+    acted(&model, .next, 2);
+    try testing.expectEqual(@as(?Target, rowAt(0)), marked(&model, 1));
+    try testing.expectEqual(before, model.scroll);
+    // shown: the next one moves
+    acted(&model, .next, 2);
+    try testing.expectEqual(@as(?Target, rowAt(2)), marked(&model, 1));
+    // a push shows it too, and presses nothing
+    var pushed = menu(&.{ 3, 0 });
+    acted(&pushed, .activate, 1);
+    try testing.expectEqual(@as(?Target, rowAt(0)), marked(&pushed, 1));
+    try testing.expectEqualSlices(Effect, &.{.asked(.row, .{ .row = 0, .tab = 0 })}, ask(&pushed, 1, .activate, 1).slice());
+    // and a roll
+    var rolled = menu(&.{ 3, 0 });
+    roll(&rolled, 1, 0, 8 * stride);
+    try testing.expectEqual(@as(?Target, rowAt(0)), marked(&rolled, 1));
+    // the second tab has no rows
+    given(&model, &touch(2, .press, .{ .kind = .menu_tab, .index = 1 }));
+    acted(&model, .next, 1);
+    acted(&model, .activate, 1);
+    try testing.expectEqual(@as(?Target, null), marked(&model, 2));
 }
 
-fn moved(model: *Model, at: u64, dx: i32, dy: i32) void {
-    given(model, &.happened(.from(at), .motion, .{ .dx = dx, .dy = dy }));
+test "a touch acts on what it touched, puts the selection there and takes the mark away; the next key shows it there" {
+    var model = menu(&.{4});
+    acted(&model, .next, 1);
+    try testing.expectEqualSlices(Effect, &.{.asked(.row, .{ .row = 2, .tab = 0 })}, left(&model, &touch(1, .press, rowAt(2))).slice());
+    try testing.expectEqual(@as(?Target, null), marked(&model, 1));
+    // the push that follows presses nothing: it shows the mark on the row touched
+    acted(&model, .activate, 1);
+    try testing.expectEqual(@as(?Target, rowAt(2)), marked(&model, 1));
+    try testing.expectEqualSlices(Effect, &.{.asked(.row, .{ .row = 2, .tab = 0 })}, ask(&model, 1, .activate, 1).slice());
+    // a finger that moves takes the mark away as well, and leaves the selection where it was
+    given(&model, &touch(2, .move, rowAt(0)));
+    try testing.expectEqual(@as(?Target, null), marked(&model, 2));
+    roll(&model, 2, 0, stride);
+    try testing.expectEqual(@as(?Target, rowAt(2)), marked(&model, 2));
+    // a deck's block touched: the selection is on it
+    var decks_up: Model = .{};
+    const t = 10 * stay_ns;
+    given(&decks_up, &touch(t, .press, .{ .kind = .opener, .deck = 1 }));
+    acted(&decks_up, .next, 1);
+    try testing.expectEqual(@as(?Target, .{ .kind = .opener, .deck = 1 }), marked(&decks_up, t));
+    // anywhere on the browser: on its chosen row
+    var browser = browsing(folder);
+    browser.focus = .{ .on = .{ .kind = .browser_button, .index = @backingInt(targets.BrowserPart.refresh) }, .marked = true };
+    given(&browser, &touch(3, .press, .{ .kind = .browser_row, .index = 2 }));
+    acted(&browser, .next, 0);
+    try testing.expectEqual(@as(?Target, .{ .kind = .browser_row, .index = 2 }), marked(&browser, 3));
 }
 
-/// The cursor moved to a place, from wherever it is.
-fn pointed(model: *Model, at: u64, place: Input.Place) void {
-    moved(model, at, std.math.minInt(i32), std.math.minInt(i32));
-    moved(model, at, @as(i32, place.x) * counts, @as(i32, place.y) * counts);
+test "a roll moves the selection one place for each step's counts along an axis, at most so many an input, and never a value" {
+    var model = menu(&.{20});
+    roll(&model, 1, 0, stride);
+    // the roll that showed the mark is spent: the next place is a whole step on
+    roll(&model, 1, 0, stride - 1);
+    try testing.expectEqual(@as(?Target, rowAt(0)), marked(&model, 1));
+    roll(&model, 1, 0, 1);
+    try testing.expectEqual(@as(?Target, rowAt(1)), marked(&model, 1));
+    roll(&model, 1, 0, -stride);
+    roll(&model, 1, 0, -stride);
+    try testing.expectEqual(@as(?Target, rowAt(0)), marked(&model, 1));
+    // a long motion moves the most an input may, and what it had beyond is dropped
+    const most: u8 = constants.ui.motion_steps_most;
+    roll(&model, 1, 0, 20 * stride);
+    try testing.expectEqual(@as(?Target, rowAt(most)), marked(&model, 1));
+    roll(&model, 1, 0, stride - 1);
+    try testing.expectEqual(@as(?Target, rowAt(most)), marked(&model, 1));
+    // the largest there is, both ways at once
+    roll(&model, 1, std.math.maxInt(i32), std.math.minInt(i32));
+    roll(&model, 1, std.math.minInt(i32), std.math.maxInt(i32));
+    // sideways on a row is nowhere, and no motion presses: nothing was left to be done
+    try testing.expectEqual(@as(u8, 0), model.tab);
 }
 
-/// A button of the pointing device gone down.
-fn click(at: u64, button: Input.Button) Input {
-    return .happened(.from(at), .button, .{ .button = button, .down = true });
-}
-
-fn tick(at: u64) Input {
-    return .happened(.from(at), .tick, .{});
-}
-
-/// A pointing device there, or the last one gone.
-fn plugged(at: u64, present: bool) Input {
-    return .happened(.from(at), .device, .{ .kind = .pointer, .present = present });
-}
-
-fn wheeled(model: *Model, at: u64, notches: i32) void {
-    given(model, &.happened(.from(at), .wheel, .{ .notches = notches }));
-}
-
-test "motion moves the cursor by its speed and shows it, and does nothing else: no target is pressed and no panel opens" {
-    var model = browsing(folder);
-    const before = model;
-    try testing.expectEqual(null, cursor(&model));
-    // onto a deck's block, whose panel a finger there opens
-    const block = middle(.{ .kind = .opener, .deck = 1 });
-    moved(&model, 1, @as(i32, block.x) * counts, @as(i32, block.y) * counts);
-    try testing.expectEqual(block, cursor(&model).?);
-    // and on to a row of the browser, which a finger there chooses
-    const row = middle(.{ .kind = .browser_row, .index = 3 });
-    moved(&model, 2, @as(i32, row.x - block.x) * counts, @as(i32, row.y - block.y) * counts);
-    try testing.expectEqual(row, cursor(&model).?);
-    // all but the cursor is as it was
-    model.cursor = before.cursor;
-    try testing.expectEqual(before, model);
-}
-
-test "the cursor is held to the panel at each of its edges; the largest counts neither wrap nor leave it" {
+test "a step along one axis clears what the other had, and any input that is not a motion clears both" {
+    const first: ?Target = .{ .kind = .opener, .deck = 0 };
+    const second: ?Target = .{ .kind = .opener, .deck = 1 };
     var model: Model = .{};
-    moved(&model, 1, 400 * counts, 240 * counts);
-    const most = std.math.maxInt(i32);
-    const least = std.math.minInt(i32);
-    for ([_]struct { i32, i32, Input.Place }{
-        // past the right edge, the top, the left and the bottom
-        .{ wide * counts, 0, .{ .x = wide - 1, .y = 240 } },
-        .{ 0, -tall * counts, .{ .x = wide - 1, .y = 0 } },
-        .{ -wide * counts, 0, .{ .x = 0, .y = 0 } },
-        .{ 0, tall * counts, .{ .x = 0, .y = tall - 1 } },
-        .{ most, least, .{ .x = wide - 1, .y = 0 } },
-        .{ least, most, .{ .x = 0, .y = tall - 1 } },
+    roll(&model, 1, stride, 0);
+    try testing.expectEqual(first, marked(&model, 1));
+    // nearly a step across, then a step down, which a deck's block has no place for
+    roll(&model, 1, stride - 1, 0);
+    roll(&model, 1, 0, stride);
+    roll(&model, 1, 1, 0);
+    try testing.expectEqual(first, marked(&model, 1));
+    roll(&model, 1, stride - 1, 0);
+    try testing.expectEqual(second, marked(&model, 1));
+    // nearly a step back, a control's turn between, and the rest of it
+    roll(&model, 1, 1 - stride, 0);
+    acted(&model, .next, 1);
+    roll(&model, 1, -1, 0);
+    try testing.expectEqual(second, marked(&model, 1));
+    roll(&model, 1, 1 - stride, 0);
+    try testing.expectEqual(first, marked(&model, 1));
+    // held at the last deck
+    roll(&model, 1, -stride, 0);
+    try testing.expectEqual(first, marked(&model, 1));
+}
+
+test "the primary button presses the selection: it leaves what a finger's press there leaves, and the same model" {
+    const t = 10 * stay_ns;
+    var whole: Model = .{};
+    whole.panels[1] = .{ .shown = .from(t), .adjusted = .from(t) };
+    var stick = browsing(sources);
+    stick.browser.selected = 1;
+    var code = browsing(folder);
+    paired(&code, .{ .standing = true });
+    for ([_]struct { Model, Target, u64, ?Effect }{
+        .{ menu(&.{3}), rowAt(1), 5, .asked(.row, .{ .row = 1, .tab = 0 }) },
+        .{ whole, partOf(1, .lock), t + pop_ns, .asked(.part, .{ .deck = 1, .row = @backingInt(targets.Part.lock) }) },
+        .{ browsing(folder), .{ .kind = .browser_button, .index = @backingInt(targets.BrowserPart.next) }, 5, .asked(.next, .{ .generation = 4, .row = 0 }) },
+        .{ stick, .{ .kind = .browser_row_end, .index = 1 }, 5, .asked(.eject, .{ .generation = 2, .row = 1 }) },
+        .{ code, .{ .kind = .pairing, .index = @backingInt(targets.PairingPart.cancel) }, 5, .asked(.cancel, .{}) },
+        // a deck's block: its panel opens
+        .{ .{}, .{ .kind = .opener, .deck = 1 }, t, null },
     }) |case| {
-        moved(&model, 2, case[0], case[1]);
-        try testing.expectEqual(case[2], cursor(&model).?);
+        var by_button = case[0];
+        by_button.focus = .{ .on = case[1], .marked = true };
+        const pressed = left(&by_button, &button(case[2], .primary, true));
+        var by_finger = case[0];
+        const touched = left(&by_finger, &touch(case[2], .press, case[1]));
+        try testing.expectEqualSlices(Effect, touched.slice(), pressed.slice());
+        if (case[3]) |effect| {
+            try testing.expectEqualSlices(Effect, &.{effect}, pressed.slice());
+        } else try testing.expectEqual(case[2], by_button.panels[case[1].deck].adjusted.value());
+        by_finger.focus = by_button.focus;
+        try testing.expectEqual(by_finger, by_button);
+        // let go, and the middle button: nothing
+        const after = by_button;
+        given(&by_button, &button(case[2], .primary, false));
+        given(&by_button, &button(case[2], .middle, true));
+        given(&by_button, &button(case[2], .middle, false));
+        try testing.expectEqual(after, by_button);
     }
-    // nothing past an edge is kept: a pixel back is a pixel back
-    moved(&model, 3, counts, -counts);
-    try testing.expectEqual(Input.Place{ .x = 1, .y = tall - 2 }, cursor(&model).?);
 }
 
-test "motion adds up across inputs; slower than a pixel a count, what is less than a pixel is kept" {
-    var model: Model = .{};
-    for (0..7) |n| moved(&model, n, 1, 2);
-    try testing.expectEqual(@as(i32, 7 * constants.ui.pointer_speed), model.cursor.x);
-    try testing.expectEqual(Input.Place{ .x = 7 / counts, .y = 14 / counts }, cursor(&model).?);
-    // at a part of a pixel a count, the parts of a pixel are a pixel however the counts come
-    var slow: Cursor = .{};
-    for (1..Cursor.parts) |n| {
-        slow.move(.from(n), .{ .dx = 1, .dy = 0 }, 1, wide, tall);
-        try testing.expectEqual(Input.Place{ .x = 0, .y = 0 }, slow.place());
+test "in the browser the chosen row is the selection and acts at once; a roll walks the rows, a stick's right end, and the buttons above the first row" {
+    const buttons = targets.BrowserPart;
+    var model = browsing(sources);
+    try testing.expectEqual(@as(?Target, null), marked(&model, 1));
+    roll(&model, 1, 0, stride);
+    try testing.expectEqual(@as(u8, 1), model.browser.selected);
+    try testing.expectEqual(@as(?Target, .{ .kind = .browser_row, .index = 1 }), marked(&model, 1));
+    // the second row is a stick: its right end, which ejects it
+    roll(&model, 1, stride, 0);
+    try testing.expectEqual(@as(?Target, .{ .kind = .browser_row_end, .index = 1 }), marked(&model, 1));
+    try testing.expectEqualSlices(Effect, &.{.asked(.eject, .{ .generation = 2, .row = 1 })}, left(&model, &button(1, .primary, true)).slice());
+    // down from a right end is the next row; that one has no stick, so right of it is nowhere
+    roll(&model, 1, 0, stride);
+    roll(&model, 1, stride, 0);
+    try testing.expectEqual(@as(?Target, .{ .kind = .browser_row, .index = 2 }), marked(&model, 1));
+    // up past the first row: the first button, then along them, held at each end
+    roll(&model, 1, 0, -3 * stride);
+    try testing.expectEqual(@as(u8, 0), model.browser.selected);
+    try testing.expectEqual(@as(?Target, .{ .kind = .browser_button, .index = @backingInt(buttons.up) }), marked(&model, 1));
+    roll(&model, 1, -stride, 0);
+    try testing.expectEqual(@as(?Target, .{ .kind = .browser_button, .index = @backingInt(buttons.up) }), marked(&model, 1));
+    roll(&model, 1, 2 * stride, 0);
+    try testing.expectEqual(@as(?Target, .{ .kind = .browser_button, .index = @backingInt(buttons.previous) }), marked(&model, 1));
+    roll(&model, 1, 8 * stride, 0);
+    try testing.expectEqual(@as(?Target, .{ .kind = .browser_button, .index = @backingInt(buttons.close) }), marked(&model, 1));
+    // a turn from a button is along the page
+    acted(&model, .next, 2);
+    try testing.expectEqual(@as(?Target, .{ .kind = .browser_row, .index = 2 }), marked(&model, 1));
+    // back up, and down from a button is the chosen row
+    roll(&model, 1, 0, -3 * stride);
+    roll(&model, 1, 0, stride);
+    try testing.expectEqual(@as(?Target, .{ .kind = .browser_row, .index = 0 }), marked(&model, 1));
+    // the chosen row is entered; with the page asked for no row can be chosen, and the
+    // selection is nowhere: a second push, and one while the next page is read, press nothing
+    try testing.expectEqualSlices(Effect, &.{.asked(.enter, .{ .generation = 2, .row = 0 })}, left(&model, &button(1, .primary, true)).slice());
+    try testing.expectEqual(@as(?Target, null), marked(&model, 1));
+    given(&model, &button(1, .primary, true));
+    var opening = folder;
+    opening.ready = false;
+    listed(&model, opening);
+    given(&model, &button(1, .primary, true));
+    acted(&model, .activate, 1);
+    try testing.expect(!model.browser.pending);
+    // and read, its first row is the selection, with no mark until the next move
+    listed(&model, folder);
+    try testing.expectEqual(@as(?Target, null), marked(&model, 1));
+    acted(&model, .next, 0);
+    try testing.expectEqual(@as(?Target, .{ .kind = .browser_row, .index = 0 }), marked(&model, 1));
+    // a button is no row of the page: pressed, it keeps its mark as the next page comes, so a
+    // second push is the page after
+    const last: Target = .{ .kind = .browser_button, .index = @backingInt(buttons.next) };
+    model.focus.on = last;
+    try testing.expectEqualSlices(Effect, &.{.asked(.next, .{ .generation = 4, .row = 0 })}, ask(&model, 1, .activate, 1).slice());
+    var after = folder;
+    after.generation = 5;
+    listed(&model, after);
+    try testing.expectEqual(@as(?Target, last), marked(&model, 1));
+    // with no mark showing, the first push enters the chosen row: its own mark always shows
+    var fresh = browsing(sources);
+    try testing.expectEqualSlices(Effect, &.{.asked(.enter, .{ .generation = 2, .row = 0 })}, ask(&fresh, 1, .activate, 1).slice());
+    // on a page with no row to choose a push is nothing, and a turn, or a roll any way, is to
+    // the first button, which the next push presses
+    const nothing: Listing = .{ .generation = 7, .ready = true, .inside = true, .up = true };
+    for ([_]Input{
+        .happened(.from(1), .action, .{ .action = .next, .value = 1 }),
+        .happened(.from(1), .wheel, .{ .notches = -1 }),
+        .happened(.from(1), .motion, .{ .dx = 0, .dy = 5 * stride }),
+        .happened(.from(1), .motion, .{ .dx = -5 * stride, .dy = 0 }),
+    }) |move| {
+        var bare = browsing(nothing);
+        acted(&bare, .activate, 1);
+        given(&bare, &move);
+        try testing.expectEqual(@as(?Target, .{ .kind = .browser_button, .index = @backingInt(buttons.up) }), marked(&bare, 1));
+        // turned again it stays there: the page has nothing to go along
+        for ([_]i16{ 1, -1, 3 }) |by| {
+            acted(&bare, .next, by);
+            try testing.expectEqual(@as(?Target, .{ .kind = .browser_button, .index = @backingInt(buttons.up) }), marked(&bare, 1));
+        }
+        try testing.expectEqualSlices(Effect, &.{.asked(.up, .{ .generation = 7, .row = 0 })}, ask(&bare, 1, .activate, 1).slice());
     }
-    slow.move(.from(9), .{ .dx = 1, .dy = 0 }, 1, wide, tall);
-    try testing.expectEqual(Input.Place{ .x = 1, .y = 0 }, slow.place());
 }
 
-test "the cursor hides a while after its last motion or press, at the first tick at or after the time that is due" {
+test "the secondary button moves between sections: a click to the next, round from the last to the first; held, a sideways roll moves one that way, once a hold" {
+    const tabs = TestScene.layout.menu_tabs;
+    const rows: [tabs]u8 = @splat(2);
+    var model = menu(&rows);
+    // with no mark showing the first click shows it
+    click(&model, 1);
+    try testing.expectEqual(@as(u8, 0), model.tab);
+    try testing.expectEqual(@as(?Target, rowAt(0)), marked(&model, 1));
+    roll(&model, 1, 0, stride);
+    click(&model, 1);
+    try testing.expectEqual(@as(u8, 1), model.tab);
+    try testing.expectEqual(@as(?Target, rowAt(0)), marked(&model, 1));
+    for (1..tabs) |_| click(&model, 1);
+    try testing.expectEqual(@as(u8, 0), model.tab);
+    // held: one section for the hold, whatever is rolled after, and none when let go
+    given(&model, &button(2, .secondary, true));
+    roll(&model, 2, -stride, 0);
+    try testing.expectEqual(@as(u8, tabs - 1), model.tab);
+    roll(&model, 2, -stride, 0);
+    roll(&model, 2, 3 * stride, 0);
+    roll(&model, 2, 0, stride);
+    given(&model, &button(2, .secondary, false));
+    try testing.expectEqual(@as(u8, tabs - 1), model.tab);
+    try testing.expectEqual(@as(?Target, rowAt(0)), marked(&model, 2));
+    given(&model, &button(3, .secondary, true));
+    roll(&model, 3, stride, 0);
+    given(&model, &button(3, .secondary, false));
+    try testing.expectEqual(@as(u8, 0), model.tab);
+    // a roll short of a step while held is a click
+    given(&model, &button(4, .secondary, true));
+    roll(&model, 4, stride - 1, 0);
+    given(&model, &button(4, .secondary, false));
+    try testing.expectEqual(@as(u8, 1), model.tab);
+    // let go, a roll moves the selection again
+    roll(&model, 4, 0, stride);
+    try testing.expectEqual(@as(?Target, rowAt(1)), marked(&model, 4));
+}
+
+test "the decks are the decks' sections; the browser has one; under the pairing box nothing moves" {
     var model: Model = .{};
-    // nothing is due, and a tick is nothing
-    try testing.expectEqual(null, due(&model));
-    given(&model, &tick(5));
-    try testing.expectEqual(Model{}, model);
-    moved(&model, 10, 1, 1);
-    try testing.expectEqual(hide_ns + 10, due(&model).?.value());
-    // held at an edge it does not move, and is in use all the same
-    moved(&model, 500, -100, -100);
-    try testing.expectEqual(hide_ns + 500, due(&model).?.value());
-    // a tick asked for before that motion comes early: the cursor stays, and the same time is due
-    given(&model, &tick(hide_ns + 10));
-    try testing.expect(cursor(&model) != null);
-    try testing.expectEqual(hide_ns + 500, due(&model).?.value());
-    // a press of any button is use
-    given(&model, &click(600, .secondary));
-    try testing.expectEqual(hide_ns + 600, due(&model).?.value());
-    given(&model, &tick(hide_ns + 599));
-    try testing.expect(cursor(&model) != null);
-    given(&model, &tick(hide_ns + 600));
-    try testing.expectEqual(null, cursor(&model));
-    try testing.expectEqual(null, due(&model));
-    // a tick that comes late hides it as well
-    moved(&model, 3 * hide_ns, 1, 1);
-    given(&model, &tick(9 * hide_ns));
-    try testing.expectEqual(null, cursor(&model));
+    click(&model, 1);
+    try testing.expectEqual(@as(?Target, .{ .kind = .opener, .deck = 0 }), marked(&model, 1));
+    click(&model, 1);
+    try testing.expectEqual(@as(?Target, .{ .kind = .opener, .deck = 1 }), marked(&model, 1));
+    click(&model, 1);
+    try testing.expectEqual(@as(?Target, .{ .kind = .opener, .deck = 0 }), marked(&model, 1));
+    var browser = browsing(folder);
+    acted(&browser, .next, 3);
+    const before = browser.browser;
+    click(&browser, 1);
+    click(&browser, 1);
+    try testing.expectEqual(before, browser.browser);
+    try testing.expectEqual(@as(?Target, .{ .kind = .browser_row, .index = 3 }), marked(&browser, 1));
+    // the box put up over the menu, with its mark on a row: nobody put the mark on CANCEL
+    var code = menu(&.{ 2, 2 });
+    acted(&code, .next, 1);
+    paired(&code, .{ .standing = true });
+    click(&code, 1);
+    given(&code, &button(1, .secondary, true));
+    roll(&code, 1, stride, 0);
+    try testing.expectEqual(@as(u8, 0), code.tab);
+    try testing.expectEqual(@as(?Target, null), marked(&code, 1));
+    // the box gone with the button still held: no mark comes back by itself, and the hold has
+    // moved nothing yet. The first roll shows the mark, and is the hold's one
+    paired(&code, .{});
+    try testing.expectEqual(@as(?Target, null), marked(&code, 1));
+    roll(&code, 1, stride, 0);
+    try testing.expectEqual(@as(?Target, rowAt(0)), marked(&code, 1));
+    try testing.expectEqual(@as(u8, 0), code.tab);
+    given(&code, &button(1, .secondary, false));
+    given(&code, &button(1, .secondary, true));
+    roll(&code, 1, stride, 0);
+    given(&code, &button(1, .secondary, false));
+    try testing.expectEqual(@as(u8, 1), code.tab);
 }
 
-test "a touch hides the cursor and leaves its place: the next motion goes on from there" {
+test "a push aimed at what the pairing box came up over does not press its CANCEL: the first shows the mark there, the second presses; while the box says why a code ended there is nothing to mark or press" {
+    const cancel: Target = .{ .kind = .pairing, .index = @backingInt(targets.PairingPart.cancel) };
+    var model = menu(&.{3});
+    acted(&model, .next, 1);
+    acted(&model, .next, 2);
+    paired(&model, .{ .standing = true });
+    acted(&model, .activate, 1);
+    try testing.expectEqual(@as(?Target, cancel), marked(&model, 1));
+    // the code ended and nothing touched until the box has gone: the mark went with the code
+    var alone = model;
+    paired(&alone, .{ .ended = true, .ended_at = .from(1) });
+    try testing.expectEqual(@as(?Target, null), marked(&alone, 1 + targets.pairing_said_ns));
+    try testing.expectEqualSlices(Effect, &.{.asked(.cancel, .{})}, ask(&model, 1, .activate, 1).slice());
+    paired(&model, .{ .ended = true, .ended_at = .from(1) });
+    try testing.expectEqual(@as(?Target, null), marked(&model, 2));
+    for ([_]@import("input.zig").Action{ .activate, .next, .activate }) |action| acted(&model, action, 1);
+    roll(&model, 2, 0, stride);
+    try testing.expectEqual(@as(?Target, null), marked(&model, 2));
+    // the box gone, no mark until the next input, which shows it on the menu's row it was on
+    try testing.expectEqual(@as(?Target, null), marked(&model, 2 + targets.pairing_said_ns));
+    _ = ask(&model, 2 + targets.pairing_said_ns, .next, 1);
+    try testing.expectEqual(@as(?Target, rowAt(2)), marked(&model, 2 + targets.pairing_said_ns));
+}
+
+test "one stick ejected, its row's right end is no other stick's: the page that comes has the selection on its first row, and a second press ejects nothing" {
+    var both = sources;
+    both.ejects = 0b11;
+    var model = browsing(both);
+    roll(&model, 1, 0, stride);
+    roll(&model, 1, stride, 0);
+    try testing.expectEqualSlices(Effect, &.{.asked(.eject, .{ .generation = 2, .row = 1 })}, left(&model, &button(1, .primary, true)).slice());
+    var one = both;
+    one.generation = 3;
+    one.ejects = 0b01;
+    listed(&model, one);
+    try testing.expectEqual(@as(?Target, null), marked(&model, 1));
+    try testing.expectEqual(Target{ .kind = .browser_row }, model.selected(TestScene, model.showing(TestScene, .from(1))));
+    try testing.expectEqualSlices(Effect, &.{.asked(.enter, .{ .generation = 3, .row = 0 })}, left(&model, &button(1, .primary, true)).slice());
+}
+
+test "what the view that is up does not hold, touched, leaves the selection where it was: a deck's block and the place below the tab's rows with the menu up, and the browser's CLOSE" {
+    var model = menu(&.{10});
+    acted(&model, .next, 1);
+    acted(&model, .next, 5);
+    for ([_]Target{ .{ .kind = .opener, .deck = 1 }, rowAt(12) }) |target| {
+        given(&model, &touch(1, .press, target));
+        acted(&model, .next, 1);
+        try testing.expectEqual(@as(?Target, rowAt(5)), marked(&model, 1));
+    }
+    // the browser put up from the menu and closed: the menu's tab and rows as they were, the
+    // selection on the first of those shown
+    acted(&model, .next, 1);
+    browsed(&model);
+    given(&model, &touch(1, .press, .{ .kind = .browser_button, .index = @backingInt(targets.BrowserPart.close) }));
+    try testing.expectEqual(Showing.Over.menu, model.over);
+    acted(&model, .next, 1);
+    try testing.expectEqual(@as(?Target, rowAt(0)), marked(&model, 1));
+    // a deck's block with the browser up: the button stays the selection
+    const refresh: Target = .{ .kind = .browser_button, .index = @backingInt(targets.BrowserPart.refresh) };
+    var browser = browsing(folder);
+    browser.focus = .{ .on = refresh, .marked = true };
+    given(&browser, &touch(1, .press, .{ .kind = .opener, .deck = 1 }));
+    try testing.expectEqual(@as(?Target, null), marked(&browser, 1));
+    roll(&browser, 1, 0, stride);
+    try testing.expectEqual(@as(?Target, refresh), marked(&browser, 1));
+}
+
+test "a part marked before its panel went is not marked when the panel is out again: the push that follows shows the mark and presses nothing" {
+    const t = 10 * stay_ns;
+    const first: Target = partOf(0, targets.touched[0]);
     var model: Model = .{};
-    moved(&model, 1, 100 * counts, 100 * counts);
-    given(&model, &.happened(.from(2), .touch, .{ .place = .{ .x = 5, .y = 5 }, .phase = .press }));
-    try testing.expect(cursor(&model) == null and due(&model) == null);
-    moved(&model, 3, counts, 0);
-    try testing.expectEqual(Input.Place{ .x = 101, .y = 100 }, cursor(&model).?);
-    // a finger that moves hides it too
-    given(&model, &.happened(.from(4), .touch, .{ .place = .{ .x = 5, .y = 5 }, .phase = .move }));
-    try testing.expectEqual(null, cursor(&model));
+    adjusted(TestScene, &model, 0, .from(t));
+    given(&model, &.happened(.from(t + pop_ns), .action, .{ .action = .next, .value = 1 }));
+    try testing.expectEqual(@as(?Target, first), marked(&model, t + pop_ns));
+    // gone by itself, with no input; then its knob turned again
+    const again = t + 10 * stay_ns;
+    try testing.expectEqual(@as(?Target, null), marked(&model, again));
+    adjusted(TestScene, &model, 0, .from(again));
+    try testing.expectEqual(@as(?Target, null), marked(&model, again + pop_ns));
+    try testing.expectEqual(@as(usize, 0), ask(&model, again + pop_ns, .activate, 1).count);
+    try testing.expectEqual(@as(?Target, first), marked(&model, again + pop_ns));
+    try testing.expectEqual(@as(usize, 1), ask(&model, again + pop_ns, .activate, 1).count);
 }
 
-test "a pointing device that comes changes nothing; one gone hides the cursor, which the next motion shows where it was" {
-    var model: Model = .{};
-    given(&model, &plugged(1, true));
-    try testing.expectEqual(Model{}, model);
-    // nor with the cursor shown, said a second time
-    moved(&model, 3, counts, counts);
-    const shown = model;
-    given(&model, &plugged(4, true));
-    try testing.expectEqual(shown, model);
-    // said twice that one is there, once that none is: the cursor is hidden
-    given(&model, &plugged(5, false));
-    try testing.expect(cursor(&model) == null and due(&model) == null);
-    // one that comes again finds the cursor hidden, where it was
-    const hidden = model;
-    given(&model, &plugged(6, true));
-    try testing.expectEqual(hidden, model);
-    moved(&model, 7, counts, 0);
-    try testing.expectEqual(Input.Place{ .x = 2, .y = 1 }, cursor(&model).?);
+test "a turn, a roll and a push that only show the mark on a part do not keep its panel up; the next one does" {
+    const t = 10 * stay_ns;
+    const at = t + pop_ns;
+    for ([_]Input{
+        .happened(.from(at), .action, .{ .action = .next, .value = 1 }),
+        .happened(.from(at), .motion, .{ .dx = 0, .dy = stride }),
+        .happened(.from(at), .action, .{ .action = .activate }),
+    }) |input| {
+        var model: Model = .{};
+        adjusted(TestScene, &model, 0, .from(t));
+        given(&model, &input);
+        try testing.expectEqual(@as(?Target, partOf(0, targets.touched[0])), marked(&model, at));
+        try testing.expectEqual(t, model.panels[0].adjusted.value());
+        _ = left(&model, &input);
+        try testing.expectEqual(at, model.panels[0].adjusted.value());
+    }
 }
 
-test "a motion of nothing is no use: the model is as it was, a hidden cursor stays hidden and the time due is not renewed" {
-    const bytes = std.mem.asBytes;
-    var model = browsing(folder);
-    const hidden = model;
-    moved(&model, 1, 0, 0);
-    try testing.expectEqualSlices(u8, bytes(&hidden), bytes(&model));
-    try testing.expect(cursor(&model) == null and due(&model) == null);
-    moved(&model, 2, counts, counts);
-    const shown = model;
-    moved(&model, 500, 0, 0);
-    try testing.expectEqualSlices(u8, bytes(&shown), bytes(&model));
-    try testing.expectEqual(hide_ns + 2, due(&model).?.value());
-}
-
-/// A place where a target is what is found, with this over the decks.
-fn spot(target: Target, showing: Showing) Input.Place {
-    const b = boxOf(target);
-    var y: i32 = b.y;
-    while (y < b.y + @as(i32, b.h)) : (y += 1) {
-        var x: i32 = b.x;
-        while (x < b.x + @as(i32, b.w)) : (x += 1) {
-            if (std.meta.eql(target, targets.at(x, y, showing))) return .{ .x = @intCast(x), .y = @intCast(y) };
+test "a move to the other deck is to the first part of its panel while that is whole, from a block and from a panel's edge, and to its block while it is not" {
+    const t = 10 * stay_ns;
+    const at = t + pop_ns;
+    for ([_]bool{ false, true }) |from_panel| {
+        for ([_]bool{ false, true }) |to_panel| {
+            var model: Model = .{};
+            if (from_panel) adjusted(TestScene, &model, 0, .from(t));
+            if (to_panel) adjusted(TestScene, &model, 1, .from(t));
+            // the lock is at its panel's edge towards the other deck
+            model.focus = .{ .on = if (from_panel) partOf(0, .lock) else .{ .kind = .opener }, .marked = true };
+            roll(&model, at, stride, 0);
+            try testing.expectEqual(@as(?Target, if (to_panel) partOf(1, targets.touched[0]) else .{ .kind = .opener, .deck = 1 }), marked(&model, at));
         }
     }
-    unreachable;
 }
 
-/// A touch and a click at a target's place leave the same, but for the cursor; how many
-/// effects each left.
-fn same(from: Model, at: u64, target: Target) !usize {
-    const place = spot(target, from.showing(TestScene, .from(at)));
-    var by_touch = from;
-    var by_click = from;
-    pointed(&by_click, at, place);
-    const touched = left(&by_touch, &.happened(.from(at), .touch, .{ .place = place, .phase = .press }));
-    const clicked = left(&by_click, &click(at, .primary));
-    try testing.expectEqualSlices(Effect, touched.slice(), clicked.slice());
-    // the click leaves the cursor shown where it was, the touch none
-    try testing.expectEqual(place, cursor(&by_click).?);
-    try testing.expectEqual(null, cursor(&by_touch));
-    by_click.cursor = by_touch.cursor;
-    try testing.expectEqual(by_touch, by_click);
-    // a deck's own places open its panel or keep it up; nothing else does
-    for (from.panels, by_touch.panels, 0..) |was, is, deck| {
-        const its = target.deck == deck and switch (target.kind) {
-            .opener, .part, .panel => true,
-            else => false,
-        };
-        try testing.expectEqual(if (its) at else was.adjusted.value(), is.adjusted.value());
-    }
-    return touched.count;
-}
-
-test "a touch and a click on one target leave the same model and effects" {
-    const buttons = std.enums.values(targets.BrowserPart);
-    var on: [buttons.len + 3]Target = undefined;
-    for (buttons, on[0..buttons.len]) |part, *each| each.* = .{ .kind = .browser_button, .index = @backingInt(part) };
-    on[buttons.len..].* = .{ .{ .kind = .browser_row_end, .index = 1 }, .{ .kind = .browser_row, .index = 2 }, .{ .kind = .opener, .deck = 1 } };
-    var did: usize = 0;
-    for ([_]Listing{ folder, sources }) |listing| for (on) |target| {
-        did += try same(browsing(listing), 1, target);
-    };
-    // open, up, next and refresh in the folder; open and an eject among the sources
-    try testing.expectEqual(@as(usize, 6), did);
-
-    // the menu's tabs, which ask nothing, and a row, which is left to its caller
-    const rows = menu(&.{3});
-    for (0..TestScene.layout.menu_tabs) |i| {
-        try testing.expectEqual(@as(usize, 0), try same(rows, 1, .{ .kind = .menu_tab, .index = @intCast(i) }));
-    }
-    try testing.expectEqual(@as(usize, 1), try same(rows, 1, .{ .kind = .menu_row, .index = 1 }));
-
-    // the panels whole and a code standing, over the browser
-    var model = browsing(folder);
+test "every input that is not a motion ends what a roll had begun" {
     const t = 10 * stay_ns;
-    for (0..Model.decks) |deck| adjusted(TestScene, &model, @intCast(deck), .from(t));
-    paired(&model, .{ .standing = true });
-    did = 0;
-    for ([_]Target{
-        .{ .kind = .part, .deck = 0, .index = @backingInt(targets.Part.half) },
-        .{ .kind = .part, .deck = 1, .index = @backingInt(targets.Part.lock) },
-        .{ .kind = .panel, .deck = 1 },
-        .{ .kind = .pairing, .index = @backingInt(targets.PairingPart.box) },
-        .{ .kind = .pairing, .index = @backingInt(targets.PairingPart.cancel) },
-    }) |target| did += try same(model, t + pop_ns, target);
-    // the two parts and CANCEL: the panel's and the box's own places ask nothing
-    try testing.expectEqual(@as(usize, 3), did);
-}
-
-test "only the primary button's press presses, and only with the cursor shown: a click with it hidden shows it where it is and presses nothing" {
-    const close: Target = .{ .kind = .browser_button, .index = @backingInt(targets.BrowserPart.close) };
-    var model = browsing(folder);
-    pointed(&model, 1, middle(close));
-    given(&model, &tick(1 + hide_ns));
-    try testing.expectEqual(null, cursor(&model));
-    // hidden: the first click shows it where it is, and CLOSE is not pressed
-    given(&model, &click(2 + hide_ns, .primary));
-    try testing.expectEqual(middle(close), cursor(&model).?);
-    try testing.expectEqual(Showing.Over.browser, model.over);
-    // the other buttons press nothing, and a button going up is nothing at all
-    given(&model, &click(3 + hide_ns, .secondary));
-    given(&model, &click(4 + hide_ns, .middle));
-    const before = model;
-    given(&model, &.happened(.from(5 + hide_ns), .button, .{ .button = .primary, .down = false }));
-    try testing.expectEqual(before, model);
-    try testing.expectEqual(Showing.Over.browser, model.over);
-    given(&model, &click(6 + hide_ns, .primary));
-    try testing.expectEqual(Showing.Over.none, model.over);
-    // hidden again, another button's press shows it too
-    given(&model, &tick(6 + 2 * hide_ns));
-    given(&model, &click(7 + 2 * hide_ns, .middle));
-    try testing.expectEqual(middle(close), cursor(&model).?);
-}
-
-test "clicks alone keep the cursor shown: each renews the time it is hidden at, and so does the one that shows it once hidden" {
-    const next: Target = .{ .kind = .browser_button, .index = @backingInt(targets.BrowserPart.next) };
-    var model = browsing(folder);
-    pointed(&model, 0, middle(next));
-    try testing.expectEqual(@as(usize, 1), left(&model, &click(hide_ns - 1, .primary)).count);
-    try testing.expectEqual(2 * hide_ns - 1, due(&model).?.value());
-    // the time the motion alone would have hidden it at passes
-    given(&model, &tick(hide_ns));
-    try testing.expect(cursor(&model) != null);
-    given(&model, &tick(2 * hide_ns - 1));
-    try testing.expectEqual(null, cursor(&model));
-    given(&model, &click(3 * hide_ns, .primary));
-    try testing.expectEqual(4 * hide_ns, due(&model).?.value());
-}
-
-test "a wheel scrolls the browser's page by its rows a notch, held at its ends; the row chosen stays, and the next move brings the page back to it" {
-    const fit = targets.browser_rows_fit;
-    var model = browsing(folder);
-    wheeled(&model, 1, 1);
-    try testing.expectEqual(@as(u8, constants.ui.wheel_rows), model.browser.scroll);
-    try testing.expectEqual(@as(u8, 0), model.browser.selected);
-    wheeled(&model, 2, std.math.maxInt(i32));
-    try testing.expectEqual(folder.count - fit, model.browser.scroll);
-    // the choice is out of sight: the next move along the page brings the page back to it
-    acted(&model, .next, 1);
-    try testing.expectEqual(@as(u8, 1), model.browser.selected);
-    try testing.expectEqual(@as(u8, 1), model.browser.scroll);
-    wheeled(&model, 3, std.math.minInt(i32));
-    try testing.expectEqual(@as(u8, 0), model.browser.scroll);
-    wheeled(&model, 4, 2);
-    wheeled(&model, 5, -1);
-    try testing.expectEqual(@as(u8, constants.ui.wheel_rows), model.browser.scroll);
-    try testing.expectEqual(@as(u8, 1), model.browser.selected);
-    // a page that fits does not scroll
-    var short = browsing(sources);
-    wheeled(&short, 1, 1);
-    try testing.expectEqual(browsing(sources), short);
-}
-
-test "a load, a push or OPEN on a row a wheel left out of sight only brings the page back to it; the next one acts" {
-    const fit = targets.browser_rows_fit;
-    const open: Target = .{ .kind = .browser_button, .index = @backingInt(targets.BrowserPart.open) };
-    var files = folder;
-    files.opens = 0b1;
-    // a row, the wheel's turn that leaves it above or below those shown, the first row shown
-    // once it is back, and what is then asked
-    for ([_]struct { u8, i32, u8, Effect.What, u8, Input }{
-        .{ 2, 100, 2, .load, 0, .happened(.from(3), .action, .{ .action = .load_first }) },
-        .{ 20, -100, 20 - fit + 1, .load, 1, .happened(.from(3), .action, .{ .action = .load_second }) },
-        .{ 0, 100, 0, .enter, 0, .happened(.from(3), .action, .{ .action = .activate }) },
-        .{ 0, 100, 0, .enter, 0, touch(3, .press, open) },
-    }) |case| {
-        const row, const turned, const first, const what, const deck, const input = case;
-        var model = browsing(files);
-        acted(&model, .next, row);
-        wheeled(&model, 2, turned);
-        try testing.expect(row < model.browser.scroll or row >= model.browser.scroll + fit);
-        given(&model, &input);
-        try testing.expectEqual(first, model.browser.scroll);
-        try testing.expectEqual(row, model.browser.selected);
-        try testing.expect(!model.browser.pending);
-        try testing.expectEqualSlices(Effect, &.{.asked(what, .{ .generation = files.generation, .row = row, .deck = deck })}, left(&model, &input).slice());
+    for ([_]Input{
+        .happened(.from(t), .wheel, .{ .notches = 0 }),
+        button(t, .middle, true),
+        button(t, .primary, false),
+        .happened(.from(t), .device, .{ .kind = .pointer, .present = true }),
+        .happened(.from(t), .action, .{ .action = .next, .value = 0 }),
+        touch(t, .move, rowAt(3)),
+    }) |between| {
+        var model = menu(&.{6});
+        roll(&model, t, 0, stride);
+        roll(&model, t, 0, stride - 1);
+        given(&model, &between);
+        roll(&model, t, 0, 1);
+        // the touch took the mark away, and a count alone does not bring it back
+        try testing.expectEqual(if (between.what == .touch) null else @as(?Target, rowAt(0)), marked(&model, t));
+        try testing.expectEqual(rowAt(0), model.focus.on);
     }
 }
 
-test "a wheel scrolls nothing while a page is asked for or not ready" {
-    var model = browsing(folder);
-    wheeled(&model, 1, 1);
-    try testing.expectEqual(@as(usize, 1), left(&model, &touch(2, .press, .{ .kind = .browser_button, .index = @backingInt(targets.BrowserPart.next) })).count);
-    wheeled(&model, 3, 1);
-    try testing.expectEqual(@as(u8, constants.ui.wheel_rows), model.browser.scroll);
-    refused(&model);
-    wheeled(&model, 4, 1);
-    try testing.expectEqual(@as(u8, 2 * constants.ui.wheel_rows), model.browser.scroll);
-    var reading = folder;
-    reading.ready = false;
-    var unread = browsing(reading);
-    wheeled(&unread, 1, 1);
-    try testing.expectEqual(browsing(reading), unread);
+test "the last pointing device gone lets go the button it held, and that is no click" {
+    var model = menu(&.{ 3, 3 });
+    click(&model, 1);
+    given(&model, &button(2, .secondary, true));
+    given(&model, &.happened(.from(2), .device, .{ .kind = .pointer, .present = false }));
+    // a device that comes back rolls the selection, not a section
+    given(&model, &.happened(.from(3), .device, .{ .kind = .pointer, .present = true }));
+    roll(&model, 3, stride, 0);
+    roll(&model, 3, 0, stride);
+    try testing.expectEqual(@as(?Target, rowAt(1)), marked(&model, 3));
+    given(&model, &button(3, .secondary, false));
+    try testing.expectEqual(@as(u8, 0), model.tab);
 }
 
-test "a wheel scrolls the menu's rows by its rows a notch, held at both ends to the tab's rows less those shown" {
-    const fit: u8 = @intCast(targets.rows_fit);
-    const by = constants.ui.wheel_rows;
-    var model = menu(&.{ 1, fit + 2 * by + 1 });
-    // the first tab's rows fit: nothing scrolls
-    wheeled(&model, 1, 1);
-    try testing.expectEqual(@as(u8, 0), model.scroll);
-    given(&model, &touch(1, .press, .{ .kind = .menu_tab, .index = 1 }));
-    const before = model;
-    wheeled(&model, 2, 1);
-    try testing.expectEqual(@as(u8, by), model.scroll);
-    wheeled(&model, 3, 1);
-    try testing.expectEqual(@as(u8, 2 * by), model.scroll);
-    // a notch more than its rows: held at the last
-    wheeled(&model, 4, 1);
-    try testing.expectEqual(@as(u8, 2 * by + 1), model.scroll);
-    wheeled(&model, 5, std.math.maxInt(i32));
-    try testing.expectEqual(@as(u8, 2 * by + 1), model.scroll);
-    wheeled(&model, 6, -1);
-    try testing.expectEqual(@as(u8, by + 1), model.scroll);
-    wheeled(&model, 7, std.math.minInt(i32));
-    try testing.expectEqual(@as(u8, 0), model.scroll);
-    wheeled(&model, 8, -1);
-    // the tab and the rest are as they were
-    try testing.expectEqual(before, model);
+test "a wheel's notches are a control's turn" {
+    var turned = menu(&.{30});
+    var wheeled = turned;
+    for ([_]i16{ 2, 3, 40, -4, 0 }) |by| {
+        acted(&turned, .next, by);
+        given(&wheeled, &.happened(.from(1), .wheel, .{ .notches = by }));
+        try testing.expectEqual(turned, wheeled);
+    }
+    try testing.expectEqual(@as(?Target, rowAt(targets.rows_fit - 5)), marked(&wheeled, 1));
+    // more than a control's turn can say
+    given(&wheeled, &.happened(.from(1), .wheel, .{ .notches = std.math.minInt(i32) }));
+    try testing.expectEqual(@as(?Target, rowAt(0)), marked(&wheeled, 1));
+    given(&wheeled, &.happened(.from(1), .wheel, .{ .notches = std.math.maxInt(i32) }));
+    try testing.expectEqual(@as(u8, 30 - targets.rows_fit), wheeled.scroll);
 }
 
-test "with neither the menu nor the browser over the decks a wheel scrolls nothing" {
-    var model: Model = .{ .tab_rows = @splat(40) };
-    listed(&model, folder);
-    const before = model;
-    wheeled(&model, 1, 2);
-    wheeled(&model, 2, -2);
-    try testing.expectEqual(before, model);
+test "a view put up has the selection at its first place" {
+    var model = menu(&.{6});
+    acted(&model, .next, 1);
+    acted(&model, .next, 3);
+    try testing.expectEqual(@as(?Target, rowAt(3)), marked(&model, 1));
+    acted(&model, .menu, 1);
+    try testing.expectEqual(@as(?Target, .{ .kind = .opener, .deck = 0 }), marked(&model, 1));
+    acted(&model, .menu, 1);
+    try testing.expectEqual(@as(?Target, rowAt(0)), marked(&model, 1));
 }
 
-test "a wheel keeps a cursor that is shown, and does not bring back one that is hidden" {
+test "a deck's block pressed opens its panel; the selection is then on the panel's parts, moves by where they are and keeps the panel up, and is on the block again when the panel goes" {
     var model: Model = .{};
-    const t = 10 * hide_ns;
-    wheeled(&model, t, 1);
-    try testing.expectEqual(Model{}, model);
-    moved(&model, t, counts, counts);
-    wheeled(&model, t + 5, 1);
-    try testing.expectEqual(t + 5 + hide_ns, due(&model).?.value());
-    try testing.expectEqual(Input.Place{ .x = 1, .y = 1 }, cursor(&model).?);
-    given(&model, &tick(t + 5 + hide_ns));
-    wheeled(&model, t + 6 + hide_ns, 1);
-    try testing.expect(cursor(&model) == null and due(&model) == null);
+    const t = 10 * stay_ns;
+    _ = ask(&model, t, .activate, 1);
+    try testing.expectEqual(Panel{}, model.panels[0]);
+    _ = ask(&model, t, .activate, 1);
+    try testing.expectEqual(Panel{ .shown = .from(t), .adjusted = .from(t) }, model.panels[0]);
+    // growing, the block; whole, no mark, since nobody put it on a part: the next push
+    // shows it on the first a touch acts on, and neither presses it nor keeps the panel up
+    try testing.expectEqual(@as(?Target, .{ .kind = .opener, .deck = 0 }), marked(&model, t + pop_ns - 1));
+    const w = t + pop_ns;
+    try testing.expectEqual(@as(?Target, null), marked(&model, w));
+    // nothing touched, the block's mark shows again when the panel has gone; a control that
+    // puts a view up while the panel hides it keeps no mark, as none showed
+    try testing.expectEqual(@as(?Target, .{ .kind = .opener, .deck = 0 }), marked(&model, w + 2 * stay_ns));
+    var other = model;
+    other.tab_rows[0] = 2;
+    _ = ask(&other, w, .menu, 1);
+    try testing.expectEqual(rowAt(0), other.selected(TestScene, other.showing(TestScene, .from(w))));
+    try testing.expectEqual(@as(?Target, null), marked(&other, w));
+    try testing.expectEqual(@as(usize, 0), ask(&model, w, .activate, 1).count);
+    try testing.expectEqual(@as(?Target, partOf(0, .lock)), marked(&model, w));
+    try testing.expectEqual(t, model.panels[0].adjusted.value());
+    // the lock is in the second column: down is that column's next cell
+    roll(&model, w, 0, stride);
+    try testing.expectEqual(@as(?Target, partOf(0, .turntable)), marked(&model, w));
+    try testing.expectEqual(w, model.panels[0].adjusted.value());
+    roll(&model, w + 1, -stride, 0);
+    try testing.expectEqual(@as(?Target, partOf(0, .immediate)), marked(&model, w + 1));
+    // up from the first column is the lock: the cell above takes no touch
+    roll(&model, w + 2, 0, -stride);
+    try testing.expectEqual(@as(?Target, partOf(0, .lock)), marked(&model, w + 2));
+    // left of the lock, and above it, is nowhere: it stays, and the panel is kept up
+    roll(&model, w + 3, -stride, 0);
+    roll(&model, w + 4, 0, -stride);
+    try testing.expectEqual(@as(?Target, partOf(0, .lock)), marked(&model, w + 4));
+    try testing.expectEqual(w + 4, model.panels[0].adjusted.value());
+    // on down its own column to the foot
+    for ([_]targets.Part{ .turntable, .beat, .quarter, .one, .one }, 5..) |to, n| {
+        roll(&model, w + n, 0, stride);
+        try testing.expectEqual(@as(?Target, partOf(0, to)), marked(&model, w + n));
+    }
+    // pressed: its part, by the deck
+    try testing.expectEqualSlices(Effect, &.{.asked(.part, .{ .deck = 0, .row = @backingInt(targets.Part.one) })}, ask(&model, w + 10, .activate, 1).slice());
+    // a control's turn is along the parts in their order, held at the ends
+    _ = ask(&model, w + 11, .next, -1);
+    try testing.expectEqual(@as(?Target, partOf(0, .half)), marked(&model, w + 11));
+    _ = ask(&model, w + 12, .next, -40);
+    try testing.expectEqual(@as(?Target, partOf(0, .lock)), marked(&model, w + 12));
+    _ = ask(&model, w + 13, .next, 40);
+    try testing.expectEqual(@as(?Target, partOf(0, .one)), marked(&model, w + 13));
+    try testing.expectEqual(w + 13, model.panels[0].adjusted.value());
+    // past the panel's edge towards the other deck: that deck's block, where up and down are
+    // nowhere and open nothing; and back is this deck's panel at its first part
+    roll(&model, w + 14, stride, 0);
+    roll(&model, w + 14, 0, stride);
+    roll(&model, w + 14, 0, -stride);
+    try testing.expectEqual(@as(?Target, .{ .kind = .opener, .deck = 1 }), marked(&model, w + 14));
+    try testing.expectEqual(Panel{}, model.panels[1]);
+    roll(&model, w + 15, -stride, 0);
+    try testing.expectEqual(@as(?Target, partOf(0, .lock)), marked(&model, w + 15));
+    // the next section from a panel is the other deck
+    click(&model, w + 16);
+    try testing.expectEqual(@as(?Target, .{ .kind = .opener, .deck = 1 }), marked(&model, w + 16));
+    click(&model, w + 17);
+    try testing.expectEqual(@as(?Target, partOf(0, .lock)), marked(&model, w + 17));
+    // the panel gone by itself, the mark is gone with it, and the next turn shows it on that
+    // deck's block
+    const gone = w + 14 + stay_ns + pop_ns;
+    try testing.expectEqual(@as(?Target, null), marked(&model, gone));
+    _ = ask(&model, gone, .next, 1);
+    try testing.expectEqual(@as(?Target, .{ .kind = .opener, .deck = 0 }), marked(&model, gone));
+    // the second deck's panel: its first column's edge is towards the first deck
+    var second: Model = .{};
+    second.panels[1] = .{ .shown = .from(t), .adjusted = .from(t) };
+    second.focus = .{ .on = partOf(1, .turntable), .marked = true };
+    roll(&second, w, stride, 0);
+    try testing.expectEqual(@as(?Target, partOf(1, .turntable)), marked(&second, w));
+    // left of the lock is LIFT's cell, which takes no touch and is no edge: it stays
+    roll(&second, w, 0, -stride);
+    roll(&second, w, -3 * stride, 0);
+    try testing.expectEqual(@as(?Target, partOf(1, .lock)), marked(&second, w));
+    roll(&second, w, 0, stride);
+    roll(&second, w, -2 * stride, 0);
+    try testing.expectEqual(@as(?Target, .{ .kind = .opener, .deck = 0 }), marked(&second, w));
 }
 
-test "a wheel turned by nothing is no use of the cursor" {
+test "a part of a panel touched is where the selection is, and a roll goes on down its column" {
+    const t = 10 * stay_ns;
     var model: Model = .{};
-    moved(&model, 7, counts, counts);
-    const before = model;
-    wheeled(&model, 9, 0);
-    try testing.expectEqual(before, model);
+    model.panels[1] = .{ .shown = .from(t), .adjusted = .from(t) };
+    const w = t + pop_ns;
+    _ = left(&model, &touch(w, .press, partOf(1, .beat)));
+    roll(&model, w, 0, stride);
+    try testing.expectEqual(@as(?Target, partOf(1, .beat)), marked(&model, w));
+    roll(&model, w, 0, stride);
+    try testing.expectEqual(@as(?Target, partOf(1, .quarter)), marked(&model, w));
 }

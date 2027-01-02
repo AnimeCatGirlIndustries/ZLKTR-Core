@@ -110,7 +110,7 @@ when it comes in force, by the table above, once and in order.
 The keeper, on the thread that does a drive's I/O, is the one that times and makes a save.
 It reads the published model's settings; no message carries a change to it, so none can be
 lost or arrive out of order. It is woken when the model's count of settings' changes moves
-([ui.md](ui.md)) and at its own deadlines; a cursor's motion does not wake it.
+([ui.md](ui.md)) and at its own deadlines; a move of the selection does not wake it.
 
 | A save is begun | |
 |---|---|
@@ -161,7 +161,7 @@ The defaults are first values.
 | `display.brightness` | integer, 1 to 1,000 | to be set from the trial | a device with a panel | the main panel's backlight, a continuous setting: parts in a thousand of the device's own range, which the device maps onto its output by its own curve, so the file means the same on a device of another resolution. Changed on the settings screen by a slider: a drag, the wheel, `increase` and `decrease`. What the XDJ-XZ's range is, is ZLKTR-XZ's `surface.md` ("Lights and levels"); the lowest value that reads, the curve and the default are taken from the backlight trial on the unit, not chosen here |
 | `jog.brightness` | integer, 1 to 5 | 3 | a device with jog displays | each jog display's backlight, by its controller's five levels; 3 is what is sent today |
 | `lights.brightness` | choice: `dim`, `bright` | `bright` | a device with lights | the keys' and pads' lights, by each controller's own level field or flag. Two levels are what every controller has in common: based on the firmware's analysis a jog's key lights are full or half, and the decks' controller's level field has two levels that differ |
-| `pointer.speed` | integer, 1 to 9 | 5 | a controller | fifths of a pixel a count of a pointing device's motion |
+| `pointer.speed` | integer, 1 to 9 | 5 | a controller | how far a pointing device rolls to move the selection a place, 9 the least. 5 is `constants.ui.motion_step` counts; the other values' counts are to be set with the owner's hand on the ball |
 | `keyboard.onscreen` | choice: `auto`, `always`, `never` | `auto` | a device with a touch panel | when the on-screen keyboard comes up ([ui.md](ui.md#text-and-the-on-screen-keyboard-proposed)) |
 
 What `dim` is on the XDJ-XZ, light by light, is ZLKTR-XZ's `surface.md` ("Lights and levels")

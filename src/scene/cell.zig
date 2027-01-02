@@ -1,6 +1,7 @@
 //! A cell's text and mark, as every panel of the screen draws them: a line across a cell's
-//! middle, two lines in a cell, the bar along a cell's foot that marks what is chosen, and a
-//! target's box as the rectangle a command draws in.
+//! middle, two lines in a cell, the bar along a cell's foot that marks what is chosen, the
+//! frame round the target the selection is on, and a target's box as the rectangle a command
+//! draws in.
 const draw = @import("../root.zig").draw;
 const std = @import("std");
 
@@ -42,9 +43,26 @@ pub fn Of(comptime N: type) type {
             if (bottom) |t| centredAt(list, r, r.y + gap + face.line, t, ink);
         }
 
+        /// The chosen bar's height and the width of the selection's frame, in pixels.
+        pub const bar = 2;
+
         /// The mark on a cell: a bar along its foot, below its text.
         pub fn mark(list: *List, r: Rect) void {
-            list.fill(.{ .x = r.x, .y = r.y + @as(i16, @intCast(r.h)) - 2, .w = r.w, .h = 2 }, palette.chosen, whole);
+            list.fill(.{ .x = r.x, .y = r.y + @as(i16, @intCast(r.h)) - bar, .w = r.w, .h = bar }, palette.chosen, whole);
+        }
+
+        /// The most commands the selection's mark is.
+        pub const focus_commands = 4;
+
+        /// The selection's mark on a target at `r`: a frame `bar` wide just inside its edge,
+        /// its top, its two sides and its foot. On a target that has the chosen bar along its
+        /// foot (`barred`) that bar is the frame's foot, and the three other sides are drawn.
+        pub fn focus(list: *List, r: Rect, barred: bool) void {
+            const sides: Rect = .{ .x = r.x, .y = r.y + bar, .w = bar, .h = r.h - 2 * bar };
+            list.fill(.{ .x = r.x, .y = r.y, .w = r.w, .h = bar }, palette.focus, whole);
+            list.fill(sides, palette.focus, whole);
+            list.fill(.{ .x = r.x + @as(i16, @intCast(r.w)) - bar, .y = sides.y, .w = bar, .h = sides.h }, palette.focus, whole);
+            if (!barred) list.fill(.{ .x = r.x, .y = r.y + @as(i16, @intCast(r.h)) - bar, .w = r.w, .h = bar }, palette.focus, whole);
         }
 
         const testing = std.testing;

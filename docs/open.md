@@ -17,6 +17,6 @@ decisions below determine what can be built next.
 | O48 | [Profiles](spec/profiles.md) and [a drive's access key](spec/device-keys.md#a-drives-access-key), agreed by Desktop, the deck and the interface; how long an Enable lasts, and the typed code's removal, are working choices | The review of the handshake by itself, then [the steps](spec/profiles.md#in-steps) |
 | Audio | Exact MP3 audio region | Stable [audio keys](spec/audio-key.md) |
 | Deck | Reverse motion and loop-start handling | [Deck behavior](spec/deck.md) and physical checks |
-| Interface | Where the row `pointer.speed` is kept ([the interface's plan](ui-plan.md#decisions-for-the-owner), decision 7); the cursor's hiding, a wheel's rows and the least time between two motions a caller sends for motion alone, first values | The pointer's speed as a setting; `constants.ui`'s four provisional values, settled on the unit: by the owner's hand, and for the time between motions by its counters with a pointer moving |
+| Interface | Where the row `pointer.speed` is kept ([the interface's plan](ui-plan.md#decisions-for-the-owner), decision 7); the counts of a pointing device's motion that move the selection a place and the least time between two motions a caller sends for motion alone, first values | The pointer's speed as a setting; `constants.ui`'s two provisional values, settled on the unit: by the owner's hand, and for the time between motions by its counters with the ball rolling |
 
 See [development](plan.md) for current capabilities and verification boundaries.

@@ -91,6 +91,16 @@ pub fn Of(comptime N: type) type {
         };
         const lock_label = "LOCK";
 
+        /// Whether a part of a deck's panel has the chosen bar along its foot: the preset in
+        /// force, and the lock while it holds.
+        pub fn barred(deck: *const PanelView, part: targets.Part) bool {
+            if (part == .lock) return deck.vinyl.locked;
+            for (presets) |p| {
+                if (p.part == part) return p.preset.holds(deck.vinyl);
+            }
+            return false;
+        }
+
         /// Each deck's overlay, written into `list` after the decks' view, over it.
         pub fn build(list: *List, decks: *const [N.deck_count]PanelView, frame: Frame) void {
             for (decks, std.enums.values(layout.Deck)) |*deck, which| {
