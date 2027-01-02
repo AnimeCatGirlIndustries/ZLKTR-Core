@@ -564,44 +564,30 @@ pub const Cut = enum {
     slip,
 };
 
-/// A press the deck's state refused: counted, and nothing changed.
+/// Why the deck's state refused a press: counted, and nothing changed.
 pub const Refused = enum {
-    /// OUT with no start set, or at or before the start.
-    loop_out,
-    /// RELOOP with no loop set.
-    reloop,
-    /// A hot cue's pad on an empty deck or a scrubbing one, of a point there is none of, or
-    /// with SHIFT of a point not set.
-    hot_cue,
-    /// A loop of beats on an empty deck, with no beat's length, of a length there is none
-    /// of, past the track's end, or from a start that is not set.
-    beat_loop,
-    /// A loop halved or doubled with no loop set, halved at one frame, or doubled past the
-    /// track's end.
-    loop_size,
-    /// A loop kept with no loop, with every place in use, or kept already.
-    loop_store,
-    /// A stored loop called with none that way, on an empty deck or a scrubbing one.
-    loop_call,
-    /// A stored loop cleared when the deck's loop is none of them.
-    loop_delete,
-    /// A jump of beats on an empty deck or a scrubbing one, with no beat's length, of a
-    /// length there is none of, or that would take the loop that plays out of the track.
-    beat_jump,
-    /// A SLIP LOOP pad on a deck that is empty or not playing, with no beat's length, of a
-    /// length there is none of, or past the track's end.
-    slip_loop,
-    /// SHIFT and REV on a deck that is empty, does not play, or that a key sounds from a
-    /// point.
-    rev_slip,
-    /// A SEARCH key on an empty deck; a tap or a scan's start on a scrubbing deck or while
-    /// the jog moves a loop's end; a tap where the loop the deck plays would leave the track.
-    search,
-    /// TRACK SEARCH back on an empty deck, a scrubbing one or one whose loop's end the jog
-    /// moves, and at the track's start, where the track before would be next: a deck has
-    /// no list.
-    track_back,
-    /// A jump to a place of the track that can no longer be read.
+    /// The deck is empty.
+    no_track,
+    /// Its track has no beat's length.
+    no_grid,
+    /// It has none yet: what the file states is still to be read.
+    grid_to_come,
+    /// For a playing deck, and one that no key sounds from a point.
+    must_play,
+    /// There is none of what it asks: no loop, no start of one, no point, none stored that
+    /// way, or a track of no frames.
+    nothing_there,
+    /// It is stored already.
+    stored_already,
+    /// Every place for it is in use.
+    full,
+    /// The loop would end at its start or before it, or be shorter than it can be.
+    too_short,
+    /// The loop, or the loop that goes with the deck, would leave the track.
+    out_of_track,
+    /// The jog moves the deck through its track, or moves a loop's end.
+    moved,
+    /// The place is one of the track that can no longer be read.
     unreadable,
 };
 
@@ -922,6 +908,7 @@ pub fn Of(comptime d: Description) type {
                 out = taken(at_once, &marks.marks, jog_, limits, event, wake_ns);
                 out.deck.quantize = deck.quantize;
             }
+            if (out.refused == .no_grid and !marks.filled) out.refused = .grid_to_come;
             if (astray(deck, &out, event, &marks.there)) |kept| out = .{ .deck = kept, .refused = .unreadable };
             // 4 BEAT's hold is of the loop its press made: once the deck plays that loop no
             // more, left or another begun, nothing comes of the hold
@@ -1295,7 +1282,7 @@ pub fn Of(comptime d: Description) type {
                     // a SEARCH key: held from its press and timed, a tap or a hold by when it
                     // comes up
                     .search => |way| {
-                        if (deck.track == .empty) return .{ .deck = deck, .refused = .search };
+                        if (deck.track == .empty) return .{ .deck = deck, .refused = .no_track };
                         to.holds.begin(searchSlot(way), .timed(msOf(wake_ns)));
                         return .{ .deck = to };
                     },
@@ -1361,7 +1348,7 @@ pub fn Of(comptime d: Description) type {
                             to.reverse = !deck.reverse;
                             return .{ .deck = to };
                         }
-                        const playing = plays orelse return .{ .deck = deck, .refused = .rev_slip };
+                        const playing = plays orelse return .{ .deck = deck, .refused = if (deck.track == .empty) .no_track else .must_play };
                         to.holds.begin(.rev_slip, .down);
                         playing.slip = playing.slip orelse playing.at;
                         return .{ .deck = to };
@@ -1727,15 +1714,16 @@ pub fn Of(comptime d: Description) type {
         fn pressHot(deck: Deck, marks: *const Marks, jog_: *const Tracker, n: u8) Taken {
             var to = deck;
             const playing = switch (to.track) {
-                .empty => return .{ .deck = deck, .refused = .hot_cue },
+                .empty => return .{ .deck = deck, .refused = .no_track },
                 .loaded => |*p| p,
             };
             // a scrub takes no pad, to set and to clear as to play; a track of no frames has no
             // frame for a point
-            if (deck.platter == .scrub or playing.frames == 0) return .{ .deck = deck, .refused = .hot_cue };
+            if (deck.platter == .scrub) return .{ .deck = deck, .refused = .moved };
+            if (playing.frames == 0) return .{ .deck = deck, .refused = .nothing_there };
             const set = marks.points.hotCue(n);
             if (deck.shift) {
-                if (set == null) return .{ .deck = deck, .refused = .hot_cue };
+                if (set == null) return .{ .deck = deck, .refused = .nothing_there };
                 return .{ .deck = deck, .edit = .{ .hot_cue = .{ .index = n, .frame = null } } };
             }
             const point = set orelse return .{ .deck = deck, .edit = .{ .hot_cue = .{ .index = n, .frame = onBeat(deck, marks, playing.*) } } };
@@ -1810,14 +1798,14 @@ pub fn Of(comptime d: Description) type {
         fn loopOut(deck: Deck, marks: *const Marks, jog_: *const Tracker) Taken {
             var to = deck;
             const playing = switch (to.track) {
-                .empty => return .{ .deck = deck, .refused = .loop_out },
+                .empty => return .{ .deck = deck, .refused = .no_track },
                 .loaded => |*p| p,
             };
             // OUT on a looping deck keeps the end, for the jog to move while it is held (OUT ADJUST)
             if (playing.loop == .looping) return .{ .deck = deck };
-            const in = playing.loop.start() orelse return .{ .deck = deck, .refused = .loop_out };
+            const in = playing.loop.start() orelse return .{ .deck = deck, .refused = .nothing_there };
             const out = onBeat(deck, marks, playing.*);
-            if (out <= in) return .{ .deck = deck, .refused = .loop_out };
+            if (out <= in) return .{ .deck = deck, .refused = .too_short };
             const l: sinc.Loop = .{ .in = in, .out = out };
             playing.loop = .{ .looping = l };
             playing.waiting = null;
@@ -1832,11 +1820,11 @@ pub fn Of(comptime d: Description) type {
         fn reloop(deck: Deck, marks: *const Marks, jog_: *const Tracker) Taken {
             var to = deck;
             const playing = switch (to.track) {
-                .empty => return .{ .deck = deck, .refused = .reloop },
+                .empty => return .{ .deck = deck, .refused = .no_track },
                 .loaded => |*p| p,
             };
             switch (playing.loop) {
-                .none, .started => return .{ .deck = deck, .refused = .reloop },
+                .none, .started => return .{ .deck = deck, .refused = .nothing_there },
                 .looping => |l| {
                     playing.loop = .{ .set = l };
                     return .{ .deck = to };
@@ -1865,6 +1853,12 @@ pub fn Of(comptime d: Description) type {
             return .{ .in = @intCast(l.in), .out = @intCast(l.out) };
         }
 
+        /// Why `loopOfBeats` gives none.
+        fn whyNoLoop(marks: *const Marks, exp: i8) Refused {
+            if (marks.grid == .none) return .no_grid;
+            return if (grid.beatsOf(exp) == null and exp < 0) .too_short else .out_of_track;
+        }
+
         /// The power of two of beats a loop is long by the track's grid, when it is one
         /// (`Grid.expOf`): however it was made.
         fn beatsOfLoop(marks: *const Marks, l: sinc.Loop, frames: u32) ?i8 {
@@ -1880,7 +1874,7 @@ pub fn Of(comptime d: Description) type {
         fn beatLoop(deck: Deck, marks: *const Marks, jog_: *const Tracker, exp: i8) Taken {
             var to = deck;
             const playing = switch (to.track) {
-                .empty => return .{ .deck = deck, .refused = .beat_loop },
+                .empty => return .{ .deck = deck, .refused = .no_track },
                 .loaded => |*p| p,
             };
             switch (playing.loop) {
@@ -1890,7 +1884,7 @@ pub fn Of(comptime d: Description) type {
                 },
                 .none, .started, .set => {},
             }
-            const l = loopOfBeats(marks, onBeat(deck, marks, playing.*), exp, playing.frames) orelse return .{ .deck = deck, .refused = .beat_loop };
+            const l = loopOfBeats(marks, onBeat(deck, marks, playing.*), exp, playing.frames) orelse return .{ .deck = deck, .refused = whyNoLoop(marks, exp) };
             playing.loop = .{ .looping = l };
             playing.waiting = null;
             // only a start put on a beat behind the deck can leave the deck past the loop's end
@@ -1906,11 +1900,11 @@ pub fn Of(comptime d: Description) type {
         fn slipLoop(deck: Deck, marks: *const Marks, jog_: *const Tracker, exp: i8) Taken {
             var to = deck;
             const playing = switch (to.track) {
-                .empty => return .{ .deck = deck, .refused = .slip_loop },
+                .empty => return .{ .deck = deck, .refused = .no_track },
                 .loaded => |*p| p,
             };
-            if (playing.transport != .playing or deck.holds.on(.preview)) return .{ .deck = deck, .refused = .slip_loop };
-            const l = loopOfBeats(marks, onBeat(deck, marks, playing.*), exp, playing.frames) orelse return .{ .deck = deck, .refused = .slip_loop };
+            if (playing.transport != .playing or deck.holds.on(.preview)) return .{ .deck = deck, .refused = .must_play };
+            const l = loopOfBeats(marks, onBeat(deck, marks, playing.*), exp, playing.frames) orelse return .{ .deck = deck, .refused = whyNoLoop(marks, exp) };
             to.holds.begin(.loop, .down);
             to.holds.begin(.pad, .keyed(.slipLoop(exp)));
             playing.slip = playing.slip orelse playing.at;
@@ -1984,15 +1978,15 @@ pub fn Of(comptime d: Description) type {
         fn loopInHeld(deck: Deck, marks: *const Marks, jog_: *const Tracker) Taken {
             var to = deck;
             const playing = switch (to.track) {
-                .empty => return .{ .deck = deck, .refused = .beat_loop },
+                .empty => return .{ .deck = deck, .refused = .no_track },
                 .loaded => |*p| p,
             };
             const in = switch (playing.loop) {
                 .looping => return .{ .deck = deck },
-                .none, .set => return .{ .deck = deck, .refused = .beat_loop },
+                .none, .set => return .{ .deck = deck, .refused = .nothing_there },
                 .started => |in| in,
             };
-            const l = loopOfBeats(marks, in, four_beats, playing.frames) orelse return .{ .deck = deck, .refused = .beat_loop };
+            const l = loopOfBeats(marks, in, four_beats, playing.frames) orelse return .{ .deck = deck, .refused = whyNoLoop(marks, four_beats) };
             playing.loop = .{ .looping = l };
             playing.waiting = null;
             const cut = intoLoop(&to, jog_, l);
@@ -2010,11 +2004,11 @@ pub fn Of(comptime d: Description) type {
         fn resize(deck: Deck, marks: *const Marks, jog_: *const Tracker, how: Resize) Taken {
             var to = deck;
             const playing = switch (to.track) {
-                .empty => return .{ .deck = deck, .refused = .loop_size },
+                .empty => return .{ .deck = deck, .refused = .no_track },
                 .loaded => |*p| p,
             };
             const l = switch (playing.loop) {
-                .none, .started, .set => return .{ .deck = deck, .refused = .loop_size },
+                .none, .started, .set => return .{ .deck = deck, .refused = .nothing_there },
                 .looping => |l| l,
             };
             const length = l.out - l.in;
@@ -2024,14 +2018,15 @@ pub fn Of(comptime d: Description) type {
                         .halve => exp - 1,
                         .double => exp + 1,
                     };
-                    if (grid.beatsOf(to_exp) != null) break :resized loopOfBeats(marks, l.in, to_exp, playing.frames) orelse return .{ .deck = deck, .refused = .loop_size };
+                    if (grid.beatsOf(to_exp) != null) break :resized loopOfBeats(marks, l.in, to_exp, playing.frames) orelse return .{ .deck = deck, .refused = .out_of_track };
                 }
                 break :resized .{ .in = l.in, .out = l.in +| switch (how) {
                     .halve => @max(1, length / 2),
                     .double => length *| 2,
                 } };
             };
-            if (resized.out == l.out or resized.out > playing.frames) return .{ .deck = deck, .refused = .loop_size };
+            if (resized.out == l.out) return .{ .deck = deck, .refused = .too_short };
+            if (resized.out > playing.frames) return .{ .deck = deck, .refused = .out_of_track };
             playing.loop = .{ .looping = resized };
             const cut = intoLoop(&to, jog_, resized);
             return .{ .deck = to, .cut = cut };
@@ -2059,27 +2054,26 @@ pub fn Of(comptime d: Description) type {
         /// is unchanged and the loop goes into the marks. Refused with no loop, with every place
         /// in use, and for a loop kept already.
         fn loopStore(deck: Deck, marks: *const Marks) Taken {
-            const refused: Taken = .{ .deck = deck, .refused = .loop_store };
             const l = switch (deck.track) {
-                .empty => return refused,
-                .loaded => |playing| loopOfDeck(playing) orelse return refused,
+                .empty => return .{ .deck = deck, .refused = .no_track },
+                .loaded => |playing| loopOfDeck(playing) orelse return .{ .deck = deck, .refused = .nothing_there },
             };
-            if (storedAs(marks, l) != null) return refused;
+            if (storedAs(marks, l) != null) return .{ .deck = deck, .refused = .stored_already };
             for (0..points.loops) |i| {
                 if (marks.points.loopAt(i) == null) return .{ .deck = deck, .edit = .{ .store = .{ .index = @intCast(i), .in = l.in, .out = l.out } } };
             }
-            return refused;
+            return .{ .deck = deck, .refused = .full };
         }
 
         /// DELETE pressed: the stored loop the deck's loop is, cleared from the track's; the
         /// deck's own loop stays. Refused when the deck's loop is none of them.
         fn loopDelete(deck: Deck, marks: *const Marks) Taken {
-            const refused: Taken = .{ .deck = deck, .refused = .loop_delete };
+            const none: Taken = .{ .deck = deck, .refused = .nothing_there };
             const l = switch (deck.track) {
-                .empty => return refused,
-                .loaded => |playing| loopOfDeck(playing) orelse return refused,
+                .empty => return .{ .deck = deck, .refused = .no_track },
+                .loaded => |playing| loopOfDeck(playing) orelse return none,
             };
-            const index = storedAs(marks, l) orelse return refused;
+            const index = storedAs(marks, l) orelse return none;
             return .{ .deck = deck, .edit = .{ .clear = .{ .index = index, .in = l.in, .out = l.out } } };
         }
 
@@ -2091,10 +2085,10 @@ pub fn Of(comptime d: Description) type {
         fn loopCall(deck: Deck, marks: *const Marks, jog_: *const Tracker, way: command.LoopCall) Taken {
             var to = deck;
             const playing = switch (to.track) {
-                .empty => return .{ .deck = deck, .refused = .loop_call },
+                .empty => return .{ .deck = deck, .refused = .no_track },
                 .loaded => |*p| p,
             };
-            if (deck.platter == .scrub) return .{ .deck = deck, .refused = .loop_call };
+            if (deck.platter == .scrub) return .{ .deck = deck, .refused = .moved };
             const at = here(playing.*);
             var found: ?sinc.Loop = null;
             for (0..points.loops) |i| {
@@ -2107,7 +2101,7 @@ pub fn Of(comptime d: Description) type {
                 };
                 if (nearer) found = l;
             }
-            const l = found orelse return .{ .deck = deck, .refused = .loop_call };
+            const l = found orelse return .{ .deck = deck, .refused = .nothing_there };
             const sounding = playing.transport == .playing;
             stilled(playing, &to.holds);
             const cut = move(playing, &to.holds, &to.platter, jog_, .{ .loop_call = l }, .{ .frame = l.in });
@@ -2122,13 +2116,12 @@ pub fn Of(comptime d: Description) type {
         /// is. A jump that waits is replaced. With a tempo alone the beats are the tempo's.
         /// Refused with no beat's length; a scrub takes no jump, and an empty deck none.
         fn beatJump(deck: Deck, marks: *const Marks, jog_: *const Tracker, jump: command.BeatJump) Taken {
-            const refused: Taken = .{ .deck = deck, .refused = .beat_jump };
-            if (deck.track == .empty) return refused;
-            if (deck.platter == .scrub) return refused;
+            if (deck.track == .empty) return .{ .deck = deck, .refused = .no_track };
+            if (deck.platter == .scrub) return .{ .deck = deck, .refused = .moved };
             // a pad's jump is a length the grid gives
             const length = grid.beatsOf(jump.exp).?;
-            if (marks.grid == .none) return refused;
-            return jumpBy(deck, marks, jog_, .{ .beats = if (jump.back) -length else length }, true) orelse refused;
+            if (marks.grid == .none) return .{ .deck = deck, .refused = .no_grid };
+            return jumpBy(deck, marks, jog_, .{ .beats = if (jump.back) -length else length }, true) orelse .{ .deck = deck, .refused = .out_of_track };
         }
 
         /// How far a jump goes, back when less than 0: a count of frames, or of the grid's
@@ -2186,14 +2179,13 @@ pub fn Of(comptime d: Description) type {
         /// its track than `search.track_start_ms` is put on the first frame, and plays on or
         /// stands there as it did, at once. A new place, as a scan's skip is.
         fn trackBack(deck: Deck, jog_: *const Tracker) Taken {
-            const refused: Taken = .{ .deck = deck, .refused = .track_back };
             var to = deck;
             const playing = switch (to.track) {
-                .empty => return refused,
+                .empty => return .{ .deck = deck, .refused = .no_track },
                 .loaded => |*p| p,
             };
-            if (deck.platter == .scrub or playing.adjusting != null) return refused;
-            if (playing.at.frame <= @as(u64, d.search.track_start_ms) * d.rate / 1000) return refused;
+            if (deck.platter == .scrub or playing.adjusting != null) return .{ .deck = deck, .refused = .moved };
+            if (playing.at.frame <= @as(u64, d.search.track_start_ms) * d.rate / 1000) return .{ .deck = deck, .refused = .nothing_there };
             const sounding = playing.transport == .playing;
             const cut = move(playing, &to.holds, &to.platter, jog_, .scan, .{ .frame = 0 });
             return .{ .deck = to, .cut = if (sounding) cut else null };
@@ -2205,10 +2197,10 @@ pub fn Of(comptime d: Description) type {
         /// moves a loop's end: the key is then down and scans nothing.
         fn scanBegin(deck: *Deck, slot: Holds.Slot) ?Refused {
             const playing = switch (deck.track) {
-                .empty => return .search,
+                .empty => return .no_track,
                 .loaded => |*p| p,
             };
-            if (deck.platter == .scrub or playing.adjusting != null) return .search;
+            if (deck.platter == .scrub or playing.adjusting != null) return .moved;
             scanLeaves(playing, &deck.holds);
             playing.waiting = null;
             deck.holds.at(slot).value = 1;
@@ -2241,12 +2233,11 @@ pub fn Of(comptime d: Description) type {
         /// which leaves it. Refused on a scrubbing deck,
         /// while the jog moves a loop's end, and where the loop would leave the track.
         fn searchTap(deck: Deck, marks: *const Marks, jog_: *const Tracker, way: command.Search) Taken {
-            const refused: Taken = .{ .deck = deck, .refused = .search };
             const playing = switch (deck.track) {
-                .empty => return refused,
+                .empty => return .{ .deck = deck, .refused = .no_track },
                 .loaded => |p| p,
             };
-            if (deck.platter == .scrub or playing.adjusting != null) return refused;
+            if (deck.platter == .scrub or playing.adjusting != null) return .{ .deck = deck, .refused = .moved };
             const sounding = playing.transport == .playing;
             const sign: i64 = if (way == .back) -1 else 1;
             const by: By = if (deck.shift)
@@ -2258,7 +2249,7 @@ pub fn Of(comptime d: Description) type {
             else
                 .{ .beats = sign * @as(i64, d.search.tap_beats) * units.beat };
             // a paused deck's step is for finding a place by ear: the loop stays where it is
-            return jumpBy(deck, marks, jog_, by, deck.shift or sounding) orelse refused;
+            return jumpBy(deck, marks, jog_, by, deck.shift or sounding) orelse .{ .deck = deck, .refused = .out_of_track };
         }
 
         /// The end of the loop the jog is moving, if it is: LOOP IN or LOOP OUT held on a looping
@@ -2888,7 +2879,7 @@ const no_marks: Marks = .{};
 /// asks several things of one deck and one track. A case that reads what the deck made of
 /// the marks sends its event with `D.next`.
 fn nextOf(deck: D.Deck, marks: *const Marks, jog_: *const D.Tracker, limits: *const platter.Limits, event: D.Event, wake_ns: u64) D.Next {
-    var own: TrackMarks = .{ .marks = marks.* };
+    var own: TrackMarks = .{ .marks = marks.*, .filled = true };
     // what there is of the track is its run that the deck is in
     if (deck.track == .loaded) if (deck.track.loaded.remains) |r| own.there.add(.{ .in = r.in, .out = r.out }, deck.track.loaded.frames);
     return D.next(deck, &own, jog_, limits, event, wake_ns);
@@ -2896,7 +2887,7 @@ fn nextOf(deck: D.Deck, marks: *const Marks, jog_: *const D.Tracker, limits: *co
 
 /// A hot cue's pad pressed, and the point it left in the marks.
 fn hotAfter(deck: D.Deck, marks: *const Marks, n: u8) ?u64 {
-    var own: TrackMarks = .{ .marks = marks.* };
+    var own: TrackMarks = .{ .marks = marks.*, .filled = true };
     const chosen = D.next(deck, &own, &idle, deck_limits, .{ .command = .{ .pad_mode = .hot_cue } }, 0).deck;
     _ = D.next(chosen, &own, &idle, deck_limits, .{ .command = .{ .pad = n } }, 0);
     return own.marks.points.hotCue(n);
@@ -5097,16 +5088,16 @@ test "RELOOP/EXIT while an end is held: the deck leaves its loop, and the jog is
 test "OUT with no start, or at or before the start, and RELOOP with no loop set, are refused and change nothing" {
     var deck = play(loadedDeck()).deck;
     _ = renderBlocks(&deck, 2);
-    try testing.expectEqual(@as(?Refused, .loop_out), command_(deck, .loop_out).refused);
-    try testing.expectEqual(@as(?Refused, .reloop), command_(deck, .reloop).refused);
+    try testing.expectEqual(@as(?Refused, .nothing_there), command_(deck, .loop_out).refused);
+    try testing.expectEqual(@as(?Refused, .nothing_there), command_(deck, .reloop).refused);
     // IN here, then OUT at the same place: refused
     deck = command_(deck, .loop_in).deck;
-    try testing.expectEqual(@as(?Refused, .loop_out), command_(deck, .loop_out).refused);
+    try testing.expectEqual(@as(?Refused, .too_short), command_(deck, .loop_out).refused);
     // a started loop is no loop to RELOOP into
-    try testing.expectEqual(@as(?Refused, .reloop), command_(deck, .reloop).refused);
+    try testing.expectEqual(@as(?Refused, .nothing_there), command_(deck, .reloop).refused);
     // an empty deck refuses OUT and RELOOP
-    try testing.expectEqual(@as(?Refused, .loop_out), command_(.{}, .loop_out).refused);
-    try testing.expectEqual(@as(?Refused, .reloop), command_(.{}, .reloop).refused);
+    try testing.expectEqual(@as(?Refused, .no_track), command_(.{}, .loop_out).refused);
+    try testing.expectEqual(@as(?Refused, .no_track), command_(.{}, .reloop).refused);
 }
 
 test "SHIFT and IN while looping goes back to the loop's start; IN alone keeps the loop, for its start to be moved while IN is held; out of the loop, IN sets a new start" {
@@ -5170,14 +5161,14 @@ test "a pad refused, and nothing changed: with SHIFT a point not set, an empty d
     for ([_]D.Next{
         padDown(deck, &marks, 1, true),
         padDown(.{}, &marks, 0, false),
-    }) |refused| {
-        try testing.expectEqual(@as(?Refused, .hot_cue), refused.refused);
+    }, [_]Refused{ .nothing_there, .no_track }) |refused, why| {
+        try testing.expectEqual(@as(?Refused, why), refused.refused);
         try testing.expectEqual(@as(?Cut, null), refused.cut);
     }
     var scrubbing = deck;
     scrubbing.platter = .{ .scrub = undefined };
     const scrubbed = padDown(scrubbing, &marks, 0, false);
-    try testing.expectEqual(@as(?Refused, .hot_cue), scrubbed.refused);
+    try testing.expectEqual(@as(?Refused, .moved), scrubbed.refused);
     try testing.expectEqual(Position{ .frame = 0 }, scrubbed.deck.track.loaded.at);
     // a pad let go that holds nothing, and one there is none of, change nothing
     try testing.expectEqual(deck, padUp(deck, &marks, 0).deck);
@@ -5322,6 +5313,14 @@ fn commandWith(deck: D.Deck, marks: *const Marks, sent: D.Command) D.Next {
     return nextOf(deck, marks, &idle, deck_limits, .{ .command = sent }, 0);
 }
 
+test "no beat's length before the file's marks are read is a grid to come, and after them none" {
+    const deck = playingAt384();
+    var marks: TrackMarks = .{};
+    try testing.expectEqual(@as(?Refused, .grid_to_come), D.next(deck, &marks, &idle, deck_limits, .{ .command = .four_beat }, 0).refused);
+    _ = D.next(deck, &marks, &idle, deck_limits, .{ .marks = &no_marks }, 0);
+    try testing.expectEqual(@as(?Refused, .no_grid), D.next(deck, &marks, &idle, deck_limits, .{ .command = .four_beat }, 0).refused);
+}
+
 /// A playing deck three blocks into the long track: at frame 384.
 fn playingAt384() D.Deck {
     var deck = play(longTrack()).deck;
@@ -5363,14 +5362,14 @@ test "a loop of beats refused, and nothing changed: an empty deck, no grid, an e
     const deck = playingAt384();
     var late = deck;
     late.track.loaded.at = .{ .frame = long_frames - 1000 };
-    for ([_]struct { D.Deck, *const Marks, i8 }{
-        .{ .{}, &marks, 2 },
-        .{ deck, &no_marks, 2 },
+    for ([_]struct { D.Deck, *const Marks, i8, Refused }{
+        .{ .{}, &marks, 2, .no_track },
+        .{ deck, &no_marks, 2, .no_grid },
         // 32 beats are 8,192 frames: from 1,000 frames short of the track's end, past it
-        .{ late, &marks, 5 },
+        .{ late, &marks, 5, .out_of_track },
     }) |case| {
         const refused = beatLoopPad(case[0], case[1], case[2]);
-        try testing.expectEqual(@as(?Refused, .beat_loop), refused.refused);
+        try testing.expectEqual(@as(?Refused, case[3]), refused.refused);
         var as_it_was = case[0];
         as_it_was.pads = .beat_loop;
         try testing.expectEqual(as_it_was, refused.deck);
@@ -5393,8 +5392,8 @@ test "4 BEAT is a loop of four beats, with SHIFT or without; on a looping deck i
     try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 384 + 1024 } }, shifted.deck.track.loaded.loop);
     const four = commandWith(told(deck, .{ .shift = false }), &marks, .four_beat);
     try testing.expectEqual(shifted.deck.track, four.deck.track);
-    try testing.expectEqual(@as(?Refused, .beat_loop), commandWith(told(deck, .{ .shift = false }), &no_marks, .four_beat).refused);
-    try testing.expectEqual(@as(?Refused, .beat_loop), commandWith(told(.{}, .{ .shift = false }), &marks, .four_beat).refused);
+    try testing.expectEqual(@as(?Refused, .no_grid), commandWith(told(deck, .{ .shift = false }), &no_marks, .four_beat).refused);
+    try testing.expectEqual(@as(?Refused, .no_track), commandWith(told(.{}, .{ .shift = false }), &marks, .four_beat).refused);
 
     const doubled = commandWith(told(four.deck, .{ .shift = false }), &marks, .four_beat);
     try testing.expectEqual(Loop{ .looping = .{ .in = 384, .out = 384 + 2048 } }, doubled.deck.track.loaded.loop);
@@ -5443,13 +5442,13 @@ test "IN held: a loop of four beats from the start IN set, the deck looping on; 
     try testing.expectEqual(held.deck, looping_.deck);
     try testing.expectEqual(@as(?Refused, null), looping_.refused);
 
-    for ([_]D.Deck{ .{}, playingAt384(), commandWith(held.deck, &marks, .reloop).deck }) |no_start| {
+    for ([_]D.Deck{ .{}, playingAt384(), commandWith(held.deck, &marks, .reloop).deck }, [_]Refused{ .no_track, .nothing_there, .nothing_there }) |no_start, why| {
         const refused = inHeld(no_start, &marks);
-        try testing.expectEqual(@as(?Refused, .beat_loop), refused.refused);
+        try testing.expectEqual(@as(?Refused, why), refused.refused);
         try testing.expectEqual(no_start.track, refused.deck.track);
     }
-    // a start whose four beats end past the track's end: refused, the start kept
-    try testing.expectEqual(@as(?Refused, .beat_loop), inHeld(deck, &no_marks).refused);
+    // a start with no beat's length for four of them: refused, the start kept
+    try testing.expectEqual(@as(?Refused, .no_grid), inHeld(deck, &no_marks).refused);
 }
 
 test "a manual loop is halved and doubled by its frames, with no grid: its end moved and its start kept; halved to one frame and no further; doubled past the track's end, refused" {
@@ -5471,7 +5470,7 @@ test "a manual loop is halved and doubled by its frames, with no grid: its end m
         try testing.expectEqual(sinc.Loop{ .in = 256, .out = 256 + length }, loopOf(deck));
     }
     const least = halve(deck, &no_marks);
-    try testing.expectEqual(@as(?Refused, .loop_size), least.refused);
+    try testing.expectEqual(@as(?Refused, .too_short), least.refused);
     try testing.expectEqual(deck, least.deck);
 
     _ = looping(&deck);
@@ -5479,7 +5478,7 @@ test "a manual loop is halved and doubled by its frames, with no grid: its end m
     for (0..3) |_| deck = double(deck, &no_marks).deck;
     try testing.expectEqual(sinc.Loop{ .in = 256, .out = 256 + 3072 }, loopOf(deck));
     const past = double(deck, &no_marks);
-    try testing.expectEqual(@as(?Refused, .loop_size), past.refused);
+    try testing.expectEqual(@as(?Refused, .out_of_track), past.refused);
     try testing.expectEqual(deck, past.deck);
 }
 
@@ -5598,7 +5597,7 @@ test "with QUANTIZE on a point set is on the grid's nearest beat: a hot cue, a l
     const in = commandWith(deck, &marks, .loop_in).deck;
     try testing.expectEqual(Loop{ .started = 300 }, in.track.loaded.loop);
     // OUT where the nearest beat is the start's own: no loop
-    try testing.expectEqual(@as(?Refused, .loop_out), commandWith(in, &marks, .loop_out).refused);
+    try testing.expectEqual(@as(?Refused, .too_short), commandWith(in, &marks, .loop_out).refused);
 
     // a block on, at 512: the nearest beat is ahead, and the deck plays up to it
     deck = in;
@@ -5800,7 +5799,7 @@ test "MEMORY keeps the deck's loop in the first of the track's places not in use
     try testing.expectEqual(deck, stored.deck);
     try testing.expectEqual(@as(?points.Loop, .{ .in = 256, .out = 640 }), marks.marks.points.loopAt(1));
     // kept already
-    try testing.expectEqual(@as(?Refused, .loop_store), commandWith(deck, &marks.marks, .loop_store).refused);
+    try testing.expectEqual(@as(?Refused, .stored_already), commandWith(deck, &marks.marks, .loop_store).refused);
     // a loop set and not played is kept the same; with every place in use, refused
     const set = command_(halve(deck, &no_marks).deck, .reloop).deck;
     var kept = marks;
@@ -5808,10 +5807,10 @@ test "MEMORY keeps the deck's loop in the first of the track's places not in use
     try testing.expectEqual(@as(?points.Loop, .{ .in = 256, .out = 448 }), kept.marks.points.loopAt(2));
     var full = marks;
     for (2..points.loops) |i| full.marks.points.setLoop(@intCast(i), 100 * @as(u32, @intCast(i)), 4000, track_frames) catch unreachable;
-    try testing.expectEqual(@as(?Refused, .loop_store), commandWith(set, &full.marks, .loop_store).refused);
-    for ([_]D.Deck{ .{}, loadedDeck(), command_(loadedDeck(), .loop_in).deck }) |no_loop| {
-        try testing.expectEqual(@as(?Refused, .loop_store), commandWith(no_loop, &marks.marks, .loop_store).refused);
-        try testing.expectEqual(@as(?Refused, .loop_delete), commandWith(no_loop, &marks.marks, .loop_delete).refused);
+    try testing.expectEqual(@as(?Refused, .full), commandWith(set, &full.marks, .loop_store).refused);
+    for ([_]D.Deck{ .{}, loadedDeck(), command_(loadedDeck(), .loop_in).deck }, [_]Refused{ .no_track, .nothing_there, .nothing_there }) |no_loop, why| {
+        try testing.expectEqual(@as(?Refused, why), commandWith(no_loop, &marks.marks, .loop_store).refused);
+        try testing.expectEqual(@as(?Refused, why), commandWith(no_loop, &marks.marks, .loop_delete).refused);
     }
 
     // DELETE: the deck loops the loop in place 1
@@ -5820,7 +5819,7 @@ test "MEMORY keeps the deck's loop in the first of the track's places not in use
     try testing.expectEqual(@as(?points.Loop, null), marks.marks.points.loopAt(1));
     try testing.expectEqual(@as(?points.Loop, .{ .in = 5000, .out = 6000 }), marks.marks.points.loopAt(0));
     // its loop is none of the track's now
-    try testing.expectEqual(@as(?Refused, .loop_delete), commandWith(deck, &marks.marks, .loop_delete).refused);
+    try testing.expectEqual(@as(?Refused, .nothing_there), commandWith(deck, &marks.marks, .loop_delete).refused);
 }
 
 test "CALL goes to the stored loop next after, or last before, where the deck is: the deck stops on its start, the cue point with it, a cut when it played; PLAY plays into the loop and it loops; refused with none that way, for a loop not of this track, on an empty deck and under a scrub" {
@@ -5847,17 +5846,17 @@ test "CALL goes to the stored loop next after, or last before, where the deck is
     try testing.expectEqual(Loop{ .looping = .{ .in = 3000, .out = 3256 } }, second.deck.track.loaded.loop);
     try testing.expectEqual(Position{ .frame = 3000 }, second.deck.track.loaded.at);
     const none_on = commandWith(second.deck, &marks, .{ .loop_call = .next });
-    try testing.expectEqual(@as(?Refused, .loop_call), none_on.refused);
+    try testing.expectEqual(@as(?Refused, .nothing_there), none_on.refused);
     try testing.expectEqual(second.deck, none_on.deck);
     // back: the first again, and none before it
     const back = commandWith(second.deck, &marks, .{ .loop_call = .previous });
     try testing.expectEqual(Loop{ .looping = .{ .in = 1000, .out = 1500 } }, back.deck.track.loaded.loop);
-    try testing.expectEqual(@as(?Refused, .loop_call), commandWith(back.deck, &marks, .{ .loop_call = .previous }).refused);
+    try testing.expectEqual(@as(?Refused, .nothing_there), commandWith(back.deck, &marks, .{ .loop_call = .previous }).refused);
 
-    try testing.expectEqual(@as(?Refused, .loop_call), commandWith(.{}, &marks, .{ .loop_call = .next }).refused);
+    try testing.expectEqual(@as(?Refused, .no_track), commandWith(.{}, &marks, .{ .loop_call = .next }).refused);
     var scrubbed = playingAt384();
     scrubbed.platter = .{ .scrub = .{ .last = 0 } };
-    try testing.expectEqual(@as(?Refused, .loop_call), commandWith(scrubbed, &marks, .{ .loop_call = .next }).refused);
+    try testing.expectEqual(@as(?Refused, .moved), commandWith(scrubbed, &marks, .{ .loop_call = .next }).refused);
 
     // under a hand: the hold goes on anchored on the loop's start
     var held = longTrack();
@@ -5901,7 +5900,7 @@ test "a jump of beats: the deck goes that many of the grid's beats on or back at
     at_end.track.loaded.at = .{ .frame = long_frames - 1000 };
     for ([_]struct { D.Deck, bool }{ .{ looped, true }, .{ at_end, false } }) |case| {
         const refused = jumpPad(case[0], &marks, 2, case[1]);
-        try testing.expectEqual(@as(?Refused, .beat_jump), refused.refused);
+        try testing.expectEqual(@as(?Refused, .out_of_track), refused.refused);
         var as_it_was = case[0];
         as_it_was.pads = .beat_jump;
         try testing.expectEqual(as_it_was, refused.deck);
@@ -5917,13 +5916,13 @@ test "a jump of beats: the deck goes that many of the grid's beats on or back at
 
     var scrubbed = deck;
     scrubbed.platter = .{ .scrub = .{ .last = 0 } };
-    for ([_]struct { D.Deck, *const Marks, i8 }{
-        .{ .{}, &marks, 0 },
-        .{ deck, &no_marks, 0 },
-        .{ scrubbed, &marks, 0 },
+    for ([_]struct { D.Deck, *const Marks, Refused }{
+        .{ .{}, &marks, .no_track },
+        .{ deck, &no_marks, .no_grid },
+        .{ scrubbed, &marks, .moved },
     }) |case| {
-        const refused = jumpPad(case[0], case[1], case[2], false);
-        try testing.expectEqual(@as(?Refused, .beat_jump), refused.refused);
+        const refused = jumpPad(case[0], case[1], 0, false);
+        try testing.expectEqual(@as(?Refused, case[2]), refused.refused);
         var as_it_was = case[0];
         as_it_was.pads = .beat_jump;
         try testing.expectEqual(as_it_was, refused.deck);
@@ -6041,7 +6040,7 @@ test "what ends a jump that waits beside its beat: a scrub on a stopped deck, wi
 test "a pad on a track of no frames is refused: there is no frame for a point; SHIFT and IN on a looping deck under a hand tells the platter; a jump of beats on a stopped deck is no cut" {
     const empty = command_(.{}, .{ .load = .{ .of = lane0, .frames = 0 } }).deck;
     const pad = padDown(empty, &no_marks, 0, false);
-    try testing.expectEqual(@as(?Refused, .hot_cue), pad.refused);
+    try testing.expectEqual(@as(?Refused, .nothing_there), pad.refused);
 
     var deck: D.Deck = undefined;
     _ = looping(&deck);
@@ -6316,12 +6315,12 @@ test "a SLIP LOOP pad, whatever SLIP is: a loop of its beats for as long as it i
     // refused, and nothing changed
     const playing = playingAt384();
     inline for (.{
-        .{ D.Deck{}, &marks, @as(i8, 0) },
-        .{ longTrack(), &marks, @as(i8, 0) },
-        .{ playing, &no_marks, @as(i8, 0) },
+        .{ D.Deck{}, &marks, Refused.no_track },
+        .{ longTrack(), &marks, Refused.must_play },
+        .{ playing, &no_marks, Refused.no_grid },
     }) |case| {
-        const refused = padIn(case[0], case[1], .slip_loop, slipPad(case[2]));
-        try testing.expectEqual(@as(?Refused, .slip_loop), refused.refused);
+        const refused = padIn(case[0], case[1], .slip_loop, slipPad(0));
+        try testing.expectEqual(@as(?Refused, case[2]), refused.refused);
         var as_it_was: D.Deck = case[0];
         as_it_was.pads = .slip_loop;
         try testing.expectEqual(as_it_was, refused.deck);
@@ -6820,7 +6819,7 @@ test "another deck's change of the track's points: a loop that plays, a jump tha
     // and the next press goes to the point as it is now
     const again = D.next(up, &marks, &idle, deck_limits, .{ .command = .{ .pad = 0 } }, 0).deck;
     try testing.expectEqual(@as(u32, 3000), again.track.loaded.at.frame);
-    try testing.expectEqual(@as(?Refused, .loop_call), D.next(up, &marks, &idle, deck_limits, .{ .command = .{ .loop_call = .next } }, 0).refused);
+    try testing.expectEqual(@as(?Refused, .nothing_there), D.next(up, &marks, &idle, deck_limits, .{ .command = .{ .loop_call = .next } }, 0).refused);
 
     // a deck with no track takes none
     var none: TrackMarks = .{};
@@ -7270,9 +7269,9 @@ test "REV with SLIP on goes by the deck's direction while its motor still turns 
 }
 
 test "rev slip is refused on a deck that does not play, one a key sounds from a point, and an empty one; REV alone with SHIFT up is the direction; released ends a rev slip" {
-    try testing.expectEqual(@as(?Refused, .rev_slip), revSlipDown(longTrack()).refused);
-    try testing.expectEqual(@as(?Refused, .rev_slip), revSlipDown(.{}).refused);
-    try testing.expectEqual(@as(?Refused, .rev_slip), revSlipDown(cueDown(longTrack()).deck).refused);
+    try testing.expectEqual(@as(?Refused, .must_play), revSlipDown(longTrack()).refused);
+    try testing.expectEqual(@as(?Refused, .no_track), revSlipDown(.{}).refused);
+    try testing.expectEqual(@as(?Refused, .must_play), revSlipDown(cueDown(longTrack()).deck).refused);
     try testing.expect(!revSlipDown(longTrack()).deck.reverse and !revSlipDown(longTrack()).deck.holds.on(.rev_slip));
     var deck = play(longTrack()).deck;
     deck.track.loaded.at = .{ .frame = 8000 };
@@ -7544,19 +7543,19 @@ test "a tap takes the loop the deck plays with it, and is refused where the loop
     try testing.expectEqual(Position{ .frame = 384 + 1200 }, on.deck.track.loaded.at);
     try testing.expectEqual(Loop{ .looping = .{ .in = 1500, .out = 2100 } }, on.deck.track.loaded.loop);
     const back = tap(deck, &marks, .back);
-    try testing.expectEqual(@as(?Refused, .search), back.refused);
+    try testing.expectEqual(@as(?Refused, .out_of_track), back.refused);
     try testing.expectEqual(deck.track.loaded.at, back.deck.track.loaded.at);
     try testing.expectEqual(deck.track.loaded.loop, back.deck.track.loaded.loop);
     // SHIFT: the loop goes twenty seconds with the deck, which this track has not
-    try testing.expectEqual(@as(?Refused, .search), tap(told(deck, .{ .shift = true }), &marks, .forward).refused);
+    try testing.expectEqual(@as(?Refused, .out_of_track), tap(told(deck, .{ .shift = true }), &marks, .forward).refused);
     // an empty deck: the press is refused and holds nothing
     const empty = searchDown(.{}, &marks, .forward, 1000);
-    try testing.expectEqual(@as(?Refused, .search), empty.refused);
+    try testing.expectEqual(@as(?Refused, .no_track), empty.refused);
     try testing.expect(!empty.deck.holds.on(.search_forward));
     // LOOP IN held on a looping deck: the jog moves the loop's start, and the keys are not built to
     const adjusting = commandWith(deck, &marks, .loop_in).deck;
     try testing.expect(adjusting.holds.adjust() == .in);
-    try testing.expectEqual(@as(?Refused, .search), tap(adjusting, &marks, .forward).refused);
+    try testing.expectEqual(@as(?Refused, .moved), tap(adjusting, &marks, .forward).refused);
 }
 
 test "a paused deck's step leaves the loop the deck plays where it is; a tap leaves a loop that is set and not played; a tempo's grid with no beat's place is a grid" {
@@ -7588,11 +7587,11 @@ test "a tap's loop may land on the track's first frame and end on its last, and 
     try testing.expectEqual(Loop{ .looping = .{ .in = 0, .out = 600 } }, first.deck.track.loaded.loop);
     const last = tap(deck, &marks, .forward);
     try testing.expectEqual(Loop{ .looping = .{ .in = 2400, .out = 3000 } }, last.deck.track.loaded.loop);
-    try testing.expectEqual(@as(?Refused, .search), tap(last.deck, &marks, .forward).refused);
+    try testing.expectEqual(@as(?Refused, .out_of_track), tap(last.deck, &marks, .forward).refused);
     // a frame shorter, the loop would end past the track
     var short = deck;
     short.track.loaded.frames = 2999;
-    try testing.expectEqual(@as(?Refused, .search), tap(short, &marks, .forward).refused);
+    try testing.expectEqual(@as(?Refused, .out_of_track), tap(short, &marks, .forward).refused);
     // at rest past the end
     var ended = play(trackOf(3000)).deck;
     ended.track.loaded.at = .{ .frame = 3000 };
@@ -7626,7 +7625,7 @@ test "each SEARCH key is held and timed alone: a wake makes each a hold, release
     var scrubbing = deck;
     scrubbing.platter = .{ .scrub = .{ .last = 0 } };
     const refused = tap(scrubbing, &marks, .forward);
-    try testing.expectEqual(@as(?Refused, .search), refused.refused);
+    try testing.expectEqual(@as(?Refused, .moved), refused.refused);
     try testing.expectEqual(deck.track.loaded.at, refused.deck.track.loaded.at);
 }
 
@@ -7815,7 +7814,7 @@ test "a scan's start leaves the loop the deck plays, still set, ends slip where 
     adjusting.track.loaded.loop = .{ .looping = .{ .in = 300, .out = 900 } };
     adjusting = commandWith(adjusting, &marks, .loop_in).deck;
     const refused = searchHeld(adjusting, &marks, .forward);
-    try testing.expectEqual(@as(?Refused, .search), refused.refused);
+    try testing.expectEqual(@as(?Refused, .moved), refused.refused);
     try testing.expect(refused.deck.holds.on(.search_forward) and !refused.deck.holds.scanning() and !refused.deck.holds.waiting());
     try testing.expectEqual(adjusting.track.loaded.loop, refused.deck.track.loaded.loop);
 }
@@ -7968,9 +7967,9 @@ test "TRACK SEARCH back puts a deck further in than two seconds on its track's s
     stopped.track.loaded.at = .{ .frame = near };
     playing.track.loaded.at = .{ .frame = 900_000 };
     playing.platter = .{ .scrub = .{ .last = 0 } };
-    for ([_]D.Deck{ stopped, playing, .{} }) |deck| {
+    for ([_]D.Deck{ stopped, playing, .{} }, [_]Refused{ .nothing_there, .moved, .no_track }) |deck, why| {
         const refused = command_(deck, .track_back);
-        try testing.expectEqual(@as(?Refused, .track_back), refused.refused);
+        try testing.expectEqual(@as(?Refused, why), refused.refused);
         try testing.expectEqualDeep(deck, refused.deck);
     }
 }
@@ -7987,7 +7986,7 @@ test "a key down scans nothing before its time, and a deck moved through its tra
     var scrubbing = deck;
     scrubbing.platter = .{ .scrub = .{ .last = 0 } };
     const refused = searchHeld(scrubbing, &no_marks, .forward);
-    try testing.expectEqual(@as(?Refused, .search), refused.refused);
+    try testing.expectEqual(@as(?Refused, .moved), refused.refused);
     try testing.expect(!refused.deck.holds.scanning());
     try testing.expectEqual(scrubbing.platter, refused.deck.platter);
 }
@@ -8641,7 +8640,7 @@ test "4 BEAT held as its loop is left for what there is, and held from a press t
 
     // no grid, no loop: the key is down all the same
     const pressed = commandWith(playingFrom(2700), &no_marks, .four_beat);
-    try testing.expectEqual(@as(?Refused, .beat_loop), pressed.refused);
+    try testing.expectEqual(@as(?Refused, .no_grid), pressed.refused);
     var made = remaining(pressed.deck, &marks, 0, 3000);
     try testing.expect(made.holds.of(.four_beat).flag);
     _ = renderBlocks(&made, 6);

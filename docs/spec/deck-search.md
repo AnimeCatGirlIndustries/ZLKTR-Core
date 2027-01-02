@@ -27,7 +27,7 @@ A tap, a far tap, a search kept up, and back to the track's start. The deck hold
 | spec:deck/search#at-the-end, spec:deck/search#at-the-start | the skip in `step` |
 | spec:deck/track-search#to-the-start, spec:deck/track-search#start-keeps, spec:deck/track-search#start-refused | `trackBack` ([the track's start](#the-tracks-start)) |
 | spec:deck/search#let-go | `search_up` ends the hold and does nothing else |
-| spec:deck/search#empty-or-moved, spec:deck/search#while-adjusting | `Refused.search` |
+| spec:deck/search#empty-or-moved, spec:deck/search#while-adjusting | `Refused.no_track`, `Refused.moved` |
 
 ## Interfaces
 
