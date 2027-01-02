@@ -1,5 +1,5 @@
 //! zlktr-core: the data and state every zlktr program shares, and the pure functions over
-//! them. docs/README.md is the way in; docs/design.md says what belongs here.
+//! them. docs/README.md is the way in; docs/architecture.md says what belongs here.
 //!
 //! This file is the map and nothing else.
 //!
@@ -38,8 +38,9 @@
 //!   sortkey     text folded so that bytes order it
 //!   import      a music file's facts, read for a list of tracks
 //!   control     what a deck's controls mean: catch-up, a key held, a tempo slider, vinyl times
+//!   ui          the interface's state, what changes it, and what it leaves to be done
 //!
-//! Rules that hold for everything here (docs/design.md, Rules): no I/O, no clock, no
+//! Rules that hold for everything here (docs/development.md, "Rules"): no I/O, no clock, no
 //! thread, no global state, no allocation the caller did not hand over; every size fixed
 //! at compile time; no atomic wider than 32 bits; no C library.
 pub const constants = @import("constants.zig");

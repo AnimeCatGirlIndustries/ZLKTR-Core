@@ -3,8 +3,7 @@
 Status: Proposed.
 Source: none yet.
 
-What is designed for [the interface's state](ui.md) and not built. Each part joins the page of its function when it is. The order of work, and what the owner is to
-decide, are in [the plan](../ui-plan.md).
+What is designed for [the interface's state](ui.md) and not built. Each part joins the page of its function when it is. The order of work is in [the plan](../plan.md#the-interface).
 
 ## Implements
 
@@ -241,7 +240,8 @@ By tests, written first:
 
 | Open | Decides it |
 |---|---|
-| The rest of the keys, and how a refused press is shown ([the plan](../ui-plan.md#decisions-for-the-owner), 11 and 18) | the owner |
+| The keys of [the table above](#keys) and of [the one built](ui.md#keys), but for those of the views, the objects, `back` and `home`: they are first values, and a key outside the tables does nothing, whatever a keyboard has. The other way is the owner's own rows | the owner |
+| A press that a deck's state refuses, shown on that deck's panel with the reason, for `ui.refusal_ms`. The other way is that it is counted by its reason and not shown | the owner |
 | The names of a deck's controls are a player's map of its bytes today. A key for one waits for them in this library | the deck's plan |
 | No text field exists yet. The first is the library's search. Until then the field and the keyboard are checked by Core's tests and by a picture of a field made for the test | the prepared drive, in the library's order of work ([library.md](library.md#9-order-of-work)) |
 | One keyboard layout: which characters a key makes is the program's, and a player has only a US layout until a setting names another | a row, when a second layout is wanted |

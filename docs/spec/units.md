@@ -44,7 +44,7 @@ The types of what every program counts in and names things by. What each counts,
 |---|---|
 | `Beats` | `i64`; `beat` is one |
 | `BeatFrames` | `u64`, 32.32 fixed point: a grid's in its file's frames, a deck's in its stream's |
-| `MicroBpm` | `u32`: a column to sort by, a screen |
+| `MicroBpm` | `u32`: a column to sort by, a screen. Where there is a grid, the tempo that is stored is the grid's, and this is worked out from it. Hundredths would not do to play by: at 128 they are 28 ms off after six minutes |
 | `beatFramesAt(beat_frames, from_hz, to_hz)` | a tempo in frames a beat at one rate as at another, to the nearest |
 | `inRange(micro_bpm)` | whether a clock may have the tempo: `min_micro_bpm` to `max_micro_bpm` |
 
@@ -94,4 +94,4 @@ code, every address in them made up. The tests beside the code hold the rest.
 | Open | Settled by |
 |---|---|
 | `Frames`, `BeatFrames` and `MicroBpm` are other names for integers, and are to be types of their own. A `BeatFrames` is in 32.32, so a count of frames passed for one is wrong by a factor of 2^32. `Beats` stays an `i64`: the grid and a deck add and scale it every block, and Zig refuses to mix it with a `u64` already | the change, here and in every program |
-| A musical key's cases and their order | [open.md](../open.md), O7 |
+| A musical key's cases and their order | the library's line of work ([the plan](../plan.md#not-decided)) |

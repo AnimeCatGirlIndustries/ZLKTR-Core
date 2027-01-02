@@ -102,5 +102,5 @@ frame shows, under the pairing box or a deck's panel that covers it, and the lar
 
 | Open | Decides it |
 |---|---|
-| The counts that are a place: a constant until the settings row `pointer.speed` has a place ([the plan](../ui-plan.md#decisions-for-the-owner)) | the owner, at the unit |
+| The counts that are a place: a constant until the settings row `pointer.speed` has [a place](settings-store.md#open) | the owner, at the unit |
 | A place in a list is the list's value and an entry's identity, so that a list sorted or read again keeps it. [A list that a deck follows](prepare-playlists.md) uses the same two | built with the browser's move to Core |

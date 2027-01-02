@@ -8,7 +8,7 @@
 //! program's, and reaches the library's generic types as a compile-time parameter.
 //!
 //! Each value says what it bounds and where it comes from. `PROVISIONAL` marks one that a
-//! decision still open may change; docs/open.md lists them.
+//! decision still open may change; docs/plan.md lists them, "Not decided".
 const std = @import("std");
 
 /// How far the audio readers look (audio/), and what a file must be for a deck to play
@@ -361,7 +361,7 @@ pub const mdns = struct {
 /// Time.
 /// The windowed-sinc resampler's shape both programs play with (sinc.zig, `shape.shared`),
 /// so that what the desktop previews sounds as the deck plays: a fact of the SYSTEM. Each is
-/// PROVISIONAL: a proposal of the deck's owner, never settled (docs/open.md). What each
+/// PROVISIONAL: a proposal of the deck's owner, never settled (docs/plan.md). What each
 /// gives is docs/spec/sinc.md's.
 pub const sinc = struct {
     /// Source frames the kernel reads at a step up to 1. PROVISIONAL: "the number to build
@@ -402,8 +402,8 @@ pub const ui = struct {
     pub const effects_most = 16;
     /// The counts of a pointing device's motion along one axis that move the selection one
     /// place that way. PROVISIONAL: a first value for the owner's hand on the unit's ball; it
-    /// stands in for the settings row `pointer.speed`, whose place to be kept is decision 7
-    /// of the interface's plan (docs/ui-plan.md).
+    /// stands in for the settings row `pointer.speed`, whose place to be kept is open
+    /// (docs/spec/settings-store.md).
     pub const motion_step = 24;
     /// The most places one `motion` input moves the selection: what a longer motion has
     /// beyond them is dropped, so a step's work is bounded.

@@ -6,12 +6,9 @@ decoding in another that links C. What the application means by a word and how i
 
 | You want | Go to |
 |---|---|
-| How the parts fit | [architecture.md](architecture.md) |
-| What belongs here, the rules the code is held to, the source's layout, the builds | [design.md](design.md) |
-| What the programs that use it need of it | [requirements.md](requirements.md) |
-| What is built and what is next | [plan.md](plan.md), and for the interface [ui-plan.md](ui-plan.md) with [its audit](ui-audit.md) |
-| What is not decided | [open.md](open.md) |
-| How the data model can fail | [review.md](review.md) |
+| How the parts fit, what belongs here, and where to find it | [architecture.md](architecture.md) |
+| The builds, the tests, the rules the code is held to, and how a change is made | [development.md](development.md) |
+| What is next, and what is not decided | [plan.md](plan.md) |
 
 A page is **built** or **proposed**. Those marked below are proposed, and no program has them yet.
 
@@ -88,6 +85,7 @@ A page is **built** or **proposed**. Those marked below are proposed, and no pro
 | [tables.md](spec/tables.md), [schema.md](spec/schema.md), [schema.sql](spec/schema.sql) | the library's tables and its database (proposed) |
 | [store.md](spec/store.md) | the library's tracks as one file, a column a field: its form and its first columns are built |
 | [track-cache.md](spec/track-cache.md), [track-needs.md](spec/track-needs.md) | the tracks in memory; which part is read next and which let go (proposed) |
+| [web-module.md](spec/web-module.md) | the library in a web page (proposed) |
 | [shuttle.md](spec/shuttle.md) | one order for a link's reads and writes (proposed) |
 
 ## Between machines

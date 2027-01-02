@@ -4,7 +4,7 @@ Status: Proposed.
 Source: none yet.
 
 The shape that another machine reads from a machine's `state` and `events` ([tree-rest.md](tree-rest.md)), and the command it may send. Of it the record `Device` alone is in code, as the tree's `device` file
-([records.md](records.md), `src/model/device.zig`). The rest waits for [the kinds of deck](../open.md) before it is written as types.
+([records.md](records.md), `src/model/device.zig`). The rest waits for [the kinds of deck](../plan.md#not-decided) before it is written as types.
 
 ## Implements
 

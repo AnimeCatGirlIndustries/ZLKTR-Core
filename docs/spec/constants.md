@@ -44,5 +44,5 @@ name on a drive. The values are not repeated here: the file is the one place.
 
 ## A provisional constant
 
-One marked `PROVISIONAL` waits on a decision in [open.md](../open.md). It is declared anyway,
+One marked `PROVISIONAL` waits on a decision in [the plan](../plan.md#not-decided). It is declared anyway,
 in the one place, so that the decision changes one line.

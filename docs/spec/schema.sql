@@ -122,7 +122,7 @@ CREATE TABLE track (
     comment         TEXT    NOT NULL DEFAULT '',
     year            INTEGER,
     tempo_micro_bpm INTEGER,           -- MicroBpm: 128,000,000 is 128 beats a minute
-    key             INTEGER,           -- its stored number; the cases are undecided (open.md, O7). NULL when unknown
+    key             INTEGER,           -- its stored number; the cases are not decided (docs/plan.md). NULL when unknown
     gain_mdb        INTEGER,           -- thousandths of a dB to apply
     frames          INTEGER,           -- length; NULL for a deck program
     rate_hz         INTEGER,
@@ -166,7 +166,7 @@ CREATE INDEX track_rev          ON track (rev);
 -- The files of a track: stem n of a stem set. A plain file is stem 0 alone.
 CREATE TABLE track_file (
     track     INTEGER NOT NULL REFERENCES track (id) ON DELETE CASCADE,
-    stem      INTEGER NOT NULL CHECK (stem BETWEEN 0 AND 7), -- provisional, open.md O3
+    stem      INTEGER NOT NULL CHECK (stem BETWEEN 0 AND 7), -- provisional (docs/plan.md, "Not decided")
     file      INTEGER NOT NULL REFERENCES file (id),
     name      TEXT,              -- "drums", "vocals"
     deleted   INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
@@ -233,7 +233,7 @@ CREATE INDEX list_track_track ON list_track (track);
 CREATE INDEX list_track_rev   ON list_track (rev);
 
 -- A label a DJ puts on tracks, for filter views to select by. The desktop's proposal,
--- provisional (open.md, O8).
+-- provisional (docs/plan.md, "Not decided").
 CREATE TABLE tag (
     id       INTEGER PRIMARY KEY,
     uid      INTEGER NOT NULL UNIQUE,

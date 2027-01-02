@@ -1,4 +1,4 @@
-//! Targets and steps only. docs/design.md, Builds.
+//! Targets and steps only. docs/development.md, "Builds and tests".
 //!
 //!   zig build test    the tests on this host
 //!   zig build check   the library and its tests compiled for every target in `targets`
@@ -109,7 +109,7 @@ pub fn build(b: *std.Build) void {
     }) })).step);
 
     // The deck's test binaries, installed to run where an ARMv7 machine is: on the unit, or
-    // in a container (docs/design.md, Builds).
+    // in a container (docs/development.md, "Builds and tests").
     const deck_bins = b.step("deck-tests", "Install the deck's 32-bit test binaries to zig-out/deck");
     // The same binaries run in an ARMv7 container, each in turn, the first failure ending it.
     // The image is named by its digest (Alpine 3.21), so a run meets the same bytes on every

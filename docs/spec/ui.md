@@ -263,6 +263,6 @@ reports a millisecond apart through to what the step is given.
 
 | Open | Decides it |
 |---|---|
-| The rows of the keys but for those of the views, the objects, `back` and `home` are first values, and so are a Mac's ([ui-rest.md](ui-rest.md#keys)) | the owner ([the plan](../ui-plan.md#decisions-for-the-owner), decision 11) |
+| The rows of the keys but for those of the views, the objects, `back` and `home` are first values, and so are a Mac's ([ui-rest.md](ui-rest.md#keys)) | the owner ([what is open of them](ui-rest.md#open)) |
 | A source that goes silent ends a hold with no act, where a deck's control is taken as [kept up until it is read again](../../../docs/specs/conventions.md) (spec:conventions#let-go-missed). The definitions do not say the first yet | that rule, with the controls that have such a hold |
 | A number from outside the library has no checked way in: an input whose tag is out of range, or a page of more than `browser.rows_most` rows, is a caller's fault | a checked entry from bytes, with the first caller that is not Zig |

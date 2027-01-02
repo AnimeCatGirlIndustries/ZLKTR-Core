@@ -1,6 +1,6 @@
 # Core
 
-Read [development](docs/plan.md) and the relevant [contract](docs/README.md).
+Read [development](docs/development.md) and the relevant [contract](docs/README.md).
 Use a component branch. For cross-component work use one umbrella worktree
 with independent clones. Keep edits in the active worktree.
 

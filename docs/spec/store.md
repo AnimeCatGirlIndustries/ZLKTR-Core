@@ -116,7 +116,7 @@ A track's path is kept **as the file system that holds the file has it**, from i
 
 | | |
 |---|---|
-| A Mac does not say them | it lists the names of an exFAT drive decomposed: `é` as `e` and an accent. On the drive they are composed, as it composes them when it writes. Linux's driver changes no name by its source, so it lists and opens what is on the drive, and nothing else. That is not tried on the unit ([O26](../open.md)) |
+| A Mac does not say them | it lists the names of an exFAT drive decomposed: `é` as `e` and an accent. On the drive they are composed, as it composes them when it writes. Linux's driver changes no name by its source, so it lists and opens what is on the drive, and nothing else. That is not tried on the unit ([not decided](../plan.md#not-decided)) |
 | So for a drive | a program on a Mac composes each name that was listed before it keeps or compares it. A character that is listed composed is kept as it is, and not put through NFC: U+212B, the Angstrom sign, stays on the drive as it is, and NFC would make another of it |
 | Tried | on exFAT disk images with macOS 26.6.2, 2027-01-02: 2,072 characters, each in a name: every one that has a decomposed form outside Hangul, and 11 of Hangul's 11,172 syllables; made, listed, and read from the image. All were on it as they were given. 981 were listed decomposed, and composing gives back all of those but 97; the other 1,091 were listed as they were given |
 | The 97 | characters that Unicode takes for another's double, or never composes: some of Devanagari's among them, and the Greek question mark. What is on the drive cannot be told from what a Mac lists. The player finds no file at such a path, and says so |
