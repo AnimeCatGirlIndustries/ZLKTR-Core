@@ -26,6 +26,7 @@ numbers and the machine's thresholds. A recording run again through the two give
 | spec:deck/jog#nudge-becomes-held "held, from where the nudge began" | `turned`, in `nudge`, which keeps where the platter left rest |
 | spec:deck/jog#through-first "that ends and the deck is moved through" | `turned`, with SHIFT: `scrub` |
 | spec:deck/jog#through-ends "else the platter is the motor's, coasting" | `unshifted` |
+| spec:deck/jog#second-way, spec:deck/jog#second-stopped, spec:deck/jog#way-changed | [all rim](#all-rim): `Seen.rim` |
 | spec:deck/jog#load-under-hand "puts the new track's first frame under it" | `loaded` |
 
 The speed a let-go comes back at and a deck moved through its track are [the deck's step](deck-step.md)'s, and what slip
@@ -66,13 +67,13 @@ transition takes the tracker to read, and keeps nothing of it.
 |---|---|
 | `State` | what the platter is doing, each state with only what it keeps ([the states](#the-states)) |
 | `Limits` | the thresholds, given at run time, so that a recording is run again with others without a build |
-| `Seen` | what an event needs of the deck: its place, its last step, its motor's step, the wake, SHIFT, the first and the last frame that it can be put on, and the `Limits` |
+| `Seen` | what an event needs of the deck: its place, its last step, its motor's step, the wake, SHIFT, whether the jog is all rim, the first and the last frame that it can be put on, and the `Limits` |
 | `Moved` | the state after, and what is to be counted of it: a hold by motion, one that no touch confirmed, a let-go taken back |
 | `touched(state, tracker, seen, on)` | the touch went on or off |
 | `turned(state, tracker, seen, moved, time)` | a reply moved the count |
 | `unshifted(state, tracker, seen)` | SHIFT was let go |
 | `tick(state, tracker, seen, t)` | what the clock alone moves, once a block |
-| `loaded(state, tracker, time)` | a load or an unload |
+| `loaded(state, tracker, seen)` | a load or an unload |
 | `cued(state, tracker, frame)` | a press put the deck on a frame |
 | `released(tracker, seen)` | the hold of a deck that stops while its record comes back |
 | `resumed(tracker, seen)` | the platter has the jog again, after a loop's end was moved with it |
@@ -161,6 +162,22 @@ motor.
 A let-go on a running motor begins at once. A touch within `release_ms` is a new hold where the deck is then,
 and what the deck moved in between is not given back.
 
+### All rim
+
+A jog has a second way, in which its top does not stop the record. The deck has it as its own state, `rim`, turned
+over by the command `jog_mode` and kept through a load. It changes what the platter is told and no state of it:
+
+| | While the jog is all rim |
+|---|---|
+| The touch | is not felt: a turn with a hand on the top is an untouched turn, and wherever a state asks whether it is touched it is not |
+| A turn, the motor running | is a `nudge`, however fast, and stays one when it turns the other way. The bend goes by the speed as it is, up to `nudge_most_ppm` |
+| A turn, the motor at rest | is a hold by motion, as an untouched one is |
+| A platter slowed in a `spin` | is no hand, and the record goes on to the motor's speed |
+| A turn with SHIFT | is a `scrub` |
+
+With a hand on the top as the way is changed, the record is let go as if the touch went off, or held as if it came on.
+While a loop's end has the jog, the platter learns of it when it has the jog again.
+
 ### A hand before its touch
 
 A hand that turns the platter is seen in the motion before the touch is.
@@ -214,6 +231,7 @@ it writes out:
 
 - the tracker: the wrap, a gap, a loss and the reply after it, a period that is not believed, the fall, a
   platter that came to rest between two replies, and the place past the newest;
+- the deck's: a hand on the top of a jog that is all rim, on a playing deck and on a stopped one, and the way changed under a hand;
 - the platter: the follow point and the band, the correction, a nudge's bend, a load, and a press that puts
   the deck on a frame.
 

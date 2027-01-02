@@ -708,7 +708,7 @@ fn anything(p: *Player, r: std.Random) D.Event {
             .tempo_range_kept => .{ .tempo_range_kept = r.uintLessThan(u8, control.tempo.ranges_ppm.len + 1) },
             .search => .{ .search = oneOf(r, sent.Search) },
             .search_up => .{ .search_up = oneOf(r, sent.Search) },
-            inline .tempo_reset, .loop_in, .loop_out, .reloop, .four_beat, .loop_store, .loop_delete, .slip, .released, .loop_in_up, .loop_out_up, .four_beat_up, .tempo_range, .reverse, .reverse_up => |bare| @unionInit(Command, @tagName(bare), {}),
+            inline .tempo_reset, .loop_in, .loop_out, .reloop, .four_beat, .loop_store, .loop_delete, .slip, .released, .loop_in_up, .loop_out_up, .four_beat_up, .tempo_range, .reverse, .reverse_up, .jog_mode => |bare| @unionInit(Command, @tagName(bare), {}),
         } },
     }
     return .wake;
@@ -826,7 +826,7 @@ fn mistaken(was: D.Deck, idle: *const D.Next, now_ns: u64, touch: bool, marks: *
     if ((now.adjusting != null) != adjusts(n.deck)) return "a loop's end is moved exactly while its key is down and the loop plays";
     if (was.track == .empty) return null;
     const before = was.track.loaded;
-    if (before.adjusting != null and now.adjusting == null and now.of == before.of and touch != (n.deck.platter == .held)) return "the jog, done with a loop's end, is the hand's that is on it";
+    if (before.adjusting != null and now.adjusting == null and now.of == before.of and (touch and !n.deck.rim) != (n.deck.platter == .held)) return "the jog, done with a loop's end, is the hand's that is on it";
     if (now.cue != before.cue and now.of == before.of and !cues(event)) return "the cue point is moved only by CUE, a pad or a stored loop";
     const moved = !std.meta.eql(now.at, before.at) or now.of != before.of;
     if (moved and n.cut == null and (before.transport == .playing or !moves(was, event))) return "a playing deck is moved by an event only by a cut that is said, and a stopped one only by an event that may";

@@ -731,6 +731,8 @@ pub fn Of(comptime d: Description) type {
             rev_slip: bool = false,
             /// Instant start is on.
             instant: bool = false,
+            /// The jog is all rim: its top does not stop the record.
+            rim: bool = false,
             quantize: bool = false,
             shift: bool = false,
             pads: command.PadMode = .hot_cue,
@@ -748,6 +750,7 @@ pub fn Of(comptime d: Description) type {
                 .rev_slip = deck.holds.on(.rev_slip),
                 .slip_loop = deck.holds.on(.loop),
                 .instant = deck.instant,
+                .rim = deck.rim,
                 .quantize = deck.quantize,
                 .shift = deck.shift,
                 .pads = deck.pads,
@@ -796,6 +799,9 @@ pub fn Of(comptime d: Description) type {
             /// turned over by SHIFT and SLIP, kept across a load. While on, a start takes no
             /// time (`startMs`).
             instant: bool = false,
+            /// The jog's second way (docs/spec/jog.md, "All rim"): the deck's own, turned over by
+            /// its key, kept across a load.
+            rim: bool = false,
             platter: platter.State = .{ .free = .{} },
             track: Track = .empty,
         };
@@ -803,7 +809,7 @@ pub fn Of(comptime d: Description) type {
         comptime {
             // the whole of what a deck's thread reads of its deck every block, measured as built
             // at zlktr-xz's numbers: held for every description
-            if (@sizeOf(Deck) > 264) @compileError(std.fmt.comptimePrint("a deck is {d} bytes", .{@sizeOf(Deck)}));
+            if (@sizeOf(Deck) > 272) @compileError(std.fmt.comptimePrint("a deck is {d} bytes", .{@sizeOf(Deck)}));
         }
 
         /// The step of a tempo: the track's own step and the tempo's part of it, in whole numbers.
@@ -872,10 +878,10 @@ pub fn Of(comptime d: Description) type {
         /// What the platter's state machine needs of the deck at `wake_ns`, with its thresholds.
         fn seenOf(deck: Deck, limits: *const platter.Limits, wake_ns: u64) platter.Seen {
             return switch (deck.track) {
-                .empty => .{ .limits = limits.*, .at = 0, .step = 0, .motor = 0, .wake = .from(wake_ns), .shift = deck.shift },
+                .empty => .{ .limits = limits.*, .at = 0, .step = 0, .motor = 0, .wake = .from(wake_ns), .shift = deck.shift, .rim = deck.rim },
                 .loaded => |playing| seen: {
                     const bounds: Bounds = .of(&playing);
-                    break :seen .{ .limits = limits.*, .at = @intCast(playing.at.fixed()), .step = playing.step, .motor = playing.motor, .wake = .from(wake_ns), .shift = deck.shift, .low = bounds.low, .high = bounds.high };
+                    break :seen .{ .limits = limits.*, .at = @intCast(playing.at.fixed()), .step = playing.step, .motor = playing.motor, .wake = .from(wake_ns), .shift = deck.shift, .rim = deck.rim, .low = bounds.low, .high = bounds.high };
                 },
             };
         }
@@ -1167,7 +1173,7 @@ pub fn Of(comptime d: Description) type {
                             .at = .{ .frame = 0 },
                             .transport = .stopped,
                         } };
-                        to.platter = Platter.loaded(deck.platter, jog_, .from(wake_ns));
+                        to.platter = Platter.loaded(deck.platter, jog_, seenOf(deck, limits, wake_ns));
                         // a key down across it is nothing to the track that comes
                         to.holds = .{};
                         to.reverse = false;
@@ -1175,7 +1181,7 @@ pub fn Of(comptime d: Description) type {
                     },
                     .unload => {
                         to.track = .empty;
-                        to.platter = Platter.loaded(deck.platter, jog_, .from(wake_ns));
+                        to.platter = Platter.loaded(deck.platter, jog_, seenOf(deck, limits, wake_ns));
                         // a key down across it is nothing to the track that comes
                         to.holds = .{};
                         return .{ .deck = to, .cut = if (sounding) .replaced else null };
@@ -1321,6 +1327,19 @@ pub fn Of(comptime d: Description) type {
                     .slip => {
                         // with SHIFT the key turns instant start, and SLIP stands as it is
                         if (deck.shift) to.instant = !deck.instant else to.slip = !deck.slip;
+                        return .{ .deck = to };
+                    },
+                    .jog_mode => {
+                        to.rim = !deck.rim;
+                        // a hand on the jog then is put on the record, or taken off it. While a
+                        // loop's end has the jog the platter is told when it has it again
+                        if (jog_.touch and adjustingOf(deck) == null) {
+                            var seen = seenOf(deck, limits, wake_ns);
+                            seen.rim = false;
+                            const moved = Platter.touched(deck.platter, jog_, seen, !to.rim);
+                            to.platter = moved.state;
+                            return .{ .deck = to, .noted = moved.noted };
+                        }
                         return .{ .deck = to };
                     },
                     .quantize => |on| {
@@ -4010,6 +4029,116 @@ test "a nudge from the period's speed: steady from its first believed reply, hel
     }
     try testing.expect(deck.platter == .free);
     try testing.expectEqual(unit, deck.track.loaded.step);
+}
+
+test "all rim, a hand on the jog's top bends a playing deck as the rim does, however fast and whichever way it turns; still, the deck is at its tempo" {
+    var deck = told(play(longTrack()).deck, .jog_mode);
+    try testing.expect(D.view(&deck).rim);
+    var h = handAt(&deck, 0);
+    var wake: u64 = 3 * ms;
+    _ = h.block_(&deck, wake);
+    var t = wake;
+    h.press(&deck, t, true);
+    try testing.expect(deck.platter == .free);
+    const most = @divTrunc(unit * deck_limits.nudge_most_ppm, 1_000_000) + 1;
+    for ([_]i32{ 1, -1 }) |way| {
+        // three times the hand's speed at which the record would be held
+        const counts = way * 4;
+        for (0..30) |_| {
+            t += 1 * ms;
+            while (wake < t) : (wake += block_ns) _ = h.block_(&deck, wake);
+            h.reply(&deck, t, counts, periodFor(1_100));
+            try testing.expect(deck.platter == .nudge);
+        }
+        const bent = deck.track.loaded.step - unit;
+        try testing.expect(bent * way > 0 and @abs(bent) <= most);
+    }
+    for (0..40) |_| {
+        _ = h.block_(&deck, wake);
+        wake += block_ns;
+    }
+    try testing.expect(deck.platter == .free);
+    try testing.expectEqual(unit, deck.track.loaded.step);
+    // the hand off: nothing let go
+    h.press(&deck, wake, false);
+    try testing.expect(deck.platter == .free);
+    try testing.expectEqual(null, h.noted);
+}
+
+test "all rim, a stopped deck is moved by the jog, its top touched or not, and stands where the jog comes to rest" {
+    for ([_]bool{ true, false }) |touch| {
+        var deck = told(longTrack(), .jog_mode);
+        deck.track.loaded.at = .{ .frame = 1000 };
+        var h = handAt(&deck, 0);
+        h.press(&deck, 1 * ms, touch);
+        var wake: u64 = 2 * ms;
+        h.reply(&deck, wake, 2, null);
+        h.reply(&deck, wake + 1 * ms, 2, periodFor(500));
+        for (0..60) |_| {
+            wake += block_ns;
+            _ = h.block_(&deck, wake);
+        }
+        // the hand still on it, and the deck stands all the same
+        try testing.expect(deck.platter == .free);
+        const at: i64 = @intCast(deck.track.loaded.at.fixed());
+        try testing.expect(@abs(at - ((1000 << 32) + D.Platter.framesOfPlace(4 * tracker.one))) <= D.Platter.count_frames);
+    }
+}
+
+test "JOG MODE with a hand on the jog: its record is let go as by the hand lifted, and taken again as by a touch; the way is kept through a load" {
+    var deck = play(longTrack()).deck;
+    var h = handAt(&deck, 0);
+    _ = h.block_(&deck, 1 * ms);
+    h.press(&deck, 1 * ms, true);
+    try testing.expect(deck.platter == .held);
+    const pressed: D.Event = .{ .command = .jog_mode };
+    const load: D.Event = .{ .command = .{ .load = .{ .of = lane0, .frames = long_frames } } };
+    var lifted = deck;
+    h.touch = false;
+    var other = h;
+    other.press(&lifted, 2 * ms, false);
+    deck = nextOf(deck, &no_marks, &h.jog, deck_limits, pressed, 2 * ms).deck;
+    try testing.expect(deck.platter == .spin);
+    try testing.expectEqualDeep(lifted.platter, deck.platter);
+    // a load while it comes back: no hand is on the new track
+    const loaded = nextOf(deck, &no_marks, &h.jog, deck_limits, load, 3 * ms).deck;
+    try testing.expect(loaded.rim and loaded.platter == .free);
+    // pressed again with the hand still there: held from where the deck is
+    deck = nextOf(deck, &no_marks, &h.jog, deck_limits, pressed, 20 * ms).deck;
+    try testing.expect(!deck.rim and !D.view(&deck).rim);
+    try testing.expectEqual(platter.By.touch, deck.platter.held.by);
+    try testing.expectEqual(@as(i64, @intCast(deck.track.loaded.at.fixed())), deck.platter.held.anchor_frame);
+    // with no hand on it nothing of the platter changes
+    other.touch = false;
+    const free = nextOf(lifted, &no_marks, &other.jog, deck_limits, pressed, 21 * ms).deck;
+    try testing.expectEqualDeep(lifted.platter, free.platter);
+}
+
+test "all rim, a record on its way back is not caught by a braking hand, and a move with SHIFT ends with nothing held under the hand" {
+    var deck = play(longTrack()).deck;
+    var h = handAt(&deck, 0);
+    _ = h.block_(&deck, 1 * ms);
+    h.press(&deck, 1 * ms, true);
+    h.reply(&deck, 2 * ms, 8, periodFor(2_000));
+    h.reply(&deck, 3 * ms, 8, periodFor(2_000));
+    h.press(&deck, 4 * ms, false);
+    try testing.expect(deck.platter == .spin);
+    var all = nextOf(deck, &no_marks, &h.jog, deck_limits, .{ .command = .jog_mode }, 4 * ms).deck;
+    var same = h;
+    // slowed by far more than a coast: the first way takes it for a hand
+    h.reply(&deck, 5 * ms, 1, periodFor(300));
+    h.reply(&deck, 6 * ms, 1, periodFor(300));
+    try testing.expect(deck.platter == .held);
+    same.reply(&all, 5 * ms, 1, periodFor(300));
+    same.reply(&all, 6 * ms, 1, periodFor(300));
+    try testing.expect(all.platter == .spin);
+
+    same.press(&all, 7 * ms, true);
+    all = told(all, .{ .shift = true });
+    same.reply(&all, 8 * ms, 3, null);
+    try testing.expect(all.platter == .scrub);
+    all = nextOf(all, &no_marks, &same.jog, deck_limits, .{ .command = .{ .shift = false } }, 9 * ms).deck;
+    try testing.expect(all.platter == .free);
 }
 
 test "a turn with SHIFT held scrubs: the playhead jumps by its counts, held to the track, each a cut; none when no count moved; SHIFT let go, a turn is not a scrub" {

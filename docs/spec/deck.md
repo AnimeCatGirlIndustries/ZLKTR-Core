@@ -87,7 +87,7 @@ A program's block is `step`; then the sound made round the deck's loop from `ste
 |---|---|---|
 | `tempo` | the tempo, its range, lock and slider ([deck-tempo.md](deck-tempo.md)) | keeps it |
 | `times` | the brake's, the start's and the lift's, in ms | keeps them |
-| `shift`, `pads`, `quantize`, `slip`, `instant` | the modifier down; the pads' mode; and the three that are on or off | keeps them |
+| `shift`, `pads`, `quantize`, `slip`, `instant`, `rim` | the modifier down; the pads' mode; and the four that are on or off, the last whether the jog is [all rim](jog.md#all-rim) | keeps them |
 | `reverse` | the direction is reverse | makes it forward; an unload keeps it |
 | `holds` | what is kept up ([below](#what-is-kept-up)) | ends every one |
 | `platter` | what the platter is doing ([jog.md](jog.md#the-states)) | the platter's own `loaded` |
@@ -120,6 +120,7 @@ events with the jog's replies by the time at which each happened.
 | `slide`, `tempo_reset`, `tempo_range`, `tempo_range_kept` | the slider's place in parts a million of its travel; nothing; nothing; a range's place in `control.tempo.ranges_ppm` | the tempo |
 | `brake_ms`, `start_ms`, `lift_ms` | a time | that time |
 | `slip` | | `slip` turned over, or `instant` with the modifier down |
+| `jog_mode` | | `rim` turned over ([all rim](jog.md#all-rim)) |
 | `quantize` | on or off | set. One control may be for several decks, so a press says what they are to have |
 | `reverse`, `reverse_up` | | the direction, or a rev slip |
 | `loop_in`, `loop_in_up`, `loop_out`, `loop_out_up`, `four_beat`, `four_beat_up`, `reloop` | | the loop |
@@ -208,7 +209,7 @@ and not for a hand that goes on pushing the record against it. A deck in a rev s
 
 | Limit | Is | Held by |
 |---|---|---|
-| A `Deck` | 264 bytes at the most, and 264 at the XDJ-XZ's numbers in 64 bits and in 32: a deck's thread reads all of it each block | an assertion in `Of`, for every description |
+| A `Deck` | 272 bytes at the most, and 272 at the XDJ-XZ's numbers in 64 bits and in 32: a deck's thread reads all of it each block | an assertion in `Of`, for every description |
 | A hold | 16 bits; all of them 20 bytes | the test of the holds |
 | A `Command` | 12 bytes with a load named in 32 bits, and to be at most 16 | the program that has the ring, since the size is its `Loaded`'s |
 | A track | under 2^31 frames. A longer one fails an assertion | the program's load, which refuses it |

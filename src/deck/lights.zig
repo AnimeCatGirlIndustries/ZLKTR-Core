@@ -88,6 +88,8 @@ pub const Lights = struct {
     load: bool = false,
     /// The jog's ring.
     ring: bool = true,
+    /// JOG MODE's and the jog's own beside its ring: its top stops the record.
+    top: bool = true,
     /// The pad mode keys.
     modes: std.enums.EnumArray(PadMode, Colour) = .initFill(.dark),
     pads: [sent.pads]Colour = @splat(.dark),
@@ -140,6 +142,8 @@ pub fn Of(comptime View: type, comptime rate: u32) type {
             loop: model.LoopView.State = .none,
             loop_since_ms: u64 = 0,
             slip_on: bool = false,
+            /// The jog is all rim.
+            rim: bool = false,
             /// The deck's direction is reverse, or a rev slip is held.
             reverse: bool = false,
             /// Since when instant start is on; null while it is off.
@@ -191,6 +195,7 @@ pub fn Of(comptime View: type, comptime rate: u32) type {
                     out.loop_since_ms = now_ms;
                 }
                 out.slip_on = view.slip_on;
+                out.rim = view.rim;
                 out.reverse = view.reverse or view.rev_slip;
                 out.instant_ms = if (view.instant) state.instant_ms orelse now_ms else null;
                 out.away_ms = if (view.slip != null) state.away_ms orelse now_ms else null;
@@ -276,6 +281,7 @@ pub fn Of(comptime View: type, comptime rate: u32) type {
                     },
                 }
                 lights.reverse = state.reverse;
+                lights.top = !state.rim;
                 const pulse = if (state.instant_ms) |since| (now_ms -| since) % times.instant_every_ms < times.instant_for_ms else false;
                 lights.slip = if (state.away_ms) |since| away: {
                     // a beat that the place stands in would hold the light lit or dark by chance
@@ -317,6 +323,7 @@ const TestView = struct {
     reverse: bool = false,
     rev_slip: bool = false,
     instant: bool = false,
+    rim: bool = false,
     pads: PadMode = .hot_cue,
 };
 const no_hot: [sent.pads]bool = @splat(false);
@@ -635,6 +642,15 @@ test "the pads follow the hot cues as they are set and cleared, and another trac
         try testing.expectEqual(Colour.dark, pads[2]);
         try testing.expectEqual(Colour.white, pads[5]);
     }
+}
+
+test "the top's light is lit but where the jog is all rim, whatever the deck holds" {
+    try testing.expect((L.State{}).at(t, 0).top);
+    for ([_]TestView{ .{}, stopped, playing }) |of| for ([_]bool{ true, false }) |rim| {
+        var view = of;
+        view.rim = rim;
+        try testing.expectEqual(!rim, (L.State{}).seen(&view, .{ .loading = rim }, 0).at(t, 700).top);
+    };
 }
 
 test "a clock gone back shows each blink and the pulse as they began" {

@@ -18,6 +18,7 @@ one definition for every program and every reader.
 | spec:deck/reverse-rev-slip#shows-reverse, spec:deck/reverse-rev-slip#shows-rev-slip | `State.reverse` |
 | spec:deck/slip#shows-slip, spec:deck/slip#shows-away "lit for the first half of each of the track's beats" | `State.slip_on`, `first_half`, `away_ms` |
 | spec:deck/brake-start-lift#shows-instant | the pulse of slip's light |
+| spec:deck/jog#shows-way | `State.rim` |
 | spec:deck/tempo#shows-own-speed "playing or not" | `State.own_speed` |
 
 ## Interfaces
@@ -36,6 +37,7 @@ its first reader.
 | `slip`, `slip_loop`, `rev_slip` | the place underneath while the deck is away; that the loop keeps it away; that a rev slip does |
 | `tempo`, `range`, `locked`, `caught` | the tempo, and how the slider stands to it |
 | `slip_on`, `instant`, `quantize`, `reverse`, `shift`, `pads` | what is on |
+| `rim` | the jog is [all rim](jog.md#all-rim) |
 
 An empty deck's view is its levels and its tempo, and nothing of a track.
 
@@ -78,6 +80,7 @@ Each blink begins, lit, when what it shows began.
 | `tempo_reset` | lit while the track held is at its own speed |
 | `load` | with `loop_in` while the deck loads; else lit while what it would load is a track |
 | `ring` | lit. It blinks, `ending_ms`, while the track runs out, where `About.end_warning` has it |
+| `top` | lit while the jog's top stops the record, dark while the jog is all rim: the light of the key that chooses, and the jog's own |
 | `modes` | white for hot cues, orange for loops, blue for slip loops, red for jumps. The chosen one is lit and the others dim |
 | `pads` | for hot cues, white where one is set. In the two modes of loops the pad of the loop that plays blinks with the loop, in its mode's colour. Every other pad is dark, and so are all in those three modes with no track and through a load |
 
@@ -103,6 +106,6 @@ The tests of `src/deck/lights.zig`, each light by its rule, with times no two of
 | Open | Decides it |
 |---|---|
 | The patterns of `play`, `cue`, `loop_in` and `loop_out`, and the modes' four colours. They are read from recorded frames of the XDJ-XZ's links, each state seen once or twice, and were not compared with the lights themselves. The loop's patterns and every other light are a choice | the lights of the unit, looked at in each state |
-| The lights of what is not built: the record's feel, the beat's leader, sync and key lock | each comes with its function |
+| The lights of what is not built: the beat's leader, sync and key lock | each comes with its function |
 | A hot cue's own colour | [points.md](points.md) |
 | Whether a screen shows the tempo's lock and that the slider is not caught | [the tempo](../../../docs/specs/deck/tempo.md#indications), proposed |
