@@ -2,16 +2,17 @@
 //! disk, and a plan of what fails, for this one and for a test's own files.
 //!
 //! What was written is on the disk once it was synced, a page of 4 KiB at a time. A sync that
-//! fails may lose what it was to bring there, as Linux then takes the pages for written. A
-//! new or a removed name is on the disk with the first sync of a new file, as SQLite's own file
-//! systems sync the folder then.
+//! fails may lose what it was to bring there, as Linux then takes the pages for written. A new
+//! name is brought there once, after the first sync of its file, and nothing is said where that
+//! fails: as SQLite's own file systems do it. No file is ever removed: another could be given
+//! its room while the disk still has its name, which this does not model.
 const std = @import("std");
 const sqlite = @import("sqlite.zig");
 const testing = std.testing;
 
 pub const name = "zlktr-faults";
 
-/// What fails, counted from 0 over every write, cut, sync, new file and removal.
+/// What fails, counted from 0 over every write, cut, sync, new name and removal.
 pub const Plan = struct {
     /// This one alone.
     once: ?usize = null,
@@ -48,7 +49,7 @@ pub fn loses() bool {
 
 const page_bytes = 4096;
 
-/// A file's bytes, now and on the disk, whatever names it has.
+/// A file's bytes, now and on the disk.
 const Bytes = struct {
     now: std.ArrayList(u8) = .empty,
     disk: std.ArrayList(u8) = .empty,
@@ -80,7 +81,7 @@ const Bytes = struct {
     }
 };
 
-const Name = struct { path: []const u8, now: ?*Bytes, disk: ?*Bytes };
+const Name = struct { path: []const u8, bytes: ?*Bytes, on_disk: bool };
 
 var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
 var names: std.ArrayList(Name) = .empty;
@@ -97,22 +98,21 @@ pub const Left = union(enum) {
 /// Every file is as the disk has it. None is open.
 pub fn losePower(left: Left) void {
     for (names.items) |*is| {
-        for ([_]?*Bytes{ is.now, if (is.now == is.disk) null else is.disk }) |of| if (of) |bytes| {
-            for (bytes.dirty.keys()) |page| if (switch (left) {
-                .nothing => false,
-                .all_but_first => page != 0,
-                .some => |by| by.boolean(),
-            }) bytes.toDisk(page);
-            bytes.dirty.clearRetainingCapacity();
-            bytes.now.clearRetainingCapacity();
-            bytes.now.appendSlice(arena.allocator(), bytes.disk.items) catch unreachable;
-        };
-        const reaches = switch (left) {
+        const bytes = is.bytes orelse continue;
+        for (bytes.dirty.keys()) |page| if (switch (left) {
+            .nothing => false,
+            .all_but_first => page != 0,
+            .some => |by| by.boolean(),
+        }) bytes.toDisk(page);
+        bytes.dirty.clearRetainingCapacity();
+        bytes.now.clearRetainingCapacity();
+        bytes.now.appendSlice(arena.allocator(), bytes.disk.items) catch unreachable;
+        if (!is.on_disk) is.on_disk = switch (left) {
             .nothing => false,
             .all_but_first => true,
             .some => |by| by.boolean(),
         };
-        if (reaches) is.disk = is.now else is.now = is.disk;
+        if (!is.on_disk) is.bytes = null;
     }
 }
 
@@ -144,7 +144,12 @@ const io_truncate = 10 | 6 << 8;
 const io_delete = 10 | 10 << 8;
 const not_found = 12;
 
-const File = extern struct { base: sqlite.File, path: [*:0]const u8, bytes: *Bytes };
+const File = extern struct {
+    base: sqlite.File,
+    bytes: *Bytes,
+    /// Where its name is, which the first sync is to bring onto the disk. 0 for none.
+    new: usize,
+};
 
 var vfs: sqlite.Vfs = .{
     .version = 1,
@@ -187,31 +192,31 @@ fn ours(file: *sqlite.File) *File {
 fn open(_: *sqlite.Vfs, path: ?[*:0]const u8, file: *sqlite.File, flags: c_int, out: ?*c_int) callconv(.c) c_int {
     file.methods = null;
     const its = std.mem.span(path orelse return sqlite.cantopen);
-    const is = named(its) orelse new: {
+    const n = for (names.items, 0..) |*is, n| {
+        if (std.mem.eql(u8, is.path, its)) break n;
+    } else new: {
         const a = arena.allocator();
-        names.append(a, .{ .path = a.dupe(u8, its) catch unreachable, .now = null, .disk = null }) catch unreachable;
-        break :new &names.items[names.items.len - 1];
+        names.append(a, .{ .path = a.dupe(u8, its) catch unreachable, .bytes = null, .on_disk = false }) catch unreachable;
+        break :new names.items.len - 1;
     };
-    if (is.now == null) {
+    const is = &names.items[n];
+    const new = is.bytes == null;
+    if (new) {
         if (flags & sqlite.open_create == 0 or spent()) return sqlite.cantopen;
-        is.now = arena.allocator().create(Bytes) catch unreachable;
-        is.now.?.* = .{};
+        is.bytes = arena.allocator().create(Bytes) catch unreachable;
+        is.bytes.?.* = .{};
     }
-    ours(file).* = .{ .base = .{ .methods = &methods }, .path = path.?, .bytes = is.now.? };
+    ours(file).* = .{ .base = .{ .methods = &methods }, .bytes = is.bytes.?, .new = if (new) n + 1 else 0 };
     if (out) |gives| gives.* = flags;
     return sqlite.ok;
 }
 
-fn delete(_: *sqlite.Vfs, path: [*:0]const u8, sync_folder: c_int) callconv(.c) c_int {
-    if (spent()) return io_delete;
-    const is = named(std.mem.span(path)) orelse return sqlite.ok;
-    is.now = null;
-    if (sync_folder != 0) is.disk = null;
-    return sqlite.ok;
+fn delete(_: *sqlite.Vfs, _: [*:0]const u8, _: c_int) callconv(.c) c_int {
+    return io_delete;
 }
 
 fn access(_: *sqlite.Vfs, path: [*:0]const u8, _: c_int, out: *c_int) callconv(.c) c_int {
-    out.* = @intFromBool(if (named(std.mem.span(path))) |is| is.now != null else false);
+    out.* = @intFromBool(if (named(std.mem.span(path))) |is| is.bytes != null else false);
     return sqlite.ok;
 }
 
@@ -272,9 +277,9 @@ fn sync(file: *sqlite.File, _: c_int) callconv(.c) c_int {
         return io_sync;
     }
     bytes.sync();
-    if (named(std.mem.span(ours(file).path))) |is| if (is.now == bytes) {
-        is.disk = bytes;
-    };
+    const new = ours(file).new;
+    ours(file).new = 0;
+    if (new != 0 and !spent()) names.items[new - 1].on_disk = true;
     return sqlite.ok;
 }
 
@@ -317,18 +322,22 @@ test "what was synced is there after the power went, and what was not is not" {
     _ = write(&file.base, "other", 5, 0);
     _ = write(&file.base, "more", 4, 2 * page_bytes);
     losePower(.nothing);
-    try testing.expectEqualStrings("first", named("a").?.now.?.now.items);
+    const now = &named("a").?.bytes.?.now;
+    try testing.expectEqualStrings("first", now.items);
     begin(.{ .once = 1, .loses = true });
     _ = write(&file.base, "other", 5, 0);
     try testing.expectEqual(io_sync, sync(&file.base, 0));
     try testing.expectEqual(sqlite.ok, sync(&file.base, 0));
     losePower(.nothing);
-    try testing.expectEqualStrings("first", named("a").?.now.?.now.items);
+    try testing.expectEqualStrings("first", now.items);
     stop();
-    // a name that is removed is back, with the bytes it had, where a new one was not synced
-    _ = delete(&vfs, "a", 0);
-    try testing.expectEqual(sqlite.ok, open(&vfs, "a", &file.base, flags, null));
+    // a name that did not get there, of which nothing is said
+    begin(.{ .once = 3 });
+    try testing.expectEqual(sqlite.ok, open(&vfs, "b", &file.base, flags, null));
     _ = write(&file.base, "new", 3, 0);
+    for (0..2) |_| try testing.expectEqual(sqlite.ok, sync(&file.base, 0));
+    stop();
     losePower(.nothing);
-    try testing.expectEqualStrings("first", named("a").?.now.?.now.items);
+    try testing.expectEqual(null, named("b").?.bytes);
+    try testing.expectEqualStrings("first", now.items);
 }

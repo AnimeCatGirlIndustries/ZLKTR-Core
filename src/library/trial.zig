@@ -199,24 +199,16 @@ pub const Library = struct {
     /// for one, what either of the two names is left as it is. One that changes nothing writes
     /// nothing, and makes nothing sure.
     pub fn begin(self: *Library) Error!void {
-        if (self.journal_doubted) try self.anotherJournal();
         try self.run(.begin, .{});
-    }
-
-    /// The disk may have the journal of a commit that failed as it was, with its mark that it is
-    /// to be rolled back, though the mark was taken off. The next one's pages written into the
-    /// same file would then be rolled back with it, those of them that came there. So the next
-    /// one is given a file of its own, whose name SQLite brings onto the disk before it writes
-    /// to the database.
-    fn anotherJournal(self: *Library) Error!void {
-        self.letGo();
-        try connection.setJournal(self.db, "DELETE");
-        try connection.setJournal(self.db, "PERSIST");
-        // SQLite does not say that it could not remove the file
-        if (sqlite.hasJournal(self.db) catch return self.failed()) {
-            try self.run(.begin, .{});
+        if (!self.journal_doubted) return;
+        // The disk may have the journal of a commit that failed as it was, with its mark that it
+        // is to be rolled back, though the mark was taken off. What comes now is written into
+        // the same file, and would be taken for its own. So the mark is taken off once more: a
+        // page that is written again is one that the next sync brings there
+        const is = sqlite.clearJournal(self.db);
+        if (is != sqlite.ok) {
             self.rollback();
-            return error.Unreadable;
+            return connection.errorOf(is);
         }
         self.journal_doubted = false;
     }
@@ -884,67 +876,154 @@ test "nothing that was asked keeps another program from writing, nor a commit th
     try testing.expect(try library.file(0, "b.mp3") != null);
 }
 
-/// Every track gets the same title, in one commit.
-fn titleAll(library: *Library, title: []const u8) !void {
-    try library.begin();
-    errdefer library.rollback();
-    var path: [8]u8 = undefined;
-    for (1..31) |n| try library.put(&rowOf(n, try std.fmt.bufPrint(&path, "{d}.mp3", .{n}), title), 1);
-    try library.commit();
-}
+const in_memory: connection.Settings = .{ .cache_kib = 256, .chunk_bytes = 0 };
+
+/// A library in the memory of `faults`, whose tracks have one title, changed in one commit.
+const Titled = struct {
+    over: connection.Connection,
+    library: Library,
+    /// The titles that they may have, a bit each.
+    may: u16 = 1,
+
+    const tracks = 30;
+
+    fn make(self: *Titled) !void {
+        try sqlite.startForTests();
+        try faults.clear();
+        self.over = try connection.create("library.db", faults.name, in_memory, .from(1), .drive);
+        self.library = try .open(self.over);
+        self.may = 0;
+        try testing.expect(self.title(0));
+    }
+
+    fn close(self: *Titled) void {
+        self.library.close();
+        self.over.close();
+    }
+
+    fn open(self: *Titled) !void {
+        self.over = try connection.open("library.db", .{ .vfs = faults.name }, in_memory);
+        errdefer self.over.close();
+        self.library = try .open(self.over);
+    }
+
+    fn losePower(self: *Titled, left: faults.Left) void {
+        faults.begin(.{ .from = 0 });
+        self.close();
+        faults.stop();
+        faults.losePower(left);
+    }
+
+    /// Gives whether it went well.
+    fn title(self: *Titled, n: u4) bool {
+        const went = if (self.tryTitle(n)) |_| true else |_| false;
+        if (went) self.may = 0;
+        self.may |= @as(u16, 1) << n;
+        return went;
+    }
+
+    fn tryTitle(self: *Titled, n: u4) !void {
+        try self.library.begin();
+        errdefer self.library.rollback();
+        const text: [300]u8 = @splat(@as(u8, 'a') + n);
+        var path: [8]u8 = undefined;
+        for (1..tracks + 1) |uid| try self.library.put(&rowOf(uid, try std.fmt.bufPrint(&path, "{d}.mp3", .{uid}), &text), 1);
+        try self.library.commit();
+    }
+
+    fn expectWhole(self: *Titled) !void {
+        const check = try sqlite.prepare(self.over.db, "PRAGMA integrity_check");
+        defer sqlite.finalize(check);
+        try testing.expect(try sqlite.step(check));
+        try testing.expectEqualStrings("ok", sqlite.columnText(check, 0));
+        var is: ?u8 = null;
+        for (1..tracks + 1) |uid| {
+            const text = (try self.library.pendingOf(.from(uid))).?.row.?.texts.get(.title);
+            try testing.expect(std.mem.allEqual(u8, text, is orelse text[0]));
+            is = text[0];
+        }
+        self.library.letGo();
+        try testing.expect(self.may >> @intCast(is.? - 'a') & 1 != 0);
+    }
+};
 
 test "a commit that loses a sync, and the power gone within the next: the library is as one of them left it, whole" {
-    try sqlite.startForTests();
-    const in_memory: connection.Settings = .{ .cache_kib = 256, .chunk_bytes = 0 };
-    const titles = [_][]const u8{ &@as([300]u8, @splat('0')), &@as([300]u8, @splat('1')), &@as([300]u8, @splat('2')) };
     var random: std.Random.DefaultPrng = .init(3);
     var once: usize = 0;
     while (true) : (once += 1) {
         // how many of the next it gets to, from none to more than it has
         var reached = false;
-        for (1..16) |later| for (0..12) |way| {
-            try faults.clear();
-            var over = try connection.create("library.db", faults.name, in_memory, .from(1), .drive);
-            var library: Library = try .open(over);
-            try titleAll(&library, titles[0]);
+        for (1..20) |later| for (0..12) |way| {
+            var is: Titled = undefined;
+            try is.make();
             faults.begin(.{ .once = once, .loses = true });
-            var may: [3]bool = .{ true, false, false };
-            for (1..3) |n| {
-                if (titleAll(&library, titles[n])) |_| may = @splat(false) else |_| {}
-                may[n] = true;
-                if (n == 1) {
-                    reached = faults.count > once;
-                    // by the same program or the next one, which may fail to remove the journal
-                    if (way & 1 != 0) {
-                        library.close();
-                        over.close();
-                        faults.stop();
-                        over = try connection.open("library.db", .{ .vfs = faults.name }, in_memory);
-                        library = try .open(over);
-                    }
-                    if (reached) faults.begin(.{ .once = if (way & 2 != 0) 0 else null, .from = later });
-                }
-            }
-            faults.begin(.{ .from = 0 });
-            library.close();
-            over.close();
+            _ = is.title(1);
+            reached = faults.count > once;
             faults.stop();
-            faults.losePower(.{ .some = random.random() });
-
-            over = try connection.open("library.db", .{ .vfs = faults.name }, in_memory);
-            defer over.close();
-            library = try .open(over);
-            defer library.close();
-            const check = try sqlite.prepare(over.db, "PRAGMA integrity_check");
-            defer sqlite.finalize(check);
-            try testing.expect(try sqlite.step(check));
-            try testing.expectEqualStrings("ok", sqlite.columnText(check, 0));
-            const first = (try library.pendingOf(.from(1))).?.row.?.texts.get(.title)[0];
-            try testing.expect(may[first - '0']);
-            for (2..31) |n| try testing.expectEqualStrings(titles[first - '0'], (try library.pendingOf(.from(n))).?.row.?.texts.get(.title));
-            library.letGo();
+            // by the same program or the next one, whose first write or sync may fail too
+            if (way & 1 != 0) {
+                is.close();
+                try is.open();
+            }
+            if (way & 2 != 0) {
+                faults.begin(.{ .once = way >> 2, .loses = true });
+                _ = is.title(2);
+            }
+            if (reached) faults.begin(.{ .from = later });
+            _ = is.title(3);
+            is.losePower(.{ .some = random.random() });
+            try is.open();
+            defer is.close();
+            try is.expectWhole();
         };
         if (!reached) break;
     }
     try testing.expect(once > 20);
+}
+
+test "a begin that fails has begun nothing: the next one goes well" {
+    var is: Titled = undefined;
+    try is.make();
+    defer is.close();
+    for (0..2) |at| {
+        is.library.journal_doubted = true;
+        faults.begin(.{ .once = at });
+        defer faults.stop();
+        try testing.expect(!is.title(1));
+        try testing.expect(is.title(2));
+        try is.expectWhole();
+    }
+}
+
+test "commits, openings and power cuts in any order, each of which may fail: the same" {
+    var prng: std.Random.DefaultPrng = .init(9);
+    const r = prng.random();
+    for (0..4000) |time| {
+        errdefer std.debug.print("history {d}\n", .{time});
+        var is: Titled = undefined;
+        try is.make();
+        for (1..10) |n| {
+            const what = r.uintLessThan(u8, 8);
+            if (what == 6) is.close();
+            if (what == 7) is.losePower(switch (r.uintLessThan(u8, 4)) {
+                0 => .nothing,
+                1 => .all_but_first,
+                else => .{ .some = r },
+            });
+            const at = r.uintLessThan(usize, 30);
+            faults.begin(if (r.boolean()) .{ .once = at, .loses = r.boolean() } else .{ .from = at });
+            defer faults.stop();
+            if (what < 6) {
+                _ = is.title(@intCast(n));
+            } else is.open() catch {
+                // and then another program
+                faults.stop();
+                try is.open();
+            };
+        }
+        is.losePower(.{ .some = r });
+        try is.open();
+        defer is.close();
+        try is.expectWhole();
+    }
 }

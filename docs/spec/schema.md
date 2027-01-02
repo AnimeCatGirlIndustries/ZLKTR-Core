@@ -43,14 +43,15 @@ Every library is opened with one set of [settings](#threads-and-files), a comput
 | Written over | only what neither the store in use nor a change names: a small waveform's place, and a pack behind its last entry. Room between entries is not won back; a pack is removed when nothing names it |
 | Two tracks of one audio | share their pictures, and get new ones together |
 | After an error | each track has the pictures that it had or those that it was to have, all of them whole. A commit that fails at its last step may have been made all the same, and a power cut may turn it: so what either state names is not written over, and no file of it removed, until another commit has gone well |
-| A new journal | is begun by the first commit of a program and by the first after an error: the one before is removed. The disk may have that one as it was, still to be rolled back, and the pages of the next commit written into the same file would be taken for its own |
+| The journal | is never removed. The first commit of a program, and the first after an error, writes over its head once more and syncs that before anything else: the disk may have it as it was, still to be rolled back, and the pages of the next commit in the same file would be taken for its own. One that is rolled back as a library is opened is kept too |
 | A file that cannot be removed | stays until the next time, and is no error |
 | A damaged database | `Unreadable`: each value is held to its kind and its bounds as it is read, and a change whose number does not rise ends the reading |
 | A store that is not there, or not as it was written | `StoreDamaged`, and one of another form `AnotherForm`: the database is removed, and a new one made, whose first `open` removes the rest |
 | A track that no store can have | a text that is not UTF-8, a path that is not well formed, stars that are not 1 to 5, or a number past its column: refused as it comes in, `InvalidRow`, with nothing of it written, so that it does not stop the others |
 
 Tested with one write, new name, removal or sync after the other failing, of the files and of SQLite's own, once and for good, a failed sync losing what it was for or not, and then the power gone: with nothing there of what was not synced, with all of it but the first page of SQLite's files, and, in 1,500 runs, with any part of it. Each track has its old pictures or its new ones, the database is whole, and the next opening goes on. And with 1,500 databases damaged at one to four places.
-The disk of these tests is a model. A pull is not tried, nor a stick, nor the unit. On Windows a folder's names are not known to be on the disk: its sync is not tried there.
+And with 4,000 histories of commits, openings and power cuts in any order, each of which may fail.
+The disk of these tests is a model. A page of 4 KiB is there whole or not at all, and a removed file's room is not given to another while the disk still has its name. SQLite does not say when it could not bring the journal's own name onto the disk: a power cut in the very first commit after that leaves a database half written. That is so for a library that came without its journal, and for one just made until a keeper was opened on it, which syncs the folder. A pull is not tried, nor a stick, nor the unit. On Windows a folder's names are not known to be on the disk: its sync is not tried there.
 
 ## Two modules
 

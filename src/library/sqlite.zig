@@ -20,6 +20,7 @@ pub const done = 101;
 pub const open_readonly = 0x00000001;
 pub const open_readwrite = 0x00000002;
 pub const open_create = 0x00000004;
+const open_main_journal = 0x00000800;
 
 /// Result codes a caller tells apart (sqlite3.h, "Result Codes"); the extended ones carry
 /// the primary code in their low byte.
@@ -34,8 +35,12 @@ pub const notadb = 26;
 /// `sqlite3_file_control` operations (sqlite3.h, "Standard File Control Opcodes").
 pub const fcntl_chunk_size = 6;
 const fcntl_vfs_pointer = 27;
+const sync_full = 3;
 
 const config_heap = 8;
+
+/// What SQLite itself writes over as a transaction ends (`zeroJournalHdr`).
+const journal_head_bytes = 28;
 
 /// A file system as SQLite has it, in its first version, and a file of one (sqlite3.h, "OS
 /// Interface Object", "OS Interface Open File Handle").
@@ -158,14 +163,28 @@ pub fn fileControl(db: *Db, op: c_int, arg: *c_int) Error!void {
     if (sqlite3_file_control(db, "main", op, arg) != ok) return error.Sqlite;
 }
 
-/// Whether there is a file of the main database's journal.
-pub fn hasJournal(db: *Db) Error!bool {
+/// Writes over the head of the main database's journal, where there is one, and brings that
+/// onto the disk: a journal without its head is not rolled back. For a connection that has
+/// begun to write and has changed nothing yet. Gives the result code.
+pub fn clearJournal(db: *Db) c_int {
     var vfs: *Vfs = undefined;
-    const path = sqlite3_db_filename(db, "main") orelse return error.Sqlite;
-    if (sqlite3_file_control(db, "main", fcntl_vfs_pointer, @ptrCast(&vfs)) != ok) return error.Sqlite;
+    const path = sqlite3_db_filename(db, "main") orelse return cantopen;
+    const got = sqlite3_file_control(db, "main", fcntl_vfs_pointer, @ptrCast(&vfs));
+    if (got != ok) return got;
+    const journal = sqlite3_filename_journal(path);
     var is: c_int = 0;
-    if (vfs.access(vfs, sqlite3_filename_journal(path), 0, &is) != ok) return error.Sqlite;
-    return is != 0;
+    const asked = vfs.access(vfs, journal, 0, &is);
+    if (asked != ok or is == 0) return asked;
+    var room: [1024]u8 align(16) = undefined;
+    if (vfs.file_bytes > room.len) return cantopen;
+    const file: *File = @ptrCast(&room);
+    file.methods = null;
+    const opened = vfs.open(vfs, journal, file, open_readwrite | open_main_journal, null);
+    const with = file.methods orelse return if (opened == ok) cantopen else opened;
+    defer _ = with.close(file);
+    if (opened != ok) return opened;
+    const wrote = with.write(file, &@as([journal_head_bytes]u8, @splat(0)), journal_head_bytes, 0);
+    return if (wrote != ok) wrote else with.sync(file, sync_full);
 }
 
 /// Whether the main database file is open for reading only: asked for so, or its file

@@ -82,6 +82,12 @@ pub fn open(path: [*:0]const u8, options: Options, settings: Settings) Error!Con
     const db = try openFile(path, flagsOf(options.access), options.vfs);
     errdefer sqlite.close(db);
     try syncFully(db);
+    // the first read of the file rolls a hot journal back, here. It is to be kept then too, and
+    // SQLite removes it before it knows the mode, but where the file is its own alone
+    try run(db, "PRAGMA locking_mode = EXCLUSIVE");
+    try setJournal(db, "PERSIST");
+    try run(db, "PRAGMA locking_mode = NORMAL");
+    // and the next read lets go of the lock
     try checkIdentity(db);
     try configure(db, settings);
     return .{ .db = db };
@@ -166,7 +172,7 @@ fn queryInt(db: *sqlite.Db, sql: []const u8) Error!i64 {
 
 /// Set the journal mode and check that it took: SQLite answers the mode in force, and
 /// says nothing when it cannot change it.
-pub fn setJournal(db: *sqlite.Db, comptime mode: []const u8) Error!void {
+fn setJournal(db: *sqlite.Db, comptime mode: []const u8) Error!void {
     const statement = sqlite.prepare(db, "PRAGMA journal_mode = " ++ mode) catch return errorOf(sqlite.code(db));
     defer sqlite.finalize(statement);
     const has_row = sqlite.step(statement) catch return errorOf(sqlite.code(db));
@@ -174,7 +180,6 @@ pub fn setJournal(db: *sqlite.Db, comptime mode: []const u8) Error!void {
 }
 
 /// A library is a file whose `application_id` is ours, at the version this build knows.
-/// The first read of the file: a hot journal is rolled back here.
 fn checkIdentity(db: *sqlite.Db) Error!void {
     if (try queryInt(db, "PRAGMA application_id") != constants.schema.application_id) return error.NotALibrary;
     if (try queryInt(db, "PRAGMA user_version") != constants.schema.version) return error.UnknownSchema;

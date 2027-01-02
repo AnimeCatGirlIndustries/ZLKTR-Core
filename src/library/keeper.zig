@@ -431,7 +431,10 @@ pub const Keeper = struct {
 
     fn openPack(self: *Keeper) Error!File {
         var buffer: [32]u8 = undefined;
-        const file = self.dir.createFile(self.io, Names.of(.pack, self.filling, &buffer), .{ .truncate = false }) catch |e| return failure(e);
+        const name = Names.of(.pack, self.filling, &buffer);
+        // one that nothing is named in: its own name may not be on the disk, and is made again
+        if (self.filled == 0) self.dir.deleteFile(self.io, name) catch |e| if (e != error.FileNotFound) return failure(e);
+        const file = self.dir.createFile(self.io, name, .{ .truncate = false }) catch |e| return failure(e);
         errdefer file.close(self.io);
         try self.syncDir();
         self.pack_file = file;
@@ -1426,6 +1429,8 @@ const Disk = struct {
 
     const Undo = struct {
         name: []const u8,
+        /// A sync failed and lost it. A later one does not bring it onto the disk.
+        lost: bool = false,
         was: union(enum) {
             not_there,
             removed: []const u8,
@@ -1434,8 +1439,6 @@ const Disk = struct {
                 /// As many as were written. Zeros where the file had none.
                 old: []u8,
                 size: u64,
-                /// A sync failed and lost them. A later one does not bring them onto the disk.
-                lost: bool = false,
             },
         },
     };
@@ -1503,7 +1506,13 @@ const Disk = struct {
 
     fn sync(_: Io, file: File) Error!void {
         const fails = faults.spent();
-        if (file.handle == dir.handle) return if (fails) error.FilesFailed else syncNames();
+        if (file.handle == dir.handle) {
+            if (!fails) return syncNames();
+            if (faults.loses()) for (log.items) |*is| if (is.was != .bytes) {
+                is.lost = true;
+            };
+            return error.FilesFailed;
+        }
         var buffer: [std.fs.max_path_bytes]u8 = undefined;
         const name = nameOf(file, &buffer);
         // those of a file that had the name before stay
@@ -1511,16 +1520,16 @@ const Disk = struct {
         while (from != 0 and !(log.items[from - 1].was == .removed and std.mem.eql(u8, log.items[from - 1].name, name))) from -= 1;
         if (fails) {
             if (faults.loses()) for (log.items[from..]) |*is| if (is.was == .bytes and std.mem.eql(u8, is.name, name)) {
-                is.was.bytes.lost = true;
+                is.lost = true;
             };
             return error.FilesFailed;
         }
         const reading = dir.openFile(testing.io, name, .{}) catch unreachable;
         defer reading.close(testing.io);
         // of what was lost, that which was written again is on the disk now
-        for (log.items[from..], from..) |*is, n| if (is.was == .bytes and is.was.bytes.lost and std.mem.eql(u8, is.name, name)) {
+        for (log.items[from..], from..) |*is, n| if (is.was == .bytes and is.lost and std.mem.eql(u8, is.name, name)) {
             const lost = &is.was.bytes;
-            for (log.items[n + 1 ..]) |later| if (later.was == .bytes and !later.was.bytes.lost and std.mem.eql(u8, later.name, name)) {
+            for (log.items[n + 1 ..]) |later| if (later.was == .bytes and !later.lost and std.mem.eql(u8, later.name, name)) {
                 const first = @max(lost.at, later.was.bytes.at);
                 const end = @min(lost.at + lost.old.len, later.was.bytes.at + later.was.bytes.old.len);
                 if (first < end) _ = reading.readPositionalAll(testing.io, lost.old[@intCast(first - lost.at)..@intCast(end - lost.at)], first) catch unreachable;
@@ -1528,7 +1537,7 @@ const Disk = struct {
         };
         var left = from;
         for (log.items[from..]) |is| {
-            if (is.was == .bytes and !is.was.bytes.lost and std.mem.eql(u8, is.name, name)) continue;
+            if (is.was == .bytes and !is.lost and std.mem.eql(u8, is.name, name)) continue;
             log.items[left] = is;
             left += 1;
         }
@@ -1537,7 +1546,9 @@ const Disk = struct {
 
     fn syncNames() void {
         var n: usize = 0;
-        while (n < log.items.len) switch (log.items[n].was) {
+        while (n < log.items.len) if (log.items[n].lost) {
+            n += 1;
+        } else switch (log.items[n].was) {
             .bytes => n += 1,
             .not_there => _ = log.orderedRemove(n),
             .removed => n = forget(n),
@@ -1562,8 +1573,7 @@ const Disk = struct {
         while (log.items.len != 0) {
             const n = log.items.len - 1;
             const is = log.items[n];
-            const lost = is.was == .bytes and is.was.bytes.lost;
-            const reaches = !lost and switch (left) {
+            const reaches = !is.lost and switch (left) {
                 .nothing => false,
                 .all_but_first => true,
                 .some => |random| random.boolean(),
@@ -1581,7 +1591,7 @@ const Disk = struct {
                 .bytes => |was| if (!reaches) {
                     const file = try dir.openFile(testing.io, is.name, .{ .mode = .read_write });
                     defer file.close(testing.io);
-                    const size = if (lost) try file.length(testing.io) else was.size;
+                    const size = if (is.lost) try file.length(testing.io) else was.size;
                     try file.writePositionalAll(testing.io, was.old, was.at);
                     try file.setLength(testing.io, size);
                 },
