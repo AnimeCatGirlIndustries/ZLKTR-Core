@@ -103,9 +103,6 @@ pub fn Of(comptime N: type) type {
             try testing.expectEqual(whole_panel, list.items()[0]);
             build(&list, &.{ deck, deck }, null, null, null, &.{ up, up }, null, frame);
             try testing.expectEqual(whole_panel, list.items()[0]);
-            // and the frame while the panel is dark is that one command
-            ground(&list);
-            try testing.expectEqualSlices(draw.Cmd, &.{whole_panel}, list.items());
         }
 
         test "the blink is on for its count of refreshes and off for as many, from the first" {

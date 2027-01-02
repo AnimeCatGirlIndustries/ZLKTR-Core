@@ -63,7 +63,7 @@ src/
   sinc.zig           the index of sinc/
   sinc/              the windowed-sinc resampler: kernel.zig, window.zig, shape.zig, position.zig, reach.zig, resample.zig
   draw.zig           the index of draw/
-  draw/              a frame as draw commands: cmd.zig, list.zig, text.zig, wave.zig, display.zig, pace.zig
+  draw/              a frame as draw commands: cmd.zig, list.zig, text.zig, wave.zig, display.zig, pace.zig, reference.zig
   scene.zig          the index of scene/
   scene/             the screen as data: screen.zig, layout.zig, cell.zig, palette.zig, face.zig, face/, decks.zig, browser.zig,
                      menu.zig, pairing.zig, overlay.zig, overlay_times.zig, targets.zig

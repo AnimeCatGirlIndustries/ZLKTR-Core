@@ -55,9 +55,9 @@ are the caller's.
 
 ## The reference painter
 
-Built: `draw/reference.zig`, with its vectors. Nothing calls it yet: each
-caller, and the standing case that holds a controller's painter to it, is
-proposed where it is named below.
+Built: `draw/reference.zig`, with its vectors. Nothing calls it yet: every
+caller under [Callers](#callers-proposed) is proposed, and so is the standing
+case that holds a controller's painter to it.
 
 `cmd.zig` and `wave.zig` say what a command draws. The reference painter says
 what a pixel then is, as code: **it is the definition of what a list looks
@@ -67,7 +67,7 @@ display's calls.
 
 | | |
 |---|---|
-| `Picture` | the caller's pixels, `w` by `h` of any size, a `u32` a pixel as `0x00RRGGBB` with the top byte written 0, rows from the top with no gap between them: a `units.Colour` a pixel, so sRGB as [units.md](units.md#colour) has it, and a panel's own scan-out form, so a program may paint into what it shows. Any other form of pixel is a conversion of a `Picture` beside the painter, never an option of `paint`. The memory is the caller's and nothing of it is kept after `paint` returns |
+| `Picture` | the caller's pixels, `w` by `h` of any size, a `u32` a pixel as `0x00RRGGBB` with the top byte written 0, rows from the top with no gap between them: a `units.Colour` a pixel, so sRGB as [units.md](units.md#colour) has it. A `Picture` has no pitch of its own: a program may paint straight into what it shows only where that buffer's rows are `w * 4` bytes with none between and a pixel is a `u32` in the processor's byte order. Any other form of pixel is a conversion of a `Picture` beside the painter, never an option of `paint`. The memory is the caller's and nothing of it is kept after `paint` returns |
 | `Given` | exactly what a display is given at its open, by the same names: `face` (a `Face`), `page` (its `text.Page`) and `palette` (a `units.Colour` an ink). A display and the reference cannot be given different things |
 | `paint(picture, given, commands, placed, sources) void` | draws `commands` in order over what the picture holds, with the list's placed glyphs and the frame's waveform sources. Pure: no allocation, no I/O, no float |
 
@@ -89,7 +89,16 @@ What a pixel is, for a command that reaches it:
 | The share of `wave_whole` and `wave_up` | `look.cover * cover / 255`, rounded down, where `wave.lit` says the row lights the pixel (`wave.wholeRow`, `wave.windowRow`, `wave.look`, called and never restated); a pixel a row does not light is not touched |
 | The pixel then | each of red, green and blue is `(s * a + d * (255 - a) + 127) / 255`, `s` the ink's and `d` what was there, its top byte not read. So 255 replaces it. A pixel written has its top byte 0; a share of 0 writes nothing and leaves the whole pixel, its top byte with it |
 | Off the picture | a command is drawn where it lies on the picture and nowhere else |
-| An ink the palette lacks, a source the frame lacks or one not of the command's kind, a glyph past the list's or the face's | the caller's error, asserted by every painter: the scene builds a list and its sources together and never makes such a command. Proposed with the standing case below: the controller's painter, which draws nothing for a source the frame lacks or of the other kind today, asserts it too |
+| An ink the palette lacks, a source the frame lacks or one not of the command's kind, a glyph past the list's or the face's, a glyph whose rectangle is not within the page, a page that is not `width * height` long | the caller's error, asserted by every painter: the scene builds a list and its sources together and never makes such a command, and a face is made with its page |
+
+Where zlktr-xz's painter draws otherwise today, read at its `display/xdj_xz/Painter.zig`.
+Each is closed with the standing case below, by that painter:
+
+| The controller's painter today | The reference | Closed by |
+|---|---|---|
+| draws nothing for a source the frame lacks, and nothing for one of the other kind | the caller's error | an assert there |
+| draws nothing for a source at or past its own `wave_sources` (4) | draws any source the frame has | an assert on each command there: today the count of a frame's sources is asserted against `display.Limits`, and a command's own source is not |
+| a strip wider than 256 or taller than 512 is drawn as one of that size, its rows those of the smaller height | a strip of any size, each row its own | a strip's greatest size as a limit in `display.Limits`, and an assert there. The scene's strips are within 256 by 512 at today's layout |
 
 Its work is bounded by the commands' areas on the picture, and for a whole
 track's row by the columns the row shows. No real-time turn calls it. What a
@@ -107,7 +116,7 @@ description of the rules:
 | A controller's, on its own graphics (zlktr-xz's `display/xdj_xz`) | the same picture by that machine's means | proposed: a standing case of the emulator's display area (the umbrella's `tools/test machine display`): for every picture case, the panel's whole picture read from the machine equals `paint` in red, green and blue, every pixel. The top byte is not compared: the emulator's model writes its blend's alpha there. The expected picture is `paint` of a list the case builds itself from the model it states (`scene.screen.build`), never of a list read back from the program under test, so a case still holds that what the program was told is what the panel shows |
 | The emulator's model of that machine's graphics | what links the two to the hardware: fitted to the unit on probe cases | the emulator's own tests. Where the unit is found to round otherwise, the model, the rules above and the vectors change in one change |
 | A controller's program with no graphics core to drive (zlktr-xz's maintenance program) | not a painter: it calls `paint` into its own memory, once a picture, and copies that to the panel | nothing to hold: it is the reference |
-| A desktop's window, its deck view alone | agreed by the desktop, on the conditions under Callers: not a painter; it calls `paint` into pictures of its own. The rest of the window is the system's controls | nothing to hold: it is the reference |
+| A desktop's window | proposed, on the desktop's conditions under Callers: not a painter; it calls `paint` into pictures of its own. How much of the window that is differs between this document and [ui.md](ui.md#shown), and is [open](#open) | nothing to hold: it is the reference |
 
 A display may do less work than the reference (one draw for a run of
 commands, a waveform kept from frame to frame) and may not draw a different
@@ -118,21 +127,22 @@ The pixels zlktr-xz's picture cases name by hand are removed only once the
 reference's vectors here hold each of them, in one series of changes, so no
 rule is unheld in between.
 
-### Callers
+### Callers (proposed)
+
+None is built.
 
 | Caller | For |
 |---|---|
 | A picture tool, a build step here | the scene at a layout, with a palette, a page and a model from a small text file, to a PNG: a picture of every screen and state for the design's documents and the manual. Its own contract is [scene.md](scene.md)'s, written with it |
 | zlktr-xz's picture tests | the expected picture |
 | zlktr-xz's maintenance program | every picture it shows: the recovery kernel has the panel and no graphics core |
-| A desktop's deck view ([ui.md](ui.md#shown)) | the frame it shows, on the conditions below |
+| A desktop's deck view | the frame it shows, on the conditions below |
 
-The desktop's conditions, as it gave them. None is built and nothing is
-measured on a Mac yet:
+The desktop's conditions, as it gave them. Nothing is measured on a Mac yet:
 
 | | |
 |---|---|
-| What is painted | the deck view alone. The library, tracks, devices, settings, menus and pairing stay the system's controls |
+| What is painted | the deck view alone. The library, tracks, devices, settings, menus and pairing stay the system's controls. [ui.md](ui.md#shown) and [ui-plan.md](../ui-plan.md), step 8, say otherwise: [open](#open) |
 | The pictures | the program's memory, placed before the view opens: at least two, and the one being shown is never painted |
 | When | only when [ui.md](ui.md#shown)'s "A frame" says something differs, and at most once a refresh of the display, on a task of its own: never the application's owner, never an audio thread |
 | The call | building the list and painting it are one call across the language boundary: it takes the published model, the decks' views and the time, and says whether it painted. Only pixels cross, so the desktop needs no byte form of a list. That call is [ui.md](ui.md#shown)'s to state; its "A frame" stands as written until it does |
@@ -149,6 +159,7 @@ measured on a Mac yet:
 | A window at twice a panel's density: each pixel shown as four, or the scene at a layout and a page twice the size | the desktop's first window from the scene |
 | What `paint` costs for the largest frame at 800 by 480, on a desktop and on the unit's processor | measured with the first caller on each: the maintenance program's first picture on the unit; a frame drawn only on a change ([ui-plan.md](../ui-plan.md), step 7) bounds how often elsewhere |
 | The one call that builds and paints for a desktop, and whether "A frame" still needs a list's byte form | [ui.md](ui.md#shown), by the interface: the desktop needs none |
+| What of a desktop's window is painted. [ui.md](ui.md#shown)'s "A desktop's window" and [ui-plan.md](../ui-plan.md), step 8, have the scene's list for everything a controller also shows: the decks, the menu, the browser, the keyboard. The desktop's condition here is its deck view alone, the rest the system's controls. The two are not yet one | the interface, with the desktop, in [ui.md](ui.md#shown); this section then says the same |
 | How a desktop's deck view looks | the owner |
 | More than one page, a colour a command, a clip, a program for a waveform | each is a change to a command first, and the reference's rule is written with it, before any display's |
 

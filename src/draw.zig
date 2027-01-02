@@ -6,12 +6,12 @@
 //! program, makes no system call, takes no memory after its values exist, and every call's
 //! work has a bound that is stated where the call is. docs/spec/draw.md.
 //!
-//!   cmd     a draw command: a fill, a run of glyphs or a waveform, in an ink at a cover
-//!   text    a run of text as placed glyphs, and the face they are of
-//!   wave    a waveform's arithmetic: the columns a row shows, a row's look at a width
-//!   list    a frame's commands, in a store of a fixed size
-//!   display what a target's display is: its limits, and what it says of a frame
-//!   pace    when a frame is drawn: the next when the last was shown
+//!   cmd        a draw command: a fill, a run of glyphs or a waveform, in an ink at a cover
+//!   text       a run of text as placed glyphs, and the face they are of
+//!   wave       a waveform's arithmetic: the columns a row shows, a row's look at a width
+//!   list       a frame's commands, in a store of a fixed size
+//!   display    what a target's display is: its limits, and what it says of a frame
+//!   pace       when a frame is drawn: the next when the last was shown
 //!   reference  what a list looks like, as pixels: the painter every display is held to
 pub const cmd = @import("draw/cmd.zig");
 pub const list = @import("draw/list.zig");

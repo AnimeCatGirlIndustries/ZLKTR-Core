@@ -33,10 +33,13 @@ pub const Given = struct {
 };
 
 /// Draw `commands` in order over what `picture` holds, with the list's placed glyphs and
-/// the frame's waveforms. An ink the palette lacks, a source the frame lacks or is not of
-/// the command's kind, and a run past `placed` are the caller's error, asserted.
+/// the frame's waveforms. The caller's errors, each asserted: an ink the palette lacks; a
+/// source the frame lacks, or one that is not of the command's kind; a run past `placed`;
+/// a glyph past the face's, or one whose rectangle is not within the page; a page that is
+/// not `width * height` long.
 pub fn paint(picture: Picture, given: Given, commands: []const Cmd, placed: []const text.Placed, sources: []const wave.Source) void {
     std.debug.assert(picture.pixels.len == @as(usize, picture.w) * picture.h);
+    std.debug.assert(given.page.coverage.len == @as(usize, given.page.width) * given.page.height);
     for (commands) |c| {
         const ink = given.palette[c.ink];
         const on = Area.of(c.rect, picture);
@@ -54,6 +57,8 @@ pub fn paint(picture: Picture, given: Given, commands: []const Cmd, placed: []co
             },
             .wave_whole, .wave_up => {
                 const source = sources[c.source];
+                // of the command's kind, whether or not a row of the strip is on the picture
+                std.debug.assert((c.op == .wave_whole) == (source == .whole));
                 var y = on.y0;
                 while (y < on.y1) : (y += 1) {
                     // the strip's own pixel row, whatever of the strip is off the picture
@@ -96,6 +101,7 @@ const Area = struct {
 /// picture, each at its coverage under the command's cover.
 fn glyph(picture: Picture, given: Given, c: Cmd, p: text.Placed, ink: units.Colour) void {
     const g = given.face.glyphs[p.glyph];
+    std.debug.assert(@as(u32, g.x) + g.w <= given.page.width and @as(u32, g.y) + g.h <= given.page.height);
     const left = @as(i32, c.rect.x) + p.dx;
     const top = @as(i32, c.rect.y) + p.dy;
     var y = @max(0, top);
@@ -139,18 +145,16 @@ fn over(s: u8, d: u8, a: u8) u8 {
 const testing = std.testing;
 const Colour = units.Colour;
 
-const black = 0;
-const white = 1;
-const green = 2;
-const red = 3;
-const amber = 4;
-const least = 5;
-const ground = 6;
-const leaf = 7;
-const cyan = 8;
-const dark = 9;
+const white = 0;
+const green = 1;
+const red = 2;
+const amber = 3;
+const least = 4;
+const ground = 5;
+const leaf = 6;
+const cyan = 7;
+const dark = 8;
 const inks = [_]Colour{
-    Colour.rgb(0x00, 0x00, 0x00),
     Colour.rgb(0xFF, 0xFF, 0xFF),
     Colour.rgb(0x00, 0xFF, 0x00),
     Colour.rgb(0xFF, 0x00, 0x00),
@@ -276,13 +280,14 @@ test "a glyph is its own bitmap at its place: one pixel of the page a pixel of t
 }
 
 test "a glyph's share is its coverage under the command's cover, rounded down, and a share of 0 leaves the pixel" {
-    // `a` at a cover of 128, white over black:
-    //   255 * 128 / 255 = 128 -> 80   128 * 128 / 255 = 64.25 -> 64 -> 40
-    //    64 * 128 / 255 = 32.1 -> 32 -> 20   255 -> 80
+    // `a` at a cover of 129, white over black:
+    //   255 * 129 / 255 = 129 -> (255 * 129 + 127) / 255 = 129 = 0x81
+    //   128 * 129 / 255 = 64.75 -> 64 -> 0x40 (the nearest, 65, would be 0x41)
+    //    64 * 129 / 255 = 32.4 -> 32 -> 0x20
     const a = [_]text.Placed{.{ .dx = 0, .dy = 0, .glyph = 'a' }};
-    try expectPicture(2, &all(4, 0), &.{glyphs(0, 0, 0, 1, white, 128)}, &a, &.{}, &.{
-        0x808080, 0x404040,
-        0x202020, 0x808080,
+    try expectPicture(2, &all(4, 0), &.{glyphs(0, 0, 0, 1, white, 129)}, &a, &.{}, &.{
+        0x818181, 0x404040,
+        0x202020, 0x818181,
     });
     // `b` at a cover of 128, white over 10 20 30: coverage 0 and 1 * 128 / 255 = 0 leave the
     // pixel (a share of 1 would make its red 17); coverage 255 is a share of 128:
@@ -424,8 +429,17 @@ test "a frame of every kind of command, each over what the last left" {
     });
 }
 
-test "a share of 0 leaves the whole pixel, its top byte with it: a fill at no cover, a glyph's pixel of no coverage" {
+test "a share of 0 leaves the whole pixel, its top byte with it: a command at no cover, a glyph's pixel of no coverage" {
     try expectPicture(1, &.{0xFF102030}, &.{fill(0, 0, 1, 1, amber, 0)}, &.{}, &.{}, &.{0xFF102030});
+    // a run and a strip at no cover: `a`, every pixel of it with some coverage, and one
+    // whole bar across both rows; c * 0 / 255 = 0 whatever `c` is
+    const a = [_]text.Placed{.{ .dx = 0, .dy = 0, .glyph = 'a' }};
+    const columns = [_]wave.Column{column(255, 255)};
+    const sources = [_]wave.Source{.{ .whole = .{ .filled = 1, .columns = &columns } }};
+    try expectPicture(2, &all(4, 0xFF102030), &.{
+        glyphs(0, 0, 0, 1, white, 0),
+        .{ .op = .wave_whole, .ink = white, .cover = 0, .source = 0, .rect = .{ .x = 0, .y = 0, .w = 2, .h = 2 }, .arg = 0 },
+    }, &a, &sources, &all(4, 0xFF102030));
     // `b`, white at the whole cover, over pixels whose top byte is AA: coverage 0 leaves
     // them; 1 is 01 01 01 and 255 is white, each with its top byte 0
     const b = [_]text.Placed{.{ .dx = 0, .dy = 0, .glyph = 'b' }};
@@ -464,18 +478,6 @@ test "a fill off two edges at once, and the blends of the inks a screen lays ove
     try expectPicture(2, &.{ 0x2C2C2C, 0x3C3C3C }, &.{fill(0, 0, 2, 1, dark, 176)}, &.{}, &.{}, &.{ 0x191919, 0x1E1E1E });
 }
 
-test "a glyph's share is rounded down before the blend" {
-    // `a` at a cover of 129, white over black:
-    //   255 * 129 / 255 = 129 -> (255 * 129 + 127) / 255 = 129 = 0x81
-    //   128 * 129 / 255 = 64.75 -> 64 -> 0x40 (the nearest, 65, would be 0x41)
-    //    64 * 129 / 255 = 32.4 -> 32 -> 0x20
-    const a = [_]text.Placed{.{ .dx = 0, .dy = 0, .glyph = 'a' }};
-    try expectPicture(2, &all(4, 0), &.{glyphs(0, 0, 0, 1, white, 129)}, &a, &.{}, &.{
-        0x818181, 0x404040,
-        0x202020, 0x818181,
-    });
-}
-
 test "a glyph is read from its own rectangle of the page, wherever in the page that is" {
     // `c` is the page's two middle columns of its lower two rows: 255 255 over 200 16
     const c = [_]text.Placed{.{ .dx = 0, .dy = 0, .glyph = 'c' }};
@@ -487,7 +489,7 @@ test "a glyph is read from its own rectangle of the page, wherever in the page t
 
 test "a run is not clipped by its command's rectangle: a glyph placed outside it is drawn where it is on the picture" {
     // the run's line is from 1, 1; `a` is placed one up and one left of it, at the
-    // picture's first pixel, wholly or partly outside the line
+    // picture's first pixel, so three of its four pixels are outside the line
     const placed = [_]text.Placed{.{ .dx = -1, .dy = -1, .glyph = 'a' }};
     try expectPicture(3, &all(9, 0), &.{glyphs(1, 1, 0, 1, white, cmd.whole)}, &placed, &.{}, &.{
         0xFFFFFF, 0x808080, 0,
@@ -513,6 +515,27 @@ test "a glyph off the right or the bottom of the picture: its pixels on the pict
         0, 0,
         0, 0xFFFFFF,
     });
+}
+
+test "a glyph wholly off the picture draws nothing, at the far ends of what a place can say too" {
+    // a picture two by two, and `a`, two by two, with every pixel of some coverage
+    const placed = [_]text.Placed{
+        .{ .dx = 0, .dy = 0, .glyph = 'a' },
+        .{ .dx = 32_767, .dy = 32_767, .glyph = 'a' },
+        .{ .dx = -32_768, .dy = -32_768, .glyph = 'a' },
+    };
+    const g = 0x102030;
+    try expectPicture(2, &all(4, g), &.{
+        // beside it, below it, and ending at its top and at its left edge
+        glyphs(2, 0, 0, 1, white, cmd.whole),
+        glyphs(0, 2, 0, 1, white, cmd.whole),
+        glyphs(0, -2, 0, 1, white, cmd.whole),
+        glyphs(-2, 0, 0, 1, white, cmd.whole),
+        // the furthest a run's line and a glyph's place in it reach together: from 65,534
+        // each way, and from -65,536, which ends at -65,534
+        glyphs(32_767, 32_767, 1, 1, white, cmd.whole),
+        glyphs(-32_768, -32_768, 2, 1, white, cmd.whole),
+    }, &placed, &.{}, &all(4, g));
 }
 
 test "glyphs of one run that overlap are each laid over the last" {
@@ -621,4 +644,47 @@ test "silence in a scrolling strip touches nothing" {
     const sources = [_]wave.Source{.{ .window = .{ .key = 4, .first = 0, .columns = &columns, .made = &made } }};
     const strip: Cmd = .{ .op = .wave_up, .ink = white, .cover = cmd.whole, .source = 0, .rect = .{ .x = 0, .y = 0, .w = 2, .h = 1 }, .arg = wave.one };
     try expectPicture(2, &all(2, 0x102030), &.{strip}, &.{}, &sources, &all(2, 0x102030));
+}
+
+test "a scrolling strip off the right and the bottom of the picture: its own rows and pixels, none carried into another row" {
+    // a strip four by three from 1, 1 on a picture three by three: the picture's pixel
+    // x, y is the strip's x - 1 of its row y - 1, so the strip's last two columns and its
+    // last row are off it. The place at the strip's top edge is the foot of row 2, so its
+    // row k shows row 1 - k:
+    //   picture row 0               outside the strip: not touched
+    //   picture row 1  strip row 0  track row 1: a peak of 1, the strip's two middle
+    //                               pixels at 160, of which its second is the picture's last
+    //   picture row 2  strip row 1  track row 0: a whole bar, the strip's first two pixels
+    //                  strip row 2  before the track, and off the picture
+    const columns = [_]wave.Column{ column(255, 255), column(1, 0) };
+    const made = [_]usize{0b11};
+    const sources = [_]wave.Source{.{ .window = .{ .key = 5, .first = 0, .columns = &columns, .made = &made } }};
+    const strip: Cmd = .{ .op = .wave_up, .ink = white, .cover = cmd.whole, .source = 0, .rect = .{ .x = 1, .y = 1, .w = 4, .h = 3 }, .arg = 2 * wave.one };
+    try expectPicture(3, &all(9, 0), &.{strip}, &.{}, &sources, &.{
+        0, 0,        0,
+        0, 0,        0xA0A0A0,
+        0, 0xFFFFFF, 0xFFFFFF,
+    });
+}
+
+test "a picture of no width or no height: every kind of command is painted and no pixel is read or written" {
+    // the picture's pixels are none, taken from the middle of four that must stand
+    const placed = [_]text.Placed{.{ .dx = 0, .dy = 0, .glyph = 'a' }};
+    const columns = [_]wave.Column{column(255, 255)};
+    const made = [_]usize{0b1};
+    const sources = [_]wave.Source{
+        .{ .whole = .{ .filled = 1, .columns = &columns } },
+        .{ .window = .{ .key = 6, .first = 0, .columns = &columns, .made = &made } },
+    };
+    const commands = [_]Cmd{
+        fill(-1, -1, 4, 4, white, cmd.whole),
+        glyphs(0, 0, 0, 1, white, cmd.whole),
+        .{ .op = .wave_whole, .ink = white, .cover = cmd.whole, .source = 0, .rect = .{ .x = 0, .y = 0, .w = 2, .h = 2 }, .arg = 0 },
+        .{ .op = .wave_up, .ink = white, .cover = cmd.whole, .source = 1, .rect = .{ .x = 0, .y = 0, .w = 2, .h = 2 }, .arg = wave.one },
+    };
+    var store: [4]u32 = @splat(0xAA102030);
+    paint(.{ .w = 0, .h = 3, .pixels = store[2..2] }, sample, &commands, &placed, &sources);
+    paint(.{ .w = 3, .h = 0, .pixels = store[2..2] }, sample, &commands, &placed, &sources);
+    paint(.{ .w = 0, .h = 0, .pixels = store[2..2] }, sample, &commands, &placed, &sources);
+    try testing.expectEqualSlices(u32, &all(4, 0xAA102030), &store);
 }
