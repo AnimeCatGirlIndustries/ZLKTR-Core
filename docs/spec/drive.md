@@ -19,6 +19,7 @@ rest. The consumer owns mounting and filesystem operations.
 | `.zlktr/access.key` | proposed, not built: the drive's key, by which it asks one desktop for its library and this drive's profile there ([device-keys.md](device-keys.md#a-drives-access-key)) | the deck, when a person ties the drive or unties it there |
 | `.zlktr/prepare.list` | its layout is built (`list.file`), no program writes it yet: the drive's prepare playlist ([profiles.md](profiles.md#what-is-on-the-drive)) | the drive's holder, whole |
 | `.zlktr/place.conf` | proposed, not built: where the browser was left, and the selected playlist (the same) | the drive's holder, whole |
+| `.zlktr/samplers.list` | proposed, not built: the samplers of the drive's profile ([samplers.md](samplers.md#where-it-is-kept)) | the drive's holder, whole |
 | `.zlktr/incoming/` | a file being sent, before its `commit`; removed at the next mount if left there ([tree.md](tree.md#sending-files-to-a-library)). It is flat (no directories) and holds at most one file a connection, so the removal is one directory read and a bounded number of unlinks: the deck never walks a drive unasked, and a walk costs about 65 ms a directory on the unit (measured) | the holder, for a sender |
 | `deck.conf`, at the drive's root | the DJ's settings for a deck ([config-file.md](config-file.md)) | the deck's disk thread, whole; the desktop |
 | the audio files | wherever their owner put them; audio a desktop sends goes under one directory it owns there, `Artist/Album/file` from the tags | the desktop; a deck only as it stores a file pushed to it, whole. A file's play count is written back into its tags: by whom and when is proposed with [the log](#the-drives-log-proposed). Points are not written back into a file's tags |
@@ -82,7 +83,7 @@ Limits:
   that writes a drive. The next writer needs it in the file layer.
 
 Written so: `deck.conf`, by the deck (`xz:src/deck/disk/preferences.zig`), its only writer and
-reader today. The desktop writes nothing to a drive yet. To be written so when built: `.zlktr/access.key`, `prepare.list`, `place.conf`, `settings.conf`,
+reader today. The desktop writes nothing to a drive yet. To be written so when built: `.zlktr/access.key`, `prepare.list`, `place.conf`, `samplers.list`, `settings.conf`,
 `drive.conf`, a note of a file being added (below), a pack's first bytes. Not so: the database, which is
 SQLite's, and audio (below).
 
@@ -145,7 +146,7 @@ Open:
 ## The drive's log (proposed)
 
 It waits for the owner's word. What a deck adds to a drive that has a library: plays. Cues
-would be a further kind ([points.md](points.md#when-it-is-written)). A prepare playlist has [its own
+would be a further kind ([points.md](points.md#when-it-is-written)), and [the sampler a track names](samplers.md#what-names-one) another. A prepare playlist has [its own
 file](profiles.md#what-is-on-the-drive). It is not called a journal, which is the name of SQLite's own file in the same folder.
 
 It changes how an answer of the owner's is carried out, and needs the owner's word: [as

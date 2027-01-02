@@ -19,6 +19,7 @@ deck, Desktop and the interface agree to it.
 | | |
 |---|---|
 | A profile | is in essence a drive, chosen by [a key](#the-keys). It has its settings, a prepare playlist, the selected playlist, the place in its folders, and the browser's view and layout |
+| Samplers | each profile keeps [samplers](samplers.md) as it keeps playlists, and a track may name one (relayed, 2027-01-02) |
 | The prepare playlist | one a drive. SHIFT + USB 1 shows the one of the drive in USB 1, SHIFT + USB 2 the other's. Adding goes to the chosen profile's, either deck plays from either, and it is kept when the player is switched off |
 | Lists | are changed from both sides, and the other side shows it, for anything that opens as a device |
 | An entry | is a reference to a track, by the file it was found in: one the desktop serves, or one on any drive in the player |
@@ -142,6 +143,7 @@ a copy that lay in a drawer for a year is still known, and its old list brings n
 |---|---|
 | The prepare playlist, the selected playlist, the place | both ways, and compared whole at each link |
 | The other playlists | the same, once a library has [tables](tables.md#to-settle-before-the-tables-are-fixed) |
+| [Samplers](samplers.md#a-tied-profile) | both ways, by the lists' rule |
 | The tracks' rows | from the desktop, with the library |
 | Plays | to the desktop ([plays.md](plays.md)) |
 | Audio files | never. The desktop shows which listed tracks are on no drive, and a person copies what they want to play without it |
@@ -239,7 +241,8 @@ machine that has it open may ask, and every one is told that a list moved.
 |---|---|---|
 | `.zlktr/access.key` | the key and the tie ([device-keys.md](device-keys.md#the-file)) | by the player, when a person ties or unties the drive |
 | `.zlktr/prepare.list` | the prepare playlist as it is now, and the uids and place ids of its entries as last taken. Also the uid and the new ids of what was sent and not answered; a removal that was sent is not in it, and is owed again. At most 249,096 bytes for 500 entries (`list.file.bytes_most`): 64 KiB of paths, the drive's own copies' among them, 335 bytes an entry, 16 an entry of the last taken and 16 of the edit that was sent. One [record](wire.md), then the XxHash64 of its bytes, so that a file cut short or changed is refused | soon after each change |
-| `.zlktr/place.conf` | the selected playlist, by its uid; the folder, by its drive or library and its path; the chosen row of each, by uid or name; the browser's section; the songs [opened or closed](tracks.md#what-is-kept), 32 at most | when the profile is left: another chosen, an eject, a standby, a stop. And after 60 s with no further move, a first value |
+| `.zlktr/place.conf` | the selected playlist, by its uid; the folder, by its drive or library and its path; the chosen row of each, by uid or name; the browser's section; the songs [opened or closed](tracks.md#what-is-kept), 32 at most; [the sampler](samplers.md#what-names-one) each deck had | when the profile is left: another chosen, an eject, a standby, a stop. And after 60 s with no further move, a first value |
+| `.zlktr/samplers.list` | the profile's [samplers](samplers.md#where-it-is-kept), all of them | soon after each change |
 
 Each is written whole ([drive.md](drive.md#what-a-drive-holds)), so a pull leaves an older state and never a
 mix, and an older state is safe: what the desktop has taken is taken once. A desktop has taken an edit when it

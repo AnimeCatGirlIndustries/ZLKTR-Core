@@ -33,7 +33,7 @@ track loaded again is read again; and a long track has a way of its own.
 2. **Holders.** A deck holds the track it plays and, while it loads another, that one too. It
    lets the old one go only when its own report names the new load, so the old track is never
    taken from under it. It also holds the tracks before and after in the list it follows. Any
-   number of holders share one entry.
+   number of holders share one entry. A deck's [sampler](samplers.md#in-memory) is a holder too.
 3. **Needs.** Each holder says which parts it needs, and how soon. The cache reads what is
    needed soonest, and gives up what is needed least. A short track and a long one go by the
    same rule: the whole of a short one fits.
@@ -109,6 +109,7 @@ well as between them.
 | 1 | Where a deck is heard: the playhead, the way it is going, and with slip the place underneath. Then the start of a track being loaded. A playing deck before a stopped one, then the one with less in memory ahead of it | 2 s each |
 | 2 | What a deck can jump to on the track it plays or loads: the cue point, hot cues, stored loops, and the loop it is in, wherever they lie. Each deck's own | 30 s from the cue, 15 s around each of the others: at most 8 hot cues, 8 stored loops and that loop |
 | 3 | The tracks before and after: start, cue point, hot cues and loops, in that order | 5 s each, 60 s a track at most |
+| 3a | [The samplers](samplers.md#in-memory) of both decks: each file whole | 32 MiB a deck, and as much again while an old one is in use |
 | 4 | Of the track a deck plays: a minute behind the playhead, then ahead, nearest first. In reverse, ahead is backwards | to its end |
 | 5 | The next track, past its 5 s: while time mode shows time remaining, and in a playing track's last 2 minutes | all of it |
 | 6 | Of the track a deck plays: what is further behind, nearest first. Its [spectrogram](spectrogram.md#in-memory) comes before this, and may take these pages | to its start |
@@ -118,7 +119,7 @@ well as between them.
   today.
 - A long track's need 5 begins when all that is ahead of the playhead fits. What is further behind
   then makes room for it.
-- Each deck has half of the memory needs 1 to 3 leave. What it does not use, the other deck may,
+- Each deck has half of the memory that needs 1 to 3a leave. What it does not use, the other deck may,
   and gives back when asked. Two decks on one track have both halves for it.
 - A FLAC or an MP3 is decoded once from its start before a part far into it can be read alone.
   That first pass makes the overview, and keeps of its pages what the needs ask. Each page made
@@ -129,6 +130,7 @@ well as between them.
   entry. This is new: today a page is read again only once the pass is complete.
 - Needs 1 to 3 always fit, with both decks loading and every point set: 22 min 45 s of the 33 min
   49 s at most, and 23 min 51 s with the rows of every entry held and two spectrograms, 24 min 13 s with those at [50 steps a second](spectrogram.md). That is checked when the program is built. So they are never given up.
+- Need 3a is never given up either, while a deck has the sampler. At their most, with old files in use, both decks' take 8 min 27 s, and fit beside needs 1 to 3.
 - Needs 1 to 3 are met as soon as they change. The window of need 4 is moved two minutes at a
   time, as now, so a file is not opened again for every page.
 
@@ -184,8 +186,8 @@ These are the times of audio alone. The rows and the spectrograms lie in the sam
 An hour takes 908 MiB and the controller has 1 GB in all, so deck-transport.md's "a track of an
 hour and more is whole in memory" goes.
 
-There are 12 entries, a first value: at most 8 are held, so 4 or more can be warm. An entry's
-tables are about half a MiB, 6 MiB in all.
+There are 34 entries, a first value: tracks hold 8 at most and [samplers](samplers.md#in-memory) 22, so 4 or more can be warm. An entry's
+tables are about half a MiB, 17 MiB in all.
 
 ## When things go wrong
 
@@ -194,7 +196,7 @@ tables are about half a MiB, 6 MiB in all.
 | A deck plays into a part not here | silence for that part, counted, and the track runs on. With a source there it becomes need 1 and is read next |
 | A file cannot be read or decoded on | what is here plays on, for every deck that holds it, and that file is not tried again until it is loaded by hand, or its drive or desktop has been away and is back: reads can fail before a pull is known. If no deck could play it yet, the load is refused on each, with why |
 | The file has changed when it is opened again | none of its new audio is mixed in: its key is checked |
-| The disk cannot keep up | the order above decides. Need 6 waits, then 5, then 4, then 3 |
+| The disk cannot keep up | the order above decides. Need 6 waits, then 5, then 4, then 3a, then 3 |
 | A load is refused | the deck keeps the track it had |
 
 ## Reading without waiting
@@ -225,7 +227,7 @@ Core, pure, on a cache of a few pages:
 1. one media asked by two decks, from one file or two, is one entry, read once
 2. each of the five questions at a load: what answers it, and what is read; the first answers nothing for a drive that was away
 3. the next page is the soonest need's over every holder, for each pair of needs
-4. no page is given up for one needed less, and none of needs 1 to 3 is ever given up
+4. no page is given up for one needed less, and none of needs 1 to 3a is ever given up
 5. a long track beside a short one: the short one whole to its end, wherever its playhead is, the rest the long one's; a second long one takes its half back
 6. two playheads in one long track: both windows kept, a page both need held once
 7. any order of loads, jumps, pulls and returns: pages counted right, each in one entry, every need in the order above
@@ -234,7 +236,7 @@ Core, pure, on a cache of a few pages:
 10. R3: leaving a list drops its neighbours and warm tracks, and not those the other deck holds or whose list it follows
 11. R4: a track from a list nobody follows is dropped as it is let go
 12. R5: the order things go in, each pair of kinds, oldest first
-13. R6: a thirteenth track; the eight held stay
+13. R6: a track more than there are entries; those held stay
 14. R7: short of memory, free pages go back first, and no warm track is dropped when they are enough; then warm tracks go and held ones stay; it does not begin and end over and over
 15. R8: a pull drops its neighbours and warm tracks, but not one another source has
 16. time mode, and the last two minutes: the next track is read on, only after needs 1 to 4, and for a long track in place of what is far behind

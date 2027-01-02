@@ -70,6 +70,7 @@ writing a stick allows ([schema.md](schema.md#what-the-decks-stick-costs)):
 |---|---|
 | A play begun or ended | one `play` row; the `session` row at its first play |
 | A point set, cleared, swapped or taken back | `point` rows of one track, in one transaction |
+| [The sampler](samplers.md#what-names-one) a track names, set or taken away (proposed) | that column of the track |
 | A grid made, moved or taken back; a section set, moved, taken back or cleared | the track's `grid` row by a person, its `grid_section` rows, or both in one transaction |
 
 A counted play writes its `play` row alone. A track's `play_count`, `last_played_rev` and
@@ -323,7 +324,7 @@ What reading [schema.sql](schema.sql) against a library of 43,669 made-up tracks
 | | Proposed |
 |---|---|
 | The first version | `meta`, `library` (its own row), `root`, `file`, `song`, `point`, `grid`, `list`, `list_track`, `device`, `session`, `play`, `rev_writer`, and what lies [beside the store](store.md#the-track-store-beside-sqlite). Tags, notes, filter views and the peers' rows are added later: decided. `grid_section` is in it too, proposed |
-| `track` | with the [store](store.md), its columns and not a table. To those it has: `file`, the row it refers to, which it must have; its audio (key, frames, rate), kept while the file is gone; `facts`, those its texts are from, never sent; `told` and `added`, [what its file's tags told of plays](tracks.md#songs); `skip`, the samples left out that its points are counted from; `song`, `song_uid`, and for the list of tracks `song_place` and the order `by_song` ([what the store gives](tracks.md#what-the-store-gives-for-it)); `version`, the words; `live`; `edited`, one bit a field. The `variation_*` columns go |
+| `track` | with the [store](store.md), its columns and not a table. To those it has: `file`, the row it refers to, which it must have; its audio (key, frames, rate), kept while the file is gone; `facts`, those its texts are from, never sent; `told` and `added`, [what its file's tags told of plays](tracks.md#songs); `skip`, the samples left out that its points are counted from; `song`, `song_uid`, and for the list of tracks `song_place` and the order `by_song` ([what the store gives](tracks.md#what-the-store-gives-for-it)); `version`, the words; `live`; `sampler`, the uid of [the one it names](samplers.md#what-names-one), null for none; `edited`, one bit a field. The `variation_*` columns go |
 | The audio keys' rule | its [number](audio-key.md), 1, in `meta` and in the store from the first. A library of another number has its keys made again before any is compared |
 | A computer's own | which files it is [putting on which drive](scan.md#files-the-application-copies-to-a-drive) until their rows are there, and which drives are [of its library](tracks.md#the-same-file-met-in-a-second-place): tied, or by a person's word. Never sent |
 | Stored numbers | the fields' bits in `edited`, `origin` (a file's tags, a person), `form` (as it was made, a deck's page form), and `refusal`, whose numbers are only sent today. **The owner's approval is needed, with the schema's** |

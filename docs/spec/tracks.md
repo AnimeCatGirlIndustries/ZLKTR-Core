@@ -40,7 +40,7 @@ audio may have several tracks, and nothing that finds a file by its audio may ta
 |---|---|---|
 | Known by | its folder or drive and its path | a uid, 64 random bits, the same in every library it is copied to |
 | One audio in two files | two files | two tracks, each with its own cues, under one song |
-| One file, two tracks | | a person makes the second. It begins with a copy of the first's texts, cues, loops, grid and sections, and from then on each goes its own way |
+| One file, two tracks | | a person makes the second. It begins with a copy of the first's texts, cues, loops, grid, sections and sampler, and from then on each goes its own way |
 | Moved or renamed | its path changes | nothing changes |
 | Retagged | its texts are read again | the file's [own track](scan.md#a-files-own-track) takes the new texts, but for [what a person set](scan.md#what-is-a-persons) |
 | Other audio put at its path | another file | its file is gone ([scan.md](scan.md#a-file-that-is-gone)) |
@@ -241,7 +241,7 @@ these.
 
 ## A reference to a track
 
-What a list's entry holds, and what is sent to name a track to another machine.
+What a list's entry and [a sampler's place](samplers.md#a-place) hold, and what is sent to name a track to another machine.
 
 | Part | | Present |
 |---|---|---|
