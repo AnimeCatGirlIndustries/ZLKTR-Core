@@ -8,6 +8,7 @@
 const std = @import("std");
 const core = @import("zlktr_core");
 const constants = core.constants;
+const ids = core.ids;
 const sqlite = @import("sqlite.zig");
 
 pub const Error = error{
@@ -27,6 +28,8 @@ pub const Error = error{
     ReadOnly,
     /// Another connection holds the file.
     Busy,
+    /// The disk has no more room.
+    NoSpace,
     /// SQLite's memory, the caller's to size, is spent.
     OutOfMemory,
     /// The file could not be set to the journal that a library keeps.
@@ -87,9 +90,10 @@ pub fn open(path: [*:0]const u8, options: Options, settings: Settings) Error!Con
 /// Make a library at `path` (as `open`), which must not exist or must be empty, and
 /// return it open: the page size, the text encoding and `auto_vacuum` fixed from
 /// `constants.schema`, then the schema's text in one transaction, which sets
-/// `application_id` and `user_version`. It makes the version this build knows and no
-/// other. The library's own rows (its `library` row, `meta`) are the caller's to write.
-pub fn create(path: [*:0]const u8, vfs: ?[*:0]const u8, settings: Settings) Error!Connection {
+/// `application_id` and `user_version`, and its first rows: the library's own, with the uid
+/// `its`, and for a drive's its one folder. So a file has all of it or is no library. It makes
+/// the version this build knows and no other.
+pub fn create(path: [*:0]const u8, vfs: ?[*:0]const u8, settings: Settings, its: ids.Uid, on: On) Error!Connection {
     const db = try openFile(path, sqlite.open_readwrite | sqlite.open_create, vfs);
     errdefer sqlite.close(db);
     try syncFully(db);
@@ -99,7 +103,8 @@ pub fn create(path: [*:0]const u8, vfs: ?[*:0]const u8, settings: Settings) Erro
     try run(db, "PRAGMA encoding = 'UTF-8'");
     try configure(db, settings);
     try run(db, "BEGIN IMMEDIATE");
-    sqlite.execScript(db, @embedFile("trial.sql")) catch {
+    var first: [200]u8 = undefined;
+    inline for (.{ @embedFile("trial.sql"), firstRows(&first, its, on) }) |script| sqlite.execScript(db, script) catch {
         const err = errorOf(sqlite.code(db));
         sqlite.exec(db, "ROLLBACK") catch {};
         return err;
@@ -110,6 +115,16 @@ pub fn create(path: [*:0]const u8, vfs: ?[*:0]const u8, settings: Settings) Erro
     };
     try checkIdentity(db);
     return .{ .db = db };
+}
+
+/// What a library is on: a drive, which is its one folder, or a computer, which has none yet.
+pub const On = enum { drive, computer };
+
+fn firstRows(buffer: *[200]u8, its: ids.Uid, on: On) [:0]const u8 {
+    return std.mem.printSentinel(buffer, "INSERT INTO library (id, uid) VALUES (1, {d});{s}", .{
+        @as(i64, @bitCast(its.value())),
+        if (on == .drive) "INSERT INTO root (id, uid, path, name) SELECT 0, uid, x'', '' FROM library;" else "",
+    }, 0) catch unreachable;
 }
 
 fn flagsOf(access: Access) c_int {
@@ -129,6 +144,7 @@ pub fn errorOf(code: c_int) Error {
     return switch (code & 0xff) {
         sqlite.nomem => error.OutOfMemory,
         sqlite.readonly => error.ReadOnly,
+        sqlite.full => error.NoSpace,
         sqlite.busy, sqlite.locked => error.Busy,
         sqlite.cantopen => error.CannotOpen,
         sqlite.notadb => error.NotALibrary,
@@ -210,7 +226,7 @@ test "a library made: its page size, encoding, vacuum, identity and connection s
     defer tmp.cleanup();
     var buffer: [std.fs.max_path_bytes]u8 = undefined;
     const path = try testPath(&tmp, "library.db", &buffer);
-    const made = try create(path, null, test_settings);
+    const made = try create(path, null, test_settings, .from(9), .computer);
     defer made.close();
     try testing.expectEqual(@as(i64, constants.schema.page_bytes), try pragmaInt(made, "page_size"));
     try testing.expectEqual(@as(i64, constants.schema.auto_vacuum), try pragmaInt(made, "auto_vacuum"));
@@ -239,11 +255,10 @@ test "a library made is opened again, for writing and for reading; a second crea
     var buffer: [std.fs.max_path_bytes]u8 = undefined;
     const path = try testPath(&tmp, "library.db", &buffer);
     {
-        const made = try create(path, null, test_settings);
+        const made = try create(path, null, test_settings, .from(9), .computer);
         defer made.close();
-        try run(made.db, "INSERT INTO library (id, uid) VALUES (1, 9)");
     }
-    try testing.expectError(error.NotEmpty, create(path, null, test_settings));
+    try testing.expectError(error.NotEmpty, create(path, null, test_settings, .from(9), .computer));
     {
         const opened = try open(path, .{}, test_settings);
         defer opened.close();
@@ -292,7 +307,7 @@ test "a file that is no library, or another program's database, or another versi
 
     // a library of a version this build does not know, newer and older
     const later = try testPath(&tmp, "later.db", &buffer);
-    (try create(later, null, test_settings)).close();
+    (try create(later, null, test_settings, .from(9), .computer)).close();
     for ([_][]const u8{ "PRAGMA user_version = 2", "PRAGMA user_version = 0" }) |set| {
         {
             const db = try sqlite.open(later, sqlite.open_readwrite);
@@ -314,5 +329,5 @@ test "a VFS that does not exist is refused, not replaced by the default" {
     defer tmp.cleanup();
     var buffer: [std.fs.max_path_bytes]u8 = undefined;
     const path = try testPath(&tmp, "library.db", &buffer);
-    try testing.expectError(error.Unreadable, create(path, "no-such-vfs", test_settings));
+    try testing.expectError(error.Unreadable, create(path, "no-such-vfs", test_settings, .from(9), .computer));
 }

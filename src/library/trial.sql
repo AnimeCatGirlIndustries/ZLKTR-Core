@@ -13,6 +13,8 @@ CREATE TABLE library (
     store_bytes INTEGER,
     store_hash  INTEGER,            -- XxHash64, seed 0, of the whole file
     small       INTEGER,
+    -- counted up where what was read is to be on the disk for certain
+    turn        INTEGER NOT NULL DEFAULT 0,
     CHECK ((store IS NULL) = (store_bytes IS NULL) AND (store IS NULL) = (store_hash IS NULL))
 );
 
@@ -71,3 +73,6 @@ CREATE TABLE pending (
     rows            INTEGER,
     CHECK (gone = (path IS NULL))
 );
+
+-- The changed tracks of one sound, which share their pictures.
+CREATE INDEX pending_sound ON pending (audio_key);

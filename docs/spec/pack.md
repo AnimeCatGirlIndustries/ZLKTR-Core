@@ -4,7 +4,7 @@ Status: Built.
 Source: `src/pack.zig`.
 
 The file that keeps a track's waveforms, its spectrogram and whatever else can be made again from its sound: an entry's bytes, its check, and where the
-next one goes. Nothing here opens a file: whoever holds the library reads and writes them, and none does yet. Which entry is whose and where it lies is the [store](store.md)'s, and why there are packs and
+next one goes. Nothing here opens a file: whoever holds the library reads and writes them, as the [trial library](schema.md#the-trial)'s keeper does, which no program uses yet. Which entry is whose and where it lies is the [store](store.md)'s, and why there are packs and
 who tidies them is [library.md](library.md#6-what-is-kept-beside-the-database)'s.
 
 ## Implements
@@ -13,7 +13,7 @@ None: what is kept with a track has no definition yet.
 
 ## Interfaces
 
-A pack is a file `pack-<nnnn>.zpk`, its number in four digits from 0001 and greater than that of any pack there or named, so that none is used twice. It has no head of its
+A pack is a file `pack-<nnnn>.zpk`, its number in four digits from 0001. The one that is filled is the last that anything names, and the next number follows when it is full. A number comes again only once nothing names its pack. It has no head of its
 own. It is entries, each beginning at a multiple of 4,096 bytes, a **block**, and what lies between or behind them means
 nothing.
 

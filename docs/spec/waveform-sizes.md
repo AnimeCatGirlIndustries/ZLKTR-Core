@@ -5,7 +5,7 @@ Source: none yet.
 
 Three pictures of a track are made when it is analysed, and kept: its rows, the whole track, and a small one. This is which each place draws, where
 they lie and what they take of a player's memory. [waveform.md](waveform.md), [waveform-bands.md](waveform-bands.md) and [waveform-value.md](waveform-value.md) have what of
-them is built, and how they look is the design's [waveform.md](../../../docs/design/waveform.md). No program keeps one yet.
+them is built, and how they look is the design's [waveform.md](../../../docs/design/waveform.md). The file of the small ones is built, and the [library](schema.md#the-trial) that keeps all three; no program uses either yet.
 
 Decided: a track's pictures are made when it is analysed, and kept; a small one is only ever a waveform; and each of its columns has a spectral value, drawn as a hue, every
 hue looking equally strong. The rest is proposed.

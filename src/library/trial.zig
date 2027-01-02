@@ -3,7 +3,8 @@
 //! "The trial".
 //!
 //! Used from one thread at a time, as its connection is. A text or a path that is given back is
-//! SQLite's, until the next call on the library.
+//! SQLite's, until the next call on the library. What is asked for one row after another is
+//! asked to its end, or `letGo` is called: a row that is held keeps another program from writing.
 const std = @import("std");
 const core = @import("zlktr_core");
 const connection = @import("connection.zig");
@@ -16,6 +17,8 @@ pub const Error = connection.Error || error{
     /// A track that no store can have: a text that is not UTF-8, or a path that is not
     /// `files.wellFormed` or is the folder itself.
     InvalidRow,
+    /// The track has no file in the library, or not the one that its row says.
+    Gone,
 };
 
 /// The number of the folder that is the drive a library is on.
@@ -55,6 +58,7 @@ pub const Pending = struct {
 };
 
 const Sql = enum {
+    uid,
     begin,
     commit,
     rollback,
@@ -64,7 +68,7 @@ const Sql = enum {
     file,
     file_move,
     file_put,
-    file_of,
+    file_is,
     file_remove,
     root_tracks,
     root_files_remove,
@@ -72,15 +76,18 @@ const Sql = enum {
     pending_gone,
     pending_next,
     pending_of,
+    pending_sound,
     pending_last,
     pending_done,
     in_use,
     name,
     small,
     small_name,
+    affirm,
 
     fn text(self: Sql) []const u8 {
         return switch (self) {
+            .uid => "SELECT uid FROM library",
             .begin => "BEGIN IMMEDIATE",
             .commit => "COMMIT",
             .rollback => "ROLLBACK",
@@ -91,7 +98,7 @@ const Sql = enum {
             .file_move => "DELETE FROM file WHERE track = ?1 AND NOT (root = ?2 AND path = ?3)",
             .file_put => "INSERT INTO file (root, path, file_bytes, stamp, reader, audio_key, track) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)" ++
                 " ON CONFLICT (root, path) DO UPDATE SET file_bytes = ?3, stamp = ?4, reader = ?5, audio_key = ?6, track = ?7",
-            .file_of => "SELECT root, path FROM file WHERE track = ?1",
+            .file_is => "SELECT 1 FROM file WHERE track = ?1 AND root = ?2 AND path = ?3",
             .file_remove => "DELETE FROM file WHERE root = ?1 AND path = ?2 RETURNING track",
             .root_tracks => "SELECT id, track FROM file WHERE root = ?1 AND id > ?2 ORDER BY id LIMIT 1",
             .root_files_remove => "DELETE FROM file WHERE root = ?1",
@@ -101,12 +108,14 @@ const Sql = enum {
             .pending_gone => "INSERT OR REPLACE INTO pending (track, gone) VALUES (?1, 1)",
             .pending_next => "SELECT number, track, gone, " ++ columns ++ " FROM pending WHERE number > ?1 ORDER BY number LIMIT 1",
             .pending_of => "SELECT number, track, gone, " ++ columns ++ " FROM pending WHERE track = ?1",
+            .pending_sound => "SELECT number, track, gone, " ++ columns ++ " FROM pending WHERE audio_key = ?1 AND number > ?2 ORDER BY number LIMIT 1",
             .pending_last => "SELECT max(number) FROM pending",
             .pending_done => "DELETE FROM pending WHERE number <= ?1",
             .in_use => "SELECT store, store_bytes, store_hash FROM library",
             .name => "UPDATE library SET store = ?1, store_bytes = ?2, store_hash = ?3",
             .small => "SELECT small FROM library",
             .small_name => "UPDATE library SET small = ?1",
+            .affirm => "UPDATE library SET turn = turn + 1",
         };
     }
 };
@@ -131,9 +140,26 @@ fn signed(value: u64) i64 {
     return @bitCast(value);
 }
 
+/// Before every number there is.
+const before_all = std.math.minInt(i64);
+
+/// Whether a store can have the row, and this database: each thing in it is what it is to be.
+/// That its root is a folder of the library's is asked where its file is put in.
+pub fn holds(row: *const store.Row) bool {
+    if (row.path.len == 0 or !core.files.op.wellFormed(row.path)) return false;
+    if (row.file_bytes > std.math.maxInt(i64)) return false;
+    for (row.texts.values) |text| if (!std.unicode.utf8ValidateSlice(text)) return false;
+    if (row.audio) |audio| if (audio.frames > std.math.maxInt(i64)) return false;
+    if (row.rating) |stars| if (stars < 1 or stars > 5) return false;
+    if (row.small) |place| if (place >= core.constants.small.places_most) return false;
+    return true;
+}
+
 pub const Library = struct {
     db: *sqlite.Db,
     statements: std.enums.EnumArray(Sql, *sqlite.Statement),
+    /// The one that stands on a row, and has the file locked for reading as long.
+    held: ?*sqlite.Statement = null,
 
     /// Over a connection that stays the caller's: it is closed after this.
     pub fn open(over: connection.Connection) Error!Library {
@@ -152,25 +178,21 @@ pub const Library = struct {
         self.* = undefined;
     }
 
-    pub const Kind = enum { drive, local };
-
-    /// The one row of a library just made, and for a drive's its one folder.
-    pub fn found(over: connection.Connection, its: ids.Uid, kind: Kind) Error!void {
-        var text: [200]u8 = undefined;
-        sqlite.execScript(over.db, std.mem.printSentinel(&text, "INSERT INTO library (id, uid) VALUES (1, {d});{s}", .{
-            signed(its.value()),
-            if (kind == .drive) std.fmt.comptimePrint("INSERT INTO root (id, uid, path, name) SELECT {d}, uid, x'', '' FROM library;", .{drive_root}) else "",
-        }, 0) catch unreachable) catch return connection.errorOf(sqlite.code(over.db));
+    pub fn uid(self: *Library) Error!ids.Uid {
+        defer self.letGo();
+        return .from(try bits(try self.ask(.uid, .{}) orelse return error.Unreadable, 0));
     }
 
-    pub fn uid(self: *Library) Error!ids.Uid {
-        const statement = sqlite.prepare(self.db, "SELECT uid FROM library") catch return self.failed();
-        defer sqlite.finalize(statement);
-        if (!(sqlite.step(statement) catch return self.failed())) return error.Unreadable;
-        return .from(@bitCast(sqlite.columnInt(statement, 0)));
+    /// Lets go of what was given back last, if it is not yet.
+    pub fn letGo(self: *Library) void {
+        if (self.held) |statement| sqlite.reset(statement);
+        self.held = null;
     }
 
     /// What follows is kept together or not at all, and is on the disk once `commit` is back.
+    /// A commit that fails may have been made all the same: after the `rollback` what is asked
+    /// says which, but a power cut may yet turn it. Until a later commit has gone well, `affirm`
+    /// for one, what either of the two names is left as it is.
     pub fn begin(self: *Library) Error!void {
         try self.run(.begin, .{});
     }
@@ -191,19 +213,22 @@ pub const Library = struct {
     pub fn nextRoot(self: *Library, after: ?u32) Error!?Root {
         const s = try self.ask(.roots, .{if (after) |id| @as(i64, id) else -1}) orelse return null;
         return .{
-            .id = try number(u32, s, 0),
-            .uid = .from(@bitCast(sqlite.columnInt(s, 1))),
-            .path = sqlite.columnBlob(s, 2),
-            .name = sqlite.columnText(s, 3),
+            .id = try count(u32, s, 0),
+            .uid = .from(try bits(s, 1)),
+            .path = try bytesOf(s, 2, .blob),
+            .name = try bytesOf(s, 3, .text),
         };
     }
 
     /// Takes a folder out, its files and their tracks with it. Inside `begin` and `commit`.
     pub fn removeRoot(self: *Library, id: u32) Error!void {
-        var after: i64 = 0;
+        var after: i64 = before_all;
         while (try self.ask(.root_tracks, .{ @as(i64, id), after })) |s| {
-            after = sqlite.columnInt(s, 0);
-            try self.run(.pending_gone, .{sqlite.columnInt(s, 1)});
+            const is = try int(s, 0);
+            // a damaged file may have them in no order, and then there is no end to them
+            if (is <= after) return error.Unreadable;
+            after = is;
+            try self.run(.pending_gone, .{try int(s, 1)});
         }
         try self.run(.root_files_remove, .{@as(i64, id)});
         try self.run(.root_remove, .{@as(i64, id)});
@@ -213,20 +238,23 @@ pub const Library = struct {
 
     /// What is known of the file there, null for one that is not in the library.
     pub fn file(self: *Library, root: u32, path: []const u8) Error!?File {
+        defer self.letGo();
         const s = try self.ask(.file, .{ @as(i64, root), Blob{ .bytes = path } }) orelse return null;
         return .{
-            .file_bytes = try number(u64, s, 0),
-            .stamp = try number(u32, s, 1),
-            .reader = try number(u32, s, 2),
-            .audio_key = if (sqlite.columnIsNull(s, 3)) null else .from(@bitCast(sqlite.columnInt(s, 3))),
-            .track = .from(@bitCast(sqlite.columnInt(s, 4))),
+            .file_bytes = try count(u64, s, 0),
+            .stamp = try count(u32, s, 1),
+            .reader = try count(u32, s, 2),
+            .audio_key = if (isNull(s, 3)) null else .from(try bits(s, 3)),
+            .track = .from(try bits(s, 4)),
         };
     }
 
     /// Takes in what was read of a file, as `row` says it and as the number `reader` read it.
     /// A track that was at another path has moved. Another track that was at this path is gone.
-    /// Inside `begin` and `commit`.
+    /// Of a row that is refused nothing is written, so a batch goes on. Inside `begin` and
+    /// `commit`.
     pub fn put(self: *Library, row: *const store.Row, reader: u32) Error!void {
+        if (!holds(row)) return error.InvalidRow;
         const root: i64 = row.root;
         const path: Blob = .{ .bytes = row.path };
         const track = signed(row.uid.value());
@@ -239,12 +267,12 @@ pub const Library = struct {
     /// The track as it now is, where only what is kept beside its file changed, as its pictures'
     /// places. Inside `begin` and `commit`.
     pub fn change(self: *Library, row: *const store.Row) Error!void {
-        if (row.path.len == 0 or !core.files.op.wellFormed(row.path)) return error.InvalidRow;
-        for (row.texts.values) |text| if (!std.unicode.utf8ValidateSlice(text)) return error.InvalidRow;
+        if (!holds(row)) return error.InvalidRow;
+        if (try self.ask(.file_is, .{ signed(row.uid.value()), @as(i64, row.root), Blob{ .bytes = row.path } }) == null) return error.Gone;
+        self.letGo();
         const s = self.statements.get(.pending_put);
-        sqlite.reset(s);
-        defer sqlite.reset(s);
         sqlite.clear(s);
+        defer sqlite.reset(s);
         try self.bind(s, 1, signed(row.uid.value()));
         for (fields, 2..) |field, i| try self.bindField(s, @intCast(i), row, field);
         if (sqlite.step(s) catch return self.failed()) return error.Unreadable;
@@ -254,60 +282,69 @@ pub const Library = struct {
     /// Inside `begin` and `commit`.
     pub fn remove(self: *Library, root: u32, path: []const u8) Error!?ids.Uid {
         const s = try self.ask(.file_remove, .{ @as(i64, root), Blob{ .bytes = path } }) orelse return null;
-        const track = sqlite.columnInt(s, 0);
-        // the statement ends before the next one writes
-        if (sqlite.step(s) catch return self.failed()) return error.Unreadable;
+        const track = try int(s, 0);
         try self.run(.pending_gone, .{track});
         return .from(@bitCast(track));
     }
 
     // --- What the store in use has not
 
-    /// The change after number `after`, null behind the last.
-    pub fn nextPending(self: *Library, after: u64) Error!?Pending {
-        return try pendingAt(try self.ask(.pending_next, .{signed(after)}) orelse return null);
+    /// The change after number `after`, null behind the last. Give null for the first.
+    pub fn nextPending(self: *Library, after: ?u64) Error!?Pending {
+        return pendingAfter(after, try self.ask(.pending_next, .{if (after) |is| signed(is) else before_all}));
+    }
+
+    /// The same, of the tracks of one sound alone.
+    pub fn nextPendingOfSound(self: *Library, key: ids.AudioKey, after: ?u64) Error!?Pending {
+        return pendingAfter(after, try self.ask(.pending_sound, .{ signed(key.value()), if (after) |is| signed(is) else before_all }));
     }
 
     /// What changed of one track, null where the store in use has it as it is.
     pub fn pendingOf(self: *Library, track: ids.Uid) Error!?Pending {
-        return try pendingAt(try self.ask(.pending_of, .{signed(track.value())}) orelse return null);
+        return pendingAfter(null, try self.ask(.pending_of, .{signed(track.value())}));
     }
 
     /// The number of the last change, 0 where there is none.
     pub fn lastPending(self: *Library) Error!u64 {
+        defer self.letGo();
         const s = try self.ask(.pending_last, .{}) orelse return 0;
-        return number(u64, s, 0);
+        return if (isNull(s, 0)) 0 else count(u64, s, 0);
     }
 
     pub fn inUse(self: *Library) Error!?InUse {
+        defer self.letGo();
         const s = try self.ask(.in_use, .{}) orelse return error.Unreadable;
-        if (sqlite.columnIsNull(s, 0)) return null;
+        if (isNull(s, 0)) return null;
         return .{
-            .store = try number(u32, s, 0),
-            .store_bytes = try number(u64, s, 1),
-            .store_hash = @bitCast(sqlite.columnInt(s, 2)),
+            .store = try count(u32, s, 0),
+            .store_bytes = try count(u64, s, 1),
+            .store_hash = try bits(s, 2),
         };
     }
 
     /// Names the store that was written with every change up to number `through` in it: from
-    /// here on it is the one in use, and those are no longer pending. In one transaction of its own.
+    /// here on it is the one in use, and those are no longer pending. Inside `begin` and `commit`.
     pub fn use(self: *Library, written: InUse, through: u64) Error!void {
-        try self.begin();
-        errdefer self.rollback();
         try self.run(.name, .{ @as(i64, written.store), signed(written.store_bytes), signed(written.store_hash) });
         try self.run(.pending_done, .{signed(through)});
-        try self.commit();
     }
 
     /// The number of the small waveforms' file, null while there is none.
     pub fn small(self: *Library) Error!?u32 {
+        defer self.letGo();
         const s = try self.ask(.small, .{}) orelse return error.Unreadable;
-        return if (sqlite.columnIsNull(s, 0)) null else try number(u32, s, 0);
+        return if (isNull(s, 0)) null else try count(u32, s, 0);
     }
 
     /// Names the small waveforms' file.
     pub fn useSmall(self: *Library, its: u32) Error!void {
         try self.run(.small_name, .{@as(i64, its)});
+    }
+
+    /// What the library says now is on the disk once this is back, whatever a commit that failed
+    /// has left: a commit of its own, which writes, as one that changes nothing would not.
+    pub fn affirm(self: *Library) Error!void {
+        try self.run(.affirm, .{});
     }
 
     // --- The statements
@@ -319,21 +356,24 @@ pub const Library = struct {
     /// Runs one that gives no row that is wanted.
     fn run(self: *Library, sql: Sql, values: anytype) Error!void {
         _ = try self.ask(sql, values);
-        sqlite.reset(self.statements.get(sql));
+        self.letGo();
     }
 
-    /// Runs one to its first row, null where it has none. The row stays until the statement is
-    /// run again.
+    /// Runs one to its first row, null where it has none. The row stays until `letGo`, which
+    /// the next one calls.
     fn ask(self: *Library, sql: Sql, values: anytype) Error!?*sqlite.Statement {
+        self.letGo();
         const s = self.statements.get(sql);
-        sqlite.reset(s);
         sqlite.clear(s);
         inline for (values, 1..) |value, i| try self.bind(s, i, value);
         if (sqlite.step(s) catch {
             const is = self.failed();
             sqlite.reset(s);
             return is;
-        }) return s;
+        }) {
+            self.held = s;
+            return s;
+        }
         sqlite.reset(s);
         return null;
     }
@@ -353,8 +393,8 @@ pub const Library = struct {
     fn bindField(self: *const Library, s: *sqlite.Statement, i: u31, row: *const store.Row, field: Field) Error!void {
         const value: ?i64 = switch (field) {
             .path => return self.bind(s, i, Blob{ .bytes = row.path }),
-            .refusal => return if (row.refusal) |word| self.bind(s, i, Text{ .bytes = word }),
-            .format => return if (row.audio) |audio| self.bind(s, i, Text{ .bytes = audio.format }),
+            .refusal => return if (row.refusal) |is| self.bind(s, i, Text{ .bytes = is.word() }),
+            .format => return if (row.audio) |audio| self.bind(s, i, Text{ .bytes = @tagName(audio.format) }),
             .title, .artist, .album, .genre, .label, .remixer, .comment, .year, .key, .producer => {
                 const text = row.texts.get(textOf(field));
                 return if (text.len != 0) self.bind(s, i, Text{ .bytes = text });
@@ -381,18 +421,44 @@ fn textOf(field: Field) tags.Field {
     return std.meta.stringToEnum(tags.Field, @tagName(field)).?;
 }
 
-/// A column's number, which a damaged file may have out of its bounds.
-fn number(comptime T: type, s: *sqlite.Statement, column: u31) Error!T {
-    const value = sqlite.columnInt(s, column);
-    if (T == u64) return @bitCast(value);
-    return std.math.cast(T, value) orelse error.Unreadable;
+// A damaged file may have anything in a column: of another kind, or out of its bounds.
+
+fn isNull(s: *sqlite.Statement, column: u31) bool {
+    return sqlite.columnType(s, column) == .null;
 }
 
-fn pendingAt(s: *sqlite.Statement) Error!Pending {
+fn int(s: *sqlite.Statement, column: u31) Error!i64 {
+    return if (sqlite.columnType(s, column) == .integer) sqlite.columnInt(s, column) else error.Unreadable;
+}
+
+/// Sixty-four bits that count nothing.
+fn bits(s: *sqlite.Statement, column: u31) Error!u64 {
+    return @bitCast(try int(s, column));
+}
+
+fn count(comptime T: type, s: *sqlite.Statement, column: u31) Error!T {
+    return std.math.cast(T, try int(s, column)) orelse error.Unreadable;
+}
+
+fn bytesOf(s: *sqlite.Statement, column: u31, kind: sqlite.Type) Error![]const u8 {
+    if (sqlite.columnType(s, column) != kind) return error.Unreadable;
+    return if (kind == .text) sqlite.columnText(s, column) else sqlite.columnBlob(s, column);
+}
+
+/// A change that was asked for as one after number `after`. One that is not would have a loop
+/// over them go on for ever.
+fn pendingAfter(after: ?u64, found: ?*sqlite.Statement) Error!?Pending {
+    const s = found orelse return null;
+    const number = try count(u64, s, 0);
+    if (number <= after orelse 0) return error.Unreadable;
     return .{
-        .number = try number(u64, s, 0),
-        .track = .from(@bitCast(sqlite.columnInt(s, 1))),
-        .row = if (sqlite.columnInt(s, 2) != 0) null else try rowAt(s),
+        .number = number,
+        .track = .from(try bits(s, 1)),
+        .row = switch (try int(s, 2)) {
+            0 => try rowAt(s),
+            1 => null,
+            else => return error.Unreadable,
+        },
     };
 }
 
@@ -403,7 +469,10 @@ fn rowAt(s: *sqlite.Statement) Error!store.Row {
             return 3 + @as(u31, @backingInt(field));
         }
         fn get(of: @This(), comptime T: type, field: Field) Error!?T {
-            return if (sqlite.columnIsNull(of.s, at(field))) null else try number(T, of.s, at(field));
+            return if (isNull(of.s, at(field))) null else try count(T, of.s, at(field));
+        }
+        fn text(of: @This(), field: Field) Error!?[]const u8 {
+            return if (isNull(of.s, at(field))) null else try bytesOf(of.s, at(field), .text);
         }
         fn place(of: @This(), field: Field) Error!?store.PackPlace {
             return store.PackPlace.from(try of.get(u64, field) orelse return null) orelse error.Unreadable;
@@ -411,20 +480,20 @@ fn rowAt(s: *sqlite.Statement) Error!store.Row {
     };
     const of: Of = .{ .s = s };
     var row: store.Row = .{
-        .uid = .from(@bitCast(sqlite.columnInt(s, 1))),
+        .uid = .from(try bits(s, 1)),
         .root = try of.get(u32, .root) orelse return error.Unreadable,
-        .path = sqlite.columnBlob(s, Of.at(.path)),
+        .path = try bytesOf(s, Of.at(.path), .blob),
         .file_bytes = try of.get(u64, .file_bytes) orelse return error.Unreadable,
         .stamp = try of.get(u32, .stamp) orelse return error.Unreadable,
-        .refusal = if (sqlite.columnIsNull(s, Of.at(.refusal))) null else sqlite.columnText(s, Of.at(.refusal)),
-        .audio = if (try of.get(u64, .audio_key)) |key| .{
-            .key = .from(key),
+        .refusal = if (try of.text(.refusal)) |word| core.refusal.Refusal.fromWord(word) orelse return error.Unreadable else null,
+        .audio = if (isNull(s, Of.at(.audio_key))) null else .{
+            .key = .from(try bits(s, Of.at(.audio_key))),
             .rate_hz = try of.get(u32, .rate_hz) orelse return error.Unreadable,
             .frames = try of.get(u64, .frames) orelse return error.Unreadable,
             .skip = try of.get(u32, .skip) orelse return error.Unreadable,
-            .format = sqlite.columnText(s, Of.at(.format)),
+            .format = std.meta.stringToEnum(core.import.Container, try of.text(.format) orelse return error.Unreadable) orelse return error.Unreadable,
             .bits = try of.get(u8, .bits),
-        } else null,
+        },
         .tempo = try of.get(u32, .tempo_micro_bpm),
         .rating = try of.get(u8, .rating),
         .small = try of.get(u32, .small),
@@ -432,9 +501,8 @@ fn rowAt(s: *sqlite.Statement) Error!store.Row {
         .rows = try of.place(.rows),
     };
     for (std.enums.values(tags.Field)) |field|
-        row.texts.set(field, sqlite.columnText(s, Of.at(std.meta.stringToEnum(Field, @tagName(field)).?)));
-    if (row.path.len == 0 or !core.files.op.wellFormed(row.path)) return error.Unreadable;
-    return row;
+        row.texts.set(field, try of.text(std.meta.stringToEnum(Field, @tagName(field)).?) orelse "");
+    return if (holds(&row)) row else error.Unreadable;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -448,14 +516,13 @@ const Held = struct {
     over: connection.Connection,
     library: Library,
 
-    fn make(kind: Library.Kind, uid: u64) !Held {
+    fn make(on: connection.On, uid: u64) !Held {
         try sqlite.startForTests();
         var tmp = testing.tmpDir(.{});
         errdefer tmp.cleanup();
         var buffer: [std.fs.max_path_bytes]u8 = undefined;
-        const over = try connection.create(try pathIn(&tmp, &buffer), null, settings);
+        const over = try connection.create(try pathIn(&tmp, &buffer), null, settings, .from(uid), on);
         errdefer over.close();
-        try Library.found(over, .from(uid), kind);
         return .{ .tmp = tmp, .over = over, .library = try .open(over) };
     }
 
@@ -488,7 +555,7 @@ fn rowOf(uid: u64, path: []const u8, title: []const u8) store.Row {
         .path = path,
         .file_bytes = 1 << 33,
         .stamp = std.math.maxInt(u32),
-        .audio = .{ .key = .from(uid ^ 0xF0F0_0000_0000_0000), .rate_hz = 96_000, .frames = 1 << 33, .skip = 1105, .format = "flac", .bits = 24 },
+        .audio = .{ .key = .from(uid ^ 0xF0F0_0000_0000_0000), .rate_hz = 96_000, .frames = 1 << 33, .skip = 1105, .format = .flac, .bits = 24 },
         .tempo = 128_000_000,
         .rating = 4,
         .small = 7,
@@ -503,12 +570,10 @@ fn rowOf(uid: u64, path: []const u8, title: []const u8) store.Row {
 fn expectRow(wanted: store.Row, is: store.Row) !void {
     try testing.expectEqualStrings(wanted.path, is.path);
     for (std.enums.values(tags.Field)) |field| try testing.expectEqualStrings(wanted.texts.get(field), is.texts.get(field));
-    if (wanted.refusal) |word| try testing.expectEqualStrings(word, is.refusal.?) else try testing.expectEqual(null, is.refusal);
     var a = wanted;
     var b = is;
     inline for (.{ &a, &b }) |row| {
         row.path = "";
-        row.refusal = null;
         row.texts = .initFill("");
     }
     try testing.expectEqualDeep(a, b);
@@ -519,7 +584,7 @@ test "a file taken in is known by its place, and its track waits whole, after th
     defer held.end();
     const library = &held.library;
     const full = rowOf(1 << 63 | 5, "H\xffuse/one.mp3", "One");
-    const bare: store.Row = .{ .uid = .from(3), .root = 0, .path = "two.wav", .file_bytes = 0, .stamp = 0, .refusal = "empty", .audio = null };
+    const bare: store.Row = .{ .uid = .from(3), .root = 0, .path = "two.wav", .file_bytes = 0, .stamp = 0, .refusal = .empty, .audio = null };
     try library.begin();
     try library.put(&full, 4);
     try library.put(&bare, 4);
@@ -530,7 +595,7 @@ test "a file taken in is known by its place, and its track waits whole, after th
     try testing.expectEqual(null, (try library.file(0, bare.path)).?.audio_key);
     for ([_]struct { u32, []const u8 }{ .{ 1, "two.wav" }, .{ 0, "two.wa" }, .{ 0, "TWO.wav" }, .{ 0, "" } }) |is|
         try testing.expectEqual(null, try library.file(is[0], is[1]));
-    const first = (try library.nextPending(0)).?;
+    const first = (try library.nextPending(null)).?;
     try testing.expectEqual(full.uid, first.track);
     try expectRow(full, first.row.?);
     const second = (try library.nextPending(first.number)).?;
@@ -566,13 +631,13 @@ test "a file read again, moved, replaced and gone: its track follows, and one th
     try testing.expectEqual(null, try library.file(0, "b.mp3"));
     try testing.expectEqual(null, (try library.pendingOf(.from(3))).?.row);
     try library.commit();
-    var count: u32 = 0;
-    var after: u64 = 0;
-    while (try library.nextPending(after)) |is| : (count += 1) {
-        try testing.expect(is.number > after);
+    var seen: u32 = 0;
+    var after: ?u64 = null;
+    while (try library.nextPending(after)) |is| : (seen += 1) {
+        try testing.expect(is.number > after orelse 0);
         after = is.number;
     }
-    try testing.expectEqual(3, count);
+    try testing.expectEqual(3, seen);
 }
 
 test "a store that is named takes the changes that were in it, and no later one" {
@@ -591,13 +656,17 @@ test "a store that is named takes the changes that were in it, and no later one"
     try library.commit();
     const files: InUse = .{ .store = 4, .store_bytes = 1 << 40, .store_hash = std.math.maxInt(u64) };
     try library.useSmall(2);
+    try library.begin();
     try library.use(files, through);
+    try library.commit();
     try held.again();
     try testing.expectEqual(files, (try library.inUse()).?);
     try testing.expectEqualStrings("A again", (try library.pendingOf(.from(1))).?.row.?.texts.get(.title));
     try testing.expectEqual(null, try library.pendingOf(.from(2)));
     try testing.expect((try library.pendingOf(.from(3))) != null);
+    try library.begin();
     try library.use(.{ .store = 5, .store_bytes = 1, .store_hash = 0 }, try library.lastPending());
+    try library.commit();
     try testing.expectEqual(0, try library.lastPending());
     try testing.expectEqual(2, try library.small());
     // a number is never given twice, though none is left
@@ -608,7 +677,7 @@ test "a store that is named takes the changes that were in it, and no later one"
 }
 
 test "folders: in order, one path once, and one taken out takes its files and their tracks" {
-    var held: Held = try .make(.local, 1);
+    var held: Held = try .make(.computer, 1);
     defer held.end();
     const library = &held.library;
     try testing.expectEqual(null, try library.nextRoot(null));
@@ -665,12 +734,114 @@ test "what was not committed is not there, and a damaged row is an error" {
     try library.begin();
     try library.put(&rowOf(1, "a.mp3", "A"), 1);
     try library.commit();
-    for ([_][]const u8{ "whole = 1", "root = -1", "stamp = 4294967296", "path = x'2F61'", "path = x''", "rate_hz = NULL", "file_bytes = NULL" }) |change| {
+    const damages = [_][]const u8{
+        "whole = 1",         "root = -1",      "root = NULL",                 "stamp = 4294967296", "path = x'2F61'",
+        "path = x''",        "path = 'a.mp3'", "rate_hz = NULL",              "frames = -1",        "file_bytes = NULL",
+        "file_bytes = 1.5",  "title = x'FF'",  "title = CAST(x'FF' AS TEXT)", "format = 'ogg'",     "format = NULL",
+        "refusal = 'vexed'", "rating = 0",     "rating = 6",                  "small = 16777216",   "audio_key = 'x'",
+        "bits = 256",        "number = 0",     "number = -5",
+    };
+    for (damages) |change| {
         var sql: [200]u8 = undefined;
         try library.begin();
+        defer library.rollback();
         try sqlite.exec(held.over.db, try std.fmt.bufPrint(&sql, "UPDATE pending SET {s}", .{change}));
-        try testing.expectError(error.Unreadable, library.nextPending(0));
-        library.rollback();
+        testing.expectError(error.Unreadable, library.nextPending(null)) catch |e| {
+            std.debug.print("{s}\n", .{change});
+            return e;
+        };
     }
-    try testing.expect(try library.nextPending(0) != null);
+    try testing.expect(try library.nextPending(null) != null);
+    for ([_][]const u8{ "store = -1", "store = 'x'", "store_bytes = -1", "store_hash = 'x'" }) |change| {
+        var sql: [200]u8 = undefined;
+        try library.begin();
+        defer library.rollback();
+        try sqlite.exec(held.over.db, try std.fmt.bufPrint(&sql, "UPDATE library SET store = 1, store_bytes = 1, store_hash = 1", .{}));
+        try testing.expect(try library.inUse() != null);
+        try sqlite.exec(held.over.db, try std.fmt.bufPrint(&sql, "UPDATE library SET {s}", .{change}));
+        try testing.expectError(error.Unreadable, library.inUse());
+    }
+}
+
+test "a track that no store can have is refused with nothing of it written, and the batch goes on" {
+    var held: Held = try .make(.drive, 1);
+    defer held.end();
+    const library = &held.library;
+    try library.begin();
+    try library.put(&rowOf(1, "a.mp3", "A"), 1);
+    // each at the place of the first one, which would be gone if any of it were written
+    var bad: store.Row = undefined;
+    const Spoil = struct {
+        fn text(row: *store.Row) void {
+            row.texts.set(.comment, "\xff");
+        }
+        fn size(row: *store.Row) void {
+            row.file_bytes = 1 << 63;
+        }
+        fn frames(row: *store.Row) void {
+            row.audio.?.frames = 1 << 63;
+        }
+        fn none(row: *store.Row) void {
+            row.rating = 0;
+        }
+        fn six(row: *store.Row) void {
+            row.rating = 6;
+        }
+        fn place(row: *store.Row) void {
+            row.small = core.constants.small.places_most;
+        }
+    };
+    for ([_]*const fn (*store.Row) void{ Spoil.text, Spoil.size, Spoil.frames, Spoil.none, Spoil.six, Spoil.place }) |spoil| {
+        bad = rowOf(2, "a.mp3", "B");
+        spoil(&bad);
+        try testing.expectError(error.InvalidRow, library.put(&bad, 1));
+    }
+    // and one that is not the file's any more brings none back
+    try testing.expectError(error.Gone, library.change(&rowOf(1, "b.mp3", "A")));
+    try testing.expectError(error.Gone, library.change(&rowOf(2, "a.mp3", "A")));
+    try library.put(&rowOf(3, "c.mp3", "C"), 1);
+    try library.commit();
+    try testing.expectEqual(1, (try library.file(0, "a.mp3")).?.track.value());
+    try expectRow(rowOf(1, "a.mp3", "A"), (try library.pendingOf(.from(1))).?.row.?);
+    try testing.expectEqual(null, try library.pendingOf(.from(2)));
+    try testing.expect(try library.pendingOf(.from(3)) != null);
+}
+
+test "nothing that was asked keeps another program from writing, nor a commit that it stopped once" {
+    var held: Held = try .make(.drive, 1);
+    defer held.end();
+    const library = &held.library;
+    try library.begin();
+    try library.put(&rowOf(1, "a.mp3", "A"), 1);
+    try library.commit();
+    var buffer: [std.fs.max_path_bytes]u8 = undefined;
+    const other = try connection.open(try Held.pathIn(&held.tmp, &buffer), .{}, settings);
+    defer other.close();
+    const write = "UPDATE library SET turn = turn + 1";
+    _ = try library.uid();
+    try sqlite.exec(other.db, write);
+    _ = try library.inUse();
+    _ = try library.small();
+    _ = try library.lastPending();
+    _ = try library.file(0, "a.mp3");
+    try sqlite.exec(other.db, write);
+    // a row that is given back holds it, until it is let go
+    _ = try library.nextPending(null);
+    try testing.expectError(error.Sqlite, sqlite.exec(other.db, write));
+    library.letGo();
+    try sqlite.exec(other.db, write);
+    // another program reads as this one commits
+    const reading = try sqlite.prepare(other.db, "SELECT uid FROM library");
+    defer sqlite.finalize(reading);
+    try testing.expect(try sqlite.step(reading));
+    try library.begin();
+    try library.put(&rowOf(2, "b.mp3", "B"), 1);
+    try testing.expectError(error.Busy, library.commit());
+    library.rollback();
+    sqlite.reset(reading);
+    try testing.expectEqual(null, try library.file(0, "b.mp3"));
+    try library.begin();
+    try library.put(&rowOf(2, "b.mp3", "B"), 1);
+    try library.commit();
+    try testing.expect(try library.file(0, "b.mp3") != null);
 }

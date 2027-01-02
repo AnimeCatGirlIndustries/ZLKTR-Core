@@ -27,8 +27,7 @@ pub const Error = error{
     StoreDamaged,
     /// The store is of another form: the library is made anew.
     AnotherForm,
-    /// A file could not be read, written or brought onto the disk. Nothing is named that was
-    /// not.
+    /// A file could not be read, written or brought onto the disk.
     FilesFailed,
     /// The disk has no more room, and as `FilesFailed`.
     NoSpace,
@@ -68,11 +67,35 @@ pub const Picture = struct {
     body: []const u8,
 };
 
-/// What was made of one track's sound, each null for what was not.
+/// What was made of a sound, each null for what was not.
 pub const Pictures = struct {
     whole: ?Picture = null,
     rows: ?Picture = null,
     small: ?*const small.Waveform = null,
+};
+
+/// Where the pictures of a sound are, each null for one that there is not.
+pub const Places = struct {
+    whole: ?store.PackPlace = null,
+    rows: ?store.PackPlace = null,
+    small: ?u32 = null,
+
+    pub fn of(row: *const store.Row) Places {
+        return .{ .whole = row.whole, .rows = row.rows, .small = row.small };
+    }
+
+    pub fn into(self: Places, row: *store.Row) void {
+        row.whole, row.rows, row.small = .{ self.whole, self.rows, self.small };
+    }
+
+    /// With those of `other` where this has none.
+    fn orThoseOf(self: Places, other: *const store.Row) Places {
+        return .{ .whole = self.whole orelse other.whole, .rows = self.rows orelse other.rows, .small = self.small orelse other.small };
+    }
+
+    fn all(self: Places) bool {
+        return self.whole != null and self.rows != null and self.small != null;
+    }
 };
 
 const Names = struct {
@@ -97,39 +120,53 @@ const Names = struct {
     }
 };
 
+/// Brings what was written to a file, or the names of a folder, onto the disk.
+const Sync = *const fn (Io, File) Error!void;
+
 pub const Keeper = struct {
     gpa: Allocator,
     io: Io,
+    sync: Sync,
     dir: Io.Dir,
     library: *Library,
     uid: ids.Uid,
     lock: File,
+    /// The store in use, open once it was asked for.
+    store: ?Open = null,
     small_number: u32,
     small_file: File,
     /// A bit a place of the small waveforms' file that a track had when the store in use was
     /// written, or got since. So one is written over only once no store and no change names it.
     taken: std.DynamicBitSetUnmanaged = .{},
-    /// The pack that is filled, and where its last entry that was named ends.
-    filling: u16 = 1,
+    /// The pack that is filled, and where its last entry that was named ends. One above the
+    /// greatest number when there is no more room.
+    filling: u32 = 1,
     filled: u64 = 0,
     pack_file: ?File = null,
     /// Where an entry's head is built.
     head: *[pack.head_room]u8,
+    /// A commit failed, and whether it was made is known only to the disk.
+    unsure: bool = false,
 
     /// Takes the library's files into its care, and gives its tracks. `dir` is the folder that
     /// has the database, opened to be listed. `library` and `dir` stay the caller's and outlive
     /// the keeper. A file there with a name of these that the library does not name is removed.
     pub fn open(gpa: Allocator, io: Io, dir: Io.Dir, library: *Library) Error!struct { Keeper, Rows } {
+        return openWith(gpa, io, fullSync, dir, library);
+    }
+
+    fn openWith(gpa: Allocator, io: Io, sync: Sync, dir: Io.Dir, library: *Library) Error!struct { Keeper, Rows } {
         const lock = dir.createFile(io, Names.lock, .{ .truncate = false, .lock = .exclusive, .lock_nonblocking = true }) catch |e|
             return if (e == error.WouldBlock) error.Held else failure(e);
         errdefer lock.close(io);
-        var rows = try load(gpa, io, dir, library);
-        errdefer rows.deinit(gpa);
+        var its_rows = try load(gpa, io, dir, library);
+        errdefer its_rows.deinit(gpa);
         const head = try gpa.create([pack.head_room]u8);
         errdefer gpa.destroy(head);
         var self: Keeper = .{
             .gpa = gpa,
             .io = io,
+            .sync = sync,
             .dir = dir,
             .library = library,
             .uid = try library.uid(),
@@ -141,13 +178,13 @@ pub const Keeper = struct {
         errdefer self.taken.deinit(gpa);
         try self.openSmall();
         errdefer self.small_file.close(io);
-        try self.survey(&.{ rows.list, rows.replaced });
-        try self.sweep(&.{ rows.list, rows.replaced });
-        return .{ self, rows };
+        try self.tidy(&its_rows);
+        return .{ self, its_rows };
     }
 
     pub fn close(self: *Keeper) void {
-        if (self.pack_file) |file| file.close(self.io);
+        self.dropStore();
+        self.dropPack();
         self.small_file.close(self.io);
         self.lock.close(self.io);
         self.taken.deinit(self.gpa);
@@ -155,36 +192,63 @@ pub const Keeper = struct {
         self.* = undefined;
     }
 
-    /// Writes what was made of a track's sound and then names it: in `row`, which is the track
-    /// as it is, and in the library. What it had of the same kind is named no more. On an error
-    /// the library and `row` are as they were. Not between the library's `begin` and `commit`.
-    pub fn keep(self: *Keeper, row: *store.Row, made: Pictures) Error!void {
-        const key = row.audio.?.key;
+    /// The library's tracks as they now are. After an error a program has what it has from here.
+    pub fn rows(self: *Keeper, gpa: Allocator) Error!Rows {
+        return load(gpa, self.io, self.dir, self.library);
+    }
+
+    /// Takes in what was read of a file, as `Library.put`, and gives the track the pictures that
+    /// the library has of its sound: those that `row` names count for nothing. Gives where they
+    /// are, all null for a sound that there are none of. Inside the library's `begin` and `commit`.
+    pub fn put(self: *Keeper, row: *const store.Row, reader: u32) Error!Places {
+        const places: Places = if (row.audio) |audio| try self.placesOf(audio.key) else .{};
         var as = row.*;
-        const before = .{ self.filling, self.filled };
-        errdefer {
-            // what was written is named by nothing, and is written over
-            if (self.filling != before[0]) self.dropPack();
-            self.filling, self.filled = before;
-        }
-        if (made.whole) |picture| as.whole = try self.putEntry(key, .whole, picture);
-        if (made.rows) |picture| as.rows = try self.putEntry(key, .rows, picture);
-        if (made.whole != null or made.rows != null) try fullSync(self.io, self.pack_file.?);
-        if (made.small) |waveform| {
-            const number = try self.freePlace();
-            self.small_file.writePositionalAll(self.io, &small.seal(key, waveform), small.placeAt(number)) catch |e| return failure(e);
-            try fullSync(self.io, self.small_file);
-            self.taken.set(number);
-            as.small = number;
-        }
-        errdefer if (made.small != null) self.taken.unset(as.small.?);
-        try self.library.begin();
+        places.into(&as);
+        try self.library.put(&as, reader);
+        return places;
+    }
+
+    /// Writes what was made of a sound, and then names it in every track that has the sound, as
+    /// each now is in the library. What they had of the same kind is named no more. Gives where
+    /// its pictures are; `Gone` where no track has the sound any more, and nothing is written.
+    /// After another error each track has what it had or what it was to have, whole: `rows`
+    /// says which. Not between the library's `begin` and `commit`.
+    pub fn keep(self: *Keeper, key: ids.AudioKey, made: Pictures) Error!Places {
+        var arena: std.heap.ArenaAllocator = .init(self.gpa);
+        defer arena.deinit();
+        const tracks = try self.tracksOf(arena.allocator(), key);
+        if (tracks.len == 0) return error.Gone;
+        var places: Places = .{};
+        for (tracks) |*row| places = places.orThoseOf(row);
         {
+            const before = .{ self.filling, self.filled };
+            var got: ?u32 = null;
+            // up to the commit what was written is named by nothing, and is written over
+            errdefer {
+                if (self.filling != before[0]) self.dropPack();
+                self.filling, self.filled = before;
+                if (got) |number| self.taken.unset(number);
+            }
+            if (made.whole) |picture| places.whole = try self.putEntry(key, .whole, picture);
+            if (made.rows) |picture| places.rows = try self.putEntry(key, .rows, picture);
+            if (made.whole != null or made.rows != null) try self.sync(self.io, self.pack_file.?);
+            if (made.small) |waveform| {
+                const number = try self.freePlace();
+                self.small_file.writePositionalAll(self.io, &small.seal(key, waveform), small.placeAt(number)) catch |e| return failure(e);
+                try self.sync(self.io, self.small_file);
+                self.taken.set(number);
+                got = number;
+                places.small = number;
+            }
+            try self.library.begin();
             errdefer self.library.rollback();
-            try self.library.change(&as);
-            try self.library.commit();
+            for (tracks) |*row| {
+                places.into(row);
+                try self.library.change(row);
+            }
         }
-        row.* = as;
+        try self.commit();
+        return places;
     }
 
     /// Writes the library's tracks as a new store, every change in it, and removes the one
@@ -193,12 +257,22 @@ pub const Keeper = struct {
     pub fn settle(self: *Keeper, articles: core.sortkey.Articles) Error!void {
         const was = try self.library.inUse();
         if (was != null and try self.library.lastPending() == 0) return;
-        var rows = try load(self.gpa, self.io, self.dir, self.library);
-        defer rows.deinit(self.gpa);
-        const number = try self.next(.tracks, if (was) |is| is.store else 0);
-        try self.library.use(try self.writeStore(number, rows.list, articles), rows.through);
-        try self.survey(&.{rows.list});
-        try self.sweep(&.{rows.list});
+        var its_rows = try self.rows(self.gpa);
+        defer its_rows.deinit(self.gpa);
+        // what a failed one before this has left is not to fill the disk
+        if (self.unsure) try self.tidy(&its_rows);
+        const written = try self.writeStore(if (was) |is| is.store else 0, its_rows.list, articles);
+        {
+            errdefer self.remove(.tracks, written.store);
+            try self.library.begin();
+            errdefer self.library.rollback();
+            try self.library.use(written, its_rows.through);
+        }
+        try self.commit();
+        self.unsure = false;
+        self.dropStore();
+        try self.survey(&.{its_rows.list});
+        try self.sweep(&.{its_rows.list}, written.store);
     }
 
     // --- Reading
@@ -211,7 +285,7 @@ pub const Keeper = struct {
     }
 
     pub const Entry = struct {
-        head: pack.Head,
+        what: pack.What,
         /// The caller's to free.
         body: []u8,
     };
@@ -228,12 +302,85 @@ pub const Keeper = struct {
         for (0..if (whole) head.blocks() else 0) |i| {
             const from = i * pack.block_bytes;
             if (!head.passes(@intCast(i), body[from..][0..head.blockBytes(@intCast(i))])) break;
-        } else if (whole) return .{ .head = head, .body = body };
+        } else if (whole) return .{ .what = head.what, .body = body };
         gpa.free(body);
         return null;
     }
 
     // --- Within
+
+    /// Where a commit fails it may have been made all the same, and a power cut may turn it
+    /// back. So nothing that either state names is let go until another has gone well.
+    fn commit(self: *Keeper) Error!void {
+        self.library.commit() catch |e| {
+            self.library.rollback();
+            self.unsure = true;
+            return e;
+        };
+    }
+
+    /// Lets go of what the library, whose rows these are, names no more.
+    fn tidy(self: *Keeper, its: *const Rows) Error!void {
+        try self.library.affirm();
+        self.unsure = false;
+        try self.survey(&.{ its.list, its.replaced });
+        try self.sweep(&.{ its.list, its.replaced }, if (try self.library.inUse()) |is| is.store else null);
+    }
+
+    /// The store in use, null while there is none.
+    fn inUse(self: *Keeper) Error!?*const Open {
+        const is = try self.library.inUse();
+        if (self.store) |*has| if (is != null and has.number == is.?.store) return has;
+        self.dropStore();
+        self.store = try .of(self.gpa, self.io, self.dir, is orelse return null);
+        return &self.store.?;
+    }
+
+    fn dropStore(self: *Keeper) void {
+        if (self.store) |is| is.file.close(self.io);
+        self.store = null;
+    }
+
+    /// Where the pictures of a sound are, from whatever still names them.
+    fn placesOf(self: *Keeper, key: ids.AudioKey) Error!Places {
+        var places: Places = .{};
+        var after: ?u64 = null;
+        while (try self.library.nextPendingOfSound(key, after)) |is| : (after = is.number) {
+            if (is.row) |*row| places = places.orThoseOf(row);
+            if (places.all()) return places;
+        }
+        const of = try self.inUse() orelse return places;
+        const source: Source = .{ .io = self.io, .file = of.file };
+        var found = of.store.byAudio(source, key) catch |e| return Source.failed(e);
+        while (found.next(&of.store, source) catch |e| return Source.failed(e)) |n| {
+            var arena: std.heap.ArenaAllocator = .init(self.gpa);
+            defer arena.deinit();
+            const row = rowOf(&of.store.table, source, arena.allocator(), n) catch |e| return Source.failed(e);
+            places = places.orThoseOf(&row);
+            if (places.all()) break;
+        }
+        return places;
+    }
+
+    /// The tracks of a sound as they now are. Of those that only the store has, the first
+    /// `constants.store.matches_most`: what more there are keep what they have.
+    fn tracksOf(self: *Keeper, a: Allocator, key: ids.AudioKey) Error![]store.Row {
+        var tracks: std.ArrayList(store.Row) = .empty;
+        var after: ?u64 = null;
+        while (try self.library.nextPendingOfSound(key, after)) |is| : (after = is.number) {
+            var row = is.row orelse continue;
+            try own(a, &row);
+            try tracks.append(a, row);
+        }
+        const of = try self.inUse() orelse return tracks.items;
+        const source: Source = .{ .io = self.io, .file = of.file };
+        var found = of.store.byAudio(source, key) catch |e| return Source.failed(e);
+        while (found.next(&of.store, source) catch |e| return Source.failed(e)) |n| {
+            const row = rowOf(&of.store.table, source, a, n) catch |e| return Source.failed(e);
+            if (try self.library.pendingOf(row.uid) == null) try tracks.append(a, row);
+        }
+        return tracks.items;
+    }
 
     /// The head of an entry and its pack, which the caller closes. Null where there is none.
     fn headAt(self: *Keeper, at: store.PackPlace) Error!?struct { pack.Head, File } {
@@ -257,12 +404,12 @@ pub const Keeper = struct {
         std.debug.assert(picture.what.key == key and picture.what.kind == kind);
         const entry: pack.Entry = .of(picture.what, picture.body, self.head);
         while (true) {
+            if (self.filling > core.constants.store.packs_most) return error.Full;
             const file = self.pack_file orelse try self.openPack();
             const size = file.length(self.io) catch |e| return failure(e);
             const place = pack.place(self.filled, size, entry.len()) orelse {
                 // an entry before this one in the same hand-over is in the full pack
-                try fullSync(self.io, file);
-                if (self.filling == core.constants.store.packs_most) return error.Full;
+                try self.sync(self.io, file);
                 self.dropPack();
                 self.filling += 1;
                 self.filled = 0;
@@ -275,7 +422,7 @@ pub const Keeper = struct {
                 at += part.len;
             }
             self.filled = at;
-            return .{ .pack = self.filling, .at = place.at };
+            return .{ .pack = @intCast(self.filling), .at = place.at };
         }
     }
 
@@ -310,11 +457,10 @@ pub const Keeper = struct {
                 file.close(self.io);
             } else |e| if (e != error.FileNotFound) return failure(e);
         }
-        const number = try self.next(.waveforms, named orelse 0);
-        const file = self.dir.createFile(self.io, Names.of(.waveforms, number, &buffer), .{ .read = true, .exclusive = true }) catch |e| return failure(e);
+        const number, const file = try self.createNext(.waveforms, named orelse 0);
         errdefer file.close(self.io);
         file.writePositionalAll(self.io, &small.head(self.uid), 0) catch |e| return failure(e);
-        try fullSync(self.io, file);
+        // its head goes onto the disk with the first waveform. One without is begun again
         try self.syncDir();
         try self.library.useSmall(number);
         self.small_number = number;
@@ -339,49 +485,47 @@ pub const Keeper = struct {
     /// Which places the tracks have, and where the pack that is filled ends.
     fn survey(self: *Keeper, all: []const []const store.Row) Error!void {
         var most: u32 = 0;
-        var last: store.PackPlace = .{ .pack = 1, .at = 0 };
-        var any = false;
-        for (all) |rows| for (rows) |*row| {
+        var last: ?store.PackPlace = null;
+        for (all) |tracks| for (tracks) |*row| {
             if (row.small) |number| most = @max(most, number + 1);
             inline for (.{ row.whole, row.rows }) |place| if (place) |is| {
-                if (!any or is.value() > last.value()) last = is;
-                any = true;
+                if (last == null or is.value() > last.?.value()) last = is;
             };
         };
-        if (most > core.constants.small.places_most) return error.StoreDamaged;
         self.taken.unsetAll();
         try self.taken.resize(self.gpa, most, false);
-        for (all) |rows| for (rows) |*row| if (row.small) |number| self.taken.set(number);
+        for (all) |tracks| for (tracks) |*row| if (row.small) |number| self.taken.set(number);
 
+        var filling: u32 = 1;
         var filled: u64 = 0;
-        if (any) {
-            if (try self.headAt(last)) |is| {
+        if (last) |place| {
+            if (try self.headAt(place)) |is| {
                 is[1].close(self.io);
-                filled = last.at + is[0].layout().entry_bytes;
+                filling = place.pack;
+                filled = place.at + is[0].layout().entry_bytes;
             } else {
                 // where that one ends cannot be told, so nothing goes behind it
-                if (last.pack == core.constants.store.packs_most) return error.Full;
-                last = .{ .pack = last.pack + 1, .at = 0 };
+                filling = @as(u32, place.pack) + 1;
             }
         }
-        if (self.filling != last.pack) self.dropPack();
-        self.filling = last.pack;
+        if (self.filling != filling) self.dropPack();
+        self.filling = filling;
         self.filled = filled;
     }
 
-    /// Removes the files of a name of these that the library names no more.
-    fn sweep(self: *Keeper, all: []const []const store.Row) Error!void {
-        const in_use = try self.library.inUse();
-        var packs: std.StaticBitSet(core.constants.store.packs_most + 1) = .empty;
+    /// Removes the files of a name of these that the library names no more. One that cannot be
+    /// removed stays until the next time, and is no error.
+    fn sweep(self: *Keeper, all: []const []const store.Row, in_use: ?u32) Io.Cancelable!void {
+        var packs: std.StaticBitSet(core.constants.store.packs_most + 2) = .empty;
         packs.set(self.filling);
-        for (all) |rows| for (rows) |*row| inline for (.{ row.whole, row.rows }) |place| if (place) |is| packs.set(is.pack);
+        for (all) |tracks| for (tracks) |*row| inline for (.{ row.whole, row.rows }) |place| if (place) |is| packs.set(is.pack);
         // a listing may pass over a name once another was removed, so it begins again then
         again: while (true) {
             var names = self.dir.iterate();
-            while (names.next(self.io) catch |e| return failure(e)) |is| {
+            while (names.next(self.io) catch |e| return if (e == error.Canceled) error.Canceled else {}) |is| {
                 if (is.kind != .file) continue;
                 const old = if (Names.number(.tracks, is.name)) |number|
-                    in_use == null or in_use.?.store != number
+                    in_use != number
                 else if (Names.number(.waveforms, is.name)) |number|
                     self.small_number != number
                 else if (Names.number(.pack, is.name)) |number|
@@ -389,35 +533,43 @@ pub const Keeper = struct {
                 else
                     false;
                 if (!old) continue;
-                self.dir.deleteFile(self.io, is.name) catch |e| return failure(e);
+                self.dir.deleteFile(self.io, is.name) catch |e| if (e == error.Canceled) return error.Canceled else continue;
                 continue :again;
             }
             return;
         }
     }
 
-    /// A number greater than `named` and than that of any file there.
-    fn next(self: *Keeper, kind: Names.Kind, named: u32) Error!u32 {
-        var most = named;
-        var names = self.dir.iterate();
-        while (names.next(self.io) catch |e| return failure(e)) |is| most = @max(most, Names.number(kind, is.name) orelse 0);
-        return std.math.add(u32, most, 1) catch error.Full;
+    fn remove(self: *Keeper, kind: Names.Kind, number: u32) void {
+        var buffer: [32]u8 = undefined;
+        self.dir.deleteFile(self.io, Names.of(kind, number, &buffer)) catch {};
     }
 
-    fn writeStore(self: *Keeper, number: u32, rows: []const store.Row, articles: core.sortkey.Articles) Error!trial.InUse {
-        if (rows.len > core.constants.arrow.rows_most) return error.Full;
-        const work = try self.gpa.alloc(store.Work, rows.len);
+    /// A new file, whose number is greater than `named` and is no other's.
+    fn createNext(self: *Keeper, kind: Names.Kind, named: u32) Error!struct { u32, File } {
+        var number = named;
+        while (true) {
+            number = std.math.add(u32, number, 1) catch return error.Full;
+            var buffer: [32]u8 = undefined;
+            const file = self.dir.createFile(self.io, Names.of(kind, number, &buffer), .{ .read = true, .exclusive = true }) catch |e|
+                if (e == error.PathAlreadyExists) continue else return failure(e);
+            return .{ number, file };
+        }
+    }
+
+    fn writeStore(self: *Keeper, named: u32, tracks: []const store.Row, articles: core.sortkey.Articles) Error!trial.InUse {
+        if (tracks.len > core.constants.arrow.rows_most) return error.Full;
+        const work = try self.gpa.alloc(store.Work, tracks.len);
         defer self.gpa.free(work);
         const scratch = try self.gpa.create([store.metadata_bytes]u8);
         defer self.gpa.destroy(scratch);
         const buffer = try self.gpa.alloc(u8, constants.write_bytes);
         defer self.gpa.free(buffer);
-        var name: [32]u8 = undefined;
-        const file = self.dir.createFile(self.io, Names.of(.tracks, number, &name), .{ .exclusive = true }) catch |e| return failure(e);
+        const number, const file = try self.createNext(.tracks, named);
+        errdefer self.remove(.tracks, number);
         defer file.close(self.io);
-        errdefer self.dir.deleteFile(self.io, Names.of(.tracks, number, &name)) catch {};
         var sink: Sink = .{ .io = self.io, .file = file, .buffer = buffer };
-        const bytes = store.write(&sink, rows, work, articles, scratch) catch |e| return switch (e) {
+        const bytes = store.write(&sink, tracks, work, articles, scratch) catch |e| return switch (e) {
             error.TooLong => error.Full,
             // none came in so
             error.InvalidUtf8 => error.Unreadable,
@@ -425,13 +577,13 @@ pub const Keeper = struct {
         };
         try sink.flush();
         std.debug.assert(bytes == sink.at);
-        try fullSync(self.io, file);
+        try self.sync(self.io, file);
         try self.syncDir();
         return .{ .store = number, .store_bytes = bytes, .store_hash = sink.hash.final() };
     }
 
     fn syncDir(self: *Keeper) Error!void {
-        try fullSync(self.io, .{ .handle = self.dir.handle, .flags = .{ .nonblocking = false } });
+        try self.sync(self.io, .{ .handle = self.dir.handle, .flags = .{ .nonblocking = false } });
     }
 };
 
@@ -470,18 +622,19 @@ fn load(gpa: Allocator, io: Io, dir: Io.Dir, library: *Library) Error!Rows {
     const a = arena.allocator();
     var changes: std.ArrayList(trial.Pending) = .empty;
     defer changes.deinit(gpa);
-    var through: u64 = 0;
-    while (try library.nextPending(through)) |is| {
+    var through: ?u64 = null;
+    while (try library.nextPending(through)) |is| : (through = is.number) {
         var change = is;
         if (change.row) |*row| try own(a, row);
         try changes.append(gpa, change);
-        through = is.number;
     }
     std.mem.sortUnstable(trial.Pending, changes.items, {}, struct {
         fn lessThan(_: void, x: trial.Pending, y: trial.Pending) bool {
             return x.track.value() < y.track.value();
         }
     }.lessThan);
+    // a damaged file may have a track twice
+    if (changes.items.len > 1) for (changes.items[1..], changes.items[0 .. changes.items.len - 1]) |is, before| if (is.track == before.track) return error.Unreadable;
 
     const old: []const store.Row = if (try library.inUse()) |is| try readStore(a, gpa, io, dir, is) else &.{};
     var list: std.ArrayList(store.Row) = try .initCapacity(a, old.len + changes.items.len);
@@ -496,13 +649,11 @@ fn load(gpa: Allocator, io: Io, dir: Io.Dir, library: *Library) Error!Rows {
         if (change.row) |row| list.appendAssumeCapacity(row);
     }
     list.appendSliceAssumeCapacity(old[n..]);
-    return .{ .arena = arena.state, .list = list.items, .replaced = replaced.items, .through = through };
+    return .{ .arena = arena.state, .list = list.items, .replaced = replaced.items, .through = through orelse 0 };
 }
 
 fn own(a: Allocator, row: *store.Row) Allocator.Error!void {
     row.path = try a.dupe(u8, row.path);
-    if (row.refusal) |word| row.refusal = try a.dupe(u8, word);
-    if (row.audio) |*audio| audio.format = try a.dupe(u8, audio.format);
     for (&row.texts.values) |*text| text.* = try a.dupe(u8, text.*);
 }
 
@@ -520,19 +671,71 @@ fn readStore(a: Allocator, gpa: Allocator, io: Io, dir: Io.Dir, is: trial.InUse)
     const scratch = try gpa.create([store.metadata_bytes]u8);
     defer gpa.destroy(scratch);
     const memory: Memory = .{ .bytes = bytes };
-    const table = (store.Store.open(memory, .{ .offset = 0, .len = bytes.len }, scratch) catch |e|
-        return if (e == error.AnotherForm) error.AnotherForm else error.StoreDamaged).table;
+    const table = (store.Store.open(memory, .{ .offset = 0, .len = bytes.len }, scratch) catch |e| return Source.failed(e)).table;
     const rows = try a.alloc(store.Row, table.rows);
     for (rows, 0..) |*row, n| {
-        row.* = rowOf(&table, memory, @intCast(n)) catch return error.StoreDamaged;
-        if (row.path.len == 0 or !core.files.op.wellFormed(row.path)) return error.StoreDamaged;
+        row.* = rowOf(&table, memory, a, @intCast(n)) catch |e| return Source.failed(e);
+        if (!trial.holds(row)) return error.StoreDamaged;
         if (n != 0 and rows[n - 1].uid.value() >= row.uid.value()) return error.StoreDamaged;
     }
     return rows;
 }
 
+/// A store that is asked for a row now and then, and not read whole.
+const Open = struct {
+    number: u32,
+    file: File,
+    store: store.Store,
+
+    fn of(gpa: Allocator, io: Io, dir: Io.Dir, is: trial.InUse) Error!Open {
+        var name: [32]u8 = undefined;
+        const file = dir.openFile(io, Names.of(.tracks, is.store, &name), .{}) catch |e|
+            return if (e == error.FileNotFound) error.StoreDamaged else failure(e);
+        errdefer file.close(io);
+        const scratch = try gpa.create([store.metadata_bytes]u8);
+        defer gpa.destroy(scratch);
+        const source: Source = .{ .io = io, .file = file };
+        return .{
+            .number = is.store,
+            .file = file,
+            .store = store.Store.open(source, .{ .offset = 0, .len = is.store_bytes }, scratch) catch |e| return Source.failed(e),
+        };
+    }
+};
+
+/// The bytes of a store in its file.
+const Source = struct {
+    io: Io,
+    file: File,
+
+    pub fn readAt(self: Source, offset: u64, buffer: []u8) error{ReadFailed}!usize {
+        return self.file.readPositionalAll(self.io, buffer, offset) catch |e| {
+            // said by the next call that can say it
+            if (e == error.Canceled) self.io.recancel();
+            return error.ReadFailed;
+        };
+    }
+
+    fn slice(self: Source, a: Allocator, lies: core.units.Span) (store.Table.ReadError || Allocator.Error)![]const u8 {
+        const into = try a.alloc(u8, @intCast(lies.len));
+        return if (try self.readAt(lies.offset, into) == into.len) into else error.Malformed;
+    }
+
+    /// What is wrong with a store.
+    fn failed(e: (store.Table.OpenError || store.Table.ReadError || Allocator.Error)) Error {
+        return switch (e) {
+            error.AnotherForm => error.AnotherForm,
+            error.ReadFailed => error.FilesFailed,
+            error.OutOfMemory => error.OutOfMemory,
+            else => error.StoreDamaged,
+        };
+    }
+};
+
+/// The same in memory.
 const Memory = struct {
     bytes: []const u8,
+
     pub fn readAt(self: Memory, offset: u64, buffer: []u8) error{ReadFailed}!usize {
         if (offset >= self.bytes.len) return 0;
         const from = self.bytes[@intCast(offset)..];
@@ -540,41 +743,46 @@ const Memory = struct {
         @memcpy(buffer[0..n], from[0..n]);
         return n;
     }
+
+    fn slice(self: Memory, _: Allocator, lies: core.units.Span) Allocator.Error![]const u8 {
+        return self.bytes[@intCast(lies.offset)..][0..@intCast(lies.len)];
+    }
 };
 
-fn rowOf(table: *const store.Table, memory: Memory, n: u32) store.Table.ReadError!store.Row {
+/// A row of a store, its texts from `source`, in `a` where they are not in memory.
+fn rowOf(table: *const store.Table, source: anytype, a: Allocator, n: u32) (store.Table.ReadError || Allocator.Error)!store.Row {
     const Of = struct {
         table: *const store.Table,
-        memory: Memory,
+        source: @TypeOf(source),
+        a: Allocator,
         n: u32,
         fn number(of: @This(), comptime T: type, column: store.Column) !?T {
-            return std.math.cast(T, try of.table.number(of.memory, column, of.n) orelse return null) orelse error.Malformed;
+            return std.math.cast(T, try of.table.number(of.source, column, of.n) orelse return null) orelse error.Malformed;
         }
         fn needed(of: @This(), comptime T: type, column: store.Column) !T {
             return try of.number(T, column) orelse error.Malformed;
         }
         fn text(of: @This(), column: store.Column) !?[]const u8 {
-            const lies = try of.table.textAt(of.memory, column, of.n) orelse return null;
-            return of.memory.bytes[@intCast(lies.offset)..][0..@intCast(lies.len)];
+            return try of.source.slice(of.a, try of.table.textAt(of.source, column, of.n) orelse return null);
         }
         fn place(of: @This(), column: store.Column) !?store.PackPlace {
             return store.PackPlace.from(try of.number(u64, column) orelse return null) orelse error.Malformed;
         }
     };
-    const of: Of = .{ .table = table, .memory = memory, .n = n };
+    const of: Of = .{ .table = table, .source = source, .a = a, .n = n };
     var row: store.Row = .{
         .uid = .from(try of.needed(u64, .uid)),
         .root = try of.needed(u32, .root),
         .path = try of.text(.path) orelse return error.Malformed,
         .file_bytes = try of.needed(u64, .file_bytes),
         .stamp = try of.needed(u32, .stamp),
-        .refusal = try of.text(.refusal),
+        .refusal = if (try of.text(.refusal)) |word| core.refusal.Refusal.fromWord(word) orelse return error.Malformed else null,
         .audio = if (try of.number(u64, .audio_key)) |key| .{
             .key = .from(key),
             .rate_hz = try of.needed(u32, .rate_hz),
             .frames = try of.needed(u64, .frames),
             .skip = try of.needed(u32, .skip),
-            .format = try of.text(.format) orelse return error.Malformed,
+            .format = std.meta.stringToEnum(core.import.Container, try of.text(.format) orelse return error.Malformed) orelse return error.Malformed,
             .bits = try of.number(u8, .bits),
         } else null,
         .tempo = try of.number(u32, .tempo_micro_bpm),
@@ -611,7 +819,7 @@ fn fullSync(io: Io, file: File) Error!void {
 
 fn failure(e: anyerror) Error {
     return switch (e) {
-        error.NoSpaceLeft, error.DiskQuota => error.NoSpace,
+        error.NoSpaceLeft, error.DiskQuota, error.NoSpace => error.NoSpace,
         error.Canceled => error.Canceled,
         error.OutOfMemory => error.OutOfMemory,
         else => error.FilesFailed,
@@ -622,6 +830,7 @@ fn failure(e: anyerror) Error {
 
 const testing = std.testing;
 const connection = @import("connection.zig");
+const faults = @import("faults.zig");
 const sqlite = @import("sqlite.zig");
 
 /// A library in a folder of the test's own.
@@ -629,15 +838,17 @@ const Held = struct {
     tmp: testing.TmpDir,
     over: connection.Connection,
     library: Library,
+    /// What SQLite reads and writes through, null for its own.
+    vfs: ?[*:0]const u8 = null,
 
     fn make(self: *Held) !void {
+        self.vfs = null;
         try sqlite.startForTests();
         self.tmp = testing.tmpDir(.{ .iterate = true });
         errdefer self.tmp.cleanup();
         var buffer: [std.fs.max_path_bytes]u8 = undefined;
-        self.over = try connection.create(try self.path(&buffer), null, .{ .cache_kib = 256, .chunk_bytes = 0 });
+        self.over = try connection.create(try self.path(&buffer), null, .{ .cache_kib = 256, .chunk_bytes = 0 }, .from(77), .drive);
         errdefer self.over.close();
-        try Library.found(self.over, .from(77), .drive);
         self.library = try .open(self.over);
     }
 
@@ -652,7 +863,7 @@ const Held = struct {
         self.library.close();
         self.over.close();
         var buffer: [std.fs.max_path_bytes]u8 = undefined;
-        self.over = try connection.open(try self.path(&buffer), .{}, .{ .cache_kib = 256, .chunk_bytes = 0 });
+        self.over = try connection.open(try self.path(&buffer), .{ .vfs = self.vfs }, .{ .cache_kib = 256, .chunk_bytes = 0 });
         self.library = try .open(self.over);
     }
 
@@ -671,6 +882,17 @@ const Held = struct {
     fn open(self: *Held) !struct { Keeper, Rows } {
         const is = try Keeper.open(testing.allocator, testing.io, self.tmp.dir, &self.library);
         return .{ is[0], is[1] };
+    }
+
+    /// Keeps them, and `row` is the track as it then is.
+    fn keep(_: *Held, keeper: *Keeper, row: *store.Row, made: Pictures) !void {
+        (try keeper.keep(row.audio.?.key, made)).into(row);
+    }
+
+    fn take(self: *Held, root: u32, path_: []const u8) !void {
+        try self.library.begin();
+        _ = try self.library.remove(root, path_);
+        try self.library.commit();
     }
 
     /// The names there, but for the database's own and the lock.
@@ -704,7 +926,7 @@ fn trackOf(n: u64, path: []const u8) store.Row {
         .path = path,
         .file_bytes = 1000 + n % 1000,
         .stamp = 5,
-        .audio = .{ .key = .from(n ^ 0xABCD_0000_0000_0000), .rate_hz = 44_100, .frames = 1_000_000, .skip = 3, .format = "mp3", .bits = null },
+        .audio = .{ .key = .from(n ^ 0xABCD_0000_0000_0000), .rate_hz = 44_100, .frames = 1_000_000, .skip = 3, .format = .mp3, .bits = null },
         .rating = 2,
         .tempo = 120_000_000,
     };
@@ -750,7 +972,7 @@ test "what is kept of tracks is there after the library is opened again, from it
     var held: Held = undefined;
     try held.make();
     defer held.end();
-    var tracks = [_]store.Row{ trackOf(2, "a.mp3"), trackOf(1 << 63, "H\xffuse/b.mp3"), .{ .uid = .from(3), .root = 0, .path = "c.wav", .file_bytes = 1, .stamp = 0, .refusal = "empty", .audio = null } };
+    var tracks = [_]store.Row{ trackOf(2, "a.mp3"), trackOf(1 << 63, "H\xffuse/b.mp3"), .{ .uid = .from(3), .root = 0, .path = "c.wav", .file_bytes = 1, .stamp = 0, .refusal = .empty, .audio = null } };
     for (tracks) |row| try held.put(row);
     std.mem.swap(store.Row, &tracks[1], &tracks[2]);
     const made = [_]Made{ .of(10), .of(20), .of(30) };
@@ -764,8 +986,8 @@ test "what is kept of tracks is there after the library is opened again, from it
         try testing.expectEqual(null, rows.find(.from(std.math.maxInt(u64))));
         switch (time) {
             0 => {
-                try keeper.keep(&tracks[0], made[0].pictures(&tracks[0]));
-                try keeper.keep(&tracks[2], .{ .small = &made[2].small });
+                try held.keep(&keeper, &tracks[0], made[0].pictures(&tracks[0]));
+                try held.keep(&keeper, &tracks[2], .{ .small = &made[2].small });
                 try testing.expectEqual(0, tracks[0].small);
                 try testing.expectEqual(1, tracks[2].small);
                 try testing.expectEqual(null, tracks[2].rows);
@@ -808,7 +1030,7 @@ test "what the store in use or a change names is never written over, and is once
         var keeper, var rows = try held.open();
         defer rows.deinit(testing.allocator);
         defer keeper.close();
-        try keeper.keep(&row, made[0].pictures(&row));
+        try held.keep(&keeper, &row, made[0].pictures(&row));
         try keeper.settle(.none);
     }
     const in_store = row;
@@ -816,7 +1038,7 @@ test "what the store in use or a change names is never written over, and is once
         var keeper, var rows = try held.open();
         defer rows.deinit(testing.allocator);
         defer keeper.close();
-        try keeper.keep(&row, made[1].pictures(&row));
+        try held.keep(&keeper, &row, made[1].pictures(&row));
     }
     const second = row;
     {
@@ -824,13 +1046,13 @@ test "what the store in use or a change names is never written over, and is once
         var keeper, var rows = try held.open();
         defer rows.deinit(testing.allocator);
         defer keeper.close();
-        try keeper.keep(&row, made[2].pictures(&row));
+        try held.keep(&keeper, &row, made[2].pictures(&row));
         try made[0].expect(&keeper, &in_store);
         try made[1].expect(&keeper, &second);
         try made[2].expect(&keeper, &row);
         try testing.expectEqual(2, row.small);
         try keeper.settle(.none);
-        try keeper.keep(&row, made[3].pictures(&row));
+        try held.keep(&keeper, &row, made[3].pictures(&row));
         // the lowest free place. An entry goes behind the last that is named all the same
         try testing.expectEqual(0, row.small);
         try testing.expect(row.whole.?.at > second.rows.?.at);
@@ -849,30 +1071,24 @@ test "a sound that is gone from the library's last entries leaves its room, and 
         var keeper, var rows = try held.open();
         defer rows.deinit(testing.allocator);
         defer keeper.close();
-        for (&tracks, made[0..2]) |*row, *is| try keeper.keep(row, is.pictures(row));
+        for (&tracks, made[0..2]) |*row, *is| try held.keep(&keeper, row, is.pictures(row));
         try keeper.settle(.none);
     }
-    try held.library.begin();
-    _ = try held.library.remove(0, "b.mp3");
-    try held.library.commit();
+    try held.take(0, "b.mp3");
     var keeper, var rows = try held.open();
     defer rows.deinit(testing.allocator);
     defer keeper.close();
     var other = trackOf(3, "c.mp3");
     try held.put(other);
-    try keeper.keep(&other, made[2].pictures(&other));
+    try held.keep(&keeper, &other, made[2].pictures(&other));
     try made[1].expect(&keeper, &tracks[1]);
     try testing.expectEqual(2, other.small);
     // once a store without it is in use its last entries' room is the next one's
-    _ = blk: {
-        try held.library.begin();
-        defer held.library.commit() catch unreachable;
-        break :blk try held.library.remove(0, "c.mp3");
-    };
+    try held.take(0, "c.mp3");
     try keeper.settle(.none);
     other = trackOf(4, "d.mp3");
     try held.put(other);
-    try keeper.keep(&other, made[2].pictures(&other));
+    try held.keep(&keeper, &other, made[2].pictures(&other));
     try testing.expectEqual(1, other.small);
     try testing.expectEqual(tracks[1].whole, other.whole);
     try made[0].expect(&keeper, &tracks[0]);
@@ -890,12 +1106,12 @@ test "a full pack is followed by the next, in one hand-over too, and the last on
         defer rows.deinit(testing.allocator);
         defer keeper.close();
         keeper.filled = core.constants.pack.pack_bytes - 2 * pack.block_bytes;
-        try keeper.keep(&row, made.pictures(&row));
+        try held.keep(&keeper, &row, made.pictures(&row));
         try testing.expectEqual(1, row.whole.?.pack);
         try testing.expectEqual(store.PackPlace{ .pack = 2, .at = 0 }, row.rows.?);
         try made.expect(&keeper, &row);
         // the first one is named no more
-        try keeper.keep(&row, .{ .whole = made.pictures(&row).whole });
+        try held.keep(&keeper, &row, .{ .whole = made.pictures(&row).whole });
         try testing.expectEqual(2, row.whole.?.pack);
         try keeper.settle(.none);
         try held.expectFiles(&.{ "waveforms-1.small", "pack-0002.zpk", "tracks-1.arrow" });
@@ -903,7 +1119,7 @@ test "a full pack is followed by the next, in one hand-over too, and the last on
         keeper.filled = core.constants.pack.pack_bytes;
         keeper.dropPack();
         const before = row;
-        try testing.expectError(error.Full, keeper.keep(&row, made.pictures(&row)));
+        try testing.expectError(error.Full, held.keep(&keeper, &row, made.pictures(&row)));
         try testing.expectEqualDeep(before, row);
     }
     var keeper, var rows = try held.open();
@@ -911,37 +1127,6 @@ test "a full pack is followed by the next, in one hand-over too, and the last on
     defer keeper.close();
     try testing.expectEqual(2, keeper.filling);
     try made.expect(&keeper, &rows.list[0]);
-}
-
-test "a hand-over that fails on its way into the next pack leaves the keeper where it was" {
-    // told apart, as the first's bytes may lie there already
-    const made = [_]Made{ .of(10), .of(20) };
-    var at: usize = 0;
-    while (true) : (at += 1) {
-        var held: Held = undefined;
-        try held.make();
-        defer held.end();
-        var row = trackOf(1, "a.mp3");
-        try held.put(row);
-        var keeper, var rows = try held.open();
-        defer rows.deinit(testing.allocator);
-        defer keeper.close();
-        const begun = core.constants.pack.pack_bytes - 2 * pack.block_bytes;
-        keeper.filled = begun;
-        keeper.io = Failing.io(at);
-        const went = if (keeper.keep(&row, made[0].pictures(&row))) true else |_| false;
-        keeper.io = testing.io;
-        if (!went) {
-            try testing.expectEqual(1, keeper.filling);
-            try testing.expectEqual(begun, keeper.filled);
-            try keeper.keep(&row, made[1].pictures(&row));
-        }
-        try testing.expectEqual(store.PackPlace{ .pack = 1, .at = begun }, row.whole.?);
-        try testing.expectEqual(store.PackPlace{ .pack = 2, .at = 0 }, row.rows.?);
-        try made[if (went) 0 else 1].expect(&keeper, &row);
-        if (went) break;
-    }
-    try testing.expect(at > 6);
 }
 
 test "a pack stays while the store in use names it, and the one that is filled stays though nothing does" {
@@ -955,11 +1140,11 @@ test "a pack stays while the store in use names it, and the one that is filled s
         var keeper, var rows = try held.open();
         defer rows.deinit(testing.allocator);
         defer keeper.close();
-        try keeper.keep(&row, made[0].pictures(&row));
+        try held.keep(&keeper, &row, made[0].pictures(&row));
         try keeper.settle(.none);
         const in_store = row;
         keeper.filled = core.constants.pack.pack_bytes;
-        try keeper.keep(&row, made[1].pictures(&row));
+        try held.keep(&keeper, &row, made[1].pictures(&row));
         try testing.expectEqual(2, row.whole.?.pack);
         try made[0].expect(&keeper, &in_store);
     }
@@ -969,22 +1154,18 @@ test "a pack stays while the store in use names it, and the one that is filled s
         defer keeper.close();
         try held.expectFiles(&.{ "waveforms-1.small", "pack-0001.zpk", "pack-0002.zpk", "tracks-1.arrow" });
         // the one track goes, and with it all that names a pack
-        try held.library.begin();
-        _ = try held.library.remove(0, "a.mp3");
-        try held.library.commit();
+        try held.take(0, "a.mp3");
         try keeper.settle(.none);
         row = trackOf(2, "b.mp3");
         try held.put(row);
-        try keeper.keep(&row, made[0].pictures(&row));
+        try held.keep(&keeper, &row, made[0].pictures(&row));
         try made[0].expect(&keeper, &row);
         // nothing names a track of the pack that is open, which is filled from its start
-        try held.library.begin();
-        _ = try held.library.remove(0, "b.mp3");
-        try held.library.commit();
+        try held.take(0, "b.mp3");
         try keeper.settle(.none);
         row = trackOf(3, "c.mp3");
         try held.put(row);
-        try keeper.keep(&row, made[1].pictures(&row));
+        try held.keep(&keeper, &row, made[1].pictures(&row));
         try testing.expectEqual(store.PackPlace{ .pack = 1, .at = 0 }, row.whole.?);
     }
     var keeper, var rows = try held.open();
@@ -993,24 +1174,71 @@ test "a pack stays while the store in use names it, and the one that is filled s
     try made[1].expect(&keeper, &rows.list[0]);
 }
 
-test "a track that no store can have is refused with its pictures, and the next one is kept" {
+test "pictures are a sound's: each track that has it gets them as it now is, one taken in later too, and a sound that is gone none" {
     var held: Held = undefined;
     try held.make();
     defer held.end();
-    var row = trackOf(1, "a.mp3");
-    try held.put(row);
-    const made: Made = .of(10);
-    var keeper, var rows = try held.open();
-    defer rows.deinit(testing.allocator);
+    const made = [_]Made{ .of(10), .of(20) };
+    const sound: ids.AudioKey = .from(99);
+    var tracks = [_]store.Row{ trackOf(1, "a.mp3"), trackOf(2, "b.mp3"), trackOf(3, "c.mp3"), trackOf(4, "d.mp3") };
+    for (&tracks) |*row| row.audio.?.key = sound;
+    for (tracks[0..3]) |row| try held.put(row);
+    var keeper, var first = try held.open();
+    defer first.deinit(testing.allocator);
     defer keeper.close();
-    var bad = row;
-    bad.texts.set(.title, "\xff");
-    try testing.expectError(error.InvalidRow, keeper.keep(&bad, made.pictures(&bad)));
-    try testing.expectEqual(null, bad.small);
-    try keeper.keep(&row, made.pictures(&row));
-    try testing.expectEqual(0, row.small);
-    try testing.expectEqual(store.PackPlace{ .pack = 1, .at = 0 }, row.whole.?);
-    try made.expect(&keeper, &row);
+    (try keeper.keep(sound, made[0].pictures(&tracks[0]))).into(&tracks[0]);
+    for (tracks[1..3]) |*row| Places.of(&tracks[0]).into(row);
+    for (0..2) |time| {
+        // from the changes, and then from the store
+        {
+            var rows = try keeper.rows(testing.allocator);
+            defer rows.deinit(testing.allocator);
+            try expectRows(tracks[0..3], rows.list);
+        }
+        if (time == 0) try keeper.settle(.none);
+    }
+
+    // read again in between, renamed, gone, and come: what a caller had of them counts for nothing
+    tracks[1].texts.set(.title, "another");
+    try held.put(tracks[1]);
+    try held.take(0, "c.mp3");
+    tracks[3].small = 1234;
+    try held.library.begin();
+    (try keeper.put(&tracks[3], 1)).into(&tracks[3]);
+    try held.library.commit();
+    try testing.expectEqualDeep(Places.of(&tracks[0]), Places.of(&tracks[3]));
+    const places = try keeper.keep(sound, .{ .small = &made[1].small, .rows = made[1].pictures(&tracks[0]).rows });
+    try testing.expectEqual(tracks[0].whole, places.whole);
+    try testing.expect(!std.meta.eql(tracks[0].small, places.small));
+    for ([_]usize{ 0, 1, 3 }) |i| places.into(&tracks[i]);
+    tracks[2] = tracks[3];
+    for (0..2) |time| {
+        var rows = try keeper.rows(testing.allocator);
+        defer rows.deinit(testing.allocator);
+        try expectRows(tracks[0..3], rows.list);
+        if (time == 0) try keeper.settle(.none);
+    }
+
+    // a sound that only the store in use still names gives its pictures to a file that has it
+    for ([_][]const u8{ "a.mp3", "b.mp3", "d.mp3" }) |path| try held.take(0, path);
+    const before = .{ keeper.filled, keeper.taken.count() };
+    try testing.expectError(error.Gone, keeper.keep(sound, made[0].pictures(&tracks[0])));
+    try testing.expectEqual(before, .{ keeper.filled, keeper.taken.count() });
+    try held.library.begin();
+    try testing.expectEqualDeep(places, try keeper.put(&tracks[0], 1));
+    var other = trackOf(9, "other.mp3");
+    try testing.expectEqualDeep(Places{}, try keeper.put(&other, 1));
+    other.audio = null;
+    other.small = 3;
+    try testing.expectEqualDeep(Places{}, try keeper.put(&other, 1));
+    // and one that no store can have is refused, the batch goes on
+    other.texts.set(.title, "\xff");
+    try testing.expectError(error.InvalidRow, keeper.put(&other, 1));
+    try held.library.commit();
+    var rows = try keeper.rows(testing.allocator);
+    defer rows.deinit(testing.allocator);
+    try testing.expectEqual(2, rows.list.len);
+    try testing.expectEqual(null, rows.list[1].small);
 }
 
 test "an entry whose end cannot be told is followed by nothing: the next pack is begun" {
@@ -1024,14 +1252,14 @@ test "an entry whose end cannot be told is followed by nothing: the next pack is
         var keeper, var rows = try held.open();
         defer rows.deinit(testing.allocator);
         defer keeper.close();
-        try keeper.keep(&row, made.pictures(&row));
+        try held.keep(&keeper, &row, made.pictures(&row));
     }
     try held.write("pack-0001.zpk", "\xff", row.rows.?.at + 20);
     var keeper, var rows = try held.open();
     defer rows.deinit(testing.allocator);
     defer keeper.close();
     try testing.expectEqual(null, try keeper.readEntry(testing.allocator, row.rows.?, row.audio.?.key, .rows, 1));
-    try keeper.keep(&row, .{ .rows = made.pictures(&row).rows });
+    try held.keep(&keeper, &row, .{ .rows = made.pictures(&row).rows });
     try testing.expectEqual(store.PackPlace{ .pack = 2, .at = 0 }, row.rows.?);
     try made.expect(&keeper, &row);
 }
@@ -1049,16 +1277,16 @@ test "the small waveforms' file grows by its step, is begun again where its head
         defer rows.deinit(testing.allocator);
         defer keeper.close();
         try testing.expectEqual(small.head_bytes, try keeper.small_file.length(testing.io));
-        try keeper.keep(&row, made.pictures(&row));
+        try held.keep(&keeper, &row, made.pictures(&row));
         try testing.expectEqual(step, try keeper.small_file.length(testing.io));
         // the last place of the step, and the first behind it
         const in_step = small.placesIn(step);
         for (0..in_step) |n| keeper.taken.set(n);
         keeper.taken.unset(in_step - 1);
-        try keeper.keep(&row, made.pictures(&row));
+        try held.keep(&keeper, &row, made.pictures(&row));
         try testing.expectEqual(in_step - 1, row.small);
         try testing.expectEqual(step, try keeper.small_file.length(testing.io));
-        try keeper.keep(&row, made.pictures(&row));
+        try held.keep(&keeper, &row, made.pictures(&row));
         try testing.expectEqual(in_step, row.small);
         try testing.expectEqual(2 * step, try keeper.small_file.length(testing.io));
         try made.expect(&keeper, &row);
@@ -1071,7 +1299,7 @@ test "the small waveforms' file grows by its step, is begun again where its head
         defer rows.deinit(testing.allocator);
         defer keeper.close();
         for (0..row.small.?) |n| keeper.taken.set(n);
-        try keeper.keep(&row, made.pictures(&row));
+        try held.keep(&keeper, &row, made.pictures(&row));
         try testing.expectEqual(small.placesIn(step) + 1, row.small);
         try made.expect(&keeper, &row);
     }
@@ -1082,7 +1310,7 @@ test "the small waveforms' file grows by its step, is begun again where its head
     try held.expectFiles(&.{ "waveforms-2.small", "pack-0001.zpk" });
     try testing.expectEqual(2, try held.library.small());
     try testing.expectEqual(null, try keeper.readSmall(row.small.?, row.audio.?.key));
-    try keeper.keep(&row, .{ .small = &made.small });
+    try held.keep(&keeper, &row, .{ .small = &made.small });
     try made.expect(&keeper, &row);
 }
 
@@ -1116,7 +1344,9 @@ test "one program at a time, and a store that is not as it was written is refuse
     for ([_]usize{ at, last }) |from| bytes[from] ^= 1;
     try held.write("tracks-1.arrow", bytes, 0);
     used.store_hash = XxHash64.hash(constants.store_seed, bytes);
+    try held.library.begin();
     try held.library.use(used, 0);
+    try held.library.commit();
     try testing.expectError(error.AnotherForm, held.open());
     row = undefined;
 }
@@ -1131,20 +1361,41 @@ test "a file of a name of these that nothing names is removed, and no other" {
     var keeper, var rows = try held.open();
     defer rows.deinit(testing.allocator);
     defer keeper.close();
-    try held.expectFiles(&(others ++ .{"waveforms-6.small"}));
-    // greater than any that is there, though nothing names it
-    try held.write("tracks-7.arrow", "x", 0);
+    try held.expectFiles(&(others ++ .{"waveforms-1.small"}));
+    // one that came meanwhile is not written over. What is no file stays
+    try held.write("tracks-1.arrow", "x", 0);
+    try held.tmp.dir.createDir(testing.io, "tracks-9.arrow", .default_dir);
     try keeper.settle(.none);
-    try held.expectFiles(&(others ++ .{ "waveforms-6.small", "tracks-8.arrow" }));
+    try testing.expectEqual(2, (try held.library.inUse()).?.store);
+    try held.tmp.dir.deleteDir(testing.io, "tracks-9.arrow");
+    try held.expectFiles(&(others ++ .{ "waveforms-1.small", "tracks-2.arrow" }));
 }
 
-/// The test's file system, which refuses everything from one write on.
-const Failing = struct {
-    var left: usize = undefined;
+/// The test's disk. It fails at a write, a new file, a removal or a sync that was chosen, once
+/// or from there on, and it can lose its power, and with it all that was not synced.
+const Disk = struct {
+    var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+    var dir: Io.Dir = undefined;
     var with: Io.VTable = undefined;
+    var count: usize = 0;
+    var fails_at: ?usize = null;
+    var for_good = false;
+    /// What is to be undone, the last one first.
+    var log: std.ArrayList(Undo) = .empty;
 
-    fn io(after: usize) Io {
-        left = after;
+    const Undo = struct {
+        name: []const u8,
+        was: union(enum) {
+            not_there,
+            removed: []const u8,
+            bytes: struct { at: u64, old: []const u8, size: u64 },
+        },
+    };
+
+    fn io(of: Io.Dir, at: ?usize, good: bool) Io {
+        log = .empty;
+        _ = arena.reset(.retain_capacity);
+        dir, count, fails_at, for_good = .{ of, 0, at, good };
         with = testing.io.vtable.*;
         with.dirCreateFile = create;
         with.dirDeleteFile = delete;
@@ -1152,66 +1403,448 @@ const Failing = struct {
         with.fileSetLength = setLength;
         return .{ .userdata = testing.io.userdata, .vtable = &with };
     }
+
     fn spent() bool {
-        if (left == 0) return true;
-        left -= 1;
-        return false;
+        defer count += 1;
+        const at = fails_at orelse return false;
+        return count == at or for_good and count > at;
     }
-    fn create(u: ?*anyopaque, dir: Io.Dir, path: []const u8, options: Io.Dir.CreateFileOptions) File.OpenError!File {
-        return if (spent()) error.NoSpaceLeft else testing.io.vtable.dirCreateFile(u, dir, path, options);
+
+    fn note(name: []const u8, was: @FieldType(Undo, "was")) void {
+        const a = arena.allocator();
+        log.append(a, .{ .name = a.dupe(u8, name) catch unreachable, .was = was }) catch unreachable;
     }
-    fn delete(u: ?*anyopaque, dir: Io.Dir, path: []const u8) Io.Dir.DeleteFileError!void {
-        return if (spent()) error.AccessDenied else testing.io.vtable.dirDeleteFile(u, dir, path);
+
+    fn all(name: []const u8) ?[]const u8 {
+        return dir.readFileAlloc(testing.io, name, arena.allocator(), .unlimited) catch null;
+    }
+
+    fn nameOf(file: File, buffer: *[std.fs.max_path_bytes]u8) []const u8 {
+        return std.fs.path.basename(buffer[0 .. file.realPath(testing.io, buffer) catch unreachable]);
+    }
+
+    fn create(u: ?*anyopaque, in: Io.Dir, path: []const u8, options: Io.Dir.CreateFileOptions) File.OpenError!File {
+        if (spent()) return error.NoSpaceLeft;
+        const was = all(path) != null;
+        const file = try testing.io.vtable.dirCreateFile(u, in, path, options);
+        if (!was) note(path, .not_there);
+        return file;
+    }
+    fn delete(u: ?*anyopaque, in: Io.Dir, path: []const u8) Io.Dir.DeleteFileError!void {
+        if (spent()) return error.AccessDenied;
+        const was = all(path);
+        try testing.io.vtable.dirDeleteFile(u, in, path);
+        note(path, .{ .removed = was.? });
     }
     fn write(u: ?*anyopaque, file: File, head: []const u8, data: []const []const u8, splat: usize, offset: u64) File.WritePositionalError!usize {
-        return if (spent()) error.NoSpaceLeft else testing.io.vtable.fileWritePositional(u, file, head, data, splat, offset);
+        if (spent()) return error.NoSpaceLeft;
+        var len = head.len;
+        for (data, 1..) |part, n| len += part.len * if (n == data.len) splat else 1;
+        keepOld(file, offset, len);
+        return testing.io.vtable.fileWritePositional(u, file, head, data, splat, offset);
     }
     fn setLength(u: ?*anyopaque, file: File, to: u64) File.SetLengthError!void {
-        return if (spent()) error.InputOutput else testing.io.vtable.fileSetLength(u, file, to);
+        if (spent()) return error.InputOutput;
+        keepOld(file, 0, 0);
+        return testing.io.vtable.fileSetLength(u, file, to);
+    }
+    fn keepOld(file: File, at: u64, len: usize) void {
+        var buffer: [std.fs.max_path_bytes]u8 = undefined;
+        const name = nameOf(file, &buffer);
+        const old = arena.allocator().alloc(u8, len) catch unreachable;
+        const reading = dir.openFile(testing.io, name, .{}) catch unreachable;
+        defer reading.close(testing.io);
+        const got = reading.readPositionalAll(testing.io, old, at) catch unreachable;
+        note(name, .{ .bytes = .{ .at = at, .old = old[0..got], .size = reading.length(testing.io) catch unreachable } });
+    }
+
+    fn sync(_: Io, file: File) Error!void {
+        if (spent()) return error.FilesFailed;
+        const names = file.handle == dir.handle;
+        var buffer: [std.fs.max_path_bytes]u8 = undefined;
+        const name = if (names) "" else nameOf(file, &buffer);
+        var left: usize = 0;
+        for (log.items) |is| {
+            if (if (is.was == .bytes) !names and std.mem.eql(u8, is.name, name) else names) continue;
+            log.items[left] = is;
+            left += 1;
+        }
+        log.items.len = left;
+    }
+
+    fn losePower() !void {
+        while (log.pop()) |is| switch (is.was) {
+            .not_there => try dir.deleteFile(testing.io, is.name),
+            .removed => |bytes| try dir.writeFile(testing.io, .{ .sub_path = is.name, .data = bytes }),
+            .bytes => |was| {
+                const file = try dir.openFile(testing.io, is.name, .{ .mode = .read_write });
+                defer file.close(testing.io);
+                try file.writePositionalAll(testing.io, was.old, was.at);
+                try file.setLength(testing.io, was.size);
+            },
+        };
     }
 };
 
-test "stopped at any write, the library has each track with its old pictures or its new, and goes on" {
-    var at: usize = 0;
-    while (true) : (at += 1) {
-        var held: Held = undefined;
-        try held.make();
-        defer held.end();
-        var tracks = [_]store.Row{ trackOf(1, "a.mp3"), trackOf(2, "b.mp3") };
-        for (tracks) |row| try held.put(row);
-        const made = [_]Made{ .of(10), .of(20), .of(30) };
-        {
-            var keeper, var rows = try held.open();
-            defer rows.deinit(testing.allocator);
-            defer keeper.close();
-            for (&tracks, made[0..2]) |*row, *is| try keeper.keep(row, is.pictures(row));
-            try keeper.settle(.none);
-        }
-        try held.again();
-        const old = tracks[0];
-        const finished = run: {
-            var keeper, var rows = Keeper.open(testing.allocator, Failing.io(at), held.tmp.dir, &held.library) catch break :run false;
-            defer rows.deinit(testing.allocator);
-            defer keeper.close();
-            keeper.keep(&tracks[0], made[2].pictures(&tracks[0])) catch {
-                try testing.expectEqualDeep(old, tracks[0]);
-                break :run false;
-            };
-            keeper.settle(.none) catch break :run false;
-            break :run true;
-        };
-        try held.again();
+/// Two tracks whose pictures are in a store, and then the first one's made anew, a new store,
+/// and made anew once more, while the disk or the database fails at number `at`. What was not
+/// synced is then lost. Gives whether all went well.
+const What = enum { disk, database };
+
+fn failing(what: What, at: usize, good: bool) !bool {
+    var held: Held = undefined;
+    try held.make();
+    defer held.end();
+    var tracks = [_]store.Row{ trackOf(1, "a.mp3"), trackOf(2, "b.mp3") };
+    for (tracks) |row| try held.put(row);
+    const marks = [_]u8{ 10, 20, 30, 40 };
+    {
         var keeper, var rows = try held.open();
         defer rows.deinit(testing.allocator);
         defer keeper.close();
-        try expectRows(&tracks, rows.list);
-        const new = !std.meta.eql(old.small, tracks[0].small);
-        try made[if (new) 2 else 0].expect(&keeper, &tracks[0]);
-        try made[1].expect(&keeper, &tracks[1]);
-        try testing.expect(new or !finished);
+        for (&tracks, marks[0..2]) |*row, mark| {
+            const made: Made = .of(mark);
+            try held.keep(&keeper, row, made.pictures(row));
+        }
         try keeper.settle(.none);
-        try held.expectFiles(&.{ "waveforms-1.small", "pack-0001.zpk", if (new) "tracks-2.arrow" else "tracks-1.arrow" });
-        if (finished) break;
     }
-    try testing.expect(at > 10);
+    try faults.register();
+    held.vfs = faults.name;
+    faults.from(null, false);
+    try held.again();
+    faults.from(if (what == .database) at else null, good);
+    // what the first track may have
+    var may: [4]bool = .{ true, false, false, false };
+    const well = run: {
+        var keeper, var rows = Keeper.openWith(testing.allocator, Disk.io(held.tmp.dir, if (what == .disk) at else null, good), Disk.sync, held.tmp.dir, &held.library) catch break :run false;
+        defer rows.deinit(testing.allocator);
+        defer keeper.close();
+        var went = true;
+        for (2..4) |n| {
+            const made: Made = .of(marks[n]);
+            if (keeper.keep(tracks[0].audio.?.key, made.pictures(&tracks[0]))) |_| {
+                may = @splat(false);
+            } else |_| went = false;
+            may[n] = true;
+            keeper.settle(.none) catch {
+                went = false;
+            };
+            // whatever failed, it says what it has
+            if (keeper.rows(testing.allocator)) |is| {
+                var now = is;
+                defer now.deinit(testing.allocator);
+                try expectOneOf(&keeper, &now, &marks, &may);
+            } else |_| {}
+        }
+        break :run went;
+    };
+    faults.stop();
+    held.vfs = null;
+    try Disk.losePower();
+    try held.again();
+    var keeper, var rows = try held.open();
+    defer rows.deinit(testing.allocator);
+    defer keeper.close();
+    try expectOneOf(&keeper, &rows, &marks, &may);
+    try Made.of(marks[1]).expect(&keeper, &rows.list[1]);
+    // and goes on, with nothing left behind
+    const made: Made = .of(50);
+    try held.keep(&keeper, &tracks[0], made.pictures(&tracks[0]));
+    try keeper.settle(.none);
+    try made.expect(&keeper, &tracks[0]);
+    var buffer: [32]u8 = undefined;
+    try held.expectFiles(&.{ "waveforms-1.small", "pack-0001.zpk", Names.of(.tracks, (try held.library.inUse()).?.store, &buffer) });
+    return well;
+}
+
+fn expectOneOf(keeper: *Keeper, rows: *const Rows, marks: *const [4]u8, may: *const [4]bool) !void {
+    try testing.expectEqual(2, rows.list.len);
+    const row = &rows.list[0];
+    const is = (try keeper.readSmall(row.small.?, row.audio.?.key)).?[0].peak -% 2;
+    try testing.expect(may[std.mem.indexOfScalar(u8, marks, is).?]);
+    try Made.of(is).expect(keeper, row);
+}
+
+test "the disk fails at any write or sync, once or for good, and the power with it: each track has its old pictures or its new, whole" {
+    try failingAtEach(.disk);
+}
+
+test "the database fails at any write or sync, once or for good: the same" {
+    try failingAtEach(.database);
+}
+
+/// At the first one, the second, and so on, to where a run has no more of them. That one goes
+/// well; some before it do too, as what cannot be removed is no error.
+fn failingAtEach(what: What) !void {
+    for ([_]bool{ false, true }) |good| {
+        var at: usize = 0;
+        while (true) : (at += 1) {
+            const well = try failing(what, at, good);
+            const count = switch (what) {
+                .disk => Disk.count,
+                .database => faults.count,
+            };
+            if (at >= count) {
+                try testing.expect(well);
+                break;
+            }
+        }
+        try testing.expect(at > 30);
+    }
+}
+
+test "a library damaged anywhere ends each thing that is asked of it, with an error or a track's whole row" {
+    var held: Held = undefined;
+    try held.make();
+    defer held.end();
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const made: Made = .of(10);
+    // rows enough for a table of several pages
+    try held.library.begin();
+    for (1..120) |n| {
+        var row = trackOf(n * 7, try std.fmt.allocPrint(arena.allocator(), "music/{d}.mp3", .{n}));
+        row.audio.?.key = .from(n / 2 + 1);
+        try held.library.put(&row, 1);
+    }
+    try held.library.commit();
+    const dir = held.tmp.dir;
+    {
+        var keeper, var rows = try held.open();
+        defer rows.deinit(testing.allocator);
+        defer keeper.close();
+        _ = try keeper.keep(.from(5), made.pictures(&rows.list[8]));
+        try keeper.settle(.none);
+        try held.library.begin();
+        for (rows.list[20..100]) |*row| _ = try keeper.put(row, 2);
+        try held.library.commit();
+    }
+    held.library.close();
+    held.over.close();
+    const whole = try dir.readFileAlloc(testing.io, "library.db", arena.allocator(), .unlimited);
+    const its_store = try dir.readFileAlloc(testing.io, "tracks-1.arrow", arena.allocator(), .unlimited);
+    var random: std.Random.DefaultPrng = .init(11);
+    const bytes = try arena.allocator().dupe(u8, whole);
+    var read: u32 = 0;
+    for (0..1500) |_| {
+        @memcpy(bytes, whole);
+        for (0..random.random().intRangeAtMost(u32, 1, 4)) |_|
+            bytes[random.random().intRangeLessThan(usize, 100, bytes.len)] ^= @as(u8, 1) << random.random().int(u3);
+        try dir.writeFile(testing.io, .{ .sub_path = "library.db", .data = bytes });
+        try dir.writeFile(testing.io, .{ .sub_path = "tracks-1.arrow", .data = its_store });
+        dir.deleteFile(testing.io, "library.db-journal") catch {};
+        var buffer: [std.fs.max_path_bytes]u8 = undefined;
+        const over = connection.open(try held.path(&buffer), .{}, .{ .cache_kib = 256, .chunk_bytes = 0 }) catch continue;
+        defer over.close();
+        // a commit's wait for the disk is not what is asked here
+        sqlite.exec(over.db, "PRAGMA synchronous = OFF") catch continue;
+        var library = Library.open(over) catch continue;
+        defer library.close();
+        var after: ?u64 = null;
+        while (library.nextPending(after) catch null) |is| : (after = is.number) try testing.expect(is.number > after orelse 0);
+        library.letGo();
+        var keeper, var rows = Keeper.openWith(testing.allocator, testing.io, noSync, dir, &library) catch continue;
+        defer rows.deinit(testing.allocator);
+        defer keeper.close();
+        for (rows.list, 0..) |*row, n| {
+            try testing.expect(trial.holds(row));
+            try testing.expect(n == 0 or rows.list[n - 1].uid.value() < row.uid.value());
+        }
+        read += 1;
+        _ = keeper.keep(.from(20), .{ .small = &made.small }) catch {};
+        keeper.settle(.none) catch {};
+        library.begin() catch continue;
+        library.removeRoot(0) catch {};
+        library.rollback();
+    }
+    try testing.expect(read > 100 and read < 1500);
+    try dir.writeFile(testing.io, .{ .sub_path = "library.db", .data = whole });
+    try dir.writeFile(testing.io, .{ .sub_path = "tracks-1.arrow", .data = its_store });
+    var buffer: [std.fs.max_path_bytes]u8 = undefined;
+    held.over = try connection.open(try held.path(&buffer), .{}, .{ .cache_kib = 256, .chunk_bytes = 0 });
+    held.library = try .open(held.over);
+}
+
+fn noSync(_: Io, _: File) Error!void {}
+
+test "a store that holds together and has a row that no library can have is refused" {
+    const good = trackOf(5, "a.mp3");
+    const Spoil = struct {
+        fn place(row: *store.Row) void {
+            row.small = core.constants.small.places_most;
+        }
+        fn size(row: *store.Row) void {
+            row.file_bytes = 1 << 63;
+        }
+    };
+    for ([_]*const fn (*store.Row) void{ Spoil.place, Spoil.size }) |spoil| {
+        var held: Held = undefined;
+        try held.make();
+        defer held.end();
+        var bad = good;
+        spoil(&bad);
+        var out: std.Io.Writer.Allocating = .init(testing.allocator);
+        defer out.deinit();
+        const scratch = try testing.allocator.create([store.metadata_bytes]u8);
+        defer testing.allocator.destroy(scratch);
+        var work: [1]store.Work = undefined;
+        const len = try store.write(&out.writer, &.{bad}, &work, .none, scratch);
+        try held.write("tracks-1.arrow", out.written(), 0);
+        try held.library.begin();
+        try held.library.use(.{ .store = 1, .store_bytes = len, .store_hash = XxHash64.hash(constants.store_seed, out.written()) }, 0);
+        try held.library.commit();
+        try testing.expectError(error.StoreDamaged, held.open());
+    }
+}
+
+test "a store whose rows are in another order, or that has a path of another form, is refused" {
+    var held: Held = undefined;
+    try held.make();
+    defer held.end();
+    try held.put(trackOf(5, "a/b.mp3"));
+    try held.put(trackOf(6, "c.mp3"));
+    {
+        var keeper, var rows = try held.open();
+        defer rows.deinit(testing.allocator);
+        defer keeper.close();
+        try keeper.settle(.none);
+    }
+    var is = (try held.library.inUse()).?;
+    const bytes = try held.tmp.dir.readFileAlloc(testing.io, "tracks-1.arrow", testing.allocator, .unlimited);
+    defer testing.allocator.free(bytes);
+    const uids = std.mem.indexOf(u8, bytes, &.{ 5, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0 }).?;
+    const path = std.mem.indexOf(u8, bytes, "a/b.mp3c.mp3").?;
+    for ([_]struct { usize, u8 }{ .{ uids, 6 }, .{ uids, 7 }, .{ path, '/' } }) |change| {
+        const was = bytes[change[0]];
+        defer bytes[change[0]] = was;
+        bytes[change[0]] = change[1];
+        try held.write("tracks-1.arrow", bytes, 0);
+        is.store_hash = XxHash64.hash(constants.store_seed, bytes);
+        try held.library.begin();
+        try held.library.use(is, 0);
+        try held.library.commit();
+        try testing.expectError(error.StoreDamaged, held.open());
+    }
+}
+
+test "a full disk says so and leaves no part of a store, and the last small place is the end" {
+    var held: Held = undefined;
+    try held.make();
+    defer held.end();
+    var row = trackOf(1, "a.mp3");
+    try held.put(row);
+    const made: Made = .of(10);
+    var keeper, var rows = try held.open();
+    defer rows.deinit(testing.allocator);
+    defer keeper.close();
+    try held.keep(&keeper, &row, made.pictures(&row));
+    // its file is made, and the first write fails
+    keeper.io = Disk.io(held.tmp.dir, 1, false);
+    try testing.expectError(error.NoSpace, keeper.settle(.none));
+    keeper.io = testing.io;
+    try held.expectFiles(&.{ "waveforms-1.small", "pack-0001.zpk" });
+    try keeper.settle(.none);
+    try held.expectFiles(&.{ "waveforms-1.small", "pack-0001.zpk", "tracks-1.arrow" });
+
+    try keeper.taken.resize(testing.allocator, core.constants.small.places_most, true);
+    keeper.taken.setAll();
+    const before = .{ keeper.filling, keeper.filled };
+    try testing.expectError(error.Full, keeper.keep(row.audio.?.key, made.pictures(&row)));
+    try testing.expectEqual(before, .{ keeper.filling, keeper.filled });
+    try made.expect(&keeper, &row);
+}
+
+test "what went into a full pack is on the disk too, as the next one is begun in one hand-over" {
+    var held: Held = undefined;
+    try held.make();
+    defer held.end();
+    var row = trackOf(1, "a.mp3");
+    try held.put(row);
+    const made: Made = .of(10);
+    {
+        var keeper, var rows = try Keeper.openWith(testing.allocator, Disk.io(held.tmp.dir, null, false), Disk.sync, held.tmp.dir, &held.library);
+        defer rows.deinit(testing.allocator);
+        defer keeper.close();
+        keeper.filled = core.constants.pack.pack_bytes - 2 * pack.block_bytes;
+        try held.keep(&keeper, &row, made.pictures(&row));
+        try testing.expectEqual(1, row.whole.?.pack);
+        try testing.expectEqual(2, row.rows.?.pack);
+    }
+    try Disk.losePower();
+    try held.again();
+    var keeper, var rows = try held.open();
+    defer rows.deinit(testing.allocator);
+    defer keeper.close();
+    try expectRows(&.{row}, rows.list);
+    try made.expect(&keeper, &row);
+}
+
+test "another program in the library's way: what was written is let go, or left until it is sure which state stands" {
+    var held: Held = undefined;
+    try held.make();
+    defer held.end();
+    var row = trackOf(1, "a.mp3");
+    try held.put(row);
+    const made: Made = .of(10);
+    var keeper, var rows = try held.open();
+    defer rows.deinit(testing.allocator);
+    defer keeper.close();
+    var buffer: [std.fs.max_path_bytes]u8 = undefined;
+    const other = try connection.open(try held.path(&buffer), .{}, .{ .cache_kib = 256, .chunk_bytes = 0 });
+    defer other.close();
+
+    // it writes: nothing is begun, so nothing was named
+    try sqlite.exec(other.db, "BEGIN IMMEDIATE");
+    try testing.expectError(error.Busy, keeper.keep(row.audio.?.key, made.pictures(&row)));
+    try testing.expectEqual(0, keeper.taken.count());
+    try testing.expectEqual(0, keeper.filled);
+    try testing.expectError(error.Busy, keeper.settle(.none));
+    try held.expectFiles(&.{ "waveforms-1.small", "pack-0001.zpk" });
+    try sqlite.exec(other.db, "ROLLBACK");
+
+    // it reads: the commit fails, and whether it was made is not asked
+    const reading = try sqlite.prepare(other.db, "SELECT turn FROM library");
+    defer sqlite.finalize(reading);
+    try testing.expect(try sqlite.step(reading));
+    try testing.expectError(error.Busy, keeper.settle(.none));
+    try held.expectFiles(&.{ "waveforms-1.small", "pack-0001.zpk", "tracks-1.arrow" });
+    try testing.expectError(error.Busy, keeper.keep(row.audio.?.key, made.pictures(&row)));
+    try testing.expectEqual(1, keeper.taken.count());
+    try testing.expect(keeper.filled != 0);
+    const turn = sqlite.columnInt(reading, 0);
+    sqlite.reset(reading);
+
+    // then it is made sure, and the first store is gone before the next takes room
+    keeper.io = Disk.io(held.tmp.dir, 2, false);
+    try testing.expectError(error.NoSpace, keeper.settle(.none));
+    keeper.io = testing.io;
+    try held.expectFiles(&.{ "waveforms-1.small", "pack-0001.zpk" });
+    try testing.expect(try sqlite.step(reading));
+    try testing.expectEqual(turn + 1, sqlite.columnInt(reading, 0));
+    sqlite.reset(reading);
+    try held.keep(&keeper, &row, made.pictures(&row));
+    try testing.expectEqual(0, row.small);
+    try keeper.settle(.none);
+    try made.expect(&keeper, &row);
+}
+
+test "an opening makes sure of what it read, before it lets anything go" {
+    var held: Held = undefined;
+    try held.make();
+    defer held.end();
+    try faults.register();
+    held.vfs = faults.name;
+    try held.again();
+    for (0..3) |time| {
+        faults.from(null, false);
+        var keeper, var rows = try held.open();
+        defer rows.deinit(testing.allocator);
+        defer keeper.close();
+        try testing.expect(faults.count > 0);
+        faults.stop();
+        const turn = try sqlite.prepare(held.over.db, "SELECT turn FROM library");
+        defer sqlite.finalize(turn);
+        try testing.expect(try sqlite.step(turn));
+        try testing.expectEqual(@as(i64, @intCast(time + 1)), sqlite.columnInt(turn, 0));
+    }
 }

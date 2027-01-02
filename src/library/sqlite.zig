@@ -4,7 +4,7 @@
 //!
 //! A connection is used from one thread at a time. How SQLite is configured and started
 //! is the program's: `start` gives it one buffer as its whole memory, as the deck does; a
-//! program that configures SQLite otherwise calls neither `start` nor `stop`.
+//! program that configures SQLite otherwise does not call it.
 const std = @import("std");
 
 /// The release compiled in: `libversion` says the same or the source and this file differ.
@@ -27,23 +27,21 @@ pub const busy = 5;
 pub const locked = 6;
 pub const nomem = 7;
 pub const readonly = 8;
-pub const ioerr = 10;
-pub const corrupt = 11;
+pub const full = 13;
 pub const cantopen = 14;
 pub const notadb = 26;
-/// A hot journal that cannot be rolled back because the file was opened read-only.
-pub const readonly_rollback = readonly | (3 << 8);
 
 /// `sqlite3_file_control` operations (sqlite3.h, "Standard File Control Opcodes").
 pub const fcntl_chunk_size = 6;
 
 const config_heap = 8;
-const type_null = 5;
+
+/// What a column of a row holds (sqlite3.h, "Fundamental Datatypes").
+pub const Type = enum(c_int) { integer = 1, float = 2, text = 3, blob = 4, null = 5 };
 
 extern fn sqlite3_libversion() [*:0]const u8;
 extern fn sqlite3_config(option: c_int, ...) c_int;
 extern fn sqlite3_initialize() c_int;
-extern fn sqlite3_shutdown() c_int;
 extern fn sqlite3_open_v2(filename: [*:0]const u8, db: *?*Db, flags: c_int, vfs: ?[*:0]const u8) c_int;
 extern fn sqlite3_close(db: ?*Db) c_int;
 extern fn sqlite3_exec(db: *Db, sql: [*:0]const u8, callback: ?*const anyopaque, argument: ?*anyopaque, message: ?*?[*:0]u8) c_int;
@@ -61,7 +59,6 @@ extern fn sqlite3_column_text(statement: *Statement, column: c_int) ?[*:0]const 
 extern fn sqlite3_column_bytes(statement: *Statement, column: c_int) c_int;
 extern fn sqlite3_column_blob(statement: *Statement, column: c_int) ?*const anyopaque;
 extern fn sqlite3_bind_blob(statement: *Statement, index: c_int, bytes: ?*const anyopaque, len: c_int, destructor: ?*const anyopaque) c_int;
-extern fn sqlite3_memory_used() i64;
 extern fn sqlite3_extended_errcode(db: ?*Db) c_int;
 extern fn sqlite3_file_control(db: *Db, name: ?[*:0]const u8, op: c_int, arg: ?*anyopaque) c_int;
 extern fn sqlite3_db_readonly(db: *Db, name: ?[*:0]const u8) c_int;
@@ -82,11 +79,6 @@ pub fn libversion() []const u8 {
 pub fn start(heap: []align(8) u8, smallest: u32) Error!void {
     if (sqlite3_config(config_heap, heap.ptr, @as(c_int, @intCast(heap.len)), @as(c_int, @intCast(smallest))) != ok) return error.Sqlite;
     if (sqlite3_initialize() != ok) return error.Sqlite;
-}
-
-/// Let go of everything `start` set up. After every database is closed.
-pub fn stop() void {
-    _ = sqlite3_shutdown();
 }
 
 pub fn open(path: [*:0]const u8, flags: c_int) Error!*Db {
@@ -178,8 +170,8 @@ pub fn bindBlob(statement: *Statement, index: u31, bytes: []const u8) Error!void
     if (sqlite3_bind_blob(statement, index, bytes.ptr, @intCast(bytes.len), null) != ok) return error.Sqlite;
 }
 
-pub fn columnIsNull(statement: *Statement, column: u31) bool {
-    return sqlite3_column_type(statement, column) == type_null;
+pub fn columnType(statement: *Statement, column: u31) Type {
+    return @fromBackingInt(sqlite3_column_type(statement, column));
 }
 
 /// Columns are counted from 0. A text's bytes are SQLite's until the next step.
@@ -209,12 +201,6 @@ pub fn exec(db: *Db, sql: []const u8) Error!void {
 /// Run every statement of `sql` in order, rows unread: a script such as the schema's.
 pub fn execScript(db: *Db, sql: [*:0]const u8) Error!void {
     if (sqlite3_exec(db, sql, null, null, null) != ok) return error.Sqlite;
-}
-
-/// Bytes of its memory in use: 0 always, since it is compiled without that bookkeeping;
-/// kept so a test can say so.
-pub fn memoryUsed() i64 {
-    return sqlite3_memory_used();
 }
 
 const testing = std.testing;
