@@ -131,7 +131,7 @@ The two bodies are those of [a pack's entries](pack.md), byte for byte, and `par
 |---|---|
 | With `part` | a column is what `audio.waveform`'s `Overview` and `Detail` make from the converted frames, so a deck that takes the chunk has the columns its own loader would have made from the same pages. Tests hold the two equal ([what is built](#what-is-built)) |
 | Without it | the bodies come from the track's entries, made from the source's own frames by [the same rules](waveform-sizes.md#what-is-kept). Not built: every file converted today is a `part` |
-| An entry may be used | when it is of the source's audio key and its `skip` is what the conversion left out at the start. Else the chunk is a `part` |
+| The entries may be used | when there are both, the rows' and the whole track's, each is whole and of the source's audio key, and its `skip` is what the conversion left out at the start. Else the chunk is a `part`: also where an entry is itself one, as a player makes it |
 | The counts | are the converted frames', and an entry's are its source's. At another rate the two may differ by a row: one that the entry lacks is 0, and one too many is left out |
 | A `part` | is never written into a library as a whole, nor made an entry from |
 | The mark | names the sound, and says nothing of this. Once entries are used, two opens of one file with equal marks may differ in the flag. What the chunk holds is settled when the file is opened, and stays so for that open: a deck reads the head and the bodies in one open, and keeps no `part` by the mark |
