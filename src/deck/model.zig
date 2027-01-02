@@ -157,9 +157,9 @@ pub const Holds = struct {
         /// 4 BEAT's hold, from a press on a deck that was not looping, while it waits its
         /// time: 4 BEAT is not kept as down.
         four_beat,
-        /// Away, by a censor: SHIFT and REV on a playing deck, for as long as REV is
+        /// Away, by a rev slip: SHIFT and REV on a playing deck, for as long as REV is
         /// held, whatever SLIP is. The deck is heard the other way from its motor.
-        censor,
+        rev_slip,
         /// A SEARCH key down, forward's and back's: `Hold.flag` while its time is not yet
         /// made and its let-go would be a tap, down since `Hold.since`. Its time made, its
         /// value is nothing for a key that scans nothing, else one more than the blocks its
@@ -232,7 +232,7 @@ pub const Holds = struct {
 
     /// Whether anything holds the deck away with slip.
     pub fn away(self: Holds) bool {
-        return self.on(.hand) or self.on(.loop) or self.on(.pad) or self.on(.censor);
+        return self.on(.hand) or self.on(.loop) or self.on(.pad) or self.on(.rev_slip);
     }
 
     /// Nothing holds the deck away any longer.
@@ -240,7 +240,7 @@ pub const Holds = struct {
         self.end(.hand);
         self.end(.loop);
         self.end(.pad);
-        self.end(.censor);
+        self.end(.rev_slip);
     }
 
     /// The loop's end the jog moves on a looping deck: IN's while LOOP IN is down, else
@@ -485,7 +485,7 @@ pub const Refused = enum {
     slip_loop,
     /// SHIFT and REV on a deck that is empty, does not play, or that a key sounds from a
     /// point.
-    censor,
+    rev_slip,
     /// A SEARCH key on an empty deck; a tap or a scan's start on a scrubbing deck or while
     /// the jog moves a loop's end; a tap where the loop the deck plays would leave the track.
     search,
@@ -1012,27 +1012,27 @@ pub fn Of(comptime d: Description) type {
                             to.reverse = !deck.reverse;
                             return .{ .deck = to };
                         }
-                        // SHIFT and REV: a censor, on a deck that plays under its own motor
+                        // SHIFT and REV: a rev slip, on a deck that plays under its own motor
                         const playing = switch (to.track) {
-                            .empty => return .{ .deck = deck, .refused = .censor },
+                            .empty => return .{ .deck = deck, .refused = .rev_slip },
                             .loaded => |*p| p,
                         };
-                        if (playing.transport != .playing or deck.holds.on(.preview)) return .{ .deck = deck, .refused = .censor };
-                        to.holds.begin(.censor, .down);
+                        if (playing.transport != .playing or deck.holds.on(.preview)) return .{ .deck = deck, .refused = .rev_slip };
+                        to.holds.begin(.rev_slip, .down);
                         playing.slip = playing.slip orelse playing.at;
                         return .{ .deck = to };
                     },
                     // nothing holds the deck away any longer, unless something else does:
                     // the deck is put on its place (`slipSettle`)
                     .reverse_up => {
-                        to.holds.end(.censor);
+                        to.holds.end(.rev_slip);
                         return .{ .deck = to };
                     },
                     .released => {
                         to.holds.end(.loop_in);
                         to.holds.end(.loop_out);
                         to.holds.end(.four_beat);
-                        to.holds.end(.censor);
+                        to.holds.end(.rev_slip);
                         to.holds.end(.search_forward);
                         to.holds.end(.search_back);
                         const cut = letGoPads(&to, jog_);
@@ -1124,9 +1124,9 @@ pub fn Of(comptime d: Description) type {
                         return null;
                     }
                     const sounding = playing.transport == .playing;
-                    // a censor is a playing deck's: PLAY ends it, and the deck stops on its
+                    // a rev slip is a playing deck's: PLAY ends it, and the deck stops on its
                     // place underneath (`slipSettle`)
-                    deck.holds.end(.censor);
+                    deck.holds.end(.rev_slip);
                     playing.transport = if (sounding) .stopped else .playing;
                     const time = if (sounding) deck.times.brake_ms else startMs(deck.*);
                     // a scan is heard whatever the transport: PLAY in one cuts nothing
@@ -1159,9 +1159,9 @@ pub fn Of(comptime d: Description) type {
         fn waitFor(deck: Deck, marks: *const Marks, playing: Playing, to: u32, what: Waiting.What) ?Waiting {
             if (!deck.quantize or playing.transport != .playing or deck.holds.on(.preview)) return null;
             // a deck that travels backward takes a jump at once: the beat a deck comes to is
-            // found forwards. So does a censored one, whichever way it is heard: the jump
-            // may end the censor, and the block that made it would be the wrong way
-            if (deck.holds.on(.censor) or goesBack(deck.reverse, playing.motor)) return null;
+            // found forwards. So does one in rev slip, whichever way it is heard: the jump
+            // may end the rev slip, and the block that made it would be the wrong way
+            if (deck.holds.on(.rev_slip) or goesBack(deck.reverse, playing.motor)) return null;
             // a scan is a place sought by ear: nothing waits in one
             if (deck.holds.scanning()) return null;
             switch (deck.platter) {
@@ -1848,7 +1848,7 @@ pub fn Of(comptime d: Description) type {
 
         /// A scan's start is a new place sought by ear, as each of its skips is (`move`'s
         /// `scan`): the loop the deck plays is left, still set, and slip ends where the deck
-        /// is, with what held it away. So a loop made or a censor begun in a scan lasts
+        /// is, with what held it away. So a loop made or a rev slip begun in a scan lasts
         /// until its next skip.
         fn scanLeaves(playing: *Playing, holds: *Holds) void {
             playing.loop = playing.loop.left();
@@ -2120,7 +2120,7 @@ pub fn Of(comptime d: Description) type {
                     // a jump that waits for its beat and can wait no longer is made before the
                     // platter is read, so a hold goes on from the point
                     var went: ?Cut = null;
-                    if (now.waiting) |wait| switch (standing(now, begun.platter, wait, begun.holds.on(.censor) or goesBack(deck.reverse, motor))) {
+                    if (now.waiting) |wait| switch (standing(now, begun.platter, wait, begun.holds.on(.rev_slip) or goesBack(deck.reverse, motor))) {
                         .ended => now.waiting = null,
                         .at_once => went = made(&now, &begun.holds, &begun.platter, jog_, wait, @as(i64, wait.to) << 32),
                         .waiting => {},
@@ -2128,7 +2128,7 @@ pub fn Of(comptime d: Description) type {
                     // slip: what the clock or a jump made began or ended of it, before the
                     // platter is read, so a deck put back is made from there at its motor's step
                     went = slipSettle(playing, deck.platter, deck.slip, &now, &begun.holds, &begun.platter, jog_) orelse went;
-                    // a censor: the deck heard the other way from its motor, which goes on as
+                    // a rev slip: the deck heard the other way from its motor, which goes on as
                     // it would, the place underneath with it
                     // a scan: the deck heard forward at the tempo's step, playing or paused,
                     // for the scan's blocks, then skipped the key's way, a cut; at an end of
@@ -2160,7 +2160,7 @@ pub fn Of(comptime d: Description) type {
                         }
                         if (begun.holds.of(slot).value != 0) begun.holds.at(slot).value += 1;
                     };
-                    const heard: Step = if (scanned) tempo_step else if (begun.holds.on(.censor)) -motor else motor;
+                    const heard: Step = if (scanned) tempo_step else if (begun.holds.on(.rev_slip)) -motor else motor;
                     const asked: Step = switch (begun.platter) {
                         .free => heard,
                         .nudge => bend(heard, Platter.nudgePpm(limits.*, a.speed)),
@@ -2272,7 +2272,7 @@ pub fn Of(comptime d: Description) type {
             /// A scrub takes no jump: the wait ends, and the deck stays.
             ended,
             /// The deck is put on the point now: it no longer plays under its motor, or it
-            /// travels backward or is censored, or it has been taken back before where the wait last found
+            /// travels backward or is in rev slip, or it has been taken back before where the wait last found
             /// it, or the loop it plays ends before the beat, which it would never reach.
             at_once,
             /// The deck plays on to the beat.
@@ -2352,13 +2352,13 @@ pub fn Of(comptime d: Description) type {
                     const to = now.step;
                     // in reverse the motor runs a playing deck onto its start as it runs one onto
                     // its end forwards, and it is stopped there
-                    // A censored deck is stopped by neither end: it rests there until the let-go
+                    // A deck in rev slip is stopped by neither end: it rests there until the let-go
                     // puts it back on its place.
-                    const censored = stepped.deck.holds.on(.censor);
+                    const rev_slip = stepped.deck.holds.on(.rev_slip);
                     // A hand that rests there has the deck still, its motor under it: the motor
                     // ends it at the let-go.
-                    const at_start = outcome.ended and off_start and was.transport == .playing and now.motor < 0 and sinc.position.heading(stepped.from, stepped.asked) < 0 and !censored;
-                    const at_end = at_start or (outcome.ended and !off_start and (was.transport == .playing or to != 0) and !censored);
+                    const at_start = outcome.ended and off_start and was.transport == .playing and now.motor < 0 and sinc.position.heading(stepped.from, stepped.asked) < 0 and !rev_slip;
+                    const at_end = at_start or (outcome.ended and !off_start and (was.transport == .playing or to != 0) and !rev_slip);
                     if (at_end) {
                         now.transport = .stopped;
                         now.motor = 0;
@@ -3035,7 +3035,7 @@ test "a deck that ran back off its track's start gives nothing until it goes for
     var back = play(longTrack()).deck;
     back.track.loaded.at = .{ .frame = 200 };
     _ = renderBlocks(&back, 1);
-    back = censorDown(back).deck;
+    back = revSlipDown(back).deck;
     for (0..3) |_| try testing.expect(renderBlocks(&back, 1).first != null);
     for (0..20) |_| {
         const r = renderBlocks(&back, 1);
@@ -6346,25 +6346,25 @@ test "in reverse the place underneath goes back with the motor, round a loop tha
 }
 
 /// SHIFT down and REV pressed; and REV let go.
-fn censorDown(deck: D.Deck) D.Next {
+fn revSlipDown(deck: D.Deck) D.Next {
     return command_(told(deck, .{ .shift = true }), .reverse);
 }
-fn censorUp(deck: D.Deck) D.Next {
+fn revSlipUp(deck: D.Deck) D.Next {
     return command_(deck, .reverse_up);
 }
 
-test "SHIFT and REV held is censor, whatever SLIP is: the deck plays in reverse from where it was, at once, the place underneath going on forward; let go, the deck is on that place, a cut, forward" {
+test "SHIFT and REV held is rev slip, whatever SLIP is: the deck plays in reverse from where it was, at once, the place underneath going on forward; let go, the deck is on that place, a cut, forward" {
     var deck = play(longTrack()).deck;
     deck.track.loaded.at = .{ .frame = 8000 };
     _ = renderBlocks(&deck, 1);
     const from = deck.track.loaded.at;
     try testing.expect(!deck.slip);
-    const down = censorDown(deck);
+    const down = revSlipDown(deck);
     try testing.expectEqual(@as(?Cut, null), down.cut);
     try testing.expectEqual(@as(?Refused, null), down.refused);
     deck = down.deck;
-    // the direction is the deck's still: censor is a hold, no level
-    try testing.expect(!deck.reverse and deck.holds.on(.censor) and deck.holds.away());
+    // the direction is the deck's still: rev slip is a hold, no level
+    try testing.expect(!deck.reverse and deck.holds.on(.rev_slip) and deck.holds.away());
     try testing.expectEqual(@as(?Position, from), deck.track.loaded.slip);
     try testing.expectEqual(-unit, renderBlocks(&deck, 1).step);
     _ = renderBlocks(&deck, 2);
@@ -6372,40 +6372,40 @@ test "SHIFT and REV held is censor, whatever SLIP is: the deck plays in reverse 
     try testing.expectEqual(@as(?Position, .{ .frame = from.frame + 3 * block_frames }), deck.track.loaded.slip);
     // SHIFT let go first changes nothing: the hold is REV's
     deck = told(deck, .{ .shift = false });
-    try testing.expect(deck.holds.on(.censor));
-    const up = censorUp(deck);
+    try testing.expect(deck.holds.on(.rev_slip));
+    const up = revSlipUp(deck);
     try testing.expectEqual(@as(?Cut, .slip), up.cut);
     deck = up.deck;
     try testing.expect(!deck.holds.away());
     try testing.expectEqual(@as(?Position, null), deck.track.loaded.slip);
     try testing.expectEqual(Position{ .frame = from.frame + 3 * block_frames }, deck.track.loaded.at);
     try testing.expectEqual(unit, renderBlocks(&deck, 1).step);
-    // REV let go with no censor held is nothing
-    try testing.expectEqual(deck, censorUp(deck).deck);
+    // REV let go with no rev slip held is nothing
+    try testing.expectEqual(deck, revSlipUp(deck).deck);
 }
 
-test "censor is refused on a deck that does not play, one a key sounds from a point, and an empty one; REV alone with SHIFT up is the direction; released ends a censor" {
-    try testing.expectEqual(@as(?Refused, .censor), censorDown(longTrack()).refused);
-    try testing.expectEqual(@as(?Refused, .censor), censorDown(.{}).refused);
-    try testing.expectEqual(@as(?Refused, .censor), censorDown(cueDown(longTrack()).deck).refused);
-    try testing.expect(!censorDown(longTrack()).deck.reverse and !censorDown(longTrack()).deck.holds.on(.censor));
+test "rev slip is refused on a deck that does not play, one a key sounds from a point, and an empty one; REV alone with SHIFT up is the direction; released ends a rev slip" {
+    try testing.expectEqual(@as(?Refused, .rev_slip), revSlipDown(longTrack()).refused);
+    try testing.expectEqual(@as(?Refused, .rev_slip), revSlipDown(.{}).refused);
+    try testing.expectEqual(@as(?Refused, .rev_slip), revSlipDown(cueDown(longTrack()).deck).refused);
+    try testing.expect(!revSlipDown(longTrack()).deck.reverse and !revSlipDown(longTrack()).deck.holds.on(.rev_slip));
     var deck = play(longTrack()).deck;
     deck.track.loaded.at = .{ .frame = 8000 };
     _ = renderBlocks(&deck, 1);
-    deck = censorDown(deck).deck;
+    deck = revSlipDown(deck).deck;
     _ = renderBlocks(&deck, 2);
     const lost = command_(deck, .released);
     try testing.expectEqual(@as(?Cut, .slip), lost.cut);
-    try testing.expect(!lost.deck.holds.on(.censor));
+    try testing.expect(!lost.deck.holds.on(.rev_slip));
     try testing.expectEqual(Position{ .frame = 8000 + 3 * block_frames }, lost.deck.track.loaded.at);
 }
 
-test "censor on a deck in reverse plays it forward, the place underneath going back; CUE in a censor ends it with slip; at the track's start a censored deck rests on its first frame, ends nothing, and is back on its place at the let-go" {
+test "rev slip on a deck in reverse plays it forward, the place underneath going back; CUE in a rev slip ends it with slip; at the track's start a deck in rev slip rests on its first frame, ends nothing, and is back on its place at the let-go" {
     var deck = told(play(longTrack()).deck, .reverse);
     deck.track.loaded.at = .{ .frame = 8000 };
     _ = renderBlocks(&deck, 1);
     const from = deck.track.loaded.at.frame;
-    deck = censorDown(deck).deck;
+    deck = revSlipDown(deck).deck;
     try testing.expectEqual(unit, renderBlocks(&deck, 1).step);
     try testing.expectEqual(Position{ .frame = from + block_frames }, deck.track.loaded.at);
     try testing.expectEqual(@as(?Position, .{ .frame = from - block_frames }), deck.track.loaded.slip);
@@ -6413,30 +6413,30 @@ test "censor on a deck in reverse plays it forward, the place underneath going b
     const cued = nextOf(deck, &no_marks, &idle, deck_limits, .{ .reply = .{ .pressed = .{ .cue = true }, .ns = 0 } }, 0);
     try testing.expectEqual(@as(?Cut, .cue), cued.cut);
     try testing.expect(!cued.deck.holds.away());
-    try testing.expectEqual(@as(?Cut, null), censorUp(cued.deck).cut);
+    try testing.expectEqual(@as(?Cut, null), revSlipUp(cued.deck).cut);
     // the start
     var early = play(longTrack()).deck;
     early.track.loaded.at = .{ .frame = 200 };
     _ = renderBlocks(&early, 1);
-    early = censorDown(early).deck;
+    early = revSlipDown(early).deck;
     var ends: u32 = 0;
     for (0..6) |_| ends += @intFromBool(renderBlocks(&early, 1).ended);
     try testing.expectEqual(@as(u32, 0), ends);
     try testing.expectEqual(Transport.playing, early.track.loaded.transport);
     try testing.expectEqual(Position{ .frame = 0 }, early.track.loaded.at);
-    const back = censorUp(early);
+    const back = revSlipUp(early);
     try testing.expectEqual(@as(?Cut, .slip), back.cut);
     try testing.expectEqual(Position{ .frame = 200 + 7 * block_frames }, back.deck.track.loaded.at);
-    // the end: a censored deck in reverse is heard forward onto it, and rests there
+    // the end: a deck in reverse, in rev slip, is heard forward onto it, and rests there
     var late = told(play(longTrack()).deck, .reverse);
     late.track.loaded.at = .{ .frame = long_frames - 200 };
     _ = renderBlocks(&late, 1);
-    late = censorDown(late).deck;
+    late = revSlipDown(late).deck;
     ends = 0;
     for (0..6) |_| ends += @intFromBool(renderBlocks(&late, 1).ended);
     try testing.expectEqual(@as(u32, 0), ends);
     try testing.expectEqual(Transport.playing, late.track.loaded.transport);
-    const forth = censorUp(late);
+    const forth = revSlipUp(late);
     try testing.expectEqual(@as(?Cut, .slip), forth.cut);
     try testing.expectEqual(Position{ .frame = long_frames - 200 - 7 * block_frames }, forth.deck.track.loaded.at);
 }
@@ -6451,42 +6451,42 @@ test "the place underneath of a deck that is still is taken into the loop the de
     try testing.expectEqual(@as(?Position, .{ .frame = 3248 }), deck.track.loaded.slip);
 }
 
-test "PLAY in a censor ends it: the deck is on its place underneath and stops there, and a key that then sounds it from a point sounds it forward" {
+test "PLAY in a rev slip ends it: the deck is on its place underneath and stops there, and a key that then sounds it from a point sounds it forward" {
     var deck = play(longTrack()).deck;
     deck.track.loaded.at = .{ .frame = 8000 };
     _ = renderBlocks(&deck, 1);
-    deck = censorDown(deck).deck;
+    deck = revSlipDown(deck).deck;
     _ = renderBlocks(&deck, 2);
     const stopped = play(told(deck, .{ .shift = false }));
     try testing.expectEqual(@as(?Cut, .slip), stopped.cut);
-    try testing.expect(!stopped.deck.holds.on(.censor) and !stopped.deck.holds.away());
+    try testing.expect(!stopped.deck.holds.on(.rev_slip) and !stopped.deck.holds.away());
     deck = stopped.deck;
     try testing.expectEqual(@as(Step, 0), renderBlocks(&deck, 1).step);
     try testing.expectEqual(Position{ .frame = 8000 + 3 * block_frames }, deck.track.loaded.at);
     // REV let go after it is nothing
-    try testing.expectEqual(deck, censorUp(deck).deck);
+    try testing.expectEqual(deck, revSlipUp(deck).deck);
     // CUE sets the cue point here, and pressed again sounds the deck from it
     deck = cueDown(cueUp(cueDown(deck).deck).deck).deck;
-    try testing.expect(deck.holds.on(.preview) and !deck.holds.on(.censor));
+    try testing.expect(deck.holds.on(.preview) and !deck.holds.on(.rev_slip));
     try testing.expectEqual(unit, renderBlocks(&deck, 1).step);
 }
 
-test "a jump on a deck that travels backward is at once, whatever its direction says: in a censor, and while a deck turned forward still goes back; a jump that waits when a censor begins is made at the next block and ends the censor" {
+test "a jump on a deck that travels backward is at once, whatever its direction says: in a rev slip, and while a deck turned forward still goes back; a jump that waits when a rev slip begins is made at the next block and ends the rev slip" {
     const marks = beatsAndCues();
-    // a censor on a forward deck
-    var censored = quantized(playingAt384());
-    censored.track.loaded.at = .{ .frame = 4510 };
-    censored = censorDown(censored).deck;
-    const in_censor = padDown(censored, &marks, 0, false);
-    try testing.expectEqual(@as(?Cut, .hot_cue), in_censor.cut);
-    try testing.expectEqual(@as(?Waiting, null), in_censor.deck.track.loaded.waiting);
-    try testing.expectEqual(Position{ .frame = 3000 }, in_censor.deck.track.loaded.at);
-    try testing.expect(!in_censor.deck.holds.on(.censor));
+    // a rev slip on a forward deck
+    var turned = quantized(playingAt384());
+    turned.track.loaded.at = .{ .frame = 4510 };
+    turned = revSlipDown(turned).deck;
+    const in_rev_slip = padDown(turned, &marks, 0, false);
+    try testing.expectEqual(@as(?Cut, .hot_cue), in_rev_slip.cut);
+    try testing.expectEqual(@as(?Waiting, null), in_rev_slip.deck.track.loaded.waiting);
+    try testing.expectEqual(Position{ .frame = 3000 }, in_rev_slip.deck.track.loaded.at);
+    try testing.expect(!in_rev_slip.deck.holds.on(.rev_slip));
     // and on a deck in reverse, heard forward: at once too, and the next block is the motor's
     var forward = told(quantized(playingAt384()), .reverse);
     forward.track.loaded.at = .{ .frame = 4510 };
     _ = renderBlocks(&forward, 1);
-    forward = padDown(censorDown(forward).deck, &marks, 0, false).deck;
+    forward = padDown(revSlipDown(forward).deck, &marks, 0, false).deck;
     try testing.expectEqual(@as(?Waiting, null), forward.track.loaded.waiting);
     try testing.expectEqual(Position{ .frame = 3000 }, forward.track.loaded.at);
     try testing.expectEqual(-unit, renderBlocks(&forward, 1).step);
@@ -6506,14 +6506,14 @@ test "a jump on a deck that travels backward is at once, whatever its direction 
     try testing.expectEqual(@as(?Cut, .hot_cue), back.cut);
     try testing.expectEqual(@as(?Waiting, null), back.deck.track.loaded.waiting);
     try testing.expectEqual(Position{ .frame = 3000 }, back.deck.track.loaded.at);
-    // a jump that waits, and then a censor
+    // a jump that waits, and then a rev slip
     var waiting = padDown(quantized(playingAt384()), &marks, 0, false).deck;
     try testing.expect(waiting.track.loaded.waiting != null);
-    waiting = censorDown(waiting).deck;
+    waiting = revSlipDown(waiting).deck;
     const made_ = renderBlocks(&waiting, 1);
     try testing.expect(made_.taken != null);
     try testing.expectEqual(@as(?Waiting, null), waiting.track.loaded.waiting);
-    try testing.expect(!waiting.holds.on(.censor));
+    try testing.expect(!waiting.holds.on(.rev_slip));
     try testing.expectEqual(unit, made_.step);
     try testing.expectEqual(Position{ .frame = 3000 + block_frames }, waiting.track.loaded.at);
 }
@@ -6529,12 +6529,12 @@ test "a change of the tempo on a deck playing in reverse is at once, an exact st
     try testing.expect(!moved_.deck.track.loaded.slid);
 }
 
-test "a hand let go of a censored deck spins it to the censor's speed, the motor's the other way" {
+test "a hand let go of a deck in rev slip spins it to the rev slip's speed, the motor's the other way" {
     var deck = play(told(longTrack(), .{ .lift_ms = 50 })).deck;
     deck.track.loaded.at = .{ .frame = 12_000 };
     var h = handAt(&deck, 0);
     _ = h.block_(&deck, 0);
-    deck = censorDown(deck).deck;
+    deck = revSlipDown(deck).deck;
     h.press(&deck, 1 * ms, true);
     try testing.expect(deck.platter == .held);
     var wake: u64 = 4 * ms;
@@ -6551,12 +6551,12 @@ test "a hand let go of a censored deck spins it to the censor's speed, the motor
     }
     try testing.expectEqual(-unit, last.step);
     try testing.expect(deck.platter == .free);
-    // a censor begun under a hand is one too: the hand has the deck
+    // a rev slip begun under a hand is one too: the hand has the deck
     h.press(&deck, wake, true);
-    deck = censorUp(deck).deck;
-    const under = censorDown(deck);
+    deck = revSlipUp(deck).deck;
+    const under = revSlipDown(deck);
     try testing.expectEqual(@as(?Refused, null), under.refused);
-    try testing.expect(under.deck.holds.on(.censor) and under.deck.platter == .held);
+    try testing.expect(under.deck.holds.on(.rev_slip) and under.deck.platter == .held);
 }
 
 /// A SEARCH key going down and coming up at `at_ms` on the turn's clock.
@@ -6968,7 +6968,7 @@ test "in a scan a jump is at once, with QUANTIZE on: a place sought by ear waits
     try testing.expect(pressed.deck.holds.scanning());
 }
 
-test "a loop made or a censor begun in a scan lasts until its next skip: the skip leaves the loop, still set, and ends slip and its hold where the deck is, at the track's end too" {
+test "a loop made or a rev slip begun in a scan lasts until its next skip: the skip leaves the loop, still set, and ends slip and its hold where the deck is, at the track's end too" {
     const marks = marksAt(300);
     var deck = play(trackOf(2_000_000)).deck;
     deck.track.loaded.at = .{ .frame = 100_000 };
@@ -6982,22 +6982,22 @@ test "a loop made or a censor begun in a scan lasts until its next skip: the ski
     try testing.expectEqual(Loop{ .set = loop }, deck.track.loaded.loop);
     try testing.expect(deck.track.loaded.at.frame > loop.out + scan_forward - 2 * loop.out + 2 * loop.in);
     try testing.expect(deck.track.loaded.at.frame > loop.out + scan_forward / 2);
-    // a censor begun in a scan, and the track's end: the deck is stopped with no place underneath
-    var censored = play(trackOf(400_000)).deck;
-    censored.track.loaded.at = .{ .frame = 200_000 };
-    _ = renderBlocks(&censored, 1);
-    censored = searchHeld(censored, &no_marks, .forward).deck;
-    _ = renderBlocks(&censored, 2);
-    censored = censorDown(censored).deck;
-    try testing.expect(censored.holds.on(.censor));
-    // heard forward still: a censor turns no scan
-    try testing.expectEqual(unit, renderBlocks(&censored, 1).step);
-    _ = renderBlocks(&censored, heard_blocks - 3);
-    _ = renderBlocks(&censored, 1);
-    try testing.expectEqual(Position{ .frame = 399_999 }, censored.track.loaded.at);
-    try testing.expect(!censored.holds.away());
-    try testing.expectEqual(@as(?Position, null), censored.track.loaded.slip);
-    const up = censorUp(censored);
+    // a rev slip begun in a scan, and the track's end: the deck is stopped with no place underneath
+    var turned = play(trackOf(400_000)).deck;
+    turned.track.loaded.at = .{ .frame = 200_000 };
+    _ = renderBlocks(&turned, 1);
+    turned = searchHeld(turned, &no_marks, .forward).deck;
+    _ = renderBlocks(&turned, 2);
+    turned = revSlipDown(turned).deck;
+    try testing.expect(turned.holds.on(.rev_slip));
+    // heard forward still: a rev slip turns no scan
+    try testing.expectEqual(unit, renderBlocks(&turned, 1).step);
+    _ = renderBlocks(&turned, heard_blocks - 3);
+    _ = renderBlocks(&turned, 1);
+    try testing.expectEqual(Position{ .frame = 399_999 }, turned.track.loaded.at);
+    try testing.expect(!turned.holds.away());
+    try testing.expectEqual(@as(?Position, null), turned.track.loaded.slip);
+    const up = revSlipUp(turned);
     try testing.expectEqual(@as(?Cut, null), up.cut);
     try testing.expectEqual(Position{ .frame = 399_999 }, up.deck.track.loaded.at);
 }

@@ -19,7 +19,7 @@ Read at Core `a3c7ecc` and XZ `a4a7fd6`.
 |---|---|
 | A deck's position has one writer | every move of the play position that is not the block's own walk goes through one operation, [the move](#the-move). The cue, the loop, slip and the platter follow by that operation's rules, never by the caller's |
 | A displacement has one form | a hand on the jog with SHIFT, a search key, a beat jump and a touch on the waveform each become [travel](#travel): a signed distance in frames applied at a block's start, or a place |
-| A held key has one registry | a preview, a slip hold, a loop key and censor are each [a hold](#holds): what holds, since when, and what its release does |
+| A held key has one registry | a preview, a slip hold, a loop key and rev slip are each [a hold](#holds): what holds, since when, and what its release does |
 | A resident track has one owner | the tracks in memory are one table, [the residents](#the-residents). Nothing else keeps which track a deck has, how much of it is in memory or which file it came from. Consumers are told by messages |
 | A deck's edits outlive a switch | a cue, a loop and the points set on a deck stay with the resident track while it is resident |
 
@@ -30,7 +30,7 @@ Decided. `SHIFT` is the deck's own, as it holds it.
 | Key | Does |
 |---|---|
 | REV | [Reverse](#reverse), latched: a press turns it on, the next off |
-| SHIFT + REV | [Censor](#censor): reverse while the keys are held |
+| SHIFT + REV | [Rev slip](#rev-slip): reverse while the keys are held |
 | SLIP | Slip, latched, as built ([deck.md](deck.md), "Slip") |
 | SHIFT + SLIP | [Instant start](#instant-start), latched |
 | SEARCH back, forward | [Search](#search): a tap jumps, a hold scans |
@@ -64,14 +64,14 @@ For comparison only, the stock host by analysis: REV latches; with SLIP on
 it is held, and ends by itself 8 beats back from where it began, never more
 than 8 s.
 
-## Censor
+## Rev slip
 
 Decided, and built in Core's model: while SHIFT and REV are held the deck
 is heard the other way from where it was, and the place underneath runs on
 as slip's does. At the release the deck is at the place underneath. It
 needs no SLIP: it is a hold of its own, whatever the SLIP level, and no
 count of beats or time bounds it. Its rules are in [deck.md](deck.md),
-"Censor"; zlktr-xz sends the key.
+"Rev slip"; zlktr-xz sends the key.
 
 ## Instant start
 
@@ -138,7 +138,7 @@ Two rules stand side by side that are to be one: a pad's jump at once ends
 slip unless SLIP is on, and the same jump made on its beat ends slip unless
 a hot cue's pad holds it. They differ when SLIP was switched between the
 press and the beat, and for a pad pressed on a stopped deck that a hand
-holds away. Proposed, to be decided before step 3 adds censor's hold: the second rule
+holds away. Proposed, to be decided before step 3 adds rev slip's hold: the second rule
 for both.
 
 Proposed rows, with their steps:
@@ -206,8 +206,8 @@ One registry of what a held key holds. Built for the holds a deck has today:
 time, and at its release the deck plays or rests where it is.
 
 A release with other holds standing leaves the place underneath running
-until the last goes, as built for slip and censor. One pad holds a deck
-away at a time, the last pressed; censor has its own place beside it.
+until the last goes, as built for slip and rev slip. One pad holds a deck
+away at a time, the last pressed; rev slip has its own place beside it.
 
 ## The residents
 
@@ -400,7 +400,7 @@ Each reviews the other's change to a file both use before it lands.
 |---|---|---|
 | 1 | The move: one operation, the table above; the loop's wrap written once. Built | no |
 | 2 | Holds: one registry. Built | no |
-| 3 | Reverse and censor; REV bound. Both are built in the model, and zlktr-xz sends REV: its key's bit is from analysis and is still to be seen on a unit | yes |
+| 3 | Reverse and rev slip; REV bound. Both are built in the model, and zlktr-xz sends REV: its key's bit is from analysis and is still to be seen on a unit | yes |
 | 4 | Travel; search, the tap and the large jump; SEARCH bound. The tap, the large jump and the scan at its one speed are built in the model, and zlktr-xz sends the keys; the jog's levels are not built | yes |
 | 5 | Instant start; SHIFT + SLIP. Built in the model | yes |
 | 6 | A resident track apart from a block's motion in the model; the `switched` event; the effects "track before", "track after", "marks changed", "heard" | a deck's edits outlive a switch |

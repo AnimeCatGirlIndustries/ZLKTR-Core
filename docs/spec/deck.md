@@ -159,7 +159,7 @@ the deck's and are not in it, having none yet.
 | `tempo`, `locked`, `caught` | the tempo in parts a million, its lock, whether the slider has caught it. The lock and the catch are read by a program's trace of the deck's state; whether a screen or a jog's display shows them is open (proposed: both do) |
 | `range` | the tempo's range: its place in `control.tempo.ranges_ppm`, the settings row's value |
 | `slip_on`, `instant`, `quantize`, `shift`, `pads` | the deck's levels and what its pads do. SHIFT is read by a program's trace of the deck's state |
-| `reverse` | the deck's direction: true in reverse. A censor does not change it |
+| `reverse` | the deck's direction: true in reverse. A rev slip does not change it |
 
 An empty deck's view is its levels and its tempo, and nothing of a track. The view is 60
 bytes at zlktr-xz's numbers.
@@ -193,7 +193,7 @@ The other lights:
 | Light | Shows |
 |---|---|
 | RELOOP | lit while a loop is set; blinks with LOOP IN while the loop is played round; dark with no loop, one only started, no track, or a track loading |
-| REV | lit while the deck's direction is reverse; a censor does not change it |
+| REV | lit while the deck's direction is reverse; a rev slip does not change it |
 | SLIP | lit while the deck's SLIP is on. Instant start turns the light over for `instant_for_ms` every `instant_every_ms`, from when it was turned on: a short dark in a lit light, a short light in a dark one |
 | HOT CUE, BEAT LOOP, SLIP LOOP, BEAT JUMP | white, orange, blue, red; the chosen pad mode's lit, the others dim |
 | the pads, in HOT CUE | white where the hot cue is set in the track held, dark where it is not, through a load of the next too; white until a point has a colour (Open) |
@@ -367,12 +367,12 @@ sent.
 | `tempo_range_kept: u8` | `Tempo.range`, `Tempo.ppm` | Set, not gone on from: from a kept setting, or when the sender sends a deck its levels afresh. A range's place in `control.tempo.ranges_ppm` |
 | `brake_ms`, `start_ms`, `lift_ms`: `u16` | `Deck.times` | One time changed, in ms |
 | `slip` | `Deck.slip`, or `Deck.instant` with the deck's SHIFT down | The key pressed: turned over. With SHIFT it turns instant start ([deck-transport.md](deck-transport.md), "Instant start") and leaves slip as it is |
-| `reverse` | `Deck.reverse`, or `Holds`' `censor` | REV pressed. With `Deck.shift` up the direction is turned over; with it down a censor begins, or is refused ("Reverse", "Censor") |
-| `reverse_up` | `Holds`' `censor` | REV let go: a censor ends. Nothing with none held |
+| `reverse` | `Deck.reverse`, or `Holds`' `rev_slip` | REV pressed. With `Deck.shift` up the direction is turned over; with it down a rev slip begins, or is refused ("Reverse", "Rev slip") |
+| `reverse_up` | `Holds`' `rev_slip` | REV let go: a rev slip ends. Nothing with none held |
 | `search`, `search_up` (forward or back) | `Holds`' `search_forward`, `search_back` | A SEARCH key went down or came up: the deck holds and times it, and its let-go before its time is a tap ("Search") |
 | `quantize: bool` | `Deck.quantize` | Set: by its key, from a kept setting, or when the sender sends a deck its levels afresh. One key may be for several decks, so a press says what they are to have, the other of what the deck last reported, and none is left apart by an event it lost |
 | `pad`, `pad_up`, `pad_mode` | `Deck.pads` | A pad went down or came up, or a mode's key was pressed: what a pad does is the deck's mode's ("The pads") |
-| `released` | the pad's holds, `Holds`' `pad` and `preview`, `censor` and the SEARCH keys' | Events before it were lost, a pad's let-go perhaps among them: every pad the deck took as held is let go, as its own let-go does it. CUE's hold is the jog's and stays. The sender follows it with the levels |
+| `released` | the pad's holds, `Holds`' `pad` and `preview`, `rev_slip` and the SEARCH keys' | Events before it were lost, a pad's let-go perhaps among them: every pad the deck took as held is let go, as its own let-go does it. CUE's hold is the jog's and stays. The sender follows it with the levels |
 
 No level is published beside the events, so two changes inside one turn
 are both applied and none overtakes an event sent before it. An event is
@@ -515,15 +515,15 @@ said in the view.
 | CUE and a pad that sound a stopped deck | sound it forward, whatever the direction |
 | A nudge | bends the speed the hand's way: forward on the rim is a deck in reverse slower |
 | A loop | walked from its end to its start and from its end again, by the walk. The place underneath with slip goes round a loop that is not slip's the same way, by the walk's own rule (`sinc.position.round`), and a place at rest past a loop's end is in the loop |
-| Quantize | a jump on a deck heard travelling backward is at once: its motor's way, or its direction's while the motor rests, and the other way in a censor. A deck turned forward whose motor still goes back is one; a deck turned to reverse whose motor still goes forward waits for its beat until the motor turns. In a censor a jump is at once whichever way the deck is heard. A jump that waits when the deck begins to travel backward, or a censor begins, is made at that block |
+| Quantize | a jump on a deck heard travelling backward is at once: its motor's way, or its direction's while the motor rests, and the other way in a rev slip. A deck turned forward whose motor still goes back is one; a deck turned to reverse whose motor still goes forward waits for its beat until the motor turns. In a rev slip a jump is at once whichever way the deck is heard. A jump that waits when the deck begins to travel backward, or a rev slip begins, is made at that block |
 | The tempo | a change is at once on a motor at the tempo's step either way, an exact step |
 | A loop made ahead of a deck in reverse | until the loop keys' own rules in reverse are built ([deck-transport.md](deck-transport.md), "Reverse"): the deck is not put in the loop at the press and no cut is said; the next block's walk takes it in from the loop's end |
 | A load | the direction is forward |
 
-### Censor
+### Rev slip
 
-Built: SHIFT and REV on a playing deck begin a censor, a hold of its own (`Holds`'
-`censor`) for as long as REV is held, whatever SLIP is. Events `reverse` with SHIFT down
+Built: SHIFT and REV on a playing deck begin a rev slip, a hold of its own (`Holds`'
+`rev_slip`) for as long as REV is held, whatever SLIP is. Events `reverse` with SHIFT down
 and `reverse_up`.
 
 | Case | Rule |
@@ -531,14 +531,14 @@ and `reverse_up`.
 | While held | the deck is heard the other way from its motor, at once: in reverse on a forward deck, forward on one in reverse. The motor goes on as it would, and the place underneath (`Playing.slip`) with it, from where the deck was |
 | REV let go | the hold ends. With nothing else holding the deck away it is put on the place underneath, a cut (`slip`), at its motor's step |
 | SHIFT let go first | nothing: the hold is REV's |
-| An end of the track | a censored deck is stopped by neither: it rests there, and the let-go puts it back on its place |
-| PLAY | ends the censor: the deck is put on the place underneath, a cut (`slip`), and stops there. A censor is never on a stopped deck (a scan's skip ends one before the scan's end stops the deck), so a key that sounds one from a point sounds it forward |
-| A hand | the hand has the deck, as it has a playing one, and a censor may begin under it; let go, the spin goes to the censor's speed, the motor's the other way. A nudge bends that speed and a scrub goes on at it (read in the code; no test holds the last two) |
-| A jump | is at once in a censor, with QUANTIZE or without, and one that waited is made at the block after the censor's press. A hot cue's jump with SLIP off ends the censor, as it ends slip, and the next block is at the motor's step; a jump of beats and RELOOP leave the censor on |
-| Whatever ends slip | ends the censor with it: CUE, CALL, a hot cue played with SLIP off, a scan's start and each of its skips |
+| An end of the track | a deck in rev slip is stopped by neither: it rests there, and the let-go puts it back on its place |
+| PLAY | ends the rev slip: the deck is put on the place underneath, a cut (`slip`), and stops there. A rev slip is never on a stopped deck (a scan's skip ends one before the scan's end stops the deck), so a key that sounds one from a point sounds it forward |
+| A hand | the hand has the deck, as it has a playing one, and a rev slip may begin under it; let go, the spin goes to the rev slip's speed, the motor's the other way. A nudge bends that speed and a scrub goes on at it (read in the code; no test holds the last two) |
+| A jump | is at once in a rev slip, with QUANTIZE or without, and one that waited is made at the block after the rev slip's press. A hot cue's jump with SLIP off ends the rev slip, as it ends slip, and the next block is at the motor's step; a jump of beats and RELOOP leave the rev slip on |
+| Whatever ends slip | ends the rev slip with it: CUE, CALL, a hot cue played with SLIP off, a scan's start and each of its skips |
 | `released` | ends it, as a let-go |
-| Refused, counted (`censor`) | on a deck that is empty, does not play, or that a key sounds from a point |
-| No bound | a censor lasts as long as the key: no count of beats or time ends it |
+| Refused, counted (`rev_slip`) | on a deck that is empty, does not play, or that a key sounds from a point |
+| No bound | a rev slip lasts as long as the key: no count of beats or time ends it |
 
 ### Search
 
@@ -559,8 +559,8 @@ scan's speed ([deck-transport.md](deck-transport.md), "Search").
 | The cut | `jump` on a playing deck, none on a paused one. The cue stays, slip's place underneath stays but where a paused step leaves the loop, a jump that waits ends, the platter is told (`move`'s `jump`) |
 | A key held its time | no tap: a scan begins at the wake that makes the hold, and its let-go ends the scan and moves nothing |
 | A scan | the deck is heard forward at the tempo's step for `scan_heard_ms` (133 ms, 46 blocks of 128 at 44,100 Hz), then skipped `scan_forward_ms` (6.57 s) forward or `scan_back_ms` (7.03 s) back, a cut (`jump`) at the block's start, and again: about fifty times the record's speed. A paused deck is heard while it scans and is silent where it is at the let-go; a playing one plays on from there |
-| A scan's start | a new place: the loop the deck plays is left, still set; slip ends where the deck is, with what held the deck away (a hand's, a loop's, a pad's hold, a censor); a jump that waits ends; the motor is at its step at once, so no brake, start or turn stands after it. A bend goes on. Refused, counted (`search`), on a scrubbing deck and while the jog moves a loop's end: the key is then down and scans nothing |
-| In a scan | a jump is at once, with QUANTIZE on or off. A hand on the platter has the deck, and the scan counts nothing until it is let go. Both keys held, forward's scans. A deck in reverse is heard forward and skipped the key's way. Each skip is a new place as the start is: a loop made in a scan is left, still set, at the next skip, and a censor or a slip hold begun in one ends there with no return; a censor in a scan is heard forward. PLAY changes the transport and cuts nothing: the scan is heard either way |
+| A scan's start | a new place: the loop the deck plays is left, still set; slip ends where the deck is, with what held the deck away (a hand's, a loop's, a pad's hold, a rev slip); a jump that waits ends; the motor is at its step at once, so no brake, start or turn stands after it. A bend goes on. Refused, counted (`search`), on a scrubbing deck and while the jog moves a loop's end: the key is then down and scans nothing |
+| In a scan | a jump is at once, with QUANTIZE on or off. A hand on the platter has the deck, and the scan counts nothing until it is let go. Both keys held, forward's scans. A deck in reverse is heard forward and skipped the key's way. Each skip is a new place as the start is: a loop made in a scan is left, still set, at the next skip, and a rev slip or a slip hold begun in one ends there with no return; a rev slip in a scan is heard forward. PLAY changes the transport and cuts nothing: the scan is heard either way |
 | The track's ends | the scan is over, the key still down. A skip past the last frame leaves the deck paused on it, silent from that block; that is no `ended`. A skip back past the first frame leaves the deck on it, going on as it was from that block: a playing deck plays, a paused one is silent there, one in reverse is run onto its start by its motor and stopped there, in that block or, where a start, brake or tempo change was still sliding, within the next. A scanning deck that plays onto an end between skips is stopped there as any deck is, and the scan is over |
 | The clock | the turn's, as LOOP IN's and 4 BEAT's holds: a press and a let-go taken in one turn are a tap. The time is 14 bits of ms, so a key down more than 16.384 s on a deck told no wake in its first 330 ms reads as a tap; a deck that waits is told every turn's wake |
 | Refused, counted (`search`) | a key on an empty deck, which then holds nothing; a tap or a scan's start on a scrubbing deck or while the jog moves a loop's end; a tap where the loop would leave the track. A wake says one refusal: where LOOP IN's hold is refused in the wake a scan is, LOOP IN's is said |
@@ -580,11 +580,11 @@ keeps a deck away with slip, which loop key is down or since when.
 | `pad` | a hot cue's pad on a playing deck with SLIP on; a SLIP LOOP pad. One at a time: the last pressed | its key | that pad's let-go; a change of the pads' mode; `released`; for a SLIP LOOP pad's, its loop left |
 | `loop_in` | LOOP IN | the wake it began at; that its time is not yet made | its let-go; `released` |
 | `loop_out` | LOOP OUT | | its let-go; `released` |
-| `censor` | SHIFT and REV on a playing deck | | REV's let-go; `released` |
+| `rev_slip` | SHIFT and REV on a playing deck | | REV's let-go; `released` |
 | `search_forward`, `search_back` | a SEARCH key on a loaded deck | the wake it began at; that its time is not yet made, so its let-go is a tap; its time made, whether it scans and the blocks heard since its last skip | its let-go; `released`; a load |
 | `four_beat` | 4 BEAT on a deck that was not looping, while its time is not yet made | the wake it began at | its time made or lapsed; its let-go; the loop its press made left, by an event or by a move a block makes (a waited jump, a scan's skip); 4 BEAT again on the deck now looping; `released` |
 
-`hand`, `loop`, `pad` and `censor` are what keeps a deck away (`Holds.away`): the place
+`hand`, `loop`, `pad` and `rev_slip` are what keeps a deck away (`Holds.away`): the place
 underneath (`Playing.slip`) is kept while any stands, and whatever ends slip ends all
 four. A load and an unload end every hold. A hold is 16 bits, a deck's holds 20 bytes,
 and a deck is no larger for them.

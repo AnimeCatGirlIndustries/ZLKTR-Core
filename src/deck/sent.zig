@@ -145,9 +145,9 @@ pub fn Of(comptime Loaded: type) type {
             /// deck is sent its levels afresh.
             tempo_range_kept: u8,
             /// REV pressed: the deck's direction turned over (docs/spec/deck.md, "Reverse");
-            /// with SHIFT down, a censor begun for as long as the key is held.
+            /// with SHIFT down, a rev slip begun for as long as the key is held.
             reverse,
-            /// REV came up: a censor it held ends.
+            /// REV came up: a rev slip it held ends.
             reverse_up,
             /// A SEARCH key went down: the deck holds it from here, and times it.
             search: Search,

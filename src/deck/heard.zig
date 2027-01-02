@@ -391,8 +391,8 @@ test "heard: in reverse the frames come backward from where the deck was; on its
     try p.expectSilence(2);
 }
 
-test "heard: what slip takes away it gives back: a slip loop, a censor, a hot cue's pad and a hand on the record each end on the sample the deck would have been on" {
-    const Away = enum { slip_loop, censor, hot_cue, hand };
+test "heard: what slip takes away it gives back: a slip loop, a rev slip, a hot cue's pad and a hand on the record each end on the sample the deck would have been on" {
+    const Away = enum { slip_loop, rev_slip, hot_cue, hand };
     for (std.enums.values(Away)) |away| {
         errdefer std.debug.print("away by {t}\n", .{away});
         var p: Player = .loaded();
@@ -408,7 +408,7 @@ test "heard: what slip takes away it gives back: a slip loop, a censor, a hot cu
                 for (p.hears(20), 0..) |name, n| try testing.expectEqual(@as(f32, @floatFromInt(1280 + n % (beat / 4))), name);
                 p.does(.{ .pad_up = 0 });
             },
-            .censor => {
+            .rev_slip => {
                 p.does(.{ .shift = true });
                 p.does(.reverse);
                 try p.expect(5, 1280, -1);
@@ -442,7 +442,7 @@ test "heard: what slip takes away it gives back: a slip loop, a censor, a hot cu
     }
 }
 
-test "heard: a censor in a loop is given back where the deck would have been in the loop, though the loop was left meanwhile" {
+test "heard: a rev slip in a loop is given back where the deck would have been in the loop, though the loop was left meanwhile" {
     var p: Player = .loaded();
     p.press(.{ .play = true });
     try p.expect(2, 0, 1);
@@ -568,7 +568,7 @@ fn broken(deck: D.Deck) ?[]const u8 {
             // a loop key is down whatever the deck holds
             for (std.enums.values(model.Holds.Slot)) |slot| switch (slot) {
                 .loop_in, .loop_out, .four_beat => {},
-                .preview, .hand, .loop, .pad, .censor, .search_forward, .search_back => if (holds.on(slot)) return "an empty deck is held by nothing",
+                .preview, .hand, .loop, .pad, .rev_slip, .search_forward, .search_back => if (holds.on(slot)) return "an empty deck is held by nothing",
             };
             return null;
         },

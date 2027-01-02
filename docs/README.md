@@ -18,7 +18,7 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | A file's facts read for a list, and a scan that is held in memory | [spec/import.md](spec/import.md) |
 | Serato's beat grid and cues and loops, decoded | [spec/serato.md](spec/serato.md) |
 | A deck's model: its state, what it is sent, an event applied, a block's step and what a block leaves; its cues and its loops, the plan across the projects (proposed) | [spec/deck.md](spec/deck.md) |
-| Reverse, censor, instant start, search, track search, the tracks in memory and the prepare playlists (proposed) | [spec/deck-transport.md](spec/deck-transport.md) |
+| Reverse, rev slip, instant start, search, track search, the tracks in memory and the prepare playlists (proposed) | [spec/deck-transport.md](spec/deck-transport.md) |
 | The library, the one place for it: when two files hold the same audio, which drive it is, how much of it is here, what the owner has answered, the open questions and the order of work (proposed) | [spec/library.md](spec/library.md) |
 | Files, tracks, songs and lists: what each is, how a list plays, a reference to a track, a drive with no library (proposed) | [spec/tracks.md](spec/tracks.md) |
 | The scan: what is compared and opened, what moved or is gone, files copied to a drive, a library made on one (proposed) | [spec/scan.md](spec/scan.md) |
