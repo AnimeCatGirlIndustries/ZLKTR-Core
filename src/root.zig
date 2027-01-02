@@ -10,6 +10,7 @@
 //!   refusal     the one closed set of refusals, by word
 //!   model       a track's grid, points, marks and waveform, and what a device says of itself
 //!   audio_key   what identifies a file's audio
+//!   arrow       a table of columns as an Arrow file, written whole and read a value at a time
 //!   pack        what can be made again from a track's sound, as a file's entries with their checks
 //!   tags        where an audio file's tags are and what they hold
 //!   audio       an audio file's header, where its audio lies, its embedded picture
@@ -47,6 +48,7 @@ pub const text = @import("text.zig");
 pub const refusal = @import("refusal.zig");
 pub const model = @import("model.zig");
 pub const audio_key = @import("audio_key.zig");
+pub const arrow = @import("arrow.zig");
 pub const pack = @import("pack.zig");
 pub const tags = @import("tags.zig");
 pub const audio = @import("audio.zig");
@@ -85,6 +87,7 @@ test {
     _ = refusal;
     _ = model;
     _ = audio_key;
+    _ = arrow;
     _ = pack;
     _ = tags;
     _ = audio;

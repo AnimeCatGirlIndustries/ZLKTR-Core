@@ -191,6 +191,15 @@ pub const audio_key = struct {
     pub const seed = 0;
 };
 
+/// A table of columns as an Arrow file (arrow.zig). docs/spec/store.md.
+pub const arrow = struct {
+    /// Room for the file's footer, or for a batch's head, in bytes.
+    pub const metadata_bytes = 32 * 1024;
+    pub const columns_most = 96;
+    /// A table's most rows: a track's number is below it.
+    pub const rows_most = 1 << 24;
+};
+
 /// A pack of what can be made again from a track's sound (pack.zig). docs/spec/pack.md.
 pub const pack = struct {
     /// What an entry begins with, and the layout of its head written here.
