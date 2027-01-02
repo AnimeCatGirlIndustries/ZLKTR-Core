@@ -111,7 +111,8 @@ the converted frames over 441, rounded up; its place from the mark alone. It is 
 the audio because it is known only when the whole track is converted, and the audio as
 it is converted: a reader in order gets audio as it is made and the waveform last, and a
 reader by range takes the overview's 4,096 bytes first from a file already converted,
-and the rows of the window it shows.
+and the rows of the window it shows. This is layout 1, as built. A second one is to hold
+[the sizes to come](waveform-sizes.md#when-they-are-made).
 
 | At | Bytes | Field |
 |---|---|---|

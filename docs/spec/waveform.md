@@ -4,8 +4,7 @@
 and a window of detail rows, each a hundredth of a second, both made from a track's frames
 a chunk at a time, in whatever order the chunks come. The deck makes both as its loader
 makes a track's pages, and moves the window with its playhead. The desktop makes the same
-for its library: the overview and the row waveform of the analysis file, and the detail
-waveform chunk by chunk, to be [kept on a drive](library.md#6-what-is-kept-beside-the-database). The columns are
+for its library: [three sizes of it](waveform-sizes.md), to be kept on a drive. The columns are
 `model.waveform.Column` ([model.md](model.md#waveforms)); this piece makes their `peak`, and
 their three bands stay 0 until an analysis has its own plan.
 
@@ -81,6 +80,4 @@ past the track's end, a window begun at a later row, and another rate's rows.
 - A rate that is not a whole number of frames a row has no detail waveform in this format
   (`detailRowFrames` is null): the desktop makes none for such a file; the deck converts
   every file to 44,100 Hz first and never meets one.
-- The row waveform's own rule (the desktop's 256 columns): taken here to be an overview of
-  fewer columns. Whether it is a different reduction (an average, a loudness) is the
-  desktop's to say before it is built.
+- Which sizes are kept, the browser row's among them, and the rows' rate: [waveform-sizes.md](waveform-sizes.md).

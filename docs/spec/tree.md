@@ -66,6 +66,10 @@ Checked with the disk subsystem, which owns the disk thread.
     <library uid>/
       info               value    LibraryState (device-state.md)
       library.db         bytes    the library's database, read whole for browsing; read only
+      store              bytes    the tracks' store that the database names now (store.md),
+                                  read only; proposed
+      waveforms.small    bytes    the browser's waveforms that go with it, by the numbers in
+                                  it (waveform-sizes.md), read only; proposed
       query              request  rows, a track, lists, sessions, plays (below)
       audio/<root>/<path>  bytes  the library's audio files, by their root's name and their
                                   path below it (A path to an audio file, below); read only.
@@ -143,7 +147,6 @@ One request a conversation, as a line of text; the answer is records.
 | `rows list=<uid> sort=<column> [desc] [hide=played,explicit,not_clean,live,not_live] [after=<cursor>] [limit=<n>] [q=<text>]` | a screen of `Listing`s, the last key examined and whether the range ended. Keyset, as the database is read; no offsets, no totals |
 | `track <uid>` | the `Track`, its stems and files, points, tags, notes, and the other tracks of its song |
 | `lists` | the tree: folders, playlists, filter views |
-| `waveforms <uid>...` | the row waveform of each |
 | `sessions [after=<cursor>]` | sessions, newest first |
 | `plays session=<uid>` or `plays track=<uid>` | plays in order, each with its timing |
 
@@ -264,6 +267,6 @@ first file not committed. Progress is a `job` event from the holder.
 | Each file's record layout comes with the record codec and its vectors |
 | `hash_mismatch` and `Twstat`'s word are not yet cases of `Refusal` |
 | Whether a load from the network needs consent at the deck |
-| How waveforms and the rest of [what is kept beside the database](library.md#6-what-is-kept-beside-the-database) are read from another device |
+| How what is in the packs, the large waveforms and the whole tracks' among it, is read [from another device](library.md#6-what-is-kept-beside-the-database) |
 | `eject` and `scan` name a library by its uid. A drive with no library is to be named by its socket, agreed with the deck and not in the commands yet |
 | `incoming/<name>`: `<name>` is the file's path in the library (`Artist/Album/file.flac`), and a `Tcreate` makes one name in one directory. Either the path is flattened to one name, or the holder makes the directories under `incoming/`: to decide with the desktop and `zlktr-xz` before the client's writing requests (found by the desktop, 2026-11-22) |

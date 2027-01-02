@@ -294,10 +294,10 @@ nothing at all.
 | Asked by | `next`, by its value, and a wheel, by its notches, with neither the menu nor the browser up and no pairing box. To the right is closer, towards the list's end, and so is a notch away from the hand, which a wheel counts as negative |
 | Changes | the setting [`display.scale`](settings-store.md#the-rows-added), one for every deck's lane, one place in its list a detent, held at both ends. In the step that takes the turn |
 | Kept | as every setting is, so with the chosen profile |
-| The sizes | six, widest first: 8, 4, 2 and 1 rows of a track's detail for each pixel, then 2 and 4 pixels for each row. 1 row a pixel at first. A wider size draws the greatest of the rows a pixel covers, in groups counted from the track's start, so that the picture does not change as it moves |
+| The sizes | six, widest first: 80, 40, 20, 10, 5 and 2.5 ms of the track for each pixel. 10 at first. [How each is drawn](waveform-sizes.md#which-one-each-place-draws) from the one size of rows that is kept |
 | Said | the seconds of the track in sight, on each lane, for `constants.ui.scale_said_ms` (1,500, a first value) after the last detent. A detent past an end says it again and changes nothing |
 | Is not | a move of the playhead, which stays on its line, nor of the overview strip, which always shows the whole track |
-| Needs | for the three sizes wider than 1 row a pixel, a track's rows of detail kept whole: a deck's window about the playhead holds too few. The two closest sizes draw the same rows wider until a program makes finer ones |
+| Needs | a track's rows kept whole: a deck's window about the playhead holds too few for the wider sizes |
 
 ### The menu
 

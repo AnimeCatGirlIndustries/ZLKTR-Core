@@ -91,13 +91,12 @@ A track's detail rows stay with its entry for the whole track, so that a jump, a
 
 | | |
 |---|---|
-| A row | as it is today: four bytes, 100 a second, both channels together ([model.md](model.md#waveforms)). One level is kept, in memory and on a drive, under a form number, so that a finer one can be added beside it |
-| Where | in the arena's own pages of 24,576 bytes, each 61.44 s of rows: 5 for five minutes, 59 for an hour |
-| How long | as long as the entry is held. They are never given up for audio. A warm track, which nobody holds, loses them as it does its audio. With eight entries of an hour held they are 472 pages, 44 s of audio, counted when the program is built beside needs 1 to 3 |
+| A row | four bytes, [200 a second](waveform-sizes.md#what-is-kept), both channels together ([model.md](model.md#waveforms)). The rows alone are kept in the pages, under a form number |
+| Where | in the arena's own pages of 24,576 bytes, each 30.72 s of rows: 10 for five minutes, 118 for an hour |
+| How long | as long as the entry is held. They are never given up for audio. A warm track, which nobody holds, loses them as it does its audio. With eight entries of an hour held they are 944 pages, 88 s of audio, counted when the program is built beside needs 1 to 3 |
 | Which are known | a bit for each 16 rows, and a count that moves with each change. A reader of a page that went finds it by the page's generation, [as for audio](#reading-without-waiting) |
-| From a drive | read before the audio past a deck's first 2 s, first round the playhead: a block of 4 KiB is 10.24 s. A neighbour's are read only for the parts that its need 3 reads |
-| A wider zoom | 2, 4 or 8 rows a pixel, counted from the track's start: the greatest of them, taken as they are drawn. Nothing more is stored |
-| A closer one, if it is wanted | made from the track's audio in memory as it comes into sight, and not kept. Where that audio is not here, the kept row is drawn taller |
+| From a drive | read before the audio past a deck's first 2 s, first round the playhead: a block of 4 KiB is 5.12 s. A neighbour's are read only for the parts that its need 3 reads |
+| The lane's sizes | all [from the rows, as they are drawn](waveform-sizes.md#which-one-each-place-draws). Nothing more is kept |
 
 ## What is read first
 
@@ -110,7 +109,7 @@ well as between them.
 | 2 | What a deck can jump to on the track it plays or loads: the cue point, hot cues, stored loops, and the loop it is in, wherever they lie. Each deck's own | 30 s from the cue, 15 s around each of the others: at most 8 hot cues, 8 stored loops and that loop |
 | 3 | The tracks before and after: start, cue point, hot cues and loops, in that order | 5 s each, 60 s a track at most |
 | 3a | [The samplers](samplers.md#in-memory) of both decks: each file whole | 32 MiB a deck, and as much again while an old one is in use |
-| 4 | Of the track a deck plays: a minute behind the playhead, then ahead, nearest first. In reverse, ahead is backwards | to its end |
+| 4 | Of the track a deck plays: a minute behind the playhead, or a quarter of its deck's share where that is less, then ahead, nearest first. In reverse, ahead is backwards | to its end |
 | 5 | The next track, past its 5 s: while time mode shows time remaining, and in a playing track's last 2 minutes | all of it |
 | 6 | Of the track a deck plays: what is further behind, nearest first. Its [spectrogram](spectrogram.md#in-memory) comes before this, and may take these pages | to its start |
 | 7 | A warm track: held by nobody, not yet released | never read, only kept |
@@ -129,10 +128,10 @@ well as between them.
   The overview and the waveform's rows are built in order, so their half-made state stays with the
   entry. This is new: today a page is read again only once the pass is complete.
 - Needs 1 to 3 always fit, with both decks loading and every point set: 22 min 45 s of the 33 min
-  49 s at most, and 23 min 51 s with the rows of every entry held and two spectrograms, 24 min 13 s with those at [50 steps a second](spectrogram.md). That is checked when the program is built. So they are never given up.
+  49 s at most, and 24 min 35 s with the rows of every entry held and two spectrograms, 24 min 57 s with those at [50 steps a second](spectrogram.md). That is checked when the program is built. So they are never given up.
 - Need 3a is never given up either, while a deck has the sampler. At their most, with old files in use, both decks' take 8 min 27 s, and fit beside needs 1 to 3.
 - Needs 1 to 3 are met as soon as they change. The window of need 4 is moved two minutes at a
-  time, as now, so a file is not opened again for every page.
+  time, as now, or by half of it where it is shorter than four, so a file is not opened again for every page.
 
 ## When a track is released
 
@@ -180,8 +179,8 @@ The arena stays 512 MiB: 21,845 pages of 93 ms, 33 min 49 s of audio.
 | Two one-hour tracks, each with a track before and after, every point set | 10 min 8 s each, and every cue, point and loop |
 | One one-hour track on both decks, the same, each deck with points of its own | 20 min 17 s shared between the two playheads, and every cue, point and loop of both |
 
-These are the times of audio alone. The rows and the spectrograms lie in the same pages: at their most they take about 10 s from one track, 5 s from each of two, and
-16 s from each of two one-hour tracks, and the neighbours' rows besides. With the spectrograms at 50 steps a second that is 15, 8 and 27 s.
+These are the times of audio alone. The rows and the spectrograms lie in the same pages: at their most they take about 12 s from one track, 6 s from each of two, and
+22 s from each of two one-hour tracks, and the neighbours' rows besides. With the spectrograms at 50 steps a second that is 19, 9 and 33 s.
 
 An hour takes 908 MiB and the controller has 1 GB in all, so deck-transport.md's "a track of an
 hour and more is whole in memory" goes.

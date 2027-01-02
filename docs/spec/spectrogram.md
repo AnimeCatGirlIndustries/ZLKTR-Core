@@ -5,7 +5,7 @@ lane; and it is kept, on the drive and in memory, as part of the track's data. T
 
 **The form is not fixed** until the making of one transform and the unpacking of a screen's blocks are timed on the unit. How many steps a second it has is
 open until then: 25 is the first value and 50 the second candidate. One of them is taken, and the other goes from this page. Where a number below depends on it, both stand, the one for 50 in brackets.
-How it is drawn is the umbrella's `docs/design/waveform.md`.
+How it is drawn is the umbrella's `docs/design/waveform.md`. It is for a lane and the edit screen's view alone: a picture of the whole track is always [a waveform](waveform-sizes.md).
 
 ## What it holds
 
@@ -34,7 +34,7 @@ A sample of full scale is 1. `N` is the transform's points.
 | A band whose lower edge is at or above half the rate | has level 0 |
 | A step's level | from the greatest of its transforms. With one each 20 ms, 4% of the cells at 25 a second are more than one level off, with one each 40 ms 14% |
 | Made by | the application, beside the waveform, from the file at its own rate. The player, from its pages, at 44,100 Hz. The two may differ by a level here and there, and by a step at the end, and both stand |
-| A rate that is no multiple of 100 | the application makes none there, [as it makes no detail rows](waveform.md). The player's is at its own rate, whatever the file's |
+| A rate that is no multiple of 100 | the application makes none there, as today [it makes no rows](waveform.md). The player's is at its own rate, whatever the file's |
 | A track longer than an hour | has none, as no deck takes it |
 
 ## How it is packed
@@ -99,7 +99,7 @@ from the other 14.
 | | zstd | 783 | 229 KiB | 11.5 GiB |
 | | **packed as above** | **716** | **210 KiB** | **10.6 GiB** |
 
-At 25 the least was 288, ambient dub, and the most 484, drill and bass; at 50, 552 and 852. The last column is worked out from the 5.9 GiB that the detail rows take at 400 bytes a second.
+At 25 the least was 288, ambient dub, and the most 484, drill and bass; at 50, 552 and 852. The last column is worked out for tracks of 363 s, the mean of the 43,669.
 These are what real music takes; nothing is sized by them. At 25, blocks of 1.28 to 10.24 s differ by 1%: 383 to 380.
 
 Room on a drive is no reason to keep less than this. Memory on the player, and the time to make, read and unpack, are.
@@ -118,7 +118,7 @@ At 25, 66% of the cells are alike in both channels and 91% within one level, whi
 | Taken from | the free pages, then a warm track's, then what is further behind a playhead ([needs 7 and 6](track-cache.md#what-is-read-first)): of the deck that is over its half first, then of its own track, and never of the other deck's while that one is within its half. It ranks between needs 5 and 6, so no other audio and no row is given up for it |
 | Of a track on a deck, its own or the other's | only audio that no step still to be made of that track's own spectrogram reads: a page whose last frame is more than half a transform, 1,024 frames, before the first step not yet made. A track whose drive or desktop has gone gives none, as it could not be read again. One too long to have a spectrogram made, its drive still there, gives any of its need 6 |
 | With none to take | the track has no spectrogram, or only the steps made so far. It is gone on with when a page comes free, when its deck has moved on and left some behind it, or when the other deck's track has had its own made, never by a timer |
-| Unpacked | the blocks in sight alone, by the drawing side, in a fixed store of its own, for both decks at the widest zoom: at 8 rows a pixel no lane on a screen of 480 shows more than 38.4 s, which is at most 16 blocks (31), so 32 of 4 KiB (62) |
+| Unpacked | the blocks in sight alone, by the drawing side, in a fixed store of its own, for both decks at the widest zoom: at 80 ms a pixel no lane on a screen of 480 shows more than 38.4 s, which is at most 16 blocks (31), so 32 of 4 KiB (62) |
 
 ## When it is read, and when it is made
 

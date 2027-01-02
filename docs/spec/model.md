@@ -73,6 +73,8 @@ absolute sample) and `low`, `mid`, `high` (band energies), each 0 to 255.
 | `Overview` | 1,024 | the whole track, whatever its length |
 | Detail | 100 rows a second of the track's own audio | a deck's scrolling picture. A row is the file's rate over 100, in frames (`detailRowFrames`): 441 at 44,100 Hz, 480 at 48,000. How many pixels a row takes is a screen's |
 
+[waveform-sizes.md](waveform-sizes.md) has what is to take their place, and is not built: rows at 200 a second, two forms of column, and a small one for the browser's rows.
+
 A screen's own sizes (the strip a deck draws, the jog's ring) are that screen's:
 consumers resample.
 

@@ -228,24 +228,24 @@ another program is read (proposed: no, a collection reaches a drive through Desk
 
 Decided: a track's [spectrogram](spectrogram.md) is kept on the drive, as its other data is, and made once, by the application or the player. Decided too: [what a track is analysed for](#what-is-found-in-a-tracks-audio), and that a person's correction stands. **The rest is proposed; the owner has not been asked.**
 
-What can be made again from a track's audio: its overview,
-its detail waveform, its spectrogram, its transients and the grid found in it, the jog's artwork, an MP3's sample index. The form was worked
+What can be made again from a track's audio: its waveform in [three sizes](waveform-sizes.md),
+its spectrogram, its transients and the grid found in it, the jog's artwork, an MP3's sample index. The form was worked
 out with the deck and Desktop, and is specified byte by byte when it is built. For the owner to say:
 whether a grid that a person edited is a row of the database, where the owner's words put the grid in
 the container; packs of bounded size; who tidies them; and whether a deck keeps what else it makes.
 
 | | Because |
 |---|---|
-| A few packs of bounded size under `.zlktr`, any kind in any pack. Not a file a track, nor a file a kind | exFAT finds a name by reading its directory, and a library has 43,669 tracks; detail alone is 5.9 GiB and the spectrograms about 5.6, or 10.6 at [50 steps a second](spectrogram.md), which one file could not be tidied without writing again |
+| A few packs of bounded size under `.zlktr`, any kind in any pack. Not a file a track, nor a file a kind | exFAT finds a name by reading its directory, and a library has 43,669 tracks; the waveforms' rows alone are [11.8 GiB](waveform-sizes.md#what-is-kept), and the spectrograms about 5.6, or 10.6 at [50 steps a second](spectrogram.md), which one file could not be tidied without writing again |
 | A pack is grown ahead in fixed steps, while no load reads the drive | a deck's write then takes no space and changes no directory. Measured on the deck's kernel in the emulator: 4 KiB written inside a grown file and synced wrote its own 4 KiB and nothing more |
 | An entry is written past every entry a row names, and synced, and then its row is committed. Nothing is written over in place | a pull leaves bytes that no row names, and the old entry or the new one |
 | An entry says what it is, its version, whose audio it is, and a hash of its body | one that does not pass is absent and made again |
 | One entry for a track's whole detail, and one for its spectrogram, in blocks of 4 KiB that each have a hash, over the audio key, the kind, the form's number and the block's number in its entry too, never its place in the pack | a row for each block makes the database nearly four times as large; a hash over the whole would read 144 KB to show ten seconds; a block left by another track, or of another kind, cannot pass; and tidying copies blocks as they are |
 | A grid that a person edited is a row of the database | it cannot be made again, so losing a pack loses nothing |
-| No waveform for a row is kept | it is made from the overview |
+| A browser row's waveform is in [a file with all the others'](waveform-sizes.md#the-small-ones-together), and in no pack | a page of the browser shows tracks from anywhere, and a place on a drive takes 20 to 30 ms to reach |
 | Desktop makes packs, tidies and deletes them. A deck adds to space already grown, and may grow a pack while no load reads the drive. With no room it writes nothing | tidying rewrites up to a pack |
-| What a deck makes of a waveform as it loads is its peaks alone, marked so, in rows of its engine's rate, 441 frames. Desktop puts a full one in its place | the deck makes no bands |
-| First figures | 1 GiB a pack, grown 16 MiB at a time, 2,048 pairs at most in a sample index. About 14.0 GiB in all for 43,669 tracks, 5.6 of it spectrograms and at most 1.8 [transients](#what-is-found-in-a-tracks-audio), or 19.0 with the spectrograms at 50 steps a second. An overview with its header is 4,132 bytes, so it takes two blocks |
+| What a deck makes of a waveform as it loads is its peaks alone, marked so, in rows made at its engine's rate. Desktop puts a full one in its place | the deck makes no bands |
+| First figures | 1 GiB a pack, grown 16 MiB at a time, 2,048 pairs at most in a sample index. About 19.7 GiB in all for 43,669 tracks, 11.8 of it the waveforms' rows, 5.6 spectrograms and at most 1.8 [transients](#what-is-found-in-a-tracks-audio), or 24.7 with the spectrograms at 50 steps a second |
 
 ### What is found in a track's audio
 
@@ -311,7 +311,7 @@ is listed, and plays, before it is analysed.
 
 | | |
 |---|---|
-| The pass | decodes the file once, at its own rate, and makes the overview, the detail waveform, the spectrogram, the transients and the grid of it: those that are missing, and that [can be made](spectrogram.md) at its rate and its length. Transients and a grid can at any |
+| The pass | decodes the file once, at its own rate, and makes [the waveform's three sizes](waveform-sizes.md), the spectrogram, the transients and the grid of it: those that are missing, and that [can be made](spectrogram.md) at its rate and its length. Transients and a grid can at any |
 | Which files | the application's own folders, and a drive [tied to this desktop](scan.md#who-scans). Any other drive only when a person asks. Where the computer has the audio's entries already they are copied, and not made again |
 | A file with no row, as on a drive with no library | may be analysed when a person loads it. What is found is kept until the program ends |
 | A file that cannot be decoded to its end | is not tried again until it, or what reads it, has changed: its row keeps the number of the reader that failed (`unread`) |
