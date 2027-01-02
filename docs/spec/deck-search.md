@@ -26,15 +26,16 @@ A tap, a far tap, a search kept up, and back to the track's start. The deck hold
 | spec:deck/search#play-meanwhile | `pressPlay`, which says no cut in one |
 | spec:deck/search#at-the-end, spec:deck/search#at-the-start | the skip in `step` |
 | spec:deck/track-search#to-the-start, spec:deck/track-search#start-keeps, spec:deck/track-search#start-refused | `trackBack` ([the track's start](#the-tracks-start)) |
-| spec:deck/search#let-go | `search_up` ends the hold and does nothing else |
+| spec:deck/search#let-go | `search_up` ends the hold, and with the last key's the jog is given back (`searchEnds`) |
 | spec:deck/search#empty-or-moved, spec:deck/search#while-adjusting | `Refused.no_track`, `Refused.moved` |
 
 ## Interfaces
 
 The commands `search` and `search_up`, each with its way, and `Holds`' `search_forward` and `search_back`. Each key is
-held and timed alone. `Holds.scanning` says whether one searches. `Deck.searched` is the jog while one does: the count
-at the last skip, or as the search began, in 32 bits, and the way it last turned, null until it has. It is null whenever
-none searches.
+held and timed alone. `Holds.scanning` says whether one searches. `Deck.searched` is the jog while one does, whichever
+key it is: the counts it turned and the blocks heard since the last skip, or since the search began, and the way it last
+turned, null until it has. Where the deck's own run off an end of the track ends the search, in a block, the jog is given
+back with the deck's next event, and `searched` is null from then.
 
 ## Behaviour
 
@@ -44,10 +45,11 @@ jog has a loop's end, is down all the same, and its let-go is then no tap. A wak
 
 ### A skip
 
-The blocks heard since the last skip are counted in the hold's own value. After 46 of them, 133 ms in blocks of 128 at
+The blocks heard since the last skip are counted in `searched`, and the count goes on where one key's search passes to
+the other's. After 46 of them, 133 ms in blocks of 128 at
 44,100 frames a second and rounded up, the next block begins at the new place: 6.57 s on, or 7.03 s back, or
 further by [the jog's part](#the-jogs-part), with the part of a frame kept. A skip that would pass an end is put on the track's first or last frame with no part of one. The
-search is then over, the hold standing with its value 0, and the same block is made as the deck then is. At the end it
+search is then over for both keys, each hold standing with its value 0, and the same block is made as the deck then is. At the end it
 is at rest from its first frame.
 
 Of a track that can no longer be read the ends are those of what there is, and a deck put there plays on
@@ -55,7 +57,8 @@ Of a track that can no longer be read the ends are those of what there is, and a
 
 ### The jog's part
 
-A skip reads what the jog has turned since the last one: its counts over those a jog at the record's speed moves in the
+A skip reads what the jog has turned since the last one, added up from its replies: a reply that only says where the jog
+stands, the link's first or the one after a loss, adds none. Its counts over those a jog at the record's speed moves in the
 same blocks are its speed, in parts a million. Nothing is read of it between, so a hand that turned and came back has not
 turned.
 
@@ -78,7 +81,8 @@ end of it.
 `track_back` puts a deck that is more than `track_start_ms` into its track on the first frame, by the move's row `scan`.
 It plays on from there, or stands there, as it did; one in reverse is at its end. Nearer the start the track before
 would be next. A deck has no list, so it is refused there, and on an empty deck, in a move through the track, and while
-the jog has a loop's end.
+the jog has a loop's end. A track that can no longer be read and whose start is not in memory is refused as `unreadable`.
+A stopped deck is still there from its next block, one that braked to a stop too, and what was heard of it is cut.
 
 ## Limits and budgets
 
@@ -94,7 +98,7 @@ every turn's wake.
 | `src/deck/model.zig`: from "a SEARCH key tapped on a playing deck" to "a paused step leaves the loop by the end the deck's direction wraps at" | a tap |
 | the same: from "a SEARCH key held its time scans a playing deck" to "a scan has the motor at its step at once" | a search kept up |
 | the same: "in a search the jog picks the way and the length of a skip" and "a search has the jog" | the jog's part |
-| the same: "TRACK SEARCH back puts a deck" | the track's start |
+| the same: from "TRACK SEARCH back puts a deck" to the tests of it that follow | the track's start |
 
 ## Open
 

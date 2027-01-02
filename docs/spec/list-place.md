@@ -31,7 +31,7 @@ What a deck then does is proposed:
 |---|---|
 | The track it plays is removed | the deck plays on |
 | Another track is now next, or before | it is chosen again at once and read ahead |
-| The list is deleted | the deck plays on. TRACK SEARCH to another track is refused. Back still goes to the start of the track that plays |
+| The list is deleted | the deck plays on. TRACK SEARCH to another track is refused. Back still goes to the start of the track that plays, where that can be read |
 | The drive of the list leaves | the list stays in memory for the deck |
 | The next track, or the one before, cannot be opened now: its drive is not there, or the desktop that serves it is away | the key is refused and counted, and the deck stays on its track. It does not walk on to an entry that can be loaded, which may be far down the list |
 | On a screen | the page comes again as the same list, met at the entry that was chosen, or at the one that followed. The row keeps its height where the list allows it |

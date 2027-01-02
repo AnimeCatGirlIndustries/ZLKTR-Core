@@ -184,8 +184,8 @@ pub const Holds = struct {
         /// The preview's: PLAY was pressed meanwhile.
         flag: bool = false,
         /// The wake a hold that waits its time began at (`since`), the key of a hold
-        /// that can be one of several keys' (`key`), or a scanning SEARCH key's count of
-        /// blocks heard since its last skip, 0 when it scans nothing.
+        /// that can be one of several keys' (`key`), or 1 for a SEARCH key that scans, 0 when it
+        /// scans nothing.
         value: u14 = 0,
 
         /// A hold with nothing more to say: the hand, a loop, LOOP OUT.
@@ -550,8 +550,8 @@ pub const Cut = enum {
     stop,
     /// A playing deck's track was taken from under it: by a load, or an unload.
     replaced,
-    /// The playhead was put elsewhere: a scrub's jump, a jump of beats, a SEARCH key's tap
-    /// or a scan's skip.
+    /// The playhead was put elsewhere: a scrub's jump, a jump of beats, a SEARCH key's tap,
+    /// a scan's skip, or TRACK SEARCH back to the track's start.
     jump,
     /// CUE took the deck back to its cue point, or started it there.
     cue,
@@ -908,7 +908,8 @@ pub fn Of(comptime d: Description) type {
                 out = taken(at_once, &marks.marks, jog_, limits, event, wake_ns);
                 out.deck.quantize = deck.quantize;
             }
-            if (out.refused == .no_grid and !marks.filled) out.refused = .grid_to_come;
+            // no more of a track that can no longer be read will say one
+            if (out.refused == .no_grid and !marks.filled and marks.there.count == 0) out.refused = .grid_to_come;
             if (astray(deck, &out, event, &marks.there)) |kept| out = .{ .deck = kept, .refused = .unreadable };
             // 4 BEAT's hold is of the loop its press made: once the deck plays that loop no
             // more, left or another begun, nothing comes of the hold
@@ -982,7 +983,7 @@ pub fn Of(comptime d: Description) type {
             var kept = deck;
             switch (event) {
                 .command => |sent| switch (sent) {
-                    .pad, .reloop, .loop_call => {},
+                    .pad, .reloop, .loop_call, .track_back => {},
                     .search_up => |way| kept.holds.end(searchSlot(way)),
                     else => return null,
                 },
@@ -1408,20 +1409,18 @@ pub fn Of(comptime d: Description) type {
                 },
                 .reply => |reply| {
                     var out: Taken = .{ .deck = to };
-                    if (adjustingOf(to)) |adjusting| {
-                        // the platter has nothing of the jog while it moves a loop's end: the tracker
-                        // keeps the touch for after. PLAY and CUE are the deck's still
+                    // the platter has nothing of the jog while it moves a loop's end, nor while a
+                    // SEARCH key scans the deck, whose skips read how far it turned: the tracker
+                    // keeps the touch for after. PLAY and CUE are the deck's still
+                    const adjusting = adjustingOf(to);
+                    if (adjusting != null or to.searched != null) {
                         if (reply.pressed.play) out.cut = pressPlay(&out.deck);
                         if (reply.pressed.cue) out.cut = pressCue(&out.deck, jog_) orelse out.cut;
                         if (reply.pressed.cue_up) out.cut = letGoCue(&out.deck, jog_) orelse out.cut;
-                        if (reply.edges.moved != 0) out.cut = moveEnd(&out.deck, jog_, adjusting, reply.edges.moved) orelse out.cut;
-                        return out;
-                    }
-                    // nor while a SEARCH key scans the deck: each skip reads how far it turned
-                    if (to.searched != null) {
-                        if (reply.pressed.play) out.cut = pressPlay(&out.deck);
-                        if (reply.pressed.cue) out.cut = pressCue(&out.deck, jog_) orelse out.cut;
-                        if (reply.pressed.cue_up) out.cut = letGoCue(&out.deck, jog_) orelse out.cut;
+                        if (out.deck.searched) |*searched| searched.turned +|= reply.edges.moved;
+                        if (adjusting) |end| if (reply.edges.moved != 0) {
+                            out.cut = moveEnd(&out.deck, jog_, end, reply.edges.moved) orelse out.cut;
+                        };
                         return out;
                     }
                     const seen = seenOf(to, limits, wake_ns);
@@ -1854,9 +1853,8 @@ pub fn Of(comptime d: Description) type {
         }
 
         /// Why `loopOfBeats` gives none.
-        fn whyNoLoop(marks: *const Marks, exp: i8) Refused {
-            if (marks.grid == .none) return .no_grid;
-            return if (grid.beatsOf(exp) == null and exp < 0) .too_short else .out_of_track;
+        fn whyNoLoop(marks: *const Marks) Refused {
+            return if (marks.grid == .none) .no_grid else .out_of_track;
         }
 
         /// The power of two of beats a loop is long by the track's grid, when it is one
@@ -1884,7 +1882,7 @@ pub fn Of(comptime d: Description) type {
                 },
                 .none, .started, .set => {},
             }
-            const l = loopOfBeats(marks, onBeat(deck, marks, playing.*), exp, playing.frames) orelse return .{ .deck = deck, .refused = whyNoLoop(marks, exp) };
+            const l = loopOfBeats(marks, onBeat(deck, marks, playing.*), exp, playing.frames) orelse return .{ .deck = deck, .refused = whyNoLoop(marks) };
             playing.loop = .{ .looping = l };
             playing.waiting = null;
             // only a start put on a beat behind the deck can leave the deck past the loop's end
@@ -1904,7 +1902,7 @@ pub fn Of(comptime d: Description) type {
                 .loaded => |*p| p,
             };
             if (playing.transport != .playing or deck.holds.on(.preview)) return .{ .deck = deck, .refused = .must_play };
-            const l = loopOfBeats(marks, onBeat(deck, marks, playing.*), exp, playing.frames) orelse return .{ .deck = deck, .refused = whyNoLoop(marks, exp) };
+            const l = loopOfBeats(marks, onBeat(deck, marks, playing.*), exp, playing.frames) orelse return .{ .deck = deck, .refused = whyNoLoop(marks) };
             to.holds.begin(.loop, .down);
             to.holds.begin(.pad, .keyed(.slipLoop(exp)));
             playing.slip = playing.slip orelse playing.at;
@@ -1986,7 +1984,7 @@ pub fn Of(comptime d: Description) type {
                 .none, .set => return .{ .deck = deck, .refused = .nothing_there },
                 .started => |in| in,
             };
-            const l = loopOfBeats(marks, in, four_beats, playing.frames) orelse return .{ .deck = deck, .refused = whyNoLoop(marks, four_beats) };
+            const l = loopOfBeats(marks, in, four_beats, playing.frames) orelse return .{ .deck = deck, .refused = whyNoLoop(marks) };
             playing.loop = .{ .looping = l };
             playing.waiting = null;
             const cut = intoLoop(&to, jog_, l);
@@ -2186,7 +2184,9 @@ pub fn Of(comptime d: Description) type {
             };
             if (deck.platter == .scrub or playing.adjusting != null) return .{ .deck = deck, .refused = .moved };
             if (playing.at.frame <= @as(u64, d.search.track_start_ms) * d.rate / 1000) return .{ .deck = deck, .refused = .nothing_there };
-            const sounding = playing.transport == .playing;
+            // a deck that brakes to a stop is heard too, and is stopped there
+            const sounding = playing.transport == .playing or playing.step != 0;
+            if (playing.transport != .playing) stilled(playing, &to.holds);
             const cut = move(playing, &to.holds, &to.platter, jog_, .scan, .{ .frame = 0 });
             return .{ .deck = to, .cut = if (sounding) cut else null };
         }
@@ -2217,10 +2217,10 @@ pub fn Of(comptime d: Description) type {
             holds.endAway();
         }
 
-        /// The blocks a scan is heard for before each skip. A hold's value counts them.
+        /// The blocks a scan is heard for before each skip (`Searched.blocks`).
         const scan_blocks: u32 = (d.search.scan_heard_ms * d.rate / 1000 + d.block_frames - 1) / d.block_frames;
         comptime {
-            std.debug.assert(scan_blocks + 1 <= std.math.maxInt(u14));
+            std.debug.assert(scan_blocks <= std.math.maxInt(u16));
         }
         /// The counts a jog turning at the record's speed moves in those blocks.
         const scan_counts: u64 = @as(u128, d.jog.counts_a_turn) * scan_blocks * d.block_frames * 1_000_000_000_000 / (@as(u128, d.jog.turn_ps) * d.rate);
@@ -2261,13 +2261,14 @@ pub fn Of(comptime d: Description) type {
             };
         }
 
-        /// An adjustment begun or ended by what an event changed: begun when LOOP IN or LOOP OUT is
+        /// The jog taken and given back by what an event changed: taken by a scan for as long as
+        /// one goes on, else by an adjustment, begun when LOOP IN or LOOP OUT is
         /// held on a looping deck, the jog taken from the platter; ended when the key is let go or
-        /// the deck no longer loops, the jog given back to the platter as a scrub's end gives it.
+        /// the deck no longer loops. It is given back to the platter as a scrub's end gives it.
         fn settle(deck: *Deck, jog_: *const Tracker, limits: *const platter.Limits, wake_ns: u64) void {
             if (deck.holds.scanning()) {
                 if (deck.searched == null) {
-                    deck.searched = .{ .count = countOf(jog_) };
+                    deck.searched = .{};
                     deck.platter = .{ .free = .{ .coasting = true } };
                 }
             } else if (deck.searched != null) searchEnds(deck, jog_, seenOf(deck.*, limits, wake_ns));
@@ -2294,13 +2295,15 @@ pub fn Of(comptime d: Description) type {
             }
         }
 
-        /// The jog while a SEARCH key scans the deck: what it had turned to at the last skip, or as
-        /// the scan began, and the way it last turned, or null before it has.
-        pub const Searched = struct { count: u32, way: ?command.Search = null };
-
-        fn countOf(jog_: *const Tracker) u32 {
-            return @truncate(@as(u64, @bitCast(jog_.count)));
-        }
+        /// The jog while a SEARCH key scans the deck, whichever of the two does.
+        pub const Searched = struct {
+            /// The counts it turned since the last skip, or since the scan began.
+            turned: i32 = 0,
+            /// The blocks heard since then.
+            blocks: u16 = 0,
+            /// The way it last turned, or null before it has.
+            way: ?command.Search = null,
+        };
 
         /// The scan is over: the jog is given back to the platter as a scrub's end gives it.
         fn searchEnds(deck: *Deck, jog_: *const Tracker, seen: platter.Seen) void {
@@ -2310,13 +2313,12 @@ pub fn Of(comptime d: Description) type {
 
         /// A skip of a scan by the key's way, in frames, back below 0: the jog's own way once
         /// it has turned, kept as it rests, and longer the faster it turned since the last skip.
-        fn skipBy(searched: *Searched, jog_: *const Tracker, key: command.Search) i64 {
-            const count = countOf(jog_);
-            const turned: i64 = @as(i32, @bitCast(count -% searched.count));
-            searched.count = count;
-            const speed: u64 = @abs(turned) * 1_000_000 / scan_counts;
+        fn skipBy(searched: *Searched, key: command.Search) i64 {
+            const speed = @as(u64, @abs(searched.turned)) * 1_000_000 / scan_counts;
             const turns = speed >= d.search.jog_least_ppm;
-            if (turns) searched.way = if (turned > 0) .forward else .back;
+            if (turns) searched.way = if (searched.turned > 0) .forward else .back;
+            searched.turned = 0;
+            searched.blocks = 0;
             const way = searched.way orelse key;
             const least: u64 = switch (way) {
                 .forward => d.search.scan_forward_ms,
@@ -2535,25 +2537,23 @@ pub fn Of(comptime d: Description) type {
                     // what there is of a track that can no longer be read
                     const forward = !deck.reverse or deck.holds.on(.preview);
                     went = putInside(&now, &begun.holds, &begun.platter, jog_, forward) orelse went;
-                    const stood = now;
-                    // a rev slip: the deck heard the other way from its motor, which goes on as
-                    // it would, the place underneath with it
+                    var stood = now;
                     // a scan: the deck heard forward at the tempo's step, playing or paused,
-                    // for the scan's blocks, then skipped the key's way, a cut; at an end of
-                    // the track, or of what there is of it, it stops, the key still down, and at
-                    // the track's last frame the deck is paused
+                    // for the scan's blocks, then skipped the key's way, or the jog's once it has
+                    // turned, a cut; at an end of the track, or of what there is of it, it stops,
+                    // the keys still down, and at the track's last frame the deck is paused
                     var scanned = false;
                     if (scans) if (begun.holds.scanSlot()) |slot| {
                         scanned = true;
-                        if (begun.holds.of(slot).value > scan_blocks) {
-                            const by = skipBy(&begun.searched.?, jog_, if (slot == .search_back) .back else .forward);
+                        const searched = &begun.searched.?;
+                        if (searched.blocks >= scan_blocks) {
+                            const by = skipBy(searched, if (slot == .search_back) .back else .forward);
                             const there = Bounds.of(&now).there;
                             const last = there.out -| 1;
                             const target = @as(i64, now.at.frame) + by;
                             const ends = target <= there.in or target >= last;
                             const place: Position = if (target <= there.in) .{ .frame = there.in } else if (target >= last) .{ .frame = last } else .{ .frame = @intCast(target), .part = now.at.part };
                             went = move(&now, &begun.holds, &begun.platter, jog_, .scan, place) orelse went;
-                            begun.holds.at(slot).value = if (ends) 0 else 1;
                             if (target >= last and there.out == playing.frames) {
                                 now.transport = .stopped;
                                 motor = 0;
@@ -2563,13 +2563,18 @@ pub fn Of(comptime d: Description) type {
                                 // and one at rest is still from the block's first frame, with
                                 // no line from the scan's step
                                 scanned = false;
+                                begun.holds.endScan();
                                 begun.track = .{ .loaded = now };
                                 searchEnds(&begun, jog_, seenOf(begun, limits, wake_ns));
                                 at_rest = motor == 0;
+                                // slip's place, where a hand has the deck now, is from here
+                                stood = now;
                             }
                         }
-                        if (begun.holds.of(slot).value != 0) begun.holds.at(slot).value += 1;
+                        if (begun.searched) |*goes_on| goes_on.blocks += 1;
                     };
+                    // a rev slip: the deck heard the other way from its motor, which goes on as
+                    // it would, the place underneath with it
                     const heard: Step = if (scanned) tempo_step else if (begun.holds.on(.rev_slip)) -motor else motor;
                     var asked: Step = switch (begun.platter) {
                         .free => heard,
@@ -5319,6 +5324,10 @@ test "no beat's length before the file's marks are read is a grid to come, and a
     try testing.expectEqual(@as(?Refused, .grid_to_come), D.next(deck, &marks, &idle, deck_limits, .{ .command = .four_beat }, 0).refused);
     _ = D.next(deck, &marks, &idle, deck_limits, .{ .marks = &no_marks }, 0);
     try testing.expectEqual(@as(?Refused, .no_grid), D.next(deck, &marks, &idle, deck_limits, .{ .command = .four_beat }, 0).refused);
+    // the file gone before its marks were read: none will come
+    marks = .{};
+    const gone = D.next(deck, &marks, &idle, deck_limits, .{ .remains = &thereOf(&.{.{ .in = 0, .out = 9000 }}) }, 0).deck;
+    try testing.expectEqual(@as(?Refused, .no_grid), D.next(gone, &marks, &idle, deck_limits, .{ .command = .four_beat }, 0).refused);
 }
 
 /// A playing deck three blocks into the long track: at frame 384.
@@ -8071,6 +8080,93 @@ test "a search has the jog: a hand that holds the record has nothing of the deck
     try testing.expectEqual(@as(i64, 7_999_999) << 32, deck.platter.held.anchor_frame);
 }
 
+test "a scan that passes from one SEARCH key to the other reads the jog's speed from the blocks it was heard for" {
+    const turn = 480;
+    for ([_]command.Search{ .forward, .back }) |first| {
+        const other: command.Search = if (first == .forward) .back else .forward;
+        var h: Hand = .{};
+        var deck = searchedBy(&h, first, false);
+        // both keys down and scanning, then the first let go in the middle of a skip's blocks
+        deck = nextOf(deck, &no_marks, &h.jog, deck_limits, .{ .command = .{ .search = other } }, 1900 * ms).deck;
+        deck = nextOf(deck, &no_marks, &h.jog, deck_limits, .wake, (1950 + @as(u64, description.search.hold_ms)) * ms).deck;
+        for (0..heard_blocks / 2) |_| _ = h.block_(&deck, 1960 * ms);
+        deck = nextOf(deck, &no_marks, &h.jog, deck_limits, .{ .command = .{ .search_up = first } }, 1970 * ms).deck;
+        try testing.expect(deck.holds.scanning());
+        try testing.expectEqual(@as(u16, heard_blocks / 2), deck.searched.?.blocks);
+        h.reply(&deck, 1980 * ms, turn, 289);
+        const was = deck.track.loaded.at.frame;
+        for (0..heard_blocks / 2) |_| _ = h.block_(&deck, 1980 * ms);
+        const made = h.block_(&deck, 1980 * ms);
+        try testing.expectEqual(@as(?Cut, .jump), made.taken);
+        const by = @as(i64, deck.track.loaded.at.frame) - was - (heard_blocks / 2 + 1) * block_frames;
+        try testing.expectApproxEqAbs(@as(f64, 6_570.0 + 11_330.0 / 2.3), @as(f64, @floatFromInt(@divFloor(by * 1000, rate))), 3);
+    }
+}
+
+test "with slip on, a search that ends at the track's start under a hand leaves slip's place there, not where the skip began" {
+    var h: Hand = .{};
+    var deck = searchedBy(&h, .back, true);
+    deck = nextOf(deck, &no_marks, &h.jog, deck_limits, .{ .command = .slip }, 1990 * ms).deck;
+    deck.track.loaded.at = .{ .frame = 100_000 };
+    for (0..heard_blocks + 1) |_| _ = h.block_(&deck, 2000 * ms);
+    try testing.expect(deck.searched == null and deck.platter == .held);
+    const under = deck.track.loaded.slip orelse return error.NoSlip;
+    try testing.expect(under.frame <= block_frames);
+}
+
+test "both SEARCH keys down at the track's end: the skip that ends the scan ends it for both, and the blocks after play on" {
+    var deck = play(trackOf(400_000)).deck;
+    deck.track.loaded.at = .{ .frame = 300_000 };
+    deck = searchDown(searchDown(deck, &no_marks, .back, 1000).deck, &no_marks, .forward, 1000).deck;
+    deck = nextOf(deck, &no_marks, &idle, deck_limits, .wake, 2000 * ms).deck;
+    try testing.expect(deck.holds.scanning() and deck.searched != null);
+    _ = renderBlocks(&deck, 3 * heard_blocks);
+    try testing.expect(!deck.holds.scanning() and deck.searched == null);
+    try testing.expectEqual(Transport.stopped, deck.track.loaded.transport);
+}
+
+test "JOG MODE in a search changes the mode and nothing of the jog, which is the search's until its end" {
+    var h: Hand = .{};
+    const deck = searchedBy(&h, .forward, true);
+    const pressed = nextOf(deck, &no_marks, &h.jog, deck_limits, .{ .command = .jog_mode }, 1990 * ms).deck;
+    try testing.expect(pressed.rim != deck.rim);
+    try testing.expectEqualDeep(deck.platter, pressed.platter);
+    try testing.expectEqualDeep(deck.searched, pressed.searched);
+}
+
+test "the counts a jog stands at on its link's first reply, or after a loss, are no turn of it in a search" {
+    var h: Hand = .{};
+    var deck = searchedBy(&h, .forward, false);
+    _ = h.jog.lost(.from(1990 * ms));
+    h.raw +%= 480;
+    try testing.expectEqual(@as(i64, description.search.scan_forward_ms), try skipAfter(&h, &deck, 0));
+    try testing.expectEqual(@as(?command.Search, null), deck.searched.?.way);
+}
+
+test "TRACK SEARCH back is refused where the track can no longer be read and its start is not there" {
+    var deck = play(trackOf(2_000_000)).deck;
+    deck.track.loaded.at = .{ .frame = 900_000 };
+    const unread = remaining(deck, &no_marks, 500_000, 1_500_000);
+    const refused = command_(unread, .track_back);
+    try testing.expectEqual(@as(?Refused, .unreadable), refused.refused);
+    try testing.expectEqualDeep(unread, refused.deck);
+    const there = command_(remaining(deck, &no_marks, 0, 1_500_000), .track_back);
+    try testing.expectEqual(@as(?Refused, null), there.refused);
+    try testing.expectEqual(Position{ .frame = 0 }, there.deck.track.loaded.at);
+}
+
+test "TRACK SEARCH back on a deck that brakes to a stop leaves it still at the start; its sound is cut" {
+    var deck = play(play(told(trackOf(2_000_000), .{ .brake_ms = 2000 })).deck).deck;
+    deck.track.loaded.at = .{ .frame = 900_000 };
+    deck.track.loaded.motor = unit;
+    _ = renderBlocks(&deck, 2);
+    const back = command_(deck, .track_back);
+    try testing.expectEqual(@as(?Cut, .jump), back.cut);
+    var there = back.deck;
+    _ = renderBlocks(&there, 4);
+    try testing.expectEqual(Position{ .frame = 0 }, there.track.loaded.at);
+}
+
 test "a skip keeps the part of a frame and an end drops it; forward's key scans when both are held; a deck in reverse is scanned forward and skipped the key's way; a scan's start ends a pad's hold" {
     var deck = play(trackOf(2_000_000)).deck;
     deck.track.loaded.at = .{ .frame = 100_000, .part = 1 << 30 };
@@ -8086,7 +8182,7 @@ test "a skip keeps the part of a frame and an end drops it; forward's key scans 
     try testing.expectEqual(Position{ .frame = 399_999 }, D.step(ending, &idle, deck_limits, 0).deck.track.loaded.at);
     var starting = ending;
     starting.holds = searchHeld(play(trackOf(400_000)).deck, &no_marks, .back).deck.holds;
-    starting.holds.at(.search_back).value = heard_blocks + 1;
+    starting.searched = .{ .blocks = heard_blocks };
     starting.track.loaded.at = .{ .frame = 1000, .part = 1 << 30 };
     try testing.expectEqual(Position{ .frame = 0 }, D.step(starting, &idle, deck_limits, 0).deck.track.loaded.at);
     // both keys held their time in one wake

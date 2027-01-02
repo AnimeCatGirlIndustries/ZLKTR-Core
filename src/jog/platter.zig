@@ -398,8 +398,8 @@ pub fn Of(comptime jog: tracker.Jog, comptime rate: u32) type {
             };
         }
 
-        /// The jog given back to the platter after something else had it (a scrub, a loop's end
-        /// moved): held where the deck is if touched, else free with the platter's turning on
+        /// The jog given back to the platter after something else had it (a scrub, a search, a
+        /// loop's end moved): held where the deck is if touched, else free with the platter's turning on
         /// ignored until it has been still.
         pub fn resumed(jog_: *const Tracker, seen: Seen) State {
             return if (seen.felt(jog_.touch)) .{ .held = holdHere(jog_, seen.at, seen.wake) } else .{ .free = .{ .coasting = true } };

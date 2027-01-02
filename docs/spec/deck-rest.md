@@ -88,4 +88,4 @@ None yet.
 | Whether the widest range is refused with key lock on. Proposed: past 16% until the stretcher is measured at it | the measurement |
 | A tap's beats and the far tap are to be settings, 4 beats and 20 s by default. Whether 16 beats is better is open | the owner, on the unit |
 | Whether a strip may be touched while a deck plays | the owner |
-| Key lock, and a search by the jog, have no definition yet | [the index](../../../docs/specs/README.md) |
+| Key lock has no definition yet | [the index](../../../docs/specs/README.md) |
