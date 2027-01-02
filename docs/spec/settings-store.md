@@ -143,7 +143,7 @@ is on the screen and not only in a log.
 | Change | Why |
 |---|---|
 | `Row.applies`: the device kinds a row means something to | one table for every program; a program reads, keeps and writes every row, and acts on those that apply to it |
-| `Row.tab`: the menu tab a row is under, and the table's order its order | the menu is made from the table ([ui.md](ui.md#the-menu)) |
+| `Row.tab`: the menu tab a row is under, none for a setting turned where it is seen, and the table's order its order | the menu is made from the table ([ui.md](ui.md#the-menu)) |
 | `Values.changed(a, b)`: the rows that differ | a holder is sent the rows that moved and no others |
 | the names `.zlktr`, `settings.conf` and `drive.conf` in `constants.drive`, the second in place of `settings_file`'s `deck.conf`; the waits in `constants.settings` | each number once |
 | `files.whole` given the folder a file is in, which it syncs in place of the root | a file in `.zlktr/` is written whole as one at the root is |
@@ -161,7 +161,7 @@ The defaults are first values.
 | `display.brightness` | integer, 1 to 1,000 | to be set from the trial | a device with a panel | the main panel's backlight, a continuous setting: parts in a thousand of the device's own range, which the device maps onto its output by its own curve, so the file means the same on a device of another resolution. Changed on the settings screen by a slider: a drag, the wheel, `increase` and `decrease`. What the XDJ-XZ's range is, is ZLKTR-XZ's `surface.md` ("Lights and levels"); the lowest value that reads, the curve and the default are taken from the backlight trial on the unit, not chosen here |
 | `jog.brightness` | integer, 1 to 5 | 3 | a device with jog displays | each jog display's backlight, by its controller's five levels; 3 is what is sent today |
 | `lights.brightness` | choice: `dim`, `bright` | `bright` | a device with lights | the keys' and pads' lights, by each controller's own level field or flag. Two levels are what every controller has in common: based on the firmware's analysis a jog's key lights are full or half, and the decks' controller's level field has two levels that differ |
-| `lane.zoom` | choice: the scene's sizes | the size drawn today | a device that draws lanes | how much of a track a lane shows, one for every deck ([ui.md](ui.md#the-lanes-zoom-proposed)). Turned at the deck screen and not in the menu |
+| `display.scale` | choice of six, in the order of [the lanes' zoom](ui.md#the-lanes-zoom-proposed) | 1 row a pixel, as drawn today | a device that draws lanes | how much of a track a lane shows, one for every deck ([ui.md](ui.md#the-lanes-zoom-proposed)). Turned at the deck screen, so it has no menu row |
 | `pointer.speed` | integer, 1 to 9 | 5 | a controller | how far a pointing device rolls to move the selection a place, 9 the least. 5 is `constants.ui.motion_step` counts; the other values' counts are to be set with the owner's hand on the ball |
 | `keyboard.onscreen` | choice: `auto`, `always`, `never` | `auto` | a device with a touch panel | when the on-screen keyboard comes up ([ui.md](ui.md#text-and-the-on-screen-keyboard-proposed)) |
 

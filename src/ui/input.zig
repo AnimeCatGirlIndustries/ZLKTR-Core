@@ -13,7 +13,7 @@ pub const Action = enum(u8) {
     /// Put up the file browser, or close it.
     browser,
     /// Move the selection along the list it is in, by `value` places, towards the end when
-    /// positive: the browser's page, the menu's rows, a deck's panel's parts.
+    /// positive: the browser's page or the menu's rows. Nothing with the decks alone.
     next,
     /// Press the selection: what a finger's press on it does, but for the browser's chosen
     /// row, which is entered.
@@ -94,8 +94,8 @@ pub const Input = extern struct {
     pub const Button = enum(u8) { primary, secondary, middle };
     /// A wheel's notches, positive towards a list's end.
     pub const Wheel = extern struct { notches: i32 };
-    /// Whether a device of a kind is there: gone is said when the last of its kind goes,
-    /// and lets go what it held.
+    /// Whether a device of a kind is there. Gone is said of any that goes, and lets go what
+    /// the kind held; while another of the kind is there, that is said next.
     pub const Device = extern struct { kind: Kind, present: bool };
     /// 0 is the keyboard's, proposed.
     pub const Kind = enum(u8) { pointer = 1 };

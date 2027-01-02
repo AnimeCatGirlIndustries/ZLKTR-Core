@@ -113,6 +113,8 @@ pub const Model = extern struct {
         if (over == .none) model.focus.on = deckPlace(S, model.showing(S, at), 0);
     }
 
+    /// A view put up, before the decks' first place is found: that is `put`'s, as it needs
+    /// the time and the scene.
     fn raise(model: *Model, over: Showing.Over) void {
         if (over == .browser) model.browser.opened();
         if (over == .menu) model.scroll = 0;
@@ -1625,9 +1627,9 @@ fn key(which: keys.Key, with: keys.With) Input {
     return .happened(.from(1), .key, .{ .key = which, .with = with });
 }
 
-test "each key is what its control is, the same model and the same effects; its going up is nothing, and its repeats are the press again for a move and nothing for the rest" {
+test "each key is what its control is, the same model and the same effects; its going up is nothing, and its repeats are the press again for a move and nothing for the rest; no other key asks anything" {
     const Action = @import("input.zig").Action;
-    for ([_]struct { keys.Key, keys.With, Action, enum { repeats, once } }{
+    const rows = [_]struct { keys.Key, keys.With, Action, enum { repeats, once } }{
         .{ .tab, .{ .control = true }, .view_next, .once },
         .{ .tab, .{ .control = true, .shift = true }, .view_previous, .once },
         .{ .page_down, .{ .control = true }, .section_next, .once },
@@ -1649,7 +1651,17 @@ test "each key is what its control is, the same model and the same effects; its 
         .{ .f2, .{}, .browser, .once },
         .{ .f5, .{}, .load_first, .once },
         .{ .f6, .{}, .load_second, .once },
-    }) |row| {
+    };
+    // every key with every set of modifiers: as many ask something as there are rows
+    var asking: usize = 0;
+    for (std.enums.values(keys.Key)) |which| {
+        for (0..16) |bits| {
+            const with: keys.With = .{ .shift = bits & 1 != 0, .control = bits & 2 != 0, .alt = bits & 4 != 0, .super = bits & 8 != 0 };
+            asking += @intFromBool(keys.asked(which, with) != null);
+        }
+    }
+    try testing.expectEqual(rows.len, asking);
+    for (rows) |row| {
         const which, const with, const action, const held = row;
         try testing.expectEqual(Input.Asked{ .action = action }, keys.asked(which, with).?);
         for ([_]Model{ .{}, menu(&.{ 3, 0, 2 }), browsing(folder), browsing(sources) }) |start| {
@@ -1812,14 +1824,21 @@ test "home with the decks alone leaves the selection where it is, and the decks 
     const w = t + pop_ns;
     adjusted(TestScene, &model, 0, .from(t));
     for ([_]@import("input.zig").Action{ .home, .back, .menu, .view_previous }) |action| {
-        _ = ask(&model, w, .menu, 1);
-        // the first shows the mark on the tab's row
         model.tab_rows[0] = 2;
+        _ = ask(&model, w, .menu, 1);
+        // the first turn shows the mark on the tab's row
         _ = ask(&model, w, .next, 1);
         _ = ask(&model, w, action, 1);
         try testing.expectEqual(Showing.Over.none, model.over);
         try testing.expectEqual(@as(?Target, partOf(0, targets.touched[0])), marked(&model, w));
     }
+    // the browser closed on its first page, which is what its CLOSE does
+    _ = ask(&model, w, .browser, 1);
+    listed(&model, sources);
+    _ = ask(&model, w, .next, 1);
+    _ = ask(&model, w, .back, 1);
+    try testing.expectEqual(Showing.Over.none, model.over);
+    try testing.expectEqual(@as(?Target, partOf(0, targets.touched[0])), marked(&model, w));
 }
 
 test "while the pairing box says why a code ended, back and a page do nothing beneath it, and a code that stands lets no page be asked" {

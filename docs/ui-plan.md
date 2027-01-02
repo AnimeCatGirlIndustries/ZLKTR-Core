@@ -26,7 +26,7 @@ different answer changes the rows named.
 | 5 | The chosen drive pulled | the settings in force stay, with another drive in or none | the other drive's file applies | the events' table |
 | 6 | A chosen drive with a file | its values replace those there were, whatever was changed before; the ones that change the sound wait until no deck plays. Today, after any settings change, such a drive is ignored and then overwritten | the settings in force win and are written to it | the events' table |
 | 7 | Brightness and pointer rows | travel on the DJ's drive like every row, as levels each device maps | kept for one controller, which needs a store on it (decision 3) | "The rows added" |
-| 11 | The rest of the keys | the rows of the table in [spec/ui.md](spec/ui.md#actions) that 19 does not settle, as first values. A key outside the table does nothing, whatever a keyboard has | the owner's own. Built as recommended, so an answer changes rows of one table | `ui.keys` |
+| 11 | The rest of the keys | the rows of the table in [spec/ui.md](spec/ui.md#actions) that 19 does not settle, as first values. A key outside the table does nothing, whatever a keyboard has | the owner's own rows | `ui.keys`: built as recommended, so an answer changes rows of one table |
 | 14 | A controller writing to a drive nobody prepared | at the first change made while it is chosen it makes `.zlktr/` and `settings.conf` there, and nothing else | a controller saves only to a drive a desktop prepared | "The files" |
 | 15 | A settings file with a mistake in it. **Landed for a wrong line**, which costs itself alone and is kept as a comment by the next save. Proposed with it: the menu says how many and the first | a file too long is never written over: the settings in force stay and nothing is saved to that drive until the file is put right | a file too long replaced at the next change | the events' table |
 | 16 | How far brightness reaches | the panel continuously, by a slider on the settings screen, over the widest range the backlight trial shows the part to accept, each jog display in five, the keys' and pads' lights in two. Twelve key lights are wired on or off and cannot dim | a third lights level if a sitting shows every controller has one | "The rows added" |
@@ -188,6 +188,7 @@ ZLKTR-XZ and Core's `draw.pace`.
 | Work | Closes | Checks |
 |---|---|---|
 | A vertical-blank event as the idle wake; a frame built when what is drawn would differ | R4, R11, B8 | the display area: the rate with a deck playing unchanged, no frame painted with nothing changed |
+| [The lanes' zoom](spec/ui.md#the-lanes-zoom-proposed), after step 2's keeper and a track's rows of detail kept whole: the setting turned in the step, the scene's lanes by it, the seconds in sight said | | Core's tests of the step and of a lane at each size; the display area: a turn to a picture |
 
 ### 8. The desktop on the same model
 

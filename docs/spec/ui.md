@@ -7,7 +7,7 @@ browser, the decks' panels, the pairing box and the selection; `ui.step`, `ui.li
 [below](#actions), `touch`, `motion`, `button`, `wheel` and `device` (of a pointer); the effects for a page
 asked for, `load`, `eject`, `cancel`, `part` and `row`. ZLKTR-XZ's controls step is its user.
 The rest is **proposed**, in [the plan](../ui-plan.md)'s order, and each section says which
-of it is built: the other inputs and actions, a desktop's keys and its cursor, the distance a
+of it is built: the other inputs and actions, a desktop's keys and its cursor, the lanes' zoom, the distance a
 pointing device rolls for a step as a setting, the text field and the on-screen keyboard,
 the settings and the store in the model, the menu made from the settings table, the model's
 publication, the effects `deck`, `set`, `pair`, `search`, `profile`, `view`, `standby`,
@@ -74,7 +74,7 @@ Built: `action`, `key`, `touch`, `motion`, `button`, `wheel`, `device` of a poin
 | `wheel` | notches, positive towards a list's end | a pointing device |
 | `place` | a pointer at a place in the view | a target whose window system owns the cursor; it sends this and never `motion` |
 | `touch` | a place on the panel and a phase: `press`, the place a finger settled on, which acts; `move`, any other report of a finger that is down, which keeps up the panel it is on and acts on nothing | a touch panel, after its own settling |
-| `device` | a kind, present or gone: gone is said when the last of its kind goes. Built: `pointer`, whose going lets go the secondary button if it was held, which is no click, and whose coming changes nothing: the model keeps nothing of whether one is there. Proposed: `keyboard` | the target's device watch |
+| `device` | a kind, present or gone: gone is said of any that goes, and then present again while another of its kind is there, since the model does not keep which of them held a button. Built: `pointer`, whose going lets go the secondary button if it was held, which is no click, and whose coming changes nothing: the model keeps nothing of whether one is there. Proposed: `keyboard` | the target's device watch |
 | `row` | a row a deck changed itself, with its deck and value (QUANTIZE, TEMPO RANGE) | the caller, from that deck's report as it reads it |
 | `adjusted` | a deck whose brake, start or lift its own control changed: its panel opens or stays up (`ui.adjusted`) | the caller, from that control |
 | `deck_refused` | a press a deck's state refused, with the deck and the deck's reason ([deck.md](deck.md)), which the model shows on that deck's panel for `constants.ui.refusal_ms` (proposed 1,000) | the caller |
@@ -155,7 +155,7 @@ One vocabulary for what a control asks, in two groups.
 | Action | Does |
 |---|---|
 | `menu`, `browser` | puts up the settings menu or the file browser, or closes it |
-| `next` | with the menu or the browser up, moves the selection along the list it is in by the value, held at the list's ends: the menu's rows, the browser's page. With the decks alone it is [the lanes' zoom](#the-lanes-zoom-proposed), and never the selection's. It never changes a setting's value |
+| `next` | with the menu or the browser up, moves the selection along the list it is in by the value, held at the list's ends: the menu's rows, the browser's page. With the decks alone it does nothing; proposed, [the lanes' zoom](#the-lanes-zoom-proposed). It never changes the value of a row it is on |
 | `activate` | presses the selection: what a touch's press there does, but for the browser's chosen row, which it enters where it can be entered |
 | `load_first`, `load_second` | the browser's chosen file into that deck; with the browser closed, puts it up |
 | `go_up`, `go_down`, `go_left`, `go_right` | move the selection one place that way, as a pointing device's roll does |
@@ -238,7 +238,7 @@ Proposed:
 | Field | Is |
 |---|---|
 | `focus` | whether a row's number is being changed |
-| `zoom` | the lanes' size, by its place in the scene's list ([below](#the-lanes-zoom-proposed)) |
+| `scale_said` | when the lanes' size was last asked to change, for the time its words show ([below](#the-lanes-zoom-proposed)). The size itself is in `settings` |
 | `text` | the text field in use: which, its bytes (at most `constants.ui.text_most`, proposed 64), its length and the caret |
 | `keyboard` | whether the on-screen keyboard is up, and its page (letters, figures) |
 | `devices` | whether a keyboard is present |
@@ -275,7 +275,7 @@ built but for the last.
 | `next` and a wheel | along the list the selection is in, by the value or the notches, held at its ends; from a button of the browser, along its page, staying on the button where the page has no row to choose. With the decks alone nothing of the selection's, a deck's panel up or not: no mark is shown, nothing is moved and no panel is kept up |
 | A motion | `constants.ui.motion_step` counts along an axis (24, provisional) are one place that way, and clear what the other axis had, so a roll that drifts does not wander. At most `constants.ui.motion_steps_most` places an input (8), and what a longer motion has beyond them is dropped. Every input that is not a motion clears both axes, so a roll goes on from wherever a key, a turn or a touch put the selection |
 | The secondary button | moves between the sections of the view that is up, round from the last to the first: clicked, to the next; held, a sideways roll of `motion_step` counts moves to the one on that side, once a hold, and letting go is then no click. The menu's sections are its tabs, the decks' are the decks, a panel counting as its deck; the browser has one, its devices, so nothing moves there, and its playlists before them are proposed. Under the pairing box nothing moves, and a hold is not spent. The middle button does nothing |
-| The mark shows | where a turn in the menu or the browser, a push, a key that moves, a roll or a click put the selection, until a finger touches the panel. Where something else has moved it (a knob brings a deck's panel out or the panel goes, a pairing code comes or ends, a page is met afresh with the selection on a row of it) no mark shows. An input or a deck's knob that finds the selection elsewhere ends the mark, and it does not come back with the place. With neither, a mark on a deck's block shows again when that deck's panel has gone. A button of the browser keeps its mark as the page changes, so NEXT can be pressed again. A control that puts a view up or closes one keeps a mark that showed, on that view's first place. The first turn, push, moving key, roll or click with no mark showing shows it where the selection stands and does nothing else: nothing is moved from or pressed that nobody saw marked. What acts at once: the browser's chosen row, since its own bar always shows; a control or a key that names what it does (`menu`, `browser`, `load_first`, `load_second`, `back`, `home`, the two of the views, and in the browser the two of a page); and, where the selection stands nowhere, a move to the browser's buttons and a click to the menu's next tab. No time hides the mark |
+| The mark shows | where a turn in the menu or the browser, a push, a key that moves, a roll or a click put the selection, until a finger touches the panel. Where something else has moved it (a knob brings a deck's panel out or the panel goes, a pairing code comes or ends, a page is met afresh with the selection on a row of it) no mark shows. An input or a deck's knob that finds the selection elsewhere ends the mark, and it does not come back with the place. With neither, a mark on a deck's block shows again when that deck's panel has gone. A button of the browser keeps its mark as the page changes, so NEXT can be pressed again. A control that puts a view up or closes one keeps a mark that showed, on that view's first place. The first turn in the menu or the browser, push, moving key, roll or click with no mark showing shows it where the selection stands and does nothing else: nothing is moved from or pressed that nobody saw marked. What acts at once: the browser's chosen row, since its own bar always shows; a control or a key that names what it does (`menu`, `browser`, `load_first`, `load_second`, `back`, `home`, the two of the views, and in the browser the two of a page); and, where the selection stands nowhere, a move to the browser's buttons and a click to the menu's next tab. No time hides the mark |
 | A touch | acts on the target touched and takes the mark away. A press puts the selection there where the view that is up has that target: on a row of the menu that is there, on a deck's block or a part with the decks alone, and on the chosen row for a press anywhere on the browser. Any other press leaves the selection where it was |
 | A row of the browser | a touch chooses it; `activate` and OPEN enter the one chosen. It is the one target where `activate` differs from a touch |
 | A desktop (proposed) | its window system's cursor is shown, and the scene's mark with it. Moving it sends `place`, which puts the selection on the target under it. A click is a press at its place, and over empty ground it is nothing. When any other input moves the selection the step leaves a `selected` effect with the target, and the program puts the cursor on the middle of that target's box, so that a hand on the mouse goes on from there. The program does so only while it is active, the painted view has the keyboard's focus, no button is down and the cursor is not in that box already |
@@ -289,10 +289,12 @@ nothing at all.
 | | |
 |---|---|
 | Asked by | `next`, by its value, and a wheel, by its notches, with neither the menu nor the browser up and no pairing box. To the right, and a positive notch, is closer |
-| Changes | one size for every deck's lane, a place in a list of sizes the scene has, held at both ends. In the step that takes the turn |
-| Kept | as a row of [the settings](settings-store.md#the-rows-added), so with the chosen profile |
+| Changes | the setting [`display.scale`](settings-store.md#the-rows-added), one for every deck's lane, one place in its list a detent, held at both ends. In the step that takes the turn |
+| Kept | as every setting is, so with the chosen profile |
+| The sizes | six, closest first: 4 and 2 pixels for each row of a track's detail, then 1, 2, 4 and 8 rows for each pixel. 1 row a pixel at first. A wider size draws the greatest of the rows a pixel covers, in groups counted from the track's start, so that the picture does not change as it moves |
+| Said | the seconds of the track in sight, on each lane, for `constants.ui.scale_said_ms` (1,500, a first value) after the last detent. A detent past an end says it again and changes nothing |
 | Is not | a move of the playhead, which stays on its line, nor of the overview strip, which always shows the whole track |
-| The sizes | the scene's to list, each with the rows of detail a deck then needs about its playhead, which the deck's loader must be able to keep for every deck at once. Open until the two are counted |
+| Needs | a track's rows of detail kept whole, where a deck's window about the playhead is enough only for 1 row a pixel. The two closest sizes draw the same rows wider until a program makes finer ones |
 
 ### The menu
 
@@ -301,7 +303,8 @@ and a press on a row leaves as a `row` effect. Proposed:
 
 The settings menu is made from [the settings table](settings.md): a tab for each
 `Row.tab`, a row for each setting that applies to this device, its words from the row's
-label, unit and its value as the table writes it. A target adds rows that only say
+label, unit and its value as the table writes it. A setting turned where it is seen has no
+tab and no row here: `display.scale` is the one. A target adds rows that only say
 something (its build, its addresses), as data.
 
 | Kind | `activate` | `increase`, `decrease` |
@@ -423,7 +426,7 @@ of this module waits.
 |---|---|
 | each built input as a case of `step`, with the model and effects it leaves | Core's tests (`src/ui/model.zig`), a host and the 32-bit target |
 | the selection pressed leaves what a touch's press on that target leaves, the same model but for the selection and the same effects, but for the browser's chosen row | Core's tests |
-| the first turn, push, roll or click after a touch, or after something else moved the selection, shows the mark and does nothing else; a roll down a panel stays in its column from wherever the selection was put; what a roll had begun is gone after any other input | Core's tests |
+| the first turn in the menu or the browser, push, roll or click after a touch, or after something else moved the selection, shows the mark and does nothing else; a roll down a panel stays in its column from wherever the selection was put; what a roll had begun is gone after any other input | Core's tests |
 | each input is the bytes its table states, and each action and each key its number | Core's tests (`src/ui/input.zig`) |
 | each key of the table leaves the model and the effects its action leaves, and a key outside it, or with another modifier, nothing; a repeat moves and does nothing else | Core's tests |
 | a walk by objects, on and back, goes through every place of each view once and round, both decks' panels whole among them | Core's tests |
