@@ -31,14 +31,13 @@ pub const Sums = struct {
 };
 
 /// The most points of a transform.
-pub const points_most = 8192;
-/// The highest rate there is a transform for.
-pub const rate_most_hz = 192_000;
+pub const points_most = spectral.transforms[spectral.transforms.len - 1].points;
 
 /// A transform's points at a rate; null for a rate that has none.
 pub fn pointsOf(rate_hz: u32) ?u32 {
-    if (rate_hz == 0 or rate_hz > rate_most_hz) return null;
-    return if (rate_hz <= 48_000) 2048 else if (rate_hz <= 96_000) 4096 else points_most;
+    if (rate_hz == 0) return null;
+    for (spectral.transforms) |t| if (rate_hz <= t.rate_most_hz) return t.points;
+    return null;
 }
 
 /// A Fourier transform of a sound's two channels at once, and the sums of its power. It holds
@@ -54,7 +53,7 @@ pub const Transform = struct {
     im: [points_most]f32,
 
     /// The most bins under the highest frequency that counts: at the lowest rate of 4,096 points.
-    const bins_most = spectral.high_hz * 4096 / 48_001 + 1;
+    const bins_most = spectral.high_hz * spectral.transforms[1].points / (spectral.transforms[0].rate_most_hz + 1) + 1;
 
     /// Ready for a track of `rate_hz`, which has points (`pointsOf`).
     pub fn begin(self: *Transform, rate_hz: u32) void {
@@ -76,6 +75,8 @@ pub const Transform = struct {
     /// as 0, and one past 8 times full scale as that, as in the bands.
     pub fn sums(self: *Transform, early: []const [2]f32, late: []const [2]f32) Sums {
         std.debug.assert(early.len + late.len == self.points);
+        // a rate so low that no bin counts
+        if (self.bins == 0) return .{};
         const shift: u5 = @intCast(@as(u32, 32) - std.math.log2_int(u32, self.points));
         const step = points_most / self.points;
         for ([_][]const [2]f32{ early, late }, [_]usize{ 0, early.len }) |run, from| {
@@ -199,4 +200,42 @@ test "a tone at full scale in one channel has a power of 1, at each count of poi
         const got = transform.sums(frames[0..1000], frames[1000..transform.points]);
         try testing.expectApproxEqAbs(std.math.pow(f64, hz / 1000, spectral.weight), @as(f64, @floatFromInt(got.weight)) / Sums.unit, 0.001);
     }
+}
+
+test "a tone 104 dB under full scale has a weight, and one 120 dB under has none" {
+    const transform = try testing.allocator.create(Transform);
+    defer testing.allocator.destroy(transform);
+    transform.begin(44_100);
+    for ([_]f64{ 104, 120 }, [_]u64{ 3, 0 }) |under, weight| {
+        var frames: [2048][2]f32 = undefined;
+        // on bin 46, 990.5 Hz
+        for (&frames, 0..) |*f, n| f.* = .{ @floatCast(std.math.pow(f64, 10, -under / 20) * @sin(2 * std.math.pi * 46 * @as(f64, @floatFromInt(n)) / 2048)), 0 };
+        try testing.expectEqual(weight, transform.sums(&frames, &.{}).weight);
+    }
+}
+
+test "the points for a rate, the bins that count at it, and the window" {
+    for ([_]u32{ 1, 48_000, 48_001, 96_000, 96_001, 192_000 }, [_]u32{ 2048, 2048, 4096, 4096, 8192, 8192 }) |rate, points| try testing.expectEqual(points, pointsOf(rate).?);
+    for ([_]u32{ 0, 192_001 }) |rate| try testing.expectEqual(null, pointsOf(rate));
+    const transform = try testing.allocator.create(Transform);
+    defer testing.allocator.destroy(transform);
+    // bin 2 is on 40 Hz, and counts
+    transform.begin(40_960);
+    try testing.expectEqual(@as(u32, 2), transform.first);
+    try testing.expectEqual(@as(f32, 0), transform.places[0]);
+    // bin 1,024 is on 16 kHz, and does not; nor does one on half the rate
+    for ([_]u32{ 64_000, 32_000, 8_000 }) |rate| {
+        transform.begin(rate);
+        try testing.expectEqual(@as(u32, 1024), transform.first + transform.bins);
+    }
+    // none under half the rate
+    transform.begin(80);
+    try testing.expectEqual(@as(u32, 0), transform.bins);
+    try testing.expectEqual(@as(f32, 0), window[0]);
+    try testing.expectEqual(@as(f32, 1), window[points_most / 2]);
+}
+
+test "a sample past 8 times full scale counts as that, and one that is not a number as 0" {
+    const inf = std.math.inf(f32);
+    for ([_]f32{ 7.5, -7.5, 8.5, -inf, std.math.nan(f32) }, [_]f32{ 7.5, -7.5, 8, -8, 0 }) |sample, counts| try testing.expectEqual(counts, bounded(sample));
 }

@@ -51,7 +51,7 @@ chunk's number 32 bits.
 | `Rows.begin(rate_hz, per_second)`, `take(frames, parts, last, out) u32` | the track's next frames and the same split: the rows they finish, in `out`, at most `Rows.most` of them. The track's last run, which may be empty, finishes its last row, whole or not | changes itself and `out` |
 | `Transform.begin(rate_hz)`, `sums(early, late) Sums` | ready for a rate that has points (`pointsOf`); then the sums around one frame, whatever came before, from as many frames as it has points, in two runs: so a player can make them in any order | changes itself |
 | `Sums.add(other)`, `value() u8` | put together; the byte | changes itself; none |
-| `Pictures.begin(rate_hz, frames) bool`, `take(run)`, `end(whole, small)` | a track of that many frames, which are then given in order, a run of any length at a time, and no more of them; then both pictures. False, and nothing begun, for a rate that has no transform: 0, or above 192,000 Hz | changes itself and the two |
+| `Pictures.begin(rate_hz, frames) bool`, `take(run)`, `end(whole, small)` | a track of that many frames, which are then given in order, a run of any length at a time; then both pictures. `end` is for when exactly that many were given: a file that gives fewer than it said is filled up with silence, or begun with what it has. False, and nothing begun, for a rate that has no transform: 0, or above 192,000 Hz | changes itself and the two |
 | `Overview.begin(frames: units.Frames)` | a track of that many frames, nothing of it taken in. Columns that cover no frame (a track shorter than its columns) are finished at once | changes only itself |
 | `Overview.chunk(number, frames) bool` | chunk `number`, `frames` its frames: each column it touches takes the larger of its peak and the chunk's within it. True when `filled` moved. A chunk taken in again changes nothing that was not already true | changes only itself |
 | `Detail.begin(frames: units.Frames, row_frames: u32, first: u32)` | a track of that many frames, rows of `row_frames` frames each (`model.waveform.detailRowFrames` of the frames' own rate), the window from row `first`. Rows past the track's end are silence, and made | changes only itself |
@@ -104,9 +104,9 @@ One number for a column of [the whole track's picture and the small one](wavefor
 
 | | |
 |---|---|
-| From | [the spectrogram's transforms](spectrogram.md#how-a-level-is-made), all of them, one each 10 ms: their length for the rate, their window and the frames they are for. A transform belongs to the column that its frame is in |
+| From | [the spectrogram's transforms](spectrogram.md#how-a-level-is-made), all of them, one each 10 ms: their length for the rate and their window. Transform `n` is for the frame nearest to `n` / 100 s, a half going up (`model.waveform.rowFrame`), so there is one at every rate up to 192,000 Hz. A transform belongs to the column that its frame is in |
 | A bin's weight | its power, the left channel's and the right's added, × (its frequency / 1,000 Hz) ^ 0.8 |
-| The bins | those from 40 Hz up to, and without, 16 kHz, and under half the rate |
+| The bins | those from 40 Hz up to, and without, 16 kHz, and under half the rate. At 80 Hz and under there is none, and no transform is worked out: so at most two are for one frame |
 | Its place | log2(frequency / 40) / log2(400): 0 at 40 Hz, 1 at 16 kHz |
 | A column's value | 1 + 254 × the mean of its bins' places by their weights, rounded, a half going up. 0 is none: where the weights' sum is 0, and [where else](waveform-sizes.md#what-is-kept) |
 | Put together | two sums are kept, of the weights and of the weights × the places. Those of two parts added are those of the whole. So it is the mean and not the median, which has no such sums |
@@ -152,11 +152,12 @@ In `src/audio/bands.zig`: the rows of a made sound at five rates, at 100 and 200
 however the sound is cut; a tone in the middle of each band is that band's alone, on an edge half in each, and between them by the filters' own law; rates with no sound above an edge; a click at a row's
 first and last frame; what any sound can leave after a run-in, and a row made from one, with a 30 Hz note at nearly full scale cut anywhere; a sample that is not a number; the filters empty after silence.
 
-In `src/audio/spectral.zig`: sums put together in any order and the byte they come to, its halves among them; a tone at full scale in one channel, a power of 1 at each count of points.
+In `src/audio/spectral.zig`: sums put together in any order and the byte they come to, its halves among them; a tone at full scale in one channel, a power of 1 at each count of points; the least that counts;
+the points for a rate, the first bin and the last, and the window; a sample past what counts.
 
 In `src/audio/pictures.zig`: both pictures of a made sound at six rates, and of tracks shorter than their columns, against those of a second implementation (`tools/spectral_vectors.py`), to one step, and the same to the
 byte however the sound is cut; a tone's value, its place on the scale at any rate and loudness; a loud low sound beside a quiet high one and the other way round; a click at a column's first and last frame; silence, a sound that
-never swings, a column of no frame and a track of none; a sample that is not a number.
+never swings, a column of no frame and a track of none; a sample that is not a number; a column between two transforms as near; the frames a transform is of.
 
 In `src/audio/waveform.zig`: a peak as a column's byte; an overview's chunks in order, out of order
 and across columns, a track shorter than its columns, of no frames and past 32 bits of frames; a

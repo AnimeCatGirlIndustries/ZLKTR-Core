@@ -74,7 +74,7 @@ fn Picture(comptime columns: u32) type {
     };
 }
 
-/// Both pictures of a track being made. A value of about 180 KB, for the caller to keep.
+/// Both pictures of a track being made. A value of about 160 KB, for the caller to keep.
 pub const Pictures = struct {
     rate_hz: u32,
     /// The track's frames, and how many have been taken.
@@ -118,7 +118,7 @@ pub const Pictures = struct {
         self.hear(run);
     }
 
-    /// Every frame has been taken: the pictures.
+    /// Every frame it was begun with has been taken: the pictures.
     pub fn end(self: *Pictures, whole: *[constants.waveform.overview_columns]Tinted, small: *[constants.waveform.small_columns]Tinted) void {
         std.debug.assert(self.at == self.frames);
         // past the track's end is silence
@@ -326,6 +326,41 @@ test "a sample that is not a number, or far past full scale, leaves the values a
     for (good[whole_columns..], bad[whole_columns..], 0..) |a, b, c| {
         try testing.expect(b.value != 0);
         if (c + 4 < at or c > at + 4) try testing.expectEqual(a, b);
+    }
+}
+
+test "a column with no transform in it has those of the nearest, and of two as near the earlier" {
+    const a: Sums = .{ .weight = 1 };
+    const b: Sums = .{ .weight = 2 };
+    // columns of 10 frames: 15 is the middle of the second, as far from 5 as from 25
+    for ([_]units.Frames{ 24, 25, 26 }, [_]Sums{ b, a, a }) |second, want| {
+        var picture: Picture(4) = .{};
+        picture.add(5, a, 0, .{}, 40);
+        picture.add(second, b, 5, a, 40);
+        try testing.expectEqual(want, picture.sums[1]);
+    }
+}
+
+test "a transform is of the frames from half its points before its own, with silence past the track's ends" {
+    const points = 2048;
+    const pictures = try testing.allocator.create(Pictures);
+    defer testing.allocator.destroy(pictures);
+    const transform = try testing.allocator.create(spectral.Transform);
+    defer testing.allocator.destroy(transform);
+    transform.begin(44_100);
+    for ([_]u32{ 300, 10_000 }) |frames| {
+        var made: Made = .{ .rate = 44_100 };
+        // noise alone, so that one frame off is another sum
+        for (0..4_410) |_| _ = made.next();
+        var sound: [points / 2 + 10_000 + points][2]f32 = @splat(.{ 0, 0 });
+        for (sound[points / 2 ..][0..frames]) |*f| f.* = made.next();
+        try testing.expect(pictures.begin(44_100, frames));
+        pictures.take(sound[points / 2 ..][0..frames]);
+        var out: Both = undefined;
+        pictures.end(out[0..whole_columns], out[whole_columns..]);
+        const last: usize = @intCast(pictures.before);
+        try testing.expectEqual(@as(usize, (frames - 1) / 441 * 441), last);
+        try testing.expectEqual(transform.sums(sound[last..][0..points], &.{}), pictures.previous);
     }
 }
 

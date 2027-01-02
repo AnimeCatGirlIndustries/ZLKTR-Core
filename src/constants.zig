@@ -146,6 +146,12 @@ pub const waveform = struct {
         pub const low_hz = 40;
         pub const high_hz = 16_000;
         pub const weight = 0.8;
+        /// A transform's points, up to each rate. Over the last there is none.
+        pub const transforms = [_]struct { rate_most_hz: u32, points: u32 }{
+            .{ .rate_most_hz = 48_000, .points = 2048 },
+            .{ .rate_most_hz = 96_000, .points = 4096 },
+            .{ .rate_most_hz = 192_000, .points = 8192 },
+        };
     };
 };
 
