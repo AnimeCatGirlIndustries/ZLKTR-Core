@@ -44,7 +44,7 @@ An empty deck goes through the same calls: its platter is followed, its step is 
 
 ### The motor
 
-What the motor wants is the tempo's step for a deck that plays, its negative in reverse, and 0 for one that is
+What the motor wants is the tempo's step, or its clock's ([deck-follow.md](deck-follow.md)), for a deck that plays, its negative in reverse, and 0 for one that is
 stopped. A deck that a key sounds from a point goes forward whatever its direction. A block takes the motor
 `unit × block_frames × 1000 / (rate × time)` nearer, `time` in ms, and with a time of 0 the whole way.
 
@@ -70,7 +70,7 @@ deck becomes a hold that was let go, before the block is made, and a hold on a p
 ### The line across a block
 
 A block slides, its step in a line from where the last one ended, while the platter's state is `nudge`, `held` or
-`spin`, or the motor has not reached what it wants, and for one block after. Every other block has one step, and a
+`spin`, or the motor has not reached what it wants or a follower has changed its speed, and for one block after. Every other block has one step, and a
 block at the track's own step from a whole frame gives the track's frames as they are. Two blocks never slide: a
 hold's first, which is at the hand's speed from its start, and one made at rest.
 

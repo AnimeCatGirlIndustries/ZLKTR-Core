@@ -15,6 +15,7 @@ on a page a function:
 |---|---|
 | [deck-step.md](deck-step.md) | a block's step: the motor, the platter over it, the direction |
 | [deck-tempo.md](deck-tempo.md) | the tempo, its range, lock and slider |
+| [deck-follow.md](deck-follow.md) | a deck that follows a clock |
 | [deck-points.md](deck-points.md) | the cue point, hot cues, the pads, and a press that waits for its beat |
 | [deck-loops.md](deck-loops.md) | loops, loops of beats, stored loops, a jump of beats |
 | [deck-slip.md](deck-slip.md) | slip, and a rev slip |
@@ -168,6 +169,7 @@ table then says what follows. One caller adds to it: `jumpBy`, for a stopped dec
 | the same, for a stopped deck's step of a search | stays | stays where it is. Where the step takes the deck out by the end that its direction wraps at, left, still set | ends where the loop is left, with what kept the deck away | ends | yes | `jump` |
 | `scan`: a skip of a search kept up | stays | left, still set | ends, with what kept the deck away | ends | yes | `jump` |
 | `slip`: slip's return | stays | stays | ends | ends | yes | `slip`, where the place is another |
+| `sync`: a deck brought into the beat of its clock | stays | stays | stays | stays | yes | `jump` |
 | `platter`: a held record at rest, a move through the track | stays | stays | stays | stays | no: the place is the platter's | none |
 
 A cut is counted when the deck sounds, which the caller knows. A move to another stretch of a track that can no
@@ -209,7 +211,7 @@ and not for a hand that goes on pushing the record against it. A deck in a rev s
 
 | Limit | Is | Held by |
 |---|---|---|
-| A `Deck` | 272 bytes at the most, and 272 at the XDJ-XZ's numbers in 64 bits and in 32: a deck's thread reads all of it each block | an assertion in `Of`, for every description |
+| A `Deck` | 392 bytes at the most, and 392 at the XDJ-XZ's numbers in 64 bits and in 32: a deck's thread reads all of it each block | an assertion in `Of`, for every description |
 | A hold | 16 bits; all of them 20 bytes | the test of the holds |
 | A `Command` | 12 bytes with a load named in 32 bits, and to be at most 16 | the program that has the ring, since the size is its `Loaded`'s |
 | A track | under 2^31 frames. A longer one fails an assertion | the program's load, which refuses it |

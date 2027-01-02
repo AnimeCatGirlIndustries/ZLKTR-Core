@@ -15,6 +15,9 @@ const sent = @import("sent.zig");
 const shared = @import("shared.zig");
 const points = @import("../model/points.zig");
 const grid = @import("../model/grid.zig");
+const follow = @import("follow.zig");
+const timing = @import("../timing.zig");
+const units = @import("../units.zig");
 const control = @import("../control.zig");
 
 const testing = std.testing;
@@ -105,6 +108,11 @@ const Player = struct {
     turned: i64 = 0,
     next_reply: u64 = 0,
     seq: u32 = 0,
+    /// The clock the program gives a deck to follow, and the frame its next block sounds from.
+    clock: ?timing.Clock = null,
+    named: timing.follow.Name = .global,
+    how: timing.join.How = .{},
+    sounded: u64 = 1 << 20,
     /// The frame each sample of the last block was heard at, or `silence`.
     names: [block]f32 = undefined,
     /// The first rule an event broke, for the long run.
@@ -176,7 +184,9 @@ const Player = struct {
     }
 
     fn sounds(p: *Player) Turn {
-        var t: Turn = .{ .before = p.deck, .stepped = D.step(p.deck, &p.jog, &limits, p.now), .walked = undefined, .places = undefined, .after = undefined };
+        const given: ?follow.Given = if (p.clock) |clock| .{ .clock = clock, .named = p.named, .from = .at(p.sounded), .grid = &p.marks.marks.grid, .how = p.how } else null;
+        p.sounded += block;
+        var t: Turn = .{ .before = p.deck, .stepped = D.step(p.deck, &p.jog, &limits, p.now, if (given) |*g| g else null), .walked = undefined, .places = undefined, .after = undefined };
         p.names = @splat(silence);
         switch (t.stepped.deck.track) {
             .empty => t.walked = R.block(&t.places, .{ .frame = 0 }, 0, 0, null, 0),
@@ -566,6 +576,262 @@ test "heard: the track's last frame is heard once, and then silence, which PLAY 
     try p.expectSilence(2);
 }
 
+/// The beat of the cases that follow a clock, 120 a minute, and its track's grid. The track has
+/// 23 of them.
+const follow_beat = 22_050;
+const follow_marks: model.Marks = .{ .grid = .{ .grid = grid.Anchors.of(&.{0}, &.{0}, follow_beat << 32) catch unreachable } };
+
+/// A deck that plays, and a clock that is there and is not followed yet: its beat `per_beat`
+/// frames, and `late` frames past one of them as the deck's first frame sounds.
+fn beside(per_beat: u32, late: u32) Player {
+    var p: Player = .loaded();
+    p.does(.{ .load = .{ .of = .{ .lane = 0, .load = 2 }, .frames = track_frames } });
+    p.take(.{ .marks = &follow_marks });
+    p.press(.{ .play = true });
+    p.clock = .begin(.at(p.sounded - late), @as(units.BeatFrames, per_beat) << 32);
+    return p;
+}
+
+/// How many of the track's frames the last sample heard is past the beat, the nearer way.
+fn past(p: *const Player) f64 {
+    const clock = p.clock.?;
+    const moment: timing.Moment = .at(p.sounded - 1);
+    const wants = @as(f64, @floatFromInt(@mod(clock.beatAt(moment), units.beat))) / units.beat * follow_beat;
+    return @mod(@as(f64, p.names[block - 1]) - wants + follow_beat / 2, follow_beat) - follow_beat / 2;
+}
+
+/// The speed the last block was heard at.
+fn speedHeard(p: *const Player) f64 {
+    return (@as(f64, p.names[block - 1]) - p.names[0]) / (block - 1);
+}
+
+/// Plays as many blocks, each in the beat to within `most` frames.
+fn inBeat(p: *Player, blocks: usize, most: f64) !void {
+    for (0..blocks) |n| {
+        _ = p.plays();
+        if (@abs(past(p)) <= most) continue;
+        std.debug.print("block {d}: {d} frames from the beat\n", .{ n, past(p) });
+        return error.TestUnexpectedResult;
+    }
+}
+
+/// The blocks of a slide's eight beats, and of the last few frames it leaves.
+const slide_blocks = 8 * 21_000 / block + 150;
+
+test "heard: SYNC slides a playing deck into the clock's tempo and beat over eight of its beats, with no cut and no step of its speed" {
+    for ([_]u32{ 0, 3_000, 10_400, 20_000 }) |late| {
+        var p = beside(21_000, late);
+        try p.expect(4, 0, 1);
+        p.does(.sync);
+        var speed: f64 = 1;
+        for (0..slide_blocks) |_| {
+            const t = p.plays();
+            try testing.expectEqual(null, t.stepped.taken);
+            try testing.expectApproxEqAbs(speed, speedHeard(&p), 0.003);
+            speed = speedHeard(&p);
+        }
+        try inBeat(&p, 1000, 0.6);
+        try testing.expectApproxEqAbs(@as(f64, follow_beat) / 21_000, speedHeard(&p), 0.0005);
+    }
+}
+
+test "heard: brought in by a jump a deck is in the beat and at the tempo at once, by one cut" {
+    var p = beside(21_000, 9_000);
+    try p.expect(4, 0, 1);
+    p.how.by = .jump;
+    p.does(.sync);
+    // it cannot go back past the track's start, and goes on to the next
+    try testing.expect(p.plays().stepped.taken == .jump);
+    for (0..3000) |_| {
+        try testing.expectEqual(null, p.plays().stepped.taken);
+        try testing.expect(@abs(past(&p)) <= 4);
+    }
+    try testing.expect(@abs(past(&p)) <= 0.6);
+}
+
+test "heard: brought in on the beat a deck plays on as it was, and its own beat is on the clock's next" {
+    var p = beside(21_000, 9_000);
+    try p.expect(4, 0, 1);
+    p.how.by = .beat;
+    p.does(.sync);
+    try p.expect((21_000 - 9_000) / block - 4, 4 * block, 1);
+    var cuts: usize = 0;
+    for (0..3) |_| cuts += @intFromBool(p.plays().stepped.taken != null);
+    try testing.expectEqual(1, cuts);
+    try inBeat(&p, 500, 4);
+    try inBeat(&p, 500, 0.6);
+}
+
+test "heard: a deck that follows goes with each change of its clock's tempo" {
+    var p = beside(21_000, 0);
+    p.does(.sync);
+    _ = p.hears(slide_blocks);
+    for ([_]u32{ 21_500, 23_000, 20_800 }) |per_beat| {
+        p.clock = p.clock.?.retempo(.at(p.sounded + 50), @as(units.BeatFrames, per_beat) << 32).?;
+        try inBeat(&p, 300, 6);
+        try inBeat(&p, 30, 0.6);
+        try testing.expectApproxEqAbs(@as(f64, follow_beat) / @as(f64, @floatFromInt(per_beat)), speedHeard(&p), 0.0005);
+    }
+}
+
+test "heard: a stopped deck started with a clock to follow is at its tempo from the first sample" {
+    var p = beside(21_000, 0);
+    p.press(.{ .play = true });
+    p.does(.sync);
+    try p.expectSilence(3);
+    try testing.expectEqual(@as(i32, 50_000), D.view(&p.deck).tempo);
+    p.press(.{ .play = true });
+    _ = p.plays();
+    try testing.expectApproxEqAbs(1.05, speedHeard(&p), 0.03);
+}
+
+test "heard: a nudge of a deck that follows stays, until its SYNC is turned off and on" {
+    var p = beside(21_000, 0);
+    p.does(.sync);
+    _ = p.hears(slide_blocks);
+    p.speed = 200;
+    _ = p.hears(150);
+    p.speed = 0;
+    _ = p.hears(20);
+    const by = past(&p);
+    try testing.expect(by > 300);
+    for (0..300) |_| {
+        _ = p.plays();
+        try testing.expectApproxEqAbs(by, past(&p), 0.8);
+    }
+    // a jump of beats keeps it
+    var far = p;
+    p.pad(.beat_jump, 3);
+    _ = p.hears(1);
+    try testing.expectApproxEqAbs(by, past(&p), 0.8);
+    // one of 20 s does not
+    far.does(.{ .shift = true });
+    far.does(.{ .search = .back });
+    far.does(.{ .search_up = .back });
+    for ([_]*Player{ &p, &far }) |q| {
+        if (q == &p) {
+            p.does(.sync);
+            _ = p.hears(5);
+            p.does(.sync);
+        }
+        _ = q.hears(slide_blocks);
+        try inBeat(q, 20, 0.6);
+    }
+}
+
+test "heard: a loop of any length on a deck that follows goes round as it was set, and the deck is brought in as it is left" {
+    for ([_]bool{ false, true }) |late| {
+        var p = beside(21_000, 0);
+        p.does(.sync);
+        _ = p.hears(slide_blocks);
+        // from a frame to one three quarters of a beat on, or so
+        p.does(.loop_in);
+        p.does(.loop_in_up);
+        _ = p.hears(124);
+        p.does(.loop_out);
+        p.does(.loop_out_up);
+        const l = p.deck.track.loaded.loop.looping;
+        const speed = speedHeard(&p);
+        // halved as the deck is in its second half, and so put back by a seam
+        if (late) {
+            while (p.deck.track.loaded.at.frame < l.in + (l.out - l.in) * 3 / 4) _ = p.plays();
+            p.does(.{ .shift = true });
+            p.does(.four_beat);
+            p.does(.four_beat_up);
+            p.does(.{ .shift = false });
+            try testing.expectEqual((l.out - l.in) / 2, p.deck.track.loaded.loop.looping.out - l.in);
+        }
+        for (0..700) |_| {
+            const t = p.plays();
+            try testing.expectEqual(null, t.stepped.taken);
+            try testing.expectApproxEqAbs(speed, @as(f64, @floatFromInt(t.stepped.asked)) / unit, 0.0005);
+        }
+        p.does(.reloop);
+        _ = p.hears(slide_blocks);
+        try inBeat(&p, 20, 0.6);
+    }
+}
+
+test "heard: slip gives a deck that follows back in the beat, whatever was played meanwhile" {
+    var p = beside(21_000, 0);
+    p.pad(.hot_cue, 1);
+    p.does(.{ .pad_up = 1 });
+    p.does(.sync);
+    _ = p.hears(slide_blocks);
+    p.does(.slip);
+    p.does(.{ .pad = 1 });
+    _ = p.hears(50);
+    p.does(.{ .pad_up = 1 });
+    try inBeat(&p, 20, 0.6);
+    p.touch = true;
+    p.speed = -1500;
+    _ = p.hears(50);
+    p.touch = false;
+    p.speed = 0;
+    while (p.deck.track.loaded.slip != null) _ = p.hears(1);
+    try inBeat(&p, 20, 0.6);
+}
+
+test "heard: a hand on a deck that follows has it, and it is brought in as it is let go" {
+    var p = beside(21_000, 0);
+    p.does(.sync);
+    _ = p.hears(slide_blocks);
+    p.touch = true;
+    _ = p.hears(40);
+    try p.expectSilence(2);
+    p.touch = false;
+    _ = p.hears(slide_blocks + 20);
+    try inBeat(&p, 20, 0.6);
+}
+
+test "heard: with SYNC turned off, its clock gone or in reverse a deck keeps its speed, which the slider has then to meet" {
+    for ([_]enum { off, gone, reverse }{ .off, .gone, .reverse }) |by| {
+        var p = beside(21_000, 0);
+        p.does(.{ .slide = 0 });
+        p.does(.sync);
+        _ = p.hears(slide_blocks);
+        // no control of the tempo has it while the deck follows
+        p.does(.{ .slide = -500_000 });
+        p.does(.tempo_range);
+        p.does(.tempo_reset);
+        try inBeat(&p, 20, 0.6);
+        switch (by) {
+            .off => p.does(.sync),
+            .gone => p.clock = null,
+            .reverse => p.does(.reverse),
+        }
+        _ = p.hears(3);
+        p.does(.{ .slide = -400_000 });
+        _ = p.hears(2);
+        try testing.expectEqual(@as(i32, 50_000), D.view(&p.deck).tempo);
+        try testing.expectApproxEqAbs(@as(f64, if (by == .reverse) -1.05 else 1.05), speedHeard(&p), 0.0005);
+        // past it, the slider has it
+        p.does(.{ .slide = 1_000_000 });
+        _ = p.hears(2);
+        try testing.expect(D.view(&p.deck).tempo > 50_000);
+    }
+}
+
+test "heard: a clock that is there and not followed changes no bit of what a deck does" {
+    for (0..8) |seed| {
+        var prng: std.Random.DefaultPrng = .init(seed);
+        const r = prng.random();
+        var p: Player = .loaded();
+        for (0..1500) |_| {
+            if (r.uintLessThan(u8, 3) == 0) {
+                const event = anything(&p, r);
+                if (event != .command or event.command != .sync) p.take(event);
+            }
+            var other = p;
+            other.clock = .begin(.at(1 << 20), 900 << 32);
+            _ = p.plays();
+            _ = other.plays();
+            try testing.expectEqualDeep(p.deck, other.deck);
+            try testing.expectEqualSlices(f32, &p.names, &other.names);
+        }
+    }
+}
+
 /// What is true of every deck, whatever it was sent: the rule broken, or null.
 fn broken(deck: D.Deck) ?[]const u8 {
     const holds = deck.holds;
@@ -593,7 +859,7 @@ fn broken(deck: D.Deck) ?[]const u8 {
     if (holds.on(.loop) and now.loop != .looping) return "a loop holds a deck away only while it plays";
     if (holds.on(.hand) and deck.platter != .held) return "a hand holds a deck away only while it is on the record";
     if (now.waiting) |wait| if (wait.to > now.frames) return "a jump waits for a place in the track";
-    if (@abs(now.motor) > 2 * unit) return "the motor goes no faster than the tempo's most";
+    if (@abs(now.motor) > R.greatest) return "the motor goes no faster than a block can";
     if (@abs(now.step) > R.greatest) return "no step is past the greatest";
     return null;
 }
@@ -709,10 +975,24 @@ fn anything(p: *Player, r: std.Random) D.Event {
             .tempo_range_kept => .{ .tempo_range_kept = r.uintLessThan(u8, control.tempo.ranges_ppm.len + 1) },
             .search => .{ .search = oneOf(r, sent.Search) },
             .search_up => .{ .search_up = oneOf(r, sent.Search) },
-            inline .tempo_reset, .loop_in, .loop_out, .reloop, .four_beat, .loop_store, .loop_delete, .slip, .released, .loop_in_up, .loop_out_up, .four_beat_up, .tempo_range, .reverse, .reverse_up, .jog_mode => |bare| @unionInit(Command, @tagName(bare), {}),
+            inline .tempo_reset, .loop_in, .loop_out, .reloop, .four_beat, .loop_store, .loop_delete, .slip, .released, .loop_in_up, .loop_out_up, .four_beat_up, .tempo_range, .reverse, .reverse_up, .jog_mode, .sync => |bare| @unionInit(Command, @tagName(bare), {}),
         } },
     }
     return .wake;
+}
+
+/// Another clock, another tempo of the one there is, none, or another way to be brought in.
+fn anyClock(p: *Player, r: std.Random) void {
+    const per_beat = @as(units.BeatFrames, r.intRangeAtMost(u32, beat / 5, beat * 4)) << 32;
+    switch (r.uintLessThan(u8, 4)) {
+        0 => p.clock = null,
+        1 => p.clock = .begin(.at(p.sounded - r.uintLessThan(u32, 4 * beat)), per_beat),
+        2 => if (p.clock) |clock| {
+            p.clock = clock.retempo(.at(p.sounded + r.uintLessThan(u32, 2 * block)), per_beat);
+        },
+        else => p.how = .{ .by = oneOf(r, timing.join.By), .slide_beats = 4 },
+    }
+    p.named = if (r.boolean()) .global else .link;
 }
 
 /// The hold of the key an event is of, which is down or up though the event is refused.
@@ -858,8 +1138,12 @@ fn run(seed: u64) ?[]const u8 {
     const r = prng.random();
     var p: Player = .loaded();
     p.does(.{ .quantize = seed & 1 == 1 });
+    // two runs of four have a clock to follow, from the first or the keys' own time
+    const clocked = seed & 2 == 2;
+    if (clocked) p.does(.sync);
     for (0..2) |_| {
         for (0..2 * description.loop_hold_ms * ms / block_ns) |_| {
+            if (clocked and r.uintLessThan(u8, 64) == 0) anyClock(&p, r);
             if (r.uintLessThan(u8, 3) == 0) p.take(anything(&p, r));
             if (plays(&p)) |rule| return rule;
         }
@@ -873,6 +1157,50 @@ fn run(seed: u64) ?[]const u8 {
         if (p.deck.platter != .free) return "a still platter with no hand on it is free";
     }
     return null;
+}
+
+test "heard: whatever a deck with a clock was sent, once it plays on by itself with SYNC on it is in the beat" {
+    for (0..64) |seed| {
+        errdefer std.debug.print("seed {d}\n", .{seed});
+        var prng: std.Random.DefaultPrng = .init(seed);
+        const r = prng.random();
+        var p: Player = .loaded();
+        p.does(.sync);
+        for (0..800) |_| {
+            if (r.uintLessThan(u8, 64) == 0) anyClock(&p, r);
+            if (r.uintLessThan(u8, 3) == 0) p.take(anything(&p, r));
+            _ = p.plays();
+        }
+        letGo(&p);
+        p.take(.{ .remains = null });
+        p.clock = .begin(.at(p.sounded - 77), @as(units.BeatFrames, r.intRangeAtMost(u32, beat * 3 / 5, beat * 5 / 3)) << 32);
+        p.how = .{ .by = oneOf(r, timing.join.By), .slide_beats = 4 };
+        if (D.view(&p.deck).reverse) p.does(.reverse);
+        _ = p.hears(200);
+        // a track long enough to play on, with its grid, no loop, and the deck early in it
+        if (p.deck.track == .empty or p.deck.track.loaded.frames < track_frames / 2) p.does(.{ .load = .{ .of = .{ .lane = 0, .load = 3 }, .frames = track_frames } });
+        p.take(.{ .marks = &file_marks });
+        if (p.deck.track.loaded.loop == .looping) p.does(.reloop);
+        if (p.deck.track.loaded.transport == .stopped) p.press(.{ .play = true });
+        p.does(.{ .shift = true });
+        p.does(.{ .search = .back });
+        p.does(.{ .search_up = .back });
+        p.does(.{ .shift = false });
+        if (!D.view(&p.deck).sync) p.does(.sync);
+        _ = p.hears(400);
+        try testing.expect(D.view(&p.deck).follows);
+        const track = &p.marks.marks.grid.grid;
+        for (0..50) |_| {
+            _ = p.plays();
+            const now = p.deck.track.loaded;
+            const kept = now.follower.kept.?;
+            const out = kept.distance(p.clock.?, .at(p.sounded), track, .{ .frame = now.at.frame, .part = now.at.part });
+            // a frame is 1,000 micro-beats
+            if (@abs(out) <= 1_500 and kept.offset == 0) continue;
+            std.debug.print("{d} micro-beats from the beat, kept {d} off it\n", .{ out, kept.offset });
+            return error.TestUnexpectedResult;
+        }
+    }
 }
 
 test "heard: the track's end is the end of slip: a deck away that runs onto it stays there when its pad is let go" {

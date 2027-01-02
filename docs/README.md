@@ -32,6 +32,7 @@ A page is **built** or **proposed**. Those marked below are proposed, and no pro
 | [deck.md](spec/deck.md) | the model: its state, what it is sent, the move, what is kept up, a track's end |
 | [deck-step.md](spec/deck-step.md) | a block's step: the motor, direction, instant start |
 | [deck-tempo.md](spec/deck-tempo.md) | the tempo, its range and its reset |
+| [deck-follow.md](spec/deck-follow.md) | a deck that follows a clock |
 | [deck-points.md](spec/deck-points.md) | the cue point, hot cues, the pads, quantize |
 | [deck-loops.md](spec/deck-loops.md) | loops, stored loops, a jump of beats |
 | [deck-slip.md](spec/deck-slip.md) | slip and a rev slip |

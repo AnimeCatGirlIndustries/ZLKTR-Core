@@ -25,6 +25,7 @@ the lock each change it by one function, `setTempo`. Where the slider stands is 
 | spec:deck/tempo#own-speed-exact "plays the track's frames as they are" | `stepOf(0)` is exactly `unit` |
 | spec:deck/tempo#limits "between stopped and twice the track's speed" | `stepOf`, by `tempo_limit_ppm` |
 | spec:deck/tempo#pitch-follows | the one step a block is made at ([sinc.md](sinc.md)) |
+| spec:deck/sync#slider-rests | `follows`: a deck with a clock has that one's tempo ([deck-follow.md](deck-follow.md)) |
 | spec:deck/tempo#load-keeps | the event `load` leaves `Deck.tempo` |
 
 ## Interfaces

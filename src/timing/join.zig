@@ -37,7 +37,7 @@ pub const Factor = enum(u8) {
 
     /// The distance between two places that are in the beat, in the deck's own beats: each
     /// beat of the slower falls on one of the faster's.
-    fn period(self: Factor) Beats {
+    pub fn period(self: Factor) Beats {
         return if (self == .half) beat / 2 else beat;
     }
 
@@ -58,7 +58,7 @@ pub const Factor = enum(u8) {
     }
 
     /// Whether the track can be played so: at no more than twice its own speed.
-    fn can(self: Factor, track: BeatFrames, clock: BeatFrames) bool {
+    pub fn can(self: Factor, track: BeatFrames, clock: BeatFrames) bool {
         return speedOf(track, clock, self) <= 2 * one;
     }
 };
