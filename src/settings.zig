@@ -65,6 +65,8 @@ pub const rows = [_]Row{
     // what both jogs' displays show, one value for the two (`zlktr-xz`'s jog display).
     // `simple` is the mode of the other program's status frame kept from the unit
     .{ .name = "jog.display", .kind = .{ .choice = &.{ .{ .name = "info" }, .{ .name = "simple" }, .{ .name = "artwork" } } }, .default = 1, .label = "Jog display" },
+    // whether a jog's ring blinks while its deck's track runs out (`deck.lights`)
+    .{ .name = "jog.end_warning", .kind = .boolean, .default = 1, .label = "Track end warning" },
     // the mixer's settings: each a field of the frame `zlktr-xz` writes to the unit's mixer
     // (its `links/mixer_frame.zig`; its links.md, "The mixer's settings"), a choice's
     // options the field's values in their order. The bytes are the deck's; these rows are
@@ -283,12 +285,14 @@ test "tempo.range: a deck's own, 10 until it is written, each option its parts a
     try expectWrong(.wrong_value, "tempo.range = 8\n");
 }
 
-test "quantize: one for the machine, on until it is written off" {
-    const row = Table.find("quantize").?;
+test "quantize and the track end's warning: one for the machine, on until it is written off" {
     const base = Table.Values.defaults();
-    try testing.expectEqual(@as(u32, 1), base.v[row][0]);
-    var values: Table.Values = undefined;
-    try testing.expectEqual(config_file.Read{ .set = 1 }, try C.parse("quantize = off\n", &base, &values, &.{}));
-    try testing.expectEqual(@as(u32, 0), values.v[row][0]);
-    try expectWrong(.no_such_deck, "deck2.quantize = off\n");
+    inline for (.{ "quantize", "jog.end_warning" }) |name| {
+        const row = Table.find(name).?;
+        try testing.expectEqual(@as(u32, 1), base.v[row][0]);
+        var values: Table.Values = undefined;
+        try testing.expectEqual(config_file.Read{ .set = 1 }, try C.parse(name ++ " = off\n", &base, &values, &.{}));
+        try testing.expectEqual(@as(u32, 0), values.v[row][0]);
+        try expectWrong(.no_such_deck, "deck2." ++ name ++ " = off\n");
+    }
 }

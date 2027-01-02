@@ -602,6 +602,8 @@ pub fn Of(comptime d: Description) type {
             loop: LoopView = .{},
             /// Where the deck's motor has gone on to while slip holds the deck away, a frame.
             slip: ?u32 = null,
+            /// The loop is one that holds the deck away: that place does not go round it.
+            slip_loop: bool = false,
             /// The tempo, parts a million; locked; and whether the slider has caught it.
             tempo: i32 = 0,
             /// The tempo's range: its place in `control.tempo.ranges_ppm`.
@@ -631,6 +633,7 @@ pub fn Of(comptime d: Description) type {
                 .slip_on = deck.slip,
                 .reverse = deck.reverse,
                 .rev_slip = deck.holds.on(.rev_slip),
+                .slip_loop = deck.holds.on(.loop),
                 .instant = deck.instant,
                 .quantize = deck.quantize,
                 .shift = deck.shift,
@@ -5616,6 +5619,16 @@ test "slip's place goes round a loop that is not slip's, and waits for the last 
     }
     // 512 and five blocks, round 384 to 640: 384 + (768 mod 256) = 384
     try testing.expectEqual(Position{ .frame = 384 }, deck.track.loaded.slip.?);
+    // so the track, a short one, does not run out there, and nor does it in a rev slip
+    // round that loop; round a loop that is slip's it does
+    const Lights = @import("lights.zig").Of(D.View, rate);
+    try testing.expect(!Lights.ending(&D.view(&deck)));
+    const rev = revSlipDown(beatLoopPad(playingAt384(), &marks, 0).deck).deck;
+    try testing.expect(rev.track.loaded.slip != null and !Lights.ending(&D.view(&rev)));
+    try testing.expect(Lights.ending(&D.view(&revSlipDown(playingAt384()).deck)));
+    for ([_]D.Deck{ beatLoopPad(slipOn(playingAt384()), &marks, 0).deck, padIn(playingAt384(), &marks, .slip_loop, slipPad(0)).deck }) |away| {
+        try testing.expect(Lights.ending(&D.view(&away)));
+    }
 
     // a loop with SLIP on, then a hot cue outside it held: the loop is left, and the pad
     // still holds the deck away; SLIP turned off meanwhile; the pad let go, the deck is back

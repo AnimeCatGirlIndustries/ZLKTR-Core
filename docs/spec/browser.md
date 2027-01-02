@@ -35,6 +35,14 @@ so a state added to one is added to the other or does not compile. `Standing.wor
 one word for each. INFO writes that word, then the device's name, and for `refused` the
 [refusal](model.md#a-sockets-drive-and-the-mappings) after it.
 
+`Standing.use()` is whether the drive may be pulled, which a light beside its socket says:
+
+| `Use` | A drive that is | The light |
+|---|---|---|
+| `in_use` | `checking`, `mounting`, `present`, `stuck`. A stuck one stays so when it has been pulled | lit |
+| `letting_go` | `leaving` | blinks |
+| `free` | `absent`, `refused`, `ejected` | dark |
+
 ## A row and a page
 
 | Type | Fields |

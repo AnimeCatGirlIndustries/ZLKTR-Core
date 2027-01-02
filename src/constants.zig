@@ -302,6 +302,13 @@ pub const sinc = struct {
     pub const greatest_step = 8;
 };
 
+/// A deck's times that a program does not choose.
+pub const deck = struct {
+    /// The last of a track, in seconds as it is heard, in which the player says that it runs
+    /// out (docs/spec/deck.md, "A deck's lights").
+    pub const ending_s = 30;
+};
+
 pub const time = struct {
     pub const ns_per_ms = std.time.ns_per_ms;
     pub const ms_per_s = std.time.ms_per_s;
