@@ -86,6 +86,17 @@ pub const Anchors = struct {
         return std.math.lossyCast(Beats, seg.beats() + @divFloor(df * seg.num + ((seg.num * place.part) >> 32), seg.den));
     }
 
+    /// How many of the track's beats lie between two frames, in 2^-16 of a micro-beat: for what
+    /// is added up, as a loop's returns are. For frames below 2^56, which every track's are.
+    pub fn fineBetween(self: *const Anchors, from: Frames, to: Frames) i64 {
+        return std.math.lossyCast(i64, self.fineAt(to) - self.fineAt(from));
+    }
+
+    fn fineAt(self: *const Anchors, frame: Frames) i128 {
+        const seg = self.segment(self.byFrame(frame));
+        return (@as(i128, seg.beats()) << 16) + units.divNearest(((@as(i128, frame) - seg.frame) * seg.num) << 16, seg.den);
+    }
+
     /// The first frame at which the track's beat is at least `at`; null when that frame is
     /// before the file's first. So a beat less than a frame before the file is at frame 0.
     pub fn frameAt(self: *const Anchors, at: Beats) ?Frames {

@@ -212,6 +212,43 @@ What a deck owes the rules, as the one who writes its clock:
 | When it is put on its track | its beat moves to the nearest at which it is right, by half a beat at most, and `bar_from` to the nearest at which its bars are, by less than a bar. So a jump moves neither number by what the deck jumped. `shift` is not worked out again, and need not be |
 | When the deck stops | stays as it was with `playing` false, and is put on its track as the deck starts |
 
+## A deck kept to a clock
+
+`join` says what a deck that follows does in its next block: at what speed it goes, and, where
+it is put elsewhere, from which place. Both are worked out anew for each block from the clock,
+the block's first moment, the track's grid and the deck's place, so nothing adds up. It is
+pure, and holds of a deck what `Kept` says, in 80 bytes. It is for a deck that goes
+forward with no hand on it and whose track has beats; the deck asks it of no other. It says
+nothing where the clock's tempo needs more than twice the track's own speed: the deck does not
+follow then, and is brought in when it can again. It knows neither the track's end nor a loop,
+so a place it gives that is past one is the deck's to deal with.
+
+| `Kept` | Is |
+|---|---|
+| `factor` | the deck's tempo as a share of the clock's: half, the same or double. `Factor.of` gives the one whose speed is nearest a given one, the track's own or the deck's, as a ratio, of those of at most twice the track's own, and none where there is none |
+| `offset` | how far from the beat it is kept, set by `nudged` from where a hand has left it |
+| `looped` | how far the returns of its loop have taken it back, added up by `returned` in 2^-16 of a micro-beat and dropped by `left` |
+| `how` | in the beat, sliding, or waiting for a beat of the clock. It begins as not looked at, and is so again where the deck is found more than 1/32 of a beat off |
+
+| The deck is | Its next block |
+|---|---|
+| in the beat | at the speed at which its beats are as long as the clock's, half as long or twice, to 2^-32 of a frame a frame. That is one number while neither tempo changes. Within half a frame of its place nothing is added |
+| up to 1/32 of a beat off, and within 1 part in 1,000 of the clock's tempo | the same and a small change of speed: what would close the distance in 4,096 frames, 2 in a hundred at the most, which comes and goes over 2,048. At another tempo it is brought in as from further off, but for that no jump moves it: it takes the tempo and then closes the distance so |
+| further off, and slides | over `slide_beats` beats of the clock, x from 0 to 1. Its speed past the clock's goes as `faster * (1 - x)`, and with it a bend of `6x(1 - x)` of what that line leaves, to the nearest beat. So the most it bends is one and a half times what is left, shared over the beats. Both go by the clock's beat and not by time, so each change of the clock's tempo on the way moves its end by a few frames at most, and they are closed as above |
+| further off, and jumps | put at the nearest place in the beat, or the next one on where that is before the track's start, at the clock's tempo |
+| further off, and waits for the beat | as it was, until the block that reaches the clock's next beat. That block begins as a jump does, so the deck's own beat is on the clock's to the frame |
+
+A clock that changes its tempo inside a block has each of its tempos for its part of it, and a
+track that does is counted in beats across it. So a deck stays within a frame of its place
+through both at the tempos music has, and within three where one of them changes in nearly
+every block.
+
+A slide knows how far from the beat it is to be at each of its beats, and where its clock is to
+be as a block begins. More than 1/32 of a beat from either, the deck or its clock has been moved,
+as by a nudge, a loop that was left or a clock put elsewhere. A slide as long as any then begins
+from where the deck is, at the speed it has. A deck that waits for a beat of a clock that is put
+elsewhere waits for the next one, unless it is put no more than 1/32 past that beat.
+
 ## The board
 
 `Board(shape)` is placed once by a program. Each value on it is a published one

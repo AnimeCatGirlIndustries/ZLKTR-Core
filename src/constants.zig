@@ -124,6 +124,22 @@ pub const signature = struct {
     pub const max_groups = 8;
 };
 
+/// A deck kept to a clock: first values, but for the lengths a slide has.
+pub const sync = struct {
+    /// The beats of the clock a slide into the beat can take, the first the one it begins as.
+    pub const slide_beats = [_]u8{ 8, 16, 32, 4 };
+    /// A distance from the beat, in micro-beats, that is closed by a small change of speed
+    /// whatever the setting says: 1/32 of a beat.
+    pub const near = tempo.micro_per_beat / 32;
+    /// The most that change is, in parts a million of the speed.
+    pub const near_speed = 20_000;
+    /// A tempo so near the clock's that a deck near the beat takes it at once, in parts a
+    /// million.
+    pub const near_tempo = 1_000;
+    /// Frames over which it would close what is left, were it not to get less.
+    pub const near_frames = 4_096;
+};
+
 /// Waveforms, as they are kept.
 pub const waveform = struct {
     /// Bytes in one column: a peak and three band levels.
