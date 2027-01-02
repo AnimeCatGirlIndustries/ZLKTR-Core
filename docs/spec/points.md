@@ -81,7 +81,7 @@ What each action does on a deck, and when it is refused, is the umbrella's `docs
 | The order that CALL goes in | is by place, worked out as it is pressed: the nearest stored cue point or stored loop's start that is strictly after, or strictly before, where the deck is. Where one of each is at one frame of the deck it is one stop, and the loop is taken. Of two loops that begin at one frame it is the one in the lower slot, as built |
 | One at a frame that has one | a frame of the deck has one stored cue point at most. So a store there is refused, and so is a move onto it, where the one who asks sees it. Two can still come to one frame, where a file is shorter than the one they were set on: they are one stop then, and DELETE clears both |
 | What it has | a place. No colour and no name, until a screen is to show one |
-| The edit screen | moves and clears them (proposed). The design has still to say how one is chosen there, and a loop too, as neither's slot is shown |
+| The edit screen | moves and clears them (proposed). How one is chosen there, and a loop, as neither's slot is shown, is the umbrella's `docs/design/edit.md` |
 
 ## A start and an end
 
