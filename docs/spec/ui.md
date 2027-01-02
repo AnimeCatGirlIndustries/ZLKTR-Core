@@ -245,7 +245,7 @@ Proposed:
 | `keyboard` | whether the on-screen keyboard is up, and its page (letters, figures) |
 | `question` | the question as the asker last said it, whether it was answered and how, and which of its two buttons the selection is on, with its mark |
 | `devices` | whether a keyboard is present |
-| `settings` | the settings in force, `Settings.Values`, and the generation of the chosen drive they were last read from. Proposed: the chosen drive's values beside them, which the menu shows and a save writes, as [a row may wait](settings-store.md#the-chosen-drive) |
+| `settings` | the settings in force, `Settings.Values`, and the generation of the chosen drive they were last read from. Proposed: the chosen drive's values beside them, which the menu shows and a save writes, as [a row may wait](settings-store.md#the-chosen-drive); and the values of [the player's own rows](settings-store.md#the-players-own-settings) |
 | `store` | the store's state, for the menu's header |
 | `now` | the time of the last input, so nothing reads a clock |
 

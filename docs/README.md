@@ -39,7 +39,7 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | The database module: what the deck holds its API to (proposed) | [spec/schema.md](spec/schema.md) |
 | How text is folded to a key that sorts | [spec/sort-key.md](spec/sort-key.md) |
 | The settings a DJ chooses, one table for every program | [spec/settings.md](spec/settings.md) |
-| Where settings live: the file in a drive's dot folder, the chosen drive, applying and saving (proposed) | [spec/settings-store.md](spec/settings-store.md) |
+| Where settings live: the file in a drive's dot folder, a player's own file, the chosen drive, applying and saving (proposed) | [spec/settings-store.md](spec/settings-store.md) |
 | The interface's state and its inputs, built for the menu, the browser, the decks' panels, the pairing box, the selection and a keyboard's keys; the on-screen keyboard (proposed) | [spec/ui.md](spec/ui.md) |
 | The audit of the interface, settings, drawing, links and lights across the projects, and the order of work from it (proposed) | [ui-audit.md](ui-audit.md), [ui-plan.md](ui-plan.md) |
 | What is ours on a drive; a track's artwork for a jog | [spec/drive.md](spec/drive.md) |

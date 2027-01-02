@@ -52,7 +52,7 @@ by its number.
 
 | Case | |
 |---|---|
-| The machine's start | the lowest number with a present drive. Nothing is remembered over a power-off or a restart of the machine |
+| The machine's start | the profile of the drive in the socket looked at first, which is [a setting of the player's own](settings-store.md#the-players-own-settings), or of the next socket's where that one has no present drive, and so on round. Nothing else is remembered over a power-off or a restart of the machine |
 | The program started again alone | is no start: the profile that was chosen still is ([settings-store.md](settings-store.md#the-chosen-drive)). A prepare playlist whose last changes are not on its drive is kept in the same place, so an addition made while the drive was out is not lost. A drive with no identity is not known again |
 | A number with no present drive | nothing changes, and the screen says so |
 | The chosen drive is pulled | its settings stay in force, and no other takes over, neither one that is in the player nor one put in after it. Put back in either socket, it is the chosen one. Its prepare playlist stays in memory and can be added to. Once it is back, what was changed since the last write goes on top of the list it has, by [the rule for a tied profile](#a-tied-profile), and is written |
