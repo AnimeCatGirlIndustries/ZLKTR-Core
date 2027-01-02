@@ -66,12 +66,18 @@ a display's calls.
 
 | | |
 |---|---|
-| `Picture` | the caller's pixels, `w` by `h`, a `u32` a pixel as `0x00RRGGBB`, rows from the top: a panel's own scan-out form, so a program may paint into what it shows. Any other form of pixel is a conversion of a `Picture` beside the painter, never an option of `paint` |
+| `Picture` | the caller's pixels, `w` by `h` of any size, a `u32` a pixel as `0x00RRGGBB` with the top byte written 0, rows from the top with no gap between them: a `units.Colour` a pixel, so sRGB as [units.md](units.md#colour) has it, and a panel's own scan-out form, so a program may paint into what it shows. Any other form of pixel is a conversion of a `Picture` beside the painter, never an option of `paint`. The memory is the caller's and nothing of it is kept after `paint` returns |
 | `Given` | exactly what a display is given at its open, by the same names: `face` (a `Face`), `page` (its `text.Page`) and `palette` (a `units.Colour` an ink). A display and the reference cannot be given different things |
 | `paint(picture, given, commands, placed, sources) void` | draws `commands` in order over what the picture holds, with the list's placed glyphs and the frame's waveform sources. Pure: no allocation, no I/O, no float |
 
 It lays nothing out. A glyph is where the list's placed glyphs put it, as
 `text` made them, and a waveform's rows are `wave.zig`'s, called.
+
+It draws over what the picture holds and clears nothing first. A frame
+`scene.screen.build` builds begins with the ground over the whole layout, so a
+picture of the layout's size holds nothing of an older frame after it: a test
+of the scene holds that for every screen it builds (proposed with this), and a
+caller with two pictures needs no clear of its own.
 
 What a pixel is, for a command that reaches it:
 
@@ -100,7 +106,7 @@ description of the rules:
 | A controller's, on its own graphics (zlktr-xz's `display/xdj_xz`) | the same picture by that machine's means | a standing case of the emulator's display area (the umbrella's `tools/test machine display`): for every picture case, the panel's whole picture read from the machine equals `paint`, every pixel. The expected picture is `paint` of a list the case builds itself from the model it states (`scene.screen.build`), never of a list read back from the program under test, so a case still holds that what the program was told is what the panel shows |
 | The emulator's model of that machine's graphics | what links the two to the hardware: fitted to the unit on probe cases | the emulator's own tests. Where the unit is found to round otherwise, the model, the rules above and the vectors change in one change |
 | A controller's program with no graphics core to drive (zlktr-xz's maintenance program) | not a painter: it calls `paint` into its own memory, once a picture, and copies that to the panel | nothing to hold: it is the reference |
-| A desktop's window | proposed, to be agreed with the desktop: not a painter; it calls `paint` into its window's pixels | nothing to hold: it is the reference |
+| A desktop's window, its deck view alone | agreed by the desktop, on the conditions under Callers: not a painter; it calls `paint` into pictures of its own. The rest of the window is the system's controls | nothing to hold: it is the reference |
 
 A display may do less work than the reference (one draw for a run of
 commands, a waveform kept from frame to frame) and may not draw a different
@@ -118,7 +124,21 @@ rule is unheld in between.
 | A picture tool, a build step here | the scene at a layout, with a palette, a page and a model from a small text file, to a PNG: a picture of every screen and state for the design's documents and the manual. Its own contract is [scene.md](scene.md)'s, written with it |
 | zlktr-xz's picture tests | the expected picture |
 | zlktr-xz's maintenance program | every picture it shows: the recovery kernel has the panel and no graphics core |
-| A desktop's window ([ui.md](ui.md#shown)), proposed | the frame it shows. Its list would then be built and painted on this side of the language boundary and only pixels cross. [ui.md](ui.md#shown)'s "A frame" stands as written until the desktop agrees |
+| A desktop's deck view ([ui.md](ui.md#shown)) | the frame it shows, on the conditions below |
+
+The desktop's conditions, as it gave them. None is built and nothing is
+measured on a Mac yet:
+
+| | |
+|---|---|
+| What is painted | the deck view alone. The library, tracks, devices, settings, menus and pairing stay the system's controls |
+| The pictures | the program's memory, placed before the view opens: at least two, and the one being shown is never painted |
+| When | only when [ui.md](ui.md#shown)'s "A frame" says something differs, and at most once a refresh of the display, on a task of its own: never the application's owner, never an audio thread |
+| The call | building the list and painting it are one call across the language boundary: it takes the published model, the decks' views and the time, and says whether it painted. Only pixels cross, so the desktop needs no byte form of a list. That call is [ui.md](ui.md#shown)'s to state; its "A frame" stands as written until it does |
+| Size | it begins with a picture of 800 by 480, each pixel shown as a whole number of the screen's |
+| Input | goes back as a place in the picture's own pixels, and what is under it is found here |
+| A screen reader | is told from the model, by the system's means: a picture carries no text |
+| Cost | the largest frame is measured in the build that is installed before the view is made. Where it does not fit a refresh the remedy is a faster `paint` here or fewer frames, never a second painter there |
 
 ### Open
 
@@ -127,7 +147,8 @@ rule is unheld in between.
 | The share's rounding is the emulator's model's (`unorm8` of the shaded alpha in its 3D core, then its blend): read from its source, not yet from the unit for a glyph's part cover | a probe case on the unit with a page of known coverage, when a smoothed face is built |
 | A window at twice a panel's density: each pixel shown as four, or the scene at a layout and a page twice the size | the desktop's first window from the scene |
 | What `paint` costs for the largest frame at 800 by 480, on a desktop and on the unit's processor | measured with the first caller on each: the maintenance program's first picture on the unit; a frame drawn only on a change ([ui-plan.md](../ui-plan.md), step 7) bounds how often elsewhere |
-| Whether a desktop's window is painted this way | the desktop's agreement: it decides how that program draws |
+| The one call that builds and paints for a desktop, and whether "A frame" still needs a list's byte form | [ui.md](ui.md#shown), by the interface: the desktop needs none |
+| How a desktop's deck view looks | the owner |
 | More than one page, a colour a command, a clip, a program for a waveform | each is a change to a command first, and the reference's rule is written with it, before any display's |
 
 ## Rules met
