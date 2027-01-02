@@ -52,9 +52,10 @@ const Edge = struct {
     a2: Pair,
     a3: Pair,
 
-    /// Null where the rate has no sound above the edge.
+    /// Null where the rate has no sound above the edge, or next to none: with the edge over three
+    /// eighths of the rate the filters would ring for far longer than `runIn`.
     fn at(edge_hz: u32, rate_hz: u32) ?Edge {
-        if (edge_hz * 2 >= rate_hz) return null;
+        if (edge_hz * 8 > rate_hz * 3) return null;
         const g = @tan(std.math.pi * @as(f64, @floatFromInt(edge_hz)) / @as(f64, @floatFromInt(rate_hz)));
         const a1 = 1 / (1 + g * (g + k));
         return .{ .a1 = @splat(@floatCast(a1)), .a2 = @splat(@floatCast(g * a1)), .a3 = @splat(@floatCast(g * g * a1)) };
@@ -113,8 +114,8 @@ pub const Bands = struct {
         };
     }
 
-    /// The track's next frames, split into `out`. The same track gives the same parts however
-    /// it is cut into runs. A sample that is not a number counts as 0.
+    /// The track's next frames, split into `out`. The same track gives the same levels
+    /// however it is cut into runs. A sample that is not a number counts as 0.
     pub fn split(self: *Bands, frames: []const [2]f32, out: Parts) void {
         const none: Pair = @splat(0);
         for (frames, out.low, out.mid, out.high) |frame, *low, *mid, *high| {
@@ -173,10 +174,10 @@ test "a tone in the middle of a band is that band's alone, at every rate; on an 
                 if (band == own) try testing.expectApproxEqAbs(@as(f64, 1), l, 0.03) else try testing.expect(l < 0.02);
             }
         }
-        const lower = levelsOf(rate, constants.waveform.low_edge_hz, 1);
+        const lower = levelsOf(rate, 300, 1);
         try testing.expectApproxEqAbs(@as(f64, 0.5), lower[0], 0.005);
         try testing.expectApproxEqAbs(@as(f64, 0.5), lower[1], 0.005);
-        const upper = levelsOf(rate, constants.waveform.high_edge_hz, 1);
+        const upper = levelsOf(rate, 2_800, 1);
         try testing.expectApproxEqAbs(@as(f64, 0.5), upper[1], 0.005);
         try testing.expectApproxEqAbs(@as(f64, 0.5), upper[2], 0.005);
     }
@@ -280,7 +281,44 @@ test "a click is in the row that its frame is in and no other, at a row's first 
         var out: [waveform.Rows.most(44_100, 200, frames.len)]model.waveform.Column = undefined;
         try testing.expectEqual(@as(u32, 4), rows.take(&frames, room.parts(frames.len), true, &out));
         for (out[0..4], 0..) |row, r| try testing.expectEqual(@as(u8, if (r == own) 128 else 0), row.peak);
+        // the track's end told after its frames, by a run of none
+        rows = .begin(44_100, 200);
+        try testing.expectEqual(@as(u32, 3), rows.take(&frames, room.parts(frames.len), false, &out));
+        try testing.expectEqual(@as(u32, 1), rows.take(&.{}, room.parts(0), true, &out));
+        try testing.expectEqual(@as(u8, if (own == 3) 128 else 0), out[0].peak);
+        // and a track that ends with a row has no more of them
+        rows = .begin(44_100, 200);
+        try testing.expectEqual(@as(u32, 2), rows.take(frames[0..441], room.parts(441), false, &out));
+        try testing.expectEqual(@as(u32, 0), rows.take(&.{}, room.parts(0), true, &out));
     }
+}
+
+test "a run is given room for the rows it can finish, and no more than can be" {
+    var room: Room = .{};
+    const frames: [512][2]f32 = @splat(.{ 0, 0 });
+    var out: [8]model.waveform.Column = undefined;
+    for ([_]usize{ 1, 220, 221, 222, 442, 512 }) |run| {
+        const room_for = waveform.Rows.most(44_100, 200, run);
+        var seen: u32 = 0;
+        // from each place in the first two rows, the run the track's last
+        for (0..441) |before| {
+            var rows: waveform.Rows = .begin(44_100, 200);
+            _ = rows.take(frames[0..before], room.parts(before), false, &out);
+            seen = @max(seen, rows.take(frames[0..run], room.parts(run), true, &out));
+        }
+        try testing.expect(seen <= room_for and seen + 1 >= room_for);
+        if (run == 222) try testing.expectEqual(room_for, seen);
+    }
+}
+
+test "a sound far over full scale, or far under what a level shows, is split as any is; one past all sense counts as 8" {
+    for ([_]f64{ 4, 1e-6 }) |size| {
+        const got = levelsOf(44_100, 917, size);
+        try testing.expectApproxEqRel(size, got[1], 0.03);
+        try testing.expect(got[0] < size * 0.02 and got[2] < size * 0.02);
+    }
+    const past = levelsOf(44_100, 50, 1e9);
+    try testing.expect(past[0] > 7 and past[0] < 12);
 }
 
 test "a sample that is not a number, or past all sense, leaves the track's other rows as they are" {
@@ -306,6 +344,23 @@ test "after a sound has died away the filters hold nothing" {
     for (0..4) |_| bands.split(&frames, room.parts(frames.len));
     for ([_]Split{ bands.low, bands.high }) |s| {
         for ([_]Filter{ s.first, s.below, s.above }) |f| try testing.expect(@reduce(.And, f.one == @as(Pair, @splat(0))) and @reduce(.And, f.two == @as(Pair, @splat(0))));
+    }
+}
+
+test "what a sound before the run-in leaves in a row is a thousandth of a level at the most, and under a whole one at the lowest rate with an edge" {
+    // the sum of what a click leaves after the run-in is the most that any sound can
+    for ([_]u32{ 800, 1_000, 7_467, 8_000, 22_050, 44_100, 48_000, 96_000, 192_000 }) |rate| {
+        var bands: Bands = .begin(rate);
+        var room: Room = .{};
+        var left: [3]f64 = @splat(0);
+        var at: u32 = 0;
+        while (at < rate / 5) : (at += 1) {
+            bands.split(&.{.{ if (at == 0) 1 else 0, 0 }}, room.parts(1));
+            if (at >= runIn(rate)) for (&left, [_]f32{ room.low[0][0], room.mid[0][0], room.high[0][0] }) |*l, v| {
+                l.* += @abs(v) * 256;
+            };
+        }
+        for (left) |l| try testing.expect(l < @as(f64, if (rate < 1_000) 1 else 0.001));
     }
 }
 

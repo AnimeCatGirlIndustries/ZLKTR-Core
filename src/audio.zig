@@ -12,7 +12,8 @@
 //!   mp3      an MP3's header: its length and delay, from the encoder's tag or its frames counted
 //!   tail     the tags behind an MP3's or a FLAC's audio, and so where that ends
 //!   picture  the JPEG embedded in any of them, found as the file is read
-//!   waveform the overview and a window of detail rows, made from the frames a chunk at a time
+//!   waveform the overview and a window of detail rows, made from the frames a chunk at a time,
+//!            and a whole track's rows with their bands, in order
 //!   bands    the sound split into a column's low, mid and high
 //!   convert  a file's frames at a player's rate, a chunk at a time through the resampler
 //!   sample   a sample as a 24-bit word: the scale, and the one way a float becomes a word

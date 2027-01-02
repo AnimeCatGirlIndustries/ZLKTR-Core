@@ -1,6 +1,7 @@
 //! A track's waveforms, made from its frames a chunk at a time, in whatever order the chunks
 //! come: the overview, the whole track in a fixed count of columns; and a window of detail
-//! rows, each a hundredth of a second, that can follow a playhead. A chunk is the caller's
+//! rows, each a hundredth of a second, that can follow a playhead. And a whole track's rows,
+//! any number a second, made in order with their bands. A chunk is the caller's
 //! run of a track's frames, of `chunk_frames` each but for the last, named by its number
 //! from the track's start. docs/spec/waveform.md.
 //!
@@ -51,7 +52,7 @@ pub const Rows = struct {
     }
 
     /// The track's next frames, and the same split: the rows they finish into `out`, and how
-    /// many. The track's last run finishes its last row, whole or not.
+    /// many. The track's last run, which may be empty, finishes its last row, whole or not.
     pub fn take(self: *Rows, frames: []const [2]f32, parts: Parts, last: bool, out: []Column) u32 {
         var finished: u32 = 0;
         var at: usize = 0;
@@ -66,15 +67,26 @@ pub const Rows = struct {
             };
             self.at += to - at;
             at = to;
-            if (self.at == self.end or (last and at == frames.len)) {
-                out[finished] = self.row;
+            if (self.at == self.end) {
+                out[finished] = self.finish();
                 finished += 1;
-                self.row = silent;
-                self.number += 1;
-                self.end = model.waveform.rowFrame(self.number + 1, self.rate_hz, self.per_second);
             }
         }
+        if (last and self.at != model.waveform.rowFrame(self.number, self.rate_hz, self.per_second)) {
+            out[finished] = self.finish();
+            finished += 1;
+        }
         return finished;
+    }
+
+    /// The row in hand, and the next one begun.
+    fn finish(self: *Rows) Column {
+        defer {
+            self.row = silent;
+            self.number += 1;
+            self.end = model.waveform.rowFrame(self.number + 1, self.rate_hz, self.per_second);
+        }
+        return self.row;
     }
 };
 

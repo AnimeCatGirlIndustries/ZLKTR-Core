@@ -43,7 +43,7 @@ chunk's number 32 bits.
 |---|---|---|
 | `level(frames) u8` | the largest absolute sample of either channel among `frames`, as a column's peak: 256 a full scale, held to 255; a sample that is not a number 0 | none |
 | `Bands.begin(rate_hz)`, `split(frames, out: Parts)` | a track's split, from its start or from `runIn(rate_hz)` frames before the first wanted; then its next frames, however many at a time. A sample that is not a number counts as 0, and one past 8 times full scale as that | changes itself and `out` |
-| `Rows.begin(rate_hz, per_second)`, `take(frames, parts, last, out) u32` | the track's next frames and the same split: the rows they finish, in `out`, at most `Rows.most` of them. The track's last run finishes its last row, whole or not | changes itself and `out` |
+| `Rows.begin(rate_hz, per_second)`, `take(frames, parts, last, out) u32` | the track's next frames and the same split: the rows they finish, in `out`, at most `Rows.most` of them. The track's last run, which may be empty, finishes its last row, whole or not | changes itself and `out` |
 | `Overview.begin(frames: units.Frames)` | a track of that many frames, nothing of it taken in. Columns that cover no frame (a track shorter than its columns) are finished at once | changes only itself |
 | `Overview.chunk(number, frames) bool` | chunk `number`, `frames` its frames: each column it touches takes the larger of its peak and the chunk's within it. True when `filled` moved. A chunk taken in again changes nothing that was not already true | changes only itself |
 | `Detail.begin(frames: units.Frames, row_frames: u32, first: u32)` | a track of that many frames, rows of `row_frames` frames each (`model.waveform.detailRowFrames` of the frames' own rate), the window from row `first`. Rows past the track's end are silence, and made | changes only itself |
@@ -70,8 +70,8 @@ Where a column's low, mid and high lie, and how loud each is.
 | A band's value | the peak's own rule, `level`, over what is in the band: the largest sample of either channel, 256 for full scale, held to 255. So the peak and the bands are on one scale, and so are two tracks. No weight is in it: a display that shows the quiet bands wider does so by a number of its own |
 | Put together | the greatest of each, as for the peak: a wider size is made from the rows, without the sound |
 | Why the largest and not the power | in 10 ms the power of a 30 Hz note swings by half, and its largest sample falls by a fifth at most |
-| A rate with no sound above an edge | the bands above it are 0, and the band below takes the rest |
-| From where | the track's start. Begun `runIn`, a fiftieth of a second, before a row, from rest, the row is the same to one level: so a part of a track can be made alone |
+| A rate with no sound above an edge, or whose edge is over three eighths of it: under 7,467 Hz for the upper, under 800 for the lower | the bands above it are 0, and the band below takes the rest. With an edge nearer to half the rate the filters would ring on for long |
+| From where | the track's start. Begun `runIn`, a fiftieth of a second, before a row, from rest, the row is the same to one level, whatever came before: so a part of a track can be made alone, by `split`, `rowFrame` and `level`. `Rows` counts from the track's start |
 | Late by | 2 ms at the lower edge at most, which is the filters' own delay |
 
 **Measured**, 2027-01-02, on 15 whole tracks under open licences, 60.5 minutes, at 44,100 Hz and 200 rows a second, of the rows whose peak is above 8:
@@ -82,7 +82,7 @@ Where a column's low, mid and high lie, and how loud each is.
 | 95 in 100 are at or under | 216 | 168 | 88 | 80 |
 | The same with each track counted alike | 68, 211 | 36, 152 | 25, 90 | 8, 73 |
 
-Mid is over low in 35% of them and high over mid in 25%. With edges at 200 and 2,500 Hz mid was over low in 47% of rows at 100 a second, against 34%, and a made bass note of 165 Hz had more in mid than in
+Mid is over low in 35% of them and high over mid in 25%. With edges at 200 and 2,500 Hz mid was over low in 47% of rows at 100 a second, against 34%, and a made bass note of 165 Hz, a sawtooth through a low pass of 500 Hz at 12 dB an octave, had more in mid than in
 low. At 300 it and every lower one has most in low, and a made voice at 120 and at 220 Hz has most in mid.
 
 On a busy M1 the peaks and the bands of a minute of audio took 52 to 90 ms of processor time and the peaks alone 2 to 5, the decoding not in either. On the unit it is not timed.
@@ -102,7 +102,7 @@ Not built. One number for a column of [the whole track's picture and the small o
 | Its place | log2(frequency / 40) / log2(400): 0 at 40 Hz, 1 at 16 kHz |
 | A column's value | 1 + 254 × the mean of its bins' places by their weights, rounded, a half going up. 0 is none: where the weights' sum is 0, and [where else](waveform-sizes.md#what-is-kept) |
 | Put together | two sums are kept, of the weights and of the weights × the places. Those of two parts added are those of the whole. So it is the mean and not the median, which has no such sums |
-| The sums are whole numbers, 64 bits | a transform's own two are added in `f32`, from its lowest bin to its highest, a tone at full scale in one channel being a power of 1. Each is then rounded once to a whole number of 2^-36, which is 108 dB under that tone, and only whole numbers are added from there. So a track cut anywhere and taken in any order gives the same byte |
+| The sums are whole numbers, 64 bits | a transform's own two are added in `f32`, from its lowest bin to its highest, a tone at full scale in one channel being a power of 1. Each is then rounded once to a whole number of 2^-36, which is 108 dB under that tone, and only whole numbers are added from there. So a track cut anywhere and taken in any order gives the same byte. A sample counts as in the bands, 8 times full scale at the most |
 | A column with no transform in it, of a track under about 10 s | has those of the one nearest its middle |
 
 It is the same for the same sound in any track: nothing in it is worked out from the track.
@@ -140,7 +140,7 @@ the scene's `rows_behind` and `rows_ahead`.
 
 In `src/audio/bands.zig`: the rows of a made sound at five rates, at 100 and 200 a second, against those of a second implementation (`tools/band_vectors.py`), to one level, and the same
 however the sound is cut; a tone in the middle of each band is that band's alone, on an edge half in each, and between them by the filters' own law; rates with no sound above an edge; a click at a row's
-first and last frame; a row made from a run-in, with a 30 Hz note at nearly full scale cut anywhere; a sample that is not a number; the filters empty after silence.
+first and last frame; what any sound can leave after a run-in, and a row made from one, with a 30 Hz note at nearly full scale cut anywhere; a sample that is not a number; the filters empty after silence.
 
 In `src/audio/waveform.zig`: a peak as a column's byte; an overview's chunks in order, out of order
 and across columns, a track shorter than its columns, of no frames and past 32 bits of frames; a
