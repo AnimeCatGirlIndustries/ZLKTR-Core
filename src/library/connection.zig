@@ -166,7 +166,7 @@ fn queryInt(db: *sqlite.Db, sql: []const u8) Error!i64 {
 
 /// Set the journal mode and check that it took: SQLite answers the mode in force, and
 /// says nothing when it cannot change it.
-fn setJournal(db: *sqlite.Db, comptime mode: []const u8) Error!void {
+pub fn setJournal(db: *sqlite.Db, comptime mode: []const u8) Error!void {
     const statement = sqlite.prepare(db, "PRAGMA journal_mode = " ++ mode) catch return errorOf(sqlite.code(db));
     defer sqlite.finalize(statement);
     const has_row = sqlite.step(statement) catch return errorOf(sqlite.code(db));

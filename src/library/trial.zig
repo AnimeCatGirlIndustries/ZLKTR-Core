@@ -14,8 +14,9 @@ const store = core.store;
 const tags = core.tags;
 
 pub const Error = connection.Error || error{
-    /// A track that no store can have: a text that is not UTF-8, or a path that is not
-    /// `files.wellFormed` or is the folder itself.
+    /// A track that no store can have (`holds`): a text that is not UTF-8, a path that is not
+    /// `files.wellFormed` or is the folder itself, stars that are not 1 to 5, or a number past
+    /// its column.
     InvalidRow,
     /// The track has no file in the library, or not the one that its row says.
     Gone,
@@ -160,6 +161,9 @@ pub const Library = struct {
     statements: std.enums.EnumArray(Sql, *sqlite.Statement),
     /// The one that stands on a row, and has the file locked for reading as long.
     held: ?*sqlite.Statement = null,
+    /// Something failed, here or maybe in the program before this, and the journal on the disk
+    /// may not be as the one that is read.
+    journal_doubted: bool = true,
 
     /// Over a connection that stays the caller's: it is closed after this.
     pub fn open(over: connection.Connection) Error!Library {
@@ -192,9 +196,29 @@ pub const Library = struct {
     /// What follows is kept together or not at all, and is on the disk once `commit` is back.
     /// A commit that fails may have been made all the same: after the `rollback` what is asked
     /// says which, but a power cut may yet turn it. Until a later commit has gone well, `affirm`
-    /// for one, what either of the two names is left as it is.
+    /// for one, what either of the two names is left as it is. One that changes nothing writes
+    /// nothing, and makes nothing sure.
     pub fn begin(self: *Library) Error!void {
+        if (self.journal_doubted) try self.anotherJournal();
         try self.run(.begin, .{});
+    }
+
+    /// The disk may have the journal of a commit that failed as it was, with its mark that it is
+    /// to be rolled back, though the mark was taken off. The next one's pages written into the
+    /// same file would then be rolled back with it, those of them that came there. So the next
+    /// one is given a file of its own, whose name SQLite brings onto the disk before it writes
+    /// to the database.
+    fn anotherJournal(self: *Library) Error!void {
+        self.letGo();
+        try connection.setJournal(self.db, "DELETE");
+        try connection.setJournal(self.db, "PERSIST");
+        // SQLite does not say that it could not remove the file
+        if (sqlite.hasJournal(self.db) catch return self.failed()) {
+            try self.run(.begin, .{});
+            self.rollback();
+            return error.Unreadable;
+        }
+        self.journal_doubted = false;
     }
     pub fn commit(self: *Library) Error!void {
         try self.run(.commit, .{});
@@ -205,6 +229,7 @@ pub const Library = struct {
 
     // --- Folders
 
+    /// Inside `begin` and `commit`.
     pub fn addRoot(self: *Library, root: Root) Error!void {
         try self.run(.root_add, .{ @as(i64, root.id), signed(root.uid.value()), Blob{ .bytes = root.path }, Text{ .bytes = root.name } });
     }
@@ -253,6 +278,9 @@ pub const Library = struct {
     /// A track that was at another path has moved. Another track that was at this path is gone.
     /// Of a row that is refused nothing is written, so a batch goes on. Inside `begin` and
     /// `commit`.
+    ///
+    /// The places of its pictures are taken as they are given, here and in `change`. A program
+    /// that has a `Keeper` calls that one's `put`.
     pub fn put(self: *Library, row: *const store.Row, reader: u32) Error!void {
         if (!holds(row)) return error.InvalidRow;
         const root: i64 = row.root;
@@ -336,7 +364,7 @@ pub const Library = struct {
         return if (isNull(s, 0)) null else try count(u32, s, 0);
     }
 
-    /// Names the small waveforms' file.
+    /// Names the small waveforms' file. Inside `begin` and `commit`.
     pub fn useSmall(self: *Library, its: u32) Error!void {
         try self.run(.small_name, .{@as(i64, its)});
     }
@@ -344,12 +372,16 @@ pub const Library = struct {
     /// What the library says now is on the disk once this is back, whatever a commit that failed
     /// has left: a commit of its own, which writes, as one that changes nothing would not.
     pub fn affirm(self: *Library) Error!void {
+        try self.begin();
+        errdefer self.rollback();
         try self.run(.affirm, .{});
+        try self.commit();
     }
 
     // --- The statements
 
-    fn failed(self: *const Library) Error {
+    fn failed(self: *Library) Error {
+        self.journal_doubted = true;
         return connection.errorOf(sqlite.code(self.db));
     }
 
@@ -381,7 +413,7 @@ pub const Library = struct {
     const Text = struct { bytes: []const u8 };
     const Blob = struct { bytes: []const u8 };
 
-    fn bind(self: *const Library, s: *sqlite.Statement, i: u31, value: anytype) Error!void {
+    fn bind(self: *Library, s: *sqlite.Statement, i: u31, value: anytype) Error!void {
         (switch (@TypeOf(value)) {
             Text => sqlite.bindText(s, i, value.bytes),
             Blob => sqlite.bindBlob(s, i, value.bytes),
@@ -390,7 +422,7 @@ pub const Library = struct {
         }) catch return self.failed();
     }
 
-    fn bindField(self: *const Library, s: *sqlite.Statement, i: u31, row: *const store.Row, field: Field) Error!void {
+    fn bindField(self: *Library, s: *sqlite.Statement, i: u31, row: *const store.Row, field: Field) Error!void {
         const value: ?i64 = switch (field) {
             .path => return self.bind(s, i, Blob{ .bytes = row.path }),
             .refusal => return if (row.refusal) |is| self.bind(s, i, Text{ .bytes = is.word() }),
@@ -508,6 +540,7 @@ fn rowAt(s: *sqlite.Statement) Error!store.Row {
 // ---------------------------------------------------------------------------------------
 
 const testing = std.testing;
+const faults = @import("faults.zig");
 const settings: connection.Settings = .{ .cache_kib = 256, .chunk_bytes = 64 * 1024 };
 
 /// A library in the test's own folder, for as long as the test.
@@ -655,8 +688,8 @@ test "a store that is named takes the changes that were in it, and no later one"
     try library.put(&rowOf(3, "c.mp3", "C"), 1);
     try library.commit();
     const files: InUse = .{ .store = 4, .store_bytes = 1 << 40, .store_hash = std.math.maxInt(u64) };
-    try library.useSmall(2);
     try library.begin();
+    try library.useSmall(2);
     try library.use(files, through);
     try library.commit();
     try held.again();
@@ -681,8 +714,10 @@ test "folders: in order, one path once, and one taken out takes its files and th
     defer held.end();
     const library = &held.library;
     try testing.expectEqual(null, try library.nextRoot(null));
+    try library.begin();
     try library.addRoot(.{ .id = 2, .uid = .from(20), .path = "/Music", .name = "Music" });
     try library.addRoot(.{ .id = 1, .uid = .from(1 << 63), .path = "/H\xffuse", .name = "House" });
+    try library.commit();
     const first = (try library.nextRoot(null)).?;
     try testing.expectEqual(1, first.id);
     try testing.expectEqual(1 << 63, first.uid.value());
@@ -847,4 +882,69 @@ test "nothing that was asked keeps another program from writing, nor a commit th
     try library.put(&rowOf(2, "b.mp3", "B"), 1);
     try library.commit();
     try testing.expect(try library.file(0, "b.mp3") != null);
+}
+
+/// Every track gets the same title, in one commit.
+fn titleAll(library: *Library, title: []const u8) !void {
+    try library.begin();
+    errdefer library.rollback();
+    var path: [8]u8 = undefined;
+    for (1..31) |n| try library.put(&rowOf(n, try std.fmt.bufPrint(&path, "{d}.mp3", .{n}), title), 1);
+    try library.commit();
+}
+
+test "a commit that loses a sync, and the power gone within the next: the library is as one of them left it, whole" {
+    try sqlite.startForTests();
+    const in_memory: connection.Settings = .{ .cache_kib = 256, .chunk_bytes = 0 };
+    const titles = [_][]const u8{ &@as([300]u8, @splat('0')), &@as([300]u8, @splat('1')), &@as([300]u8, @splat('2')) };
+    var random: std.Random.DefaultPrng = .init(3);
+    var once: usize = 0;
+    while (true) : (once += 1) {
+        // how many of the next it gets to, from none to more than it has
+        var reached = false;
+        for (1..16) |later| for (0..12) |way| {
+            try faults.clear();
+            var over = try connection.create("library.db", faults.name, in_memory, .from(1), .drive);
+            var library: Library = try .open(over);
+            try titleAll(&library, titles[0]);
+            faults.begin(.{ .once = once, .loses = true });
+            var may: [3]bool = .{ true, false, false };
+            for (1..3) |n| {
+                if (titleAll(&library, titles[n])) |_| may = @splat(false) else |_| {}
+                may[n] = true;
+                if (n == 1) {
+                    reached = faults.count > once;
+                    // by the same program or the next one, which may fail to remove the journal
+                    if (way & 1 != 0) {
+                        library.close();
+                        over.close();
+                        faults.stop();
+                        over = try connection.open("library.db", .{ .vfs = faults.name }, in_memory);
+                        library = try .open(over);
+                    }
+                    if (reached) faults.begin(.{ .once = if (way & 2 != 0) 0 else null, .from = later });
+                }
+            }
+            faults.begin(.{ .from = 0 });
+            library.close();
+            over.close();
+            faults.stop();
+            faults.losePower(.{ .some = random.random() });
+
+            over = try connection.open("library.db", .{ .vfs = faults.name }, in_memory);
+            defer over.close();
+            library = try .open(over);
+            defer library.close();
+            const check = try sqlite.prepare(over.db, "PRAGMA integrity_check");
+            defer sqlite.finalize(check);
+            try testing.expect(try sqlite.step(check));
+            try testing.expectEqualStrings("ok", sqlite.columnText(check, 0));
+            const first = (try library.pendingOf(.from(1))).?.row.?.texts.get(.title)[0];
+            try testing.expect(may[first - '0']);
+            for (2..31) |n| try testing.expectEqualStrings(titles[first - '0'], (try library.pendingOf(.from(n))).?.row.?.texts.get(.title));
+            library.letGo();
+        };
+        if (!reached) break;
+    }
+    try testing.expect(once > 20);
 }

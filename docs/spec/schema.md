@@ -35,21 +35,22 @@ Every library is opened with one set of [settings](#threads-and-files), a comput
 |---|---|
 | `open` | gives the keeper and the library's `Rows`: the store read whole, its length and hash held to the row that names it, with each change in its place. A file of these names that nothing names is removed |
 | `Rows` | a copy, which any thread may read: the tracks in the order of their uids. 43,669 tracks are the store's own bytes and a record each |
-| `put(row, reader)` | takes in what was read of a file, inside a batch of the caller's, and gives the track the pictures that the library has of its sound. Says where they are, or that there are none and they are to be made. What the caller's row says of them counts for nothing |
-| `keep(key, pictures)` | writes what was made of a **sound**, syncs it, and only then names it, in one commit, in every track that has the sound, each as it then is in the library. So a track that was read again, moved or removed while its pictures were made is not brought back as it was. `Gone` where no track has the sound any more, and nothing is written. Of tracks that only the store has, the first 64 |
+| `put(row, reader)` | takes in what was read of a file, inside a batch of the caller's, and gives the track the pictures that the library has of its sound. Says where they are, or that there are none and they are to be made. What the caller's row says of them counts for nothing. A place may have lost what it had: what then reads as null is made again |
+| `keep(key, pictures)` | writes what was made of a **sound**, syncs it, and only then names it, in one commit, in every track that has the sound, each as it then is in the library. So a track that was read again, moved or removed while its pictures were made is not brought back as it was. `Gone` where no track has the sound any more, and nothing is written |
 | `rows()` | the tracks as they now are. After an error a program has what it has from here |
 | `settle(articles)` | the store written anew with every change, [as its page has it](store.md#the-track-store-beside-sqlite), and the files that are then named by nothing removed. Nothing where no track changed |
 | `readSmall`, `readEntry` | one of them, or null where the place has not that sound's |
 | Written over | only what neither the store in use nor a change names: a small waveform's place, and a pack behind its last entry. Room between entries is not won back; a pack is removed when nothing names it |
 | Two tracks of one audio | share their pictures, and get new ones together |
 | After an error | each track has the pictures that it had or those that it was to have, all of them whole. A commit that fails at its last step may have been made all the same, and a power cut may turn it: so what either state names is not written over, and no file of it removed, until another commit has gone well |
+| A new journal | is begun by the first commit of a program and by the first after an error: the one before is removed. The disk may have that one as it was, still to be rolled back, and the pages of the next commit written into the same file would be taken for its own |
 | A file that cannot be removed | stays until the next time, and is no error |
 | A damaged database | `Unreadable`: each value is held to its kind and its bounds as it is read, and a change whose number does not rise ends the reading |
 | A store that is not there, or not as it was written | `StoreDamaged`, and one of another form `AnotherForm`: the database is removed, and a new one made, whose first `open` removes the rest |
 | A track that no store can have | a text that is not UTF-8, a path that is not well formed, stars that are not 1 to 5, or a number past its column: refused as it comes in, `InvalidRow`, with nothing of it written, so that it does not stop the others |
 
-Tested with one write, new file, removal or sync after the other failing, once and for good, of the files and of SQLite's own, and everything that was not synced lost after it: each track has its old pictures or its new ones, and the next opening goes on. And with 1,500 databases damaged at one to four places.
-What of SQLite's own was not synced is not lost in these tests. A pull is not tried, nor a stick, nor the unit. On Windows a folder's names are not known to be on the disk: its sync is not tried there.
+Tested with one write, new name, removal or sync after the other failing, of the files and of SQLite's own, once and for good, a failed sync losing what it was for or not, and then the power gone: with nothing there of what was not synced, with all of it but the first page of SQLite's files, and, in 1,500 runs, with any part of it. Each track has its old pictures or its new ones, the database is whole, and the next opening goes on. And with 1,500 databases damaged at one to four places.
+The disk of these tests is a model. A pull is not tried, nor a stick, nor the unit. On Windows a folder's names are not known to be on the disk: its sync is not tried there.
 
 ## Two modules
 

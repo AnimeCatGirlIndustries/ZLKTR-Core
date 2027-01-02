@@ -199,8 +199,10 @@ pub const Keeper = struct {
 
     /// Takes in what was read of a file, as `Library.put`, and gives the track the pictures that
     /// the library has of its sound: those that `row` names count for nothing. Gives where they
-    /// are, all null for a sound that there are none of. Inside the library's `begin` and `commit`.
+    /// are, all null for a sound that there are none of. A place may have lost what it had: what
+    /// reads as null is to be made again. Inside the library's `begin` and `commit`.
     pub fn put(self: *Keeper, row: *const store.Row, reader: u32) Error!Places {
+        defer self.library.letGo();
         const places: Places = if (row.audio) |audio| try self.placesOf(audio.key) else .{};
         var as = row.*;
         places.into(&as);
@@ -216,6 +218,7 @@ pub const Keeper = struct {
     pub fn keep(self: *Keeper, key: ids.AudioKey, made: Pictures) Error!Places {
         var arena: std.heap.ArenaAllocator = .init(self.gpa);
         defer arena.deinit();
+        defer self.library.letGo();
         const tracks = try self.tracksOf(arena.allocator(), key);
         if (tracks.len == 0) return error.Gone;
         var places: Places = .{};
@@ -330,7 +333,7 @@ pub const Keeper = struct {
     /// The store in use, null while there is none.
     fn inUse(self: *Keeper) Error!?*const Open {
         const is = try self.library.inUse();
-        if (self.store) |*has| if (is != null and has.number == is.?.store) return has;
+        if (self.store) |*has| if (is != null and std.meta.eql(has.is, is.?)) return has;
         self.dropStore();
         self.store = try .of(self.gpa, self.io, self.dir, is orelse return null);
         return &self.store.?;
@@ -362,8 +365,7 @@ pub const Keeper = struct {
         return places;
     }
 
-    /// The tracks of a sound as they now are. Of those that only the store has, the first
-    /// `constants.store.matches_most`: what more there are keep what they have.
+    /// The tracks of a sound as they now are.
     fn tracksOf(self: *Keeper, a: Allocator, key: ids.AudioKey) Error![]store.Row {
         var tracks: std.ArrayList(store.Row) = .empty;
         var after: ?u64 = null;
@@ -376,6 +378,8 @@ pub const Keeper = struct {
         const source: Source = .{ .io = self.io, .file = of.file };
         var found = of.store.byAudio(source, key) catch |e| return Source.failed(e);
         while (found.next(&of.store, source) catch |e| return Source.failed(e)) |n| {
+            // all of them, and not the `matches_most` of a player that looks one up
+            found.seen = 1;
             const row = rowOf(&of.store.table, source, a, n) catch |e| return Source.failed(e);
             if (try self.library.pendingOf(row.uid) == null) try tracks.append(a, row);
         }
@@ -460,9 +464,15 @@ pub const Keeper = struct {
         const number, const file = try self.createNext(.waveforms, named orelse 0);
         errdefer file.close(self.io);
         file.writePositionalAll(self.io, &small.head(self.uid), 0) catch |e| return failure(e);
-        // its head goes onto the disk with the first waveform. One without is begun again
+        // the head before the name: a file without one is begun again, with all that it has
+        try self.sync(self.io, file);
         try self.syncDir();
-        try self.library.useSmall(number);
+        {
+            try self.library.begin();
+            errdefer self.library.rollback();
+            try self.library.useSmall(number);
+            try self.library.commit();
+        }
         self.small_number = number;
         self.small_file = file;
     }
@@ -616,6 +626,7 @@ const Sink = struct {
 
 /// The library's tracks, from its store and its changes. Writes nothing.
 fn load(gpa: Allocator, io: Io, dir: Io.Dir, library: *Library) Error!Rows {
+    defer library.letGo();
     var arena: std.heap.ArenaAllocator = .init(gpa);
     errdefer arena.deinit();
     const a = arena.allocator();
@@ -682,7 +693,7 @@ fn readStore(a: Allocator, gpa: Allocator, io: Io, dir: Io.Dir, is: trial.InUse)
 
 /// A store that is asked for a row now and then, and not read whole.
 const Open = struct {
-    number: u32,
+    is: trial.InUse,
     file: File,
     store: store.Store,
 
@@ -695,7 +706,7 @@ const Open = struct {
         defer gpa.destroy(scratch);
         const source: Source = .{ .io = io, .file = file };
         return .{
-            .number = is.store,
+            .is = is,
             .file = file,
             .store = store.Store.open(source, .{ .offset = 0, .len = is.store_bytes }, scratch) catch |e| return Source.failed(e),
         };
@@ -838,15 +849,26 @@ const Held = struct {
     over: connection.Connection,
     library: Library,
     /// What SQLite reads and writes through, null for its own.
-    vfs: ?[*:0]const u8 = null,
+    vfs: ?[*:0]const u8,
 
     fn make(self: *Held) !void {
-        self.vfs = null;
+        try self.makeIn(null);
+    }
+
+    /// The database alone in the memory of `faults`, the files beside it in the folder.
+    fn makeInMemory(self: *Held) !void {
+        try sqlite.startForTests();
+        try faults.clear();
+        try self.makeIn(faults.name);
+    }
+
+    fn makeIn(self: *Held, vfs: ?[*:0]const u8) !void {
+        self.vfs = vfs;
         try sqlite.startForTests();
         self.tmp = testing.tmpDir(.{ .iterate = true });
         errdefer self.tmp.cleanup();
         var buffer: [std.fs.max_path_bytes]u8 = undefined;
-        self.over = try connection.create(try self.path(&buffer), null, .{ .cache_kib = 256, .chunk_bytes = 0 }, .from(77), .drive);
+        self.over = try connection.create(try self.path(&buffer), self.vfs, .{ .cache_kib = 256, .chunk_bytes = 0 }, .from(77), .drive);
         errdefer self.over.close();
         self.library = try .open(self.over);
     }
@@ -861,12 +883,32 @@ const Held = struct {
     fn again(self: *Held) !void {
         self.library.close();
         self.over.close();
+        try self.reopen();
+    }
+
+    /// As it is found after the power went. Nothing more is written first.
+    fn afterPowerLoss(self: *Held, left: faults.Left) !void {
+        faults.begin(.{ .from = 0 });
+        self.library.close();
+        self.over.close();
+        faults.stop();
+        faults.losePower(left);
+        try Disk.losePower(left);
+        try self.reopen();
+        const check = try sqlite.prepare(self.over.db, "PRAGMA integrity_check");
+        defer sqlite.finalize(check);
+        try testing.expect(try sqlite.step(check));
+        try testing.expectEqualStrings("ok", sqlite.columnText(check, 0));
+    }
+
+    fn reopen(self: *Held) !void {
         var buffer: [std.fs.max_path_bytes]u8 = undefined;
         self.over = try connection.open(try self.path(&buffer), .{ .vfs = self.vfs }, .{ .cache_kib = 256, .chunk_bytes = 0 });
         self.library = try .open(self.over);
     }
 
     fn path(self: *const Held, buffer: []u8) ![:0]const u8 {
+        if (self.vfs != null) return "library.db";
         var folder: [std.fs.max_path_bytes]u8 = undefined;
         const len = try self.tmp.dir.realPath(testing.io, &folder);
         return std.mem.printSentinel(buffer, "{s}/library.db", .{folder[0..len]}, 0);
@@ -1374,15 +1416,12 @@ test "a file of a name of these that nothing names is removed, and no other" {
     try held.expectFiles(&(others ++ .{ "waveforms-1.small", "tracks-2.arrow" }));
 }
 
-/// The test's disk. It fails at a write, a new file, a removal or a sync that was chosen, once
-/// or from there on, and it can lose its power, and with it all that was not synced.
+/// The test's disk, for the files beside the database. It fails as the plan of `faults` has it,
+/// and it can lose its power, and with it what was not synced.
 const Disk = struct {
     var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
     var dir: Io.Dir = undefined;
     var with: Io.VTable = undefined;
-    var count: usize = 0;
-    var fails_at: ?usize = null;
-    var for_good = false;
     /// What is to be undone, the last one first.
     var log: std.ArrayList(Undo) = .empty;
 
@@ -1391,26 +1430,27 @@ const Disk = struct {
         was: union(enum) {
             not_there,
             removed: []const u8,
-            bytes: struct { at: u64, old: []const u8, size: u64 },
+            bytes: struct {
+                at: u64,
+                /// As many as were written. Zeros where the file had none.
+                old: []u8,
+                size: u64,
+                /// A sync failed and lost them. A later one does not bring them onto the disk.
+                lost: bool = false,
+            },
         },
     };
 
-    fn io(of: Io.Dir, at: ?usize, good: bool) Io {
+    fn io(of: Io.Dir) Io {
         log = .empty;
         _ = arena.reset(.retain_capacity);
-        dir, count, fails_at, for_good = .{ of, 0, at, good };
+        dir = of;
         with = testing.io.vtable.*;
         with.dirCreateFile = create;
         with.dirDeleteFile = delete;
         with.fileWritePositional = write;
         with.fileSetLength = setLength;
         return .{ .userdata = testing.io.userdata, .vtable = &with };
-    }
-
-    fn spent() bool {
-        defer count += 1;
-        const at = fails_at orelse return false;
-        return count == at or for_good and count > at;
     }
 
     fn note(name: []const u8, was: @FieldType(Undo, "was")) void {
@@ -1427,27 +1467,27 @@ const Disk = struct {
     }
 
     fn create(u: ?*anyopaque, in: Io.Dir, path: []const u8, options: Io.Dir.CreateFileOptions) File.OpenError!File {
-        if (spent()) return error.NoSpaceLeft;
+        if (faults.spent()) return error.NoSpaceLeft;
         const was = all(path) != null;
         const file = try testing.io.vtable.dirCreateFile(u, in, path, options);
         if (!was) note(path, .not_there);
         return file;
     }
     fn delete(u: ?*anyopaque, in: Io.Dir, path: []const u8) Io.Dir.DeleteFileError!void {
-        if (spent()) return error.AccessDenied;
+        if (faults.spent()) return error.AccessDenied;
         const was = all(path);
         try testing.io.vtable.dirDeleteFile(u, in, path);
         note(path, .{ .removed = was.? });
     }
     fn write(u: ?*anyopaque, file: File, head: []const u8, data: []const []const u8, splat: usize, offset: u64) File.WritePositionalError!usize {
-        if (spent()) return error.NoSpaceLeft;
+        if (faults.spent()) return error.NoSpaceLeft;
         var len = head.len;
         for (data, 1..) |part, n| len += part.len * if (n == data.len) splat else 1;
         keepOld(file, offset, len);
         return testing.io.vtable.fileWritePositional(u, file, head, data, splat, offset);
     }
     fn setLength(u: ?*anyopaque, file: File, to: u64) File.SetLengthError!void {
-        if (spent()) return error.InputOutput;
+        if (faults.spent()) return error.InputOutput;
         keepOld(file, 0, 0);
         return testing.io.vtable.fileSetLength(u, file, to);
     }
@@ -1458,51 +1498,112 @@ const Disk = struct {
         const reading = dir.openFile(testing.io, name, .{}) catch unreachable;
         defer reading.close(testing.io);
         const got = reading.readPositionalAll(testing.io, old, at) catch unreachable;
-        note(name, .{ .bytes = .{ .at = at, .old = old[0..got], .size = reading.length(testing.io) catch unreachable } });
+        @memset(old[got..], 0);
+        note(name, .{ .bytes = .{ .at = at, .old = old, .size = reading.length(testing.io) catch unreachable } });
     }
 
     fn sync(_: Io, file: File) Error!void {
-        if (spent()) return error.FilesFailed;
-        const names = file.handle == dir.handle;
+        const fails = faults.spent();
+        if (file.handle == dir.handle) return if (fails) error.FilesFailed else syncNames();
         var buffer: [std.fs.max_path_bytes]u8 = undefined;
-        const name = if (names) "" else nameOf(file, &buffer);
-        var left: usize = 0;
-        for (log.items) |is| {
-            if (if (is.was == .bytes) !names and std.mem.eql(u8, is.name, name) else names) continue;
+        const name = nameOf(file, &buffer);
+        // those of a file that had the name before stay
+        var from = log.items.len;
+        while (from != 0 and !(log.items[from - 1].was == .removed and std.mem.eql(u8, log.items[from - 1].name, name))) from -= 1;
+        if (fails) {
+            if (faults.loses()) for (log.items[from..]) |*is| if (is.was == .bytes and std.mem.eql(u8, is.name, name)) {
+                is.was.bytes.lost = true;
+            };
+            return error.FilesFailed;
+        }
+        const reading = dir.openFile(testing.io, name, .{}) catch unreachable;
+        defer reading.close(testing.io);
+        // of what was lost, that which was written again is on the disk now
+        for (log.items[from..], from..) |*is, n| if (is.was == .bytes and is.was.bytes.lost and std.mem.eql(u8, is.name, name)) {
+            const lost = &is.was.bytes;
+            for (log.items[n + 1 ..]) |later| if (later.was == .bytes and !later.was.bytes.lost and std.mem.eql(u8, later.name, name)) {
+                const first = @max(lost.at, later.was.bytes.at);
+                const end = @min(lost.at + lost.old.len, later.was.bytes.at + later.was.bytes.old.len);
+                if (first < end) _ = reading.readPositionalAll(testing.io, lost.old[first - lost.at .. end - lost.at], first) catch unreachable;
+            };
+        };
+        var left = from;
+        for (log.items[from..]) |is| {
+            if (is.was == .bytes and !is.was.bytes.lost and std.mem.eql(u8, is.name, name)) continue;
             log.items[left] = is;
             left += 1;
         }
         log.items.len = left;
     }
 
-    fn losePower() !void {
-        while (log.pop()) |is| switch (is.was) {
-            .not_there => try dir.deleteFile(testing.io, is.name),
-            .removed => |bytes| try dir.writeFile(testing.io, .{ .sub_path = is.name, .data = bytes }),
-            .bytes => |was| {
-                const file = try dir.openFile(testing.io, is.name, .{ .mode = .read_write });
-                defer file.close(testing.io);
-                try file.writePositionalAll(testing.io, was.old, was.at);
-                try file.setLength(testing.io, was.size);
-            },
+    fn syncNames() void {
+        var n: usize = 0;
+        while (n < log.items.len) switch (log.items[n].was) {
+            .bytes => n += 1,
+            .not_there => _ = log.orderedRemove(n),
+            .removed => n = forget(n),
         };
+    }
+
+    /// Takes out the one at `n`, and all of its file before it. Gives where the next one then is.
+    fn forget(n: usize) usize {
+        const name = log.orderedRemove(n).name;
+        var at = n;
+        var i = n;
+        while (i != 0) {
+            i -= 1;
+            if (!std.mem.eql(u8, log.items[i].name, name)) continue;
+            _ = log.orderedRemove(i);
+            at -= 1;
+        }
+        return at;
+    }
+
+    fn losePower(left: faults.Left) !void {
+        while (log.items.len != 0) {
+            const n = log.items.len - 1;
+            const is = log.items[n];
+            const lost = is.was == .bytes and is.was.bytes.lost;
+            const reaches = !lost and switch (left) {
+                .nothing => false,
+                .all_but_first => true,
+                .some => |random| random.boolean(),
+            };
+            switch (is.was) {
+                .not_there => if (!reaches) try dir.deleteFile(testing.io, is.name),
+                .removed => |bytes| {
+                    // a file that has the name now keeps it
+                    if (reaches or all(is.name) != null) {
+                        _ = forget(n);
+                        continue;
+                    }
+                    try dir.writeFile(testing.io, .{ .sub_path = is.name, .data = bytes });
+                },
+                .bytes => |was| if (!reaches) {
+                    const file = try dir.openFile(testing.io, is.name, .{ .mode = .read_write });
+                    defer file.close(testing.io);
+                    const size = if (lost) try file.length(testing.io) else was.size;
+                    try file.writePositionalAll(testing.io, was.old, was.at);
+                    try file.setLength(testing.io, size);
+                },
+            }
+            log.items.len = n;
+        }
     }
 };
 
-/// Two tracks whose pictures are in a store, and then the first one's made anew, a new store,
-/// and made anew once more, while the disk or the database fails at number `at`. What was not
-/// synced is then lost. Gives whether all went well.
-const What = enum { disk, database };
-
-fn failing(what: What, at: usize, good: bool) !bool {
+/// Two tracks, whose pictures are in a store where the library is not `fresh`. Then the first
+/// one's are made, a new store, and both once more, while the disk and the database fail as
+/// `plan` has it. Then the power goes. Gives whether all went well.
+fn failing(fresh: bool, plan: faults.Plan, left: faults.Left) !bool {
     var held: Held = undefined;
-    try held.make();
+    try held.makeInMemory();
     defer held.end();
     var tracks = [_]store.Row{ trackOf(1, "a.mp3"), trackOf(2, "b.mp3") };
     for (tracks) |row| try held.put(row);
     const marks = [_]u8{ 10, 20, 30, 40 };
-    {
-        var keeper, var rows = try held.open();
+    if (!fresh) {
+        var keeper, var rows = try Keeper.openWith(testing.allocator, testing.io, noSync, held.tmp.dir, &held.library);
         defer rows.deinit(testing.allocator);
         defer keeper.close();
         for (&tracks, marks[0..2]) |*row, mark| {
@@ -1511,26 +1612,28 @@ fn failing(what: What, at: usize, good: bool) !bool {
         }
         try keeper.settle(.none);
     }
-    try faults.register();
-    held.vfs = faults.name;
-    faults.from(null, false);
     try held.again();
-    faults.from(if (what == .database) at else null, good);
-    // what the first track may have
-    var may: [4]bool = .{ true, false, false, false };
-    const well = run: {
-        var keeper, var rows = Keeper.openWith(testing.allocator, Disk.io(held.tmp.dir, if (what == .disk) at else null, good), Disk.sync, held.tmp.dir, &held.library) catch break :run false;
+    const io = Disk.io(held.tmp.dir);
+    faults.begin(plan);
+    // what the first track may have, none last
+    var may: [5]bool = .{ !fresh, false, false, false, fresh };
+    var well = true;
+    // a program that could not open it tries again
+    for (0..2) |_| {
+        var keeper, var rows = Keeper.openWith(testing.allocator, io, Disk.sync, held.tmp.dir, &held.library) catch {
+            well = false;
+            continue;
+        };
         defer rows.deinit(testing.allocator);
         defer keeper.close();
-        var went = true;
         for (2..4) |n| {
             const made: Made = .of(marks[n]);
             if (keeper.keep(tracks[0].audio.?.key, made.pictures(&tracks[0]))) |_| {
                 may = @splat(false);
-            } else |_| went = false;
+            } else |_| well = false;
             may[n] = true;
             keeper.settle(.none) catch {
-                went = false;
+                well = false;
             };
             // whatever failed, it says what it has
             if (keeper.rows(testing.allocator)) |is| {
@@ -1539,60 +1642,80 @@ fn failing(what: What, at: usize, good: bool) !bool {
                 try expectOneOf(&keeper, &now, &marks, &may);
             } else |_| {}
         }
-        break :run went;
-    };
-    faults.stop();
-    held.vfs = null;
-    try Disk.losePower();
-    try held.again();
-    var keeper, var rows = try held.open();
+        break;
+    }
+    const count = faults.count;
+    try held.afterPowerLoss(left);
+    faults.count = count;
+    var keeper, var rows = try Keeper.openWith(testing.allocator, testing.io, noSync, held.tmp.dir, &held.library);
     defer rows.deinit(testing.allocator);
     defer keeper.close();
     try expectOneOf(&keeper, &rows, &marks, &may);
-    try Made.of(marks[1]).expect(&keeper, &rows.list[1]);
+    if (!fresh) try Made.of(marks[1]).expect(&keeper, &rows.list[1]);
     // and goes on, with nothing left behind
     const made: Made = .of(50);
     try held.keep(&keeper, &tracks[0], made.pictures(&tracks[0]));
     try keeper.settle(.none);
     try made.expect(&keeper, &tracks[0]);
-    var buffer: [32]u8 = undefined;
-    try held.expectFiles(&.{ "waveforms-1.small", "pack-0001.zpk", Names.of(.tracks, (try held.library.inUse()).?.store, &buffer) });
+    var buffers: [3][32]u8 = undefined;
+    try held.expectFiles(&.{
+        Names.of(.waveforms, (try held.library.small()).?, &buffers[0]),
+        Names.of(.pack, tracks[0].whole.?.pack, &buffers[1]),
+        Names.of(.tracks, (try held.library.inUse()).?.store, &buffers[2]),
+    });
     return well;
 }
 
-fn expectOneOf(keeper: *Keeper, rows: *const Rows, marks: *const [4]u8, may: *const [4]bool) !void {
+fn expectOneOf(keeper: *Keeper, rows: *const Rows, marks: *const [4]u8, may: *const [5]bool) !void {
     try testing.expectEqual(2, rows.list.len);
     const row = &rows.list[0];
+    if (row.small == null) {
+        try testing.expect(may[4]);
+        return testing.expectEqualDeep(Places{}, Places.of(row));
+    }
     const is = (try keeper.readSmall(row.small.?, row.audio.?.key)).?[0].peak -% 2;
     try testing.expect(may[std.mem.indexOfScalar(u8, marks, is).?]);
     try Made.of(is).expect(keeper, row);
 }
 
-test "the disk fails at any write or sync, once or for good, and the power with it: each track has its old pictures or its new, whole" {
-    try failingAtEach(.disk);
-}
-
-test "the database fails at any write or sync, once or for good: the same" {
-    try failingAtEach(.database);
-}
-
-/// At the first one, the second, and so on, to where a run has no more of them. That one goes
-/// well; some before it do too, as what cannot be removed is no error.
-fn failingAtEach(what: What) !void {
-    for ([_]bool{ false, true }) |good| {
-        var at: usize = 0;
-        while (true) : (at += 1) {
-            const well = try failing(what, at, good);
-            const count = switch (what) {
-                .disk => Disk.count,
-                .database => faults.count,
-            };
-            if (at >= count) {
-                try testing.expect(well);
-                break;
+test "the disk fails at any write, name or sync, once or for good, and the power goes: each track has its old pictures or its new, whole" {
+    for ([_]bool{ false, true }) |fresh| {
+        for ([_]enum { once, lost, for_good }{ .once, .lost, .for_good }) |how| {
+            for ([_]faults.Left{ .nothing, .all_but_first }) |left| {
+                // at the first one, the second, and so on, to where a run has no more of them.
+                // That one goes well; some before it do too, as what cannot be removed is no error
+                var at: usize = 0;
+                while (true) : (at += 1) {
+                    errdefer std.debug.print("fresh {}, {t} at {d}, {t}\n", .{ fresh, how, at, left });
+                    const well = try failing(fresh, switch (how) {
+                        .once => .{ .once = at },
+                        .lost => .{ .once = at, .loses = true },
+                        .for_good => .{ .from = at },
+                    }, left);
+                    if (at < faults.count) continue;
+                    try testing.expect(well);
+                    break;
+                }
+                try testing.expect(at > 60);
             }
         }
-        try testing.expect(at > 30);
+    }
+}
+
+test "it fails at one and is gone from another on, and any part of what was not synced is there: the same" {
+    var random: std.Random.DefaultPrng = .init(5);
+    const r = random.random();
+    for (0..1500) |time| {
+        const once = r.uintLessThan(usize, 120);
+        const plan: faults.Plan = .{ .once = once, .from = once + 1 + r.uintLessThan(usize, 40), .loses = r.boolean() };
+        const fresh = r.boolean();
+        const left: faults.Left = switch (r.uintLessThan(u8, 4)) {
+            0 => .nothing,
+            1 => .all_but_first,
+            else => .{ .some = r },
+        };
+        errdefer std.debug.print("{d}: fresh {}, {any}, {t}\n", .{ time, fresh, plan, left });
+        _ = try failing(fresh, plan, left);
     }
 }
 
@@ -1747,8 +1870,10 @@ test "a full disk says so and leaves no part of a store, and the last small plac
     defer keeper.close();
     try held.keep(&keeper, &row, made.pictures(&row));
     // its file is made, and the first write fails
-    keeper.io = Disk.io(held.tmp.dir, 1, false);
+    keeper.io = Disk.io(held.tmp.dir);
+    faults.begin(.{ .once = 1 });
     try testing.expectError(error.NoSpace, keeper.settle(.none));
+    faults.stop();
     keeper.io = testing.io;
     try held.expectFiles(&.{ "waveforms-1.small", "pack-0001.zpk" });
     try keeper.settle(.none);
@@ -1764,13 +1889,13 @@ test "a full disk says so and leaves no part of a store, and the last small plac
 
 test "what went into a full pack is on the disk too, as the next one is begun in one hand-over" {
     var held: Held = undefined;
-    try held.make();
+    try held.makeInMemory();
     defer held.end();
     var row = trackOf(1, "a.mp3");
     try held.put(row);
     const made: Made = .of(10);
     {
-        var keeper, var rows = try Keeper.openWith(testing.allocator, Disk.io(held.tmp.dir, null, false), Disk.sync, held.tmp.dir, &held.library);
+        var keeper, var rows = try Keeper.openWith(testing.allocator, Disk.io(held.tmp.dir), Disk.sync, held.tmp.dir, &held.library);
         defer rows.deinit(testing.allocator);
         defer keeper.close();
         keeper.filled = core.constants.pack.pack_bytes - 2 * pack.block_bytes;
@@ -1778,8 +1903,7 @@ test "what went into a full pack is on the disk too, as the next one is begun in
         try testing.expectEqual(1, row.whole.?.pack);
         try testing.expectEqual(2, row.rows.?.pack);
     }
-    try Disk.losePower();
-    try held.again();
+    try held.afterPowerLoss(.nothing);
     var keeper, var rows = try held.open();
     defer rows.deinit(testing.allocator);
     defer keeper.close();
@@ -1823,8 +1947,10 @@ test "another program in the library's way: what was written is let go, or left 
     sqlite.reset(reading);
 
     // then it is made sure, and the first store is gone before the next takes room
-    keeper.io = Disk.io(held.tmp.dir, 2, false);
+    keeper.io = Disk.io(held.tmp.dir);
+    faults.begin(.{ .once = 2 });
     try testing.expectError(error.NoSpace, keeper.settle(.none));
+    faults.stop();
     keeper.io = testing.io;
     try held.expectFiles(&.{ "waveforms-1.small", "pack-0001.zpk" });
     try testing.expect(try sqlite.step(reading));
@@ -1838,13 +1964,10 @@ test "another program in the library's way: what was written is let go, or left 
 
 test "an opening makes sure of what it read, before it lets anything go" {
     var held: Held = undefined;
-    try held.make();
+    try held.makeInMemory();
     defer held.end();
-    try faults.register();
-    held.vfs = faults.name;
-    try held.again();
     for (0..3) |time| {
-        faults.from(null, false);
+        faults.begin(.{});
         var keeper, var rows = try held.open();
         defer rows.deinit(testing.allocator);
         defer keeper.close();
@@ -1938,4 +2061,67 @@ test "a database that has a track twice among its changes is refused" {
     for ([_][]const u8{ "CREATE TABLE other AS SELECT * FROM pending", "DROP TABLE pending", "ALTER TABLE other RENAME TO pending", "INSERT INTO pending SELECT * FROM pending", "UPDATE pending SET number = rowid" }) |sql|
         try sqlite.exec(held.over.db, sql);
     try testing.expectError(error.Unreadable, held.open());
+}
+
+test "every track of a sound in the store gets its pictures, however many of it have changed" {
+    var held: Held = undefined;
+    try held.make();
+    defer held.end();
+    const sound: ids.AudioKey = .from(99);
+    const many = core.constants.store.matches_most + 6;
+    var names: [many][8]u8 = undefined;
+    try held.library.begin();
+    for (&names, 1..) |*name, n| {
+        var row = trackOf(n, try std.fmt.bufPrint(name, "{d}.mp3", .{n}));
+        row.audio.?.key = sound;
+        try held.library.put(&row, 1);
+    }
+    try held.library.commit();
+    var keeper, var first = try held.open();
+    defer first.deinit(testing.allocator);
+    defer keeper.close();
+    try keeper.settle(.none);
+    try held.library.begin();
+    for (first.list[0 .. many - 4]) |was| {
+        var row = was;
+        row.audio.?.key = .from(7);
+        try held.library.put(&row, 1);
+    }
+    try held.library.commit();
+    const made: Made = .of(10);
+    _ = try keeper.keep(sound, .{ .small = &made.small });
+    var rows = try keeper.rows(testing.allocator);
+    defer rows.deinit(testing.allocator);
+    for (rows.list, 0..) |*row, n| try testing.expectEqual(n >= many - 4, row.small != null);
+}
+
+test "after each thing that is asked of a keeper another program can write" {
+    var held: Held = undefined;
+    try held.make();
+    defer held.end();
+    var row = trackOf(1, "a.mp3");
+    try held.put(row);
+    const made: Made = .of(10);
+    var keeper, var first = try held.open();
+    defer first.deinit(testing.allocator);
+    defer keeper.close();
+    var buffer: [std.fs.max_path_bytes]u8 = undefined;
+    const other = try connection.open(try held.path(&buffer), .{}, .{ .cache_kib = 256, .chunk_bytes = 0 });
+    defer other.close();
+    const writes = "UPDATE library SET turn = turn + 1";
+    try sqlite.exec(other.db, writes);
+    try testing.expectError(error.Gone, keeper.keep(.from(5), made.pictures(&row)));
+    try sqlite.exec(other.db, writes);
+    try held.keep(&keeper, &row, made.pictures(&row));
+    try sqlite.exec(other.db, writes);
+    try held.library.begin();
+    row.texts.set(.title, "\xff");
+    try testing.expectError(error.InvalidRow, keeper.put(&row, 1));
+    try held.library.commit();
+    try sqlite.exec(other.db, writes);
+    try keeper.settle(.none);
+    try sqlite.exec(other.db, writes);
+    var rows = try keeper.rows(testing.allocator);
+    defer rows.deinit(testing.allocator);
+    try sqlite.exec(other.db, writes);
 }

@@ -33,8 +33,47 @@ pub const notadb = 26;
 
 /// `sqlite3_file_control` operations (sqlite3.h, "Standard File Control Opcodes").
 pub const fcntl_chunk_size = 6;
+const fcntl_vfs_pointer = 27;
 
 const config_heap = 8;
+
+/// A file system as SQLite has it, in its first version, and a file of one (sqlite3.h, "OS
+/// Interface Object", "OS Interface Open File Handle").
+pub const Vfs = extern struct {
+    version: c_int,
+    file_bytes: c_int,
+    path_most: c_int,
+    next: ?*Vfs,
+    name: [*:0]const u8,
+    data: ?*anyopaque,
+    open: *const fn (*Vfs, ?[*:0]const u8, *File, c_int, ?*c_int) callconv(.c) c_int,
+    delete: *const fn (*Vfs, [*:0]const u8, c_int) callconv(.c) c_int,
+    access: *const fn (*Vfs, [*:0]const u8, c_int, *c_int) callconv(.c) c_int,
+    full_path: *const fn (*Vfs, [*:0]const u8, c_int, [*]u8) callconv(.c) c_int,
+    libraries: [4]?*const anyopaque,
+    random: *const fn (*Vfs, c_int, [*]u8) callconv(.c) c_int,
+    sleep: *const fn (*Vfs, c_int) callconv(.c) c_int,
+    time: *const fn (*Vfs, *f64) callconv(.c) c_int,
+    last_error: ?*const anyopaque,
+};
+
+pub const File = extern struct { methods: ?*const Methods };
+
+pub const Methods = extern struct {
+    version: c_int,
+    close: *const fn (*File) callconv(.c) c_int,
+    read: *const fn (*File, [*]u8, c_int, i64) callconv(.c) c_int,
+    write: *const fn (*File, [*]const u8, c_int, i64) callconv(.c) c_int,
+    truncate: *const fn (*File, i64) callconv(.c) c_int,
+    sync: *const fn (*File, c_int) callconv(.c) c_int,
+    size: *const fn (*File, *i64) callconv(.c) c_int,
+    lock: *const fn (*File, c_int) callconv(.c) c_int,
+    unlock: *const fn (*File, c_int) callconv(.c) c_int,
+    reserved: *const fn (*File, *c_int) callconv(.c) c_int,
+    control: *const fn (*File, c_int, ?*anyopaque) callconv(.c) c_int,
+    sector: *const fn (*File) callconv(.c) c_int,
+    device: *const fn (*File) callconv(.c) c_int,
+};
 
 /// What a column of a row holds (sqlite3.h, "Fundamental Datatypes").
 pub const Type = enum(c_int) { integer = 1, float = 2, text = 3, blob = 4, null = 5 };
@@ -61,6 +100,8 @@ extern fn sqlite3_column_blob(statement: *Statement, column: c_int) ?*const anyo
 extern fn sqlite3_bind_blob(statement: *Statement, index: c_int, bytes: ?*const anyopaque, len: c_int, destructor: ?*const anyopaque) c_int;
 extern fn sqlite3_extended_errcode(db: ?*Db) c_int;
 extern fn sqlite3_file_control(db: *Db, name: ?[*:0]const u8, op: c_int, arg: ?*anyopaque) c_int;
+extern fn sqlite3_db_filename(db: *Db, name: [*:0]const u8) ?[*:0]const u8;
+extern fn sqlite3_filename_journal(name: [*:0]const u8) [*:0]const u8;
 extern fn sqlite3_db_readonly(db: *Db, name: ?[*:0]const u8) c_int;
 
 pub const Error = error{
@@ -115,6 +156,16 @@ pub fn code(db: *Db) c_int {
 /// A file control on the main database file: `op` one of the `fcntl_` operations.
 pub fn fileControl(db: *Db, op: c_int, arg: *c_int) Error!void {
     if (sqlite3_file_control(db, "main", op, arg) != ok) return error.Sqlite;
+}
+
+/// Whether there is a file of the main database's journal.
+pub fn hasJournal(db: *Db) Error!bool {
+    var vfs: *Vfs = undefined;
+    const path = sqlite3_db_filename(db, "main") orelse return error.Sqlite;
+    if (sqlite3_file_control(db, "main", fcntl_vfs_pointer, @ptrCast(&vfs)) != ok) return error.Sqlite;
+    var is: c_int = 0;
+    if (vfs.access(vfs, sqlite3_filename_journal(path), 0, &is) != ok) return error.Sqlite;
+    return is != 0;
 }
 
 /// Whether the main database file is open for reading only: asked for so, or its file
