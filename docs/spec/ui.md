@@ -154,7 +154,7 @@ One vocabulary for what a control asks, in two groups.
 | Group | Actions | Goes to |
 |---|---|---|
 | Interface, built | `menu`, `browser`, `next` (a value: how many, negative towards the start), `activate`, `load_first`, `load_second`, `go_up`, `go_down`, `go_left`, `go_right`, `object_next`, `object_previous`, `section_next`, `section_previous`, `view_next`, `view_previous`, `page_next`, `page_previous`, `back`, `home` | the model |
-| Interface, proposed | `search`, `profile` (a number), `profile_next`, `source_first`, `source_second`, `source_network`, `details`, `prepare_add`, `prepare_show`, `time_mode`, `increase`, `decrease`, `eject` (a socket), `pair`, `keyboard`, `standby` | the model |
+| Interface, proposed | `search`, `profile` (a number), `profile_next`, `source_first`, `source_second`, `source_network`, `details`, `prepare_add`, `prepare_show`, `time_mode`, `waveform`, `increase`, `decrease`, `eject` (a socket), `pair`, `keyboard`, `standby` | the model |
 | A deck's, proposed | Core's deck controls ([control.md](control.md)): a deck, a control, its level or value | that deck, as an effect |
 
 | Action | Does |
@@ -176,6 +176,7 @@ One vocabulary for what a control asks, in two groups.
 | `increase`, `decrease` | change the selected row's value a step; nothing on a target with no value |
 | `details` | asks for the chosen row's own page, where [it has one](#pages-that-are-not-files-proposed) (proposed) |
 | `source_first`, `source_second`, `source_network`, `prepare_add`, `prepare_show`, `time_mode` | named for the controls that will ask them. What each does is not stated yet |
+| `waveform` | with the decks alone, the lanes' waveform or their spectrogram, whichever they do not show: [what a lane shows](#what-a-lane-shows-proposed). Nothing with anything over the decks |
 | `keyboard` | puts the on-screen keyboard up or down for the focused text field, whatever its setting |
 
 The keys, one table in Core. Built for a controller's keyboard, but for the
@@ -200,7 +201,7 @@ proposed: it differs where its system or its own menus have a key already.
 
 A controller's browse encoder sends `next` with its steps, towards the start when negative, its
 push `activate`, and its LOAD 1 and LOAD 2 `load_first` and `load_second`. Proposed: its BACK
-sends `back`, and with SHIFT `home`. Decided, not built: SHIFT with LOAD 1 or LOAD 2 is `profile` 1 or 2.
+sends `back`, and with SHIFT `home`; SHIFT with the encoder's push is `waveform`. Decided, not built: SHIFT with LOAD 1 or LOAD 2 is `profile` 1 or 2.
 
 On a desktop these keys are the model's only while the painted view has the keyboard's
 focus, but for `search` and the two of the views. The step says which view was asked for and
@@ -305,6 +306,19 @@ nothing at all.
 | Is not | a move of the playhead, which stays on its line, nor of the overview strip, which always shows the whole track |
 | Needs | a track's rows kept whole: a deck's window about the playhead holds too few for the wider sizes |
 
+### What a lane shows (proposed)
+
+Each deck's lane on the playback screen shows its track's waveform or its
+[spectrogram](spectrogram.md), by the setting
+[`display.waveform`](settings-store.md#the-rows-added), one for every deck.
+
+| | |
+|---|---|
+| Asked by | the row `WAVEFORM` of the menu's DECK tab, as any choice's, and the action `waveform` |
+| The same for both | the playhead, the grid, the points, the loop and the [zoom](#the-lanes-zoom-proposed) |
+| A track with no spectrogram | the lane says so. One that is being made fills [as it is made](spectrogram.md#when-it-is-read-and-when-it-is-made); one that gets none on this player stays so |
+| Is not | of any other drawing of a track or a sample: the strip, a browser's row, the edit screen at every size and a jog show the waveform whatever is chosen |
+
 ### The menu
 
 Built: the menu's content is the target's. It says how many rows each tab has (`tab_rows`),
@@ -312,8 +326,8 @@ and a press on a row leaves as a `row` effect. Proposed:
 
 The settings menu is made from [the settings table](settings.md): a tab for each
 `Row.tab`, a row for each setting that applies to this device, its words from the row's
-label, unit and its value as the table writes it. A setting turned where it is seen has no
-tab and no row here: `display.scale` is the one. A target adds rows that only say
+label, unit and its value as the table writes it. A setting whose value is turned where it is
+seen has no tab and no row here: `display.scale` is the one. A target adds rows that only say
 something (its build, its addresses), as data.
 
 | Kind | `activate` | `increase`, `decrease` |

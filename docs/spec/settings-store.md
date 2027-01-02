@@ -265,7 +265,7 @@ is on the screen and not only in a log.
 |---|---|
 | `Row.owner`: `drive`, the default, `player`, or `both` for the mixer's seven. `Settings` is taken for a drive or for the player, its rows and those that are both's in its `Values` and its file, and for the player's with the count of drive sockets, 1 or more, as the decks' count is given | a player's own settings are rows like any other, in one table. `scope` stays what it is, how many values a row has: a player's row has one |
 | `Row.applies`: the device kinds a row means something to | one table for every program; a program reads, keeps and writes every row, and acts on those that apply to it |
-| `Row.tab`: the menu tab a row is under, none for a setting turned where it is seen, and the table's order its order | the menu is made from the table ([ui.md](ui.md#the-menu)) |
+| `Row.tab`: the menu tab a row is under, none for a setting whose value is turned where it is seen, and the table's order its order | the menu is made from the table ([ui.md](ui.md#the-menu)) |
 | `Values.changed(a, b)`: the rows that differ | a holder is sent the rows that moved and no others |
 | the names `.zlktr`, `settings.conf` and `drive.conf` in `constants.drive`, the second in place of `settings_file`'s `deck.conf`; `system.conf`, which is on no drive, and the waits in `constants.settings` | each name and number once |
 | `files.whole` given the folder a file is in, which it syncs in place of the root | a file in `.zlktr/` is written whole as one at the root is |
@@ -284,6 +284,7 @@ The defaults are first values.
 | `jog.brightness` | integer, 1 to 5 | 3 | a device with jog displays | each jog display's backlight, by its controller's five levels; 3 is what is sent today |
 | `lights.brightness` | choice: `dim`, `bright` | `bright` | a device with lights | the keys' and pads' lights, by each controller's own level field or flag. Two levels are what every controller has in common: based on the firmware's analysis a jog's key lights are full or half, and the decks' controller's level field has two levels that differ |
 | `display.scale` | choice of six, in the order of [the lanes' zoom](ui.md#the-lanes-zoom-proposed) | 10 ms a pixel, as drawn today | a device that draws lanes | how much of a track a lane shows, one for every deck ([ui.md](ui.md#the-lanes-zoom-proposed)). Turned at the deck screen, so it has no menu row |
+| `display.waveform` | choice: `waveform`, `spectrogram` | `waveform` | a device that draws lanes | what a lane of the playback screen shows of its track, one for every deck ([ui.md](ui.md#what-a-lane-shows-proposed)) |
 | `pointer.speed` | integer, 1 to 9 | 5 | a controller | how far a pointing device rolls to move the selection a place, 9 the least. 5 is `constants.ui.motion_step` counts; the other values' counts are to be set with the owner's hand on the ball |
 | `keyboard.onscreen` | choice: `auto`, `always`, `never` | `auto` | a device with a touch panel | when the on-screen keyboard comes up ([ui.md](ui.md#text-and-the-on-screen-keyboard-proposed)) |
 

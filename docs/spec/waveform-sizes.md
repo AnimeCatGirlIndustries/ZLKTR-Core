@@ -119,7 +119,6 @@ and leaves of it 3 min 13 s with the spectrogram at 25 steps a second, and 2 min
 |---|---|
 | Whether the two closest sizes of the lane are sharp enough at 200 rows a second | the owner, at the unit. In drawings the second closest was as the audio itself gives it, and the closest about 7 pixels of 256 off |
 | The bands, and the weight in the spectral value | measured on music, in [waveform.md](waveform.md#open) |
-| By which control the spectrogram is chosen for the lane, and where the choice is kept | the interface and the design. A [setting](settings.md) is proposed |
 | What is free in the player's memory, for the 20 MiB | read on the unit |
 | What the bands and the value cost on the player | timed on the unit |
 

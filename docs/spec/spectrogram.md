@@ -5,7 +5,7 @@ lane; and it is kept, on the drive and in memory, as part of the track's data. T
 
 **The form is not fixed** until the making of one transform and the unpacking of a screen's blocks are timed on the unit. How many steps a second it has is
 open until then: 25 is the first value and 50 the second candidate. One of them is taken, and the other goes from this page. Where a number below depends on it, both stand, the one for 50 in brackets.
-How it is drawn is the umbrella's `docs/design/waveform.md`. It is for a deck's lane alone: the edit screen and every picture of a whole track are always [a waveform](waveform-sizes.md).
+How it is drawn is the umbrella's `docs/design/waveform.md`. It is for a lane of the playback screen alone, where [`display.waveform`](ui.md#what-a-lane-shows-proposed) chooses it. The other pictures of a track are [waveforms](waveform-sizes.md).
 
 ## What it holds
 
