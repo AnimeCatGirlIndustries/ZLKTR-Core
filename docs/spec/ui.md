@@ -168,14 +168,14 @@ One vocabulary for what a control asks, in two groups.
 | `home` | the decks, whatever is over them; with the decks alone, nothing |
 | `search` | the browser with its search field selected. Nothing until the library's search exists |
 | `profile` | asks for the profile of that number: in essence a drive, with its own prepare playlist, selected playlist, place in the folders and view. The number is its socket's (proposed). Nothing is built for it |
-| `profile_next` | asks for the next profile there is, by number, round (proposed) |
+| `profile_next` | asks for the next profile there is, by number, round: [which that is](profiles.md#the-keys) (proposed) |
 | `increase`, `decrease` | change the selected row's value a step; nothing on a target with no value |
 | `details` | asks for the chosen row's own page, where [it has one](#pages-that-are-not-files-proposed) (proposed) |
 | `source_first`, `source_second`, `source_network`, `prepare_add`, `prepare_show`, `time_mode` | named for the controls that will ask them. What each does is not stated yet |
 | `keyboard` | puts the on-screen keyboard up or down for the focused text field, whatever its setting |
 
-The keys, one table in Core. Built for a controller's keyboard, but for `search`, the
-profiles, `keyboard` and `decrease` and `increase`, which are proposed. A Mac's column is
+The keys, one table in Core. Built for a controller's keyboard, but for the
+profiles, which are decided and not built, and `search`, `keyboard` and `decrease` and `increase`, which are proposed. A Mac's column is
 proposed: it differs where its system or its own menus have a key already.
 
 | Action | A controller's keyboard | A Mac |
@@ -196,7 +196,7 @@ proposed: it differs where its system or its own menus have a key already.
 
 A controller's browse encoder sends `next` with its steps, towards the start when negative, its
 push `activate`, and its LOAD 1 and LOAD 2 `load_first` and `load_second`. Proposed: its BACK
-sends `back`, with SHIFT `home`, and SHIFT with LOAD 1 or LOAD 2 is `profile` 1 or 2.
+sends `back`, and with SHIFT `home`. Decided, not built: SHIFT with LOAD 1 or LOAD 2 is `profile` 1 or 2.
 
 On a desktop these keys are the model's only while the painted view has the keyboard's
 focus, but for `search` and the two of the views. The step says which view was asked for and
@@ -411,7 +411,7 @@ proposed.
 | `standby` | the target |
 | `view` | a desktop's program: a view its own controls show, asked for by a key |
 | `selected` | a desktop's program: the target the selection was moved to by an input that is not the cursor's own |
-| `profile` | the settings' keeper: a profile's number. Reserved with its action |
+| `profile` | the settings' keeper: a profile's number, or the next, which [the keeper works out](profiles.md#the-keys). It answers also where nothing changed, so that the screen can say so; that answer, an input, is not written yet (proposed). Reserved with its action |
 | `tick_at` | the caller: when the model next needs the time (a deck's panel becoming whole or beginning to go, the pairing box's end, the end of what a question says when it ended). Said by every step beside its effects, in place of the last one said. The frames between, while a panel grows or goes, are the drawing's. None, and the caller needs no timer |
 
 Proposed: the settings store's keeper is sent no value: it reads the published model's `settings`
@@ -515,6 +515,6 @@ Proposed:
 | No text field exists yet; the first is the library's search | the prepared drive in the library's order of work ([library.md](library.md#9-order-of-work)). Until then the field and the keyboard are checked by Core's tests and a picture of a field made for the test |
 | One keyboard layout: which characters a key makes is the target's, and a controller has only a US layout until a setting names another | a row, when a second layout is wanted |
 | A pointing device's numbers are unmeasured: the counts that move the selection a place and the least time between two motions sent for motion alone are provisional constants. The first is a constant until the settings row `pointer.speed` has a place ([the plan](../ui-plan.md#decisions-for-the-owner), decision 7) | the owner's hand on the unit and, for the time between motions, its counters with the ball rolling; that decision |
-| How a profile is chosen, kept and shown: its keys and its action are reserved | its own proposal, agreed with the settings store and the library |
+| A profile's keys and action are reserved and not built: [which is chosen](profiles.md#which-is-chosen) and [what comes in force](settings-store.md#the-chosen-drive) are written, the input that says how the asking ended is not | that input, written with the action |
 | The contract has no checked entry for a number from outside the library: an `Input` whose tag or enum is out of range, or a `Listing` of more than `constants.browser.rows_most` rows, is a caller's fault | a checked entry from bytes, with the first caller that is not Zig |
 | The keys not settled are first values | the owner's use |

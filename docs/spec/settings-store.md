@@ -97,7 +97,8 @@ drive is chosen, as soon as every socket before it is known to have none: one th
 refused or stuck. A socket still being checked or mounted is waited for, all of them together
 for at most `constants.settings.settle_ms` (proposed 2,000, to be set from the longest mount
 measured), so that two drives in at a start give the same choice every time. After that wait
-the first present drive in the same order is chosen. A desktop chooses none: it edits the
+the first present drive in the same order is chosen. A profile that a person chooses meanwhile stands, and the
+start chooses none. A desktop chooses none: it edits the
 file of the drive a person opened.
 
 Each time the choice changes the keeper's generation moves. The model's settings
@@ -106,8 +107,9 @@ present generation, so a change made before a drive was chosen is never taken fo
 made after.
 
 **The program started again alone is not a start.** The chosen profile, the values in force but for the mixer's, and those that wait are kept in a file that ends with the
-power, under `/run` on the player. The keeper writes it whole when the choice or a value in force changes, and the next program
-reads it before it looks at a drive. So a program that ends in the middle of a set comes back with the same profile, and keeps a change that is not yet
+power, under `/run` on the player. The keeper writes it whole when the choice, a value in force or what is in a socket changes, and the next program
+reads it before it looks at a drive. It has the socket the chosen drive was last in too, and the identity of the drive in each other socket, so that the next profile is counted from the
+right place and a copy of the chosen drive in another socket is not taken for its return. So a program that ends in the middle of a set comes back with the same profile, and keeps a change that is not yet
 on its drive, a row that waits and a drive that was pulled. With that file gone or unreadable it is a start. Where the file lies is the consumer's.
 
 The mixer's rows in force are not in that file, for the mixer may keep what it was last given: on the XDJ-XZ they are read from the
