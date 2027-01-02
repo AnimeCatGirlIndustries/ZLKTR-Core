@@ -20,10 +20,20 @@ A page is **built** or **proposed**. Those marked below are proposed, and no pro
 | [units.md](spec/units.md) | frames, time, musical time, tempo, colour, identities |
 | [refusal.md](spec/refusal.md) | the words for what is refused |
 | [grid.md](spec/grid.md) | a track's beat grid |
-| [timing.md](spec/timing.md) | time signatures, clocks, the audio's clock against the processor's, and who is master |
 | [text.md](spec/text.md) | text held in a value |
 | [sort-key.md](spec/sort-key.md) | text folded to a key that sorts |
 | [realtime.md](spec/realtime.md) | the ring and the published value, lifetimes, what a hot path may call |
+
+## Musical time
+
+| Page | Is about |
+|---|---|
+| [bars.md](spec/bars.md) | a time signature, and where a track's bars begin |
+| [clock.md](spec/clock.md) | a clock as a value: a tempo, and a beat at a moment |
+| [clock-board.md](spec/clock-board.md) | a program's clocks side by side, for its threads |
+| [audio-clock.md](spec/audio-clock.md) | the audio's clock against the processor's, and where each stream is on it |
+| [master.md](spec/master.md) | which deck is the master, and which clock each follower follows |
+| [clock-join.md](spec/clock-join.md) | the speed that keeps a deck to a clock, and how it is brought in |
 
 ## A deck
 

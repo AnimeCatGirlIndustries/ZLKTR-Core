@@ -1,6 +1,5 @@
 //! A deck kept to a clock: the speed of its next block, so that its track's beats fall on the
-//! clock's, and how it is brought in from elsewhere in the beat. docs/spec/timing.md, A deck
-//! kept to a clock.
+//! clock's, and how it is brought in from elsewhere in the beat. docs/spec/clock-join.md.
 //!
 //! The speed comes from the two tempos and the distance from the two places, each worked out
 //! anew for every block, so nothing adds up. Integers only, and a constant amount of work.

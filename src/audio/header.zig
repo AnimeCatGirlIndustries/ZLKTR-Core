@@ -48,7 +48,7 @@ pub const Header = union(enum) {
         };
     }
 
-    /// The audio key's region (docs/spec/audio-key.md) in a file of `file_bytes`: a WAV's
+    /// The audio key's region (docs/spec/audio.md) in a file of `file_bytes`: a WAV's
     /// or an AIFF's audio bytes that are present; a FLAC's or an MP3's from its first frame of
     /// audio to the tags at the file's end, which are looked for through `source` (`readAt`, as
     /// `parse`'s) in at most three short reads.

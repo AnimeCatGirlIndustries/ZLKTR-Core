@@ -12,13 +12,14 @@ its audio is [the audio readers'](audio.md) to find. The type is [`AudioKey`](un
 | Definition | Here |
 |---|---|
 | spec:audio/fingerprint#bounded "At most three pieces are read, however long the file is" | `plan` gives at most `constants.audio_key.windows` |
-| spec:audio/fingerprint#audio-changes-it "a file cut short each have another" | the region given is what is present in the file, not what a chunk's header says, and its length is hashed |
-| spec:audio/fingerprint#not-a-checksum "does not prove a copy whole" | nothing here reads between the windows. A copy is checked by [a hash of the whole file](library.md#1-when-two-files-hold-the-same-audio) |
+| spec:audio/fingerprint#audio-changes-it "and a file cut short each have another" | the region's length is hashed. The caller gives the region that is present, as `Header.region` does |
+| spec:audio/fingerprint#not-a-checksum "does not prove a copy whole" | nothing here reads between the windows. A hash of the whole file, for one that is sent, is [proposed](library.md#1-when-two-files-hold-the-same-audio) |
 | spec:audio/fingerprint#never-changed "What rule 1 gives for a file does not change" | the vectors in `src/audio_key.zig` |
 
-The code has one rule, number 1. The number is not in a key: whoever stores keys stores it beside
-them, as [a store](store.md#the-columns-built), [a pack](pack.md#an-entry) and
-[a reference to a track](track-reference.md) do.
+The code has one rule, number 1. The number is not in a key.
+[A reference to a track](track-reference.md) has it beside the key,
+[a store](store.md#the-columns-built) says it by the name of its form, and
+[a pack](pack.md#an-entry) by the layout of an entry's head.
 
 ## Interfaces
 
@@ -28,6 +29,7 @@ them, as [a store](store.md#the-columns-built), [a pack](pack.md#an-entry) and
 | `reader` | anything with `readAt(offset: u64, buffer: []u8) error{ReadFailed}!usize`, chosen at compile time. Offsets are from the file's beginning, and it gives fewer bytes than were asked for only at the file's end |
 | `scratch` | the caller's, `window_bytes` long, used during the call and not kept |
 | `plan(len)` | the windows of a region that long, and how many there are, for a caller that reads them itself. Each is a `Span` from the region's beginning |
+| Called by | no program yet |
 | `ReadFailed` | the reader's |
 | `Truncated` | the file ended inside the region: the region is not this file's |
 
@@ -49,15 +51,23 @@ them, as [a store](store.md#the-columns-built), [a pack](pack.md#an-entry) and
 
 ## How it is checked
 
-The tests beside the code: the windows of short and long regions, the hash made step by step, a copy
-behind a longer header, stems that are silent at their start, a region the file does not hold, and the
-vectors.
+The tests beside the code:
+
+- the windows of a region: whole when short, start, middle and end when long
+- a key is the hash of the length and then the windows, in file order
+- a key survives a retag and a move, and tells apart stems silent at their start
+- a region the file does not hold is refused, and an empty one has a key
+- vectors
+
+Which bytes the region is, with tags put behind it, is held by
+[the audio readers'](audio.md#how-it-is-checked).
 
 ### Vectors
 
-The six are the [definition's cases](../../../docs/specs/audio/fingerprint.md#cases) 1 to 6, and were
-checked by a second implementation, written from the text alone. A case's file is its region's offset
-and length together, in bytes, made by this generator. The offset is 0 where the case names none. Its `salt` is the region's length modulo 251.
+The six are the [definition's cases](../../../docs/specs/audio/fingerprint.md#cases) 1 to 6, and
+were checked by a second implementation, written from the text alone. A case's file is as many bytes
+as its region's offset and length together, all made by this generator, whose `salt` is the region's
+length modulo 251.
 
 ```zig
 var x: u32 = 0x9E37_79B9 ^ salt;

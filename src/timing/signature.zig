@@ -1,5 +1,5 @@
 //! A time signature: how many units a bar has, how many of them one counted beat is, and
-//! how they are grouped. docs/spec/timing.md, A signature.
+//! how they are grouped. docs/spec/bars.md, A signature.
 //!
 //! A beat is what a grid and a clock count, and a tempo is beats a minute. A signature
 //! groups beats and changes no tempo. Integers only, and a constant amount of work.

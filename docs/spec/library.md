@@ -78,7 +78,7 @@ measured reads. The cache seldom waits for it ([track-cache.md](track-cache.md#t
 the whole file, says that a copy arrived whole, and is made when a file is sent. Neither is
 against forgery.
 
-**Its limit**, `not-a-checksum` of [the fingerprint](../../../docs/specs/audio/fingerprint.md#the-number): two files of one length that differ only outside the three
+**Its limit**, spec:audio/fingerprint#not-a-checksum: two files of one length that differ only outside the three
 pieces have one key.
 
 **A file a desktop has converted** has other bytes than its source. Its mark is to carry the

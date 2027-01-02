@@ -1,7 +1,6 @@
 //! The machine's audio clock against its processor's. They are two oscillators, so the
 //! line between them is measured, all the time, from what each stream of a device says: the
-//! frames it had played at its last period's end, and when that was. docs/spec/timing.md,
-//! Two clocks.
+//! frames it had played at its last period's end, and when that was. docs/spec/audio-clock.md.
 //!
 //! Streams of one machine run on one audio clock, so they have one rate; each began when
 //! its deck began it, so each has a place of its own: the clock frame its first frame is.

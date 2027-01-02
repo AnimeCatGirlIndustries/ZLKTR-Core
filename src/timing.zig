@@ -1,7 +1,7 @@
 //! Musical time: a time signature, and a clock as a value anyone can work a beat out of.
-//! docs/spec/timing.md.
 //!
-//! This file is the map: one line a file.
+//! This file is the map: one line a file. The documents are bars.md, clock.md,
+//! clock-board.md, audio-clock.md, master.md and clock-join.md, in docs/spec/.
 //!
 //!   signature  a bar: its units, how many a beat is, its groups, and a place in it
 //!   sections   where a track's signatures begin, and where in a bar a beat is

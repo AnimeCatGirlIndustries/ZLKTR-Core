@@ -19,6 +19,7 @@ After it come the [decoders](decoders.md) and the [conversion](convert.md).
 | spec:audio/files-that-play#wav-length-unsaid "has all the rest of the file for its audio" | `wav.parse` |
 | spec:audio/files-that-play#aiff-length "the fewer of the frames it states and the frames it has" | `aiff.parse` |
 | spec:audio/files-that-play#refused-by-name "A file is refused with one word" | `refusal`, one word an error |
+| spec:audio/fingerprint#tags-change-nothing "Writing, changing or removing a tag leaves it as it was" | `Header.region` and `tail.endOf` |
 
 Whether a rate plays, and a file that holds less than it states, are `form_file.refusalOf`'s: it is asked
 before a file is played or converted, and a library lists such a file all the same.

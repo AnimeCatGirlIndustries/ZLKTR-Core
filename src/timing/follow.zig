@@ -1,5 +1,4 @@
-//! Who is master, and which clock each follower follows. docs/spec/timing.md, The master
-//! and who follows.
+//! Who is master, and which clock each follower follows. docs/spec/master.md.
 //!
 //! One thread, the timing thread, sees what everyone asks and admits it: a follower follows
 //! what the state here says and not what it asked for, so two that ask at once cannot close

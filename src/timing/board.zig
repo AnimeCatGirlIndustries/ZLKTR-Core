@@ -1,6 +1,6 @@
 //! The board: a program's clocks side by side, each written by one thread and read by any,
 //! with who is master and who follows what, and where each stream is on the audio clock.
-//! docs/spec/timing.md, The board.
+//! docs/spec/clock-board.md.
 //!
 //! Every value on it is a `Published` one (rt/published.zig): a writer never waits, a read
 //! is one attempt, and no beat or tick is ever sent between threads, since a clock says

@@ -162,7 +162,7 @@ None yet.
 | Open | Decides it |
 |---|---|
 | The kinds of deck. Until then the kind's union and the stems are provisional | the owner |
-| How the timing is made from what is built: a clock there has a tempo in frames a beat of the audio clock and a signature of its own ([timing.md](timing.md)), where this has one `quantum` for the whole instrument. And the unit of a tempo that crosses to a machine with another audio clock ([conventions](../../../docs/specs/conventions.md#open)) | the shared clock, and that work |
+| How the timing is made from what is built: a clock there has a tempo in frames a beat of the audio clock and a signature of its own ([clock.md](clock.md)), where this has one `quantum` for the whole instrument. And the unit of a tempo that crosses to a machine with another audio clock ([conventions](../../../docs/specs/conventions.md#open)) | the shared clock, and that work |
 | Whether what is said of a deck is also what a desktop's own decks are, so that one reader serves both | the desktop's decks |
 | How a port and a clock are named, so that a new machine adds none here | the first second machine |
 | Which fields change often enough to be sent apart from the rest: position, a few times a second | the tree's `events` |

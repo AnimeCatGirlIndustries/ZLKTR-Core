@@ -1,5 +1,5 @@
 //! A track's bars: where its time signatures begin, and where in a bar a beat is.
-//! docs/spec/timing.md, A track's bars.
+//! docs/spec/bars.md, A track's sections.
 //!
 //! A section is counted in beats of its grid, never in frames, so what moves a track's
 //! frames leaves its bars at the same sound. Integers only, and a constant amount of work.

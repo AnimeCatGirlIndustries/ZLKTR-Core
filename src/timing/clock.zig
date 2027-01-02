@@ -1,6 +1,6 @@
 //! A clock of musical time as a value: a tempo, and a beat at a moment of the machine's
 //! audio clock. Whoever holds one can say the beat at any moment, so nothing ticks between
-//! threads and a reading missed loses nothing. docs/spec/timing.md, A clock.
+//! threads and a reading missed loses nothing. docs/spec/clock.md.
 //!
 //! Integers only; no clock is read here. Each function is a constant amount of work, in
 //! 128-bit integers, exact on a 32-bit target.

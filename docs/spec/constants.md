@@ -8,13 +8,12 @@ bounds and where it comes from. The values are not repeated here.
 
 ## Implements
 
-No definition of its own. A constant that a definition fixes is cited by the page of the part that
-uses it.
+None. A constant that a definition fixes is cited by the page of the part that uses it.
 
 ## Interfaces
 
-A group is a `struct` in the file, for one part of the library. Its comment names the part's page,
-which says what the numbers mean there.
+A group is a `struct` in the file, for one part of the library. Its comment names the part's pages.
+`time`, which is conversions alone, has none.
 
 What may be declared there:
 
@@ -31,21 +30,22 @@ What may be declared there:
 
 - A constant marked `PROVISIONAL` waits on a decision in [the plan](../plan.md#not-decided). It is
   declared all the same, so that the decision changes one line.
-- One called a first value or a choice has nothing outside it that fixes it, and is changed where a
-  measurement or a trial says so.
-- A format fact that changes is another form of what is stored: its group says which number or name
-  tells the two apart.
+- One called a first value or a choice rests on no hardware and on no other's format. It is changed
+  where a measurement or a trial says so, and a definition that states it is changed with it.
+- A format fact that changes is another form of what is stored, and what is stored has to say which
+  it is: by the number of a form or a layout where the group has one, else as the part's page says.
 
 ## Limits and budgets
 
-Every one is known when the library is compiled, and takes no room or time at a run but where a table
-is made from it.
+Every one is known when the library is compiled. Only the tables made from them take room.
 
 ## How it is checked
 
-No check finds a number that is declared twice: that is a review's. What a constant makes is held by
-its part's vectors, and by the tests beside the code.
+Only a review finds a number that is declared twice. What a constant makes is held by its part's
+vectors and tests. Beside the constants is one test, "the tempo limits are a range".
 
 ## Open
 
-Nothing.
+| Open | Settled by |
+|---|---|
+| The seed of a hash, 0, is written out in `src/store.zig` and `src/list/file.zig` too | the next change of either |

@@ -4,15 +4,16 @@
 //!
 //! What is here is a fact of a FORMAT (what is stored on a drive or sent between devices)
 //! or of the SYSTEM (true on every device that takes part). A fact of one MACHINE (how many
-//! decks, lanes, the audio rate, a page, a queue's length) is never here: it is the
-//! program's, and reaches the library's generic types as a compile-time parameter.
+//! decks, lanes, the audio rate, a page, a queue's length) is the program's, and reaches the
+//! library's generic types as a compile-time parameter. It is here only where a second
+//! program must agree with it, and is then said to be whose it is.
 //!
 //! Each value says what it bounds and where it comes from. `PROVISIONAL` marks one that a
 //! decision still open may change; docs/plan.md lists them, "Not decided".
 const std = @import("std");
 
 /// How far the audio readers look (audio/), and what a file must be for a deck to play
-/// it. docs/spec/audio.md.
+/// it. docs/spec/audio.md, docs/spec/convert.md.
 pub const audio = struct {
     /// Chunks of a WAV or an AIFF looked at, by the header readers, the picture find and
     /// the tag readers alike. A file with more before what is looked for is refused.
@@ -75,7 +76,7 @@ pub const tags = struct {
     pub const picture_mime_bytes = 64;
 };
 
-/// A track's defined points. docs/spec/points.md.
+/// A track's defined points. docs/spec/marks.md.
 pub const points = struct {
     /// Hot cues and saved loops a track may define. Serato's format, which the first
     /// markers are read from, has eight of each.
@@ -115,7 +116,7 @@ pub const tempo = struct {
     pub const max_bpm = 999;
 };
 
-/// A time signature, as a grid's section stores it. docs/spec/timing.md.
+/// A time signature, as a grid's section stores it. docs/spec/bars.md.
 pub const signature = struct {
     /// The most units in a bar, and the shortest note a unit is.
     pub const max_count = 32;
@@ -125,7 +126,7 @@ pub const signature = struct {
 };
 
 /// A deck kept to a clock: first values, but for the lengths a slide has.
-/// docs/spec/timing.md.
+/// docs/spec/clock-join.md.
 pub const sync = struct {
     /// The beats of the clock a slide into the beat can take, the first the one it begins as.
     pub const slide_beats = [_]u8{ 8, 16, 32, 4 };
@@ -141,7 +142,8 @@ pub const sync = struct {
     pub const near_frames = 4_096;
 };
 
-/// Waveforms, as they are kept. docs/spec/waveform.md.
+/// Waveforms, as they are kept. docs/spec/waveform.md; a column's bands,
+/// docs/spec/waveform-bands.md; its small picture, docs/spec/waveform-value.md.
 pub const waveform = struct {
     /// Bytes in one column: a peak and three band levels.
     pub const column_bytes = 4;
@@ -212,6 +214,7 @@ pub const audio_key = struct {
 pub const arrow = struct {
     /// Room for the file's footer, or for a batch's head, in bytes.
     pub const metadata_bytes = 32 * 1024;
+    /// The most columns of a table.
     pub const columns_most = 96;
     /// A table's most rows: a track's number is below it.
     pub const rows_most = 1 << 24;
@@ -262,7 +265,8 @@ pub const sort_key = struct {
     pub const max_table_bytes = 32 * 1024;
 };
 
-/// A drive's settings file, at its root. docs/spec/drive.md says what else is proposed for a drive.
+/// A drive's settings file, at its root. docs/spec/config-file.md; where it lies,
+/// docs/spec/drive.md.
 pub const drive = struct {
     pub const settings_file = "deck.conf";
     /// The longest settings file read. The deck's configuration plan.
@@ -273,6 +277,7 @@ pub const drive = struct {
 pub const list = struct {
     /// The number of the form that a list's file is written in. Another is not read.
     pub const form = 1;
+    /// The most entries of a list.
     pub const entries_most = 500;
     /// Every entry's paths together, a drive's own copies' among them.
     pub const paths_bytes = 64 * 1024;
@@ -303,7 +308,8 @@ pub const files = struct {
     pub const path_bytes = 4096;
 };
 
-/// 9P2000 between devices. docs/spec/ninep.md.
+/// 9P2000 between devices. docs/spec/ninep.md; the port, docs/spec/discovery.md; the code a
+/// person types, docs/spec/pairing.md.
 pub const ninep = struct {
     pub const version = "9P2000";
     /// The least message size ever accepted: one page of a deck's arena and its header must
@@ -394,7 +400,8 @@ pub const time = struct {
     pub const ms_per_s = std.time.ms_per_s;
 };
 
-/// The interface's sizes and times (docs/spec/ui.md).
+/// The interface's sizes and times. docs/spec/ui.md, docs/spec/selection.md,
+/// docs/spec/question.md.
 pub const ui = struct {
     /// One input: its time, its tag and twelve bytes.
     pub const input_bytes = 24;

@@ -11,7 +11,7 @@ the marks on a lane are worked out from. Whole numbers only.
 | Definition | Here |
 |---|---|
 | spec:conventions#frames-a-beat, spec:conventions#integers | a tempo is frames a beat, and every answer is exact in 128-bit integers |
-| spec:conventions#beat, spec:conventions#bar, spec:conventions#four-four | the anchors count beats, and the sections they carry say the bars ([timing.md](timing.md#a-tracks-bars)). None stated is 4/4 from beat 0 |
+| spec:conventions#beat, spec:conventions#bar, spec:conventions#four-four | the anchors count beats, and the sections they carry say the bars ([bars.md](bars.md#a-tracks-sections)). None stated is 4/4 from beat 0 |
 | spec:deck/loop#beats-make "that many beats of the grid long", spec:deck/loop#beats-tempo-alone, spec:deck/loop#beats-no-grid, spec:deck/loop#beats-past-end | `loopOf` |
 | spec:deck/loop#of-beats-by-length | `expOf` |
 | spec:deck/beat-jump#far, spec:deck/beat-jump#there-and-back, spec:deck/beat-jump#no-grid | `frameOn` |
