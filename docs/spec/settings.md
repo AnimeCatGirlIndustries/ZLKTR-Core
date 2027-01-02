@@ -1,50 +1,53 @@
-# The settings table
+# The settings' table
 
-[`src/settings.zig`](../../src/settings.zig). The rows of a drive's `deck.conf`, defined once
-for every program that reads or writes the file. The file's form is
-[config-file.md](config-file.md); `Settings(decks)` is the table its `Codec` takes.
+Status: Built.
+Source: `src/settings.zig`.
 
-| Caller | For |
+A player's settings as one table, for every program that reads, writes or shows them. Each is a row of data:
+a new setting is a line. What each setting means, and when it is kept, is
+[its definition](../../../docs/specs/drive/settings.md). The file they are kept in is read and written by
+[config-file.md](config-file.md).
+
+## Implements
+
+| Definition | Here |
 |---|---|
-| `zlktr-xz`, `src/deck/disk/preferences.zig` | `Settings(decks)` at the board's count of decks: `deck.conf` read and written |
-| `src/control/vinyl.zig` | the `vinyl.*` rows: their names, defaults and greatest values |
-| `src/control/tempo.zig` | the `tempo.range` row: its options and default |
+| spec:drive/settings "### A player's" | `rows`: each name, kind, span, default and scope of that table |
+
+## Interfaces
 
 | Part | Is |
 |---|---|
-| A row | name (`group.key`), kind, default, scope (one, or one a deck), label and unit. A new setting is a line |
-| A value | 32 bits: an integer as itself, a boolean as 0 or 1, a choice as its option's place in the row's list |
-| Kinds | those a row uses: `integer` (min, max), `boolean` (`on`, `off`), `choice` (options as data, each a name and an optional integer; a file holds the name, a program the place. A list may change from one build to the next, and nothing is kept for an earlier one: a place means something only inside one build. A program that matches a list of its own to a row's by place checks it at compile time). A kind comes with its first row: `set`, `colour` |
-| Decks | how many values a setting of a deck's scope has is the program's (a machine fact), the table's parameter |
-| Checked at compile time | names unique; every default a value its kind takes |
-| A board's own options | where a choice's options are the hardware's (a mixer's curves), they travel as data in its row, never as cases here |
+| `Row` | `name`, as the file spells it; `kind`; `default`; `scope`, `.one` for the machine or `.deck` for each deck; `label` and `unit`, for a screen |
+| `Kind` | `.integer`, from `min` to `max`; `.boolean`, written `on` or `off`; `.choice`, one of a list |
+| `Option` | of a choice: its name in the file, and the number that it stands for where it stands for one, such as its decibels |
+| `rows` | every setting |
+| `valid(kind, value)` | whether a value is one that the kind takes |
+| `Settings(decks)` | the table for a program with that many decks, 1 to 8, in the form that `config_file.Codec` takes: `find`, `parseValue`, `formatValue`, `max_value_bytes` and `Values` |
+| `Values` | each row's value, for each deck. One for the machine uses the first. `defaults()`; `set(row, deck, value)`, no deck being all of them |
 
-## The rows
+## Behaviour
 
-| Name | Kind | Default | Scope | Label | From |
-|---|---|---|---|---|---|
-| `vinyl.brake_ms` | integer, 0 to 5000 | 0 | deck | Brake (ms) | `zlktr-xz`'s controller; 0 to 5 s, 0 an exact cut |
-| `vinyl.start_ms` | integer, 0 to 5000 | 0 | deck | Start (ms) | the same |
-| `vinyl.lift_ms` | integer, 0 to 5000 | 100 | deck | Lift (ms) | `zlktr-xz`'s controls: a speed of one regained in this many ms when a hand lifts off the jog; 100 ms is a choice |
-| `vinyl.locked` | boolean | off | deck | Lock | `control.vinyl`: while on, the knob and a preset set none of the three |
-| `jog.display` | choice: `info`, `simple`, `artwork` | simple | one | Jog display | `zlktr-xz`'s jog display, one value for both jogs; `simple` is the mode of the other program's status frame kept from the unit |
-| `jog.end_warning` | boolean | on | one | Track end warning | a jog's ring blinks while its deck's track runs out ([deck.md](deck.md#a-decks-lights)), one value for both jogs |
-| `mixer.channel_fader_curve` | choice: `curve1`, `curve2`, `curve3` | curve2 | one | Channel fader curve | each `mixer.*` row is a field of the frame `zlktr-xz` writes to the unit's mixer (its `src/devices/links/mixer_frame.zig`; its links.md, "The mixer's settings"), a choice's options the field's values in their order; the defaults are the other program's, as its frame was recorded on the unit; the mixer's own values at its start are not measured ([ui-audit.md](../ui-audit.md), X3) |
-| `mixer.crossfader_curve` | choice: `curve1`, `curve2`, `curve3` | curve2 | one | Crossfader curve | the same |
-| `mixer.master_attenuator` | choice: `0db`, `-6db`, `-12db`, standing for 0, -6 and -12 dB | 0db | one | Master attenuator (dB) | the same |
-| `mixer.booth_attenuator` | choice: `0db`, `-6db`, `-12db` | 0db | one | Booth attenuator (dB) | the same |
-| `mixer.eq_curve` | choice: `equalizer`, `isolator` | equalizer | one | EQ curve | the same |
-| `mixer.master_eq` | choice: `master_out`, `master_out_and_booth`: which outputs the master equalizer acts on | master_out | one | Master EQ | the same |
-| `mixer.peak_limiter` | boolean | on | one | Peak limiter | the same |
-| `quantize` | boolean | on | one | Quantize | the QUANTIZE key, one for every deck ([deck.md](deck.md), "Quantize"); on is a choice |
-| `tempo.range` | choice: `6`, `10`, `16`, `50`, standing for the parts a hundred of the track's own speed the TEMPO slider asks at a stop | 10 | deck | Tempo range (%) | the TEMPO RANGE key, each deck's own ([deck.md](deck.md), "The tempo's range"); the ranges and 10 are a choice |
+- A value is 32 bits: a whole number as itself, `on` and `off` as 1 and 0, a choice as its option's place.
+- A place means something within one build alone. A file has the option's name. So a list may change from one
+  build to the next. A program that matches a list of its own to a row's by place checks it at compile time.
+- Two rows with one name, and a default that its kind does not take, do not compile.
+- An option whose meaning is a machine's, as a mixer's curves are, is data in its row, and never a case in
+  this code.
 
-A deck writes `deck.conf` a few seconds after a change, whole, by
-[drive.md](drive.md)'s sequence, and only under its write rule. What a person wrote in the
-file is kept by the rule of [config-file.md](config-file.md).
+## Limits and budgets
 
-## Gaps
+Finding a row walks the table once. Nothing allocates.
 
-| Gap |
-|---|
-| An option has no unit of its own: the row's unit stands for each of its options. The mixer's requirement lets an option carry a unit beside its integer ([requirements.md](../requirements.md)) |
+## How it is checked
+
+The tests beside the code: values read from a file and written back as they were; one deck's and every
+deck's; a value out of its span, and a word that is no option, refused.
+
+## Open
+
+| Open | Settled by |
+|---|---|
+| A whole number is read more widely than [the file's form](../../../docs/specs/drive/config-file.md) says: `+700`, `1_500` and `-0` are taken | `parseValue`, which is to take digits alone |
+| An option has no unit of its own: its row's stands for all of them | the first row whose options need it |
+| The mixer's own values when it starts are not measured. The defaults are what was recorded of its settings on the unit | a measure on the unit |

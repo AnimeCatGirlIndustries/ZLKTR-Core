@@ -1,5 +1,5 @@
 //! Text held in a value: kept past what it was read from, copied whole, pointing nowhere.
-//! docs/spec/browser.md, "Text held in a value".
+//! docs/spec/text.md.
 const std = @import("std");
 
 /// Text of at most `most` bytes. The bytes past `len` are zero, so two of the same text are
