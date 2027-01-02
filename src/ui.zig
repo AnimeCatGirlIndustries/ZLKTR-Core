@@ -9,6 +9,7 @@ pub const Model = model.Model;
 pub const step = model.step;
 pub const listed = model.listed;
 pub const refused = model.refused;
+pub const unheld = model.unheld;
 pub const adjusted = model.adjusted;
 pub const paired = model.paired;
 pub const questioned = model.questioned;

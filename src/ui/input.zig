@@ -44,13 +44,18 @@ pub const Action = enum(u8) {
     back,
     /// The decks, whatever is over them.
     home,
+    /// The first or the second source's drive let go, by a control kept down: `value` is 1 as
+    /// it goes down and 0 as it comes up, and the step times it
+    /// (`constants.ui.eject_hold_ms`).
+    eject_first,
+    eject_second,
 
     /// Whether a held key's repeats ask it again: a move does, and nothing that presses,
     /// puts up or closes.
     pub fn repeats(action: Action) bool {
         return switch (action) {
             .next, .go_up, .go_down, .go_left, .go_right, .object_next, .object_previous, .page_next, .page_previous => true,
-            .menu, .browser, .activate, .load_first, .load_second, .section_next, .section_previous, .view_next, .view_previous, .back, .home => false,
+            .menu, .browser, .activate, .load_first, .load_second, .section_next, .section_previous, .view_next, .view_previous, .back, .home, .eject_first, .eject_second => false,
         };
     }
 };
@@ -62,7 +67,8 @@ pub const Input = extern struct {
     _: [3]u8 = @splat(0),
     of: Of,
 
-    pub const What = enum(u8) { action, touch, motion, button, wheel, device, key };
+    /// A tick says only that it is as late as its time.
+    pub const What = enum(u8) { action, touch, motion, button, wheel, device, key, tick };
 
     /// Which field stands is `what`'s to say.
     pub const Of = extern union {
@@ -77,7 +83,8 @@ pub const Input = extern struct {
         bytes: [12]u8,
     };
 
-    /// `value` is how many, for `next`; 1 for the rest.
+    /// `value` is how many, for `next`; 1 going down and 0 coming up, for an action with a
+    /// hold; 1 for the rest.
     /// A control's level at its link's first reply is not an asking: its source sends none.
     pub const Asked = extern struct { action: Action, _: u8 = 0, value: i16 = 1 };
     /// Pixels of the view from its top left.
@@ -109,6 +116,11 @@ pub const Input = extern struct {
         var input: Input = .{ .at = at, .what = what, .of = .{ .bytes = @splat(0) } };
         @field(input.of, @tagName(what)) = value;
         return input;
+    }
+
+    /// The time alone: what a hold waits for.
+    pub fn tick(at: units.MonoNs) Input {
+        return .{ .at = at, .what = .tick, .of = .{ .bytes = @splat(0) } };
     }
 };
 
@@ -154,12 +166,18 @@ test "a control's and a finger's inputs are their tag, three bytes of nothing, t
     try testing.expectEqualSlices(u8, &(.{ 1, 0, 0, 0 } ++ int(@as(i16, 7)) ++ int(@as(i16, -3)) ++ @as([8]u8, @splat(0))), tail(&pressed));
     const slid: Input = .happened(.from(1), .touch, .{ .place = .{ .x = -2, .y = 300 }, .phase = .move });
     try testing.expectEqualSlices(u8, &(.{ 1, 0, 0, 0 } ++ int(@as(i16, -2)) ++ int(@as(i16, 300)) ++ .{ 1, 0 } ++ @as([6]u8, @splat(0))), tail(&slid));
-    const numbers = [_]struct { Action, u8 }{ .{ .menu, 0 }, .{ .browser, 1 }, .{ .next, 2 }, .{ .activate, 3 }, .{ .load_first, 4 }, .{ .load_second, 5 }, .{ .go_up, 6 }, .{ .go_down, 7 }, .{ .go_left, 8 }, .{ .go_right, 9 }, .{ .object_next, 10 }, .{ .object_previous, 11 }, .{ .section_next, 12 }, .{ .section_previous, 13 }, .{ .view_next, 14 }, .{ .view_previous, 15 }, .{ .page_next, 16 }, .{ .page_previous, 17 }, .{ .back, 18 }, .{ .home, 19 } };
+    const numbers = [_]struct { Action, u8 }{ .{ .menu, 0 }, .{ .browser, 1 }, .{ .next, 2 }, .{ .activate, 3 }, .{ .load_first, 4 }, .{ .load_second, 5 }, .{ .go_up, 6 }, .{ .go_down, 7 }, .{ .go_left, 8 }, .{ .go_right, 9 }, .{ .object_next, 10 }, .{ .object_previous, 11 }, .{ .section_next, 12 }, .{ .section_previous, 13 }, .{ .view_next, 14 }, .{ .view_previous, 15 }, .{ .page_next, 16 }, .{ .page_previous, 17 }, .{ .back, 18 }, .{ .home, 19 }, .{ .eject_first, 20 }, .{ .eject_second, 21 } };
     try testing.expectEqual(numbers.len, std.enums.values(Action).len);
     inline for (numbers) |each| {
         const asked: Input = .happened(.from(1), .action, .{ .action = each[0] });
         try testing.expectEqualSlices(u8, &(.{ 0, 0, 0, 0, each[1], 0 } ++ int(@as(i16, 1)) ++ @as([8]u8, @splat(0))), tail(&asked));
     }
+}
+
+test "a tick is its time, its tag and nothing after" {
+    const ticked: Input = .tick(.from(9));
+    try testing.expectEqual(@as(u64, 9), ticked.at.value());
+    try testing.expectEqualSlices(u8, &(.{7} ++ @as([15]u8, @splat(0))), tail(&ticked));
 }
 
 test "a key's input is its tag, three bytes of nothing, its key, its modifiers a bit each, down and a repeat; each key is its number" {

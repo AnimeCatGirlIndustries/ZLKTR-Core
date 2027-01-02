@@ -31,14 +31,17 @@ pub const Effect = extern struct {
         /// Of the progress's holder: the tool is to be stopped, and how it ended has been read.
         stop,
         read,
+        /// Of the listing's holder: the drive of a source let go, the source's number in `row`.
+        /// It names no page, as it was asked by no row.
+        eject_source,
     };
 
     /// A row of the page that was seen, so that a page gone since names no other file.
     pub const Choice = extern struct {
         /// The page's generation, or a question's number; 0 for the rest.
         generation: u32 = 0,
-        /// The row, of a page or of a menu's tab, the part of a deck's panel by its number, or
-        /// a question's answer.
+        /// The row, of a page or of a menu's tab, the part of a deck's panel by its number, a
+        /// source's number, or a question's answer.
         row: u8 = 0,
         /// The deck a load or a part is for, by its number; 0 for the rest.
         deck: u8 = 0,

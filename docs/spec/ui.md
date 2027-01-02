@@ -3,11 +3,11 @@
 **Built in part** (`src/ui`): what is over the decks, the menu's tab and scroll, the
 browser, the decks' panels, the pairing box, a question's box, a tool's progress and the selection, and a program with no
 decks; `ui.step`, `ui.listed`,
-`ui.refused`, `ui.adjusted`, `ui.paired`, `ui.questioned`, `ui.unanswered`, `ui.questionTakes`,
+`ui.refused`, `ui.unheld`, `ui.adjusted`, `ui.paired`, `ui.questioned`, `ui.unanswered`, `ui.questionTakes`,
 `ui.progressed`, `ui.progressTakes`, `ui.browsed` and `ui.focused`; the inputs
 `action` and `key`, with the actions and the keys' table named as built
-[below](#actions), `touch`, `motion`, `button`, `wheel` and `device` (of a pointer); the effects for a page
-asked for, `load`, `eject`, `cancel`, `part`, `row`, `answered`, `stop` and `read`. ZLKTR-XZ's controls step is its
+[below](#actions), `touch`, `motion`, `button`, `wheel`, `device` (of a pointer) and `tick`; the effects for a page
+asked for, `load`, `eject`, `eject_source`, `cancel`, `part`, `row`, `answered`, `stop` and `read`. ZLKTR-XZ's controls step is its
 user, which asks no question yet and has no progress to show.
 The rest is **proposed**, in [the plan](../ui-plan.md)'s order, and each section says which
 of it is built: the other inputs and actions, a desktop's keys and its cursor, the lanes' zoom, the distance a
@@ -29,7 +29,7 @@ devices and its display. What exists today and what moves is in
 | Rule | |
 |---|---|
 | One state | `ui.Model` holds the interface's state and nothing holds a copy that it changes. A deck's state stays the deck's ([deck.md](deck.md)): the model may say which deck a screen shows, never what that deck is |
-| One writer | `ui.step`, with `ui.listed`, `ui.paired`, `ui.questioned`, `ui.unanswered`, `ui.progressed`, `ui.adjusted`, `ui.refused` and `ui.browsed` for what the caller hands in by name, is the only code that changes a `Model`, called by one thread a program: a controller's controls thread, a desktop's owner task |
+| One writer | `ui.step`, with `ui.listed`, `ui.paired`, `ui.questioned`, `ui.unanswered`, `ui.progressed`, `ui.adjusted`, `ui.refused`, `ui.unheld` and `ui.browsed` for what the caller hands in by name, is the only code that changes a `Model`, called by one thread a program: a controller's controls thread, a desktop's owner task |
 | Fed by messages | something that happened reaches the step as a `ui.Input` from a ring or a device, in the order it happened. Something that stands (a page, the pairing, a drive's settings) is read from the value its one holder publishes when that value's generation moved, and handed to the step as an input. Nothing else is looked at |
 | Says, never does | `step` is pure: it reads no clock, device or file. What must be done leaves as `ui.Effect`s, which the caller carries out |
 | Shown from the model | a screen, a light and the selection's mark are functions of the model and of what the decks publish. No display and no native control keeps interface state |
@@ -64,12 +64,12 @@ A window system's event time is never used.
 An input that crosses a ring or a language boundary is a tag and integers, `constants.ui.input_bytes`
 (24: the time, the tag and twelve bytes), every byte written.
 
-Built: `action`, `key`, `touch`, `motion`, `button`, `wheel`, `device` of a pointer, and
+Built: `action`, `key`, `touch`, `motion`, `button`, `wheel`, `device` of a pointer, `tick`, and
 `adjusted` as the call `ui.adjusted`. The other rows are proposed.
 
 | Input | Carries | From |
 |---|---|---|
-| `action` | an `Action` and a value | a controller's own control, through its board's map |
+| `action` | an `Action` and a value: of an action [with a hold](#holds), 1 as its control goes down and 0 as it comes up | a controller's own control, through its board's map |
 | `key` | a `Key` (below), down or up, whether it is a repeat, the modifiers held | a keyboard |
 | `text` | one Unicode scalar | a keyboard's key that makes a character, after its `key`. A platform that composes (dead keys, an input method) sends each committed scalar in order; composition is the platform's and never the model's |
 | `motion` | `dx`, `dy` in the device's counts, summed since the last, right and down positive | a pointing device |
@@ -81,20 +81,20 @@ Built: `action`, `key`, `touch`, `motion`, `button`, `wheel`, `device` of a poin
 | `row` | a row a deck changed itself, with its deck and value (QUANTIZE, TEMPO RANGE) | the caller, from that deck's report as it reads it |
 | `adjusted` | a deck whose brake, start or lift its own control changed: its panel opens or stays up (`ui.adjusted`) | the caller, from that control |
 | `deck_refused` | a press a deck's state refused, with the deck and the deck's reason ([deck.md](deck.md)), which the model shows on that deck's panel for `constants.ui.refusal_ms` (proposed 1,000) | the caller |
-| `tick` | the time | the caller, at or after the time `tick_at` says, and none while it says none |
+| `tick` | the time, which is all it says: it ends neither the selection's mark nor a roll begun | the caller: one with a period of its own sends one each period. Proposed: at or after the time `tick_at` says, and none while it says none |
 
 A built input's bytes, each integer in the machine's byte order, signed where it says so:
 
 | Offset | Size | Is |
 |---|---|---|
 | 0 | 8 | `at`, its time in nanoseconds |
-| 8 | 1 | `what`: 0 `action`, 1 `touch`, 2 `motion`, 3 `button`, 4 `wheel`, 5 `device`, 6 `key` |
+| 8 | 1 | `what`: 0 `action`, 1 `touch`, 2 `motion`, 3 `button`, 4 `wheel`, 5 `device`, 6 `key`, 7 `tick` |
 | 9 | 3 | 0 |
 | 12 | 12 | what it carries, below; 0 after it |
 
 | Input | Offset | Size | Is |
 |---|---|---|---|
-| `action` | 12 | 1 | the action: 0 `menu`, 1 `browser`, 2 `next`, 3 `activate`, 4 `load_first`, 5 `load_second`, 6 `go_up`, 7 `go_down`, 8 `go_left`, 9 `go_right`, 10 `object_next`, 11 `object_previous`, 12 `section_next`, 13 `section_previous`, 14 `view_next`, 15 `view_previous`, 16 `page_next`, 17 `page_previous`, 18 `back`, 19 `home` |
+| `action` | 12 | 1 | the action: 0 `menu`, 1 `browser`, 2 `next`, 3 `activate`, 4 `load_first`, 5 `load_second`, 6 `go_up`, 7 `go_down`, 8 `go_left`, 9 `go_right`, 10 `object_next`, 11 `object_previous`, 12 `section_next`, 13 `section_previous`, 14 `view_next`, 15 `view_previous`, 16 `page_next`, 17 `page_previous`, 18 `back`, 19 `home`, 20 `eject_first`, 21 `eject_second` |
 | | 13 | 1 | 0 |
 | | 14 | 2 | its value, signed |
 | `touch` | 12 | 2 | `x`, signed, in pixels of the view from its left |
@@ -153,8 +153,8 @@ One vocabulary for what a control asks, in two groups.
 
 | Group | Actions | Goes to |
 |---|---|---|
-| Interface, built | `menu`, `browser`, `next` (a value: how many, negative towards the start), `activate`, `load_first`, `load_second`, `go_up`, `go_down`, `go_left`, `go_right`, `object_next`, `object_previous`, `section_next`, `section_previous`, `view_next`, `view_previous`, `page_next`, `page_previous`, `back`, `home` | the model |
-| Interface, proposed | `search`, `profile` (a number), `profile_next`, `source_first`, `source_second`, `source_network`, `details`, `prepare_add`, `prepare_show`, `time_mode`, `waveform`, `increase`, `decrease`, `eject` (a socket), `pair`, `keyboard`, `standby` | the model |
+| Interface, built | `menu`, `browser`, `next` (a value: how many, negative towards the start), `activate`, `load_first`, `load_second`, `go_up`, `go_down`, `go_left`, `go_right`, `object_next`, `object_previous`, `section_next`, `section_previous`, `view_next`, `view_previous`, `page_next`, `page_previous`, `back`, `home`, `eject_first`, `eject_second` | the model |
+| Interface, proposed | `search`, `profile` (a number), `profile_next`, `source_first`, `source_second`, `source_network`, `details`, `prepare_add`, `prepare_show`, `time_mode`, `waveform`, `increase`, `decrease`, `pair`, `keyboard`, `standby` | the model |
 | A deck's, proposed | Core's deck controls ([control.md](control.md)): a deck, a control, its level or value | that deck, as an effect |
 
 | Action | Does |
@@ -173,6 +173,7 @@ One vocabulary for what a control asks, in two groups.
 | `search` | the browser with its search field selected. Nothing until the library's search exists |
 | `profile` | asks for the profile of that number: in essence a drive, with its own prepare playlist, selected playlist, place in the folders and view. The number is its socket's (proposed). Nothing is built for it |
 | `profile_next` | asks for the next profile there is, by number, round: [which that is](profiles.md#the-keys) (proposed) |
+| `eject_first`, `eject_second` | [kept down](#holds) for `constants.ui.eject_hold_ms`, the first or the second source's drive is let go, as the browser's EJECT does, whatever is in sight: under a box and a progress too, since it acts on nothing that they cover. A press that is shorter does nothing |
 | `increase`, `decrease` | change the selected row's value a step; nothing on a target with no value |
 | `details` | asks for the chosen row's own page, where [it has one](#pages-that-are-not-files-proposed) (proposed) |
 | `source_first`, `source_second`, `source_network`, `prepare_add`, `prepare_show`, `time_mode` | named for the controls that will ask them. What each does is not stated yet |
@@ -221,6 +222,18 @@ the table does not name does nothing, and no function is assumed of a keyboard b
 keys named here. A deck's actions on keys (PLAY, CUE) are
 rows of the same table, added when the deck's vocabulary is in Core.
 
+### Holds
+
+Built, for `eject_first` and `eject_second`.
+
+| Rule | |
+|---|---|
+| The step times a hold | a source sends a control's going down and its coming up, and never how long it was. The time is a constant of `constants.ui` |
+| The act comes at its time | with the control still down, at the first input at or after it, a `tick` where nothing else happens. It comes once, and the coming up after it does nothing |
+| A coming up told late | acts all the same, where its own time is the hold's or more after the going down |
+| A keyboard's key | asks none of them yet |
+| A level is no press | a control found down at a link's first reply, or the first after a gap, begins no hold. `ui.unheld` ends one that was begun, with no act however long it was, since what the control did in the gap is not known. So it does for each of a source's controls when the source goes silent. Nothing else in the model moves with it |
+
 ## The model
 
 Built:
@@ -237,6 +250,7 @@ Built:
 | `pairing` | whether a code stands, and when the last one ended (`ui.paired`). The box is up while one does and `pairing_said_ns` after, and takes every press on it. An end later than the time it is read at counts as just come: the two times may be two threads'. CANCEL is an effect only while a code stands |
 | `question` | the question as the asker last said it: its number, when it came or its answer was given back, whether its act can be done, and whether it stands, was answered and how, or ended by itself and when; which of its two buttons the selection is on, and that mark |
 | `progress` | a tool's progress as its holder last said it ([below](#a-progress)), when that last changed, and whether its button's mark shows |
+| `ejecting` | each source's [hold](#holds) for its eject: when its control went down, and 0 while none is running |
 | `no_decks` | the program has [no decks](#a-program-with-no-decks), which it says once, before the first input |
 | `focus` | the selection: the target an input last put it on, whether an input showed its mark, the counts of a pointing device's motion that have not yet made a step, and the secondary button held. Where the selection stands now is found from it and from what is over the decks. `ui.focused` gives the target the mark is on at a time, or none; a controller gives it the time it publishes at |
 
@@ -354,13 +368,13 @@ takes a press and does nothing.
 |---|---|
 | It stands | from a number that is not the last one's until it is answered, until the asker says that it ended, or until the asker says none. No time answers it. The time it came is taken with its number, and a later word of the same number changes only whether its act can be done and whether it ended. A new number while one stands takes its place, and the one before has no answer |
 | A touch while it is up | on the box, as its targets say; on a deck's block or its panel, as ever. Anywhere else it does nothing: what is beneath is half covered |
-| What else is taken while it stands | `activate`, `back`, `standby`, and a move between its two buttons: `go_left`, `go_right`, a sideways roll, `next` and a wheel, held at the two, and `object_next` and `object_previous`, round. `go_up`, `go_down` and a roll up or down show the mark and move nothing. Every other action of the interface's does nothing and leaves nothing, and a press of the secondary button is spent. A deck's own controls are no action of the interface's |
+| What else is taken while it stands | `activate`, `back`, `standby`, and a move between its two buttons: `go_left`, `go_right`, a sideways roll, `next` and a wheel, held at the two, and `object_next` and `object_previous`, round. `go_up`, `go_down` and a roll up or down show the mark and move nothing. A source's eject [acts under any box](#actions). Every other action of the interface's does nothing and leaves nothing, and a press of the secondary button is spent. A deck's own controls are no action of the interface's |
 | CANCEL | takes a press whenever it can be touched or has the mark. `back` is CANCEL. `standby` is CANCEL, and then standby, whether or not the target then refuses it |
 | The act | takes a press, a finger's and the selection's alike, when the asker says it can be done, no deck's panel is in sight, and the box has been in sight with no panel over it for `constants.ui.question_guard_ms` (400, a first value). So with a panel out the time runs from when it has gone. That is worked out at a time from when the question came and from the panels' own times (`ui.questionTakes`), and nothing of it is kept. The step asks it at a press, and the caller gives the scene what it says at a frame's time, so the act looks as it takes |
 | The answer | an `answered` effect with the question's number, 32 bits, and yes or no, one a question: the box goes in that step |
 | An answer not carried | given back by the caller through `ui.unanswered`, with its number and the time. The question stands again as if it came at that time, where it is the last one the asker said and has not ended; otherwise nothing |
 | Whose yes it is | the asker acts on a yes only while the number is its own present question's, and checks again what the question was about |
-| It ended by itself | the box says why for `constants.ui.question_said_ms` (3,000, a first value): one that stood, one that had ended by the time it was first said, and one answered yes, whose act then did not happen. One answered no says nothing more. While it says why, a touch is as while it stands, its two buttons gone; `standby` is standby; every other action does nothing, and the selection stands nowhere, so a push meant for a button that has gone reaches nothing beneath |
+| It ended by itself | the box says why for `constants.ui.question_said_ms` (3,000, a first value): one that stood, one that had ended by the time it was first said, and one answered yes, whose act then did not happen. One answered no says nothing more. While it says why, a touch is as while it stands, its two buttons gone; `standby` is standby; a source's eject acts; every other action does nothing, and the selection stands nowhere, so a push meant for a button that has gone reaches nothing beneath |
 | The selection | the box has its own, on CANCEL when it comes, with no mark: the first move or push shows it there. The place of the view's is left as it is but by a press on a deck's block or panel, which puts it there as ever, so it is where it was when the box has gone. Its mark is gone as with [the pairing box](#targets-and-the-selection) |
 | Over what | the menu, the browser and the pairing box, which is not drawn under it, has no target while it is up and whose times run on. A deck's panel lies over it |
 | Its words | carry the question's number, and the scene is given the box only while that is the model's |
@@ -383,7 +397,7 @@ program of ZLKTR-XZ is what it is for.
 
 | Rule | |
 |---|---|
-| It covers all else | nothing else is pressed, moved or found while it is up: no deck's block or panel, no box, no row. `back` does nothing until it has ended, so a habit stops no tool |
+| It covers all else | nothing else in sight is pressed, moved or found while it is up: no deck's block or panel, no box, no row. A source's eject, which is none of these, acts. `back` does nothing until it has ended, so a habit stops no tool |
 | It changes by its holder alone | a press leaves the effect and the progress stands until `ui.progressed` says otherwise, as with the pairing box's CANCEL. One may follow another with nothing between |
 | The mark | none when it comes and none after each change. The first move, turn or push shows it on the button there is, and presses nothing, so that a push meant for a button that has gone is not the next one's. A finger takes it away |
 | The guard | for `constants.ui.question_guard_ms` after each change its button takes no press, a finger's, a push's or `back`, so that one meant for another button or for what was beneath is not its own. A push in that time still shows the mark. `ui.progressTakes` says it at a time, and the caller gives the scene what it says at a frame's, so the button looks as it takes |
@@ -448,7 +462,7 @@ A fixed list, `constants.ui.effects_most` an input (16). No input makes more: on
 did stops at the list's assertion, in a build with safety checks, which the controller's
 is.
 
-Built: a page asked for, `load`, `eject`, `cancel`, `part`, `row`, `answered`, `stop` and `read`. The others are
+Built: a page asked for, `load`, `eject`, `eject_source`, `cancel`, `part`, `row`, `answered`, `stop` and `read`. The others are
 proposed.
 
 | Effect | To |
@@ -458,6 +472,7 @@ proposed.
 | `set` | the target: a device row to act on (a brightness, the pointer's speed) |
 | `row` | the caller: a row of the menu pressed, by its tab and its number in the tab, while the menu's content is the target's. What the row does is its holder's |
 | a page asked for (`up`, `previous`, `next`, `refresh`, `enter`), `load`, `eject`, `search` | the listing's holder. Each names the page's generation and the row, so a page gone since names no other file. After a page is asked for nothing more is asked or chosen until a page of another generation comes, or `ui.refused` says that the asking could not be taken. The holder answers every page asked for with a new generation, also where it finds nothing to do, but for one that names an older generation than its own, or, proposed, than the one its page's [rows came afresh at](#pages-that-are-not-files-proposed): that is already answered, and it does nothing with it. `ui.refused` is the caller's, for a ring that was full. The browser put up again starts at the page's first row, or, proposed, at the one the page is met at, and may ask, whatever was left unanswered. `search` carries the field's text at `enter`; a query as it is typed is not sent |
+| `eject_source` | the listing's holder: a source's drive let go, by the source's number, 0 the first. It names no page, as no row asked it. Nothing with no drive there to let go |
 | `pair`, `cancel` (the code that stands) | the network's holder |
 | `answered` | the asker: the question's number, and yes or no |
 | `stop`, `read` | the progress's holder: the tool is to be stopped; how it ended has been read |
@@ -526,7 +541,7 @@ the rule its caller keeps, by Core's constant: ZLKTR-XZ's controls thread keeps 
 The step reads no clock. Every time in the model is one a caller gave: an input's `at`,
 `ui.adjusted`'s and the pairing's `ended_at`, all the caller's
 monotonic clock (`units.MonoNs`). So each of the model's times (a deck's panel growing and
-going, the pairing box's end, a caller's `motion_ms`, provisional; as
+going, the pairing box's end, a hold's, a caller's `motion_ms`, provisional; as
 proposed a refusal's mark) is measured on that one clock, and a test gives the times it likes: no check
 of this module waits.
 
@@ -536,12 +551,13 @@ of this module waits.
 |---|---|
 | each built input as a case of `step`, with the model and effects it leaves | Core's tests (`src/ui/model.zig`), a host and the 32-bit target |
 | the selection pressed leaves what a touch's press on that target leaves, the same model but for the selection and the same effects, but for the browser's chosen row | Core's tests |
-| the first turn in the menu or the browser, push, roll or click after a touch, or after something else moved the selection, shows the mark and does nothing else, but to another of the menu's tabs, which moves and shows it; a roll down a panel stays in its column from wherever the selection was put; what a roll had begun is gone after any other input | Core's tests |
+| the first turn in the menu or the browser, push, roll or click after a touch, or after something else moved the selection, shows the mark and does nothing else, but to another of the menu's tabs, which moves and shows it; a roll down a panel stays in its column from wherever the selection was put; what a roll had begun is gone after any other input but a tick | Core's tests |
 | each input is the bytes its table states, and each action and each key its number | Core's tests (`src/ui/input.zig`) |
 | each key of the table leaves the model and the effects its action leaves, and a key outside it, or with another modifier, nothing; a repeat moves and does nothing else | Core's tests |
-| two pushes one after the other on a question that has just come are a CANCEL; a press on the act inside the guard, or with a deck's panel in sight, is nothing, by a finger and by the selection; a question that ended is never answered; one is answered once; every action that is not its own leaves the model and the effects as they were, and so does a touch beside the box; a push after it ended by itself reaches nothing beneath; an answer given back puts up its own question alone, its guard anew; the row beneath is the selection again after it | Core's tests |
-| under each state of a progress every input but a press of its button leaves the model and the effects as they were, over the decks, the menu, the browser and a code; its button is marked first and pressed second; a question that is up when it comes is never answered, and one that comes under it waits; what was beneath is as it was | Core's tests |
+| two pushes one after the other on a question that has just come are a CANCEL; a press on the act inside the guard, or with a deck's panel in sight, is nothing, by a finger and by the selection; a question that ended is never answered; one is answered once; every action that is neither its own nor a source's eject leaves the model and the effects as they were, and so does a touch beside the box; a push after it ended by itself reaches nothing beneath; an answer given back puts up its own question alone, its guard anew; the row beneath is the selection again after it | Core's tests |
+| under each state of a progress every input but a press of its button and a source's eject leaves the model and the effects as they were, over the decks, the menu, the browser and a code; its button is marked first and pressed second; a question that is up when it comes is never answered, and one that comes under it waits; what was beneath is as it was | Core's tests |
 | with no decks nothing closes the menu, and no place is a deck's | Core's tests |
+| a source's eject kept down leaves its effect once, at its time and not before, whatever is in sight; let go sooner it leaves none, and told late it still acts; a tick leaves the mark and a roll begun as they were | Core's tests |
 | a walk by objects, on and back, goes through every place of each view once and round, both decks' panels whole among them | Core's tests |
 | the mark is four fills over its target, or three on a target with the chosen bar along its foot; it is drawn only on a target the frame shows, under the pairing box or a deck's panel that covers it; and the frame at its largest holds it | the scene's tests |
 | the model and an input fit their bounds, the model's size and each field's offset are the numbers written out, and no struct of the three has a byte of padding | compile time |

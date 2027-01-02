@@ -384,6 +384,9 @@ pub const ui = struct {
     /// what was there before, are no yes.
     /// PROVISIONAL: a first value for the owner's hand on the unit.
     pub const question_guard_ms = 400;
+    /// How long a socket's STOP key is kept down before that socket's drive is let go, in
+    /// milliseconds: the unit's user manual has two seconds.
+    pub const eject_hold_ms = 2_000;
     /// How long the question's box says why it ended by itself, in milliseconds.
     /// PROVISIONAL: a first value for the owner's hand on the unit.
     pub const question_said_ms = 3_000;

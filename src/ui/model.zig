@@ -121,7 +121,7 @@ const Focus = extern struct {
     /// page met afresh.
     marked: bool = false,
     /// A pointing device's motion that has not yet made a step, in its counts, across and
-    /// down. Cleared by every input that is not a motion, so a roll starts from wherever
+    /// down. Cleared by every input that is not a motion or a tick, so a roll starts from wherever
     /// the selection was put.
     rolled: [2]i16 = @splat(0),
     /// The pointing device's secondary button is down, and that press is spent: a section was
@@ -160,8 +160,13 @@ pub const Model = extern struct {
     question: Question = .{},
     /// When `progress` was last changed.
     progress_at: units.MonoNs = .from(0),
+    /// Each source's eject being held, by the source's number: when its control went down, and
+    /// 0 when it is up or its hold has acted.
+    ejecting: [source_count]units.MonoNs = @splat(.from(0)),
 
     pub const decks = 2;
+    /// The sources with a control of their own that lets their drive go.
+    pub const source_count = 2;
 
     /// The model of a program that has no decks.
     pub const alone: Model = .{ .over = .menu, .no_decks = true, .focus = .{ .on = first(.menu) } };
@@ -629,6 +634,18 @@ pub const Model = extern struct {
         focus.rolled = .{ @intCast(x), @intCast(y) };
     }
 
+    /// The holds whose time is up by `at`, each acting once. Every step asks, so the input that
+    /// brings a control's coming up late still finds the time it was down.
+    fn held(model: *Model, at: units.MonoNs, effects: *Effects) void {
+        for (&model.ejecting, 0..) |*since, source| {
+            if (since.value() == 0 or at.value() -| since.value() < eject_ns) continue;
+            since.* = .from(0);
+            effects.add(.asked(.eject_source, .{ .row = @intCast(source) }));
+        }
+    }
+
+    const eject_ns = constants.ui.eject_hold_ms * std.time.ns_per_ms;
+
     /// Whether an action is the interface's while a question's box or a progress is up: a move,
     /// a press and a step back. What any other would act on may be covered.
     fn ofCover(action: Action) bool {
@@ -640,6 +657,14 @@ pub const Model = extern struct {
 
     /// What a control's action, or a key's, does.
     fn act(model: *Model, comptime S: type, at: units.MonoNs, asked: Input.Asked, effects: *Effects) void {
+        // a drive's own, whatever is in sight: what it may not be let go for is its holder's
+        switch (asked.action) {
+            .eject_first, .eject_second => {
+                model.ejecting[@intFromBool(asked.action == .eject_second)] = if (asked.value != 0) at else .from(0);
+                return;
+            },
+            else => {},
+        }
         const question = model.question.showing(at);
         if (model.progress != .none) {
             // a step back is its way out once it has ended, and never a stop
@@ -671,6 +696,7 @@ pub const Model = extern struct {
             .page_next, .page_previous => model.pageBy(S, at, asked.action == .page_next, effects),
             .back => model.back(S, at, effects),
             .home => if (model.over != .none) model.put(S, at, .none),
+            .eject_first, .eject_second => unreachable,
         }
     }
 
@@ -753,7 +779,7 @@ comptime {
     for (.{ Focus, Panel, Pairing, Asking, Question, Model }) |T| @import("layout.zig").whole(T);
     std.debug.assert(@sizeOf(Model) <= constants.ui.model_most_bytes);
     // its size and each field's place, in bytes: a layout that moves one fails here
-    std.debug.assert(@sizeOf(Model) == 136);
+    std.debug.assert(@sizeOf(Model) == 152);
     std.debug.assert(@offsetOf(Model, "over") == 0);
     std.debug.assert(@offsetOf(Model, "tab") == 1);
     std.debug.assert(@offsetOf(Model, "scroll") == 2);
@@ -766,6 +792,7 @@ comptime {
     std.debug.assert(@offsetOf(Model, "focus") == 88 and @sizeOf(Focus) == 16);
     std.debug.assert(@offsetOf(Model, "question") == 104 and @sizeOf(Question) == 24 and @sizeOf(Asking) == 24);
     std.debug.assert(@offsetOf(Model, "progress_at") == 128);
+    std.debug.assert(@offsetOf(Model, "ejecting") == 136);
 }
 
 /// The model after one input. `S` is the scene at the target's layout, whose targets say
@@ -775,6 +802,9 @@ pub fn step(comptime S: type, model: *Model, input: *const Input, effects: *Effe
     comptime std.debug.assert(S.layout.menu_tabs <= constants.ui.menu_tabs_most);
     std.debug.assert(model.tab < S.layout.menu_tabs);
     effects.count = 0;
+    model.held(input.at, effects);
+    // a tick is no hand's: the mark and a roll begun stay as they are
+    if (input.what == .tick) return;
     const focus = &model.focus;
     model.settle(S, input.at);
     // a roll goes on from wherever anything else put the selection
@@ -821,6 +851,7 @@ pub fn step(comptime S: type, model: *Model, input: *const Input, effects: *Effe
             focus.held = false;
             focus.moved = false;
         },
+        .tick => unreachable,
     }
 }
 
@@ -932,6 +963,17 @@ pub fn listed(model: *Model, listing: Listing) void {
     }
 }
 
+/// What an action's control does is not known: it was found down, or its link went silent. The
+/// hold it began ends and never acts, however long it was; nothing else moves. Nothing for an
+/// action with no hold.
+pub fn unheld(model: *Model, action: Action) void {
+    switch (action) {
+        .eject_first => model.ejecting[0] = .from(0),
+        .eject_second => model.ejecting[1] = .from(0),
+        else => {},
+    }
+}
+
 /// The holder could not take the page asked for: one may be asked for again. For no other
 /// effect.
 pub fn refused(model: *Model) void {
@@ -1011,6 +1053,11 @@ fn click(model: *Model, at: u64) void {
 /// What a control's action leaves at a time.
 fn ask(model: *Model, at: u64, action: Action, value: i16) Effects {
     return left(model, &.happened(.from(at), .action, .{ .action = action, .value = value }));
+}
+
+/// An action on a source's drive and on nothing in sight, which no box or progress keeps off.
+fn ofDrive(action: Action) bool {
+    return action == .eject_first or action == .eject_second;
 }
 
 /// The target the mark is on.
@@ -1419,7 +1466,7 @@ test "a roll moves the selection one place for each step's counts along an axis,
     try testing.expectEqual(@as(u8, 0), model.tab);
 }
 
-test "a step along one axis clears what the other had, and any input that is not a motion clears both" {
+test "a step along one axis clears what the other had, and any input that is not a motion or a tick clears both" {
     const first: ?Target = .{ .kind = .opener, .deck = 0 };
     const second: ?Target = .{ .kind = .opener, .deck = 1 };
     var model: Model = .{};
@@ -1762,7 +1809,7 @@ test "a move to the other deck is to the first part of its panel while that is w
     }
 }
 
-test "every input that is not a motion ends what a roll had begun" {
+test "every input that is not a motion or a tick ends what a roll had begun" {
     const t = 10 * stay_ns;
     for ([_]Input{
         .happened(.from(t), .wheel, .{ .notches = 0 }),
@@ -1970,7 +2017,7 @@ test "while a question is asked no other action, no touch beside its box and no 
         questioned(&model, askingOf(3, t));
         const asked = model;
         for (std.enums.values(Action)) |action| {
-            if (Model.ofCover(action)) continue;
+            if (Model.ofCover(action) or ofDrive(action)) continue;
             try testing.expectEqualSlices(Effect, &.{}, ask(&model, t, action, 1).slice());
             try testing.expectEqual(asked, model);
         }
@@ -2071,6 +2118,7 @@ test "a question that ended by itself says why for its time, one answered yes to
         questioned(&model, ended);
         const says = model;
         for (std.enums.values(Action)) |action| {
+            if (ofDrive(action)) continue;
             try testing.expectEqualSlices(Effect, &.{}, ask(&model, t + guard_ns, action, 1).slice());
             try testing.expectEqual(says, model);
         }
@@ -2124,7 +2172,7 @@ fn progressOn(part: targets.ProgressPart) Target {
 /// Each input but a press of the button under a progress, and what it leaves: nothing.
 fn expectNothing(model: Model, at: u64) !void {
     for (std.enums.values(Action)) |action| {
-        if (action == .activate or action == .back) continue;
+        if (action == .activate or action == .back or ofDrive(action)) continue;
         var now = model;
         try testing.expectEqualSlices(Effect, &.{}, ask(&now, at, action, 1).slice());
         // but for the mark a move shows on a button
@@ -2674,4 +2722,83 @@ test "a part of a panel touched is where the selection is, and a roll goes on do
     try testing.expectEqual(@as(?Target, partOf(1, .beat)), marked(&model, w));
     roll(&model, w, 0, stride);
     try testing.expectEqual(@as(?Target, partOf(1, .quarter)), marked(&model, w));
+}
+
+/// What time alone leaves.
+fn ticked(model: *Model, at: u64) Effects {
+    return left(model, &.tick(.from(at)));
+}
+
+const hold_ns = constants.ui.eject_hold_ms * std.time.ns_per_ms;
+
+test "a source's eject kept down lets its drive go once, when its time is up and not before; let go sooner it is nothing" {
+    for ([_]Action{ .eject_first, .eject_second }, 0..) |action, source| {
+        var model: Model = .{};
+        const before = model;
+        try testing.expectEqual(0, ask(&model, 5, action, 1).count);
+        try testing.expectEqual(0, ticked(&model, 5 + hold_ns - 1).count);
+        const out = ticked(&model, 5 + hold_ns);
+        try testing.expectEqualSlices(Effect, &.{.asked(.eject_source, .{ .row = @intCast(source) })}, out.slice());
+        // kept down longer, and let go, it does no more
+        try testing.expectEqual(0, ticked(&model, 5 + 3 * hold_ns).count);
+        try testing.expectEqual(0, ask(&model, 6 + 3 * hold_ns, action, 0).count);
+        try testing.expectEqual(before, model);
+
+        try testing.expectEqual(0, ask(&model, 7 * hold_ns, action, 1).count);
+        try testing.expectEqual(0, ask(&model, 8 * hold_ns - 1, action, 0).count);
+        try testing.expectEqual(0, ticked(&model, 9 * hold_ns).count);
+    }
+}
+
+test "a hold whose time was up before its control came up acts though no tick came between, and each source's is its own" {
+    var model: Model = .{};
+    try testing.expectEqual(0, ask(&model, 5, .eject_first, 1).count);
+    try testing.expectEqual(0, ask(&model, 6, .eject_second, 1).count);
+    try testing.expectEqual(0, ask(&model, 7, .eject_second, 0).count);
+    const out = ask(&model, 5 + hold_ns, .eject_first, 0);
+    try testing.expectEqualSlices(Effect, &.{.asked(.eject_source, .{ .row = 0 })}, out.slice());
+    try testing.expectEqual(0, ticked(&model, 9 * hold_ns).count);
+}
+
+test "a source's eject acts whatever is over the decks, a question's box and a progress too, and moves nothing of them" {
+    var asking: Model = .{ .over = .menu };
+    questioned(&asking, .{ .number = 1, .came_at = .from(1) });
+    var working: Model = .{};
+    progressed(&working, .runs, .from(1));
+    var ended = asking;
+    questioned(&ended, .{ .number = 1, .came_at = .from(1), .ended = true, .ended_at = .from(4) });
+    var done = working;
+    progressed(&done, .ended, .from(2));
+    for ([_]Model{ .{ .over = .menu }, browsing(folder), asking, ended, working, done, .alone }) |was| {
+        var model = was;
+        try testing.expectEqual(0, ask(&model, 5, .eject_first, 1).count);
+        try testing.expectEqual(1, ticked(&model, 5 + hold_ns).count);
+        try testing.expectEqual(was, model);
+    }
+}
+
+test "a hold whose control is not known to be down ends and never acts, though its time was up, and neither the mark nor a roll begun goes with it" {
+    for ([_]Action{ .eject_first, .eject_second }) |action| {
+        var model = menu(&.{3});
+        acted(&model, .next, 1);
+        roll(&model, 2, 0, stride - 1);
+        const was = model;
+        _ = ask(&model, 5, action, 1);
+        model.focus = was.focus;
+        unheld(&model, action);
+        try testing.expectEqual(was, model);
+        try testing.expectEqual(0, ticked(&model, 9 * hold_ns).count);
+    }
+}
+
+test "a tick ends neither the selection's mark nor what a roll has begun" {
+    var model = menu(&.{3});
+    acted(&model, .next, 1);
+    roll(&model, 2, 0, stride - 1);
+    const was = model;
+    try testing.expect(marked(&model, 3) != null);
+    try testing.expectEqual(0, ticked(&model, 3).count);
+    try testing.expectEqual(was, model);
+    roll(&model, 4, 0, 1);
+    try testing.expectEqual(@as(?Target, rowAt(1)), marked(&model, 4));
 }
