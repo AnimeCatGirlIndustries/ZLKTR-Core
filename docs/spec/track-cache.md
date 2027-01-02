@@ -176,8 +176,8 @@ The arena stays 512 MiB: 21,845 pages of 93 ms, 33 min 49 s of audio.
 | One track alone | whole to 33 min 49 s |
 | Two different tracks | whole to 16 min 54 s each |
 | Two different tracks, each with a track before and after | whole to 14 min 54 s each, and less while one is loading |
-| Two one-hour tracks, each with a track before and after, every point set | 10 min 48 s each, and every cue, point and loop |
-| One one-hour track on both decks, the same, with one set of points and each deck its own cue point and loop | 24 min 58 s shared between the two playheads, and every cue, point and loop of both |
+| Two one-hour tracks, each with a track before and after, every point set | 10 min 43 s each, and every cue, point and loop |
+| One one-hour track on both decks, the same, with one set of points and each deck its own cue point and loop | 24 min 50 s shared between the two playheads, and every cue, point and loop of both |
 
 These are the times of audio alone. The rows and the spectrograms lie in the same pages: at their most they take about 12 s from one track, 6 s from each of two, and
 22 s from each of two one-hour tracks, and the neighbours' rows besides. With the spectrograms at 50 steps a second that is 19, 9 and 33 s.
