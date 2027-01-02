@@ -3933,7 +3933,7 @@ test "a hold that outlasts the jog's link going and coming back moves by the cou
     try testing.expect(@abs(at - (anchor + D.Platter.framesOfPlace(10 * tracker.one))) <= D.Platter.count_frames);
 }
 
-test "on a running motor an untouched movement past the hand's speed is held from the reply where it left rest; a slow one-way turn is a nudge" {
+test "on a running motor an untouched movement past the hand's speed is held from where the deck is as it begins, however long a nudge it was before; a slow one-way turn is a nudge" {
     var deck = play(longTrack()).deck;
     var h = handAt(&deck, 0);
     var wake: u64 = 3 * ms;
@@ -3944,13 +3944,20 @@ test "on a running motor an untouched movement past the hand's speed is held fro
     // slow and one way: two counts a reply every 4 ms, 0.14 of the record's speed
     h.reply(&deck, wake, 1, null);
     try testing.expect(deck.platter == .nudge);
-    h.reply(&deck, wake + 4 * ms, 1, periodFor(140));
-    try testing.expect(deck.platter == .nudge);
-    // quick: past the hand's speed, held from where it left rest
-    h.reply(&deck, wake + 5 * ms, 4, periodFor(1000));
+    var t = wake;
+    for (0..50) |_| {
+        t += 4 * ms;
+        while (wake < t) : (wake += block_ns) _ = h.block_(&deck, wake);
+        h.reply(&deck, t, 1, periodFor(140));
+        try testing.expect(deck.platter == .nudge);
+    }
+    // quick: past the hand's speed, held from the count before that turn
+    const at: i64 = @intCast(deck.track.loaded.at.fixed());
+    h.reply(&deck, t, 4, periodFor(1000));
     try testing.expect(deck.platter == .held);
     try testing.expectEqual(platter.By.motion, deck.platter.held.by);
-    try testing.expectEqual(@as(i64, 1000 * tracker.one), deck.platter.held.anchor_count);
+    try testing.expectEqual(@as(i64, 1051 * tracker.one), deck.platter.held.anchor_count);
+    try testing.expectEqual(at, deck.platter.held.anchor_frame);
     try testing.expectEqual(@as(?platter.Noted, .hold_by_motion), h.noted);
 }
 

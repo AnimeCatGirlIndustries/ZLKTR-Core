@@ -48,19 +48,9 @@ pub const Free = struct {
     coasting: bool = false,
 };
 
-/// The reply where the platter left rest, and where the deck was then: what a hold by motion
-/// is anchored at.
-pub const Rest = struct {
-    /// The count there, in `one`s.
-    count: i64,
-    /// The deck's place then, in 2^-32 of a frame.
-    frame: i64,
-    /// The way the platter left it.
-    way: i2,
-};
-
 pub const Nudge = struct {
-    rest: Rest,
+    /// The way the platter left its rest.
+    way: i2,
 };
 
 /// How a hold began.
@@ -285,6 +275,12 @@ pub fn Of(comptime jog: tracker.Jog, comptime rate: u32) type {
             return .{ .anchor_count = count, .anchor_frame = frame, .follow = count, .by = .motion };
         }
 
+        /// An untouched turn that is a hand's: held from the count before it, and from where the
+        /// deck was at its reply.
+        fn byMotion(jog_: *const Tracker, seen: Seen, moved: i32, time: MonoNs) Moved {
+            return .{ .state = .{ .held = holdAt((jog_.count - moved) * one, atTime(seen, time)) }, .noted = .hold_by_motion };
+        }
+
         /// A spin begun now, the platter's speed at the let-go its first sight.
         fn spinFrom(jog_: *const Tracker, seen: Seen, provisional: bool) Spin {
             return .{
@@ -353,15 +349,14 @@ pub fn Of(comptime jog: tracker.Jog, comptime rate: u32) type {
             const way: i2 = if (moved > 0) 1 else -1;
             return switch (state) {
                 // all rim, a running motor is bent by whatever the wheel does, a coast too
-                .free => |free| if (free.coasting and !(seen.rim and seen.running())) .{ .state = state } else blk: {
-                    // from rest: the count before this turn, and where the deck was at this reply
-                    const rest: Rest = .{ .count = (jog_.count - moved) * one, .frame = atTime(seen, time), .way = way };
-                    if (!seen.running() or (!seen.rim and @abs(jog_.speed) > handSpeed(seen.limits)))
-                        break :blk .{ .state = .{ .held = holdAt(rest.count, rest.frame) }, .noted = .hold_by_motion };
-                    break :blk .{ .state = .{ .nudge = .{ .rest = rest } } };
-                },
-                .nudge => |nudge| if (seen.rim) .{ .state = state } else if (way != nudge.rest.way or @abs(jog_.speed) > handSpeed(seen.limits))
-                    .{ .state = .{ .held = holdAt(nudge.rest.count, nudge.rest.frame) }, .noted = .hold_by_motion }
+                .free => |free| if (free.coasting and !(seen.rim and seen.running()))
+                    .{ .state = state }
+                else if (!seen.running() or (!seen.rim and @abs(jog_.speed) > handSpeed(seen.limits)))
+                    byMotion(jog_, seen, moved, time)
+                else
+                    .{ .state = .{ .nudge = .{ .way = way } } },
+                .nudge => |nudge| if (!seen.rim and (way != nudge.way or @abs(jog_.speed) > handSpeed(seen.limits)))
+                    byMotion(jog_, seen, moved, time)
                 else
                     .{ .state = state },
                 .held => |held| blk: {
@@ -543,7 +538,7 @@ test "a load that ends a touched spin judges the platter at the load's time; a l
     const held = P.loaded(.{ .spin = undefined }, &jog_, seen).held;
     try testing.expectEqual(@as(?i64, null), held.rest);
     try testing.expectEqual(@as(i64, 1008 * one), held.anchor_count);
-    try testing.expectEqual(State{ .free = .{} }, P.loaded(.{ .nudge = .{ .rest = .{ .count = 0, .frame = 0, .way = 1 } } }, &jog_, seen));
+    try testing.expectEqual(State{ .free = .{} }, P.loaded(.{ .nudge = .{ .way = 1 } }, &jog_, seen));
 }
 
 test "the follow point is the exact count while the platter moves; at rest the band holds its jitter; leaving the band, the exact count again with no lag" {

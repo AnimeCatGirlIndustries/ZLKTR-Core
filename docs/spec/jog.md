@@ -23,7 +23,7 @@ numbers and the machine's thresholds. A recording run again through the two give
 | spec:deck/jog#brakes-by-hand "slowed by a good part of it or turned round" | `turned`, in `spin` ([a hand before its touch](#a-hand-before-its-touch)) |
 | spec:deck/jog#coast-nothing "does nothing until it has been still" | `free`, with `coasting` |
 | spec:deck/jog#nudge-bends "by more the faster the turn, to a limit" | `nudgePpm` |
-| spec:deck/jog#nudge-becomes-held "held, from where the nudge began" | `turned`, in `nudge`, which keeps where the platter left rest |
+| spec:deck/jog#nudge-becomes-held "held, from where the deck is as that turn begins" | `turned`, in `nudge`, which keeps the way the platter left its rest |
 | spec:deck/jog#through-first "that ends and the deck is moved through" | `turned`, with SHIFT: `scrub` |
 | spec:deck/jog#through-ends "else the platter is the motor's, coasting" | `unshifted` |
 | spec:deck/jog#second-way, spec:deck/jog#second-stopped, spec:deck/jog#way-changed | [all rim](#all-rim): `Seen.rim` |
@@ -129,7 +129,7 @@ motor.
 | State | The platter is | What is heard | It keeps |
 |---|---|---|---|
 | `free` | not acted on | the motor | whether it is coasting: not still since the last let-go or scrub |
-| `nudge` | turned at the rim, slowly and one way, while the motor runs | the motor, bent | the count where the platter left rest, the deck's place then, and the way it went |
+| `nudge` | turned at the rim, slowly and one way, while the motor runs | the motor, bent | the way the platter left its rest |
 | `held` | the record under a hand, or followed after a let-go on a stopped deck | the platter | its anchor, its follow point and rest, whether the touch or motion began it, when it was let go, and since when it has been still |
 | `spin` | let go of on a playing deck | the record on its way back to the motor's speed | until when the let-go is provisional, and a sight of the platter: its speed, time and count, and the deck's place |
 | `scrub` | turned with SHIFT | the motor, and the deck's place jumping with the count | the count at the last block |
@@ -141,7 +141,7 @@ motor.
 | `free`, not coasting | an untouched turn, the motor running, no faster than the hand's speed | `nudge` |
 | `free`, coasting | an untouched turn | `free`: nothing |
 | `free`, coasting | the platter still | `free`, not coasting |
-| `nudge` | faster than the hand's speed, or turned the other way | `held` by motion, anchored where the nudge began |
+| `nudge` | faster than the hand's speed, or turned the other way | `held` by motion, anchored at the count before that turn and the deck's place then |
 | `nudge` | the platter still, or the motor at rest | `free` |
 | `held` | the touch off, the motor running | `spin`, provisional for `release_ms` |
 | `held` | the touch off, the motor at rest | `held`, let go |
