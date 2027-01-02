@@ -945,13 +945,13 @@ pub fn Of(comptime d: Description) type {
                 .empty => {},
                 .loaded => |playing| edit.apply(marks, playing.frames),
             };
-            // a deck put in another run of what there is
-            switch (out.deck.track) {
+            // a deck put in another run of what there is, by this event or by a block before it
+            if (out.refused == null) switch (out.deck.track) {
                 .empty => {},
                 .loaded => |*now| if (now.remains) |r| if (!r.has(now.at.frame)) if (marks.there.at(now.at.frame)) |run| {
                     now.remains = .of(run, &marks.marks, remains_frames);
                 },
-            }
+            };
             return .{ .deck = out.deck, .cut = out.cut, .refused = out.refused, .noted = out.noted };
         }
 
