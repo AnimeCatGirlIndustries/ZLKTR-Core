@@ -72,9 +72,9 @@ A small picture's column is `Tinted`, two bytes: `peak`, and `value`, [where the
 | Waveform | Columns | Is |
 |---|---|---|
 | `Overview` | 1,024 | the whole track, whatever its length |
-| Detail | 100 rows a second of the track's own audio | a deck's scrolling picture. A row is the file's rate over 100, in frames (`detailRowFrames`): 441 at 44,100 Hz, 480 at 48,000. How many pixels a row takes is a screen's |
+| Detail | 200 rows a second of the track's own audio | a deck's scrolling picture. Row `n` begins at the frame nearest to `n` × the rate / 200 (`rowFrame`), so a row at 44,100 Hz is 221 or 220 frames. `rowAt` is the way back: the row a frame is in. How many rows a pixel takes is a screen's |
 
-[waveform-sizes.md](waveform-sizes.md) has what is to take their place, and how much of it is built: rows at 200 a second, two forms of column, and a small one for the browser's rows.
+[waveform-sizes.md](waveform-sizes.md) has what is kept of them, and how much of it is built.
 
 A screen's own sizes (the strip a deck draws, the jog's ring) are that screen's:
 consumers resample.
@@ -200,9 +200,3 @@ file: [device-state.md](device-state.md#devices-and-libraries).
 | Thing | Where it stands |
 |---|---|
 | `LibraryState`, `DeckState` | [device-state.md](device-state.md) |
-
-## Gaps
-
-| Gap |
-|---|
-| A file whose rate is not a multiple of 100 has no whole number of frames a detail row; `detailRowFrames` gives null for it. The deck refuses such rates today |

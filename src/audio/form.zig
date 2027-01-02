@@ -189,19 +189,25 @@ pub const Mark = struct {
     }
 };
 
-/// The waveform's chunk: its own head, the overview, then every detail row from the
-/// track's start, a `model.waveform.Column` each.
+/// The waveform's chunk: its own head, the whole track's picture, a `model.waveform.Tinted` a
+/// column, then every detail row from the track's start, a `model.waveform.Column` each.
 pub const Wave = struct {
     /// The chunk's head and its body's own head: what a reader takes first.
     pub const lead_bytes = chunk_head + c.waveform_head_bytes;
     /// The overview's bytes.
-    pub const overview_bytes = constants.waveform.overview_columns * constants.waveform.column_bytes;
-    /// Frames in a detail row, at the form's rate.
-    pub const row_frames: u32 = model.waveform.detailRowFrames(c.rate_hz).?;
+    pub const overview_bytes = constants.waveform.overview_columns * @sizeOf(model.waveform.Tinted);
+    const rows_per_second = constants.waveform.detail_rows_per_second;
+
+    /// How much of the waveform is known.
+    pub const Known = enum { whole, part };
+
+    /// The bit of the head's flags that says a part: peaks alone, the bands and the spectral
+    /// values 0. No other bit means anything.
+    const part_flag: u8 = 1;
 
     /// The detail rows of a track of `frames`: the last row may be part of one.
     pub fn rows(frames: u64) u64 {
-        return frames / row_frames + @intFromBool(frames % row_frames != 0);
+        return if (frames == 0) 0 else model.waveform.rowAt(frames - 1, c.rate_hz, rows_per_second) + 1;
     }
 
     /// The chunk's body for a track of `frames`, at most `frames_most`.
@@ -212,12 +218,13 @@ pub const Wave = struct {
 
     /// The chunk's head and its body's own head for a track of `frames`, at most
     /// `frames_most`.
-    pub fn encode(frames: u64) [Wave.lead_bytes]u8 {
+    pub fn encode(frames: u64, known: Known) [Wave.lead_bytes]u8 {
         var out: [lead_bytes]u8 = @splat(0);
         out[0..chunk_head].* = chunkHead(&c.waveform_chunk, @intCast(bodyBytes(frames)));
         const body = out[chunk_head..];
         body[0] = c.waveform_layout;
-        std.mem.writeInt(u32, body[4..8], row_frames, .little);
+        body[1] = if (known == .part) part_flag else 0;
+        std.mem.writeInt(u32, body[4..8], rows_per_second, .little);
         std.mem.writeInt(u32, body[8..12], constants.waveform.overview_columns, .little);
         std.mem.writeInt(u32, body[12..16], @intCast(rows(frames)), .little);
         return out;
@@ -227,22 +234,24 @@ pub const Wave = struct {
         /// A layout this reader does not know: refused by the body's first byte.
         UnknownLayout,
         /// Not the waveform's chunk, or not the waveform this reader's own constants make
-        /// of the mark's frames: its size, a row's frames, the overview's columns, the rows;
+        /// of the mark's frames: its size, a flag it does not know, the rows a second, the overview's columns, the rows;
         /// or the mark leaves no room after `data` for the chunk whole.
         Mismatch,
     };
 
-    /// Whether `b`, the bytes at the mark's `waveformAt`, begin the waveform of the mark's
-    /// track as this reader makes one. A reader refused either way makes its own waveform.
-    pub fn check(b: *const [Wave.lead_bytes]u8, m: Mark) Error!void {
+    /// How much is known of the waveform that `b`, the bytes at the mark's `waveformAt`, begin,
+    /// of the mark's track as this reader makes one. A reader refused either way makes its own waveform.
+    pub fn check(b: *const [Wave.lead_bytes]u8, m: Mark) Error!Known {
         if (!std.mem.eql(u8, b[0..4], &c.waveform_chunk)) return error.Mismatch;
         const body = b[chunk_head..];
         if (body[0] != c.waveform_layout) return error.UnknownLayout;
         if (std.mem.readInt(u32, b[4..8], .little) != bodyBytes(m.frames)) return error.Mismatch;
         if (m.after_data < chunkBytes(bodyBytes(m.frames))) return error.Mismatch;
-        if (std.mem.readInt(u32, body[4..8], .little) != row_frames) return error.Mismatch;
+        if (body[1] & ~part_flag != 0) return error.Mismatch;
+        if (std.mem.readInt(u32, body[4..8], .little) != rows_per_second) return error.Mismatch;
         if (std.mem.readInt(u32, body[8..12], .little) != constants.waveform.overview_columns) return error.Mismatch;
         if (std.mem.readInt(u32, body[12..16], .little) != rows(m.frames)) return error.Mismatch;
+        return if (body[1] & part_flag != 0) .part else .whole;
     }
 };
 
@@ -378,9 +387,9 @@ pub const Layout = struct {
     }
 
     /// The head of the waveform's chunk, with its body's own head. The file has one.
-    pub fn waveformHead(l: Layout) [Wave.lead_bytes]u8 {
+    pub fn waveformHead(l: Layout, known: Wave.Known) [Wave.lead_bytes]u8 {
         std.debug.assert(l.fits() and l.waveform);
-        return Wave.encode(l.frames);
+        return Wave.encode(l.frames, known);
     }
 
     /// The head of the `id3 ` chunk of pictures. `pictures` is not 0.
@@ -444,7 +453,7 @@ fn fileOf(list: *std.ArrayList(u8), l: Layout, source: Layout.Source) !void {
     try list.appendNTimes(a, 'd', @intCast(l.audioBytes()));
     if (l.waveform) {
         try testing.expectEqual(l.waveformAt(), list.items.len);
-        try list.appendSlice(a, &l.waveformHead());
+        try list.appendSlice(a, &l.waveformHead(.whole));
         try list.appendNTimes(a, 'o', Wave.overview_bytes);
         try list.appendNTimes(a, 'r', @intCast(Wave.rows(l.frames) * 4));
     }
@@ -554,8 +563,8 @@ test "a file of every part: today's reader finds the audio where the layout says
     var file: std.ArrayList(u8) = .empty;
     defer file.deinit(testing.allocator);
     try fileOf(&file, l, some_source);
-    // 84; tags 8 + 301 + 1; data 8 + 6,000; waveform 8 + 16 + 4,096 + 12; pictures 8 + 77 + 1
-    try testing.expectEqual(@as(usize, 84 + 310 + 6008 + 4132 + 86), file.items.len);
+    // 84; tags 8 + 301 + 1; data 8 + 6,000; waveform 8 + 16 + 2,048 + 20; pictures 8 + 77 + 1
+    try testing.expectEqual(@as(usize, 84 + 310 + 6008 + 2092 + 86), file.items.len);
     try testing.expectEqual(l.size(), file.items.len);
     try testing.expectEqual(@as(u32, @intCast(file.items.len - 8)), std.mem.readInt(u32, file.items[4..8], .little));
 
@@ -569,7 +578,7 @@ test "a file of every part: today's reader finds the audio where the layout says
 
     var walk = (try Chunks.init(source)).?;
     const names = [_]*const [4]u8{ "fmt ", "zlkm", "id3 ", "data", "zlkw", "id3 " };
-    const sizes = [_]u64{ 16, 40, 301, 6000, 4124, 77 };
+    const sizes = [_]u64{ 16, 40, 301, 6000, 2084, 77 };
     for (names, sizes) |name, bytes| {
         const chunk = (try walk.next(source)).?;
         try testing.expectEqualStrings(name, &chunk.id);
@@ -586,16 +595,16 @@ test "a file of every part: today's reader finds the audio where the layout says
     try testing.expect(m.isDataHead(file.items[@intCast(m.dataHeadAt())..][0..8]));
     try testing.expectEqual(@as(u8, 'd'), file.items[m.audio_offset]);
     try testing.expectEqual(@as(u8, 'd'), file.items[@intCast(m.audio_offset + m.audioBytes() - 1)]);
-    try testing.expectEqual(@as(u64, 6402 + 4132), m.picturesAt(true));
+    try testing.expectEqual(@as(u64, 6402 + 2092), m.picturesAt(true));
     try testing.expectEqual(l.picturesAt(), m.picturesAt(true));
     try testing.expectEqual(@as(u64, 86), m.fileBytes() - m.picturesAt(true));
     try testing.expectEqual(l.waveformAt(), m.waveformAt());
-    try Wave.check(file.items[@intCast(m.waveformAt())..][0..Wave.lead_bytes], m);
+    try testing.expectEqual(Wave.Known.whole, try Wave.check(file.items[@intCast(m.waveformAt())..][0..Wave.lead_bytes], m));
     try testing.expectEqual(@as(u8, 'o'), file.items[@intCast(m.overviewAt())]);
     try testing.expectEqual(@as(u8, 'o'), file.items[@intCast(m.rowAt(0) - 1)]);
     try testing.expectEqual(@as(u8, 'r'), file.items[@intCast(m.rowAt(0))]);
-    try testing.expectEqual(@as(u8, 'r'), file.items[@intCast(m.rowAt(2) + 3)]);
-    try testing.expectEqualStrings("id3 ", file.items[@intCast(m.rowAt(2) + 4)..][0..4]);
+    try testing.expectEqual(@as(u8, 'r'), file.items[@intCast(m.rowAt(4) + 3)]);
+    try testing.expectEqualStrings("id3 ", file.items[@intCast(m.rowAt(4) + 4)..][0..4]);
     try testing.expectEqualStrings("id3 ", file.items[@intCast(l.picturesAt())..][0..4]);
 }
 
@@ -621,13 +630,13 @@ test "a file with no tags, no waveform and no picture is its head, data's head a
     try testing.expectEqual(@as(u64, 122), m.picturesAt(false));
 }
 
-test "the most before the first sample is 65,636 bytes, and an hour's waveform chunk 1,444,120" {
+test "the most before the first sample is 65,636 bytes, and an hour's waveform chunk 2,882,072" {
     const hour: Layout = .{ .frames = 60 * 60 * 44_100, .tags = c.tags_bytes_max };
     try testing.expect(hour.fits());
     try testing.expectEqual(@as(u64, 65_636), hour.audioOffset());
-    try testing.expectEqual(@as(u64, 360_000), Wave.rows(hour.frames));
-    try testing.expectEqual(@as(u64, 1_444_120), hour.afterData());
-    try testing.expectEqual(@as(u64, 100_120), (Layout{ .frames = 240 * 44_100 }).afterData());
+    try testing.expectEqual(@as(u64, 720_000), Wave.rows(hour.frames));
+    try testing.expectEqual(@as(u64, 2_882_072), hour.afterData());
+    try testing.expectEqual(@as(u64, 194_072), (Layout{ .frames = 240 * 44_100 }).afterData());
 }
 
 test "a layout fits with audio, tags within their bound and a size RIFF can say" {
@@ -647,24 +656,24 @@ test "a layout fits with audio, tags within their bound and a size RIFF can say"
     try testing.expect(!(Layout{ .frames = std.math.maxInt(u64) }).fits());
 }
 
-test "with a waveform the longest file that fits is 714,746,687 frames, its size RIFF's most but one" {
-    // 441 frames are 2,646 bytes of audio and 4 of a row. Of 4,294,967,295 + 8 less 92 and
-    // the waveform's 4,120 before its rows, 1,620,740 whole rows' worth and 2,091 bytes
-    // over: a part row's 4 and 347 frames more
-    const l: Layout = .{ .frames = 714_746_687 };
+test "with a waveform the longest file that fits is 713,669,791 frames, its size RIFF's most but one" {
+    // 441 frames are 2,646 bytes of audio and 8 of two rows. Of 4,294,967,295 + 8 less 92 and
+    // the waveform's 2,072 before its rows, 1,618,298 such pairs and 2,247 bytes over: a row of
+    // 221 frames, then a part row's 4 and 152 frames more
+    const l: Layout = .{ .frames = 713_669_791 };
     try testing.expect(l.fits());
-    try testing.expectEqual(@as(u64, 4_294_967_298), l.size());
-    try testing.expect(!(Layout{ .frames = 714_746_688 }).fits());
+    try testing.expectEqual(@as(u64, 4_294_967_302), l.size());
+    try testing.expect(!(Layout{ .frames = 713_669_792 }).fits());
 }
 
 test "a file with pictures and no waveform: what follows the audio is not taken for a waveform, and the pictures are found" {
     // pictures as large as the waveform's chunk of the same track would be
-    const l: Layout = .{ .frames = 1000, .waveform = false, .pictures = 4124 };
+    const l: Layout = .{ .frames = 1000, .waveform = false, .pictures = 2084 };
     var file: std.ArrayList(u8) = .empty;
     defer file.deinit(testing.allocator);
     try fileOf(&file, l, some_source);
     const m = (try markOf(file.items[0..head_bytes])).?;
-    try testing.expectEqual(@as(u32, 4132), m.after_data);
+    try testing.expectEqual(@as(u32, 2092), m.after_data);
     try testing.expectError(error.Mismatch, Wave.check(file.items[@intCast(m.waveformAt())..][0..Wave.lead_bytes], m));
     try testing.expectEqual(@as(u64, 92 + 6000), m.picturesAt(false));
     try testing.expectEqualStrings("id3 ", file.items[@intCast(m.picturesAt(false))..][0..4]);
@@ -716,44 +725,54 @@ test "a file that is not in the form has no mark, by each part of its head" {
 }
 
 test "the waveform's head: rows round up, and a head of other numbers is refused" {
-    try testing.expectEqual(@as(u32, 441), Wave.row_frames);
     try testing.expectEqual(24, Wave.lead_bytes);
     try testing.expectEqual(@as(u64, 0), Wave.rows(0));
     try testing.expectEqual(@as(u64, 1), Wave.rows(1));
-    try testing.expectEqual(@as(u64, 1), Wave.rows(441));
-    try testing.expectEqual(@as(u64, 2), Wave.rows(442));
+    // rows of 221 and 220 frames by turns
+    try testing.expectEqual(@as(u64, 1), Wave.rows(221));
+    try testing.expectEqual(@as(u64, 2), Wave.rows(222));
+    try testing.expectEqual(@as(u64, 2), Wave.rows(441));
+    try testing.expectEqual(@as(u64, 3), Wave.rows(442));
     // no sum to overflow, whatever a file says: 2^64 - 1 is 441 x 41,829,351,641,064,742 and 393
-    try testing.expectEqual(@as(u64, 41_829_351_641_064_743), Wave.rows(std.math.maxInt(u64)));
-    try testing.expectEqual(@as(u64, 16 + 4096 + 12), Wave.bodyBytes(1000));
-    const h = Wave.encode(1000);
-    // the chunk of 4,124 bytes; layout 1; 441 frames a row; 1,024 columns; 3 rows
-    try testing.expectEqualSlices(u8, "zlkw" ++ [_]u8{ 0x1c, 0x10, 0, 0 } ++ [_]u8{ 1, 0, 0, 0 } ++ [_]u8{ 0xb9, 0x01, 0, 0 } ++ [_]u8{ 0, 0x04, 0, 0 } ++ [_]u8{ 3, 0, 0, 0 }, &h);
+    try testing.expectEqual(@as(u64, 2 * 41_829_351_641_064_742 + 2), Wave.rows(std.math.maxInt(u64)));
+    try testing.expectEqual(@as(u64, 16 + 2048 + 20), Wave.bodyBytes(1000));
+    const h = Wave.encode(1000, .part);
+    // the chunk of 2,084 bytes; layout 2, a part; 200 rows a second; 1,024 columns; 5 rows
+    try testing.expectEqualSlices(u8, "zlkw" ++ [_]u8{ 0x24, 0x08, 0, 0 } ++ [_]u8{ 2, 1, 0, 0 } ++ [_]u8{ 200, 0, 0, 0 } ++ [_]u8{ 0, 0x04, 0, 0 } ++ [_]u8{ 5, 0, 0, 0 }, &h);
     const of = struct {
         fn frames(n: u64) Mark {
             return (Layout{ .frames = n }).mark(some_source);
         }
     }.frames;
-    try Wave.check(&h, of(1000));
-    try Wave.check(&h, of(883));
+    try testing.expectEqual(Wave.Known.part, try Wave.check(&h, of(1000)));
+    try testing.expectEqual(Wave.Known.whole, try Wave.check(&Wave.encode(1000, .whole), of(1000)));
+    _ = try Wave.check(&h, of(883));
     try testing.expectError(error.Mismatch, Wave.check(&h, of(882)));
-    try testing.expectError(error.Mismatch, Wave.check(&h, of(1324)));
-    // each number changed alone: the name, the size, a row's frames, the columns, the rows
+    _ = try Wave.check(&h, of(1103));
+    try testing.expectError(error.Mismatch, Wave.check(&h, of(1104)));
+    // each number changed alone: the name, the size, the rows a second, the columns, the rows
     for ([_]usize{ 0, 4, 12, 16, 20 }) |at| {
         var b = h;
         b[at] += 1;
         try testing.expectError(error.Mismatch, Wave.check(&b, of(1000)));
     }
     var b = h;
-    b[8] = 2;
-    try testing.expectError(error.UnknownLayout, Wave.check(&b, of(1000)));
+    for ([_]u8{ 1, 3 }) |layout| {
+        b[8] = layout;
+        try testing.expectError(error.UnknownLayout, Wave.check(&b, of(1000)));
+    }
+    // a flag that is not known
+    b = h;
+    b[9] = 3;
+    try testing.expectError(error.Mismatch, Wave.check(&b, of(1000)));
     // a reserved byte is not looked at
     b = h;
-    b[9] = 0xff;
-    try Wave.check(&b, of(1000));
-    // a mark with no room after `data` for the chunk whole: its 4,132 bytes less one
+    b[10] = 0xff;
+    _ = try Wave.check(&b, of(1000));
+    // a mark with no room after `data` for the chunk whole: its 2,092 bytes less one
     var cramped = of(1000);
-    try testing.expectEqual(@as(u32, 4132), cramped.after_data);
-    cramped.after_data = 4131;
+    try testing.expectEqual(@as(u32, 2092), cramped.after_data);
+    cramped.after_data = 2091;
     try testing.expectError(error.Mismatch, Wave.check(&h, cramped));
 }
 

@@ -1,6 +1,6 @@
 # The sizes of a track's waveform
 
-**Built**: the peaks of a whole track in 1,024 columns, and of rows at 100 a second in a window round the playhead; and a track's rows with their bands at any number a second, and its two small pictures, which nothing calls yet ([waveform.md](waveform.md)). Nothing is kept on a drive, and no other part of this page is built.
+**Built**: the peaks of a whole track in 1,024 columns, and of rows at 200 a second in a window round the playhead; and a track's rows with their bands at any number a second, and its two small pictures, which nothing calls yet ([waveform.md](waveform.md)). Nothing is kept on a drive, and no other part of this page is built.
 
 Decided (relayed, 2027-01-02): a track's pictures are made when it is analysed, and kept. A small one is only ever a waveform, and each of its columns has a spectral value, which is drawn as a hue, every hue looking equally strong.
 The [spectrogram](spectrogram.md) can be chosen in the large one's place. The fine rows are 200 a second for now, to be changed if they do not serve. The direction given, and not a fixed rule: of the large one the fine rows alone are kept, and every
@@ -90,7 +90,7 @@ So a library's lie together in a file of their own, a drive's and a desktop's al
 All three in [the one pass](library.md#what-is-found-in-a-tracks-audio) that the application makes over a file, beside the spectrogram and the grid. A track that is not analysed has its rows and its whole made on the player as it loads, by the same code. What a player leaves unknown,
 of the bands and the spectral value, waits for what they cost there.
 
-A file converted for a player carries the rows and the whole track in [its own chunk](audio-form.md#the-waveform-with-the-file), under a new layout's number. Its head then has the rows' rate in place of a row's frames, as those are not all alike. The small one is not in it.
+A file converted for a player carries the rows and the whole track in [its own chunk](audio-form.md#the-waveform-with-the-file). Built, with the peaks alone: its head says so, and will not once it is made from the track's entries. The small one is not in it.
 
 ## What is left of the player's memory
 

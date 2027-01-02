@@ -28,14 +28,6 @@ pub const Tinted = extern struct {
 /// The whole track, whatever its length.
 pub const Overview = [constants.waveform.overview_columns]Column;
 
-/// Frames of a file's own audio in one row of its detail waveform; null for a rate that
-/// is not a whole number of frames a row, which has no detail waveform in this format.
-pub fn detailRowFrames(rate_hz: u32) ?u32 {
-    const rows = constants.waveform.detail_rows_per_second;
-    if (rate_hz == 0 or rate_hz % rows != 0) return null;
-    return rate_hz / rows;
-}
-
 /// The frame that row `row` begins at, of a track of `rate_hz` in `per_second` rows a second:
 /// the nearest to its time, a half going up, from the track's start each time, so that
 /// nothing adds up. A row ends where the next begins.
@@ -43,17 +35,19 @@ pub fn rowFrame(row: u32, rate_hz: u32, per_second: u32) u64 {
     return (@as(u64, row) * rate_hz * 2 + per_second) / (@as(u64, per_second) * 2);
 }
 
+/// The row that frame `frame` is in: the last that begins at it or before it. So the row of a
+/// row's first frame is that row, and of the frame before it the one before.
+pub fn rowAt(frame: u64, rate_hz: u32, per_second: u32) u64 {
+    // a whole second is a whole number of rows, so no product is of more than a second's frames
+    const second = frame / rate_hz;
+    const within = frame % rate_hz;
+    return second * per_second + (@as(u64, per_second) * (within * 2 + 1) - 1) / (@as(u64, rate_hz) * 2);
+}
+
 comptime {
     std.debug.assert(@sizeOf(Column) == constants.waveform.column_bytes);
     std.debug.assert(@alignOf(Column) == 1);
     std.debug.assert(@sizeOf(Tinted) == 2 and @alignOf(Tinted) == 1);
-}
-
-test "a detail row is a hundredth of a second of the file's own audio" {
-    try std.testing.expectEqual(@as(?u32, 441), detailRowFrames(44_100));
-    try std.testing.expectEqual(@as(?u32, 480), detailRowFrames(48_000));
-    try std.testing.expectEqual(@as(?u32, null), detailRowFrames(22_050 + 25));
-    try std.testing.expectEqual(@as(?u32, null), detailRowFrames(0));
 }
 
 test "a column is four bytes in its stated order" {
@@ -69,4 +63,18 @@ test "a row begins at the frame nearest its time, whatever the rate, and an hour
     try std.testing.expectEqual(@as(u64, 240 * 7), rowFrame(7, 48_000, 200));
     try std.testing.expectEqual(@as(u64, 110), rowFrame(1, 22_050, 200));
     _ = rowFrame(std.math.maxInt(u32), 768_000, 200);
+}
+
+test "a frame is in the row that begins at it or before it: at each row's first frame and the one before, at any rate, and however far in" {
+    for ([_]u32{ 200, 201, 8_000, 22_050, 44_100, 48_000, 192_000 }) |rate| {
+        for ([_]u32{ 100, 200 }) |per_second| {
+            for ([_]u32{ 1, 2, 3, 99, 199, 200, 201, 719_999, 720_001 }) |row| {
+                const first = rowFrame(row, rate, per_second);
+                try std.testing.expectEqual(@as(u64, row), rowAt(first, rate, per_second));
+                try std.testing.expectEqual(@as(u64, row) - 1, rowAt(first - 1, rate, per_second));
+            }
+            try std.testing.expectEqual(@as(u64, 0), rowAt(0, rate, per_second));
+        }
+    }
+    _ = rowAt(std.math.maxInt(u64), 44_100, 200);
 }

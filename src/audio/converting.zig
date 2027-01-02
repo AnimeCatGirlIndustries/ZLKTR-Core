@@ -19,14 +19,14 @@ const waveform = @import("waveform.zig");
 const Header = @import("header.zig").Header;
 
 const rate = constants.audio_form.rate_hz;
+const rows_per_second = constants.waveform.detail_rows_per_second;
 
 /// Frames a step makes, but for a track's last.
 pub const chunk_frames = 4096;
 /// The bytes a step makes at most: what its `out` must hold.
 pub const chunk_bytes = chunk_frames * form.frame_bytes;
-/// The detail rows a step finishes at most: what its `rows` must hold. A chunk's whole
-/// rows, one begun before it and the track's last part row.
-pub const chunk_rows = chunk_frames / form.Wave.row_frames + 2;
+/// The detail rows a step finishes at most: what its `rows` must hold.
+pub const chunk_rows = waveform.Rows.most(rate, rows_per_second, chunk_frames);
 
 const Conversion = convert.Convert(rate, chunk_frames);
 
@@ -70,9 +70,8 @@ pub fn Converting(comptime Mp3: type) type {
         clipped: u32 = 0,
         /// The first byte of the file the chunks still to make want.
         keep: u64 = 0,
-        /// The detail row being made across chunks: its peak so far and its frames so far.
-        row_peak: u8 = 0,
-        row_fill: u32 = 0,
+        /// The detail rows being made, peaks alone.
+        rows: waveform.Rows = .begin(rate, rows_per_second),
         made: [chunk_frames][2]f32 = undefined,
 
         /// What a step came to.
@@ -97,8 +96,7 @@ pub fn Converting(comptime Mp3: type) type {
             self.frames = framesOf(header).?;
             self.next = 0;
             self.clipped = 0;
-            self.row_peak = 0;
-            self.row_fill = 0;
+            self.rows = .begin(rate, rows_per_second);
             self.decoding.begin(header);
             self.overview.begin(self.frames);
             self.keep = 0;
@@ -150,31 +148,10 @@ pub fn Converting(comptime Mp3: type) type {
                 for (frame) |*v| v.* = @as(f32, @floatFromInt(sample.wordOf(v.* * sample.full_scale)[0])) * sample.scale;
             }
             _ = self.overview.chunk(self.next, frames);
-            const finished = self.rowsOf(frames, first + count == self.frames, rows);
+            const finished = self.rows.take(frames, null, first + count == self.frames, rows);
             self.next += 1;
             self.keeping();
             return .{ .made = .{ .frames = count, .rows = finished } };
-        }
-
-        /// The detail rows `frames` finish, the track's next frames: each the peak of its
-        /// frames, a row across two chunks the larger of its parts'.
-        fn rowsOf(self: *Self, frames: []const [2]f32, last: bool, rows: []model.waveform.Column) u32 {
-            const row_frames = form.Wave.row_frames;
-            var finished: u32 = 0;
-            var at: usize = 0;
-            while (at < frames.len) {
-                const take = @min(row_frames - self.row_fill, frames.len - at);
-                self.row_peak = @max(self.row_peak, waveform.level(frames[at..][0..take]));
-                self.row_fill += @intCast(take);
-                at += take;
-                if (self.row_fill == row_frames or (last and at == frames.len)) {
-                    rows[finished] = .{ .peak = self.row_peak, .low = 0, .mid = 0, .high = 0 };
-                    finished += 1;
-                    self.row_peak = 0;
-                    self.row_fill = 0;
-                }
-            }
-            return finished;
         }
     };
 }
@@ -233,7 +210,7 @@ fn expectWaveformOf(audio: []const u8, rows: []const model.waveform.Column) !voi
     const frames = audio.len / form.frame_bytes;
     try testing.expectEqual(form.Wave.rows(frames), rows.len);
     overview.begin(frames);
-    detail.begin(frames, form.Wave.row_frames, 0);
+    detail.begin(frames, rate, 0);
     var page: [chunk_frames][2]i32 = undefined;
     var floats: [chunk_frames][2]f32 = undefined;
     var first: usize = 0;
@@ -271,7 +248,7 @@ test "a file already at the form's rate is its own samples, exact, and its wavef
         const from = file.items[44 + i * 4 ..][0..4];
         try testing.expectEqualSlices(u8, &.{ 0, from[0], from[1], 0, from[2], from[3] }, audio.items[i * 6 ..][0..6]);
     }
-    try testing.expectEqual(@as(usize, 3), rows.items.len);
+    try testing.expectEqual(@as(usize, 5), rows.items.len);
     // the sawtooth reaches full scale in the first row
     try testing.expectEqual(@as(u8, 255), rows.items[0].peak);
     try expectWaveformOf(audio.items, rows.items);
@@ -291,8 +268,8 @@ test "a file at another rate is its length at the form's, in chunks that meet, a
     try testing.expectEqual(@as(?u64, 9188), framesOf(header));
     try testing.expectEqual(@as(usize, 9188 * 6), audio.items.len);
     try testing.expectEqual(@as(u32, 3), converting.next);
-    // 20 whole rows and a part
-    try testing.expectEqual(@as(usize, 21), rows.items.len);
+    // 41 whole rows and a part
+    try testing.expectEqual(@as(usize, 42), rows.items.len);
     try expectWaveformOf(audio.items, rows.items);
 
     // the chunks are the conversion's own, whatever made them: each of the file's chunks
@@ -369,7 +346,7 @@ test "a step that wants more of the file changes nothing and is made again; what
 }
 
 test "tracks that end on an edge: one chunk exactly, and a whole count of rows" {
-    for ([_]u32{ 4096, 4410, 441, 8192 }) |frames| {
+    for ([_]u32{ 4096, 4410, 441, 8192 }, [_]usize{ 19, 20, 2, 38 }) |frames, want| {
         var file: std.ArrayList(u8) = .empty;
         defer file.deinit(testing.allocator);
         var audio: std.ArrayList(u8) = .empty;
@@ -380,7 +357,7 @@ test "tracks that end on an edge: one chunk exactly, and a whole count of rows" 
         _ = try whole(file.items, &audio, &rows);
         try testing.expectEqual(@as(usize, frames) * 6, audio.items.len);
         try testing.expectEqual(@as(u32, (frames + 4095) / 4096), converting.next);
-        try testing.expectEqual(@as(usize, (frames + 440) / 441), rows.items.len);
+        try testing.expectEqual(want, rows.items.len);
         try expectWaveformOf(audio.items, rows.items);
     }
 }

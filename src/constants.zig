@@ -130,9 +130,10 @@ pub const waveform = struct {
     pub const column_bytes = 4;
     /// Columns of the overview: the whole track, whatever its length.
     pub const overview_columns = 1024;
-    /// Rows of the detail waveform in a second of the track's own audio: a row is the
-    /// file's rate over this, in frames. Time, not frames: 441 at 44,100 Hz, 480 at 48,000.
-    pub const detail_rows_per_second = 100;
+    /// Rows of the detail waveform in a second of the track's own audio. Time, not frames:
+    /// where a row begins is `model.waveform.rowFrame`'s. Kept rows are by it: another
+    /// number is another form of them.
+    pub const detail_rows_per_second = 200;
     /// Where a column's low band ends and its mid begins, and its mid ends and its high
     /// begins, Hz. Kept columns are by these: another pair is another form of them.
     pub const low_edge_hz = 300;
@@ -167,7 +168,7 @@ pub const audio_form = struct {
     /// The chunk of the waveform, the layout of its body written here, and the bytes of
     /// that body's own head, before the overview.
     pub const waveform_chunk = "zlkw".*;
-    pub const waveform_layout = 1;
+    pub const waveform_layout = 2;
     pub const waveform_head_bytes = 16;
     /// The most bytes of the `id3 ` chunk's body before the audio: the source's tags as
     /// carried. With it the first sample is at most 65,636 bytes into a file.
@@ -176,7 +177,7 @@ pub const audio_form = struct {
     /// makes of the same source are other bytes (a decoder, the conversion, the tags or
     /// the pictures carried, the waveform or its absence). A reader keeps nothing of a
     /// served file across a change of it.
-    pub const converter_version = 4;
+    pub const converter_version = 5;
 };
 
 /// The audio key: what identifies a file's audio. docs/spec/audio-key.md.

@@ -1,6 +1,6 @@
 //! A track's waveforms, made from its frames a chunk at a time, in whatever order the chunks
 //! come: the overview, the whole track in a fixed count of columns; and a window of detail
-//! rows, each a hundredth of a second, that can follow a playhead. And a whole track's rows,
+//! rows, `detail_rows_per_second` of them a second, that can follow a playhead. And a whole track's rows,
 //! any number a second, made in order with their bands. A chunk is the caller's
 //! run of a track's frames, of `chunk_frames` each but for the last, named by its number
 //! from the track's start. docs/spec/waveform.md.
@@ -9,6 +9,7 @@
 //! three bands from the frames split (`bands.zig`), which takes a track in order: `Rows` has
 //! them. The overview, and a window of rows, whose chunks come in any order, are peaks alone.
 const std = @import("std");
+const constants = @import("../constants.zig");
 const model = @import("../model.zig");
 const units = @import("../units.zig");
 const Parts = @import("bands.zig").Parts;
@@ -51,20 +52,20 @@ pub const Rows = struct {
         return @intCast(@as(u64, frames) * per_second / rate_hz + 2);
     }
 
-    /// The track's next frames, and the same split: the rows they finish into `out`, and how
-    /// many. The track's last run, which may be empty, finishes its last row, whole or not.
-    pub fn take(self: *Rows, frames: []const [2]f32, parts: Parts, last: bool, out: []Column) u32 {
+    /// The track's next frames, and the same split, or none for peaks alone: the rows they
+    /// finish into `out`, and how many. The track's last run, which may be empty, finishes its last row, whole or not.
+    pub fn take(self: *Rows, frames: []const [2]f32, split: ?Parts, last: bool, out: []Column) u32 {
         var finished: u32 = 0;
         var at: usize = 0;
         while (at < frames.len) {
             const to = at + @as(usize, @intCast(@min(self.end - self.at, frames.len - at)));
-            const part = parts.of(at, to);
-            self.row = .{
-                .peak = @max(self.row.peak, level(frames[at..to])),
-                .low = @max(self.row.low, level(part.low)),
-                .mid = @max(self.row.mid, level(part.mid)),
-                .high = @max(self.row.high, level(part.high)),
-            };
+            self.row.peak = @max(self.row.peak, level(frames[at..to]));
+            if (split) |parts| {
+                const part = parts.of(at, to);
+                self.row.low = @max(self.row.low, level(part.low));
+                self.row.mid = @max(self.row.mid, level(part.mid));
+                self.row.high = @max(self.row.high, level(part.high));
+            }
             self.at += to - at;
             at = to;
             if (self.at == self.end) {
@@ -172,34 +173,35 @@ pub const Sight = struct {
 };
 
 /// A window of `rows` detail rows being made, from chunks of `chunk_frames` frames: begun at
-/// a row, and moved to follow a playhead. A row's frames are given at `begin`, at most a
-/// chunk's, so a row lies in one chunk or across two.
+/// a row, and moved to follow a playhead. A row is at most a chunk's frames at the rate given
+/// at `begin`, so it lies in one chunk or across two.
 pub fn Detail(comptime rows: u32, comptime chunk_frames: u32) type {
     comptime std.debug.assert(rows != 0 and chunk_frames != 0);
     return struct {
         const Self = @This();
 
         pub const count = rows;
+        const per_second = constants.waveform.detail_rows_per_second;
 
         /// The track's row that `columns[0]` is: the window is the rows from it.
         first: u32 = 0,
         /// Which rows of the window are made. One that is not is not yet known.
         made: std.StaticBitSet(rows) = .empty,
         columns: [rows]Column = @splat(silent),
-        /// The track's length, and a row's frames.
+        /// The track's length, and its frames' rate.
         frames: units.Frames = 0,
-        row_frames: u32 = 0,
+        rate_hz: u32 = 0,
         /// For a row across two chunks, which of them have been taken in: the first, the
         /// second. A row in one chunk is made when that chunk is.
         early: std.StaticBitSet(rows) = .empty,
         late: std.StaticBitSet(rows) = .empty,
 
-        /// A track of `frames` frames in rows of `row_frames` (`model.waveform.detailRowFrames`
-        /// of the frames' own rate), the window from row `first`, nothing of it made. Rows
+        /// A track of `frames` frames at `rate_hz`, its rows where `model.waveform.rowFrame` has
+        /// them, the window from row `first`, nothing of it made. Rows
         /// past the track's end are silence, and made.
-        pub fn begin(self: *Self, frames: units.Frames, row_frames: u32, first: u32) void {
-            std.debug.assert(row_frames != 0 and row_frames <= chunk_frames);
-            self.* = .{ .first = first, .frames = frames, .row_frames = row_frames };
+        pub fn begin(self: *Self, frames: units.Frames, rate_hz: u32, first: u32) void {
+            std.debug.assert(rate_hz >= per_second and rate_hz <= per_second * (chunk_frames - 1));
+            self.* = .{ .first = first, .frames = frames, .rate_hz = rate_hz };
             self.silencePastEnd();
         }
 
@@ -218,7 +220,7 @@ pub fn Detail(comptime rows: u32, comptime chunk_frames: u32) type {
             if (row >= first + sight.behind + side / 4 and row + sight.ahead + side / 4 < first + rows) return false;
             const to = row -| (sight.behind + side);
             if (to == first) return false;
-            var moved: Self = .{ .first = to, .frames = self.frames, .row_frames = self.row_frames };
+            var moved: Self = .{ .first = to, .frames = self.frames, .rate_hz = self.rate_hz };
             // the rows in both windows are kept, with what was taken in of them
             var r: u32 = @max(first, to);
             while (r < @min(first, to) + rows) : (r += 1) {
@@ -251,8 +253,11 @@ pub fn Detail(comptime rows: u32, comptime chunk_frames: u32) type {
 
         /// A row of the window's frames: from the first, up to and not including the end.
         fn rowSpan(self: *const Self, i: u32) struct { first: units.Frames, end: units.Frames } {
-            const first = (@as(units.Frames, self.first) + i) * self.row_frames;
-            return .{ .first = first, .end = @min(first + self.row_frames, self.frames) };
+            const row = self.first + i;
+            return .{
+                .first = model.waveform.rowFrame(row, self.rate_hz, per_second),
+                .end = @min(model.waveform.rowFrame(row + 1, self.rate_hz, per_second), self.frames),
+            };
         }
 
         /// The chunks a row of the window lies in: one, or two.
@@ -295,8 +300,8 @@ pub fn Detail(comptime rows: u32, comptime chunk_frames: u32) type {
             const chunk_first = @as(units.Frames, number) * chunk_frames;
             if (chunk_first >= self.frames) return null;
             const chunk_last = @min(chunk_first + chunk_frames, self.frames) - 1;
-            const first_row = chunk_first / self.row_frames;
-            const last_row = chunk_last / self.row_frames;
+            const first_row = model.waveform.rowAt(chunk_first, self.rate_hz, per_second);
+            const last_row = model.waveform.rowAt(chunk_last, self.rate_hz, per_second);
             const window_end = @as(units.Frames, self.first) + rows;
             if (last_row < self.first or first_row >= window_end) return null;
             return .{
@@ -470,7 +475,7 @@ fn rising(value: f32) [32][2]f32 {
 test "a detail row within one chunk is made with it, each the largest sample of its frames; a row across two chunks waits for both" {
     var b: Window = .{};
     // 320 frames: 32 rows, 10 chunks
-    b.begin(320, 10, 0);
+    b.begin(320, 2_000, 0);
     try testing.expectEqual(@as(usize, 0), b.made.count());
     // chunk 0 holds rows 0, 1 and 2 whole, and the start of row 3 (frames 30 to 39)
     try testing.expect(b.chunk(0, &rising(1.0)));
@@ -488,7 +493,7 @@ test "a detail row within one chunk is made with it, each the largest sample of 
 
 test "detail chunks out of order and twice: a row is made once both its chunks are taken in, whichever comes first; a chunk taken again changes nothing" {
     var b: Window = .{};
-    b.begin(320, 10, 0);
+    b.begin(320, 2_000, 0);
     // chunk 1 is frames 32 to 63: rows 4 and 5 whole, made; the end of row 3, which is not
     try testing.expect(b.chunk(1, &rising(0.5)));
     try testing.expect(b.made.isSet(4) and b.made.isSet(5));
@@ -507,7 +512,7 @@ test "detail chunks out of order and twice: a row is made once both its chunks a
 test "the detail window follows the playhead: still while enough of it is out of sight each side; moved to have as much on both, keeping what both windows hold; a chunk then wanted for the rows gained" {
     var b: Window = .{};
     // 1,000 frames: 100 rows, 32 chunks
-    b.begin(1000, 10, 0);
+    b.begin(1000, 2_000, 0);
     // chunks 0 and 1, frames 0 to 63: rows 0 to 5 made; row 6 (frames 60 to 69) waits
     _ = b.chunk(0, &rising(1.0));
     _ = b.chunk(1, &rising(1.0));
@@ -539,7 +544,7 @@ test "the detail window follows the playhead: still while enough of it is out of
 test "detail rows past the track's end are silence and made; a short last chunk makes its last row; a track of no frames makes nothing and does not move" {
     var b: Window = .{};
     // 95 frames: rows 0 to 9, the last of 5 frames; the window's rows 10 to 15 are past it
-    b.begin(95, 10, 0);
+    b.begin(95, 2_000, 0);
     try testing.expect(b.made.isSet(10) and b.made.isSet(15));
     try testing.expect(!b.made.isSet(9));
     const last = rising(1.0);
@@ -549,7 +554,7 @@ test "detail rows past the track's end are silence and made; a short last chunk 
     try testing.expect(b.made.isSet(9));
     try testing.expectEqual(@as(u8, 248), b.columns[9].peak);
     try testing.expect(!b.wants(3));
-    b.begin(0, 10, 0);
+    b.begin(0, 2_000, 0);
     try testing.expect(!b.chunk(0, &rising(1.0)));
     try testing.expect(!b.follow(40, near));
 }
@@ -557,7 +562,7 @@ test "detail rows past the track's end are silence and made; a short last chunk 
 test "a detail window begun at a later row, as the desktop's stored chunk: only its rows are taken in, never moved" {
     var b: Window = .{};
     // 1,000 frames: the window from row 32, frames 320 to 479
-    b.begin(1000, 10, 32);
+    b.begin(1000, 2_000, 32);
     try testing.expectEqual(@as(u32, 32), b.first);
     try testing.expect(!b.wants(9));
     try testing.expect(b.wants(10));
@@ -571,15 +576,44 @@ test "a detail window begun at a later row, as the desktop's stored chunk: only 
     try testing.expect(!b.wants(15));
 }
 
-test "detail rows at another rate's length: 480 frames a row at 48,000 Hz, from chunks of 4,096" {
-    const Wide = Detail(8, 4096);
-    var b: Wide = .{};
-    b.begin(48_000, model.waveform.detailRowFrames(48_000).?, 0);
-    const frames: [4096][2]f32 = @splat(.{ 0.5, 0 });
-    // chunk 0 holds rows 0 to 7 whole (frames 0 to 3,839): the window, made
-    try testing.expect(b.chunk(0, &frames));
-    try testing.expectEqual(@as(usize, 8), b.made.count());
-    try testing.expectEqual(@as(u8, 128), b.columns[7].peak);
+test "detail rows of no whole number of frames: 221 and 220 by turns at 44,100 Hz, each the largest sample of its own and no other's, with a chunk's edge in the middle of one" {
+    const Wide = Detail(64, 4096);
+    const at_frame = struct {
+        fn of(row: u32) usize {
+            return @intCast(model.waveform.rowFrame(row, 44_100, constants.waveform.detail_rows_per_second));
+        }
+    }.of;
+    // row 18 is frames 3,969 to 4,189, across the first two chunks
+    try testing.expectEqual(@as(usize, 3_969), at_frame(18));
+    try testing.expectEqual(@as(usize, 4_190), at_frame(19));
+    for ([_]u32{ 1, 2, 17, 18, 19 }) |row| {
+        for ([_]usize{ at_frame(row), at_frame(row + 1) - 1 }) |click| {
+            var frames: [3 * 4096][2]f32 = @splat(.{ 0, 0 });
+            frames[click] = .{ 0, 0.5 };
+            var b: Wide = .{};
+            b.begin(frames.len, 44_100, 0);
+            for ([_]u32{ 1, 0, 2 }) |c| _ = b.chunk(c, frames[c * 4096 ..][0..4096]);
+            // 12,288 frames are 55 rows and a part of one; what is past them is silence, and made
+            try testing.expectEqual(@as(usize, 64), b.made.count());
+            for (b.columns, 0..) |column, i| try testing.expectEqual(@as(u8, if (i == row) 128 else 0), column.peak);
+        }
+    }
+}
+
+test "a window's rows are a whole track's, whatever the rate" {
+    const Wide = Detail(64, 4096);
+    for ([_]u32{ 11_025, 44_100, 48_000, 192_000 }) |rate| {
+        var frames: [3 * 4096][2]f32 = undefined;
+        for (&frames, 0..) |*f, i| f.* = .{ 0, @as(f32, @floatFromInt((i * 7_919) % 1_000)) / 1_000 };
+        const length = 2 * 4096 + 1_001;
+        var out: [256]Column = undefined;
+        var rows: Rows = .begin(rate, constants.waveform.detail_rows_per_second);
+        const made = rows.take(frames[0..length], null, true, &out);
+        var b: Wide = .{};
+        b.begin(length, rate, 0);
+        for (0..3) |c| _ = b.chunk(@intCast(c), frames[c * 4096 .. @min((c + 1) * 4096, length)]);
+        for (b.columns[0..@min(made, 64)], out[0..@min(made, 64)]) |a, w| try testing.expectEqual(w, a);
+    }
 }
 
 /// Whether every row of the track from `behind` rows before `row` to `ahead` after it is in
@@ -592,7 +626,7 @@ test "no row in sight is outside the window, wherever the playhead goes: played 
     const Lane = Detail(1024, 4096);
     const sight: Sight = .{ .behind = 119, .ahead = 305 };
     var b: Lane = .{};
-    b.begin(441 * 20_000, 441, 0);
+    b.begin(44_100 * 100, 44_100, 0);
     for (0..5_000) |row| {
         _ = b.follow(@intCast(row), sight);
         try testing.expect(inSight(&b, @intCast(row), sight));
@@ -612,25 +646,25 @@ test "played on, the window moves while the rows just out of sight are still in 
     const Lane = Detail(1024, 4096);
     const sight: Sight = .{ .behind = 119, .ahead = 305 };
     var b: Lane = .{};
-    b.begin(441 * 20_000, 441, 0);
+    b.begin(44_100 * 100, 44_100, 0);
     // the rows from here on that no window has held yet
     var gained: u32 = Lane.count;
     for (1..5_000) |row| {
         const moved = b.follow(@intCast(row), sight);
         // 599 rows are out of sight, 299 a side when it has moved, a quarter of them the least:
-        // 74 rows, 0.74 s
+        // 74 rows, 0.37 s
         if (moved) try testing.expect(@as(u32, @intCast(row)) + sight.ahead + 73 < gained);
         gained = b.first + Lane.count;
     }
 }
 
-test "a loop played round finds the rows it jumps back to in the window: every length to 454 rows, 4.54 s" {
+test "a loop played round finds the rows it jumps back to in the window: every length to 454 rows, 2.27 s" {
     const Lane = Detail(1024, 4096);
     const sight: Sight = .{ .behind = 119, .ahead = 305 };
     const in = 3_000;
     for (1..455) |len| {
         var b: Lane = .{};
-        b.begin(441 * 20_000, 441, 0);
+        b.begin(44_100 * 100, 44_100, 0);
         // round once, the first jump to it from far away
         for (0..len) |i| _ = b.follow(@intCast(in + i), sight);
         for (0..2) |_| for (0..len) |i| {

@@ -8,10 +8,12 @@
 //! wide as the greatest peak among them. Whole numbers throughout; every function's work is
 //! a few sums or, for a row, the columns it shows, at most the columns over the height.
 //!
-//! A scrolling strip shows a track's detail rows (zlktr-core's: a hundredth of a second
-//! each), one a pixel row, with time running up the picture (what comes later is above). A
-//! place in the track is a count of rows in 256ths, signed: row `r` is from `r * 256` up to
-//! `(r + 1) * 256`. A pixel row shows the row its middle lies in.
+//! A scrolling strip shows a track's detail rows, a group of them a pixel row, with time
+//! running up the picture (what comes later is above). Groups are of one size, counted from
+//! the track's start: counted from the playhead, the bars would flicker as the strip moves. A
+//! place in the track is a count of groups in 256ths, signed: group `g` is from `g * 256` up
+//! to `(g + 1) * 256`. A pixel row shows the group its middle lies in, the greatest of each
+//! field among its rows.
 //! docs/spec/draw.md.
 const std = @import("std");
 const waveform = @import("../model/waveform.zig");
@@ -28,12 +30,14 @@ pub const Whole = struct {
 
 /// A window of a track's detail rows, as a display is given it for a frame: the rows from
 /// the track's row `first`, and a bit a row that says it is made (in words of `usize`, the
-/// first row in the first word's lowest bit). `key` names the load the rows are of: a made
-/// row of one key and one number is the same from frame to frame, so a display may keep
+/// first row in the first word's lowest bit), and how many of them a pixel row shows. `key` names the load the rows are of: a made
+/// row of one key and one number is the same from frame to frame, and so is a group of one size, so a display may keep
 /// what it drew of it. A view: the caller's, unchanged while the frame is drawn.
 pub const Window = struct {
     key: u64,
     first: u32,
+    /// Rows in a group, one or more.
+    group: u32,
     columns: []const Column,
     made: []const usize,
 
@@ -49,35 +53,37 @@ pub const Source = union(enum) {
     window: Window,
 };
 
-/// 256ths in a row.
+/// 256ths in a pixel row's group.
 pub const one = 256;
 
 /// The place in the track at a strip's top edge, for a strip whose pixel row `at_y` shows
 /// the place `playhead`: the strip's top is the picture's row `y`. Time runs up the strip,
 /// later rows above, and the playhead is at the foot of row `at_y`, so a playhead on a whole
-/// row puts exactly that row on `at_y`.
+/// group puts exactly that group on `at_y`.
 pub fn top(playhead: i32, y: i16, at_y: i16) i32 {
     const rows: i64 = @as(i64, at_y) - y;
     return std.math.lossyCast(i32, @as(i64, playhead) + (rows + 1) * one);
 }
 
-/// The track's row pixel row `k` of a strip shows, counted from its top, for the place
-/// `top_place` at its top edge: the row its middle lies in. May be before the track's start.
-pub fn rowAt(top_place: i32, k: u16) i64 {
+/// The track's group of rows that pixel row `k` of a strip shows, counted from its top, for the place
+/// `top_place` at its top edge: the group its middle lies in. May be before the track's start.
+pub fn groupAt(top_place: i32, k: u16) i64 {
     const down: i64 = @as(i64, k) * one + one / 2;
     return @divFloor(@as(i64, top_place) - down, one);
 }
 
-/// The row a scrolling strip shows at its pixel row `k`: the window's row there when it is
-/// made; not read yet when the window does not hold it, or holds it unmade; no track before
-/// the track's start.
+/// The row a scrolling strip shows at its pixel row `k`: the greatest of each field among the
+/// window's rows there when all are made; not read yet when the window lacks one of them, or
+/// holds it unmade; no track before the track's start.
 pub fn windowRow(top_place: i32, k: u16, w: Window) Row {
-    const row = rowAt(top_place, k);
-    if (row < 0) return .outside;
+    const group = groupAt(top_place, k);
+    if (group < 0) return .outside;
+    const row = group * w.group;
     if (row < w.first) return .unread;
     const i: u64 = @intCast(row - w.first);
-    if (i >= w.columns.len) return .unread;
-    return if (w.isMade(@intCast(i))) .{ .read = w.columns[@intCast(i)] } else .unread;
+    if (i + w.group > w.columns.len) return .unread;
+    for (0..w.group) |r| if (!w.isMade(@intCast(i + r))) return .unread;
+    return .{ .read = greatest(w.columns[@intCast(i)..][0..w.group]) };
 }
 
 /// How many pixel rows of a scrolling strip `h` rows tall show a row of the track as not read.
@@ -160,11 +166,16 @@ pub fn wholeRow(k: u16, h: u16, w: Whole) Row {
     if (w.columns.len == 0) return .outside;
     const of = columnsOf(k, h, @intCast(w.columns.len));
     if (of.first + of.count > w.filled) return .unread;
+    return .{ .read = greatest(w.columns[of.first..][0..of.count]) };
+}
+
+/// The greatest of each field among columns.
+fn greatest(columns: []const Column) Column {
     var most: Column = .{ .peak = 0, .low = 0, .mid = 0, .high = 0 };
-    for (w.columns[of.first..][0..of.count]) |c| {
+    for (columns) |c| {
         most = .{ .peak = @max(most.peak, c.peak), .low = @max(most.low, c.low), .mid = @max(most.mid, c.mid), .high = @max(most.high, c.high) };
     }
-    return .{ .read = most };
+    return most;
 }
 
 const testing = std.testing;
@@ -240,37 +251,37 @@ test "a row is the greatest of its columns while all are made, not read while an
 test "a playhead on a whole row puts that row on its pixel row" {
     // a strip from the picture's row 56 down, its row 360 showing the track's row 1,000
     const t = top(1_000 * one, 56, 360);
-    try testing.expectEqual(@as(i64, 1_000), rowAt(t, 360 - 56));
+    try testing.expectEqual(@as(i64, 1_000), groupAt(t, 360 - 56));
 }
 
 test "the rows above the playhead's are later, one a pixel row" {
     const up = top(1_000 * one, 56, 360);
-    try testing.expectEqual(@as(i64, 1_001), rowAt(up, 360 - 56 - 1));
-    try testing.expectEqual(@as(i64, 999), rowAt(up, 360 - 56 + 1));
-    try testing.expectEqual(@as(i64, 1_000 + 304), rowAt(up, 0));
+    try testing.expectEqual(@as(i64, 1_001), groupAt(up, 360 - 56 - 1));
+    try testing.expectEqual(@as(i64, 999), groupAt(up, 360 - 56 + 1));
+    try testing.expectEqual(@as(i64, 1_000 + 304), groupAt(up, 0));
 }
 
 test "a pixel row shows the row its middle lies in: a playhead part way into a row moves the strip a row at the half" {
     // a quarter in: each pixel row still shows the row it showed on the whole row
     const quarter = top(1_000 * one + 64, 0, 100);
-    try testing.expectEqual(@as(i64, 1_000), rowAt(quarter, 100));
+    try testing.expectEqual(@as(i64, 1_000), groupAt(quarter, 100));
     // three quarters in: the next row has come to it
     const most = top(1_000 * one + 192, 0, 100);
-    try testing.expectEqual(@as(i64, 1_001), rowAt(most, 100));
+    try testing.expectEqual(@as(i64, 1_001), groupAt(most, 100));
 }
 
 test "a place at the ends of what a count of rows can say does not overflow" {
     _ = top(std.math.maxInt(i32), -100, 400);
     _ = top(std.math.minInt(i32), 400, -100);
-    _ = rowAt(std.math.minInt(i32), std.math.maxInt(u16));
-    _ = rowAt(std.math.maxInt(i32), std.math.maxInt(u16));
+    _ = groupAt(std.math.minInt(i32), std.math.maxInt(u16));
+    _ = groupAt(std.math.maxInt(i32), std.math.maxInt(u16));
 }
 
 test "a scrolling row: the window's when made, not read when outside it or unmade, nothing before the track" {
     // a window of four rows from row 10: rows 10, 11 and 13 made, 12 not
     const columns = [4]Column{ column(1, 0), column(2, 0), column(3, 0), column(4, 0) };
     const made = [1]usize{0b1011};
-    const w: Window = .{ .key = 1, .first = 10, .columns = &columns, .made = &made };
+    const w: Window = .{ .key = 1, .first = 10, .group = 1, .columns = &columns, .made = &made };
     // row 14 at the strip's top, time running up: pixel row k shows row 14 - k
     const t = 15 * one;
     try testing.expectEqual(Row.unread, windowRow(t, 0, w));
@@ -285,4 +296,31 @@ test "a scrolling row: the window's when made, not read when outside it or unmad
     // before the track's start: the strip's top at it, and two rows before it
     try testing.expectEqual(Row.outside, windowRow(0, 0, w));
     try testing.expectEqual(Row.outside, windowRow(-2 * one, 0, w));
+}
+
+test "a pixel row of two rows or more is the greatest of each field among them, in groups from the track's start, wherever the playhead and the window are" {
+    // rows 9 to 16, row 14 not made
+    const columns = [8]Column{ column(9, 1), column(10, 0), column(1, 7), column(12, 0), column(13, 3), column(99, 9), column(15, 0), column(16, 2) };
+    const made = [1]usize{0b1101_1111};
+    const w: Window = .{ .key = 1, .first = 9, .group = 2, .columns = &columns, .made = &made };
+    // group 8, rows 16 and 17, at the top
+    const t = 9 * one;
+    // the window ends with row 16
+    try testing.expectEqual(Row.unread, windowRow(t, 0, w));
+    // rows 14 and 15, of which 14 is not made
+    try testing.expectEqual(Row.unread, windowRow(t, 1, w));
+    try testing.expectEqual(Row{ .read = column(13, 3) }, windowRow(t, 2, w));
+    try testing.expectEqual(Row{ .read = column(10, 7) }, windowRow(t, 3, w));
+    // rows 8 and 9, of which the window has the second alone
+    try testing.expectEqual(Row.unread, windowRow(t, 4, w));
+    // a playhead part way into the group shows the same groups
+    for (0..5) |k| try testing.expectEqual(windowRow(t, @intCast(k), w), windowRow(t + one / 2 - 1, @intCast(k), w));
+    var four = w;
+    four.group = 4;
+    // rows 12 to 15 and 8 to 11 each want one; rows 16 to 19 are past the window
+    for (0..3) |k| try testing.expectEqual(Row.unread, windowRow(5 * one, @intCast(k), four));
+    const all = [1]usize{0xff};
+    four.made = &all;
+    try testing.expectEqual(Row{ .read = column(99, 9) }, windowRow(5 * one, 1, four));
+    try testing.expectEqual(Row.outside, windowRow(0, 0, w));
 }

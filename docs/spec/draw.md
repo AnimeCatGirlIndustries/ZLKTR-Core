@@ -13,7 +13,7 @@ draws it. Neither knows the other. The deck's screen is drawn this way. Proposed
 | `draw/cmd.zig` | a command: a fill, a run of glyphs, a whole track's waveform, a scrolling window's; in an ink (`Ink`, a palette's index) at a cover (0 to 255, `whole`) over a rectangle |
 | `draw/list.zig` | `List(spec)`: a frame's commands and placed glyphs in a store of a fixed size; what did not fit is counted (`dropped`), never written past |
 | `draw/text.zig` | `Face` (glyphs by code point, U+0000 to U+00FF, each a rectangle of the face's page with its place against the pen and its advance), `Page` (a face's bitmap of coverage), `place` and `measure`: a run of UTF-8 as placed glyphs |
-| `draw/wave.zig` | a waveform's arithmetic: a whole track's columns at a strip's height, a scrolling window's row at a pixel row and how many of a strip's are shown as not read (`unread`), a row's look at a width; sources (`Whole`, `Window`) borrowed for a frame |
+| `draw/wave.zig` | a waveform's arithmetic: a whole track's columns at a strip's height, a scrolling window's rows at a pixel row, a group of them from the track's start, the greatest of each field, and how many of a strip's are shown as not read (`unread`), a row's look at a width; sources (`Whole`, `Window`) borrowed for a frame |
 | `draw/pace.zig` | when a frame is drawn: the next when the last was shown, a period with none shown counted late, `lost` after a run of them |
 | `draw/reference.zig` | `Picture`, `Given` and `paint`: what a list looks like, as pixels ([the reference painter](#the-reference-painter)) |
 | `draw/display.zig` | what a display is: its `Limits` (commands, glyphs, waveform sources a frame) and `Shown` (a frame's refresh count and time), checked of a display type at compile time (`check`) |

@@ -370,7 +370,7 @@ test "a scrolling strip: a row of the window a pixel row, later above, the faint
     //   k 5  row 9   before the window: the band
     const columns = [_]wave.Column{ column(255, 255), column(255, 0), column(9, 9), column(1, 0) };
     const made = [_]usize{0b1011};
-    const sources = [_]wave.Source{.{ .window = .{ .key = 1, .first = 10, .columns = &columns, .made = &made } }};
+    const sources = [_]wave.Source{.{ .window = .{ .key = 1, .first = 10, .group = 1, .columns = &columns, .made = &made } }};
     const strip: Cmd = .{ .op = .wave_up, .ink = white, .cover = cmd.whole, .source = 0, .rect = .{ .x = 0, .y = 0, .w = 4, .h = 6 }, .arg = 15 * wave.one };
     try expectPicture(4, &all(24, 0), &.{strip}, &.{}, &sources, &.{
         0x303030, 0x303030, 0x303030, 0x303030,
@@ -384,7 +384,7 @@ test "a scrolling strip: a row of the window a pixel row, later above, the faint
     // nothing is touched. A window of those two rows, both whole bars
     const first = [_]wave.Column{ column(255, 255), column(255, 255) };
     const both = [_]usize{0b11};
-    const start = [_]wave.Source{.{ .window = .{ .key = 2, .first = 0, .columns = &first, .made = &both } }};
+    const start = [_]wave.Source{.{ .window = .{ .key = 2, .first = 0, .group = 1, .columns = &first, .made = &both } }};
     var from_start = strip;
     from_start.rect = .{ .x = 0, .y = 0, .w = 2, .h = 4 };
     from_start.arg = 2 * wave.one;
@@ -630,7 +630,7 @@ test "a scrolling strip partly off the picture, at a part of its cover, its plac
     // white at 129 over black: 160 * 129 / 255 = 80.94 -> 80 = 0x50
     const columns = [_]wave.Column{ column(1, 0), column(255, 0), column(255, 255) };
     const made = [_]usize{0b111};
-    const sources = [_]wave.Source{.{ .window = .{ .key = 3, .first = 0, .columns = &columns, .made = &made } }};
+    const sources = [_]wave.Source{.{ .window = .{ .key = 3, .first = 0, .group = 1, .columns = &columns, .made = &made } }};
     var strip: Cmd = .{ .op = .wave_up, .ink = white, .cover = 129, .source = 0, .rect = .{ .x = -1, .y = -1, .w = 4, .h = 4 }, .arg = 3 * wave.one + 64 };
     const p = 0x505050;
     try expectPicture(3, &all(9, 0), &.{strip}, &.{}, &sources, &.{
@@ -647,7 +647,7 @@ test "silence in a scrolling strip touches nothing" {
     // one row of the window, made, with a peak of 0, at the strip's only pixel row
     const columns = [_]wave.Column{column(0, 0)};
     const made = [_]usize{0b1};
-    const sources = [_]wave.Source{.{ .window = .{ .key = 4, .first = 0, .columns = &columns, .made = &made } }};
+    const sources = [_]wave.Source{.{ .window = .{ .key = 4, .first = 0, .group = 1, .columns = &columns, .made = &made } }};
     const strip: Cmd = .{ .op = .wave_up, .ink = white, .cover = cmd.whole, .source = 0, .rect = .{ .x = 0, .y = 0, .w = 2, .h = 1 }, .arg = wave.one };
     try expectPicture(2, &all(2, 0x102030), &.{strip}, &.{}, &sources, &all(2, 0x102030));
 }
@@ -664,7 +664,7 @@ test "a scrolling strip off the right and the bottom of the picture: its own row
     //                  strip row 2  before the track, and off the picture
     const columns = [_]wave.Column{ column(255, 255), column(1, 0) };
     const made = [_]usize{0b11};
-    const sources = [_]wave.Source{.{ .window = .{ .key = 5, .first = 0, .columns = &columns, .made = &made } }};
+    const sources = [_]wave.Source{.{ .window = .{ .key = 5, .first = 0, .group = 1, .columns = &columns, .made = &made } }};
     const strip: Cmd = .{ .op = .wave_up, .ink = white, .cover = cmd.whole, .source = 0, .rect = .{ .x = 1, .y = 1, .w = 4, .h = 3 }, .arg = 2 * wave.one };
     try expectPicture(3, &all(9, 0), &.{strip}, &.{}, &sources, &.{
         0, 0,        0,
@@ -680,7 +680,7 @@ test "a picture of no width or no height: every kind of command is painted and n
     const made = [_]usize{0b1};
     const sources = [_]wave.Source{
         .{ .whole = .{ .filled = 1, .columns = &columns } },
-        .{ .window = .{ .key = 6, .first = 0, .columns = &columns, .made = &made } },
+        .{ .window = .{ .key = 6, .first = 0, .group = 1, .columns = &columns, .made = &made } },
     };
     const commands = [_]Cmd{
         fill(-1, -1, 4, 4, white, cmd.whole),

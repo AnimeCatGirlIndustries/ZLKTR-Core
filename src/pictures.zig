@@ -194,8 +194,8 @@ fn sinceHit(at: Frames, covers: Frames, a_minute: Frames) Frames {
 }
 
 const overview_columns = core.constants.waveform.overview_columns;
-const row_frames = second / core.constants.waveform.detail_rows_per_second;
-const track_rows = track_frames / row_frames;
+const rows_per_second = core.constants.waveform.detail_rows_per_second;
+const track_rows = core.model.waveform.rowAt(track_frames - 1, second, rows_per_second) + 1;
 
 /// The track's waveforms, each row and column of them made.
 const Track = struct {
@@ -208,7 +208,11 @@ const Track = struct {
             const from: u64 = @as(u64, i) * track_frames / overview_columns;
             column.* = sound(@intCast(from), track_frames / overview_columns);
         }
-        for (&track.rows, 0..) |*row, i| row.* = sound(@intCast(i * row_frames), row_frames);
+        for (&track.rows, 0..) |*row, i| {
+            const from = core.model.waveform.rowFrame(@intCast(i), second, rows_per_second);
+            const to = core.model.waveform.rowFrame(@intCast(i + 1), second, rows_per_second);
+            row.* = sound(@intCast(from), @intCast(to - from));
+        }
         @memset(&track.made, std.math.maxInt(usize));
     }
 
@@ -217,7 +221,7 @@ const Track = struct {
         var all: [Scene.decks.sources]draw.wave.Source = undefined;
         for (std.enums.values(layout.Deck)) |deck| {
             all[Scene.decks.overviewSource(deck)] = .{ .whole = .{ .filled = overview_columns, .columns = &track.overview } };
-            all[Scene.decks.scrollSource(deck)] = .{ .window = .{ .key = 0, .first = 0, .columns = &track.rows, .made = &track.made } };
+            all[Scene.decks.scrollSource(deck)] = .{ .window = .{ .key = 0, .first = 0, .group = Scene.decks.lane_group, .columns = &track.rows, .made = &track.made } };
         }
         return all;
     }

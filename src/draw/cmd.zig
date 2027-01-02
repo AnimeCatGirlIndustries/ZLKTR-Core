@@ -38,7 +38,7 @@ pub const Op = enum(u8) {
     /// what each pixel row is), in the ink: a pixel a row lights is the ink at the row's
     /// cover, under the command's. `source` says which of the frame's waveforms.
     wave_whole,
-    /// A track's detail rows scrolling down the rectangle, one a pixel row, time running up
+    /// A track's detail rows scrolling down the rectangle, a group a pixel row, time running up
     /// the picture: what comes later is above. `arg` is the place at the rectangle's top
     /// edge (wave.zig says what each pixel row is); `source` which of the frame's waveforms.
     wave_up,
@@ -54,7 +54,7 @@ pub const Cmd = extern struct {
     rect: Rect,
     /// `glyphs`: the run's first glyph in the list's store of placed glyphs in its low half,
     /// and how many in its high (`run`). A scrolling waveform: the place in the track at
-    /// the rectangle's top edge, in 256ths of a row, signed (`place`). Otherwise 0.
+    /// the rectangle's top edge, in 256ths of a pixel row, signed (`place`). Otherwise 0.
     arg: u32,
 
     pub const Run = struct { first: u16, count: u16 };

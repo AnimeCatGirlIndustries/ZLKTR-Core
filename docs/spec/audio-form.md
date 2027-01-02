@@ -73,7 +73,7 @@ samples and its jog's picture from the one after them. A new deck against an old
 ## The waveform with the file
 
 A chunk after `data`, before the pictures': the overview and the detail rows as `audio.waveform`
-makes them ([waveform.md](waveform.md)), at the deck's rate, made from the audio the conversion's mark names. A converter writes it for every file or for none: which is part of the converter's version, so a stat's size never waits to learn it. A deck is to take it with the file it is loading and make its own when there is none (not built: it always makes its own). No hash of the samples travels: the deck would have to hash what
+makes them ([waveform.md](waveform.md)), at the deck's rate, made from the audio the conversion's mark names. A converter writes it for every file: which is part of the converter's version, so a stat's size never waits to learn it. A deck is to take it with the file it is loading and make its own when there is none (not built: it always makes its own). No hash of the samples travels: the deck would have to hash what
 it is trying not to touch. Its layout is below.
 
 ## The two chunks' bytes
@@ -106,38 +106,45 @@ what follows begins directly after it. Asked by the deck's session: with it the 
 walks no chunk heads to find the first sample.
 
 The waveform, chunk `zlkw`, directly after `data`; the pictures' chunk follows it. Its
-size follows from the converted frames alone: 16 + 4 x 1,024 + 4 x rows, where rows is
-the converted frames over 441, rounded up; its place from the mark alone. It is after
+size follows from the converted frames alone: 16 + 2 x 1,024 + 4 x rows, where row `n` begins
+at the frame nearest to `n` x 44,100 / 200 and the rows are as many as begin before the last
+frame's end; its place from the mark alone. It is after
 the audio because it is known only when the whole track is converted, and the audio as
 it is converted: a reader in order gets audio as it is made and the waveform last, and a
-reader by range takes the overview's 4,096 bytes first from a file already converted,
-and the rows of the window it shows. This is layout 1, as built. A second one is to hold
-[the sizes to come](waveform-sizes.md#when-they-are-made).
+reader by range takes the whole track's 2,048 bytes first from a file already converted,
+and the rows of the window it shows.
 
 | At | Bytes | Field |
 |---|---|---|
-| 0 | 1 | the chunk's layout: 1 |
-| 1 | 3 | reserved |
-| 4 | 4 | a detail row's frames: 441 (`model.waveform.detailRowFrames` of 44,100 Hz) |
-| 8 | 4 | the overview's columns: 1,024 (`constants.waveform.overview_columns`) |
-| 12 | 4 | the detail's rows |
-| 16 | 4 x columns | the overview, a `model.waveform.Column` each (4 bytes: the peak, three bands) |
-| after it | 4 x rows | the detail's rows from the track's start, a `Column` each |
+| 0 | 1 | the chunk's layout: 2 |
+| 1 | 1 | bit 0, `part`: the peaks alone are known, and every band and value is 0. The other bits are 0 |
+| 2 | 2 | reserved |
+| 4 | 4 | the rows a second: 200 (`constants.waveform.detail_rows_per_second`) |
+| 8 | 4 | the whole track's columns: 1,024 (`constants.waveform.overview_columns`) |
+| 12 | 4 | the rows |
+| 16 | 2 x columns | the whole track, a `model.waveform.Tinted` each: the peak, the spectral value |
+| after it | 4 x rows | the rows from the track's start, a `model.waveform.Column` each: the peak, three bands |
 
-A column is what `audio.waveform`'s `Overview` and `Detail` make from the converted
-frames, so a deck that takes the chunk has the columns its own loader would have made
-from the same pages. Tests hold the two equal ([what is built](#what-is-built)), a track
-shorter than 1,024 x 441 frames and ones whose frames are not a multiple of 441 among
-them. A reader refuses a
-chunk whose row frames, columns or rows are not exactly those its own constants and the
-mark's frames give (the overview is `model.waveform.Overview`, an array of that count),
-and makes its own waveform as with none.
+The two bodies are those of [a pack's entries](pack.md), byte for byte, and `part` is what an entry's `part` is.
+
+| | |
+|---|---|
+| With `part` | a column is what `audio.waveform`'s `Overview` and `Detail` make from the converted frames, so a deck that takes the chunk has the columns its own loader would have made from the same pages. Tests hold the two equal ([what is built](#what-is-built)) |
+| Without it | the bodies come from the track's entries, made from the source's own frames by [the same rules](waveform-sizes.md#what-is-kept). Not built: every file converted today is a `part` |
+| An entry may be used | when it is of the source's audio key and its `skip` is what the conversion left out at the start. Else the chunk is a `part` |
+| The counts | are the converted frames', and an entry's are its source's. At another rate the two may differ by a row: one that the entry lacks is 0, and one too many is left out |
+| A `part` | is never written into a library as a whole, nor made an entry from |
+| The mark | names the sound, and says nothing of this. What the chunk holds is settled when the file is opened, and stays so for that open. A deck reads the head and the bodies in one open. Two opens of one file with equal marks may differ in the flag |
+
+A reader refuses a
+chunk of another layout, with a bit it does not know, or whose rows a second, columns or rows are not exactly those
+its own constants and the mark's frames give, and makes its own waveform as with none.
 
 A source with no tag carried has no `id3 ` chunk before `data`. The most before the first
 sample, with that chunk's body held to 65,536 bytes (below): 12 + 24 + 48 + 8 + 65,536 +
 8 for `data`'s head, 65,636 bytes, whatever the track's length. After the audio a track
-of one hour, the longest a deck takes, has 360,000 rows, a waveform's chunk of 1,444,120
-bytes with its head; a track of four minutes has 24,000 rows, 100,120 bytes.
+of one hour, the longest a deck takes, has 720,000 rows, a waveform's chunk of 2,882,072
+bytes with its head; a track of four minutes has 48,000 rows, 194,072 bytes.
 
 ## What is built
 
@@ -147,15 +154,15 @@ converter, a drive's preparing and a deck's reader alike.
 
 | Name | Is |
 |---|---|
-| `Layout` | a writer's value: the converted frames, the bytes of tags before the audio, whether there is a waveform, the bytes of pictures. `fits()`: audio, tags within `tags_bytes_max`, a size RIFF's 32 bits count; every other function takes a layout that fits. `audioOffset()`, `audioBytes()`, `waveformAt()`, `picturesAt()`, `afterData()`, `size()`: every place and the file's size before a sample is converted. `mark(source)`, `head(source)` (the first 84 bytes, the mark the layout's own), `tagsHead()`, `dataHead()`, `waveformHead()`, `picturesHead()`: the bytes a writer puts between the bodies it is given |
+| `Layout` | a writer's value: the converted frames, the bytes of tags before the audio, whether there is a waveform, the bytes of pictures. `fits()`: audio, tags within `tags_bytes_max`, a size RIFF's 32 bits count; every other function takes a layout that fits. `audioOffset()`, `audioBytes()`, `waveformAt()`, `picturesAt()`, `afterData()`, `size()`: every place and the file's size before a sample is converted. `mark(source)`, `head(source)` (the first 84 bytes, the mark the layout's own), `tagsHead()`, `dataHead()`, `waveformHead(known)`, `picturesHead()`: the bytes a writer puts between the bodies it is given |
 | `Mark` | the mark as a value, `encode()` and `decode()`. A layout byte not 1 is `UnknownLayout`; a mark that can be true of no file (no frames; the first sample before byte 92, past 65,636, at an odd byte or after a chunk too small to be one; a whole past what RIFF's 32 bits count; a source whose rate and frames do not give the converted frames by `units.framesAt`, a rate of 0 among them) is `BadMark`, so every place worked from a mark read is a sum that cannot overflow, and a position is mapped by a rate that is one. A reader's places from the mark alone: `audioBytes()`, `fileBytes()` (held to the stat's size), `dataHeadAt()` and `isDataHead(8 bytes)` (the `data` head that bears the mark out), `waveformAt()` (where what follows `data` begins: `Wave.check` on the bytes there says whether it is the waveform), `overviewAt()`, `rowAt(row)`, and `picturesAt(waveform)`, `picturesBytes(waveform)` for the pictures' chunk given that answer |
 | `markOf(first 84 bytes)` | the mark of a file in the form, checked as `decode` checks it; null for a file that is not (any part of the fixed head another: not RIFF/WAVE, an extensible or float `fmt `, another rate, depth or channel count, no mark's chunk of 40 bytes at byte 36), so a reader picks its byte path with one read |
-| `Wave` | the waveform chunk's lead, its chunk head and its body's own, 24 bytes: `rows(frames)`, `bodyBytes(frames)`, `encode(frames)`, `check(24 bytes, mark)`: `Mismatch` for another chunk's name, size, row's frames, columns or rows, `UnknownLayout` for another layout byte |
+| `Wave` | the waveform chunk's lead, its chunk head and its body's own, 24 bytes: `rows(frames)`, `bodyBytes(frames)`, `encode(frames, known)`, `check(24 bytes, mark)`, which says what is `Known`, the `whole` or a `part`: `Mismatch` for another chunk's name, size, rows a second, columns or rows, `UnknownLayout` for another layout byte or a bit that is not known |
 | `pack(frames, out)` | `[2]f32` frames to the words of `data` by `audio.sample.wordOf`, left then right; the count held to full scale, what is not a number among them |
 
 The mark's and the waveform head's sizes are `constants.audio_form`'s, with the chunks'
 names, their layouts, the rate, the tags' bound and the converter's version
-(`converter_version`, 4: another whenever a conversion of the same source makes other
+(`converter_version`, 5: another whenever a conversion of the same source makes other
 bytes), which a writer puts in the mark.
 
 Tested there: the mark's body, the whole 84-byte head and the waveform's lead against
@@ -164,7 +171,7 @@ tag chunks of odd size, read by today's `audio.parse` (the audio where the layou
 and walked chunk by chunk in the order above, its sizes written by hand; a reader's
 places from the mark alone against that file; each part of the fixed head changed alone
 is not the form; each number of the waveform's lead changed alone is refused; the sizes
-this document states (65,636; 1,444,120; 100,120); the limits of `fits`, with a waveform
+this document states (65,636; 2,882,072; 194,072); the limits of `fits`, with a waveform
 and without; packed frames unpacked by `pcm.unpack` to the words `wordOf` gives, with
 samples past full scale, without end and not a number.
 
@@ -180,12 +187,12 @@ allocates nothing: it is handed a window of the file's bytes
 | `begin(header)`, `step(window, out, rows)` | `begin` sets all a conversion reads, in memory that may hold anything; each step: the next chunk's frames had by `audio.decoding`, made by `audio.convert`, packed into `out` as `data`'s bytes (`chunk_bytes` of room), and the detail rows those frames finished into `rows` (`chunk_rows` of room); `wait`, `lost` as the decoding says them; `done` after the last. The last chunk finishes the track's last row, whole or not |
 | `overview`, `held()`, `keepFrom()` | the overview's columns, whole after the last step; samples held to full scale by the decoder and the conversion; the first byte of the file still wanted, which never goes back |
 
-The waveform is made of the words, each sample as the word it became, as a deck's is of
+The waveform is made of the words, its rows by `audio.waveform`'s `Rows` with no bands, each sample as the word it became, as a deck's is of
 its page. Tested there: a 16-bit file at 44,100 Hz comes out its own samples, a zero byte
 under each; a file at 48,000 Hz comes out its length to the nearest frame in three
 chunks, and each chunk is the bytes `audio.convert` makes of that chunk alone, in any
-order, as a deck makes a page; for both (one shorter than 1,024 x 441 frames, neither a
-whole count of rows) the overview and the rows are those `audio.waveform`'s `Overview`
+order, as a deck makes a page; for both (neither a
+whole count of rows, both shorter than 1,024 of them) the overview and the rows are those `audio.waveform`'s `Overview`
 and `Detail` make of the same bytes taken a page at a time, as for tracks that end on a
 chunk's or a row's edge; a file arriving in parts and let go behind `keepFrom`, the same
 bytes; bytes that end early, lost each time asked; samples the conversion held, counted;
@@ -251,7 +258,7 @@ bytes at an offset, and works in memory it is handed.
 | Name | Is |
 |---|---|
 | `planOf(source, file_bytes, version, room)` | what becomes of a source, from its header, tags and pictures alone: `convert`, a `Plan`; `in_form`, the mark of a file in the form already whose size and `data`'s head bear it out, whose own bytes are what a reader wants (its mark may be an older converter's: whether it is made again from its source is its owner's choice, by `mark.converter`); `as_it_is`, the refusal it is by the shared set. Not converted: what `audio.parse` refuses, a rate not in `constants.audio.file_rates_hz`, a header that counts more audio than its file holds (a FLAC's count is held to nothing: its frames have no least size), a file with no frame at the form's rate, a file too long for the form or for the conversion |
-| `Plan` | the header, the layout, the mark's words of the source (its version is the caller's to give) and the source's size. `size()`, the written file's, before a sample is made; `rows()`, the detail rows a writing is handed room for: 1,440,000 bytes for an hour |
+| `Plan` | the header, the layout, the mark's words of the source (its version is the caller's to give) and the source's size. `size()`, the written file's, before a sample is made; `rows()`, the detail rows a writing is handed room for: 2,880,000 bytes for an hour |
 | `Writing(Mp3)` | one file's writing, a value of fixed size, about 5 MB: `begin(plan, rows)`, then `step(source)` until it says `done`. A step gives a `piece`: the file's next bytes and their place, strictly in order, so a writer to a drive never leaves a hole; they stay as they are until the next step. The detail rows wait in the caller's memory until the audio is written, and are one piece of it; every other is at most what lies before the first sample. The same source, plan and converter give the same bytes |
 | `failed` | `ended_early`, `read_failed`, `undecodable` (a frame that does not decode, or a chunk's frames further apart than the 4 MiB held), `changed` (another header than planned, or tags or pictures of another size). What was written is then dropped. Any other change of the source is its owner's to find, by its size and time after `done`. A writing left at any step holds nothing |
 | `overview()` | the whole track's waveform, after `done`, for an owner that keeps it |

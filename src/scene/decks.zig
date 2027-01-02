@@ -143,18 +143,30 @@ pub fn Of(comptime N: type) type {
         /// The picture's row the playhead is on, across a deck's lanes.
         pub const playhead_y: i16 = layout.header_height + layout.playhead_row;
 
-        /// The detail rows a lane shows beside the playhead's own, at the most: before it in the
-        /// track, which are under it, and after it, one more where the playhead is past the
-        /// middle of its row.
-        pub const rows_behind: u32 = screen.h - layout.header_height - 1 - layout.playhead_row;
-        pub const rows_ahead: u32 = layout.playhead_row + 1;
+        /// The detail rows a pixel row of a lane shows: 10 ms of the track.
+        pub const lane_group: u32 = 2;
 
-        /// Frames of the arena in a detail row: a hundredth of a second (zlktr-core's detail waveform).
-        const row_frames: u64 = core.model.waveform.detailRowFrames(layout.rate).?;
+        /// The pixel rows a lane has beside the playhead's: under it, and above it, one more where
+        /// the playhead is past the middle of its own.
+        const pixels_behind: u32 = screen.h - layout.header_height - 1 - layout.playhead_row;
+        const pixels_ahead: u32 = layout.playhead_row + 1;
 
-        /// The place in the track a playhead at `frame` is, in 256ths of a row.
+        /// The detail rows a lane shows beside the one that the playhead is in, at the most: before
+        /// it in the track and after it. The lane moves on at the middle of a group, so that one is
+        /// at most half a group from the end that is nearer.
+        pub const rows_behind: u32 = pixels_behind * lane_group + (lane_group - 1) / 2;
+        pub const rows_ahead: u32 = pixels_ahead * lane_group + (lane_group - 1) / 2;
+
+        const rows_per_second: u64 = core.constants.waveform.detail_rows_per_second;
+
+        /// The place in the track a playhead at `frame` is, in 256ths of a pixel row.
         fn placeOf(frame: u32) i32 {
-            return @intCast(@as(u64, frame) * draw.wave.one / row_frames);
+            return @intCast(@as(u64, frame) * draw.wave.one * rows_per_second / (layout.rate * lane_group));
+        }
+
+        /// The frames that `pixels` of a lane's pixel rows are.
+        fn framesIn(pixels: i32) u64 {
+            return @as(u64, @intCast(pixels)) * lane_group * layout.rate / rows_per_second;
         }
 
         /// The band holds three lines of text, the space left over shared above, between and below.
@@ -396,8 +408,8 @@ pub fn Of(comptime N: type) type {
         fn beats(list: *List, l: Rect, deck: *const DeckView, anchors: *const core.model.grid.Anchors) void {
             const unit = core.units.beat;
             // the track's frames at the lane's foot and at its top, time running up
-            const behind: u64 = @as(u64, @intCast(@as(i32, l.y) + l.h - 1 - playhead_y)) * row_frames;
-            const ahead: u64 = @as(u64, @intCast(playhead_y - @as(i32, l.y))) * row_frames;
+            const behind = framesIn(@as(i32, l.y) + l.h - 1 - playhead_y);
+            const ahead = framesIn(playhead_y - @as(i32, l.y));
             const first: u64 = deck.at -| behind;
             const last: u64 = @min(deck.at + ahead, deck.frames);
             // the first whole beat at or after the foot's frame, and the last at or before the top's
@@ -543,7 +555,7 @@ pub fn Of(comptime N: type) type {
             // a grid whose beats are as near as the lane draws them, 8 rows (750 beats a minute),
             // the first on the lane's foot row: as many beats in sight as there can be
             const l = lanes(.left);
-            const foot: u64 = full.at - @as(u64, @intCast(@as(i32, l.y) + l.h - 1 - playhead_y)) * row_frames;
+            const foot: u64 = full.at - framesIn(@as(i32, l.y) + l.h - 1 - playhead_y);
             const grid: core.model.grid.Grid = .{ .grid = try .of(&.{foot}, &.{0}, core.units.beatFramesFromMicroBpm(44_100, 750_000_000)) };
             full.grid = &grid;
             build(&list, &.{ full, full }, true);
@@ -802,7 +814,7 @@ pub fn Of(comptime N: type) type {
             // the place at the lane's top: row 25 at the line, which is 304 rows down, time running
             // up, so the top is 305 rows later at its top edge
             try testing.expectEqual(@as(i32, (25 + 305) * draw.wave.one), scroll.place());
-            try testing.expectEqual(@as(i64, 25), draw.wave.rowAt(scroll.place(), 304));
+            try testing.expectEqual(@as(i64, 25), draw.wave.groupAt(scroll.place(), 304));
             try testing.expectEqual(fill(.{ .x = 142, .y = 360, .w = 256, .h = 1 }, palette.playhead), got[12]);
         }
 
@@ -818,23 +830,24 @@ pub fn Of(comptime N: type) type {
             try testing.expectEqual(@as(i32, 660), @as(i32, lane_cmd.rect.x) + lane_cmd.rect.w + 2);
         }
 
-        test "a lane's sight: wherever the playhead is in its row, no row shown is past the rows behind and ahead, and both ends are reached" {
+        test "a lane's sight: wherever the playhead is in its pixel row, no row shown is past the rows behind and ahead, and both ends are reached" {
             const l = lanes(.left);
             var behind: i64 = 0;
             var ahead: i64 = 0;
             for (0..draw.wave.one) |part| {
                 const top = draw.wave.top(@intCast(5_000 * draw.wave.one + part), l.y, playhead_y);
-                ahead = @max(ahead, draw.wave.rowAt(top, 0) - 5_000);
-                behind = @max(behind, 5_000 - draw.wave.rowAt(top, l.h - 1));
+                const row: i64 = @intCast((5_000 * draw.wave.one + part) * lane_group / draw.wave.one);
+                ahead = @max(ahead, draw.wave.groupAt(top, 0) * lane_group + lane_group - 1 - row);
+                behind = @max(behind, row - draw.wave.groupAt(top, l.h - 1) * lane_group);
             }
             try testing.expectEqual(@as(i64, rows_behind), behind);
             try testing.expectEqual(@as(i64, rows_ahead), ahead);
         }
 
-        test "a playhead's place is its frames in rows of 441, in 256ths" {
+        test "a playhead's place is its frames in pixel rows of 441, in 256ths" {
             try testing.expectEqual(@as(i32, 0), placeOf(0));
             try testing.expectEqual(@as(i32, 256), placeOf(441));
-            // part way into a row: its 256ths, rounded down (220 of 441 frames is 127.7)
+            // part way into one: its 256ths, rounded down (220 of 441 frames is 127.7)
             try testing.expectEqual(@as(i32, 127), placeOf(220));
             // an hour of frames is well inside what a place can say
             try testing.expectEqual(@as(i32, 360_000 * 256), placeOf(3_600 * 44_100));

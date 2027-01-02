@@ -233,8 +233,10 @@ pub fn Writing(comptime Mp3: type) type {
                 },
                 .waveform => {
                     const lead = form.Wave.lead_bytes;
-                    self.out[0..lead].* = layout.waveformHead();
-                    @memcpy(self.out[lead..][0..form.Wave.overview_bytes], std.mem.sliceAsBytes(self.overview()));
+                    self.out[0..lead].* = layout.waveformHead(.part);
+                    // nobody waits for an analysis: peaks alone, and the head says so
+                    const whole: []model.waveform.Tinted = @ptrCast(self.out[lead..][0..form.Wave.overview_bytes]);
+                    for (whole, self.overview()) |*column, from| column.* = .{ .peak = from.peak, .value = 0 };
                     self.next = .rows;
                     return self.out[0 .. lead + form.Wave.overview_bytes];
                 },
@@ -347,7 +349,7 @@ const NoMp3 = @import("decoding.zig").NoMp3;
 /// Too large for a stack.
 var writing: Writing(NoMp3) = .{};
 var plan_room: Room = .{};
-var rows_room: [4096]Column = undefined;
+var rows_room: [8192]Column = undefined;
 
 /// A 16-bit stereo WAV of `frames` frames at `rate`, its left a sawtooth, its right the
 /// left's negative at half the size, and after its audio the tag `tag`, when it has bytes.
@@ -468,7 +470,7 @@ test "the pieces joined are the file: its head and tags, its audio as the conver
         try testing.expectEqual(file.len, mark.fileBytes());
         try testing.expectEqual(file.len - 8, std.mem.readInt(u32, file[4..8], .little));
         try testing.expect(mark.isDataHead(file[@intCast(mark.dataHeadAt())..][0..8]));
-        try form.Wave.check(file[@intCast(mark.waveformAt())..][0..form.Wave.lead_bytes], mark);
+        try testing.expectEqual(form.Wave.Known.part, try form.Wave.check(file[@intCast(mark.waveformAt())..][0..form.Wave.lead_bytes], mark));
 
         // the audio and the waveform are the conversion's own
         var whole: converting.Converting(NoMp3) = undefined;
@@ -490,7 +492,7 @@ test "the pieces joined are the file: its head and tags, its audio as the conver
             .wait, .lost => return error.TestUnexpectedResult,
         };
         try testing.expectEqual(mark.waveformAt(), at);
-        try testing.expectEqualSlices(u8, std.mem.sliceAsBytes(&whole.overview.columns), file[@intCast(mark.overviewAt())..][0..form.Wave.overview_bytes]);
+        for (whole.overview.columns, 0..) |column, c| try testing.expectEqualSlices(u8, &.{ column.peak, 0 }, file[@intCast(mark.overviewAt() + c * 2)..][0..2]);
         try testing.expectEqualSlices(Column, &whole.overview.columns, writing.overview());
         try testing.expectEqualSlices(u8, std.mem.sliceAsBytes(writing.rows[0..writing.rows_made]), file[@intCast(mark.rowAt(0))..][0 .. row * 4]);
 
