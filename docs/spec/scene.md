@@ -15,12 +15,12 @@ time. What is on each screen, and why, is the design's [screens](../../../docs/d
 ## Interfaces
 
 `Scene(layout)` is a namespace of the parts below, each reaching the layout through it. `Layout` is one value that the program gives when it is
-compiled: the panel, the sizes of everything, the decks, the covers and the times of a screen. The decks are two, `left` and `right`, the second mirrored, or none for a program that has none, whose frame is the ground and
+compiled: the panel, the sizes of everything, the decks, the covers and the times of a screen. The decks are two, `left` and `right`, the second mirrored. A program that has none gives `Shown.decks` as none, and its frame is the ground and
 what lies over it. `rate` is the frames a second that a deck's places are counted in.
 
 | Part | Makes |
 |---|---|
-| `screen` | the whole frame: the decks' view, the browser or the menu over it, the pairing box or a question's in its place, the decks' panels, or a progress in the place of all of these; and the selection's mark. The ground alone while the panel is dark. `screen.build` takes all of it as one value, `Shown`, and the frame's time |
+| `screen` | the whole frame: the decks' view, the browser or the menu over it, the pairing box or a question's in its place, the decks' panels, or a progress in the place of all of these but the decks' view; and the selection's mark. The ground alone while the panel is dark. `screen.build` takes all of it as one value, `Shown`, and the frame's time |
 | `decks` | each deck's band, strip and lane, from a `DeckView` |
 | `pulse` | a deck's [beat pulse](#the-beat-pulse), on no screen yet |
 | `overlay`, `overlay_times` | each deck's brake, start and lift panel with its flank, and when it is out |
@@ -101,7 +101,7 @@ How colours, sharpness and a finger's reach are on a panel is judged on the unit
 | a frame's commands and glyphs | worked out from the layout when the program is compiled, and held against its display's |
 | a beat pulse | 6 commands (`pulse.commands`) |
 | a question | 56 bytes a line: what will be done, five lines of what that means, and why it ended. 18 bytes for the act's word |
-| a progress | as many bytes a line as its bar is wide, 68 at the tests' layout, of which 64 may be other than a space. Four lines of what is waited for, or of how it ended. Its bar is rounded down, so it is full only when all is done, and there is none with nothing to do |
+| a progress | as many bytes a line as the face has characters across its bar, 68 at the tests' layout, of which 64 may be other than a space. Four lines of what is waited for, or of how it ended. Its bar is rounded down, so it is full only when all is done, and there is none with nothing to do |
 
 The scene imports the standard library and this one only, allocates nothing, and has no float. `src/pictures.zig`, which is a program of the build's, allocates.
 

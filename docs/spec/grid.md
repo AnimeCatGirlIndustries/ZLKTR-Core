@@ -15,7 +15,7 @@ the marks on a lane are worked out from. Whole numbers only.
 | spec:deck/loop#beats-make "that many beats of the grid long", spec:deck/loop#beats-tempo-alone, spec:deck/loop#beats-no-grid, spec:deck/loop#beats-past-end | `loopOf` |
 | spec:deck/loop#of-beats-by-length | `expOf` |
 | spec:deck/beat-jump#far, spec:deck/beat-jump#there-and-back, spec:deck/beat-jump#no-grid | `frameOn` |
-| spec:audio/text-and-marks#grid-whole | `Anchors.of`, which refuses more than it holds, and `holds`, by which [`ofSerato`](marks.md) refuses one that is out of order, outside the track or out of the tempo's range |
+| spec:audio/text-and-marks#grid-whole | `Anchors.of`, which refuses more than it holds, and `holds`, by which [`gridOf`](marks.md) refuses one that is out of order or outside the track. `gridOf` itself refuses one of too many markers, or whose last tempo is out of the tempo's range |
 
 ## Interfaces
 

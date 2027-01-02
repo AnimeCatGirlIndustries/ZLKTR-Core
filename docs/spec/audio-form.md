@@ -23,7 +23,7 @@ byte for byte, is the definition's.
 | A reader's | Gives |
 |---|---|
 | `markOf(first 84 bytes)` | the mark of a file in the form; `UnknownLayout` or `BadMark` for one whose mark `decode` refuses; null for any other file: no RIFF or WAVE, another form of `fmt `, another rate, depth or count of channels, or no mark of 40 bytes at byte 36 |
-| `Mark.encode`, `decode` | the mark's 40 bytes. `UnknownLayout` for a layout that is not 1. `BadMark` for one that is true of no file: no frames, a first sample before byte 92, past 65,636, at an odd byte or after a chunk too small to be one (92 to 102), a file past what RIFF counts, or a source whose rate and length do not give the frames |
+| `Mark.encode`, `decode` | the mark's 40 bytes. `UnknownLayout` for a layout that is not 1. `BadMark` for one that is true of no file: no frames, a first sample before byte 92, past 65,636, at an odd byte or after a chunk too small to be one (between 92 and 102), a file past what RIFF counts, or a source whose rate and length do not give the frames |
 | `audioBytes`, `fileBytes`, `dataHeadAt`, `waveformAt`, `overviewAt`, `rowAt(row)` | a place or a size, worked from the mark alone |
 | `isDataHead(8 bytes)` | whether the head of `data` bears the mark out |
 | `picturesAt(waveform)`, `picturesBytes(waveform)` | the pictures' chunk, by whether there is a waveform before it |
@@ -78,6 +78,6 @@ and then silence.
 | Open | Settled by |
 |---|---|
 | The source's audio key in the mark, which is then a mark of another layout | [the stored scan](scan.md#a-converted-file) |
-| The mark compared with a library's row. Where they still differ after the file was read once more, the track is to load and play by the mark, and none of the row's points is to be put on it or stored to it | the first player that reads a library |
+| The mark compared with a library's row. Where they still differ after the file was read once more, the track is to load and play by the mark, and none of the row's points is to be put on it or stored to it. The points in the file's own tags still apply, as they do not depend on the row, and the play is still sent, as it names the file. The player says so by a notice, counted, and not by a refusal. The frames of an MP3's row are what one frame of it says, and are not asked to be equal | the first player that reads a library |
 | A whole waveform, made from the source's own frames and taken from the track's entries in a pack. It is to be used only where both entries are whole, of the source's audio key, and begin where the conversion did. At another rate the counts may differ by a row: one that the entry lacks is 0, and one too many is left out | [the pack](pack.md), in the library |
 | Two opens of one file with equal marks may then differ in how much of the waveform is known. So a deck is to read the waveform's head and its bodies in one open | the same |

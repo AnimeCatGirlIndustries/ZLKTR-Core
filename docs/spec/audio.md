@@ -94,7 +94,7 @@ to be had now: a drive that failed, or bytes that have not arrived.
 |---|---|
 | `start`, a WAV, an AIFF or a FLAC | some 130 at the most, for 64 chunks or blocks |
 | `start`, an MP3 | 5 to 8 with one tag or none, 5 where it says its length and has no tag; and 2 for each further tag |
-| The same, its first block of sound looked for behind a tag | one more for each 253 bytes looked over one for each header among them, three for one right at the tag's end, and one to see that what is behind the tag is no second one: some 22,000 at the worst |
+| The same, its first block of sound looked for behind a tag | one more for each 253 bytes looked over one for each header among them, three more for a header right at the tag's end, and one to see that what is behind the tag is no second one: some 22,000 at the worst |
 | `region`, a FLAC or an MP3 | 3 at the most |
 
 ## How it is checked

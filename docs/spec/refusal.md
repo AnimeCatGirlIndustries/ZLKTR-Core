@@ -27,7 +27,7 @@ is what a log's line says and what 9P's `error` carries, so the two ends of a co
 | 1 | a file and its place | whoever loads a track. `no_stick` comes of no error: the drive or the desktop is not there |
 | 32 | a file's format | the same |
 | 64 | what a machine has room for | the same, and a server |
-| 96 | an action asked of a deck from elsewhere | nothing yet: `locked`, `heard` and `no_such_deck` are kept for [a remote command](device-state.md#a-remote-command), which is proposed |
+| 96 | an action asked of a deck from elsewhere | `unknown_item`: a desktop, of a play of a file that it has not, and a player's loader. `locked`, `heard` and `no_such_deck` are said by nothing yet: they are kept for [a remote command](device-state.md#a-remote-command), which is proposed |
 | 128 | a library, and the drive it is on | a desktop's server, and a player for what is in its sockets |
 | 160 | a transfer | a server |
 | 192 | 9P itself | [the client](ninep-client.md) and [the server](ninep-server.md) |
@@ -37,7 +37,7 @@ A socket's drive has three: `not_exfat`, whose first sector is another file syst
 
 ## Behaviour
 
-- A case is here when a program says it, but for the three above. One that no program says any more is taken out, and its number is not used again.
+- A case is here when a program says it, but for `locked`, `heard` and `no_such_deck`. One that no program says any more is taken out, and its number is not used again.
   Numbers are stated and never changed.
 - An error becomes a refusal once, where its input is known:
 

@@ -63,7 +63,7 @@ in place of the key, and a rate, frames and `skip` of 0.
 | `Head.read(given)` | the head checked whole, or why not |
 | `Head.is(key, kind, form)` | whether it is the one that was asked for. A reader compares; it never takes them from the entry |
 | `Head.layout`, `blocks`, `blockBytes(number)` | where the body begins, by `Layout.of` its length; how many blocks it has; and how long one is |
-| `head_room` | the room that the longest head takes, in whole blocks: what a caller of `read` and `of` gives |
+| `head_room` | the room that the longest head takes, in whole blocks: what a caller of `of` gives, and enough for any `read` |
 | `Head.passes(number, block)` | whether a block is that one of this body, as it was written |
 | `Entry.of(what, body, head)` | an entry's three parts to write, with the body hashed |
 | `place(…)` | where the next entry goes, and how long the pack is to be |
@@ -82,6 +82,8 @@ in place of the key, and a rate, frames and `skip` of 0.
 - No step reads outside what it was given, whatever the bytes say.
 
 ### Writing one
+
+The order and the files are for whoever holds the library, which is not built. `place` works out the place and the size.
 
 - The entry's parts are written at its place, in any order; then the file is synced; then the row that names it is committed. So a pull leaves bytes that no
   row names.

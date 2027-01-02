@@ -167,7 +167,7 @@ several files of one audio is which](#which-file-is-which). It is fixed with vec
 A file in the [page form](audio-form.md) says in its mark which audio it was made from ([library.md](library.md#1-when-two-files-hold-the-same-audio)).
 Its audio is its source's. Its texts may be cut short, so they make a new track and change nothing of one that is there, which
 keeps its count and its rating too. `quality` is never taken from it: the encoding is its source's, and unknown where the source is not in the library. Its
-row has the length and time of the converted file, and the rate and the frames that its mark gives, so that the row and the mark are equal, as a deck asks. A row's
+row has the length and time of the converted file, and the source's rate and frames as its mark gives them, so that the row and the mark are equal, as a deck asks. A row's
 version is compared with the file's stamp, and a mark only with another mark, whole.
 
 ## A full check

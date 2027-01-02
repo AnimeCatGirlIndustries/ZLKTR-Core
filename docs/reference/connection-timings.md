@@ -12,7 +12,7 @@ The unit's port carries about 11.9 MiB a second.
 ## The seal and the proof
 
 On the unit, one thread at the default priority beside the running deck program, two runs that agree
-within 3 % (2026-11-29, Core 689cb47).
+within 3 % (2026-11-29, Core 689cb47, `ReleaseSafe`).
 
 | | Took |
 |---|---|
@@ -44,7 +44,7 @@ On the unit, from a desktop, before the connection was sealed (2026-11-24, XZ f9
 
 ## Between two programs on one computer
 
-Through a container's network on the Mac, before the seal (2026-11-24, both built `ReleaseSafe`): connected
+Through a container's network on the Mac, before the seal (2026-11-24, XZ 215b5dc over Core 0848cc0, Desktop 9cd5ba2; how they were built was not recorded): connected
 in 1.6 ms, opened in 9.7 ms, and 291 MB a second with one 64 KiB read at a time. So the client's own work is
 small. On the unit's processor it was not read apart.
 
