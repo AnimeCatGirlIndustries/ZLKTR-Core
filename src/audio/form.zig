@@ -231,10 +231,10 @@ pub const Wave = struct {
     }
 
     pub const Error = error{
-        /// A layout this reader does not know: refused by the body's first byte.
+        /// A layout this reader does not know, or a flag: refused by the body's first two bytes.
         UnknownLayout,
         /// Not the waveform's chunk, or not the waveform this reader's own constants make
-        /// of the mark's frames: its size, a flag it does not know, the rows a second, the overview's columns, the rows;
+        /// of the mark's frames: its size, the rows a second, the overview's columns, the rows;
         /// or the mark leaves no room after `data` for the chunk whole.
         Mismatch,
     };
@@ -244,10 +244,9 @@ pub const Wave = struct {
     pub fn check(b: *const [Wave.lead_bytes]u8, m: Mark) Error!Known {
         if (!std.mem.eql(u8, b[0..4], &c.waveform_chunk)) return error.Mismatch;
         const body = b[chunk_head..];
-        if (body[0] != c.waveform_layout) return error.UnknownLayout;
+        if (body[0] != c.waveform_layout or body[1] & ~part_flag != 0) return error.UnknownLayout;
         if (std.mem.readInt(u32, b[4..8], .little) != bodyBytes(m.frames)) return error.Mismatch;
         if (m.after_data < chunkBytes(bodyBytes(m.frames))) return error.Mismatch;
-        if (body[1] & ~part_flag != 0) return error.Mismatch;
         if (std.mem.readInt(u32, body[4..8], .little) != rows_per_second) return error.Mismatch;
         if (std.mem.readInt(u32, body[8..12], .little) != constants.waveform.overview_columns) return error.Mismatch;
         if (std.mem.readInt(u32, body[12..16], .little) != rows(m.frames)) return error.Mismatch;
@@ -764,7 +763,7 @@ test "the waveform's head: rows round up, and a head of other numbers is refused
     // a flag that is not known
     b = h;
     b[9] = 3;
-    try testing.expectError(error.Mismatch, Wave.check(&b, of(1000)));
+    try testing.expectError(error.UnknownLayout, Wave.check(&b, of(1000)));
     // a reserved byte is not looked at
     b = h;
     b[10] = 0xff;

@@ -175,8 +175,9 @@ pub const audio_form = struct {
     pub const tags_bytes_max = 65_536;
     /// The converter's version, in a file's mark: another whenever the bytes a conversion
     /// makes of the same source are other bytes (a decoder, the conversion, the tags or
-    /// the pictures carried, the waveform or its absence). A reader keeps nothing of a
-    /// served file across a change of it.
+    /// the pictures carried, how the waveform is made). How much of the waveform is known is
+    /// not among them: the waveform's own head says it. A reader keeps nothing of a served file
+    /// across a change of it.
     pub const converter_version = 5;
 };
 

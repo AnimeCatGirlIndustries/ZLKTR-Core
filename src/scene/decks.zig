@@ -151,9 +151,9 @@ pub fn Of(comptime N: type) type {
         const pixels_behind: u32 = screen.h - layout.header_height - 1 - layout.playhead_row;
         const pixels_ahead: u32 = layout.playhead_row + 1;
 
-        /// The detail rows a lane shows beside the one that the playhead is in, at the most: before
-        /// it in the track and after it. The lane moves on at the middle of a group, so that one is
-        /// at most half a group from the end that is nearer.
+        /// The detail rows a lane shows before the one that the playhead is in, and after it, at the
+        /// most. The lane moves by a pixel row once the playhead is past the middle of a group, so
+        /// under half a group is shown beside the whole pixel rows on either side.
         pub const rows_behind: u32 = pixels_behind * lane_group + (lane_group - 1) / 2;
         pub const rows_ahead: u32 = pixels_ahead * lane_group + (lane_group - 1) / 2;
 
@@ -195,7 +195,7 @@ pub fn Of(comptime N: type) type {
             pub const glyphs = N.deck_count * (text_w / face.advance + @max(playing.len, paused.len) + tempo_chars + text_w / face.advance - 1 + hot_cues);
         };
 
-        /// A lane's beats are drawn while they are no nearer than this many rows: a choice. A
+        /// A lane's beats are drawn while they are no nearer than this many pixel rows: a choice. A
         /// grid with more beats in the lane's sight than that leaves draws none: lines that
         /// close say nothing, and the list holds a known most.
         const beat_rows_least = 8;

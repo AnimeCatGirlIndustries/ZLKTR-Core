@@ -36,8 +36,10 @@ pub fn rowFrame(row: u32, rate_hz: u32, per_second: u32) u64 {
 }
 
 /// The row that frame `frame` is in: the last that begins at it or before it. So the row of a
-/// row's first frame is that row, and of the frame before it the one before.
+/// row's first frame is that row, and of the frame before it the one before. For a rate of a frame
+/// a row or more.
 pub fn rowAt(frame: u64, rate_hz: u32, per_second: u32) u64 {
+    std.debug.assert(rate_hz >= per_second and per_second != 0);
     // a whole second is a whole number of rows, so no product is of more than a second's frames
     const second = frame / rate_hz;
     const within = frame % rate_hz;

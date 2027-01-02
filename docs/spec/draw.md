@@ -49,7 +49,7 @@ Pure: no I/O, no system call, no allocation.
 | a line break | the run's end |
 | a run wider than its room | cut at a glyph's edge |
 
-Integers throughout: a place is in pixels (`i16`, `u16`) or in 256ths of a waveform row
+Integers throughout: a place is in pixels (`i16`, `u16`) or in 256ths of a pixel row of a waveform
 (`wave.one`); no `f32`. A command names an ink, a palette's index; the palette and its colours
 are the caller's.
 

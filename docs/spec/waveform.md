@@ -60,7 +60,7 @@ chunk's number 32 bits.
 | `Detail.chunk(number, frames) bool` | as the overview's: each row of the window the chunk touches takes its peak within it; a row in one chunk is made with it, a row across two when both are taken in. True when a row was made | changes only itself |
 
 A row lies in one chunk or across two, never more: a row is at most `chunk_frames`, checked at
-`begin`. At 192,000 Hz a row is 960 frames, so a chunk of 1,024 frames or more holds any.
+`begin`, and so is that the window ends before row 2^32. At 192,000 Hz a row is 960 frames, so a chunk of 1,024 frames or more holds any.
 
 No row's length in frames is kept anywhere, as it is no whole number: row `n` begins at the frame nearest to `n` × the rate / the rows a second, a
 half going up (`model.waveform.rowFrame`), worked out from the track's start each time, and the row a frame is in is `rowAt`'s. So at 200 a second and 44,100 Hz a row is 221 or 220 frames.
@@ -141,7 +141,7 @@ On a busy M1 both pictures of a minute of audio took 121 to 223 ms of processor 
 `zlktr-xz` keeps what is the deck's: the load a view is of (`arena.Loaded`), published beside
 core's value in its own `rt.Published` slot, so a reader never takes one load's columns for
 another's; when the loader feeds a page, and which pages it feeds after the window moves;
-`config.waveform.detail_rows`, the rows its window holds, and the lane's sight,
+`config.waveform.detail_rows`, the rows its window holds (2,048: of them 1,199 are out of sight, so a row is there 0.74 s before it is shown), and the lane's sight,
 the scene's `rows_behind` and `rows_ahead`.
 
 ## How it is checked

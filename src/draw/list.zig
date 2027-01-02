@@ -94,7 +94,7 @@ pub fn List(comptime spec: Spec) type {
         }
 
         /// The frame's waveform `source` scrolling down `rect`, time running up the picture, the
-        /// place in the track at its top edge `place` (256ths of a row; `wave.top` works it from
+        /// place in the track at its top edge `place` (256ths of a pixel row; `wave.top` works it from
         /// a playhead), in `ink` at `cover`. One that would draw nothing is not kept.
         pub fn scroll(self: *Self, rect: Rect, source: u8, place: i32, ink: Ink, cover: u8) void {
             if (rect.w == 0 or rect.h == 0 or cover == 0) return;

@@ -77,7 +77,7 @@ The model's parts, in the scene's own types or this library's:
 Of this library the scene takes `control.vinyl`, `Refusal`, `browser` (a page, its rows, a
 socket's drive) and `constants.browser`, `files.Fault`, `ninep.pairs`' view, `ids.Uid`,
 `discovery.Name`, `model.grid` (a deck's beats and its tempo), `model.points`' counts
-of hot cues and stored loops, `model.waveform`'s frames a detail row, `units`, `ui`'s
+of hot cues and stored loops, the detail rows a second of `constants.waveform`, `units`, `ui`'s
 `Target`, `Showing` and `Way` (what `targets.at` gives and is asked with, and the way
 `partBeside` looks), and the
 deck's own words for a loop and a pad mode (`LoopView`, `sinc.Loop`, `PadMode`): nothing of

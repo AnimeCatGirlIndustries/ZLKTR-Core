@@ -200,7 +200,8 @@ pub fn Detail(comptime rows: u32, comptime chunk_frames: u32) type {
         /// them, the window from row `first`, nothing of it made. Rows
         /// past the track's end are silence, and made.
         pub fn begin(self: *Self, frames: units.Frames, rate_hz: u32, first: u32) void {
-            std.debug.assert(rate_hz >= per_second and rate_hz <= per_second * (chunk_frames - 1));
+            std.debug.assert(rate_hz >= per_second and rate_hz <= per_second * chunk_frames);
+            std.debug.assert(first <= std.math.maxInt(u32) - rows);
             self.* = .{ .first = first, .frames = frames, .rate_hz = rate_hz };
             self.silencePastEnd();
         }
@@ -559,6 +560,20 @@ test "detail rows past the track's end are silence and made; a short last chunk 
     try testing.expect(!b.follow(40, near));
 }
 
+test "a track that ends where a row begins has no such row: it is silence, and made" {
+    // 441 frames are two rows
+    var b: Detail(8, 1024) = .{};
+    b.begin(441, 44_100, 0);
+    try testing.expectEqual(@as(usize, 6), b.made.count());
+    const frames: [441][2]f32 = @splat(.{ 0.5, 0 });
+    try testing.expect(b.chunk(0, &frames));
+    for (b.columns, 0..) |column, i| try testing.expectEqual(@as(u8, if (i < 2) 128 else 0), column.peak);
+    try testing.expectEqual(@as(usize, 8), b.made.count());
+    // the longest row there may be is a chunk
+    b.begin(1024, 200 * 1024, 0);
+    try testing.expect(b.chunk(0, &@as([1024][2]f32, @splat(.{ 0.5, 0 }))));
+}
+
 test "a detail window begun at a later row, as the desktop's stored chunk: only its rows are taken in, never moved" {
     var b: Window = .{};
     // 1,000 frames: the window from row 32, frames 320 to 479
@@ -616,6 +631,9 @@ test "a window's rows are a whole track's, whatever the rate" {
     }
 }
 
+/// A lane's, of 424 pixel rows with the playhead's the 305th, at two rows each.
+const lane_sight: Sight = .{ .behind = 238, .ahead = 610 };
+
 /// Whether every row of the track from `behind` rows before `row` to `ahead` after it is in
 /// the window.
 fn inSight(w: anytype, row: u32, sight: Sight) bool {
@@ -623,8 +641,8 @@ fn inSight(w: anytype, row: u32, sight: Sight) bool {
 }
 
 test "no row in sight is outside the window, wherever the playhead goes: played on from the start a row at a time, back, and jumped" {
-    const Lane = Detail(1024, 4096);
-    const sight: Sight = .{ .behind = 119, .ahead = 305 };
+    const Lane = Detail(2048, 4096);
+    const sight = lane_sight;
     var b: Lane = .{};
     b.begin(44_100 * 100, 44_100, 0);
     for (0..5_000) |row| {
@@ -643,26 +661,26 @@ test "no row in sight is outside the window, wherever the playhead goes: played 
 }
 
 test "played on, the window moves while the rows just out of sight are still in it: what comes into sight next was gained long before" {
-    const Lane = Detail(1024, 4096);
-    const sight: Sight = .{ .behind = 119, .ahead = 305 };
+    const Lane = Detail(2048, 4096);
+    const sight = lane_sight;
     var b: Lane = .{};
     b.begin(44_100 * 100, 44_100, 0);
     // the rows from here on that no window has held yet
     var gained: u32 = Lane.count;
     for (1..5_000) |row| {
         const moved = b.follow(@intCast(row), sight);
-        // 599 rows are out of sight, 299 a side when it has moved, a quarter of them the least:
-        // 74 rows, 0.37 s
-        if (moved) try testing.expect(@as(u32, @intCast(row)) + sight.ahead + 73 < gained);
+        // 1,199 rows are out of sight, 599 a side when it has moved, a quarter of them the least:
+        // 149 rows, 0.74 s
+        if (moved) try testing.expect(@as(u32, @intCast(row)) + sight.ahead + 148 < gained);
         gained = b.first + Lane.count;
     }
 }
 
-test "a loop played round finds the rows it jumps back to in the window: every length to 454 rows, 2.27 s" {
-    const Lane = Detail(1024, 4096);
-    const sight: Sight = .{ .behind = 119, .ahead = 305 };
+test "a loop played round finds the rows it jumps back to in the window: every length to 902 rows, 4.51 s" {
+    const Lane = Detail(2048, 4096);
+    const sight = lane_sight;
     const in = 3_000;
-    for (1..455) |len| {
+    for (1..903) |len| {
         var b: Lane = .{};
         b.begin(44_100 * 100, 44_100, 0);
         // round once, the first jump to it from far away

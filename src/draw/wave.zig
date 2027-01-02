@@ -38,6 +38,8 @@ pub const Window = struct {
     first: u32,
     /// Rows in a group, one or more.
     group: u32,
+    /// Of a track's last rows, silence follows, made, to a whole group: a group with a row that
+    /// is not here is one not read.
     columns: []const Column,
     made: []const usize,
 

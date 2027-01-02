@@ -134,7 +134,7 @@ The two bodies are those of [a pack's entries](pack.md), byte for byte, and `par
 | An entry may be used | when it is of the source's audio key and its `skip` is what the conversion left out at the start. Else the chunk is a `part` |
 | The counts | are the converted frames', and an entry's are its source's. At another rate the two may differ by a row: one that the entry lacks is 0, and one too many is left out |
 | A `part` | is never written into a library as a whole, nor made an entry from |
-| The mark | names the sound, and says nothing of this. What the chunk holds is settled when the file is opened, and stays so for that open. A deck reads the head and the bodies in one open. Two opens of one file with equal marks may differ in the flag |
+| The mark | names the sound, and says nothing of this. Once entries are used, two opens of one file with equal marks may differ in the flag. What the chunk holds is settled when the file is opened, and stays so for that open: a deck reads the head and the bodies in one open, and keeps no `part` by the mark |
 
 A reader refuses a
 chunk of another layout, with a bit it does not know, or whose rows a second, columns or rows are not exactly those
@@ -163,7 +163,7 @@ converter, a drive's preparing and a deck's reader alike.
 The mark's and the waveform head's sizes are `constants.audio_form`'s, with the chunks'
 names, their layouts, the rate, the tags' bound and the converter's version
 (`converter_version`, 5: another whenever a conversion of the same source makes other
-bytes), which a writer puts in the mark.
+bytes, but for how much of its waveform is known, which the waveform's own head says), which a writer puts in the mark.
 
 Tested there: the mark's body, the whole 84-byte head and the waveform's lead against
 bytes written by hand; each lie a mark can tell, at its edge; a file of every part, with
