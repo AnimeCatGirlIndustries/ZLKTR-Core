@@ -1524,7 +1524,7 @@ const Disk = struct {
             for (log.items[n + 1 ..]) |later| if (later.was == .bytes and !later.was.bytes.lost and std.mem.eql(u8, later.name, name)) {
                 const first = @max(lost.at, later.was.bytes.at);
                 const end = @min(lost.at + lost.old.len, later.was.bytes.at + later.was.bytes.old.len);
-                if (first < end) _ = reading.readPositionalAll(testing.io, lost.old[first - lost.at .. end - lost.at], first) catch unreachable;
+                if (first < end) _ = reading.readPositionalAll(testing.io, lost.old[@intCast(first - lost.at)..@intCast(end - lost.at)], first) catch unreachable;
             };
         };
         var left = from;
