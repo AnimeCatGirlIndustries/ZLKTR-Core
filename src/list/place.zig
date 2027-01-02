@@ -15,18 +15,16 @@ pub const Order = struct {
         for (self.uids[0..list.count], 0..) |*uid, i| uid.* = list.uidAt(i);
     }
 
-    fn slice(self: *const Order) []const Uid {
-        return self.uids[0..self.count];
+    fn find(self: *const Order, uid: Uid) ?usize {
+        return std.mem.indexOfScalar(Uid, self.uids[0..self.count], uid);
     }
 };
 
 pub const Place = union(enum) {
     /// At an entry, wherever it stands.
     on: Uid,
-    /// Where an entry was that is gone: between the last that stood before it and the first
-    /// that followed it, of those still there. Once none that followed is, what stands right
-    /// behind the last before it is next.
-    between: struct { before: ?Uid, after: ?Uid },
+    /// Where the entry `gone` was: between two that stand together, or at an end.
+    between: struct { gone: Uid, before: ?Uid, after: ?Uid },
 
     /// The entry to play next, and the one before, in the list the place was last followed to.
     pub fn next(self: Place, list: *const List) ?Uid {
@@ -48,30 +46,37 @@ pub const Place = union(enum) {
         }
     }
 
-    /// The place in `list`, where it was this one in the list whose order was `was`.
+    /// The place in `list`, where it was this one in the list whose order was `was`: the entry's
+    /// own, when the list has it, or has it again. While it is gone it is where the fewest entries
+    /// change sides: the fewest that stood before it are now behind, and the fewest that followed
+    /// are now before. Of several such, the first, so that what is put in there is next. Each entry
+    /// of `list` is looked for once in `was`: at most `entries_most` squared comparisons, which is
+    /// not for an audio turn. An entry that neither list has puts the place behind the last one
+    /// that `was` had.
     pub fn follow(self: Place, was: *const Order, list: *const List) Place {
-        const before, const after = switch (self) {
-            .on => |uid| if (list.find(uid) != null) return self else .{ uid, uid },
-            .between => |gap| .{ gap.before, gap.after },
+        const entry, const followed = switch (self) {
+            .on => |uid| .{ uid, uid },
+            .between => |gap| .{ gap.gone, gap.after },
         };
-        const last = still(was, list, before, .back);
-        return .{ .between = .{ .before = last, .after = still(was, list, after, .on) orelse behind(list, last) } };
-    }
-
-    /// The entry right behind `last`, or the list's first.
-    fn behind(list: *const List, last: ?Uid) ?Uid {
-        const i = if (last) |uid| list.find(uid).? + 1 else 0;
-        return if (i == list.count) null else list.uidAt(i);
-    }
-
-    /// `from`, or the nearest to it that way in the old order, that `list` has.
-    fn still(was: *const Order, list: *const List, from: ?Uid, way: enum { back, on }) ?Uid {
-        var i = std.mem.indexOfScalar(Uid, was.slice(), from orelse return null) orelse return null;
-        while (true) {
-            if (list.find(was.uids[i]) != null) return was.uids[i];
-            if (i == (if (way == .back) 0 else was.count - 1)) return null;
-            if (way == .back) i -= 1 else i += 1;
+        if (list.find(entry) != null) return .{ .on = entry };
+        const from = if (followed) |uid| was.find(uid) orelse was.count else was.count;
+        var at: usize = 0;
+        // against a place at the start: how many more, or fewer, have changed sides
+        var changed: i32 = 0;
+        var fewest: i32 = 0;
+        for (0..list.count) |i| {
+            const stood = was.find(list.uidAt(i)) orelse continue;
+            changed += if (stood < from) -1 else 1;
+            if (changed < fewest) {
+                fewest = changed;
+                at = i + 1;
+            }
         }
+        return .{ .between = .{
+            .gone = entry,
+            .before = if (at == 0) null else list.uidAt(at - 1),
+            .after = if (at == list.count) null else list.uidAt(at),
+        } };
     }
 };
 
@@ -94,22 +99,22 @@ test "a deck's place goes with its entry, and stands between its neighbours once
         .{ .list = &.{ 1, 2, 3, 4, 5 }, .previous = 2, .next = 4 },
         // removed
         .{ .list = &.{ 1, 2, 4, 5 }, .previous = 2, .next = 4 },
-        // its neighbours too, one after the other and both at once
+        // its neighbours too
         .{ .list = &.{ 1, 2, 5 }, .previous = 2, .next = 5 },
-        // one put between is not the next: the first that followed is
-        .{ .list = &.{ 1, 2, 9, 5 }, .previous = 2, .next = 5 },
-        // none that followed is left: what stands right behind is, and stays so
-        .{ .list = &.{ 1, 9 }, .previous = 1, .next = 9 },
-        .{ .list = &.{ 1, 11, 9, 10 }, .previous = 1, .next = 9 },
-        // nothing stands behind, and what is put in before is not next
-        .{ .list = &.{ 11, 1 }, .previous = 1, .next = null },
-        .{ .list = &.{ 12, 11, 1 }, .previous = 1, .next = null },
-        .{ .list = &.{ 12, 11, 1, 13 }, .previous = 1, .next = 13 },
-        // those before go too, and then all
-        .{ .list = &.{ 12, 11, 13 }, .previous = 11, .next = 13 },
+        // what a person puts there is next
+        .{ .list = &.{ 1, 2, 9, 5 }, .previous = 2, .next = 9 },
+        .{ .list = &.{ 1, 2, 8, 9, 5 }, .previous = 2, .next = 8 },
+        // and not what they put in before, or further on
+        .{ .list = &.{ 7, 1, 2, 8, 6, 9, 5 }, .previous = 2, .next = 8 },
+        // none that followed is left
+        .{ .list = &.{ 7, 1, 2 }, .previous = 2, .next = null },
+        .{ .list = &.{ 11, 7, 1, 2 }, .previous = 2, .next = null },
+        .{ .list = &.{ 11, 7, 1, 2, 13 }, .previous = 2, .next = 13 },
+        // nor any before, and then none at all
         .{ .list = &.{13}, .previous = null, .next = 13 },
+        .{ .list = &.{ 14, 13 }, .previous = null, .next = 14 },
         .{ .list = &.{}, .previous = null, .next = null },
-        .{ .list = &.{ 14, 15 }, .previous = null, .next = 14 },
+        .{ .list = &.{ 15, 16 }, .previous = null, .next = 15 },
     }) |step| {
         var was: Order = .{};
         was.take(list);
@@ -118,6 +123,77 @@ test "a deck's place goes with its entry, and stands between its neighbours once
         try testing.expectEqual(of(step.previous), place.previous(list));
         try testing.expectEqual(of(step.next), place.next(list));
     }
+}
+
+test "entries moved past a deck's place leave it where it is, whichever way they go" {
+    const list = try testing.allocator.create(List);
+    defer testing.allocator.destroy(list);
+    const Case = struct { list: []const u64, previous: ?u64, next: ?u64 };
+    for ([_]Case{
+        // the next moved up, which is no reason to go back there
+        .{ .list = &.{ 5, 1, 2, 3, 6 }, .previous = 3, .next = 6 },
+        .{ .list = &.{ 1, 5, 2, 3, 6 }, .previous = 3, .next = 6 },
+        // the previous moved down, which leaves out none of those to come
+        .{ .list = &.{ 1, 2, 5, 6, 3 }, .previous = 2, .next = 5 },
+        .{ .list = &.{ 3, 1, 2, 5, 6 }, .previous = 2, .next = 5 },
+        // of two that changed places there is no telling which moved: none is left out
+        .{ .list = &.{ 1, 2, 5, 3, 6 }, .previous = 2, .next = 5 },
+        // the two sides changed
+        .{ .list = &.{ 5, 6, 1, 2, 3 }, .previous = 3, .next = null },
+    }) |case| {
+        made.fill(list, &.{ 1, 2, 3, 4, 5, 6 });
+        var was: Order = .{};
+        was.take(list);
+        made.fill(list, case.list);
+        const place = (Place{ .on = .from(4) }).follow(&was, list);
+        try testing.expectEqual(of(case.previous), place.previous(list));
+        try testing.expectEqual(of(case.next), place.next(list));
+    }
+}
+
+test "a removed entry that is back in the list has its deck again, and the same track under another uid is next" {
+    const list = try testing.allocator.create(List);
+    defer testing.allocator.destroy(list);
+    const Case = struct { list: []const u64, previous: ?u64, next: ?u64 };
+    for ([_]Case{
+        .{ .list = &.{ 1, 2, 3, 4, 5 }, .previous = 2, .next = 4 },
+        .{ .list = &.{ 3, 1, 2, 4, 5 }, .previous = null, .next = 1 },
+        .{ .list = &.{ 1, 2, 6, 4, 5 }, .previous = 2, .next = 6 },
+    }) |case| {
+        made.fill(list, &.{ 1, 2, 3, 4, 5 });
+        var place: Place = .{ .on = .from(3) };
+        // gone, the one behind it after that, and then the case
+        for ([_][]const u64{ &.{ 1, 2, 4, 5 }, &.{ 1, 2, 5 }, case.list }) |uids| {
+            var was: Order = .{};
+            was.take(list);
+            made.fill(list, uids);
+            place = place.follow(&was, list);
+        }
+        try testing.expectEqual(of(case.previous), place.previous(list));
+        try testing.expectEqual(of(case.next), place.next(list));
+    }
+}
+
+test "a place among entries that are new, and one of an entry that no list had" {
+    const list = try testing.allocator.create(List);
+    defer testing.allocator.destroy(list);
+    made.fill(list, &.{ 1, 2, 3 });
+    var was: Order = .{};
+    was.take(list);
+    // more are put in before than stood there
+    made.fill(list, &.{ 8, 7, 1, 3 });
+    var place = (Place{ .on = .from(2) }).follow(&was, list);
+    try testing.expectEqual(of(1), place.previous(list));
+    try testing.expectEqual(of(3), place.next(list));
+    // right behind the first
+    made.fill(list, &.{ 1, 3 });
+    place = (Place{ .on = .from(2) }).follow(&was, list);
+    try testing.expectEqual(of(1), place.previous(list));
+    try testing.expectEqual(of(3), place.next(list));
+    made.fill(list, &.{ 1, 2, 3, 9 });
+    place = (Place{ .on = .from(6) }).follow(&was, list);
+    try testing.expectEqual(of(3), place.previous(list));
+    try testing.expectEqual(of(9), place.next(list));
 }
 
 test "a place at each end of a list has nothing beyond it" {

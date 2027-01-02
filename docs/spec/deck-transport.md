@@ -186,7 +186,7 @@ the overview's: 1,024 columns.
 | Held | repeats every 500 ms four times, then every 100 ms: first values, slow enough to count the first tracks and fast enough to cross a long list |
 | The transport | kept: a playing deck plays the track it arrives on, a paused one stays paused: the key changes the track, not what the deck is doing |
 | A list's end | decided: wraps to the other end, by a setting `track_search.wrap`, on by default, that a playlist may set for itself |
-| The entry gone from its list | the deck's place is between the entries still there, and the key goes to the next of them ([profiles.md](profiles.md#a-list-that-changes-under-a-deck-or-a-screen)) |
+| The entry gone from its list | the deck keeps a place between two entries, and the key goes to the one behind it, one that a person put there since as well ([profiles.md](profiles.md#a-list-that-changes-under-a-deck-or-a-screen)) |
 | The list itself gone | the answer is "changed": the deck stays on its track and a key to another track is refused, counted. Back to the track's own start needs no list and always works |
 | Its track cannot be opened now, its drive not there or its desktop away | the key is refused, counted, and the deck stays ([profiles.md](profiles.md#a-list-that-changes-under-a-deck-or-a-screen)) |
 | The neighbour not yet known | the key waits, counted, and blocks nothing: the switch is made when the neighbour is resident. A held key's repeats past the one that waits are dropped |

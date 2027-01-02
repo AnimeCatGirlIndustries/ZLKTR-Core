@@ -223,7 +223,7 @@ machine that has it open may ask, and every one is told that a list moved.
 
 | | |
 |---|---|
-| The track a deck plays is removed | it plays on. The deck's place is between the entries that are still there: next is the first of those that followed, previous the last of those before. Once none that followed is left, what stands right behind the previous one is next, or the list's first where there is no previous |
+| The track a deck plays is removed | it plays on. Once that entry is gone, the deck's place is between two entries: where the fewest change sides, of those that stood before it and those that followed. So a track moved past it does not take the deck along. What a person puts there is next. An entry that is back, as after [a join](#a-tied-profile), has the deck again, wherever it stands. The order that is kept does not say which entry was moved: of two neighbours that changed places the one to come stays next, and another removed entry that is back counts as put there. So one that has played can play again. One that nobody moved is passed over only where several were moved in one change |
 | It is moved | the deck goes with it |
 | Another track is now next, or before | it is chosen again at once and read ahead |
 | The list is deleted | the deck plays on. TRACK SEARCH to another track is refused. Back still goes to the start of the track that plays |
