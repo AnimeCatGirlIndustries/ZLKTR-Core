@@ -130,6 +130,9 @@ beside the deck is one function, `sinc.position.round`. The rows built, as the m
 | `scan`: a scan's skip | stays | left, still set | ended where the deck is put, with what held the deck away | ended | yes | `jump` |
 | `platter`: a held record at rest, a scrub's counts | stays | stays | stays | stays | no: the place is the platter's | none |
 
+Of a track that can no longer be read, a move to another run of what there is ends slip and a
+jump that waits, whatever its row says ([deck.md](deck.md), "A track that can no longer be read").
+
 A cut is counted when the deck sounds; the caller knows whether it does.
 Tested by the model's table test, "the move is the one writer of a deck's
 place", a row or more a reason.

@@ -943,11 +943,12 @@ pub fn Of(comptime d: Description) type {
                 .empty => {},
                 .loaded => |playing| edit.apply(marks, playing.frames),
             };
-            // a deck put in another run of what there is, by this event or by a block before it
+            // a deck put outside its run of what there is, by this event or by a block before it: it
+            // has the one it is in now, or the nearest
             if (out.refused == null) switch (out.deck.track) {
                 .empty => {},
-                .loaded => |*now| if (now.remains) |r| if (!r.has(now.at.frame)) if (marks.there.at(now.at.frame)) |run| {
-                    inRun(now, &out.deck.holds, .of(run, &marks.marks, remains_frames));
+                .loaded => |*now| if (now.remains) |r| if (!r.has(now.at.frame)) if (marks.there.near(now.at.frame)) |run| {
+                    if (run.in != r.in or run.out != r.out) inRun(now, &out.deck.holds, .of(run, &marks.marks, remains_frames));
                 },
             };
             return .{ .deck = out.deck, .cut = out.cut, .refused = out.refused, .noted = out.noted };
@@ -988,7 +989,7 @@ pub fn Of(comptime d: Description) type {
         /// and so does the wait.
         fn inRun(now: *Playing, holds: *Holds, run: Remains) void {
             now.remains = run;
-            if (now.slip) |under| if (!run.has(under.frame)) {
+            if (now.slip) |under| if (!Bounds.in(run, now.frames).holds(under)) {
                 now.slip = null;
                 holds.endAway();
             };
@@ -1014,8 +1015,18 @@ pub fn Of(comptime d: Description) type {
             high: i64,
 
             fn of(playing: *const Playing) Bounds {
-                const there: sinc.Loop = if (playing.transport != .playing) .{ .in = 0, .out = playing.frames } else if (playing.remains) |r| .{ .in = r.in, .out = r.out } else .{ .in = 0, .out = playing.frames };
-                return .{ .there = there, .low = @as(i64, there.in) << 32, .high = (@as(i64, there.out) << 32) - @intFromBool(there.out < playing.frames) };
+                if (playing.transport == .playing) if (playing.remains) |r| return .in(r, playing.frames);
+                return .{ .there = .{ .in = 0, .out = playing.frames }, .low = 0, .high = @as(i64, playing.frames) << 32 };
+            }
+
+            /// A run's, of a track of `frames`.
+            fn in(run: Remains, frames: u32) Bounds {
+                return .{ .there = .{ .in = run.in, .out = run.out }, .low = @as(i64, run.in) << 32, .high = (@as(i64, run.out) << 32) - @intFromBool(run.out < frames) };
+            }
+
+            /// Whether a place is one of these.
+            fn holds(self: Bounds, at: Position) bool {
+                return at.fixed() >= self.low and at.fixed() <= self.high;
             }
 
             fn within(self: Bounds, at: i64) u64 {
@@ -1060,7 +1071,12 @@ pub fn Of(comptime d: Description) type {
             const played = now.loop.played();
             const l = played orelse there.loopAt(past);
             if (played == null and past == forward) now.loop = .{ .looping = l };
-            return move(now, holds, state, jog_, .seam, .of(@intCast(sinc.position.round(@intCast(now.at.fixed()), if (past) unit else -unit, l))));
+            const way: i64 = if (past) unit else -unit;
+            // the place underneath of a deck held away since it was put outside is there too
+            if (now.slip) |*under| if (!Bounds.in(there, now.frames).holds(under.*)) {
+                under.* = .of(@intCast(sinc.position.round(@intCast(under.fixed()), way, l)));
+            };
+            return move(now, holds, state, jog_, .seam, .of(@intCast(sinc.position.round(@intCast(now.at.fixed()), way, l))));
         }
 
         /// A playing deck whose track can no longer be read, held to what there is of it in a
@@ -2561,7 +2577,8 @@ pub fn Of(comptime d: Description) type {
                         // other end it waits for the motor to turn round
                         if (now.remains) |there| {
                             if (if (forward) there.out < now.frames else there.in > 0) under = sinc.position.round(under, if (forward) unit else -unit, there.loopAt(forward));
-                            under = if (forward) @max(under, @as(i64, there.in) << 32) else @min(under, @as(i64, there.out) << 32);
+                            const held: Bounds = .in(there, now.frames);
+                            under = if (forward) @max(under, held.low) else @min(under, held.high);
                         }
                         slip.* = .of(@intCast(std.math.clamp(under, 0, @as(i64, now.frames) << 32)));
                     }
@@ -8188,7 +8205,7 @@ test "a deck in no run is the nearest's; no more runs are taken than there is ro
     try testing.expectEqual(@as(u8, There.most), full.count);
 }
 
-test "with SLIP on a jump to another run of what there is ends slip: the deck plays on there when its pad comes up; and slip whose place is in no run ends as the runs are said" {
+test "with SLIP on a jump to another run of what there is ends slip: the deck plays on there when its pad comes up; and slip whose place is not in the deck's run ends as the runs are said" {
     var own: TrackMarks = .{ .marks = marksAt(256) };
     own.marks.points.set(.{ .hot_cue = 0 }, 1000, long_frames) catch unreachable;
     const there = thereOf(&.{ .{ .in = 0, .out = 3000 }, .{ .in = 9000, .out = 12_000 } });
@@ -8309,4 +8326,75 @@ test "a jump whose beat is in the last block of what there is, to a point as nea
     try testing.expectEqual(@as(u32, 2000), r.first.?);
     try testing.expectEqual(Loop.none, r.deck.track.loaded.loop);
     try testing.expectEqual(null, r.deck.track.loaded.waiting);
+}
+
+test "a place underneath that the motor takes to the end behind it, turning round, rests just before that end: the deck put back there plays on, no second cut" {
+    const marks = marksAt(256);
+    var deck = commandWith(playingFrom(8800), &marks, .{ .brake_ms = 150 }).deck;
+    deck = remaining(deck, &marks, 2000, 9000);
+    deck.track.loaded.slip = deck.track.loaded.at;
+    deck.holds.begin(.pad, .keyed(.hotCue(0)));
+    deck = command_(deck, .reverse).deck;
+    for (0..200) |_| {
+        deck = render(deck, &idle, deck_limits, 0).deck;
+        const under = deck.track.loaded.slip.?;
+        try testing.expect(under.frame < 9000);
+        if (deck.track.loaded.motor < 0) break;
+    }
+    try testing.expect(deck.track.loaded.motor < 0);
+    const back = command_(deck, .{ .pad_up = 0 });
+    try testing.expect(back.deck.track.loaded.at.frame > 9000 - 2 * block_frames);
+    try testing.expectEqual(@as(?Cut, null), render(back.deck, &idle, deck_limits, 0).taken);
+}
+
+test "a stopped deck put outside its run of what there is has the nearest one: PLAY begins there" {
+    const marks = marksAt(256);
+    var own: TrackMarks = .{ .marks = marks };
+    const there = thereOf(&.{ .{ .in = 0, .out = 3000 }, .{ .in = 9000, .out = 12_000 } });
+    var deck = playingFrom(100);
+    deck.track.loaded.cue = 8900;
+    deck = D.next(deck, &own, &idle, deck_limits, .{ .remains = &there }, 0).deck;
+    deck = D.next(deck, &own, &idle, deck_limits, .{ .reply = .{ .pressed = .{ .cue = true }, .ns = 0 } }, 0).deck;
+    try testing.expectEqual(@as(u32, 8900), deck.track.loaded.at.frame);
+    try testing.expectEqual(@as(u32, 9000), deck.track.loaded.remains.?.in);
+}
+
+test "slip begun on a deck outside before its first block has its place put inside with the deck, by the same lengths: the two stay on one beat" {
+    const marks = marksAt(256);
+    var deck = play(playingFrom(1300)).deck;
+    _ = renderBlocks(&deck, 50);
+    deck.track.loaded.at = .{ .frame = 1300 };
+    deck = play(remaining(deck, &marks, 2000, 3000)).deck;
+    deck.track.loaded.slip = deck.track.loaded.at;
+    deck.holds.begin(.pad, .keyed(.hotCue(0)));
+    const r = render(deck, &idle, deck_limits, 0);
+    try testing.expectEqual(@as(u32, 1300 + 1024), r.first.?);
+    // the motor's first block takes the place underneath half as far as the deck
+    try testing.expectEqual(@as(u32, 1300 + 1024 + block_frames / 2), r.deck.track.loaded.slip.?.frame);
+}
+
+test "what there is said again leaves slip whose place rests on the track's end" {
+    var own: TrackMarks = .{ .marks = marksAt(256) };
+    const there = thereOf(&.{.{ .in = 2000, .out = long_frames }});
+    var deck = playingFrom(3000);
+    deck.track.loaded.slip = .{ .frame = long_frames };
+    deck.holds.begin(.pad, .keyed(.hotCue(0)));
+    for (0..2) |_| deck = D.next(deck, &own, &idle, deck_limits, .{ .remains = &there }, 0).deck;
+    try testing.expectEqual(Position{ .frame = long_frames }, deck.track.loaded.slip.?);
+    try testing.expect(deck.holds.away());
+}
+
+test "a loop that reaches past the end of what there is is left in the block that comes to that end, which goes on round the loop made there: no cut, and nothing outside heard" {
+    const marks = marksAt(256);
+    var deck = commandWith(remaining(playingFrom(2500), &marks, 0, 3000), &marks, .four_beat).deck;
+    try testing.expect(deck.track.loaded.loop.played().?.out > 3000);
+    var at: u32 = 2500;
+    for (0..30) |_| {
+        const r = render(deck, &idle, deck_limits, 0);
+        try testing.expectEqual(@as(?Cut, null), r.taken);
+        try testing.expectEqual(at, r.first.?);
+        at += block_frames;
+        if (at >= 3000) at -= 1024;
+        deck = r.deck;
+    }
 }

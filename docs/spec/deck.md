@@ -376,7 +376,7 @@ A program sends `remains` once no more of the track will come: the runs of frame
 there (`There`), each without a gap and with a gap between any two: two that touch are sent as
 one. Of a long track these are the one round the deck and those
 round its cue point, hot cues and loops. They are kept with the track's marks; the deck has the
-one it is in, or the nearest, and that is "what there is" below. A track that is there whole needs none, and audio that is only
+one it is in, or of a deck that stands in none the nearest, and that is "what there is" below. A track that is there whole needs none, and audio that is only
 late is no cause. Sent with null, the track can be read again; runs that are none of the
 track's are left out, and with no other nothing changes. A load clears it. At an end that is not the track's own the program
 leaves out as many frames as the resampler's filter reaches, 64 at the most (`kernel.reach_max`):
@@ -396,7 +396,7 @@ a block between two frames, or at another speed, reads that far past its last pl
 | A jump that waits for its beat | made first where its beat is there, and at once where it is not. One to a place that is not in the deck's run ends when the program says so |
 | SEARCH held | the scan keeps to what there is, and is over at either end of it: the deck plays on from there |
 | A deck found outside, as by PLAY on one that stood there | put inside by whole lengths of the beats at that end, a cut, said as `reloop`. So it is on the beat it was on where that is a whole number of beats and the tempo does not change between. Past the end its direction goes to, it is in the loop; before the other, it plays on from there. A hand at rest on it goes on from there too |
-| Slip's place underneath | goes round the loop too, once it is at the end of what there is; at the other end it waits for the motor to turn round. One that is in no run when the program says so ends slip |
+| Slip's place underneath | goes round the loop too, once it is at the end of what there is; at the other end it waits for the motor to turn round. One that is not in the deck's run when the program says so ends slip, and one of a deck put inside is put inside with it, by the same lengths |
 | A stopped deck | makes none. CUE goes to its point, there or not |
 | A grid that comes late (`Event.marks`) | makes the loops its own beats, if none is made yet |
 | Kept | nowhere: it is the deck's loop, lit as one, and no point of the track is changed. SLIP does not hold the deck away by it |

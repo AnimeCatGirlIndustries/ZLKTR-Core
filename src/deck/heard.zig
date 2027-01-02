@@ -611,12 +611,13 @@ fn misheard(t: *const Turn, names: *const [block]f32) ?[]const u8 {
     const moved = !off_start and !std.meta.eql(now.at, was.at);
     // a platter at rest puts the deck on its place, silently
     if (moved and t.stepped.taken == null and !t.stepped.jumped and (t.walked.first != 0 or t.walked.last != 0)) return "a deck heard is moved only by a cut that is said";
-    if (t.stepped.taken == .slip and (was.slip == null or !std.meta.eql(now.at, was.slip.?))) return "slip ends on the place underneath";
+    if (t.stepped.taken == .slip and !t.stepped.jumped and (was.slip == null or !std.meta.eql(now.at, was.slip.?))) return "slip ends on the place underneath";
     // a deck that would stop is at an end of its track, and never at one of what there is of it
     if (was.transport == .playing and t.after.deck.track.loaded.transport == .stopped) {
         const at = t.after.deck.track.loaded.at.frame;
         if (now.remains) |there| if (at < there.in or at > there.out or (at != 0 and at + 1 < now.frames)) return "a playing deck is stopped by no end but its track's";
     }
+    if (now.transport == .playing) if (now.remains) |there| if (now.slip) |under| if (under.frame < there.in or (under.frame >= there.out and there.out < now.frames)) return "the place underneath is of what there is";
     const walked = t.walked.walked;
     const seam = walked.spans.after.count != 0;
     const near = walked.stretch.below + walked.stretch.above;
