@@ -32,7 +32,8 @@ chunk's number 32 bits.
 | Type | Is | Kind |
 |---|---|---|
 | `Overview(columns, max_chunks, chunk_frames)` | the overview being made: `columns: [columns]model.waveform.Column`; `frames: units.Frames`; `filled: u16`, how many columns from the track's start are finished, the unbroken run (a column past it may be finished and is not said to be); and what it keeps of the chunks taken in, a bit a chunk | value; `max_chunks` sets the bits it holds |
-| `Detail(rows, chunk_frames)` | a window of detail rows being made: `first: u32`, the track's row `columns[0]` is; `made: std.StaticBitSet(rows)`, which rows of the window are finished; `columns: [rows]model.waveform.Column`; `frames: units.Frames`, `row_frames: u32`; and for a row across two chunks, which of them were taken in | value. `rows` is a multiple of 4 |
+| `Detail(rows, chunk_frames)` | a window of detail rows being made: `first: u32`, the track's row `columns[0]` is; `made: std.StaticBitSet(rows)`, which rows of the window are finished; `columns: [rows]model.waveform.Column`; `frames: units.Frames`, `row_frames: u32`; and for a row across two chunks, which of them were taken in | value |
+| `Sight` | the rows a display shows beside the playhead's own: `behind: u32`, before it in the track, `ahead: u32`, after it | value |
 
 | Function | Does | Effects |
 |---|---|---|
@@ -40,7 +41,7 @@ chunk's number 32 bits.
 | `Overview.begin(frames: units.Frames)` | a track of that many frames, nothing of it taken in. Columns that cover no frame (a track shorter than its columns) are finished at once | changes only itself |
 | `Overview.chunk(number, frames) bool` | chunk `number`, `frames` its frames: each column it touches takes the larger of its peak and the chunk's within it. True when `filled` moved. A chunk taken in again changes nothing that was not already true | changes only itself |
 | `Detail.begin(frames: units.Frames, row_frames: u32, first: u32)` | a track of that many frames, rows of `row_frames` frames each (`model.waveform.detailRowFrames` of the frames' own rate), the window from row `first`. Rows past the track's end are silence, and made | changes only itself |
-| `Detail.follow(row) bool` | the playhead is in that row: when it has left the window's middle half the window moves to have it at its middle, keeping the rows both windows hold. True when it moved | changes only itself |
+| `Detail.follow(row, sight) bool` | the playhead is in that row, and the display shows `sight.behind` rows before it and `sight.ahead` after: the window moves before a row in sight is outside it. Half of the rows out of sight are on each side once it has moved, and it moves again when less than a quarter of that half is left on one, keeping the rows both windows hold. Before the track's start there is nothing to hold, so the window stays at the first row there. True when it moved | changes only itself |
 | `Detail.wants(number) bool` | whether chunk `number` holds frames of a row of the window not yet made that it has not given | none |
 | `Detail.chunk(number, frames) bool` | as the overview's: each row of the window the chunk touches takes its peak within it; a row in one chunk is made with it, a row across two when both are taken in. True when a row was made | changes only itself |
 
@@ -63,13 +64,15 @@ desktop's rows are a hundredth of a second of the file's own rate, at most 1,920
 `zlktr-xz` keeps what is the deck's: the load a view is of (`arena.Loaded`), published beside
 core's value in its own `rt.Published` slot, so a reader never takes one load's columns for
 another's; when the loader feeds a page, and which pages it feeds after the window moves;
-`config.waveform.detail_rows` (1,024) and its row of the arena's rate (441).
+`config.waveform.detail_rows` (1,024), its row of the arena's rate (441), and the lane's sight,
+the scene's `rows_behind` and `rows_ahead`.
 
 ## How it is checked
 
 In `src/audio/waveform.zig`: a peak as a column's byte; an overview's chunks in order, out of order
 and across columns, a track shorter than its columns, of no frames and past 32 bits of frames; a
-detail row in one chunk and across two, chunks out of order and twice, the window moved, rows
+detail row in one chunk and across two, chunks out of order and twice, the window moved, every row in sight of a
+playhead played on, back and jumped held by the window and gained before it comes into sight, a loop played round finding the rows it jumps back to, rows
 past the track's end, a window begun at a later row, and another rate's rows.
 
 ## Open

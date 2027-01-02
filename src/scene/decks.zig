@@ -143,6 +143,12 @@ pub fn Of(comptime N: type) type {
         /// The picture's row the playhead is on, across a deck's lanes.
         pub const playhead_y: i16 = layout.header_height + layout.playhead_row;
 
+        /// The detail rows a lane shows beside the playhead's own, at the most: before it in the
+        /// track, which are under it, and after it, one more where the playhead is past the
+        /// middle of its row.
+        pub const rows_behind: u32 = screen.h - layout.header_height - 1 - layout.playhead_row;
+        pub const rows_ahead: u32 = layout.playhead_row + 1;
+
         /// Frames of the arena in a detail row: a hundredth of a second (zlktr-core's detail waveform).
         const row_frames: u64 = core.model.waveform.detailRowFrames(layout.rate).?;
 
@@ -794,6 +800,19 @@ pub fn Of(comptime N: type) type {
             try testing.expectEqual(scrollSource(.right), lane_cmd.source);
             // 402 + 256 + 2 is the strip's left edge: 660
             try testing.expectEqual(@as(i32, 660), @as(i32, lane_cmd.rect.x) + lane_cmd.rect.w + 2);
+        }
+
+        test "a lane's sight: wherever the playhead is in its row, no row shown is past the rows behind and ahead, and both ends are reached" {
+            const l = lanes(.left);
+            var behind: i64 = 0;
+            var ahead: i64 = 0;
+            for (0..draw.wave.one) |part| {
+                const top = draw.wave.top(@intCast(5_000 * draw.wave.one + part), l.y, playhead_y);
+                ahead = @max(ahead, draw.wave.rowAt(top, 0) - 5_000);
+                behind = @max(behind, 5_000 - draw.wave.rowAt(top, l.h - 1));
+            }
+            try testing.expectEqual(@as(i64, rows_behind), behind);
+            try testing.expectEqual(@as(i64, rows_ahead), ahead);
         }
 
         test "a playhead's place is its frames in rows of 441, in 256ths" {

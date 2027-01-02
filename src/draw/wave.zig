@@ -80,6 +80,13 @@ pub fn windowRow(top_place: i32, k: u16, w: Window) Row {
     return if (w.isMade(@intCast(i))) .{ .read = w.columns[@intCast(i)] } else .unread;
 }
 
+/// How many pixel rows of a scrolling strip `h` rows tall show a row of the track as not read.
+pub fn unread(top_place: i32, h: u16, w: Window) u16 {
+    var n: u16 = 0;
+    for (0..h) |k| n += @intFromBool(windowRow(top_place, @intCast(k), w) == .unread);
+    return n;
+}
+
 /// A row of a waveform, as it is drawn.
 pub const Row = union(enum) {
     /// What its columns say: the greatest of each field among them.
@@ -272,6 +279,9 @@ test "a scrolling row: the window's when made, not read when outside it or unmad
     try testing.expectEqual(Row{ .read = column(2, 0) }, windowRow(t, 3, w));
     try testing.expectEqual(Row{ .read = column(1, 0) }, windowRow(t, 4, w));
     try testing.expectEqual(Row.unread, windowRow(t, 5, w));
+    // rows 14, 12 and 9 of those six; none of a strip that ends before the track's start
+    try testing.expectEqual(@as(u16, 3), unread(t, 6, w));
+    try testing.expectEqual(@as(u16, 0), unread(0, 6, w));
     // before the track's start: the strip's top at it, and two rows before it
     try testing.expectEqual(Row.outside, windowRow(0, 0, w));
     try testing.expectEqual(Row.outside, windowRow(-2 * one, 0, w));

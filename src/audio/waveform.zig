@@ -99,15 +99,18 @@ pub fn Overview(comptime columns: u16, comptime max_chunks: usize, comptime chun
     };
 }
 
+/// The rows a display shows beside the playhead's own: `behind`, before it in the track, and
+/// `ahead`, after it.
+pub const Sight = struct {
+    behind: u32,
+    ahead: u32,
+};
+
 /// A window of `rows` detail rows being made, from chunks of `chunk_frames` frames: begun at
 /// a row, and moved to follow a playhead. A row's frames are given at `begin`, at most a
 /// chunk's, so a row lies in one chunk or across two.
 pub fn Detail(comptime rows: u32, comptime chunk_frames: u32) type {
-    comptime {
-        // a window's quarter is where the playhead may go before it moves
-        std.debug.assert(rows != 0 and rows % 4 == 0);
-        std.debug.assert(chunk_frames != 0);
-    }
+    comptime std.debug.assert(rows != 0 and chunk_frames != 0);
     return struct {
         const Self = @This();
 
@@ -135,14 +138,20 @@ pub fn Detail(comptime rows: u32, comptime chunk_frames: u32) type {
             self.silencePastEnd();
         }
 
-        /// The playhead is in row `row`: the window moves when it has left its middle half,
-        /// to have the playhead at its middle. True when it moved: the rows it gained are to
-        /// be made from the chunks there are (`wants`, `chunk`).
-        pub fn follow(self: *Self, row: u32) bool {
+        /// The playhead is in row `row` and the display shows `sight` beside it: the window
+        /// moves before a row in sight is outside it, to have as many of its rows out of sight
+        /// one side as the other. It moves when a side has less than a quarter of that left: a row
+        /// is gained before it comes into sight, and a loop that is played round, shorter than
+        /// what the playhead may go between two moves, finds its rows still there. True when it moved: the rows it
+        /// gained are to be made from the chunks there are (`wants`, `chunk`).
+        pub fn follow(self: *Self, row: u32, sight: Sight) bool {
             if (self.frames == 0) return false;
+            const shown = sight.behind + 1 + sight.ahead;
+            std.debug.assert(shown < rows);
+            const side = (rows - shown) / 2;
             const first = self.first;
-            if (row >= first + rows / 4 and row < first + rows / 4 * 3) return false;
-            const to = row -| rows / 2;
+            if (row >= first + sight.behind + side / 4 and row + sight.ahead + side / 4 < first + rows) return false;
+            const to = row -| (sight.behind + side);
             if (to == first) return false;
             var moved: Self = .{ .first = to, .frames = self.frames, .row_frames = self.row_frames };
             // the rows in both windows are kept, with what was taken in of them
@@ -383,6 +392,8 @@ test "an overview of a track past 32 bits of frames: its columns are placed by 6
 /// Windows of 16 rows from chunks of 32 frames; rows of 10 frames are given at `begin`: a
 /// row in one chunk or across two.
 const Window = Detail(16, 32);
+/// What a display of 6 rows shows of them: 10 of the window's are out of sight.
+const near: Sight = .{ .behind = 2, .ahead = 3 };
 
 /// A chunk whose frame i is `value` times (i + 1) / 32 on the left, nothing on the right.
 fn rising(value: f32) [32][2]f32 {
@@ -428,35 +439,35 @@ test "detail chunks out of order and twice: a row is made once both its chunks a
     try testing.expect(!b.chunk(0, &rising(1.0)));
 }
 
-test "the detail window follows the playhead: still while it is in its middle half; moved to have it at its middle, keeping what both windows hold; a chunk then wanted for the rows gained" {
+test "the detail window follows the playhead: still while enough of it is out of sight each side; moved to have as much on both, keeping what both windows hold; a chunk then wanted for the rows gained" {
     var b: Window = .{};
     // 1,000 frames: 100 rows, 32 chunks
     b.begin(1000, 10, 0);
     // chunks 0 and 1, frames 0 to 63: rows 0 to 5 made; row 6 (frames 60 to 69) waits
     _ = b.chunk(0, &rising(1.0));
     _ = b.chunk(1, &rising(1.0));
-    try testing.expect(!b.follow(4));
-    try testing.expect(!b.follow(11));
-    // row 12 is past the middle half (rows 4 to 11): the window starts at row 4
-    try testing.expect(b.follow(12));
-    try testing.expectEqual(@as(u32, 4), b.first);
-    // rows 4 and 5 are kept, made, as the window's first two; row 6 is not made
-    try testing.expect(b.made.isSet(0) and b.made.isSet(1));
-    try testing.expect(!b.made.isSet(2));
-    // row 4 is frames 40 to 49, chunk 1's 9th to 18th: 18/32 of full scale
-    try testing.expectEqual(@as(u8, 144), b.columns[0].peak);
-    try testing.expectEqual(@as(u8, 224), b.columns[1].peak);
+    try testing.expect(!b.follow(4, near));
+    try testing.expect(!b.follow(11, near));
+    // from row 12 rows 10 to 15 are in sight and none of the window's is left after them, of the
+    // five a side it has in the middle: the window starts at row 5
+    try testing.expect(b.follow(12, near));
+    try testing.expectEqual(@as(u32, 5), b.first);
+    // row 5 is kept, made, as the window's first; row 6 is not made
+    try testing.expect(b.made.isSet(0));
+    try testing.expect(!b.made.isSet(1));
+    // row 5 is frames 50 to 59, chunk 1's 19th to 28th: 28/32 of full scale
+    try testing.expectEqual(@as(u8, 224), b.columns[0].peak);
     // chunk 0 holds none of the window's rows; chunk 1 gave row 6's start, chunk 2 the rest
     try testing.expect(!b.wants(0) and !b.wants(1));
     try testing.expect(b.wants(2));
     // a jump far on: nothing kept, the chunks there wanted, the ones behind not
-    try testing.expect(b.follow(60));
-    try testing.expectEqual(@as(u32, 52), b.first);
+    try testing.expect(b.follow(60, near));
+    try testing.expectEqual(@as(u32, 53), b.first);
     try testing.expectEqual(@as(usize, 0), b.made.count());
     try testing.expect(!b.wants(0));
     try testing.expect(b.wants(17));
     // and back before the track's start: the window starts at its first row
-    try testing.expect(b.follow(3));
+    try testing.expect(b.follow(3, near));
     try testing.expectEqual(@as(u32, 0), b.first);
 }
 
@@ -475,7 +486,7 @@ test "detail rows past the track's end are silence and made; a short last chunk 
     try testing.expect(!b.wants(3));
     b.begin(0, 10, 0);
     try testing.expect(!b.chunk(0, &rising(1.0)));
-    try testing.expect(!b.follow(40));
+    try testing.expect(!b.follow(40, near));
 }
 
 test "a detail window begun at a later row, as the desktop's stored chunk: only its rows are taken in, never moved" {
@@ -504,4 +515,63 @@ test "detail rows at another rate's length: 480 frames a row at 48,000 Hz, from 
     try testing.expect(b.chunk(0, &frames));
     try testing.expectEqual(@as(usize, 8), b.made.count());
     try testing.expectEqual(@as(u8, 128), b.columns[7].peak);
+}
+
+/// Whether every row of the track from `behind` rows before `row` to `ahead` after it is in
+/// the window.
+fn inSight(w: anytype, row: u32, sight: Sight) bool {
+    return w.first <= row -| sight.behind and row + sight.ahead < w.first + @TypeOf(w.*).count;
+}
+
+test "no row in sight is outside the window, wherever the playhead goes: played on from the start a row at a time, back, and jumped" {
+    const Lane = Detail(1024, 4096);
+    const sight: Sight = .{ .behind = 119, .ahead = 305 };
+    var b: Lane = .{};
+    b.begin(441 * 20_000, 441, 0);
+    for (0..5_000) |row| {
+        _ = b.follow(@intCast(row), sight);
+        try testing.expect(inSight(&b, @intCast(row), sight));
+    }
+    for (0..5_000) |back| {
+        const row: u32 = @intCast(5_000 - back);
+        _ = b.follow(row, sight);
+        try testing.expect(inSight(&b, row, sight));
+    }
+    for ([_]u32{ 9_000, 300, 19_999, 0, 700, 720, 1_100 }) |row| {
+        _ = b.follow(row, sight);
+        try testing.expect(inSight(&b, row, sight));
+    }
+}
+
+test "played on, the window moves while the rows just out of sight are still in it: what comes into sight next was gained long before" {
+    const Lane = Detail(1024, 4096);
+    const sight: Sight = .{ .behind = 119, .ahead = 305 };
+    var b: Lane = .{};
+    b.begin(441 * 20_000, 441, 0);
+    // the rows from here on that no window has held yet
+    var gained: u32 = Lane.count;
+    for (1..5_000) |row| {
+        const moved = b.follow(@intCast(row), sight);
+        // 599 rows are out of sight, 299 a side when it has moved, a quarter of them the least:
+        // 74 rows, 0.74 s
+        if (moved) try testing.expect(@as(u32, @intCast(row)) + sight.ahead + 73 < gained);
+        gained = b.first + Lane.count;
+    }
+}
+
+test "a loop played round finds the rows it jumps back to in the window: every length to 454 rows, 4.54 s" {
+    const Lane = Detail(1024, 4096);
+    const sight: Sight = .{ .behind = 119, .ahead = 305 };
+    const in = 3_000;
+    for (1..455) |len| {
+        var b: Lane = .{};
+        b.begin(441 * 20_000, 441, 0);
+        // round once, the first jump to it from far away
+        for (0..len) |i| _ = b.follow(@intCast(in + i), sight);
+        for (0..2) |_| for (0..len) |i| {
+            const row: u32 = @intCast(in + i);
+            try testing.expect(inSight(&b, row, sight));
+            _ = b.follow(row, sight);
+        };
+    }
 }
