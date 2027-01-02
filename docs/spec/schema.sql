@@ -184,8 +184,8 @@ CREATE TABLE point (
     slot        INTEGER NOT NULL,  -- which hot cue or loop
     frame       INTEGER NOT NULL,
     end_frame   INTEGER,           -- a loop's end
-    swatch      INTEGER,           -- an index into the palette's swatches, 0 to 15
-    colour      INTEGER,           -- the colour its source gave it, which a palette change re-maps from
+    swatch      INTEGER,           -- chosen here: a swatch of the palette, 0 to 15; NULL where colour is set
+    colour      INTEGER,           -- the exact one another program gave it, never rounded; NULL where swatch is set
     name        TEXT,
     deleted     INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
     rev         INTEGER NOT NULL,

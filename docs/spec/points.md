@@ -121,7 +121,8 @@ A point is known by its track's `uid`, its kind, its slot and whose it is, and c
 |---|---|
 | `track`, `kind`, `slot`, `origin` | the key. `kind`: the cue, a hot cue, a loop as they are, and a start and an end, proposed as 3 and 4. Each number is the owner's to approve, with the tables |
 | `at`, `out` | places. `out` for a loop alone |
-| `swatch`, `colour`, `name` | as [now](schema.sql) |
+| `swatch`, `colour` | the colour of a hot cue or a stored loop: one of the two, or neither. `swatch` is one of the palette's 16, as a person chose it here. `colour` is the exact one that another program gave it in the file's tags, and is kept as it is. A choice here is in the person's row, which then has no `colour`; the file's row keeps its own, and is as it was when the file's is taken back. That no row has both is for the table to check. With neither, the point is shown on a screen in the ink of its kind, `hot` or `loop`, and nothing is written. Neither is changed for the screen: how a colour is drawn is the design's |
+| `name` | as [now](schema.sql) |
 | `over_at`, `over_out` | a person's alone: the file's places then. Null where it had none |
 | `cleared` | a person's alone: hides the file's. Such a row is in use and crosses as any other |
 | `deleted`, `rev` | `deleted` is for a row that is no more: a person's that was taken back, and the file's that its tags no longer have |
@@ -138,7 +139,7 @@ At most 35 a track: eight hot cues and eight loops from the file and as many by 
 ## Tests, written first
 
 1. for each rate a deck takes: each deck's frame of the first seconds, of the last before an hour, and the last frames of tracks of many lengths, to a place and back; with a `skip` taken off and put on; a whole frame as `units.framesAt` has it; a place below 0
-2. a mark of the file's between two frames of the deck: swapped there and back, coloured, cleared and taken back, it is the same place
+2. a mark of the file's between two frames of the deck: swapped there and back, coloured, cleared and taken back, it is the same place. One with an exact colour, given a swatch here: the person's row has no `colour`, the file's has its own, and taken back it is that colour. One with neither, shown: no row
 3. a file read again with a mark moved by 1 ms, by a bar, gone and new, under each of: no row of a person's, one set, one moved by a bar, one cleared, one cleared where the file had none. Which point is in use, and whether it is said to be changed since: with a title alone changed it never is, and with the file's `skip` changed it is
 4. a point set where it is: no row
 5. each swap with a slot of the file's, a person's, a cleared one and none; the order by place with gaps, with two at one place, and where nothing moves; each of them cut short leaves the one order or the other; each undone, and then a file read again

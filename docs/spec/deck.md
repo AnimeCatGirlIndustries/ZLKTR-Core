@@ -681,10 +681,10 @@ themselves it publishes from its `Marks` when one changes, not every block.
   loop.
 - **A main cue from a file.** Serato stores none; the cue point at a load is the track's
   first frame until the library gives one.
-- **A point's colour and name.** `serato.markers` reads them; `Points` has no place for
-  them. Allow user-selectable color. The library's `point`
-  row has its two colours ([tables.md](tables.md)); the model follows it when a screen
-  draws them.
+- **A point's colour and name.** `serato.markers` reads a cue's, and not a loop's
+  ([serato.md](serato.md#gaps)); `Points` has no place for them. A person is to be able
+  to choose a colour too. What the library keeps of both is [points.md](points.md#the-row)'s; the
+  model follows it when a screen draws them.
 - **A grid from analysis.** No program works a tempo or a grid out of the audio. A file with
   no grid in its tags has none.
 - **A bar.** Serato states no bar's first beat, so a loop or a jump is counted in beats, never

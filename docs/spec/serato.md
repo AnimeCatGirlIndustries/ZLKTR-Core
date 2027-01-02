@@ -48,6 +48,6 @@ wrote; the rest are made from the format.
 
 | Gap |
 |---|
-| A loop's bytes after its end (colour, lock, name) are not decoded: their layout is not confirmed on a file from Serato |
-| Only one entry comes from a real file. Whole objects from files tagged by Serato itself would close it |
-| `Serato Overview`, `Serato Autotags` (its tempo, its gain) and `Serato Markers_` (the older markers) are not read |
+| A loop's bytes after its end are not decoded, so a loop from a tag has no colour and no name. They are: four bytes of `ff`; the colour, four bytes, `00 27 aa e1` for `27aae1`; a zero; a byte that is 1 for a locked loop and else 0; the name, ended by a zero. So are all 24 loops (21 different ones) in the files that Serato wrote and the [serato-tags](https://github.com/Holzhaus/serato-tags) project publishes. The version in those files is 2.1, which the project takes to be Serato's, but for the three loops in a FLAC file, where it reads 0.1. Its [page](https://github.com/Holzhaus/serato-tags/blob/main/docs/serato_markers2.md) says three bytes and not one before the lock, at offsets that leave room for one. All 24 have that one colour: whether a loop can have another is not known, nor whether later versions write the same |
+| In the vectors only one entry comes from a real file. The 51 cues (45 different ones) in the files that project publishes have the layout above. Their bytes are not copied here: they are under CC BY-SA 4.0. `markers` itself was not run over them |
+| `Serato Overview`, `Serato Autotags` (its tempo, its gain) and `Serato Markers_` (the older markers) are not read. The same project says that Serato prefers `Markers_` to `Markers2` where a file has both |
