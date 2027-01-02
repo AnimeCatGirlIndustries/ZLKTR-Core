@@ -33,7 +33,7 @@ are the choices behind it and why.
 | Messages are sent in the order they came due | the deck's reader names what it wants most urgent first; with several reads in flight the machine must not reorder them |
 | A late request is flushed and the session kept | the first build ended the session, the deck's rule; it was changed with no signature changed, since `late` already answered whether the session survives. Only a request found late again, its flush unanswered too, ends the session: the far end has stopped answering. So a caller may give a peer a deadline shorter than a drive's and ask a stalled read again, rather than lose every file on the peer |
 | The session's end is one value | the caller turns it into "the volume is gone" for every file, as a pulled stick ("network disks should behave like local"). The machine reports no request one by one |
-| The opening is a machine of its own | version, `Tauth` with CPace, attach. It gives the agreed `msize`, the server's uid and the session key; the client after it knows nothing of how the session was keyed, so the handshake is replaced without touching it |
+| The opening is a machine of its own | version, `Tauth` with CPace, attach. It is told who must answer, and gives the agreed `msize` and the session key; the client after it knows nothing of how the session was keyed, so the handshake is replaced without touching it |
 | Not the machine's | the socket and its connect, which peer is tried, keeping alive, the screen that asks for a code, the lengths of deadlines and waits: each program's own. When a connection is given up and when the next may begin are [`ninep.reach`](spec/ninep.md#reaching-a-peer)'s |
 
 ## What is measured

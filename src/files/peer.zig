@@ -65,8 +65,8 @@ pub fn Peer(comptime Id: type, comptime shape: Shape) type {
 
         pub const Event = union(enum) {
             none,
-            /// The session is open with this device: ops are taken.
-            opened: ids.Uid,
+            /// The session is open: ops are taken.
+            opened,
             done: struct { id: Id, result: Result },
             /// The session is over, and every op has had its result. Said once, last.
             ended: ninep_link.Ended,
@@ -100,12 +100,13 @@ pub fn Peer(comptime Id: type, comptime shape: Shape) type {
         /// The session's end, not said yet while an op waits for its result.
         over: ?ninep_link.Ended = null,
 
-        /// The socket is connected: the session's opening begins (`link.Client.begin`). The
-        /// `ended` of the session before has been taken.
-        pub fn begin(self: *Self, ours: ids.Uid, proof: opening.Proof, random: [32]u8, asked: u32) void {
+        /// The socket is connected: the session's opening begins with `theirs`, the device
+        /// that must answer (`link.Client.begin`). The `ended` of the session before has been
+        /// taken.
+        pub fn begin(self: *Self, ours: ids.Uid, theirs: ids.Uid, proof: opening.Proof, random: [32]u8, asked: u32) void {
             std.debug.assert(self.over == null);
             for (self.flights) |f| std.debug.assert(f == null);
-            self.link.begin(ours, "", proof, random, asked);
+            self.link.begin(ours, theirs, "", proof, random, asked);
         }
 
         /// An op asked of the far end. `held` is the file it is of, as the caller's table has
@@ -207,7 +208,7 @@ pub fn Peer(comptime Id: type, comptime shape: Shape) type {
             for (&self.flights) |*f| if (f.*) |flight| if (flight.late) return finish(f, .{ .failed = .late });
             while (self.over == null) switch (self.link.next()) {
                 .none => return .none,
-                .opened => |session| return .{ .opened = session.server },
+                .opened => return .opened,
                 .done => |d| for (&self.flights) |*f| {
                     if (f.*) |flight| if (std.meta.eql(flight.token, d.token)) return finish(f, self.resultOf(flight.asked, d.done));
                 },
@@ -392,9 +393,9 @@ const Rig = struct {
 
     fn begin(self: *Rig) !void {
         self.far.init();
-        self.near.begin(our_uid, .{ .session = &key }, @splat(0x22), small);
+        self.near.begin(our_uid, their_uid, .{ .session = &key }, @splat(0x22), small);
         self.run();
-        try testing.expectEqual(their_uid, (try self.said()).opened);
+        try testing.expect((try self.said()) == .opened);
     }
 
     /// The next session's reads all come, though any flush of the one before is past its time.
@@ -713,7 +714,7 @@ test "full keeps nothing: before the session is open, with every request in flig
     const early = try testing.allocator.create(TestPeer);
     defer testing.allocator.destroy(early);
     early.* = .{};
-    early.begin(our_uid, .{ .session = &key }, @splat(0x22), small);
+    early.begin(our_uid, their_uid, .{ .session = &key }, @splat(0x22), small);
     const open: op.Op = .{ .open = .{ .volume = volume, .path = "tone", .access = .read } };
     try testing.expectEqual(Submit.full, early.submit(1, open, null));
     // what would never be asked is said so, open or not

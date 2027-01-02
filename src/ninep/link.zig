@@ -35,7 +35,7 @@ const Uid = @import("../ids.zig").Uid;
 pub const Ended = union(enum) {
     /// The client machine's end: the socket closed, a late request, bytes that are no 9P.
     session: client.End,
-    /// The opening did not make a session: refused, the wrong code, an impostor.
+    /// The opening did not make a session: refused, the wrong code, an impostor, another device.
     opening: opening.Failed,
 };
 
@@ -179,12 +179,13 @@ pub fn Client(comptime capacity: client.Capacity, comptime msize: u32) type {
             self.sealed = null;
         }
 
-        /// The socket is connected: the opening begins, with what proves this device to the
-        /// far one, asking `asked` as the message size, at most the buffers' `msize`. `aname`
-        /// and the proof are borrowed until the opening ends.
-        pub fn begin(self: *Self, ours: Uid, aname: []const u8, proof: opening.Proof, random: [32]u8, asked: u32) void {
+        /// The socket is connected: the opening begins. `theirs` is the device that must
+        /// answer, and the proof is what proves this device to it. `asked` is the message size
+        /// to ask, at most the buffers' `msize`. `aname` and the proof are borrowed until the
+        /// opening ends.
+        pub fn begin(self: *Self, ours: Uid, theirs: Uid, aname: []const u8, proof: opening.Proof, random: [32]u8, asked: u32) void {
             std.debug.assert(opening.Opening.outBytes(aname.len) + seal.overhead <= self.out.len and asked <= msize);
-            self.phase = .{ .opening = .init(ours, asked, aname, proof, random) };
+            self.phase = .{ .opening = .init(ours, theirs, asked, aname, proof, random) };
             self.unsaid = false;
             self.due = 0;
             self.sent_bytes = 0;
@@ -819,10 +820,9 @@ fn RigOf(comptime far_pending: u16) type {
 
         fn open(self: *Self) !void {
             self.tree.shown = cpace.Shown.issue(123_456, .from(1_000_000_000));
-            self.near.begin(our_uid, "", .{ .code = "123456" }, @splat(0x22), small);
+            self.near.begin(our_uid, their_uid, "", .{ .code = "123456" }, @splat(0x22), small);
             self.run();
             const session = (try self.said()).opened;
-            try testing.expectEqual(their_uid, session.server);
             try testing.expectEqual(@as(u32, small), session.msize);
         }
 
@@ -1016,7 +1016,7 @@ test "bytes that are no message end either side; the client says its end once; t
     const wrong = try Rig.make(1500);
     defer wrong.destroy();
     wrong.tree.shown = cpace.Shown.issue(123_456, .from(1_000_000_000));
-    wrong.near.begin(our_uid, "", .{ .code = "654321" }, @splat(0x22), small);
+    wrong.near.begin(our_uid, their_uid, "", .{ .code = "654321" }, @splat(0x22), small);
     wrong.run();
     try testing.expectEqual(Ended{ .opening = .{ .refused = .not_paired } }, (try wrong.said()).ended);
 }
@@ -1145,7 +1145,7 @@ test "a session opened by a kept key is sealed too, and its keys are not the pai
     rig.far.init();
     rig.dropped = false;
     rig.tree.shown = null;
-    rig.near.begin(our_uid, "", .{ .session = &key }, @splat(0x23), small);
+    rig.near.begin(our_uid, their_uid, "", .{ .session = &key }, @splat(0x23), small);
     rig.run();
     try testing.expect((try rig.said()) == .opened);
     const resumed = rig.far.machine.sealing().?;

@@ -10,8 +10,8 @@
 //!   pairs      what a serving device keeps of pairing: the code shown, the keys kept, the view
 //!   server     one connection of a server: fids, pending requests, pairing, a tree through Host
 //!   client     one connection of a client: files, requests outstanding, a result a request
-//!   opening    what makes a client's session: the version, pairing or a resume, the attach
-//!   reach      one outgoing connection's life: its deadline, who answered, the next try
+//!   opening    what makes a client's session: the version, who must answer, pairing or a resume, the attach
+//!   reach      one outgoing connection's life: its deadline, why it ended, the next try
 //!   tree       the places every device's tree is made of: their names, walks, stats and reads
 //!   link       a connection as a value: a socket's bytes on one side, the machine in the middle
 //!   seal       one whole message as a sealed record: ChaCha20-Poly1305, a count a direction

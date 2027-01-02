@@ -1,15 +1,13 @@
 //! One outgoing connection's life, from the connect to the socket's close: what it waits
-//! for, when it is given up, whether who answered is who was asked for, and when it may be
-//! tried again. The same value on the deck and on the desktop. docs/spec/ninep.md,
+//! for, when it is given up, and when it may be tried again. Who answers is the opening's to
+//! check. The same value on the deck and on the desktop. docs/spec/ninep.md,
 //! Reaching a peer.
 //!
 //! No I/O, no clock, no log, no allocation: the caller gives each time, does what it is
 //! told, and says what came of it. The socket and the session are the caller's.
 const std = @import("std");
-const ids = @import("../ids.zig");
 const units = @import("../units.zig");
 
-const Uid = ids.Uid;
 const MonoNs = units.MonoNs;
 
 pub const Times = struct {
@@ -28,9 +26,7 @@ pub const Why = enum {
     late,
     /// The caller stopped.
     stopped,
-    /// Another device than the one asked for answered.
-    another,
-    /// The session ended of itself.
+    /// The session ended of itself, or was not opened: the link says why.
     ended,
 };
 
@@ -43,7 +39,7 @@ pub const State = enum {
     cancelling,
     /// Connected: the session is being opened.
     opening,
-    /// The session is open, with the peer asked for.
+    /// The session is open.
     present,
     /// The session was told to end: its end is still to come.
     ending,
@@ -56,8 +52,6 @@ pub const GiveUp = enum { nothing, cancel_connect, end_session };
 
 pub const Reach = struct {
     state: State = .idle,
-    /// Who must answer; null for a pairing, whose peer is known by its answer.
-    peer: ?Uid = null,
     times: Times = .{ .open_ns = 0, .again_ns = 0 },
     /// When the connect and the opening are given up.
     by: MonoNs = .from(0),
@@ -72,10 +66,10 @@ pub const Reach = struct {
         return self.state == .idle and !self.stopped and now.value() >= self.again.value();
     }
 
-    /// A connection to `peer` begins: the caller connects its socket. Only when `ready`.
-    pub fn begin(self: *Reach, peer: ?Uid, now: MonoNs, times: Times) void {
+    /// A connection begins: the caller connects its socket. Only when `ready`.
+    pub fn begin(self: *Reach, now: MonoNs, times: Times) void {
         std.debug.assert(self.ready(now));
-        self.* = .{ .state = .connecting, .peer = peer, .times = times, .by = now.after(times.open_ns) };
+        self.* = .{ .state = .connecting, .times = times, .by = now.after(times.open_ns) };
     }
 
     /// The connect's result. `open`: the caller begins the session's opening. `close`: it
@@ -93,22 +87,13 @@ pub const Reach = struct {
         return .close;
     }
 
-    /// The session opened, and `server` proved itself. `end`: it is not who was asked for,
-    /// and the caller ends the session before it asks anything. `nothing`: it was given up
-    /// already, and its end is on its way.
-    pub fn opened(self: *Reach, server: Uid) enum { present, end, nothing } {
+    /// The session opened. `nothing`: it was given up already, and its end is on its way.
+    pub fn opened(self: *Reach) enum { present, nothing } {
         switch (self.state) {
-            .opening => {},
+            .opening => self.state = .present,
             .ending => return .nothing,
             else => unreachable, // a session opens once, after its connect
         }
-        if (self.peer) |asked| if (asked != server) {
-            self.state = .ending;
-            self.why = .another;
-            return .end;
-        };
-        self.peer = server;
-        self.state = .present;
         return .present;
     }
 
@@ -145,7 +130,6 @@ pub const Reach = struct {
     pub fn closed(self: *Reach, now: MonoNs) Why {
         std.debug.assert(self.state == .leaving);
         self.state = .idle;
-        self.peer = null;
         self.again = now.after(self.times.again_ns);
         return self.why;
     }
@@ -178,8 +162,6 @@ pub const Reach = struct {
 
 const testing = std.testing;
 
-const theirs: Uid = .from(0xA);
-const other: Uid = .from(0xB);
 const limits: Times = .{ .open_ns = 50, .again_ns = 30 };
 
 fn at(ns: u64) MonoNs {
@@ -190,14 +172,14 @@ fn at(ns: u64) MonoNs {
 fn reached(state: State) Reach {
     var r: Reach = .{};
     if (state == .idle) return r;
-    r.begin(theirs, at(100), limits);
+    r.begin(at(100), limits);
     switch (state) {
         .idle => unreachable,
         .connecting => {},
         .cancelling => _ = r.due(at(150)),
         .opening, .present, .ending => {
             _ = r.connected(true);
-            if (state == .present) _ = r.opened(theirs);
+            if (state == .present) _ = r.opened();
             if (state == .ending) _ = r.due(at(150));
         },
         .leaving => _ = r.connected(false),
@@ -209,32 +191,16 @@ fn reached(state: State) Reach {
 test "a peer that answers is present, with no deadline left; its session's end leaves the socket, and the next try waits" {
     var r: Reach = .{};
     try testing.expect(r.ready(at(0)));
-    r.begin(theirs, at(100), limits);
+    r.begin(at(100), limits);
     try testing.expect(!r.ready(at(100)));
     try testing.expectEqual(.open, r.connected(true));
-    try testing.expectEqual(.present, r.opened(theirs));
+    try testing.expectEqual(.present, r.opened());
     try testing.expectEqual(GiveUp.nothing, r.due(at(1_000)));
     r.ended();
     try testing.expectEqual(State.leaving, r.state);
     try testing.expectEqual(Why.ended, r.closed(at(1_000)));
     try testing.expect(!r.ready(at(1_029)));
     try testing.expect(r.ready(at(1_030)));
-}
-
-test "a pairing takes whoever answers, and says who" {
-    var r: Reach = .{};
-    r.begin(null, at(0), limits);
-    _ = r.connected(true);
-    try testing.expectEqual(.present, r.opened(other));
-    try testing.expectEqual(other, r.peer.?);
-}
-
-test "another device than the one asked for: the session is ended, and that is why" {
-    var r = reached(.opening);
-    try testing.expectEqual(.end, r.opened(other));
-    try testing.expectEqual(GiveUp.nothing, r.due(at(1_000)));
-    r.ended();
-    try testing.expectEqual(Why.another, r.closed(at(1_000)));
 }
 
 test "a connect that fails, and a socket that could not be made, wait as any other" {
@@ -263,7 +229,7 @@ test "an opening is given up at the connect's own deadline and once; one that op
         try testing.expectEqual(GiveUp.nothing, r.due(at(149)));
         try testing.expectEqual(GiveUp.end_session, r.due(at(150)));
         try testing.expectEqual(GiveUp.nothing, r.due(at(151)));
-        if (opens) try testing.expectEqual(.nothing, r.opened(theirs));
+        if (opens) try testing.expectEqual(.nothing, r.opened());
         try testing.expectEqual(State.ending, r.state);
         r.ended();
         try testing.expectEqual(Why.late, r.closed(at(152)));
@@ -295,7 +261,7 @@ test "a stop gives up what is held once, keeps an earlier reason, and nothing is
         switch (r.state) {
             .cancelling => try testing.expectEqual(.close, r.connected(true)),
             .ending => {
-                if (state == .opening) try testing.expectEqual(.nothing, r.opened(theirs));
+                if (state == .opening) try testing.expectEqual(.nothing, r.opened());
                 r.ended();
             },
             else => {},
@@ -330,21 +296,21 @@ test "while no connection is held, one time asked of both either is ready or say
     }
     // no wait at all: ready at the time it was closed
     var once: Reach = .{};
-    once.begin(theirs, at(100), .{ .open_ns = 50, .again_ns = 0 });
+    once.begin(at(100), .{ .open_ns = 50, .again_ns = 0 });
     _ = once.connected(false);
     _ = once.closed(at(110));
     try testing.expect(once.ready(at(110)));
 }
 
-test "a second connection of one value has its own peer, deadline and reason" {
+test "a second connection of one value has its own deadline and reason" {
     var r = reached(.cancelling);
     _ = r.connected(false);
     try testing.expectEqual(Why.late, r.closed(at(160)));
-    r.begin(other, at(190), limits);
+    r.begin(at(190), limits);
     try testing.expectEqual(at(240), r.wake(at(190)).?);
     try testing.expectEqual(GiveUp.nothing, r.due(at(239)));
     try testing.expectEqual(.open, r.connected(true));
-    try testing.expectEqual(.present, r.opened(other));
+    try testing.expectEqual(.present, r.opened());
     r.ended();
     try testing.expectEqual(Why.ended, r.closed(at(300)));
 }

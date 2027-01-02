@@ -19,7 +19,7 @@ and owners are in [the work plan](../plan.md#discovery-and-multicast).
 | Endpoint | Resolve the SRV target to a usable unicast address on the discovery interface, from its A records; use its nonzero SRV port. Never derive the TCP port from UDP 5353 or the sender's source port |
 | Listener | Advertise an address only after the TCP listener is ready and reachable at it on the advertised interface. A loopback-only listener is not advertised on a physical interface |
 | Port defaults | Every device serves on 5640 (`constants.ninep.port`) unless it is configured otherwise. The advertised value is authoritative; the default is never a client-side assumption |
-| Manual address | A diagnostic or explicit fallback, subject to the same pairing and identity checks. It is not a prerequisite for the normal deck flow |
+| Manual address | Neither program takes one. One would name the device's uid beside the address, since an opening is always told who must answer ([ninep.md](ninep.md#the-opening)) |
 | Outside this revision | IPv6, which neither program uses; routed or wide-area discovery, relaying multicast, and application-data multicast. These need their own scope and tests before being added |
 
 The mDNS mechanisms are defined by
@@ -137,12 +137,11 @@ The deck then connects to the desktop and resumes with the key both retained in
 memory. The full role contract is
 [How a deck meets a desktop](../ninep-plan.md#how-a-deck-meets-a-desktop).
 
-A discovery record supplies a candidate, not proof. Before making a connection
-available to the application, compare the confirmed opening's server UID with
-the selected candidate's UID. For resume, use only the retained key indexed by
-that expected peer. A mismatch ends the attempt; it must not relabel the peer or
-re-key it. A manual endpoint without a prior UID gets its peer identity from the
-confirmed code pairing, not from DNS.
+A discovery record supplies a candidate, not proof. The opening is given the
+selected candidate's UID, and refuses another device before it sends any proof
+([ninep.md](ninep.md#the-opening)). For resume, use only the retained key indexed
+by that expected peer. A mismatch ends the attempt; it must not relabel the peer
+or re-key it.
 
 This check complements pairing and the message seal ([ninep.md](ninep.md#the-seal)) and
 replaces neither. Discovery cannot make an unsealed 9P session safe.

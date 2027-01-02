@@ -375,7 +375,7 @@ pub const Proof = union(enum) {
 };
 
 pub const Opening = struct {
-    pub fn init(ours: Uid, msize: u32, aname: []const u8, proof: Proof, random: pairing.Random) Opening;
+    pub fn init(ours: Uid, theirs: Uid, msize: u32, aname: []const u8, proof: Proof, random: pairing.Random) Opening;
     pub fn send(self: *Opening, out: []u8) Sending;
     pub fn receive(self: *Opening, message: []const u8) Opened;
     pub fn closed(self: *Opening) void;
@@ -384,20 +384,21 @@ pub const Opening = struct {
 };
 
 pub const Opened = union(enum) { more, session: Session, failed: Failed };
-pub const Session = struct { msize: u32, server: Uid, key: pairing.Key, root: Qid, keys: pairing.Keys };
+pub const Session = struct { msize: u32, key: pairing.Key, root: Qid, keys: pairing.Keys };
 pub const Failed = union(enum) {
     ended: End,          // as the client's; and a record of pairing's that is not one, or a server's point that is no point
     refused: ?Refusal,   // the server's word: `not_paired`, `busy`, `no_such_library`
     version,             // it does not speak 9P2000, or offers a message size below the least or above what was asked
     no_code_shown, not_a_code, bad_random,   // pairing's own, before a response is sent
     impostor,            // the confirmation does not check: it never saw the code, or holds another key
+    another,             // the challenge names another device than `theirs`; no response was sent to it
 };
 ```
 
 | Topic | Rule |
 |---|---|
-| What it is given | this device's uid, the message size to ask, the attach's name (empty for the device's tree, a library's uid as text for its directory), the proof, and 32 random bytes for a pairing's scalar. It reads no clock and no random source. `aname` and a typed code are borrowed until the opening ends |
-| What it gives | the agreed size for `Client.init`; the server's uid and the session key, the caller's to keep in memory for a resume and never to store ([a change to that is proposed](device-keys.md#pairing-keys-across-a-restart)); the root's qid. The client is told the size and nothing of how the session was keyed |
+| What it is given | this device's uid, the uid of the device that must answer, the message size to ask, the attach's name (empty for the device's tree, a library's uid as text for its directory), the proof, and 32 random bytes for a pairing's scalar. It reads no clock and no random source. `aname` and a typed code are borrowed until the opening ends |
+| What it gives | the agreed size for `Client.init`; the session key, the caller's to keep in memory for a resume and never to store ([a change to that is proposed](device-keys.md#pairing-keys-across-a-restart)); the root's qid. The client is told the size and nothing of how the session was keyed |
 | Order | one message at a time, each sent when the one before has answered: `send` is `idle` while a reply is awaited. The confirmation is checked before `Tattach` is sent, so nothing more goes to what never saw the code. `Tversion` goes under `NOTAG`, the rest under tag 0 |
 | Its end | `receive` gives `session` or `failed` once, and the same again to any later call; `send` is then `idle`, or `ended` for a failure that is an `End`. `closed()` is the caller's socket ended, or its deadline passed |
 | `out` | `outBytes(aname.len)` holds every message, the longest being the attach; shorter, the opening fails `short_buffer`. Messages before the attach are never sealed, so it keeps no room for the seal |
@@ -405,9 +406,9 @@ pub const Failed = union(enum) {
 | A deadline | the caller's, over the whole opening; a late opening is `closed()` |
 | Fids | the root is fid 0; the auth fid is clunked before the session is given, so a session holds the root and nothing else |
 | A reflected challenge | a challenge whose server uid is this device's own fails `impostor` before a response is sent. A device that holds one session key both as a server and as a client (a deck that resumes to the desktop that paired with it) would otherwise answer its own server's challenge, reflected to it, and its tag would let whoever reflected it attach to that server as the peer. A resume tag is bound to the challenge, and so to the server's uid, which is what makes the check enough |
-
-The server's uid is not checked by the opening against one expected: a caller that expects
-a device compares `Session.server` itself.
+| Another device | a challenge whose server uid is not `theirs` fails `another`, after the check against this device's own and before a response is sent. That device has had a `Tversion`, a `Tauth` and a read: the code it shows is neither tried nor spent, and it keeps no key, where a check after the session opened would leave it paired with a device that holds no key for it. It happens when a device has another's address and a person types the code that it shows |
+| `theirs` | always given: a deck resumes to the desktop it chose by uid, and Desktop pairs with a device by the uid it was heard under. A device's uid: a library's or a drive's is a name to attach, never who answers |
+| What the challenge's uid does not prove | it is a claim until the confirmation has checked. A device that lies about it still needs the key, or the code typed: the uid is in both transcripts. So the check stops a device reached by mistake. It does not stop one that claims the uid asked for and shows the code that the person types: nothing ties a code to a uid beforehand |
 
 ## The link
 
@@ -430,7 +431,7 @@ pub fn sent(self: *Self, n: usize) void;
 
 // Client
 pub fn init(self: *Self) void;            // in place, once, in memory just had; a value of its defaults needs none
-pub fn begin(self: *Self, ours: Uid, aname: []const u8, proof: opening.Proof, random: [32]u8, asked: u32) void;
+pub fn begin(self: *Self, ours: Uid, theirs: Uid, aname: []const u8, proof: opening.Proof, random: [32]u8, asked: u32) void;
 pub fn submit(self: *Self, request: client.Request) client.Submit;
 pub fn forget(self: *Self, token: client.Token) void;
 pub fn late(self: *Self, token: client.Token) void;
@@ -491,15 +492,15 @@ pub const Times = struct {
     open_ns: u64,   // the connect and the opening, together
     again_ns: u64,  // from the socket's close to the next try
 };
-pub const Why = enum { no_answer, late, stopped, another, ended };
+pub const Why = enum { no_answer, late, stopped, ended };
 pub const State = enum { idle, connecting, cancelling, opening, present, ending, leaving };
 pub const GiveUp = enum { nothing, cancel_connect, end_session };
 
 pub const Reach = struct {
     pub fn ready(self: *const Reach, now: MonoNs) bool;
-    pub fn begin(self: *Reach, peer: ?Uid, now: MonoNs, times: Times) void;
+    pub fn begin(self: *Reach, now: MonoNs, times: Times) void;
     pub fn connected(self: *Reach, ok: bool) enum { open, close };
-    pub fn opened(self: *Reach, server: Uid) enum { present, end, nothing };
+    pub fn opened(self: *Reach) enum { present, nothing };
     pub fn ended(self: *Reach) void;            // the session is over, whoever ended it
     pub fn due(self: *Reach, now: MonoNs) GiveUp;
     pub fn stop(self: *Reach) GiveUp;
@@ -510,13 +511,12 @@ pub const Reach = struct {
 
 | State | Event | Next, and what the caller does |
 |---|---|---|
-| `idle` | `begin`, when `ready` | `connecting`: connects its socket. `peer` is the uid that must answer, or null for a pairing, whose peer is known by its answer |
+| `idle` | `begin`, when `ready` | `connecting`: connects its socket |
 | `connecting` | `connected(true)` | `opening`: begins the session's opening |
 | `connecting` | `connected(false)` | `leaving`, `no_answer` |
 | `connecting` | the time is out, or `stop` | `cancelling`, `late` or `stopped`: cancels the connect |
 | `cancelling` | `connected`, whatever its result | `leaving`. A connect that succeeds as it is cancelled is a failed one |
-| `opening` | `opened` by the peer asked for, or by any with none named | `present` |
-| `opening` | `opened` by another | `ending`, `another`: ends the session before anything is asked of it |
+| `opening` | `opened` | `present` |
 | `opening` | the time is out, or `stop` | `ending`, `late` or `stopped`: ends the session |
 | `present` | `stop` | `ending`, `stopped`: ends the session |
 | `opening`, `present` | `ended` | `leaving`, `ended` |
@@ -528,12 +528,12 @@ pub const Reach = struct {
 |---|---|
 | The time covers both | the connect and the opening share `open_ns`. A session that is `present` has none here |
 | Given up once | `due` and `stop` ask the caller to cancel or end one time; asked again they say `nothing` |
-| One reason | the first cause stands: a connect given up is `late`, not also `no_answer`, so a log says one line. Which rule ended it is all it says: what the link said of its end (no code shown, a code not confirmed) is the caller's to keep |
+| One reason | the first cause stands: a connect given up is `late`, not also `no_answer`, so a log says one line. Which rule ended it is all it says: what the link said of its end (no code shown, a code not confirmed, another device) is the caller's to keep |
 | The session's end and the socket's are two | a session told to end is `ending` until the caller hears that it has. Only `leaving` may be closed; `closed` in any other state is a defect, asserted |
 | No socket could be made | `begin`, `connected(false)` and `closed`, with no socket at all: the next try waits as after any other |
 | `stop` | nothing is `ready` after it. A caller that is done with a session ends it so too, and one whose own task is cancelled says `stop` before what the cancelled call gave, so the reason is `stopped` |
 | `wake` | the deadline while it is reached; the end of the wait while it is not over; else null, so a caller with nobody to reach is not woken again and again. While `idle`, null means `ready` at that same `now`, or stopped: a caller about to sleep asks both with one `now`, after any `closed`, or a wait that ended between the two is lost and its next try with it. A state that waits on the caller's own work (`cancelling`, `ending`, `leaving`) has no time: the caller sees to it that it looks again |
-| Which peer, and the times | the caller's |
+| Which peer, and the times | the caller's. [The opening](#the-opening) checks who answers |
 
 The deck gives `net.open_within_ms` and `net.reconnect_ms`, 5 s each. It looks again each
 turn in every state but `idle` and `present`, so a socket with nothing in flight is closed
@@ -574,10 +574,10 @@ for it.
 /// `Id` names an op of the caller's.
 pub fn Peer(comptime Id: type, comptime shape: Shape) type {
     pub const Event = union(enum) {
-        none, opened: Uid, done: struct { id: Id, result: Result }, ended: link.Ended,
+        none, opened, done: struct { id: Id, result: Result }, ended: link.Ended,
     };
     link: Link,                       // its `pending`, `sent`, `space`, `arrived`, `closed`
-    pub fn begin(self: *Self, ours: Uid, proof: opening.Proof, random: [32]u8, asked: u32) void;
+    pub fn begin(self: *Self, ours: Uid, theirs: Uid, proof: opening.Proof, random: [32]u8, asked: u32) void;
     pub fn submit(self: *Self, id: Id, asked: op.Op, held: ?Held) Submit;
     pub fn late(self: *Self, id: Id, now: MonoNs) void;
     pub fn overdue(self: *Self, now: MonoNs) void;
@@ -741,7 +741,7 @@ lays them out; every one of the twenty-seven messages encoded, decoded and encod
 the same bytes; each malformed case above; `NoSpace` for a short buffer and for `msize`;
 an `Rread`'s header alone against the whole message's first bytes; a message's length held to a header's and to `msize`;
 a page and its header within the least `msize`; `negotiate`'s floor; 4,096 seeded rounds of bytes mutated from valid messages (bytes flipped, cut short, lengthened, the size set to match), each decoded from a slice of exactly its length, to a message that encodes back to the same bytes or to `Malformed`. The deck's 32-bit
-build runs the same tests ([design.md](../design.md#builds)). The server machine, with a tree of four nodes in memory and a client made of the codec and pairing: a pairing by the code shown and an attach, a walk, an open, reads and a clunk; an attach unpaired, a uname that is no uid and a uname in the server's own name refused; a wrong code costing a try; a resume by the session key; a walk in full, stopped part way, refused at its first name, a clone, and `..` held at the root; a read answered later and completed in the kept buffer, and one flushed never sent; a tag reused while in flight dropping the connection; a completion of the wrong kind answered `malformed`; both tables full; `Tversion` forgetting and clunking; a read on a fid not opened, a stat, a refused remove that still clunks; a reply from the client dropping the connection. The client machine, against the server's machine over a tree in memory, its opening made by hand from the codec and pairing: a file opened as one request, read to its end, stated and closed, its entry taken again under a new generation; a read asked on across four messages to the file's end, one that fills its buffer exactly, and one taken once; a directory read two entries a message to its end, each entry decoded, an offset out of step and a second read refused, and the beginning asked again after one given up; a path of nineteen names in two walks; an open refused at its first walk, within it, in its second walk and at its open, the fid clunked first wherever the server held one, and no entry lost; nine paths that are no path, a name past 765 bytes and a path past 4,096 refused, each taken at its limit refused before anything is sent, with a stale file, an empty buffer and a read of a file open for writing; four requests outstanding answered out of order, and a fifth refused `full`; a request given up before it is sent, flushed, answered before its flush is sent, and answered across it with the slot held until the flush's answer, no buffer written in any; an open given up clunked by the machine; a file closed with a read of `events` waiting, the read flushed and every slot and entry free after; a late read flushed with the session kept, its slot free at the `Rflush` and a new read answered after it; a read late again with its flush unanswered ending the session, every call saying so; an open found late running on to its clunk with the session kept; a new machine with nothing open refusing a file of the last; each of the session's ends; a refusal in an unknown word; the seal's room. The opening, against the server's machine: a code typed pairing in seven messages, with the server's uid, the key the server kept and the root's qid, and a client then opening and reading a file through the session; a kept key resuming with no code shown, and a key the server does not hold refused; a wrong code refused at the cost of a try; what is no code, a random source of zeros and no code shown each failing after three messages with no response sent; a version refused, a message size offered above what was asked or below the least, a name the server does not attach; a forged confirmation taken for an impostor's with no attach sent; a challenge in this device's own name, as a reflector would hand it on, refused with no response sent; each of its ends; every message within `outBytes`. The places every tree is made of: each one's qid and stat, every step from one to another and what each refuses, a directory's read an entry at a time, and a library's path taken apart. A directory's read: whole entries and the end; no room, an offset that is no entry's start and a listing cut inside an entry refused; the entries plan9port's ramfs gave for `ls -l /`, each decoded and encoded back to its bytes. Pairing: the draft's B.3 vectors for ristretto255 and SHA-512 (lv_cat and prepend_len; the generator string, its hash and the generator; Ya, Yb, K and ISK in initiator-responder mode; the scalar multiplication of B.3.10; the points of B.3.11, Y_i1 and Y_i2, refused as the identity); a code accepted once with both confirmations checking and the same session key at both ends; a resume confirmed both ways, and refused under another key; a wrong code costing a try and the third spending it, and the minute spending it; a forged confirmation refused by the client; another client's response, a moved point and the identity refused; no code shown, a bad code and a bad server point refused before anything is sent; random bytes that mask to zero an error at both ends; the three records to bytes and back.
+build runs the same tests ([design.md](../design.md#builds)). The server machine, with a tree of four nodes in memory and a client made of the codec and pairing: a pairing by the code shown and an attach, a walk, an open, reads and a clunk; an attach unpaired, a uname that is no uid and a uname in the server's own name refused; a wrong code costing a try; a resume by the session key; a walk in full, stopped part way, refused at its first name, a clone, and `..` held at the root; a read answered later and completed in the kept buffer, and one flushed never sent; a tag reused while in flight dropping the connection; a completion of the wrong kind answered `malformed`; both tables full; `Tversion` forgetting and clunking; a read on a fid not opened, a stat, a refused remove that still clunks; a reply from the client dropping the connection. The client machine, against the server's machine over a tree in memory, its opening made by hand from the codec and pairing: a file opened as one request, read to its end, stated and closed, its entry taken again under a new generation; a read asked on across four messages to the file's end, one that fills its buffer exactly, and one taken once; a directory read two entries a message to its end, each entry decoded, an offset out of step and a second read refused, and the beginning asked again after one given up; a path of nineteen names in two walks; an open refused at its first walk, within it, in its second walk and at its open, the fid clunked first wherever the server held one, and no entry lost; nine paths that are no path, a name past 765 bytes and a path past 4,096 refused, each taken at its limit refused before anything is sent, with a stale file, an empty buffer and a read of a file open for writing; four requests outstanding answered out of order, and a fifth refused `full`; a request given up before it is sent, flushed, answered before its flush is sent, and answered across it with the slot held until the flush's answer, no buffer written in any; an open given up clunked by the machine; a file closed with a read of `events` waiting, the read flushed and every slot and entry free after; a late read flushed with the session kept, its slot free at the `Rflush` and a new read answered after it; a read late again with its flush unanswered ending the session, every call saying so; an open found late running on to its clunk with the session kept; a new machine with nothing open refusing a file of the last; each of the session's ends; a refusal in an unknown word; the seal's room. The opening, against the server's machine: a code typed pairing in seven messages, with the key the server kept and the root's qid, and a client then opening and reading a file through the session; a kept key resuming with no code shown, and a key the server does not hold refused; a wrong code refused at the cost of a try; what is no code, a random source of zeros and no code shown each failing after three messages with no response sent; a version refused, a message size offered above what was asked or below the least, a name the server does not attach; a forged confirmation taken for an impostor's with no attach sent; a challenge in this device's own name, as a reflector would hand it on, refused with no response sent, whoever was asked for; another device than the one asked for refused with no response sent, by the very code it shows, neither tried nor spent, and by a key it holds; each of its ends; every message within `outBytes`. The places every tree is made of: each one's qid and stat, every step from one to another and what each refuses, a directory's read an entry at a time, and a library's path taken apart. A directory's read: whole entries and the end; no room, an offset that is no entry's start and a listing cut inside an entry refused; the entries plan9port's ramfs gave for `ls -l /`, each decoded and encoded back to its bytes. Pairing: the draft's B.3 vectors for ristretto255 and SHA-512 (lv_cat and prepend_len; the generator string, its hash and the generator; Ya, Yb, K and ISK in initiator-responder mode; the scalar multiplication of B.3.10; the points of B.3.11, Y_i1 and Y_i2, refused as the identity); a code accepted once with both confirmations checking and the same session key at both ends; a resume confirmed both ways, and refused under another key; a wrong code costing a try and the third spending it, and the minute spending it; a forged confirmation refused by the client; another client's response, a moved point and the identity refused; no code shown, a bad code and a bad server point refused before anything is sent; random bytes that mask to zero an error at both ends; the three records to bytes and back.
 
 `Reach`, beside the code: each row of its table; the deadline just before and at it, for the
 connect and for the opening; a connect that succeeds, and a session that opens, after it was

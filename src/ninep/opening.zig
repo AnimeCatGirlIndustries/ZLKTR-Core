@@ -3,8 +3,8 @@
 //! docs/spec/ninep.md, The opening.
 //!
 //! Apart from the client so that the handshake can be thought again
-//! without the client changing: it gives the agreed message size, the server's uid and the
-//! session key, and the client is told the size alone.
+//! without the client changing: it gives the agreed message size and the session key, and the
+//! client is told the size alone.
 //!
 //! No I/O, no allocation, no clock, no random of its own: its random bytes are handed in.
 //! One message at a time, each sent when the one before has answered. Each call is a fixed
@@ -28,12 +28,11 @@ pub const Proof = union(enum) {
     session: *const cpace.Key,
 };
 
-/// A session made. A value: `msize` is for `Client.init`; `server` and `key` are the
-/// caller's to keep in memory for a resume, and never to store; `keys` are the
-/// connection's, its seal's and its binding, wiped when it ends.
+/// A session made. A value: `msize` is for `Client.init`; `key` is the caller's to
+/// keep in memory for a resume, and never to store; `keys` are the connection's, its seal's
+/// and its binding, wiped when it ends.
 pub const Session = struct {
     msize: u32,
-    server: Uid,
     key: cpace.Key,
     root: p.Qid,
     keys: cpace.Keys,
@@ -60,6 +59,9 @@ pub const Failed = union(enum) {
     /// another key. Or the challenge names this device itself: its own server's,
     /// reflected; refused before a response is sent.
     impostor,
+    /// Another device than the one asked for answered: no response was sent, so its code is
+    /// not tried and it keeps no key.
+    another,
 };
 
 pub const Opened = union(enum) {
@@ -80,6 +82,7 @@ pub const Opening = struct {
 
     uname: [16]u8,
     ours: Uid,
+    theirs: Uid,
     ask: u32,
     aname: []const u8,
     proof: Proof,
@@ -90,19 +93,19 @@ pub const Opening = struct {
     due: bool = true,
     result: ?Opened = null,
     msize: u32 = 0,
-    server: Uid = .from(0),
     response: [cpace.response_bytes]u8 = undefined,
     pending: cpace.Pending = undefined,
     key: cpace.Key = undefined,
     keys: cpace.Keys = undefined,
     root: p.Qid = .{ .type = 0, .version = 0, .path = 0 },
 
-    /// An opening as `ours`, asking a message size of `msize`, attaching `aname` (empty
-    /// for the device's tree, a library's uid as text for its directory). `random` is 32
-    /// fresh random bytes: a pairing's scalar, or a resume's. `aname` and the proof
-    /// are borrowed until the opening has ended.
-    pub fn init(ours: Uid, msize: u32, aname: []const u8, proof: Proof, random: cpace.Random) Opening {
-        return .{ .uname = ours.text(), .ours = ours, .ask = msize, .aname = aname, .proof = proof, .random = random };
+    /// An opening as `ours`, this device, with `theirs`, the device that must answer: a
+    /// device's uid, never a library's or a drive's, which are names to attach. It asks a
+    /// message size of `msize` and attaches `aname` (empty for the device's tree, a library's
+    /// uid as text for its directory). `random` is 32 fresh random bytes: a pairing's scalar,
+    /// or a resume's. `aname` and the proof are borrowed until the opening has ended.
+    pub fn init(ours: Uid, theirs: Uid, msize: u32, aname: []const u8, proof: Proof, random: cpace.Random) Opening {
+        return .{ .uname = ours.text(), .ours = ours, .theirs = theirs, .ask = msize, .aname = aname, .proof = proof, .random = random };
     }
 
     /// The next message, written at the start of `out`, when one is due; `.idle` while a
@@ -112,7 +115,7 @@ pub const Opening = struct {
         if (self.result) |r| switch (r) {
             .failed => |f| switch (f) {
                 .ended => |e| return .{ .ended = e },
-                .refused, .version, .no_code_shown, .not_a_code, .bad_random, .impostor => return .idle,
+                .refused, .version, .no_code_shown, .not_a_code, .bad_random, .impostor, .another => return .idle,
             },
             .more, .session => return .idle,
         };
@@ -175,7 +178,9 @@ pub const Opening = struct {
                 // that holds one key as a server and as a client would answer its own
                 // challenge, and the tag would let whoever reflected it in as the peer
                 if (challenge.server == self.ours) return self.fail(.impostor);
-                self.server = challenge.server;
+                // the uid is a claim until the confirmation checks: this turns away a device
+                // reached by mistake, not one that claims the uid and shows the code typed
+                if (challenge.server != self.theirs) return self.fail(.another);
                 const answer: cpace.Response = switch (self.proof) {
                     .code => |typed| answer: {
                         const made = cpace.pair(typed, challenge, self.ours, self.random) catch |err| return self.fail(switch (err) {
@@ -255,7 +260,7 @@ pub const Opening = struct {
     }
 
     fn finish(self: *Opening) Opened {
-        self.result = .{ .session = .{ .msize = self.msize, .server = self.server, .key = self.key, .root = self.root, .keys = self.keys } };
+        self.result = .{ .session = .{ .msize = self.msize, .key = self.key, .root = self.root, .keys = self.keys } };
         return self.result.?;
     }
 
@@ -389,11 +394,10 @@ test "a code typed pairs, the root is attached and the auth fid clunked; the cli
     const rig = try Rig.make();
     defer rig.destroy();
     rig.show(123_456);
-    var opening: Opening = .init(our_uid, big, "", .{ .code = "123456" }, @splat(0x22));
+    var opening: Opening = .init(our_uid, their_uid, big, "", .{ .code = "123456" }, @splat(0x22));
     const session = rig.run(&opening).session;
     try testing.expectEqual(@as(u32, 7), rig.sent);
     try testing.expectEqual(@as(u32, big), session.msize);
-    try testing.expectEqual(their_uid, session.server);
     try testing.expectEqualSlices(u8, &rig.tree.kept.?, &session.key);
     try testing.expectEqual(@as(u8, p.qid_type.dir), session.root.type);
     try testing.expectEqual(server.Peer{ .client = our_uid, .proved = .code, .binding = session.keys.binding }, rig.tree.peer.?);
@@ -426,19 +430,19 @@ test "a kept key resumes with no code shown; a key the server does not hold is r
     const rig = try Rig.make();
     defer rig.destroy();
     rig.show(123_456);
-    var first: Opening = .init(our_uid, big, "", .{ .code = "123456" }, @splat(0x22));
+    var first: Opening = .init(our_uid, their_uid, big, "", .{ .code = "123456" }, @splat(0x22));
     const key = rig.run(&first).session.key;
 
     rig.tree.shown = null;
     rig.far.reset(&rig.tree);
-    var again: Opening = .init(our_uid, big, "", .{ .session = &key }, @splat(0x24));
+    var again: Opening = .init(our_uid, their_uid, big, "", .{ .session = &key }, @splat(0x24));
     const session = rig.run(&again).session;
     try testing.expectEqualSlices(u8, &key, &session.key);
     try testing.expectEqual(server.Peer.Proved.session, rig.tree.peer.?.proved);
 
     rig.far.reset(&rig.tree);
     const other: cpace.Key = @splat(7);
-    var wrong: Opening = .init(our_uid, big, "", .{ .session = &other }, @splat(0x24));
+    var wrong: Opening = .init(our_uid, their_uid, big, "", .{ .session = &other }, @splat(0x24));
     try testing.expectEqual(Failed{ .refused = .not_paired }, rig.run(&wrong).failed);
 }
 
@@ -446,24 +450,24 @@ test "a wrong code is refused and costs a try; no code shown, and what is no cod
     const rig = try Rig.make();
     defer rig.destroy();
     rig.show(123_456);
-    var wrong: Opening = .init(our_uid, big, "", .{ .code = "654321" }, @splat(0x22));
+    var wrong: Opening = .init(our_uid, their_uid, big, "", .{ .code = "654321" }, @splat(0x22));
     try testing.expectEqual(Failed{ .refused = .not_paired }, rig.run(&wrong).failed);
     try testing.expectEqual(@as(u8, constants.ninep.pairing.code_tries - 1), rig.tree.shown.?.tries_left);
 
     rig.far.reset(&rig.tree);
     rig.sent = 0;
-    var typo: Opening = .init(our_uid, big, "", .{ .code = "12345x" }, @splat(0x22));
+    var typo: Opening = .init(our_uid, their_uid, big, "", .{ .code = "12345x" }, @splat(0x22));
     try testing.expect(rig.run(&typo).failed == .not_a_code);
     try testing.expectEqual(@as(u32, 3), rig.sent); // the version, the auth, the challenge's read
     try testing.expectEqual(@as(u8, constants.ninep.pairing.code_tries - 1), rig.tree.shown.?.tries_left);
 
     rig.far.reset(&rig.tree);
-    var zero: Opening = .init(our_uid, big, "", .{ .code = "123456" }, @splat(0));
+    var zero: Opening = .init(our_uid, their_uid, big, "", .{ .code = "123456" }, @splat(0));
     try testing.expect(rig.run(&zero).failed == .bad_random);
 
     rig.far.reset(&rig.tree);
     rig.tree.shown = null;
-    var unshown: Opening = .init(our_uid, big, "", .{ .code = "123456" }, @splat(0x22));
+    var unshown: Opening = .init(our_uid, their_uid, big, "", .{ .code = "123456" }, @splat(0x22));
     try testing.expect(rig.run(&unshown).failed == .no_code_shown);
 }
 
@@ -471,13 +475,13 @@ test "a version that is not 9P2000, a message size out of bounds, and a name the
     const rig = try Rig.make();
     defer rig.destroy();
     // asked below the least: the server answers a version it calls unknown
-    var small: Opening = .init(our_uid, 8192, "", .{ .code = "123456" }, @splat(0x22));
+    var small: Opening = .init(our_uid, their_uid, 8192, "", .{ .code = "123456" }, @splat(0x22));
     try testing.expect(rig.run(&small).failed == .version);
 
     // a server that offers more than was asked, or less than the least
     var reply: [64]u8 = undefined;
     for ([_]u32{ big + 1, constants.ninep.msize_min - 1 }) |msize| {
-        var opening: Opening = .init(our_uid, big, "", .{ .code = "123456" }, @splat(0x22));
+        var opening: Opening = .init(our_uid, their_uid, big, "", .{ .code = "123456" }, @splat(0x22));
         _ = opening.send(&rig.out);
         const bytes = try codec.encode(&reply, big, p.no_tag, .{ .rversion = .{ .msize = msize, .version = "9P2000" } });
         try testing.expect(opening.receive(bytes).failed == .version);
@@ -485,7 +489,7 @@ test "a version that is not 9P2000, a message size out of bounds, and a name the
 
     rig.far.reset(&rig.tree);
     rig.show(123_456);
-    var library: Opening = .init(our_uid, big, "no such library", .{ .code = "123456" }, @splat(0x22));
+    var library: Opening = .init(our_uid, their_uid, big, "no such library", .{ .code = "123456" }, @splat(0x22));
     try testing.expectEqual(Failed{ .refused = .no_such_library }, rig.run(&library).failed);
 }
 
@@ -493,20 +497,47 @@ test "a challenge naming this device is its own server's, reflected: refused bef
     const rig = try Rig.make();
     defer rig.destroy();
     // the attack: whoever stands between asks this device's own server for a challenge,
-    // in the name of the peer it holds a key with, and hands it to this device's client
+    // in the name of the peer it holds a key with, and hands it to this device's client. It
+    // is refused whoever was asked for, even this device itself
     const key: cpace.Key = @splat(9);
     rig.tree.kept = key;
-    var opening: Opening = .init(our_uid, big, "", .{ .session = &key }, @splat(0x24));
-    // the version and the auth go to a server as they are
-    for (0..2) |_| try testing.expect(opening.receive(rig.far.answer(&rig.tree, opening.send(&rig.out).message.head, &rig.reply).reply) == .more);
-    _ = opening.send(&rig.out); // the challenge's read
-    const reflected: cpace.Challenge = .{ .server = our_uid, .sid = @splat(1), .public = @splat(0), .resume_point = (try cpace.Offer.make(null, our_uid, our_uid, @splat(1), @splat(2))).challenge.resume_point };
-    var record: [cpace.challenge_bytes]u8 = undefined;
-    reflected.encode(&record);
-    var reply: [128]u8 = undefined;
-    const bytes = try codec.encode(&reply, big, tag, .{ .rread = .{ .data = &record } });
-    try testing.expect(opening.receive(bytes).failed == .impostor);
-    try testing.expect(opening.send(&rig.out) == .idle); // no response, so no tag, was made
+    for ([_]Uid{ their_uid, our_uid }) |theirs| {
+        rig.far.reset(&rig.tree);
+        var opening: Opening = .init(our_uid, theirs, big, "", .{ .session = &key }, @splat(0x24));
+        // the version and the auth go to a server as they are
+        for (0..2) |_| try testing.expect(opening.receive(rig.far.answer(&rig.tree, opening.send(&rig.out).message.head, &rig.reply).reply) == .more);
+        _ = opening.send(&rig.out); // the challenge's read
+        const reflected: cpace.Challenge = .{ .server = our_uid, .sid = @splat(1), .public = @splat(0), .resume_point = (try cpace.Offer.make(null, our_uid, our_uid, @splat(1), @splat(2))).challenge.resume_point };
+        var record: [cpace.challenge_bytes]u8 = undefined;
+        reflected.encode(&record);
+        var reply: [128]u8 = undefined;
+        const bytes = try codec.encode(&reply, big, tag, .{ .rread = .{ .data = &record } });
+        try testing.expect(opening.receive(bytes).failed == .impostor);
+        try testing.expect(opening.send(&rig.out) == .idle); // no response, so no tag, was made
+    }
+}
+
+test "another device than the one asked for is refused before a response is sent: its code is neither tried nor spent, and no key is kept" {
+    const rig = try Rig.make();
+    defer rig.destroy();
+    const key: cpace.Key = @splat(9);
+    // the very code it shows, and a key it holds too
+    for ([_]Proof{ .{ .code = "123456" }, .{ .session = &key } }) |proof| {
+        rig.show(123_456);
+        rig.tree.kept = if (proof == .session) key else null;
+        rig.far.reset(&rig.tree);
+        rig.sent = 0;
+        var opening: Opening = .init(our_uid, .from(0x77), big, "", proof, @splat(0x22));
+        try testing.expect(rig.run(&opening).failed == .another);
+        try testing.expectEqual(3, rig.sent); // the version, the auth, the challenge's read
+        try testing.expect(opening.send(&rig.out) == .idle);
+        try testing.expectEqual(constants.ninep.pairing.code_tries, rig.tree.shown.?.tries_left);
+        try testing.expectEqual(if (proof == .session) key else null, rig.tree.kept);
+        // and the device itself opens by the same
+        rig.far.reset(&rig.tree);
+        var asked: Opening = .init(our_uid, their_uid, big, "", proof, @splat(0x22));
+        try testing.expect(rig.run(&asked) == .session);
+    }
 }
 
 test "a challenge of another length, or whose first byte is another kind, ends the opening as malformed" {
@@ -515,10 +546,10 @@ test "a challenge of another length, or whose first byte is another kind, ends t
     const key: cpace.Key = @splat(9);
     rig.tree.kept = key;
     // a challenge that is right, and it with its length or its first byte changed
-    const right = (try cpace.Offer.make(null, .from(0x77), our_uid, @splat(1), @splat(2))).challenge;
+    const right = (try cpace.Offer.make(null, their_uid, our_uid, @splat(1), @splat(2))).challenge;
     for ([_]struct { usize, u8 }{ .{ cpace.challenge_bytes, 5 }, .{ 0, 5 }, .{ cpace.challenge_bytes - 1, 5 }, .{ cpace.challenge_bytes + 1, 5 }, .{ cpace.challenge_bytes, 1 }, .{ cpace.challenge_bytes, 7 } }, 0..) |case, n| {
         rig.far.reset(&rig.tree);
-        var opening: Opening = .init(our_uid, big, "", .{ .session = &key }, @splat(0x24));
+        var opening: Opening = .init(our_uid, their_uid, big, "", .{ .session = &key }, @splat(0x24));
         for (0..2) |_| try testing.expect(opening.receive(rig.far.answer(&rig.tree, opening.send(&rig.out).message.head, &rig.reply).reply) == .more);
         _ = opening.send(&rig.out); // the challenge's read
         var record: [cpace.challenge_bytes + 1]u8 = @splat(0);
@@ -540,7 +571,7 @@ test "a confirmation that does not check is an impostor's, and no attach is sent
     const rig = try Rig.make();
     defer rig.destroy();
     rig.show(123_456);
-    var opening: Opening = .init(our_uid, big, "", .{ .code = "123456" }, @splat(0x22));
+    var opening: Opening = .init(our_uid, their_uid, big, "", .{ .code = "123456" }, @splat(0x22));
     // the version, the auth, the challenge and the response go to the server as they are
     for (0..4) |_| try testing.expect(opening.receive(rig.far.answer(&rig.tree, opening.send(&rig.out).message.head, &rig.reply).reply) == .more);
     _ = opening.send(&rig.out);
@@ -558,27 +589,27 @@ test "what ends an opening: bytes that are no message, another tag, another type
     var reply: [64]u8 = undefined;
     const proof: Proof = .{ .code = "123456" };
 
-    var junk: Opening = .init(our_uid, big, "", proof, @splat(0x22));
+    var junk: Opening = .init(our_uid, their_uid, big, "", proof, @splat(0x22));
     _ = junk.send(&out);
     try testing.expectEqual(Failed{ .ended = .malformed }, junk.receive(&.{ 9, 0, 0, 0, 106, 0, 0, 0, 0 }).failed);
     try testing.expect(junk.send(&out) == .ended);
 
-    var tagged: Opening = .init(our_uid, big, "", proof, @splat(0x22));
+    var tagged: Opening = .init(our_uid, their_uid, big, "", proof, @splat(0x22));
     _ = tagged.send(&out);
     try testing.expectEqual(Failed{ .ended = .unknown_tag }, tagged.receive(try codec.encode(&reply, big, 3, .{ .rversion = .{ .msize = big, .version = "9P2000" } })).failed);
 
-    var typed: Opening = .init(our_uid, big, "", proof, @splat(0x22));
+    var typed: Opening = .init(our_uid, their_uid, big, "", proof, @splat(0x22));
     _ = typed.send(&out);
     try testing.expectEqual(Failed{ .ended = .malformed }, typed.receive(try codec.encode(&reply, big, p.no_tag, .rclunk)).failed);
 
-    var unasked: Opening = .init(our_uid, big, "", proof, @splat(0x22));
+    var unasked: Opening = .init(our_uid, their_uid, big, "", proof, @splat(0x22));
     try testing.expectEqual(Failed{ .ended = .unknown_tag }, unasked.receive(try codec.encode(&reply, big, p.no_tag, .{ .rversion = .{ .msize = big, .version = "9P2000" } })).failed);
 
-    var short: Opening = .init(our_uid, big, "", proof, @splat(0x22));
+    var short: Opening = .init(our_uid, their_uid, big, "", proof, @splat(0x22));
     try testing.expect(short.send(out[0..8]) == .ended);
     try testing.expectEqual(Failed{ .ended = .short_buffer }, short.result.?.failed);
 
-    var gone: Opening = .init(our_uid, big, "", proof, @splat(0x22));
+    var gone: Opening = .init(our_uid, their_uid, big, "", proof, @splat(0x22));
     _ = gone.send(&out);
     gone.closed();
     try testing.expectEqual(Failed{ .ended = .closed }, gone.receive(&.{}).failed);
@@ -589,7 +620,7 @@ test "an opening's messages fit the buffer it asks for" {
     defer rig.destroy();
     rig.show(123_456);
     const aname = "0123456789abcdef";
-    var opening: Opening = .init(our_uid, big, aname, .{ .code = "123456" }, @splat(0x22));
+    var opening: Opening = .init(our_uid, their_uid, big, aname, .{ .code = "123456" }, @splat(0x22));
     const out = try testing.allocator.alloc(u8, Opening.outBytes(aname.len));
     defer testing.allocator.free(out);
     // every message up to the attach, which the server refuses for its name
