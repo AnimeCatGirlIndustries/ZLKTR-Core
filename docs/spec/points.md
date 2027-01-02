@@ -4,8 +4,9 @@ Status: Proposed.
 Source: none yet.
 
 What is kept of a track's hot cues, stored loops, stored cue points, cue point, start and end: in which places, whose they are, how two decks have one
-set, and how a change is written. Today a load puts the points of the file's tags on the deck, and what a pad sets lasts until the next load
-([marks.md](marks.md)). The screen that edits them is the design's [edit screen](../../../docs/design/screens/edit.md). What is decided of it is said in
+set, and how a change is written. Today a load puts the points of the file's tags on the deck, and what a pad sets lasts while a deck has the track.
+Of what follows, one set of hot cues and stored loops for two decks is built in Core, with the rules for two that cross ([marks.md](marks.md#one-track-on-two-decks)):
+without the stored cue points, the edit screen's moves and the places as they are kept. The screen that edits them is the design's [edit screen](../../../docs/design/screens/edit.md). What is decided of it is said in
 [the definition](../../../docs/specs/deck/kept-points.md) and, of the edit screen, in the design. All else here is proposed.
 
 A single sample is here a frame of a deck, at 44,100 a second, at a desktop too. The sounds of a sampler are files of their own and no points of a track.

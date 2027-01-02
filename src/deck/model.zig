@@ -33,6 +33,7 @@ const platter = @import("../jog/platter.zig");
 const tracker = @import("../jog/tracker.zig");
 const points = @import("../model/points.zig");
 const grid = @import("../model/grid.zig");
+const shared = @import("shared.zig");
 const units = @import("../units.zig");
 
 /// A track's marks, in the deck's frames: what a program holds beside its deck and gives
@@ -294,6 +295,10 @@ pub const TrackMarks = struct {
     /// What there is of the track, once no more of it will come (`Event.remains`): none while it
     /// may.
     there: There = .{},
+    /// Which deck's they are, and when it last changed each point itself: what the program
+    /// sends of the track's shared points is taken where that does not stand over it (`take`).
+    by: shared.By = .left,
+    own: [shared.slots]shared.Stamp = @splat(.{}),
 
     /// The cue or a hot cue put at `frame`, in a track `length` frames long, and the point
     /// the deck's own from here on.
@@ -329,26 +334,30 @@ pub const TrackMarks = struct {
         self.marks.points.fill(&from.points, self.touched);
         if (self.marks.grid == .none) self.marks.grid = from.grid;
     }
-};
 
-/// A change an event makes to the track's marks. The marks are too large for a deck's state,
-/// so what handles an event says the change as a value and `next` makes it (`apply`) in the
-/// marks it was given.
-const Edit = union(enum) {
-    /// A point set on a frame.
-    set: struct { id: points.Id, frame: u32 },
-    /// A point cleared.
-    clear: points.Which,
-    /// A loop kept: which of the track's stored loops, and its ends.
-    loop: struct { index: u8, in: u32, out: u32 },
+    /// A press of the deck's own, done at once, at `ns`, in a track `frames` long. What the
+    /// model asks is always a point of the track.
+    pub fn edit(self: *TrackMarks, what: shared.Edit, frames: u32, ns: u64) void {
+        switch (what) {
+            .hot_cue => |h| if (h.frame) |frame|
+                self.set(.{ .hot_cue = h.index }, frame, frames) catch unreachable
+            else
+                self.clear(.{ .hot_cue = h.index }) catch unreachable,
+            .store => |l| self.setLoop(l.index, l.in, l.out, frames) catch unreachable,
+            .clear => |l| self.clear(.{ .loop = l.index }) catch unreachable,
+        }
+        self.own[what.slot()] = .of(self.by, ns);
+    }
 
-    /// The change made to `marks`, a track's `frames` long, the point the deck's own from
-    /// here on (`TrackMarks.touched`). What the model asks is always a point of the track.
-    fn apply(self: Edit, marks: *TrackMarks, frames: u32) void {
-        switch (self) {
-            .set => |s| marks.set(s.id, s.frame, frames) catch unreachable,
-            .clear => |which| marks.clear(which) catch unreachable,
-            .loop => |l| marks.setLoop(l.index, l.in, l.out, frames) catch unreachable,
+    /// What the track's shared points came to, as the program sends it: each slot it names, but
+    /// one that the deck has changed since. Nothing of the deck but its marks is changed.
+    pub fn take(self: *TrackMarks, change: *const shared.Change) void {
+        for (change.stamps, self.own, 0..) |stamp, own, slot| {
+            const which = shared.which(@intCast(slot));
+            const bit = points.Points.bit(which);
+            if (change.slots & bit == 0 or !stamp.over(own)) continue;
+            self.marks.points.copy(which, &change.points);
+            self.touched |= bit;
         }
     }
 };
@@ -823,6 +832,10 @@ pub fn Of(comptime d: Description) type {
             /// has read them: what the deck has not set itself is taken from them
             /// (`TrackMarks.fill`). The program sends them for the load the deck holds.
             marks: *const Marks,
+            /// What a press on any deck made of the points that every deck with the track has
+            /// (`shared.zig`). The program sends it for the load the deck holds. What plays,
+            /// waits or is held goes on as it was.
+            points: *const shared.Change,
             /// No more of the track will come, and these frames of it are there: each run less the
             /// resampler's reach at an end that is not the track's. Null: it can be read again.
             /// The program sends it for the load the deck holds.
@@ -840,6 +853,9 @@ pub fn Of(comptime d: Description) type {
             refused: ?Refused = null,
             /// What the platter's state machine did that is counted.
             noted: ?platter.Noted = null,
+            /// What the event changed of the track's points: the program's to tell the other
+            /// decks that have the track.
+            edit: ?shared.Edit = null,
         };
 
         /// An event as the deck took it, before `next` has made its change to the track's
@@ -850,7 +866,7 @@ pub fn Of(comptime d: Description) type {
             refused: ?Refused = null,
             noted: ?platter.Noted = null,
             /// What the event changes of the track's marks.
-            edit: ?Edit = null,
+            edit: ?shared.Edit = null,
         };
 
         /// What the platter's state machine needs of the deck at `wake_ns`, with its thresholds.
@@ -912,7 +928,7 @@ pub fn Of(comptime d: Description) type {
             }
             switch (event) {
                 .command => |sent| switch (sent) {
-                    .load, .unload => marks.* = .{},
+                    .load, .unload => marks.* = .{ .by = marks.by },
                     else => {},
                 },
                 // a deck with no track has no marks to fill
@@ -924,6 +940,8 @@ pub fn Of(comptime d: Description) type {
                         if (now.remains) |r| now.remains = .of(.{ .in = r.in, .out = r.out }, &marks.marks, remains_frames);
                     },
                 },
+                // nor any points for a change to be of
+                .points => |change| if (out.deck.track == .loaded) marks.take(change),
                 .remains => |said| switch (out.deck.track) {
                     .empty => {},
                     .loaded => |*now| {
@@ -938,10 +956,7 @@ pub fn Of(comptime d: Description) type {
                 },
                 .wake, .reply => {},
             }
-            if (out.edit) |edit| switch (out.deck.track) {
-                .empty => {},
-                .loaded => |playing| edit.apply(marks, playing.frames),
-            };
+            if (out.edit) |edit| marks.edit(edit, out.deck.track.loaded.frames, wake_ns);
             // a deck put outside its run of what there is, by this event or by a block before it: it
             // has the one it is in now, or the nearest
             if (out.refused == null) switch (out.deck.track) {
@@ -950,7 +965,7 @@ pub fn Of(comptime d: Description) type {
                     if (run.in != r.in or run.out != r.out) inRun(now, &out.deck.holds, .of(run, &marks.marks, remains_frames));
                 },
             };
-            return .{ .deck = out.deck, .cut = out.cut, .refused = out.refused, .noted = out.noted };
+            return .{ .deck = out.deck, .cut = out.cut, .refused = out.refused, .noted = out.noted, .edit = out.edit };
         }
 
         /// The loop a deck makes at an end of what there is of a track with no beat's length.
@@ -972,7 +987,7 @@ pub fn Of(comptime d: Description) type {
                     .search_up => |way| kept.holds.end(searchSlot(way)),
                     else => return null,
                 },
-                .wake, .marks, .remains, .reply => return null,
+                .wake, .marks, .points, .remains, .reply => return null,
             }
             // put there, looping from there, or sounded from the place it stands on. A point set
             // where a deck stands and a loop left there are no jump
@@ -1346,7 +1361,7 @@ pub fn Of(comptime d: Description) type {
                         return .{ .deck = to, .cut = cut };
                     },
                 },
-                .marks, .remains => return .{ .deck = to },
+                .marks, .points, .remains => return .{ .deck = to },
                 .wake => {
                     var out: Taken = .{ .deck = to };
                     // 4 BEAT held its time: the loop its press made doubled, once (a hold whose
@@ -1693,9 +1708,9 @@ pub fn Of(comptime d: Description) type {
             const set = marks.points.hotCue(n);
             if (deck.shift) {
                 if (set == null) return .{ .deck = deck, .refused = .hot_cue };
-                return .{ .deck = deck, .edit = .{ .clear = .{ .hot_cue = n } } };
+                return .{ .deck = deck, .edit = .{ .hot_cue = .{ .index = n, .frame = null } } };
             }
-            const point = set orelse return .{ .deck = deck, .edit = .{ .set = .{ .id = .{ .hot_cue = n }, .frame = onBeat(deck, marks, playing.*) } } };
+            const point = set orelse return .{ .deck = deck, .edit = .{ .hot_cue = .{ .index = n, .frame = onBeat(deck, marks, playing.*) } } };
             // a point of the track: its last frame at the most, as a press finds the deck
             const frame: u32 = @intCast(@min(point, playing.frames -| 1));
             // with slip a pad pressed on a playing deck holds it away for as long as it is held
@@ -2023,7 +2038,7 @@ pub fn Of(comptime d: Description) type {
             };
             if (storedAs(marks, l) != null) return refused;
             for (0..points.loops) |i| {
-                if (marks.points.loopAt(i) == null) return .{ .deck = deck, .edit = .{ .loop = .{ .index = @intCast(i), .in = l.in, .out = l.out } } };
+                if (marks.points.loopAt(i) == null) return .{ .deck = deck, .edit = .{ .store = .{ .index = @intCast(i), .in = l.in, .out = l.out } } };
             }
             return refused;
         }
@@ -2037,7 +2052,7 @@ pub fn Of(comptime d: Description) type {
                 .loaded => |playing| loopOfDeck(playing) orelse return refused,
             };
             const index = storedAs(marks, l) orelse return refused;
-            return .{ .deck = deck, .edit = .{ .clear = .{ .loop = index } } };
+            return .{ .deck = deck, .edit = .{ .clear = .{ .index = index, .in = l.in, .out = l.out } } };
         }
 
         /// CALL pressed: the stored loop whose start is next after, or last before, where the
@@ -6377,6 +6392,79 @@ test "the file's marks do not replace what the holder set or cleared, a loop sto
     var untouched: TrackMarks = .{};
     untouched.fill(&file);
     try testing.expectEqual(file.points, untouched.marks.points);
+}
+
+/// What the other deck's presses made of a set that began as `file`.
+fn changed(file: *const Marks, edits: []const shared.Edit) shared.Change {
+    var set: shared.Set = .{ .frames = track_frames };
+    set.fill(&file.points);
+    for (edits, 1..) |what, ns| _ = set.act(what, .of(.right, ns * ms), ns * ms);
+    return set.change(set.touched);
+}
+
+test "another deck's change of the track's points: a loop that plays, a jump that waits and a pad held go by the point as it was, and the next press by what it is now" {
+    var file = marksWithLoops(&.{.{ 0, 1024, 2048 }});
+    file.points.set(.{ .hot_cue = 0 }, 700, track_frames) catch unreachable;
+    const gone = changed(&file, &.{ .{ .clear = .{ .index = 0, .in = 1024, .out = 2048 } }, .{ .hot_cue = .{ .index = 0, .frame = 3000 } } });
+    var marks: TrackMarks = .{};
+    _ = D.next(loadedDeck(), &marks, &idle, deck_limits, .{ .marks = &file }, 0);
+
+    // called and played round
+    var looped = D.next(loadedDeck(), &marks, &idle, deck_limits, .{ .command = .{ .loop_call = .next } }, 0).deck;
+    looped = play(looped).deck;
+    _ = renderBlocks(&looped, 2);
+    // a pad's jump that waits for its beat, and a stopped deck sounded from the pad's point
+    var waits = play(told(loadedDeck(), .{ .quantize = true })).deck;
+    _ = renderBlocks(&waits, 1);
+    waits = D.next(waits, &marks, &idle, deck_limits, .{ .command = .{ .pad = 0 } }, 0).deck;
+    try testing.expect(waits.track.loaded.waiting != null);
+    const held = D.next(loadedDeck(), &marks, &idle, deck_limits, .{ .command = .{ .pad = 0 } }, 0).deck;
+    try testing.expect(held.holds.on(.preview));
+
+    for ([_]D.Deck{ looped, waits, held, loadedDeck() }) |deck| {
+        var own = marks;
+        const after = D.next(deck, &own, &idle, deck_limits, .{ .points = &gone }, 0);
+        try testing.expectEqual(D.Next{ .deck = deck }, after);
+        try testing.expectEqual(@as(?u64, 3000), own.marks.points.hotCue(0));
+        try testing.expectEqual(@as(?points.Loop, null), own.marks.points.loopAt(0));
+    }
+    // let go, the deck that the pad sounded goes back to the point it was sounded from
+    const back = D.next(held, &marks, &idle, deck_limits, .{ .points = &gone }, 0).deck;
+    const up = D.next(back, &marks, &idle, deck_limits, .{ .command = .{ .pad_up = 0 } }, 0).deck;
+    try testing.expectEqual(@as(u32, 700), up.track.loaded.at.frame);
+    // and the next press goes to the point as it is now
+    const again = D.next(up, &marks, &idle, deck_limits, .{ .command = .{ .pad = 0 } }, 0).deck;
+    try testing.expectEqual(@as(u32, 3000), again.track.loaded.at.frame);
+    try testing.expectEqual(@as(?Refused, .loop_call), D.next(up, &marks, &idle, deck_limits, .{ .command = .{ .loop_call = .next } }, 0).refused);
+
+    // a deck with no track takes none
+    var none: TrackMarks = .{};
+    try testing.expectEqual(D.Next{ .deck = .{} }, D.next(.{}, &none, &idle, deck_limits, .{ .points = &gone }, 0));
+    try testing.expectEqual(TrackMarks{}, none);
+}
+
+test "a press on the track's points says what it did, and one that is refused or goes to a point says nothing" {
+    var marks: TrackMarks = .{ .by = .right };
+    var deck: D.Deck = undefined;
+    _ = looping(&deck);
+    const pad = D.Event{ .command = .{ .pad = 2 } };
+    const at = deck.track.loaded.at.frame;
+    const set = D.next(deck, &marks, &idle, deck_limits, pad, 7 * ms);
+    try testing.expectEqual(@as(?shared.Edit, .{ .hot_cue = .{ .index = 2, .frame = at } }), set.edit);
+    try testing.expectEqual(shared.Stamp.of(.right, 7 * ms), marks.own[shared.hotSlot(2)]);
+    try testing.expectEqual(@as(?shared.Edit, null), D.next(deck, &marks, &idle, deck_limits, pad, 8 * ms).edit);
+    try testing.expectEqual(shared.Stamp.of(.right, 7 * ms), marks.own[shared.hotSlot(2)]);
+    const shifted = told(deck, .{ .shift = true });
+    try testing.expectEqual(@as(?shared.Edit, .{ .hot_cue = .{ .index = 2, .frame = null } }), D.next(shifted, &marks, &idle, deck_limits, pad, 9 * ms).edit);
+    try testing.expectEqual(@as(?shared.Edit, null), D.next(shifted, &marks, &idle, deck_limits, pad, 9 * ms).edit);
+    const l: shared.Edit.Named = .{ .index = 0, .in = 256, .out = 640 };
+    try testing.expectEqual(@as(?shared.Edit, .{ .store = l }), D.next(deck, &marks, &idle, deck_limits, .{ .command = .loop_store }, 10 * ms).edit);
+    try testing.expectEqual(@as(?shared.Edit, null), D.next(deck, &marks, &idle, deck_limits, .{ .command = .loop_store }, 11 * ms).edit);
+    try testing.expectEqual(@as(?shared.Edit, .{ .clear = l }), D.next(deck, &marks, &idle, deck_limits, .{ .command = .loop_delete }, 12 * ms).edit);
+    try testing.expectEqual(shared.Stamp.of(.right, 12 * ms), marks.own[shared.loopSlot(0)]);
+    // another track's marks are still that deck's
+    _ = D.next(deck, &marks, &idle, deck_limits, .{ .command = .{ .load = .{ .of = lane0, .frames = long_frames } } }, 13 * ms);
+    try testing.expectEqual(TrackMarks{ .by = .right }, marks);
 }
 
 /// A loaded deck's track at frame 300 and 5 parts, its cue point frame 10, away with slip

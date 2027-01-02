@@ -121,6 +121,16 @@ pub const Points = struct {
         }
     }
 
+    /// One point made what it is in `from`, defined or not.
+    pub fn copy(self: *Points, which: Which, from: *const Points) void {
+        switch (which) {
+            .cue => self.cue = from.cue,
+            .hot_cue => |i| self.hot[i] = from.hot[i],
+            .loop => |i| self.loop[i] = from.loop[i],
+        }
+        self.defined = (self.defined & ~bit(which)) | (from.defined & bit(which));
+    }
+
     /// What this set does not define, taken from `from`: each point not defined here that is
     /// defined there and is not one of `keep`. What is defined here stays, and a point of
     /// `keep` stays as it is, defined or not.

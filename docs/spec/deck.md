@@ -72,7 +72,7 @@ run time, so that a recording is run again with others without a build.
 
 | Call | Does |
 |---|---|
-| `next(deck, marks, tracker, limits, event, wake)` | applies one event. Gives the deck after it, the cut it made, the press it refused, and what the platter's machine noted. The marks are changed in place |
+| `next(deck, marks, tracker, limits, event, wake)` | applies one event. Gives the deck after it, the cut it made, the press it refused, what the platter's machine noted, and what the press changed of the track's points (`edit`). The marks are changed in place |
 | `step(deck, tracker, limits, wake)` | the step of the next block, and the deck as the block begins ([deck-step.md](deck-step.md)) |
 | `after(before, stepped, outcome)` | the deck after that block, from where the block's walk left it |
 | `stepOf(tempo)` | the step of a tempo. No other place makes a speed from a tempo |
@@ -110,6 +110,7 @@ events with the jog's replies by the time at which each happened.
 | `reply` | a reply of the jog, which the tracker has just taken in: the touch gone on or off, the counts moved, what the keys at the jog did, and its time |
 | `wake` | a turn with nothing else in it. Told a deck while `Holds.waiting` says so, for what the time alone brings |
 | `marks` | the track's points and grid as its file has them ([marks.md](marks.md)) |
+| `points` | what presses on every deck that has the track made of its hot cues and stored loops ([marks.md](marks.md#one-track-on-two-decks)) |
 | `remains` | the frames there are of a track of which no more will come, or none when it can be read again ([deck-emergency-loop.md](deck-emergency-loop.md)) |
 
 | `Command` | Carries | Changes |
@@ -144,7 +145,7 @@ In this order `next`:
 4. ends the hold that `four_beat` began, where the loop that it made is no longer the one that plays;
 5. begins or ends the move of a loop's end by the jog;
 6. begins or ends slip, by what the event changed;
-7. makes the event's change to the marks: a point, `marks` and `remains`;
+7. makes the event's change to the marks: a point, `points`, `marks` and `remains`;
 8. puts a deck that is outside its run of a track that can no longer be read in the run it stands in, or the nearest.
 
 ### The move

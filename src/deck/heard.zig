@@ -12,6 +12,8 @@ const sinc = @import("../sinc.zig");
 const model = @import("model.zig");
 const platter = @import("../jog/platter.zig");
 const sent = @import("sent.zig");
+const shared = @import("shared.zig");
+const points = @import("../model/points.zig");
 const grid = @import("../model/grid.zig");
 const control = @import("../control.zig");
 
@@ -91,6 +93,8 @@ const Player = struct {
     marks: model.TrackMarks = .{},
     /// What the program last said there is of the track.
     there: model.There = .{},
+    /// What the program last said of the points that another deck changed.
+    points: shared.Change = .{},
     jog: D.Tracker = .{},
     now: u64 = 0,
     /// The hand: on the record or off it, and the speed the platter turns at, in thousandths
@@ -660,7 +664,16 @@ fn anything(p: *Player, r: std.Random) D.Event {
             2 => r.intRangeAtMost(i32, -240, 240),
             else => r.intRangeAtMost(i32, -9_000, 9_000),
         },
-        4 => if (r.uintLessThan(u8, 4) != 0) return .{ .marks = &file_marks } else {
+        4 => if (r.boolean()) return .{ .marks = &file_marks } else if (r.boolean()) {
+            // every point put elsewhere or cleared by another deck, before or after a press here
+            p.points = .{ .slots = r.int(points.Points.Mask) & ~points.Points.bit(.cue), .stamps = @splat(.of(.program, p.now -| r.uintLessThan(u64, 2 * block_ns))) };
+            for (0..points.hot_cues) |i| if (r.boolean()) p.points.points.set(.{ .hot_cue = @intCast(i) }, r.uintLessThan(u32, track_frames), track_frames) catch unreachable;
+            for (0..points.loops) |i| if (r.boolean()) {
+                const in = r.uintLessThan(u32, track_frames);
+                p.points.points.setLoop(@intCast(i), in, r.intRangeAtMost(u32, in + 1, track_frames), track_frames) catch unreachable;
+            };
+            return .{ .points = &p.points };
+        } else {
             // no more of the track to come, of some parts of it round anywhere or from its first
             // frame or to its last, or all of it again
             const frames = switch (p.deck.track) {
@@ -717,7 +730,7 @@ fn keyOf(command: D.Command) ?model.Holds.Slot {
 /// Whether an event may put a stopped deck elsewhere, which is no cut to say.
 fn moves(was: D.Deck, event: D.Event) bool {
     return switch (event) {
-        .marks, .remains => false,
+        .marks, .points, .remains => false,
         // a key held its time
         .wake => was.holds.waiting(),
         .reply => |reply| reply.pressed.cue or reply.pressed.cue_up or reply.edges.moved != 0,
@@ -733,7 +746,7 @@ fn cues(event: D.Event) bool {
     return switch (event) {
         .reply => |reply| reply.pressed.cue,
         .command => |command| command == .pad or command == .loop_call,
-        .wake, .marks, .remains => false,
+        .wake, .marks, .points, .remains => false,
     };
 }
 
@@ -789,10 +802,11 @@ fn mistaken(was: D.Deck, idle: *const D.Next, now_ns: u64, touch: bool, marks: *
                 // of two keys due at once one may be refused and the other not
                 alone = due <= 1;
             },
-            .reply, .marks, .remains => {},
+            .reply, .marks, .points, .remains => {},
         }
         if (alone and (!std.meta.eql(same, n.deck) or !std.meta.eql(marks.*, marks_now.*) or !std.meta.eql(n.cut, cut))) return "an event refused changes nothing but its own key";
     }
+    if (event == .points and !std.meta.eql(n.*, idle.*)) return "a change of the track's points made on another deck changes nothing of this one but its marks";
     if (event == .wake) for (timed) |slot| {
         // 4 BEAT's hold is of the loop its press made, and is over when that is left
         if (slot == .four_beat and !std.meta.eql(loopStart(was), loopStart(n.deck))) continue;
