@@ -3,11 +3,11 @@
 **Built in part** (`src/ui`): what is over the decks, the menu's tab and scroll, the
 browser, the decks' panels, the pairing box and the selection; `ui.step`, `ui.listed`,
 `ui.refused`, `ui.adjusted`, `ui.paired`, `ui.browsed` and `ui.focused`; the inputs
-`action` (of `menu`, `browser`, `next`, `activate`, `load_first` and `load_second`),
-`touch`, `motion`, `button`, `wheel` and `device` (of a pointer); the effects for a page
+`action` and `key`, with the actions and the keys' table named as built
+[below](#actions), `touch`, `motion`, `button`, `wheel` and `device` (of a pointer); the effects for a page
 asked for, `load`, `eject`, `cancel`, `part` and `row`. ZLKTR-XZ's controls step is its user.
 The rest is **proposed**, in [the plan](../ui-plan.md)'s order, and each section says which
-of it is built: the other inputs and actions, the keys, a desktop's cursor, the distance a
+of it is built: the other inputs and actions, a desktop's keys and its cursor, the distance a
 pointing device rolls for a step as a setting, the text field and the on-screen keyboard,
 the settings and the store in the model, the menu made from the settings table, the model's
 publication, the effects `deck`, `set`, `pair`, `search`, `profile`, `view`, `standby`,
@@ -38,7 +38,7 @@ devices and its display. What exists today and what moves is in
 |---|---|---|
 | A source | a device read by the target and turned into inputs: a controller's link controls, a touch panel, a keyboard, a pointing device, a desktop's window | the target |
 | `ui.Input` | one thing that happened, with its time | Core |
-| `ui.keys` (proposed) | which key, with which modifiers, is which action: one table, applied by the step | Core |
+| `ui.keys` | which key, with which modifiers, is which action: one table, applied by the step | Core |
 | `ui.Model` | the state | Core |
 | `ui.step(S, model, input, effects)`, `S` the scene at a target's layout | the model after the input, and what is to be done | Core |
 | `ui.Effect` | a row set, a load, a browse, an eject, a pairing, a deck's control | Core; carried out by the caller |
@@ -61,7 +61,7 @@ A window system's event time is never used.
 An input that crosses a ring or a language boundary is a tag and integers, `constants.ui.input_bytes`
 (24: the time, the tag and twelve bytes), every byte written.
 
-Built: `action`, `touch`, `motion`, `button`, `wheel`, `device` of a pointer, and
+Built: `action`, `key`, `touch`, `motion`, `button`, `wheel`, `device` of a pointer, and
 `adjusted` as the call `ui.adjusted`. The other rows are proposed.
 
 | Input | Carries | From |
@@ -85,13 +85,13 @@ A built input's bytes, each integer in the machine's byte order, signed where it
 | Offset | Size | Is |
 |---|---|---|
 | 0 | 8 | `at`, its time in nanoseconds |
-| 8 | 1 | `what`: 0 `action`, 1 `touch`, 2 `motion`, 3 `button`, 4 `wheel`, 5 `device` |
+| 8 | 1 | `what`: 0 `action`, 1 `touch`, 2 `motion`, 3 `button`, 4 `wheel`, 5 `device`, 6 `key` |
 | 9 | 3 | 0 |
 | 12 | 12 | what it carries, below; 0 after it |
 
 | Input | Offset | Size | Is |
 |---|---|---|---|
-| `action` | 12 | 1 | the action: 0 `menu`, 1 `browser`, 2 `next`, 3 `activate`, 4 `load_first`, 5 `load_second` |
+| `action` | 12 | 1 | the action: 0 `menu`, 1 `browser`, 2 `next`, 3 `activate`, 4 `load_first`, 5 `load_second`, 6 `go_up`, 7 `go_down`, 8 `go_left`, 9 `go_right`, 10 `object_next`, 11 `object_previous`, 12 `section_next`, 13 `section_previous`, 14 `view_next`, 15 `view_previous`, 16 `page_next`, 17 `page_previous`, 18 `back`, 19 `home` |
 | | 13 | 1 | 0 |
 | | 14 | 2 | its value, signed |
 | `touch` | 12 | 2 | `x`, signed, in pixels of the view from its left |
@@ -105,6 +105,10 @@ A built input's bytes, each integer in the machine's byte order, signed where it
 | `wheel` | 12 | 4 | notches, signed, positive towards a list's end |
 | `device` | 12 | 1 | the kind: 1 `pointer`. 0 is the keyboard's, proposed |
 | | 13 | 1 | 1 present, 0 gone |
+| `key` | 12 | 1 | the key, by its place in [the list](#keys) from 0 |
+| | 13 | 1 | the modifiers, a bit each: 1 `shift`, 2 `control`, 4 `alt`, 8 `super` |
+| | 14 | 1 | 1 down, 0 up |
+| | 15 | 1 | 1 for a repeat |
 
 Three inputs are too large for a ring and never cross one. The caller reads each from the
 value its holder publishes, when that value's generation moved, and hands it to the step
@@ -116,8 +120,8 @@ borrowed for the call. `listing` and `pairing` are built; `store` is proposed:
 | `pairing` | the pairing's standing: whether a code stands, and when the last one ended (`ui.paired`) | the network's holder |
 | `store` | the settings store's state and, when a chosen drive brought a file, its values and its generation ([settings-store.md](settings-store.md)) | the store's keeper |
 
-Built of the rules below: motion never reaches a deck. The others are proposed with the
-keys and the decks' controls:
+Built of the rules below: the step binds keys, a control and a key are one action, and motion
+never reaches a deck. The others are proposed with text and the decks' controls:
 
 | Rule | |
 |---|---|
@@ -129,10 +133,10 @@ keys and the decks' controls:
 | A device's own filtering stays with the device | a resistive panel's settling, a link's debounce and a keyboard's scan codes are the target's. An input is what happened, in the model's terms |
 | Loss is stated | a source that lost events (a full queue, a dropped report) sends every level it holds afresh, as a link does after a gap |
 
-### Keys (proposed)
+### Keys
 
-`Key` is Core's own enum of keys, not a platform's code: the letters `a` to `z`, the
-figures `0` to `9`, the arrows, `enter`, `escape`, `tab`, `backspace`, `delete`, `home`,
+Built (`src/ui/keys.zig`). `Key` is Core's own enum of keys, not a platform's code, in this
+order: the letters `a` to `z`, the figures `0` to `9`, the arrows `up`, `down`, `left`, `right`, `enter`, `escape`, `tab`, `backspace`, `delete`, `home`,
 `end`, `page_up`, `page_down`, `space`, `f1` to `f12`. Modifiers are a set: `shift`,
 `control`, `alt`, `super` (the key a Mac's keyboard calls Command). A target maps its platform's codes to these once (Linux key
 codes on a controller, the window system's on a desktop) and makes a character from its
@@ -144,8 +148,8 @@ One vocabulary for what a control asks, in two groups.
 
 | Group | Actions | Goes to |
 |---|---|---|
-| Interface, built | `menu`, `browser`, `next` (a value: how many, negative towards the start), `activate`, `load_first`, `load_second` | the model |
-| Interface, proposed | `go` (a way: up, down, left, right), `object_next`, `object_previous`, `section_next`, `section_previous`, `view_next`, `view_previous`, `back`, `home`, `search`, `profile` (a number), `source_first`, `source_second`, `source_network`, `details`, `prepare_add`, `prepare_show`, `time_mode`, `increase`, `decrease`, `page_next`, `page_previous`, `eject` (a socket), `pair`, `keyboard`, `standby` | the model |
+| Interface, built | `menu`, `browser`, `next` (a value: how many, negative towards the start), `activate`, `load_first`, `load_second`, `go_up`, `go_down`, `go_left`, `go_right`, `object_next`, `object_previous`, `section_next`, `section_previous`, `view_next`, `view_previous`, `page_next`, `page_previous`, `back`, `home` | the model |
+| Interface, proposed | `search`, `profile` (a number), `profile_next`, `source_first`, `source_second`, `source_network`, `details`, `prepare_add`, `prepare_show`, `time_mode`, `increase`, `decrease`, `eject` (a socket), `pair`, `keyboard`, `standby` | the model |
 | A deck's, proposed | Core's deck controls ([control.md](control.md)): a deck, a control, its level or value | that deck, as an effect |
 
 | Action | Does |
@@ -154,37 +158,42 @@ One vocabulary for what a control asks, in two groups.
 | `next` | moves the selection along the list it is in by the value, held at the list's ends: the browser's page, the menu's rows, a deck's panel's parts. It never changes a value |
 | `activate` | presses the selection: what a touch's press there does, but for the browser's chosen row, which it enters where it can be entered |
 | `load_first`, `load_second` | the browser's chosen file into that deck; with the browser closed, puts it up |
-| `go` | moves the selection one place that way, as a pointing device's roll does |
-| `object_next`, `object_previous` | move the selection to the next target or field in reading order, and past a section's last into the next section |
-| `section_next`, `section_previous` | move to the next section of the view that is up, as the secondary button does |
+| `go_up`, `go_down`, `go_left`, `go_right` | move the selection one place that way, as a pointing device's roll does |
+| `object_next`, `object_previous` | move the selection to the next target in reading order, or the one before, and past a section's last into the next section, round. The order is a tab's rows; the browser's buttons from left to right, then its rows, each followed by its right end where that ejects a stick; a deck's block, or its panel's parts while the panel is whole, which keeps the panel up. Back from a section's first is the last of the section before. A tab with no rows is one place, where no mark shows. Nothing under the pairing box but the mark on its CANCEL |
+| `section_next`, `section_previous` | move to the next section of the view that is up, or the one before, as the secondary button does |
 | `view_next`, `view_previous` | put up the next of the three views, the browser, the decks and the menu, a ring in that order, left to right |
-| `back` | one step back, the first of these that applies: the on-screen keyboard down; the text field left; the panel the selection is on closed; in the browser the folder above, and on its first page the browser closed as its CLOSE does; the menu closed |
+| `page_next`, `page_previous` | in the browser the folder's next page or its last, asked of its holder, and nothing under the pairing box; in the menu the selection moved by as many rows as are in sight; nothing with the decks alone |
+| `back` | one step back, the first of these that applies: a pairing code that stands given up, as its CANCEL does; the panel the selection is on put away; in the browser the folder above, and on its first page the browser closed as its CLOSE does; the menu closed. Proposed before them: a question's CANCEL, the on-screen keyboard down, the text field left |
 | `home` | the decks, whatever is over them |
 | `search` | the browser with its search field selected. Nothing until the library's search exists |
 | `profile` | asks for the profile of that number: in essence a drive, with its own prepare playlist, selected playlist, place in the folders and view. The number is its socket's (proposed). Nothing is built for it |
+| `profile_next` | asks for the next profile there is, by number, round (proposed) |
 | `increase`, `decrease` | change the selected row's value a step; nothing on a target with no value |
 | `source_first`, `source_second`, `source_network`, `details`, `prepare_add`, `prepare_show`, `time_mode` | named for the controls that will ask them. What each does is not stated yet |
 | `keyboard` | puts the on-screen keyboard up or down for the focused text field, whatever its setting |
 
-The keys, `ui.keys`, one table in Core (proposed). A desktop's column differs where its
-system or its own menus have a key already:
+The keys, one table in Core. Built for a controller's keyboard, but for `search`, the
+profiles, `keyboard` and `decrease` and `increase`, which are proposed. A Mac's column is
+proposed: it differs where its system or its own menus have a key already.
 
 | Action | A controller's keyboard | A Mac |
 |---|---|---|
 | `view_next`, `view_previous` | `control`+`tab`, `control`+`shift`+`tab` | the same |
 | `section_next`, `section_previous` | `control`+`page_down`, `control`+`page_up` | `alt`+`super`+right, `alt`+`super`+left |
 | `object_next`, `object_previous` | `tab`, `shift`+`tab` | the same |
-| `go` | the arrows. On a row of the menu, which has no place to its left or right: `decrease`, `increase` | the same |
+| `go_up` and its like | the arrows. On a row of the menu, which has no place to its left or right: `decrease`, `increase` | the same |
 | `activate` | `enter`; `space` with no text field selected | the same |
 | `back` | `escape` | the same |
 | `home` | `home`; `shift`+`escape` | the same |
 | `search` | `super`+`space` | `super`+`f` |
 | `profile` | `super`+`1` and on, by the figure | none |
-| `page_previous`, `page_next` | `page_up`, `page_down`: the list by a page. In the browser a page is the folder's next or last page, asked of its holder | the same |
+| `profile_next` | `super`+`tab` | none: the system's |
+| `page_previous`, `page_next` | `page_up`, `page_down` | the same |
 | `menu`, `browser`, `keyboard` | `f1`, `f2`, `f4` | none |
 | `load_first`, `load_second` | `f5`, `f6` | none |
 
-On a controller SHIFT with BACK is `home`. A controller's browse encoder sends `next` with
+On a controller SHIFT with BACK is `home`, and SHIFT with LOAD 1 or LOAD 2 is `profile` 1 or
+2, where a LOAD alone is `load_first` or `load_second` (proposed). A controller's browse encoder sends `next` with
 its steps, towards the start when negative, and its push `activate`.
 
 On a desktop these keys are the model's only while the painted view has the keyboard's
@@ -192,12 +201,13 @@ focus, but for `search` and the two of the views. The step says which view was a
 does not assume that it is the one that draws it: a desktop's browser and settings are its
 own, and its program puts them up.
 
-A row's modifiers are matched exactly. A held key's repeats ask again only where the action
-is a move (`next`, `go`, an object, `increase`, `decrease`, a page): a held key opens a
+A row's modifiers are matched exactly. A key acts as it goes down, and its going up asks
+nothing. A held key's repeats ask again only where the action
+is a move (`next`, a way, an object, a page; `increase` and `decrease`): a held key opens a
 panel, presses a target, changes a section or a view or loads a deck once.
 
 The table is a subset, and its rows but for the views, the objects, `back`, `home`, `search` and
-`profile` are first values for the owner's hands: a key a keyboard has and
+the profiles are first values for the owner's hands: a key a keyboard has and
 the table does not name does nothing, and no function is assumed of a keyboard beyond the
 keys named here. A deck's actions on keys (PLAY, CUE) are
 rows of the same table, added when the deck's vocabulary is in Core.
@@ -245,7 +255,7 @@ found first: a deck's panel, the pairing box, then the browser or the menu. `box
 target's box.
 
 One target is the **selection**, whichever device moved it: a controller's encoder, a
-keyboard's keys (proposed) and a pointing device act on it, and the scene draws one mark on
+keyboard's keys and a pointing device act on it, and the scene draws one mark on
 it. A controller draws no pointer: a pointing device moves the selection and nothing else.
 
 | Way in | Becomes |
@@ -398,7 +408,9 @@ of this module waits.
 | each built input as a case of `step`, with the model and effects it leaves | Core's tests (`src/ui/model.zig`), a host and the 32-bit target |
 | the selection pressed leaves what a touch's press on that target leaves, the same model but for the selection and the same effects, but for the browser's chosen row | Core's tests |
 | the first turn, push, roll or click after a touch, or after something else moved the selection, shows the mark and does nothing else; a roll down a panel stays in its column from wherever the selection was put; what a roll had begun is gone after any other input | Core's tests |
-| each input is the bytes its table states, and each action its number | Core's tests (`src/ui/input.zig`) |
+| each input is the bytes its table states, and each action and each key its number | Core's tests (`src/ui/input.zig`) |
+| each key of the table leaves the model and the effects its action leaves, and a key outside it, or with another modifier, nothing; a repeat moves and does nothing else | Core's tests |
+| a walk by objects, on and back, goes through every place of each view once and round | Core's tests |
 | the mark is four fills over its target, or three on a target with the chosen bar along its foot; it is drawn only on a target the frame shows, under the pairing box or a deck's panel that covers it; and the frame at its largest holds it | the scene's tests |
 | the model and an input fit their bounds, the model's size and each field's offset are the numbers written out, and no struct of the three has a byte of padding | compile time |
 | an input that leaves more effects than the list holds | the list's assertion, in a build with safety checks |

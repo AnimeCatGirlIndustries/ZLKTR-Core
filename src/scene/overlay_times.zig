@@ -37,6 +37,12 @@ pub fn Of(comptime N: type) type {
                 return self.grown(t_ns) == pop_ns;
             }
 
+            /// The times of a panel that is whole put away at `t_ns`: it begins to shrink then, as if
+            /// its last adjustment were as old as that.
+            pub fn away(self: Times, t_ns: u64) Times {
+                return .{ .shown_ns = self.shown_ns, .adjusted_ns = @max(t_ns -| hide_ns -| 1, 1) };
+            }
+
             /// The times after an adjustment at `t_ns`. One that comes once the shrink has begun
             /// starts a grow from where the panel is: from nothing if it had gone.
             pub fn adjust(self: Times, t_ns: u64) Times {
@@ -72,6 +78,18 @@ pub fn Of(comptime N: type) type {
             try testing.expectEqual(@as(u64, 100 * ms), once.grown(t0 + 1_550 * ms));
             try testing.expectEqual(@as(u64, 0), once.grown(t0 + 1_650 * ms));
             try testing.expectEqual(@as(u64, 0), once.grown(t0 + 60_000 * ms));
+        }
+
+        test "put away while whole: no longer whole at once, and gone a pop's time later; adjusted again it grows from where it was" {
+            const up = (Times{}).adjust(t0);
+            const t = t0 + 400 * ms;
+            const put = up.away(t);
+            try testing.expect(up.whole(t) and !put.whole(t));
+            try testing.expectEqual(pop_ns - 1, put.grown(t));
+            try testing.expectEqual(@as(u64, 0), put.grown(t + pop_ns));
+            const again = put.adjust(t + 50 * ms);
+            try testing.expectEqual(put.grown(t + 50 * ms), again.grown(t + 50 * ms));
+            try testing.expect(again.whole(t + 50 * ms + pop_ns));
         }
 
         test "adjusted while up, it stays: still growing, or whole, it keeps when it was shown" {

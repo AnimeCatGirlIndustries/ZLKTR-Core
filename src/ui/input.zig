@@ -3,9 +3,10 @@
 //! ring or a language boundary as it is.
 const std = @import("std");
 const constants = @import("../constants.zig");
+const keys = @import("keys.zig");
 const units = @import("../units.zig");
 
-/// What a control asks of the interface.
+/// What a control or a key asks of the interface.
 pub const Action = enum(u8) {
     /// Put up the settings menu, or close it.
     menu,
@@ -20,6 +21,38 @@ pub const Action = enum(u8) {
     /// The chosen file into the first or the second deck; with the browser closed, put it up.
     load_first,
     load_second,
+    /// Move the selection one place that way, as a pointing device's roll does.
+    go_up,
+    go_down,
+    go_left,
+    go_right,
+    /// Move the selection to the next target in reading order, or the one before, and past a
+    /// section's last into the next section.
+    object_next,
+    object_previous,
+    /// Move to the next section of the view that is up, or the one before.
+    section_next,
+    section_previous,
+    /// Put up the next of the three views, or the one before: the browser, the decks and the
+    /// menu, round.
+    view_next,
+    view_previous,
+    /// The browser's next page or its last; the menu's rows by as many as are in sight.
+    page_next,
+    page_previous,
+    /// One step back.
+    back,
+    /// The decks, whatever is over them.
+    home,
+
+    /// Whether a held key's repeats ask it again: a move does, and nothing that presses,
+    /// puts up or closes.
+    pub fn repeats(action: Action) bool {
+        return switch (action) {
+            .next, .go_up, .go_down, .go_left, .go_right, .object_next, .object_previous, .page_next, .page_previous => true,
+            .menu, .browser, .activate, .load_first, .load_second, .section_next, .section_previous, .view_next, .view_previous, .back, .home => false,
+        };
+    }
 };
 
 pub const Input = extern struct {
@@ -29,7 +62,7 @@ pub const Input = extern struct {
     _: [3]u8 = @splat(0),
     of: Of,
 
-    pub const What = enum(u8) { action, touch, motion, button, wheel, device };
+    pub const What = enum(u8) { action, touch, motion, button, wheel, device, key };
 
     /// Which field stands is `what`'s to say.
     pub const Of = extern union {
@@ -39,6 +72,7 @@ pub const Input = extern struct {
         button: Clicked,
         wheel: Wheel,
         device: Device,
+        key: Pressed,
         /// All of it, so that no byte of an input is padding left unwritten.
         bytes: [12]u8,
     };
@@ -66,6 +100,10 @@ pub const Input = extern struct {
     /// 0 is the keyboard's, proposed.
     pub const Kind = enum(u8) { pointer = 1 };
 
+    /// A keyboard's key gone down or up, with the modifiers held. `repeat` is a key that is
+    /// still down, told again by its keyboard.
+    pub const Pressed = extern struct { key: keys.Key, with: keys.With = .{}, down: bool = true, repeat: bool = false };
+
     /// An input of the kind `what` that happened at `at`.
     pub fn happened(at: units.MonoNs, comptime what: What, value: @FieldType(Of, @tagName(what))) Input {
         var input: Input = .{ .at = at, .what = what, .of = .{ .bytes = @splat(0) } };
@@ -76,12 +114,13 @@ pub const Input = extern struct {
 
 comptime {
     std.debug.assert(@sizeOf(Input) == constants.ui.input_bytes);
-    for (.{ Input, Input.Asked, Input.Place, Input.Touch, Input.Motion, Input.Clicked, Input.Wheel, Input.Device }) |T| @import("layout.zig").whole(T);
+    for (.{ Input, Input.Asked, Input.Place, Input.Touch, Input.Motion, Input.Clicked, Input.Wheel, Input.Device, Input.Pressed }) |T| @import("layout.zig").whole(T);
     std.debug.assert(@offsetOf(Input, "what") == 8);
     std.debug.assert(@offsetOf(Input, "of") == 12);
     std.debug.assert(@sizeOf(Input.Motion) == 8 and @offsetOf(Input.Motion, "dy") == 4);
     std.debug.assert(@sizeOf(Input.Clicked) == 2 and @offsetOf(Input.Clicked, "down") == 1);
     std.debug.assert(@sizeOf(Input.Wheel) == 4);
+    std.debug.assert(@sizeOf(Input.Pressed) == 4 and @offsetOf(Input.Pressed, "with") == 1 and @offsetOf(Input.Pressed, "down") == 2);
     std.debug.assert(@sizeOf(Input.Device) == 2 and @offsetOf(Input.Device, "present") == 1);
 }
 
@@ -115,12 +154,21 @@ test "a control's and a finger's inputs are their tag, three bytes of nothing, t
     try testing.expectEqualSlices(u8, &(.{ 1, 0, 0, 0 } ++ int(@as(i16, 7)) ++ int(@as(i16, -3)) ++ @as([8]u8, @splat(0))), tail(&pressed));
     const slid: Input = .happened(.from(1), .touch, .{ .place = .{ .x = -2, .y = 300 }, .phase = .move });
     try testing.expectEqualSlices(u8, &(.{ 1, 0, 0, 0 } ++ int(@as(i16, -2)) ++ int(@as(i16, 300)) ++ .{ 1, 0 } ++ @as([6]u8, @splat(0))), tail(&slid));
-    const numbers = [_]struct { Action, u8 }{ .{ .menu, 0 }, .{ .browser, 1 }, .{ .next, 2 }, .{ .activate, 3 }, .{ .load_first, 4 }, .{ .load_second, 5 } };
+    const numbers = [_]struct { Action, u8 }{ .{ .menu, 0 }, .{ .browser, 1 }, .{ .next, 2 }, .{ .activate, 3 }, .{ .load_first, 4 }, .{ .load_second, 5 }, .{ .go_up, 6 }, .{ .go_down, 7 }, .{ .go_left, 8 }, .{ .go_right, 9 }, .{ .object_next, 10 }, .{ .object_previous, 11 }, .{ .section_next, 12 }, .{ .section_previous, 13 }, .{ .view_next, 14 }, .{ .view_previous, 15 }, .{ .page_next, 16 }, .{ .page_previous, 17 }, .{ .back, 18 }, .{ .home, 19 } };
     try testing.expectEqual(numbers.len, std.enums.values(Action).len);
     inline for (numbers) |each| {
         const asked: Input = .happened(.from(1), .action, .{ .action = each[0] });
         try testing.expectEqualSlices(u8, &(.{ 0, 0, 0, 0, each[1], 0 } ++ int(@as(i16, 1)) ++ @as([8]u8, @splat(0))), tail(&asked));
     }
+}
+
+test "a key's input is its tag, three bytes of nothing, its key, its modifiers a bit each, down and a repeat; each key is its number" {
+    const pressed: Input = .happened(.from(1), .key, .{ .key = .tab, .with = .{ .shift = true, .super = true } });
+    try testing.expectEqualSlices(u8, &(.{ 6, 0, 0, 0, 42, 0b1001, 1, 0 } ++ @as([8]u8, @splat(0))), tail(&pressed));
+    const held: Input = .happened(.from(1), .key, .{ .key = .f12, .with = .{ .control = true, .alt = true }, .down = false, .repeat = true });
+    try testing.expectEqualSlices(u8, &(.{ 6, 0, 0, 0, 61, 0b0110, 0, 1 } ++ @as([8]u8, @splat(0))), tail(&held));
+    const numbers = [_]struct { keys.Key, u8 }{ .{ .a, 0 }, .{ .z, 25 }, .{ .@"0", 26 }, .{ .@"9", 35 }, .{ .up, 36 }, .{ .right, 39 }, .{ .enter, 40 }, .{ .space, 49 }, .{ .f1, 50 } };
+    for (numbers) |each| try testing.expectEqual(each[1], @backingInt(each[0]));
 }
 
 test "a pointing device's inputs are their tag, three bytes of nothing, their integers where the layout says and nothing after" {

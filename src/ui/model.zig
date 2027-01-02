@@ -7,6 +7,7 @@ const units = @import("../units.zig");
 const Browser = @import("browser.zig").Browser;
 const Effects = @import("effect.zig").Effects;
 const Input = @import("input.zig").Input;
+const keys = @import("keys.zig");
 const Listing = @import("browser.zig").Listing;
 const Showing = @import("target.zig").Showing;
 const Target = @import("target.zig").Target;
@@ -25,6 +26,15 @@ pub const Panel = extern struct {
     /// Opened, or kept up.
     fn adjust(panel: *Panel, comptime S: type, at: units.MonoNs) void {
         const now = panel.times(S).adjust(at.value());
+        panel.set(S, now);
+    }
+
+    /// Put away while whole.
+    fn away(panel: *Panel, comptime S: type, at: units.MonoNs) void {
+        panel.set(S, panel.times(S).away(at.value()));
+    }
+
+    fn set(panel: *Panel, comptime S: type, now: S.overlay_times.Times) void {
         panel.* = .{ .shown = .from(now.shown_ns), .adjusted = .from(now.adjusted_ns) };
     }
 };
@@ -300,9 +310,7 @@ pub const Model = extern struct {
             .part => {
                 model.panels[on.deck].adjust(S, at);
                 const parts = &S.targets.touched;
-                const from: i32 = for (parts, 0..) |part, i| {
-                    if (@backingInt(part) == on.index) break @intCast(i);
-                } else 0;
+                const from: i32 = @intCast(partNumber(S, on));
                 const to = std.math.clamp(from +| by, 0, @as(i32, parts.len) - 1);
                 model.focus.on = .{ .kind = .part, .deck = on.deck, .index = @backingInt(parts[@intCast(to)]) };
             },
@@ -325,6 +333,125 @@ pub const Model = extern struct {
         }
     }
 
+    /// The menu turned to the tab `by` after the one shown, round, its first row selected.
+    fn tabBy(model: *Model, comptime S: type, by: i8) void {
+        model.tab = @intCast(@mod(@as(i32, model.tab) + by, S.layout.menu_tabs));
+        model.scroll = 0;
+        model.focus.on = first(.menu);
+    }
+
+    /// The selection moved one target on in reading order, or back: a tab's rows; the
+    /// browser's buttons, then its page's rows, each followed by its right end where that
+    /// ejects a stick; a deck's block, or its panel's parts while the panel is whole. Past a
+    /// section's last it goes on with the next section's first, round, and back likewise.
+    /// Nothing but the mark shown where none was, and nothing under the pairing box.
+    fn object(model: *Model, comptime S: type, at: units.MonoNs, forward: bool) void {
+        const is = model.showing(S, at);
+        const on = model.selected(S, is);
+        if (!model.seen(on) or is.pairing) return;
+        const by: i8 = if (forward) 1 else -1;
+        // from a tab with no rows, or a page with none to choose
+        model.focus.marked = true;
+        switch (model.over) {
+            .menu => {
+                const rows = model.tab_rows[model.tab];
+                const row = model.scroll +| on.index;
+                if (on.kind == .menu_row and (if (forward) row + 1 < rows else row > 0)) return model.rowBy(S, on, by);
+                model.tabBy(S, by);
+                if (!forward and model.tab_rows[model.tab] != 0) model.rowBy(S, first(.menu), std.math.maxInt(i16));
+            },
+            .browser => model.objectInBrowser(S, on, by),
+            .none => {
+                const parts = &S.targets.touched;
+                if (on.kind == .part) {
+                    model.panels[on.deck].adjust(S, at);
+                    const to = @as(i32, @intCast(partNumber(S, on))) + by;
+                    if (to >= 0 and to < @as(i32, parts.len)) {
+                        model.focus.on.index = @backingInt(parts[@intCast(to)]);
+                        return;
+                    }
+                }
+                model.focus.on = deckPlace(S, is, @intCast(@mod(@as(i32, on.deck) + by, decks)));
+                if (!forward and model.focus.on.kind == .part) model.focus.on.index = @backingInt(parts[parts.len - 1]);
+            },
+        }
+    }
+
+    /// `object` in the browser, from `on`: its buttons from left to right, then the page's
+    /// rows, each followed by its right end where that ejects a stick, then the buttons again.
+    fn objectInBrowser(model: *Model, comptime S: type, on: Target, by: i8) void {
+        const browser = &model.browser;
+        const forward = by > 0;
+        const count: i32 = std.enums.values(S.targets.BrowserPart).len;
+        const outside = on.kind == .browser_button or on.kind == .none;
+        if (outside) {
+            const from: i32 = if (on.kind == .browser_button) on.index else if (forward) -1 else count;
+            const to = from + by;
+            if ((to >= 0 and to < count) or browser.chosen() == null) {
+                model.focus.on = .{ .kind = .browser_button, .index = @intCast(@mod(to, count)) };
+                return;
+            }
+            model.browse(S, if (forward) std.math.minInt(i16) else std.math.maxInt(i16));
+        } else if (forward and on.kind == .browser_row and browser.ejects()) {
+            model.focus.on = .{ .kind = .browser_row_end };
+            return;
+        } else if (!forward and on.kind == .browser_row_end) {
+            model.focus.on = .{ .kind = .browser_row };
+            return;
+        } else if (browser.selected == (if (forward) browser.listing.count - 1 else 0)) {
+            model.focus.on = .{ .kind = .browser_button, .index = @intCast(if (forward) 0 else count - 1) };
+            return;
+        } else model.browse(S, by);
+        // back onto a row is onto its right end, where it has one
+        if (!forward and browser.ejects()) model.focus.on = .{ .kind = .browser_row_end };
+    }
+
+    /// Where a part stands among those a touch acts on.
+    fn partNumber(comptime S: type, on: Target) usize {
+        return for (S.targets.touched, 0..) |part, i| {
+            if (@backingInt(part) == on.index) break i;
+        } else 0;
+    }
+
+    /// The browser's next page or its last, and the menu's rows by as many as are in sight.
+    /// Nothing with the decks alone.
+    fn pageBy(model: *Model, comptime S: type, at: units.MonoNs, forward: bool, effects: *Effects) void {
+        switch (model.over) {
+            .none => {},
+            .menu => model.along(S, at, if (forward) S.targets.rows_fit else -@as(i32, S.targets.rows_fit)),
+            .browser => if (!model.pairing.up(S, at)) model.browser.turn(if (forward) .next else .previous, effects),
+        }
+    }
+
+    /// The view `by` after the one that is up put up, of the three in their places left to
+    /// right: the browser, the decks, the menu; round.
+    fn viewBy(model: *Model, by: i8) void {
+        const ring = [_]Showing.Over{ .browser, .none, .menu };
+        const from: i32 = switch (model.over) {
+            .browser => 0,
+            .none => 1,
+            .menu => 2,
+        };
+        model.put(ring[@intCast(@mod(from + by, @as(i32, ring.len)))]);
+    }
+
+    /// One step back, the first of these that there is: a code that stands given up, as its
+    /// CANCEL does; the panel the selection is on put away; in the browser the folder above,
+    /// and on its first page the browser closed as its CLOSE does; the menu closed.
+    fn back(model: *Model, comptime S: type, at: units.MonoNs, effects: *Effects) void {
+        if (model.pairing.standing) return effects.add(.asked(.cancel, .{}));
+        switch (model.over) {
+            .none => {
+                const on = model.selected(S, model.showing(S, at));
+                if (on.kind != .part) return;
+                model.panels[on.deck].away(S, at);
+                model.focus.on = .{ .kind = .opener, .deck = on.deck };
+            },
+            .menu => model.put(.none),
+            .browser => if (model.browser.listing.inside) model.browser.turn(.up, effects) else model.shut(),
+        }
+    }
+
     /// The selection moved to the next section of the view that is up, or the one before,
     /// round from the last to the first; with no mark showing it is shown, and that is all.
     /// The menu's sections are its tabs, the decks' the decks; the browser has one. Nothing
@@ -336,11 +463,7 @@ pub const Model = extern struct {
         if (!model.seen(on)) return true;
         model.focus.marked = true;
         switch (model.over) {
-            .menu => {
-                model.tab = @intCast(@mod(@as(i32, model.tab) + by, S.layout.menu_tabs));
-                model.scroll = 0;
-                model.focus.on = first(.menu);
-            },
+            .menu => model.tabBy(S, by),
             .browser => {},
             .none => model.focus.on = deckPlace(S, is, @intCast(@mod(@as(i32, on.deck) + by, decks))),
         }
@@ -384,7 +507,7 @@ pub const Model = extern struct {
         focus.rolled = .{ @intCast(x), @intCast(y) };
     }
 
-    /// What a control's action does.
+    /// What a control's action, or a key's, does.
     fn act(model: *Model, comptime S: type, at: units.MonoNs, asked: Input.Asked, effects: *Effects) void {
         switch (asked.action) {
             .menu => model.put(if (model.over == .menu) .none else .menu),
@@ -395,6 +518,16 @@ pub const Model = extern struct {
             } else model.browser.load(@intFromBool(asked.action == .load_second), effects),
             .next => model.along(S, at, asked.value),
             .activate => model.activate(S, at, effects),
+            .go_up => _ = model.go(S, at, .up),
+            .go_down => _ = model.go(S, at, .down),
+            .go_left => _ = model.go(S, at, .left),
+            .go_right => _ = model.go(S, at, .right),
+            .object_next, .object_previous => model.object(S, at, asked.action == .object_next),
+            .section_next, .section_previous => _ = model.section(S, at, if (asked.action == .section_next) 1 else -1),
+            .view_next, .view_previous => model.viewBy(if (asked.action == .view_next) 1 else -1),
+            .page_next, .page_previous => model.pageBy(S, at, asked.action == .page_next, effects),
+            .back => model.back(S, at, effects),
+            .home => model.put(.none),
         }
     }
 
@@ -513,6 +646,14 @@ pub fn step(comptime S: type, model: *Model, input: *const Input, effects: *Effe
             }
         },
         .wheel => model.along(S, input.at, input.of.wheel.notches),
+        // a key acts as it goes down; what it asks is the table's, and its repeats ask again
+        // only for a move
+        .key => {
+            const pressed = input.of.key;
+            if (!pressed.down) return;
+            const asks = keys.asked(pressed.key, pressed.with) orelse return;
+            if (!pressed.repeat or asks.action.repeats()) model.act(S, input.at, asks, effects);
+        },
         // the last pointing device gone: the button it held is let go, and that is no click
         .device => if (!input.of.device.present) {
             focus.held = false;
@@ -1446,6 +1587,189 @@ test "a view put up has the selection at its first place" {
     try testing.expectEqual(@as(?Target, .{ .kind = .opener, .deck = 0 }), marked(&model, 1));
     acted(&model, .menu, 1);
     try testing.expectEqual(@as(?Target, rowAt(0)), marked(&model, 1));
+}
+
+/// A key pressed, with these modifiers.
+fn key(which: keys.Key, with: keys.With) Input {
+    return .happened(.from(1), .key, .{ .key = which, .with = with });
+}
+
+test "a key is what its control is: the same model and the same effects, for each row of the table; its going up is nothing" {
+    for (&keys.table) |row| {
+        for ([_]Model{ .{}, menu(&.{ 3, 0, 2 }), browsing(folder), browsing(sources) }) |start| {
+            var typed = start;
+            typed.focus.marked = true;
+            var controlled = typed;
+            const by_key = left(&typed, &key(row.key, row.with));
+            const by_control = ask(&controlled, 1, row.asks.action, row.asks.value);
+            try testing.expectEqual(controlled, typed);
+            try testing.expectEqualSlices(Effect, by_control.slice(), by_key.slice());
+            var up = key(row.key, row.with);
+            up.of.key.down = false;
+            given(&typed, &up);
+            // but for a mark that had nowhere to show, which any input ends
+            controlled.settle(TestScene, .from(1));
+            try testing.expectEqual(controlled, typed);
+        }
+    }
+}
+
+test "a held key's repeats move, and press, open, close and load nothing" {
+    var model = menu(&.{9});
+    given(&model, &key(.down, .{}));
+    var held = key(.down, .{});
+    held.of.key.repeat = true;
+    for (0..3) |_| given(&model, &held);
+    try testing.expectEqual(@as(?Target, rowAt(3)), marked(&model, 1));
+    for ([_]Input{ key(.enter, .{}), key(.escape, .{}), key(.f1, .{}), key(.tab, .{ .control = true }), key(.page_down, .{ .control = true }) }) |pressed| {
+        var again = pressed;
+        again.of.key.repeat = true;
+        const before = model;
+        try testing.expectEqual(@as(usize, 0), left(&model, &again).count);
+        try testing.expectEqual(before, model);
+    }
+}
+
+test "object by object through the menu: each row of a tab, then the next tab's first, a tab with no rows one step, round to the first; and back, onto each tab's last" {
+    var model = menu(&.{ 2, 0, 1 });
+    acted(&model, .object_next, 1);
+    try testing.expectEqual(@as(?Target, rowAt(0)), marked(&model, 1));
+    const tabs = TestScene.layout.menu_tabs;
+    acted(&model, .object_next, 1);
+    try testing.expectEqual(@as(?Target, rowAt(1)), marked(&model, 1));
+    acted(&model, .object_next, 1);
+    try testing.expectEqual(@as(u8, 1), model.tab);
+    try testing.expectEqual(@as(?Target, null), marked(&model, 1));
+    acted(&model, .object_next, 1);
+    try testing.expectEqual(@as(u8, 2), model.tab);
+    try testing.expectEqual(@as(?Target, rowAt(0)), marked(&model, 1));
+    for (0..tabs - 2) |_| acted(&model, .object_next, 1);
+    try testing.expectEqual(@as(u8, 0), model.tab);
+    try testing.expectEqual(@as(?Target, rowAt(0)), marked(&model, 1));
+    for (0..tabs - 2) |_| acted(&model, .object_previous, 1);
+    try testing.expectEqual(@as(u8, 2), model.tab);
+    acted(&model, .object_previous, 1);
+    acted(&model, .object_previous, 1);
+    try testing.expectEqual(@as(u8, 0), model.tab);
+    try testing.expectEqual(@as(?Target, rowAt(1)), marked(&model, 1));
+}
+
+test "object by object through the browser: its buttons, its rows and each one's right end where it ejects, round; and back the same way" {
+    var model = browsing(sources);
+    const last = std.enums.values(targets.BrowserPart).len - 1;
+    var seen: [last + 1 + 4]Target = undefined;
+    for (0..last + 1) |i| seen[i] = .{ .kind = .browser_button, .index = @intCast(i) };
+    seen[last + 1 ..][0..4].* = .{ .{ .kind = .browser_row, .index = 0 }, .{ .kind = .browser_row, .index = 1 }, .{ .kind = .browser_row_end, .index = 1 }, .{ .kind = .browser_row, .index = 2 } };
+    // from the first row, which is where the browser has the selection
+    for (0..2 * seen.len) |i| {
+        acted(&model, .object_next, 1);
+        try testing.expectEqual(@as(?Target, seen[(last + 2 + i) % seen.len]), marked(&model, 1));
+    }
+    for (0..2 * seen.len) |i| {
+        acted(&model, .object_previous, 1);
+        try testing.expectEqual(@as(?Target, seen[(last + 2 * seen.len - i) % seen.len]), marked(&model, 1));
+    }
+    // a page with no row to choose has the buttons alone
+    var empty = browsing(.{ .generation = 9, .ready = true, .inside = true });
+    for (0..last + 2) |i| {
+        acted(&empty, .object_next, 1);
+        try testing.expectEqual(@as(?Target, .{ .kind = .browser_button, .index = @intCast(i % (last + 1)) }), marked(&empty, 1));
+    }
+    acted(&empty, .object_previous, 1);
+    try testing.expectEqual(@as(?Target, .{ .kind = .browser_button, .index = last }), marked(&empty, 1));
+}
+
+test "object by object over the decks: a block, or a whole panel's parts, each of which keeps it up, then the other deck; and back onto a panel's last" {
+    const t = 10 * stay_ns;
+    var model: Model = .{};
+    _ = ask(&model, t, .object_next, 1);
+    try testing.expectEqual(@as(?Target, .{ .kind = .opener, .deck = 0 }), marked(&model, t));
+    _ = ask(&model, t, .activate, 1);
+    const w = t + pop_ns;
+    // whole: the first only shows the mark there
+    for (targets.touched, 0..) |part, i| {
+        _ = ask(&model, w + i, .object_next, 1);
+        try testing.expectEqual(@as(?Target, partOf(0, part)), marked(&model, w + i));
+    }
+    try testing.expectEqual(w + targets.touched.len - 1, model.panels[0].adjusted.value());
+    _ = ask(&model, w + 20, .object_next, 1);
+    try testing.expectEqual(@as(?Target, .{ .kind = .opener, .deck = 1 }), marked(&model, w + 20));
+    _ = ask(&model, w + 21, .object_previous, 1);
+    try testing.expectEqual(@as(?Target, partOf(0, targets.touched[targets.touched.len - 1])), marked(&model, w + 21));
+}
+
+test "under the pairing box a walk by objects shows CANCEL's mark and moves nothing" {
+    var model = menu(&.{3});
+    acted(&model, .object_next, 1);
+    acted(&model, .object_next, 1);
+    paired(&model, .{ .standing = true });
+    for (0..3) |_| acted(&model, .object_next, 1);
+    try testing.expectEqual(targets.PairingPart.cancel, @as(targets.PairingPart, @fromBackingInt(marked(&model, 1).?.index)));
+    paired(&model, .{});
+    try testing.expectEqual(rowAt(1), model.selected(TestScene, model.showing(TestScene, .from(1))));
+}
+
+test "the views are a ring, the browser, the decks and the menu, and home is the decks from any, with the mark kept" {
+    var model = menu(&.{2});
+    listed(&model, sources);
+    model.over = .none;
+    acted(&model, .object_next, 1);
+    for ([_]Showing.Over{ .menu, .browser, .none, .menu }) |over| {
+        acted(&model, .view_next, 1);
+        try testing.expectEqual(over, model.over);
+    }
+    for ([_]Showing.Over{ .none, .browser, .menu }) |over| {
+        acted(&model, .view_previous, 1);
+        try testing.expectEqual(over, model.over);
+    }
+    acted(&model, .home, 1);
+    try testing.expectEqual(Showing.Over.none, model.over);
+    try testing.expectEqual(@as(?Target, .{ .kind = .opener, .deck = 0 }), marked(&model, 1));
+}
+
+test "a page on and a page back: the browser's are asked of its holder, the menu's are the rows in sight, and the decks have none" {
+    var model = browsing(folder);
+    try testing.expectEqualSlices(Effect, &.{.asked(.next, .{ .generation = 4 })}, ask(&model, 1, .page_next, 1).slice());
+    var first_page = browsing(folder);
+    acted(&first_page, .page_previous, 1);
+    var tab = menu(&.{30});
+    acted(&tab, .next, 1);
+    acted(&tab, .page_next, 1);
+    try testing.expectEqual(@as(u8, targets.rows_fit), tab.scroll + tab.focus.on.index);
+    acted(&tab, .page_previous, 1);
+    try testing.expectEqual(@as(u8, 0), tab.scroll + tab.focus.on.index);
+    var alone: Model = .{};
+    acted(&alone, .page_next, 1);
+    try testing.expectEqual(Model{}, alone);
+}
+
+test "back is one step: a code given up, the folder above, the browser closed on its first page to where it came from, the menu closed, a panel put away; and nothing with the decks alone" {
+    var model = browsing(folder);
+    try testing.expectEqualSlices(Effect, &.{.asked(.up, .{ .generation = 4 })}, ask(&model, 1, .back, 1).slice());
+    // asked, and not answered yet: the browser is not closed by a second
+    acted(&model, .back, 1);
+    try testing.expectEqual(Showing.Over.browser, model.over);
+    var from_menu = menu(&.{2});
+    browsed(&from_menu);
+    listed(&from_menu, sources);
+    acted(&from_menu, .back, 1);
+    try testing.expectEqual(Showing.Over.menu, from_menu.over);
+    paired(&from_menu, .{ .standing = true });
+    try testing.expectEqualSlices(Effect, &.{.asked(.cancel, .{})}, ask(&from_menu, 1, .back, 1).slice());
+    paired(&from_menu, .{});
+    acted(&from_menu, .back, 1);
+    try testing.expectEqual(Showing.Over.none, from_menu.over);
+    acted(&from_menu, .back, 1);
+    try testing.expectEqual(Showing.Over.none, from_menu.over);
+    // a panel: put away, the mark on its deck's block when it is no longer whole
+    const t = 10 * stay_ns;
+    var decks: Model = .{};
+    _ = ask(&decks, t, .activate, 1);
+    _ = ask(&decks, t, .activate, 1);
+    const w = t + pop_ns;
+    _ = ask(&decks, w, .back, 1);
+    try testing.expect(!decks.showing(TestScene, .from(w)).panelOf(0));
+    try testing.expectEqual(@as(u64, 0), decks.panels[0].times(TestScene).grown(w + pop_ns));
 }
 
 test "a deck's block pressed opens its panel; the selection is then on the panel's parts, moves by where they are and keeps the panel up, and is on the block again when the panel goes" {

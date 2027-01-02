@@ -44,7 +44,7 @@ Settled, kept for the rows that cite them by number:
 | 10 | The controller called power. **Decided: `erp`** | `/dev/mcu-erp`, the schematic's name for it, in the kernel, the emulator and the controller's program (the kernel's task `mculink.node-names`, done). Still to do: described everywhere as the decks' and power controller (the kernel's and the emulator's prose in step 6), and in step 6 the outputs' names as the mute's release | `mcu-decks`, which describes more and hides the supply's role; or no rename | audit, Names |
 | 12 | This plan and the deck's foundation plan (ZLKTR-XZ's `docs/components/deck/foundation-plan.md`) both rework the controls thread and the step. **Settled by the split the foundation plan states** | split by what a thing is. A deck's controls, its key rules and its lights' rule are the foundation plan's, which takes the per-deck half of the step to Core and leaves it the menu, the browser, the touch screen, the mixer and pairing. That interface half is this plan's, with the keyboard and the pointer. The lights module is the one place both route through: a deck's light state in from Core's `deck.lights`, the levels and their settings from this plan's step 6. Steps 1 and 2 here move no deck behaviour; on a file both change, the second to land rebases | one plan that orders both | steps 3 and 6 |
 | 13 | The two programs' ports. **Landed: one, 5640** | `constants.ninep.port`, which an unprivileged process can bind and both programs' defaults read | | none |
-| 19 | The keys that move about. **Settled** | `control`+`tab` between the views, `tab` between the objects, `escape` back, `shift`+`escape` and `home` to the decks, `super`+`space` the search on a controller, `super` and a figure a profile ([spec/ui.md](spec/ui.md#actions)) | | none |
+| 19 | The keys that move about. **Settled** | `control`+`tab` between the views, `tab` between the objects, `escape` back, `shift`+`escape` and `home` to the decks, `super`+`space` the search on a controller, `super` and a figure a profile, `super`+`tab` the next one ([spec/ui.md](spec/ui.md#actions)) | | none |
 | 17 | The table's system class. **Landed: removed** | a venue's pinned setting, deferred, is a wrong line by a reason of its own ([config-file.md](spec/config-file.md), its gap) | | none |
 
 ## Blockers and gaps
@@ -152,11 +152,12 @@ is kept. Left:
 | The unit's keyboard with its ball: found, the selection moved, both buttons, pulled and plugged again | | the unit |
 | Attached while two decks play | | the unit, the decks' counters and the motions given the step a second |
 
-**The keys**, proposed, on decision 11:
+**The keys.** Built in Core: the input `key`, the table of a controller's keys, and the
+actions that have something to act on ([spec/ui.md](spec/ui.md#keys)). Left:
 
 | Work | Closes | Checks |
 |---|---|---|
-| A keyboard found as the pointer is; keys to `ui.Input` by the table of decisions 11 and 19; the actions the table adds | I1 for a keyboard | a key to a picture |
+| ZLKTR-XZ: a keyboard found as the pointer is, its codes made `ui.Key` | I1 for a keyboard | the far area; a key to a picture |
 | Both attached while two decks play | | the unit, the decks' counters and the controller's counts of what the step is given |
 
 ### 5. Text and the on-screen keyboard

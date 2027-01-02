@@ -1,6 +1,8 @@
 //! The interface's state and what changes it, the same on every target (docs/spec/ui.md).
 pub const Action = @import("ui/input.zig").Action;
 pub const Input = @import("ui/input.zig").Input;
+pub const Key = keys.Key;
+const keys = @import("ui/keys.zig");
 const model = @import("ui/model.zig");
 pub const Model = model.Model;
 pub const step = model.step;
@@ -18,6 +20,7 @@ pub const Effects = @import("ui/effect.zig").Effects;
 
 test {
     _ = Input;
+    _ = keys;
     _ = model;
     _ = Effects;
 }
