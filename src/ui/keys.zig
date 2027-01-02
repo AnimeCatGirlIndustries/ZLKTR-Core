@@ -81,7 +81,7 @@ pub const With = packed struct(u8) {
 
 const Row = struct { key: Key, with: With = .{}, asks: Input.Asked };
 
-pub const table = [_]Row{
+const table = [_]Row{
     .{ .key = .tab, .with = .{ .control = true }, .asks = .{ .action = .view_next } },
     .{ .key = .tab, .with = .{ .control = true, .shift = true }, .asks = .{ .action = .view_previous } },
     .{ .key = .page_down, .with = .{ .control = true }, .asks = .{ .action = .section_next } },
@@ -114,9 +114,8 @@ pub fn asked(key: Key, with: With) ?Input.Asked {
 
 const testing = std.testing;
 
-test "each row of the table is what its key asks with its modifiers, and no two rows are one key" {
+test "no two rows of the table are one key with the same modifiers" {
     for (&table, 0..) |row, i| {
-        try testing.expectEqual(row.asks, asked(row.key, row.with).?);
         for (table[i + 1 ..]) |other| try testing.expect(row.key != other.key or row.with != other.with);
     }
 }

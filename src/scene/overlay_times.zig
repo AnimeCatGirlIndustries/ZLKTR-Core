@@ -38,7 +38,8 @@ pub fn Of(comptime N: type) type {
             }
 
             /// The times of a panel that is whole put away at `t_ns`: it begins to shrink then, as if
-            /// its last adjustment were as old as that.
+            /// its last adjustment were as old as that. No earlier than `hide_ns` of the clock, before
+            /// which no adjustment can be that old.
             pub fn away(self: Times, t_ns: u64) Times {
                 return .{ .shown_ns = self.shown_ns, .adjusted_ns = @max(t_ns -| hide_ns -| 1, 1) };
             }

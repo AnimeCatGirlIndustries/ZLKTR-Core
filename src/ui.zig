@@ -2,6 +2,7 @@
 pub const Action = @import("ui/input.zig").Action;
 pub const Input = @import("ui/input.zig").Input;
 pub const Key = keys.Key;
+pub const With = keys.With;
 const keys = @import("ui/keys.zig");
 const model = @import("ui/model.zig");
 pub const Model = model.Model;

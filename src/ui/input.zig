@@ -77,7 +77,7 @@ pub const Input = extern struct {
         bytes: [12]u8,
     };
 
-    /// `value` is how many, for a move; 1 for the rest.
+    /// `value` is how many, for `next`; 1 for the rest.
     /// A control's level at its link's first reply is not an asking: its source sends none.
     pub const Asked = extern struct { action: Action, _: u8 = 0, value: i16 = 1 };
     /// Pixels of the view from its top left.
