@@ -13,7 +13,7 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | Where a number is declared, and which numbers may be | [spec/constants.md](spec/constants.md) |
 | Frames, time, musical time, tempo, colour, identities | [spec/units.md](spec/units.md) |
 | Waveforms, a track's grid and points, refusals | [spec/model.md](spec/model.md) |
-| Time signatures, clocks, and the audio clock against the processor's | [spec/timing.md](spec/timing.md) |
+| Time signatures, clocks and the board they are shared on, who is master, and the audio clock against the processor's | [spec/timing.md](spec/timing.md) |
 | What identifies a file's audio | [spec/audio-key.md](spec/audio-key.md) |
 | A pack: an entry's bytes, its check and its place, for what can be made again from a track's sound | [spec/pack.md](spec/pack.md) |
 | An audio file's tags: where they are, Serato's objects in them | [spec/tags.md](spec/tags.md) |

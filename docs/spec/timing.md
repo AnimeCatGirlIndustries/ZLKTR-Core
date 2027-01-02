@@ -2,16 +2,18 @@
 
 [`src/timing.zig`](../../src/timing.zig), [`src/timing/`](../../src/timing). Musical time
 as values: what a bar is, which beat a clock is on at any moment, and how the machine's
-audio clock lies against its processor's. Pure, integers only: no function here takes a
-float, reads a clock or allocates. A grid holds its bars by it; nothing uses the clock
-yet. What it is for, and what comes after it, is the umbrella's `docs/development/timing-plan.md`.
+audio clock lies against its processor's, with a board by which threads give each other
+their clocks. Integers only: no function here takes a float, reads a clock, waits or
+allocates. A grid holds its bars by it; no program uses the clocks or the board yet. What it is for, and what comes after it, is the umbrella's `docs/development/timing-plan.md`.
 
 | File | Holds |
 |---|---|
 | `timing/signature.zig` | `Signature`, `Place`, `One`, `Bar`: a bar, a place in it, and who says where it begins |
 | `timing/sections.zig` | `Section`, `Sections`: where a track's signatures begin |
 | `timing/clock.zig` | `ClockFrames`, `Moment`, `Clock`: a tempo and a beat at a moment, and the bars from it |
-| `timing/relation.zig` | `Relation`, `Line`, `StreamPlace`: the audio clock against the processor's, and where each stream is on it |
+| `timing/relation.zig` | `Relation`, `Line`, `StreamPlace`, `Audio`: the audio clock against the processor's, and where each stream is on it |
+| `timing/follow.zig` | `Follows`, `Name`, `Deck`, `Follower`: which deck is master, and which clock each follower follows |
+| `timing/board.zig` | `Board`: the clocks side by side, for the threads that write and read them |
 
 ## Units
 
@@ -96,11 +98,27 @@ moment. Nothing ticks between threads, and a reading missed loses nothing.
 | `momentOf(beat)` | the first moment at which the clock has reached it; null before the audio clock began |
 | `retempo(from, tempo)` | the clock with another tempo from the first whole micro-beat at or after `from`, its beat unbroken; null while an earlier change is still to come |
 | `pending(moment)` | whether its last change is still to come |
+| `tempoAt(moment)` | the tempo then, by whether the last change is still to come |
 | `barAt(moment)` | which bar from `bar_from`, and the place in it |
+| `countAt(moment, every)` | the number of the last bar, or of the last of so many equal parts of a beat, that has begun |
+| `momentOfCount(count, every)` | the first moment of that bar or part; null before the audio clock began, or past what is counted |
 
 A change of tempo puts its origin at the nearest 2^-32 of a frame, so it moves no beat that
 the clock still has right by more than 2^-33 of one. A beat that falls on a frame to the
 last part may so be told one micro-beat early after a change.
+
+A light, a MIDI tick or an effect is found by `countAt`: one who keeps the last number it
+acted on, and acts on what is past it, does so once for each, however its own turns fall
+and through changes of tempo. A MIDI clock's tick is a part of 24, which is no whole number
+of micro-beats, and the count is exact all the same.
+
+That is for a clock whose beat runs on. Where a deck puts its clock on its track (below) a
+count can move by half a beat's parts, or by a bar; and where the master changes hands out of
+the beat, its parts of a beat by as much. What is past the number is then acted on a little
+early, and after a move back nothing is until the count has come up to it. When the master
+changes hands its bars are another deck's, with other numbers; and when a clock's signature
+changes, every bar before is counted at the new length. So a reader of bars takes its number
+afresh when `signature` changes, and a reader of the master's when `state.master` does too.
 
 ## Two clocks
 
@@ -140,14 +158,94 @@ nearer to right and may take longer: at 8 us up to some thousands of ends. A sca
 differs between the streams by 100 us and more, which is far past what was measured, moves a
 place back and forth.
 
+`audio()` is all of this as a value to publish: the line, and each stream's number and
+place.
+
+## The master and who follows
+
+`Follows(shape)` holds the rules. The `shape` says how many decks a program has, how many
+ports a MIDI clock can come in on and go out on, and whether it has Link. One thread, the
+timing thread, calls `turn` with what everyone asks, each deck's own clock and the moment.
+It changes `state`, a value to publish, which nothing else writes, and answers whether it
+did. What is asked is a standing value and not a message, so none can be missed.
+
+| A clock's name | Is |
+|---|---|
+| `global` | the machine's own. It is always there: the timing thread publishes it before its first turn |
+| `master` | the clock of the deck that is master. It is none of its own |
+| `link`, `midi` and its port | from outside. The timing thread gives `turn` what it hears of them, and `state.outside` says whether each is there, absent, or lost: gone without an end, which is a fault until it is there again |
+| `deck` and its number | a deck's own. It is read, and is no clock to choose |
+
+| Who is master | |
+|---|---|
+| A deck can lead | while it plays a track with beats and has published a clock that holds |
+| The first that can | is master. Of two in one turn, the first by number |
+| MASTER pressed on a deck that can lead | it is master. Of two pressed in one turn, the later by number |
+| MASTER pressed on one that cannot | refused, counted, and not kept for when it can |
+| The master can lead no more, and another can | the other is master. It is not given back unasked |
+| The master can lead no more, and none can | it stays the master, and `leads` is false: there is no such clock to follow |
+| Its count, when it changes hands | runs on, to the nearest beat. Its beats are the new deck's own, so `shift`, what is added to that deck's count, is a whole number of beats. With both in the beat nothing moves. Its bars are the new deck's. Where the old one has no clock left, `shift` stays |
+
+| Who follows what | |
+|---|---|
+| A follower | a deck, a MIDI port out, the Link session, the mixer. Each asks for a clock or for none, and has the one the state gives it |
+| The master | does not follow itself. What it asked for stays, and has its effect when another is master. It may follow any other clock |
+| A clock that is not there | is followed by nobody, and stays chosen |
+| A circle | refused. There is one that can be: Link follows the master while a deck follows Link. Any deck counts as the master in it, since any can come to be it, so no change of hands closes one |
+| A clock the program has not, and `deck` | refused |
+| What is refused | is counted once, and the follower keeps what it had. `asked` beside `given` shows it. It is given as soon as it may be, in the same turn where another lets go |
+| A deck that is refused | asks from then for what it was given, which turns its SYNC off where that was nothing: a press is answered when it is made, and not minutes later. Link's choice and a MIDI port's are settings, and stand |
+| `followed` | someone follows the master and would be moved with it: a deck that plays, a MIDI port out, or Link. The mixer does not count, as it is told the beat again |
+
+`follows` and `deckFollows` give the clock a follower is to follow now, or none. They are not
+for the lights: SYNC's is lit where a deck was given a clock, there or not, the master's own
+too, and MASTER's on `state.master`.
+
+What a deck owes the rules, as the one who writes its clock:
+
+| A deck's clock | |
+|---|---|
+| On its track | is at the place the deck's distance from a clock is measured from: where its motor is and not what is heard in slip, and in a loop as if it had not looped. So two decks in the beat stay so, whichever of them loops and takes the master |
+| While nobody follows it: it is not the master, or `followed` is false | is kept on its track. So a deck that comes to be master has its clock on its track already, and `shift` is worked out from that. In reverse or a scratch the count goes back with the track |
+| While it is the master and `followed` | runs on, whatever its track does. Its beat moves only where the deck itself follows another clock, as Link, and that moves. Who follows it is then brought in, as by any clock that moves |
+| When it is put on its track | its beat moves to the nearest at which it is right, by half a beat at most, and `bar_from` to the nearest at which its bars are, by less than a bar. So a jump moves neither number by what the deck jumped. `shift` is not worked out again, and need not be |
+| When the deck stops | stays as it was with `playing` false, and is put on its track as the deck starts |
+
+## The board
+
+`Board(shape)` is placed once by a program. Each value on it is a published one
+([realtime.md](realtime.md)) on cache lines of its own: a write never waits, and a read is
+one attempt.
+
+| On it | Written by |
+|---|---|
+| each deck's clock | the thread that makes that deck's blocks, by `writer(name)` |
+| the global clock, Link's, each MIDI port's in | the timing thread, by the same |
+| `state`, as above | the timing thread |
+| `audio`, the line and each stream's place | the timing thread |
+
+| A reader | |
+|---|---|
+| `reader()` | one for each thread that reads. It holds its own copy of the board |
+| `refresh()` | reads what has changed since. What was met as it was being written stays as it was, is counted in `torn`, and is read the next time |
+| `clock(name)` | a clock as last read, and from it a beat, a bar or a tempo at any moment; null where none was ever read. The master's has `shift` added, to its count and to its bars' beginning alike |
+| `state`, `audio` | as last read |
+
+The state is read before the clocks, so the clock of a deck it says is master is never
+older than the state is, unless that clock was met as it was being written. The reader then
+has the one before, or none: a follower told to follow a clock that is null goes on as it
+was until the next read.
+
 ## How it is checked
 
 | In | Holds |
 |---|---|
 | `signature.zig` | bars in 4/4, 3/4, 6/8 and 7/8; what is no signature; the unit and the beat of a place; every unit of a bar as long as the next to a micro-beat |
 | `sections.zig` | the stored bytes; what is no list of sections; every unit of bars in 4/4, 3/4, 6/8 and 7/8; a track that changes signature in mid-bar; before the first section; a beat no track has. In `model/grid.zig`: a frame's place in the bars, and a grid whose first stretch gives way |
-| `clock.zig` | a beat's moment and a moment's beat on both sides of the origin, and both against values worked in fractions, up to a hundred days of frames; the first moment of a beat, at a tempo that divides nothing; a change of tempo, a second one, and one in the place of the last; one change at a time; ten thousand changes, each inside 2^-33 of a frame; bars of 7/8 before and after the one |
+| `clock.zig` | a beat's moment and a moment's beat on both sides of the origin, and both against values worked in fractions, up to a hundred days of frames; the first moment of a beat, at a tempo that divides nothing; a change of tempo, a second one, and one in the place of the last; one change at a time; ten thousand changes, each inside 2^-33 of a frame; bars of 7/8 before and after the one; bars and parts of a beat counted, and the first moment of each; 24 ticks a beat, each once, over twenty thousand turns of any length |
 | `relation.zig` | the second stream placed to the frame at ten distances from the first, with stamps 0 to 15 us late; the same with one end of its first far out, with four, with both streams later together, steadily or for a time, and with a stop before its place is known; a wrong place put right, where the stream is steadily later too, and one half a frame late never moved; two measures with a time unmeasured between them; the line of a stream that was moved; a short stop of either stream; few ends of the other to go by; the measure's distance from the whole number; a stream not placed, or that has played nothing, moves nothing; a rate that is no device's; the rate to a part in ten million; a time to its frame and back, the last time there is too; no stream, and the line passed from one to the other, when it ends and when it begins again; a late end, read once or often; a clock that stood; a stream a week old |
+| `follow.zig` | the first to be master; a master that stops or has no beats; MASTER on each, on one that cannot lead, on both at once, and its count wrapped; ten thousand changes of hands with the count unmoved, and changes out of the beat; the master's own choice; who counts as following; the circle from either end, at once, and let go; clocks that no one may choose; a clock absent, there, lost and back, each told once; a master whose clock is gone or is none; twenty thousand turns of anything, held to the rules above |
+| `board.zig` | each clock read where it was written; the master's from its deck's; each kind of value met as it is written, kept, and read the next time; two readers |
 
 The ends are made by the tests, with the scatter measured on the unit when nothing was
 rendered, but for one end 30 us off. The unit's own ends are not in the repository.
@@ -157,4 +255,5 @@ rendered, but for one end 30 us off. The unit's own ends are not in the reposito
 | |
 |---|
 | Whether the stamps place two streams to the frame on a unit: the plan's measurement 1 |
-| The board the clocks are published on, and the rules of a master and its followers |
+| What keeps the global clock: its tempo set, tapped, started and stopped. It comes with the thread that calls `turn` |
+| How a deck follows the clock it is given, and puts its own on its track: the plan's step 6 |

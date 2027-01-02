@@ -48,6 +48,10 @@ pub const Moment = struct {
     }
 };
 
+/// What is counted along a clock: its bars from `bar_from`, or so many equal parts of a beat
+/// from beat 0, at least 1. A MIDI clock's tick is a part of 24.
+pub const Every = union(enum) { bar, part: u32 };
+
 pub const Clock = struct {
     /// Moves with every change.
     generation: u32 = 0,
@@ -127,7 +131,33 @@ pub const Clock = struct {
         };
     }
 
-    fn tempoOn(self: Clock, since: i128) i128 {
+    /// The tempo at a moment.
+    pub fn tempoAt(self: Clock, moment: Moment) BeatFrames {
+        return self.tempoOn(moment.fixed() - self.origin.fixed());
+    }
+
+    /// How many bars, or parts of a beat, the clock has reached at a moment: the number of
+    /// the last one begun. One who keeps the count it acted on last, and acts on what is
+    /// past it, acts on each once, however the moments it asks at fall and through changes
+    /// of tempo. What else moves a count is in the specification, A clock.
+    pub fn countAt(self: Clock, moment: Moment, every: Every) i64 {
+        const beat: i128 = self.beatAt(moment);
+        return std.math.lossyCast(i64, switch (every) {
+            .bar => @divFloor(beat - self.bar_from, self.signature.bar()),
+            .part => |parts| @divFloor(beat * parts, units.beat),
+        });
+    }
+
+    /// The first moment at which the clock has reached that bar or part; null for one before
+    /// the audio clock began, or past what is counted.
+    pub fn momentOfCount(self: Clock, count: i64, every: Every) ?Moment {
+        return self.momentOf(std.math.cast(Beats, switch (every) {
+            .bar => self.bar_from + @as(i128, count) * self.signature.bar(),
+            .part => |parts| -@divFloor(-@as(i128, count) * units.beat, parts),
+        }) orelse return null);
+    }
+
+    fn tempoOn(self: Clock, since: i128) BeatFrames {
         return if (since < 0) self.before else self.tempo;
     }
 };
@@ -277,6 +307,49 @@ test "ten thousand changes of tempo put a beat within 2^-33 of a frame each of w
         try testing.expect(next.beat >= c.beat);
         c = next;
     }
+}
+
+test "the parts of a beat and the bars a clock has reached, and the first moment of each" {
+    var c: Clock = .begin(.{ .frame = .from(441_000), .part = 777 }, units.beatFramesFromMicroBpm(44_100, 133_333_333));
+    c.signature = .{ .count = 7, .unit = 8, .units_a_beat = 2, .groups = .{ 2, 2, 3, 0, 0, 0, 0, 0 } };
+    c.bar_from = units.beat / 2;
+    // a 24th of a beat is no whole number of micro-beats
+    for ([_]Every{ .{ .part = 24 }, .{ .part = 1 }, .{ .part = 7 }, .bar }) |every| {
+        var n: i64 = -1;
+        while (n < 200) : (n += 1) {
+            const m = c.momentOfCount(n, every).?;
+            try testing.expectEqual(n, c.countAt(m, every));
+            try testing.expectEqual(n - 1, c.countAt(Moment.of(m.fixed() - 1).?, every));
+        }
+    }
+    try testing.expectEqual(c.barAt(.at(999_999)).number, c.countAt(.at(999_999), .bar));
+    try testing.expectEqual(c.momentOf(units.beat), c.momentOfCount(24, .{ .part = 24 }));
+    try testing.expectEqual(@as(?Moment, null), c.momentOfCount(std.math.maxInt(i64), .bar));
+}
+
+test "ticks are each counted once over blocks of any length, through changes of tempo" {
+    var c: Clock = .begin(.at(0), at_120);
+    var last = c.countAt(.at(0), .{ .part = 24 });
+    var seed: u64 = 3;
+    var at: u64 = 0;
+    var ticks: i64 = 0;
+    for (0..20_000) |_| {
+        seed = seed *% 6364136223846793005 +% 1442695040888963407;
+        at += 1 + (seed >> 40) % 300;
+        if (seed >> 60 == 0) c = c.retempo(.at(at), units.beatFramesFromMicroBpm(44_100, @intCast(60_000_000 + (seed >> 33) % 140_000_000))) orelse c;
+        const now = c.countAt(.at(at), .{ .part = 24 });
+        // never more than one in 300 frames at 200 beats a minute, and none taken back
+        try testing.expect(now == last or now == last + 1);
+        ticks += now - last;
+        last = now;
+    }
+    try testing.expectEqual(@divFloor(c.beatAt(.at(at)) * 24, units.beat), ticks);
+}
+
+test "the tempo at a moment is the one before a change until the change" {
+    const c = Clock.begin(.at(0), at_120).retempo(.at(22_050), 2 * at_120).?;
+    try testing.expectEqual(at_120, c.tempoAt(.at(22_049)));
+    try testing.expectEqual(2 * at_120, c.tempoAt(.at(22_050)));
 }
 
 test "a clock a hundred days old is as exact as a new one" {

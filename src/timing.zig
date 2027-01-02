@@ -7,10 +7,14 @@
 //!   sections   where a track's signatures begin, and where in a bar a beat is
 //!   relation   the audio clock against the processor's, and where each stream is on it
 //!   clock      a tempo and a beat at a moment of the audio clock, and its bars
+//!   follow     which deck is master, and which clock each follower follows
+//!   board      the clocks side by side, for the threads that write and read them
 pub const signature = @import("timing/signature.zig");
 pub const sections = @import("timing/sections.zig");
 pub const clock = @import("timing/clock.zig");
 pub const relation = @import("timing/relation.zig");
+pub const follow = @import("timing/follow.zig");
+pub const board = @import("timing/board.zig");
 
 pub const Signature = signature.Signature;
 pub const One = signature.One;
@@ -21,10 +25,14 @@ pub const Clock = clock.Clock;
 pub const Moment = clock.Moment;
 pub const ClockFrames = clock.ClockFrames;
 pub const Relation = relation.Relation;
+pub const Follows = follow.Follows;
+pub const Board = board.Board;
 
 test {
     _ = signature;
     _ = sections;
     _ = clock;
     _ = relation;
+    _ = follow;
+    _ = board;
 }

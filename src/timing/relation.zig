@@ -53,6 +53,20 @@ pub const StreamPlace = struct {
     off: i32,
 };
 
+/// The audio clock as a value to publish: the line, and where each stream is.
+pub fn Audio(comptime streams: usize) type {
+    return struct {
+        line: Line,
+        streams: [streams]struct { number: u32, place: ?StreamPlace },
+
+        /// Where the stream `number` is, null until it is known.
+        pub fn place(self: *const @This(), which: usize, number: u32) ?StreamPlace {
+            const s = &self.streams[which];
+            return if (s.number == number) s.place else null;
+        }
+    };
+}
+
 pub const Shape = struct {
     /// Streams: one a deck.
     streams: usize,
@@ -156,8 +170,14 @@ pub fn Relation(comptime shape: Shape) type {
 
         /// Where the stream `number` is, null until it is known.
         pub fn place(self: *const Self, which: usize, number: u32) ?StreamPlace {
-            const s = &self.streams[which];
-            return if (s.number == number) s.place else null;
+            return self.audio().place(which, number);
+        }
+
+        /// All of it as it is now, for another thread.
+        pub fn audio(self: *const Self) Audio(shape.streams) {
+            var out: Audio(shape.streams) = .{ .line = self.line, .streams = undefined };
+            for (&out.streams, &self.streams) |*to, *s| to.* = .{ .number = s.number, .place = s.place };
+            return out;
         }
 
         fn restart(self: *Self, which: usize, number: u32, edge: Edge) void {
