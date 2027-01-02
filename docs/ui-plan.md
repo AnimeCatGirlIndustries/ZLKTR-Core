@@ -1,7 +1,7 @@
 # The interface: order of work
 
 **Proposed.** Built of it: in step 3, Core's `ui` for the menu, the browser, the decks'
-panels and the pairing box, with ZLKTR-XZ's controls step as its caller; in step 4, the pointer:
+panels, the pairing box, a question's box and a tool's progress, with ZLKTR-XZ's controls step as its caller; in step 4, the pointer:
 ZLKTR-XZ's reader of pointing devices and Core's selection, which they move; in step 6,
 ZLKTR-XZ's lights module as the writer of the erp controller's lights and the LEDs. The work that takes the projects from
 what [the audit](ui-audit.md) found to the contracts in [spec/ui.md](spec/ui.md),
@@ -114,7 +114,7 @@ Core, then ZLKTR-XZ.
 ### 3. The model in Core
 
 Core, then ZLKTR-XZ. Built: `ui.Model`, `ui.Input`, `ui.Effect` and `ui.step` for the
-menu, the browser, the decks' panels and the pairing box, one function from a place to a
+menu, the browser, the decks' panels, the pairing box, a question's box and a tool's progress, one function from a place to a
 target (`scene.targets.at`), and ZLKTR-XZ's step giving its controls' actions and its
 touches to them ([spec/ui.md](spec/ui.md)). Left:
 

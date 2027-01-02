@@ -15,6 +15,7 @@ pub const questioned = model.questioned;
 pub const unanswered = model.unanswered;
 pub const questionTakes = model.questionTakes;
 pub const progressed = model.progressed;
+pub const progressTakes = model.progressTakes;
 pub const browsed = model.browsed;
 pub const focused = model.focused;
 pub const Target = @import("ui/target.zig").Target;
