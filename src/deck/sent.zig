@@ -79,7 +79,7 @@ pub fn Of(comptime Loaded: type) type {
             /// The deck holds nothing from here.
             unload,
             /// TEMPO RESET pressed: what it does goes by the lock and by SHIFT as the deck
-            /// holds it (docs/spec/deck.md, "The tempo").
+            /// holds it (docs/spec/deck.md, "The tempo's range").
             tempo_reset,
             /// IN went down: the loop's start where the deck is (zlktr-xz's deck spec, "Cues and
             /// loops"). The deck holds the key down until `loop_in_up`: held its time it is a

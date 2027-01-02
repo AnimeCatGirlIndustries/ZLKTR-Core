@@ -399,6 +399,11 @@ and sends a kept one back as `tempo_range_kept`.
 | `slide` | the slider writes the tempo (not locked, caught) | the tempo is the slider's share of the range: `control.tempo.over(range, place)` |
 | `slide` | locked | the place is kept and the tempo stays |
 | `slide` | not caught | the place is kept; the slider catches the tempo when what it asks over the range reaches or passes it, and writes from there |
+| `tempo_reset` | locked | unlocked, the tempo kept |
+| `tempo_reset` | not locked, SHIFT down | locked: the slider moves nothing |
+| `tempo_reset` | not locked, SHIFT up | the tempo is 0 |
+| `tempo_reset`, unlocking or to 0 | the slider stands on the tempo: what it asks over the range is the tempo | it has met it, so it writes the tempo from there, whichever way it goes, and `tempo_range` takes it along |
+| `tempo_reset`, unlocking or to 0 | it stands elsewhere, or was never read | not caught |
 | `tempo_range` | any | the range is the next in the list, the first after the last |
 | `tempo_range` | the slider writes the tempo and has been read | the tempo is at once the same share of the new range: a playing motor at the tempo's step is at the new one's, an exact step, from its next block |
 | `tempo_range` | not caught | the slider catches the tempo if what it asks over the new range is on the tempo, or the other side of it from what it asked over the old: then the tempo is what it asks. Else the tempo stays |
@@ -641,6 +646,11 @@ themselves it publishes from its `Marks` when one changes, not every block.
   across a load: whether a load turns it off is open for physical testing. Whether a
   hot cue played with SLIP on should leave the cue point where it was (it goes with the
   deck to the point, as without slip) is open too.
+- **A slider's noise at an unlock.** A slider stands on the tempo when it asks exactly that. The
+  XDJ-XZ's controller tells a slider's change only past 24 of its 16,368 readings, so one left alone
+  reads the same at the unlock as at the lock while its noise stays inside that. Whether it ever
+  leaves it is not measured: a slider off its centre, left alone on the unit, its told changes
+  counted. One that did would have the tempo to catch again, and a move away from it does not catch it.
 - **Reverse, what is not built.** The loop keys' rules in reverse and a jump that waits for
   the next beat the way the deck travels ([deck-transport.md](deck-transport.md), "Reverse").
 - **Where a point set on a deck is kept.** A deck's edits live in its `Marks` until the
