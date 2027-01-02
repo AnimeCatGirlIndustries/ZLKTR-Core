@@ -209,9 +209,10 @@ pub fn Detail(comptime rows: u32, comptime chunk_frames: u32) type {
         /// The playhead is in row `row` and the display shows `sight` beside it: the window
         /// moves before a row in sight is outside it, to have as many of its rows out of sight
         /// one side as the other. It moves when a side has less than a quarter of that left: a row
-        /// is gained before it comes into sight, and a loop that is played round, shorter than
-        /// what the playhead may go between two moves, finds its rows still there. True when it moved: the rows it
-        /// gained are to be made from the chunks there are (`wants`, `chunk`).
+        /// is gained before it comes into sight, and a loop shorter than what the playhead may go
+        /// between two moves finds its rows still there once it has been round: the first jump back
+        /// may move the window. True when it moved: the rows it gained are to be made from the
+        /// chunks there are (`wants`, `chunk`).
         pub fn follow(self: *Self, row: u32, sight: Sight) bool {
             if (self.frames == 0) return false;
             const shown = sight.behind + 1 + sight.ahead;
@@ -676,11 +677,11 @@ test "played on, the window moves while the rows just out of sight are still in 
     }
 }
 
-test "a loop played round finds the rows it jumps back to in the window: every length to 902 rows, 4.51 s" {
+test "a loop that has been round finds the rows it jumps back to in the window: every length to 904 rows, 4.52 s" {
     const Lane = Detail(2048, 4096);
     const sight = lane_sight;
     const in = 3_000;
-    for (1..903) |len| {
+    for (1..905) |len| {
         var b: Lane = .{};
         b.begin(44_100 * 100, 44_100, 0);
         // round once, the first jump to it from far away

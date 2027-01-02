@@ -160,7 +160,7 @@ never swings, a column of no frame and a track of none; a sample that is not a n
 In `src/audio/waveform.zig`: a peak as a column's byte; an overview's chunks in order, out of order
 and across columns, a track shorter than its columns, of no frames and past 32 bits of frames; a
 detail row in one chunk and across two, chunks out of order and twice, the window moved, every row in sight of a
-playhead played on, back and jumped held by the window and gained before it comes into sight, a loop played round finding the rows it jumps back to, rows
+playhead played on, back and jumped held by the window and gained before it comes into sight, a loop that has been round finding the rows it jumps back to, rows
 past the track's end, a window begun at a later row, rows of 221 and 220 frames with a chunk's edge inside one, and a window's rows the same as a whole track's at four rates.
 
 ## Open
