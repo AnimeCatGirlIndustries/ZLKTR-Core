@@ -227,11 +227,35 @@ pub fn Of(comptime N: type) type {
 
         const loading = "LOADING";
         const not_loaded = "NOT LOADED";
-        /// What a press that did nothing wants.
-        const said_words: std.enums.EnumArray(Said, []const u8) = .init(.{
-            .none = "",
-            .keep_stop = "KEEP STOP DOWN TO EJECT",
-        });
+        /// What is said of a press that did nothing.
+        fn saidWords(said: Said) []const u8 {
+            return switch (said) {
+                .none => "",
+                .keep_stop => "KEEP STOP DOWN TO EJECT",
+                .stuck => "DRIVE STUCK: LEAVE IT IN",
+                .refused => |why| switch (why) {
+                    .no_track => "LOAD A TRACK FIRST",
+                    .no_grid => "NO BEAT GRID",
+                    .grid_to_come => "NO BEAT GRID YET",
+                    .must_play => "START THE DECK FIRST",
+                    .nothing_there => "NOTHING THERE",
+                    .stored_already => "ALREADY STORED",
+                    .full => std.fmt.comptimePrint("ALL {d} USED: DELETE ONE", .{core.model.points.loops}),
+                    .too_short => "LOOP TOO SHORT",
+                    .out_of_track => "LOOP LEAVES THE TRACK",
+                    .moved => "THE JOG IS MOVING IT",
+                    .unreadable => "CAN'T READ THAT PART",
+                },
+            };
+        }
+        /// Each that there is.
+        const every_said = blk: {
+            const whys = std.enums.values(core.deck.model.Refused);
+            var every: [2 + whys.len]Said = undefined;
+            every[0..2].* = .{ .keep_stop, .stuck };
+            for (every[2..], whys) |*said, why| said.* = .{ .refused = why };
+            break :blk every;
+        };
         /// Characters of the cue's line at most: CUE, a space, and a time of an hour at most to the
         /// hundredth (`60:00.00`).
         const cue_chars = "CUE 60:00.00".len;
@@ -247,7 +271,7 @@ pub fn Of(comptime N: type) type {
         comptime {
             // the third line at its widest is LOADING, a space and the rest of the line a name
             std.debug.assert(loading.len + 1 + (text_w - (loading.len + 1) * face.advance) / face.advance == text_w / face.advance);
-            for (said_words.values) |word| std.debug.assert(word.len * face.advance <= text_w);
+            for (every_said) |said| std.debug.assert(saidWords(said).len * face.advance <= text_w);
         }
 
         /// The frame for these decks, written into `list` from nothing; `blink_on`, the screen's one
@@ -264,7 +288,7 @@ pub fn Of(comptime N: type) type {
                 const second = b.y + 2 * pad + face.line;
                 const third = b.y + third_line;
                 // what a press that did nothing wants has the third line for its while
-                const says = said_words.get(deck.said);
+                const says = saidWords(deck.said);
                 if (says.len != 0) list.text(&face.face, x, third, says, text_w, palette.chosen, whole);
                 var why: [core.Refusal.max_word_bytes]u8 = undefined;
                 // a deck that holds no track says only what is asked of it: the file it loads, dim,
@@ -955,6 +979,19 @@ pub fn Of(comptime N: type) type {
                     try testing.expectEqualStrings(name, bandLine(&list, .left, pad, &buf));
                     try testing.expectEqualStrings("", bandLine(&list, .right, third_line, &buf));
                 }
+            }
+        }
+
+        test "each that is said of a press that did nothing has words of its own, whole on the line" {
+            for (every_said, 0..) |said, n| {
+                var list: List = .{};
+                build(&list, &.{ .{ .said = said }, .{} }, true);
+                var buf: [64]u8 = undefined;
+                var wanted: [64]u8 = undefined;
+                const words = saidWords(said);
+                const gaps = std.mem.replace(u8, words, " ", "", &wanted);
+                try testing.expectEqualStrings(wanted[0 .. words.len - gaps], bandLine(&list, .left, third_line, &buf));
+                for (every_said[0..n]) |other| try testing.expect(!std.mem.eql(u8, saidWords(other), words));
             }
         }
 

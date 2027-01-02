@@ -4,6 +4,7 @@
 const std = @import("std");
 const constants = @import("../constants.zig");
 const keys = @import("keys.zig");
+const Refused = @import("../deck/model.zig").Refused;
 const units = @import("../units.zig");
 
 /// What a control or a key asks of the interface.
@@ -81,7 +82,7 @@ pub const Input = extern struct {
     of: Of,
 
     /// A tick says only that it is as late as its time.
-    pub const What = enum(u8) { action, touch, motion, button, wheel, device, key, tick };
+    pub const What = enum(u8) { action, touch, motion, button, wheel, device, key, tick, deck_refused };
 
     /// Which field stands is `what`'s to say.
     pub const Of = extern union {
@@ -92,6 +93,7 @@ pub const Input = extern struct {
         wheel: Wheel,
         device: Device,
         key: Pressed,
+        deck_refused: Refusal,
         /// All of it, so that no byte of an input is padding left unwritten.
         bytes: [12]u8,
     };
@@ -124,6 +126,10 @@ pub const Input = extern struct {
     /// still down, told again by its keyboard.
     pub const Pressed = extern struct { key: keys.Key, with: keys.With = .{}, down: bool = true, repeat: bool = false };
 
+    /// A press that a deck's state refused, by the deck's number, and why. It is no hand's input
+    /// to the interface: only what that deck's band says follows from it.
+    pub const Refusal = extern struct { deck: u8, why: Refused };
+
     /// An input of the kind `what` that happened at `at`.
     pub fn happened(at: units.MonoNs, comptime what: What, value: @FieldType(Of, @tagName(what))) Input {
         var input: Input = .{ .at = at, .what = what, .of = .{ .bytes = @splat(0) } };
@@ -139,7 +145,7 @@ pub const Input = extern struct {
 
 comptime {
     std.debug.assert(@sizeOf(Input) == constants.ui.input_bytes);
-    for (.{ Input, Input.Asked, Input.Place, Input.Touch, Input.Motion, Input.Clicked, Input.Wheel, Input.Device, Input.Pressed }) |T| @import("layout.zig").whole(T);
+    for (.{ Input, Input.Asked, Input.Place, Input.Touch, Input.Motion, Input.Clicked, Input.Wheel, Input.Device, Input.Pressed, Input.Refusal }) |T| @import("layout.zig").whole(T);
     std.debug.assert(@offsetOf(Input, "what") == 8);
     std.debug.assert(@offsetOf(Input, "of") == 12);
     std.debug.assert(@sizeOf(Input.Motion) == 8 and @offsetOf(Input.Motion, "dy") == 4);
@@ -191,6 +197,13 @@ test "a tick is its time, its tag and nothing after" {
     const ticked: Input = .tick(.from(9));
     try testing.expectEqual(@as(u64, 9), ticked.at.value());
     try testing.expectEqualSlices(u8, &(.{7} ++ @as([15]u8, @splat(0))), tail(&ticked));
+}
+
+test "a deck's refusal is its tag, three bytes of nothing, the deck and why, and nothing after; each reason is its number" {
+    const refused: Input = .happened(.from(1), .deck_refused, .{ .deck = 1, .why = .grid_to_come });
+    try testing.expectEqualSlices(u8, &(.{ 8, 0, 0, 0, 1, 2 } ++ @as([10]u8, @splat(0))), tail(&refused));
+    const numbers = [_]Refused{ .no_track, .no_grid, .grid_to_come, .must_play, .nothing_there, .stored_already, .full, .too_short, .out_of_track, .moved, .unreadable };
+    try testing.expectEqualSlices(Refused, &numbers, std.enums.values(Refused));
 }
 
 test "a key's input is its tag, three bytes of nothing, its key, its modifiers a bit each, down and a repeat; each key is its number" {

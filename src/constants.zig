@@ -423,7 +423,7 @@ pub const ui = struct {
     /// How long a socket's STOP key is kept down before that socket's drive is let go, in
     /// milliseconds: the unit's user manual has two seconds.
     pub const eject_hold_ms = 2_000;
-    /// How long a deck's band says what a press that did nothing wants, in milliseconds.
+    /// How long a deck's band says what a press that did nothing wants, or why, in milliseconds.
     /// PROVISIONAL: a first value for the owner's eye on the unit.
     pub const refusal_ms = 1_000;
     /// How long BACK is kept down in the browser before its first page, the sources, is asked

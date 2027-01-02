@@ -156,7 +156,6 @@ Built: one model, its inputs, its effects and its step for the menu, the browser
 | No program asks [a question](spec/question.md) | the player's first | its tests; the display area |
 | A row is a folder, a file, a drive or a desktop | [pages that are not files](spec/ui-rest.md#pages-that-are-not-files), and a row's three cells, with the first such page | Core's tests; the drive area |
 | Two threads copy the browser's page, and one needs its summary alone | the disk thread publishes the summary beside it | the drive area |
-| A refused press is not shown | a short word on that deck, by [`deck_refused`](spec/ui-rest.md#inputs) | Core's tests; the display area |
 
 ### Step 4: a pointer and a keyboard
 

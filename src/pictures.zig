@@ -137,6 +137,7 @@ const cases = [_]Case{
     .{ .name = "decks", .decks = both },
     .{ .name = "decks-loop-and-hot-cues", .decks = .{ marked, paused } },
     .{ .name = "decks-loading-and-refused", .decks = .{ with(playing, .{ .next = @as(Scene.decks.Next, .{ .loading = "third track.wav" }) }), .{ .next = .{ .refused = .no_stick } } } },
+    .{ .name = "decks-refused", .decks = .{ with(playing, .{ .said = @as(core.ui.Said, .{ .refused = .full }) }), with(paused, .{ .said = @as(core.ui.Said, .{ .refused = .out_of_track }) }) } },
     .{ .name = "browser-stop-let-go", .decks = .{ with(playing, .{ .said = .keep_stop }), with(paused, .{ .said = .keep_stop }) }, .browser = .{ .selection = .{}, .page = &.{ .rows = &device_rows } } },
     .{ .name = "panel", .decks = both, .panels = .{ .{ .overlay = whole_panel }, .{} } },
     .{ .name = "panel-mark", .decks = both, .panels = .{ .{ .overlay = whole_panel }, .{} }, .mark = .{ .kind = .part, .index = @backingInt(Scene.targets.Part.turntable) } },

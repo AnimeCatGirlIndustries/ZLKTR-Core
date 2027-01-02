@@ -52,7 +52,7 @@ What the caller hands in by name, since it is too large for a ring, or is a valu
 | `paired` | whether a pairing code stands, and when the last one ended |
 | `adjusted` | that a deck's own control changed its brake, start or lift: its panel opens or stays up |
 | `unheld` | that what a control did is not known: [its hold](#holds) ends |
-| `used` | whether a source's drive is `in_use`, as [`Standing.use()`](browser.md) says it: one being let go is not. The source is one of the two, or it is the caller's fault |
+| `stands` | how a source's drive [stands](browser.md): one present whose eject was asked is `leaving`. The source is one of the two, or it is the caller's fault |
 | `questioned`, `unanswered` | [a question](question.md) |
 | `progressed` | [a tool's progress](progress.md) |
 
@@ -70,6 +70,7 @@ program's reader took it. A window system's time of an event is never used.
 | `button` | `primary`, `secondary` or `middle`, down or up |
 | `wheel` | notches, positive towards a list's end |
 | `device` | a kind, present or gone. Gone is said of any that goes, and then present again while another of its kind is there, since the model does not keep which of them held a button. A pointer that goes lets go the secondary button if it was held, which is no click; one that comes changes nothing |
+| `deck_refused` | a press that a deck's state refused: the deck's number, and [why](deck.md). It is no hand's input here, as its press went to the deck: only what [that deck's band says](#a-press-that-did-nothing) follows from it |
 | `tick` | the time, and no more: it ends neither the selection's mark nor a roll begun. A caller with a period of its own sends one each period |
 
 An input is `ui.input_bytes` long, every byte of it written, so that it crosses a ring or a language boundary as it is. Each integer is in the machine's byte order, signed where it says so:
@@ -77,7 +78,7 @@ An input is `ui.input_bytes` long, every byte of it written, so that it crosses 
 | Offset | Size | Is |
 |---|---|---|
 | 0 | 8 | `at`, its time in nanoseconds |
-| 8 | 1 | `what`: 0 `action`, 1 `touch`, 2 `motion`, 3 `button`, 4 `wheel`, 5 `device`, 6 `key`, 7 `tick` |
+| 8 | 1 | `what`: 0 `action`, 1 `touch`, 2 `motion`, 3 `button`, 4 `wheel`, 5 `device`, 6 `key`, 7 `tick`, 8 `deck_refused` |
 | 9 | 3 | 0 |
 | 12 | 12 | what it carries, below; 0 after it |
 
@@ -101,6 +102,8 @@ An input is `ui.input_bytes` long, every byte of it written, so that it crosses 
 | | 13 | 1 | the modifiers, a bit each: 1 `shift`, 2 `control`, 4 `alt`, 8 `super` |
 | | 14 | 1 | 1 down, 0 up |
 | | 15 | 1 | 1 for a repeat |
+| `deck_refused` | 12 | 1 | the deck's number |
+| | 13 | 1 | why, by its place in `deck.model.Refused` from 0 |
 
 ### The model
 
@@ -115,7 +118,7 @@ An input is `ui.input_bytes` long, every byte of it written, so that it crosses 
 | `panels` | each deck's brake, start and lift panel: when it last began to grow, and when it was last adjusted. `scene.overlay_times` reads both, so the model and the drawing agree on when it is whole. Opened or kept up by a press or a finger moving on its opener or on the whole panel, by the selection pressed or moved on it, and by the deck's own control (`ui.adjusted`); put away by `back` with the selection on it. Its parts are pressed only while it is whole; until then a place on it is what is beneath. A part's press is an effect: what it changes, and whether the panel is locked, is the deck's |
 | `pairing` | whether a code stands, and when the last one ended (`ui.paired`). The box is up while one does and `pairing_said_ns` after, and takes every press on it. An end later than the time it is read at counts as just come: the two times may be two threads'. CANCEL is an effect only while a code stands |
 | `ejecting` | each source's [hold](#holds) for its eject: when its control went down, and 0 while none is running |
-| `in_use` | the sources whose drive is in use, a bit each (`ui.used`) |
+| `drives` | how each source's drive stands (`ui.stands`) |
 | `notices` | for each deck, what its band says of [a press that did nothing](#a-press-that-did-nothing), and since when |
 | `leaving` | the [hold](#holds) of `back`: when it went down and asked for the folder above, and 0 while none is running |
 | `no_decks` | the program has [no decks](#a-program-with-no-decks), which it says once, before the first input |
@@ -169,7 +172,7 @@ At most `ui.effects_most` an input. No input makes more: one that did stops at t
 | `page_next`, `page_previous` | in the browser the folder's next page or its last, asked of its holder, and nothing under the pairing box; in the menu the selection moved by as many rows as are in sight; nothing with the decks alone |
 | `back` | [kept up](#holds) for `constants.ui.back_hold_ms` after a press that asked for the folder above, the browser's first page, the sources. At the press, one step back, the first of these that applies: a pairing code that stands given up, as its CANCEL does; the panel the selection is on put away; in the browser the folder above, and on its first page the browser closed as its CLOSE does; the menu closed. Nothing while the pairing box says why a code ended, which goes by itself. Before all of these: a question's CANCEL, and the way out of a progress that has ended |
 | `home` | the decks, whatever is over them; with the decks alone, nothing. In [a program with no decks](#a-program-with-no-decks) the menu, whatever is over it |
-| `eject_first`, `eject_second` | [kept up](#holds) for `constants.ui.eject_hold_ms`, the first or the second source's drive is let go, as the browser's EJECT does, whatever is in sight: under a box and a progress too, since it acts on nothing that they cover. A press that is shorter does nothing, and with that drive in use [says so](#a-press-that-did-nothing) |
+| `eject_first`, `eject_second` | [kept up](#holds) for `constants.ui.eject_hold_ms`, the first or the second source's drive is let go, as the browser's EJECT does, whatever is in sight: under a box and a progress too, since it acts on nothing that they cover. A press that is shorter does nothing, and where that drive would be let go or is stuck [says so](#a-press-that-did-nothing) |
 | `source_first`, `source_second` | the browser put up on the first or the second source, at its first level, or at the sources where that one is not there; with the browser up already, the same. Nothing while a browser that is up awaits a page, under a question and a progress, and with no decks |
 
 ### Keys
@@ -211,14 +214,14 @@ Of `eject_first`, `eject_second` and `back`, whose press acts too.
 
 ### A press that did nothing
 
-A deck's band says for `constants.ui.refusal_ms` what such a press wants: one of `ui.Said`, whose place is [the scene's](scene.md) and whose words are
+A deck's band says for `constants.ui.refusal_ms` what such a press wants, or why it did nothing: one of `ui.Said`, whose place is [the scene's](scene.md) and whose words are
 in `src/scene/decks.zig`. The last one stands for its whole time, and takes the place of one before it. A time before the press counts as the press's own.
 
 | Said | When | On |
 |---|---|---|
-| `keep_stop` | `eject_first` or `eject_second` came up before its time, with that source's drive in use (`ui.used`). Not where `ui.unheld` ended the hold | both decks, as it is about neither |
-
-What a deck refuses is not said yet: [`deck_refused`](ui-rest.md#inputs).
+| `keep_stop` | `eject_first` or `eject_second` came up before its time, with that source's drive `present` (`ui.stands`): one that it would let go. Not where `ui.unheld` ended the hold | both decks, as it is about neither |
+| `stuck` | the same came up before its time with that source's drive `stuck`, or its time came. The eject is asked all the same, and its holder does nothing with it | both decks |
+| `refused` | `deck_refused`, with its reason | the deck that refused |
 
 ### A page of the browser
 

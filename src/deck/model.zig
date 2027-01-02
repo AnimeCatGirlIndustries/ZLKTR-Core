@@ -565,7 +565,7 @@ pub const Cut = enum {
 };
 
 /// Why the deck's state refused a press: counted, and nothing changed.
-pub const Refused = enum {
+pub const Refused = enum(u8) {
     /// The deck is empty.
     no_track,
     /// Its track has no beat's length.

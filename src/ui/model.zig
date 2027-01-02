@@ -10,6 +10,8 @@ const Input = @import("input.zig").Input;
 const keys = @import("keys.zig");
 const Listing = @import("browser.zig").Listing;
 const Said = @import("said.zig").Said;
+const Refused = @import("../deck/model.zig").Refused;
+const Standing = @import("../browser.zig").Standing;
 const Showing = @import("target.zig").Showing;
 const Target = @import("target.zig").Target;
 const Way = @import("target.zig").Way;
@@ -152,9 +154,7 @@ pub const Model = extern struct {
     /// input showed the mark on its button.
     progress: Showing.Progress = .none,
     progress_marked: bool = false,
-    /// The sources whose drive is in use, a bit each by the source's number, as its holder last
-    /// said it.
-    in_use: u8 = 0,
+    _: u8 = 0,
     /// Each deck's, by the deck's number.
     panels: [decks]Panel = @splat(.{}),
     pairing: Pairing = .{},
@@ -170,11 +170,30 @@ pub const Model = extern struct {
     leaving: units.MonoNs = .from(0),
     /// What each deck's band says of a press that did nothing, by the deck's number: the last.
     notices: [decks]Notice = @splat(.{}),
+    /// How each source's drive stands, by the source's number, as its holder last said it.
+    drives: [source_count]Standing = @splat(.absent),
+    _end: [6]u8 = @splat(0),
 
     const Notice = extern struct {
         at: units.MonoNs = .from(0),
-        said: Said = .none,
-        _: [7]u8 = @splat(0),
+        what: Said.What = .none,
+        /// Of `refused` alone.
+        why: Refused = .no_track,
+        _: [6]u8 = @splat(0),
+
+        fn of(at: units.MonoNs, word: Said) Notice {
+            return switch (word) {
+                .refused => |why| .{ .at = at, .what = .refused, .why = why },
+                else => .{ .at = at, .what = word },
+            };
+        }
+
+        fn said(notice: *const Notice) Said {
+            return switch (notice.what) {
+                .refused => .{ .refused = notice.why },
+                inline else => |what| what,
+            };
+        }
     };
 
     pub const decks = 2;
@@ -657,6 +676,8 @@ pub const Model = extern struct {
             if (since.value() == 0 or at.value() -| since.value() < eject_ns) continue;
             since.* = .from(0);
             effects.add(.asked(.eject_source, .{ .row = @intCast(source) }));
+            // its holder does nothing with it then
+            if (model.drives[source] == .stuck) model.notices = @splat(.of(at, .stuck));
         }
         if (model.leaving.value() == 0 or at.value() -| model.leaving.value() < back_ns) return;
         // the folder above was asked for as it went down: its page comes before another is asked
@@ -686,7 +707,11 @@ pub const Model = extern struct {
                 const source = @intFromBool(asked.action == .eject_second);
                 const since = &model.ejecting[source];
                 // let go before its time: what it wants is about neither deck, so both say it
-                if (asked.value == 0 and since.value() != 0 and model.in_use >> source & 1 != 0) model.notices = @splat(.{ .at = at, .said = .keep_stop });
+                if (asked.value == 0 and since.value() != 0) switch (model.drives[source]) {
+                    .present => model.notices = @splat(.of(at, .keep_stop)),
+                    .stuck => model.notices = @splat(.of(at, .stuck)),
+                    .absent, .checking, .refused, .mounting, .leaving, .ejected => {},
+                };
                 since.* = if (asked.value != 0) at else .from(0);
                 return;
             },
@@ -815,21 +840,22 @@ comptime {
     for (.{ Focus, Panel, Pairing, Asking, Question, Model.Notice, Model }) |T| @import("layout.zig").whole(T);
     std.debug.assert(@sizeOf(Model) <= constants.ui.model_most_bytes);
     // its size and each field's place, in bytes: a layout that moves one fails here
-    std.debug.assert(@sizeOf(Model) == 192);
+    std.debug.assert(@sizeOf(Model) == 200);
     std.debug.assert(@offsetOf(Model, "over") == 0);
     std.debug.assert(@offsetOf(Model, "tab") == 1);
     std.debug.assert(@offsetOf(Model, "scroll") == 2);
     std.debug.assert(@offsetOf(Model, "beneath") == 3);
     std.debug.assert(@offsetOf(Model, "tab_rows") == 4);
     std.debug.assert(@offsetOf(Model, "browser") == 12);
-    std.debug.assert(@offsetOf(Model, "no_decks") == 36 and @offsetOf(Model, "progress") == 37 and @offsetOf(Model, "progress_marked") == 38 and @offsetOf(Model, "in_use") == 39);
+    std.debug.assert(@offsetOf(Model, "no_decks") == 36 and @offsetOf(Model, "progress") == 37 and @offsetOf(Model, "progress_marked") == 38);
     std.debug.assert(@offsetOf(Model, "panels") == 40);
     std.debug.assert(@offsetOf(Model, "pairing") == 72);
     std.debug.assert(@offsetOf(Model, "focus") == 88 and @sizeOf(Focus) == 16);
     std.debug.assert(@offsetOf(Model, "question") == 104 and @sizeOf(Question) == 24 and @sizeOf(Asking) == 24);
     std.debug.assert(@offsetOf(Model, "progress_at") == 128);
     std.debug.assert(@offsetOf(Model, "ejecting") == 136 and @offsetOf(Model, "leaving") == 152);
-    std.debug.assert(@offsetOf(Model, "notices") == 160 and @sizeOf(Model.Notice) == 16 and @offsetOf(Model.Notice, "said") == 8);
+    std.debug.assert(@offsetOf(Model, "notices") == 160 and @sizeOf(Model.Notice) == 16 and @offsetOf(Model.Notice, "what") == 8 and @offsetOf(Model.Notice, "why") == 9);
+    std.debug.assert(@offsetOf(Model, "drives") == 192);
 }
 
 /// The model after one input. `S` is the scene at the target's layout, whose targets say
@@ -841,7 +867,15 @@ pub fn step(comptime S: type, model: *Model, input: *const Input, effects: *Effe
     effects.count = 0;
     model.held(S, input.at, effects);
     // a tick is no hand's: the mark and a roll begun stay as they are
-    if (input.what == .tick) return;
+    switch (input.what) {
+        .tick => return,
+        .deck_refused => {
+            const refusal = input.of.deck_refused;
+            model.notices[refusal.deck] = .of(input.at, .{ .refused = refusal.why });
+            return;
+        },
+        else => {},
+    }
     const focus = &model.focus;
     model.settle(S, input.at);
     // a roll goes on from wherever anything else put the selection
@@ -891,7 +925,7 @@ pub fn step(comptime S: type, model: *Model, input: *const Input, effects: *Effe
             focus.held = false;
             focus.moved = false;
         },
-        .tick => unreachable,
+        .tick, .deck_refused => unreachable,
     }
 }
 
@@ -1015,20 +1049,19 @@ pub fn unheld(model: *Model, action: Action) void {
     }
 }
 
-/// Whether a source's drive is in use, as `browser.Standing.use` says it (one being let go is
-/// not): from the drives' holder, when it changes. `source` is less than `Model.source_count`.
-pub fn used(model: *Model, source: u8, in_use: bool) void {
+/// How a source's drive stands: from the drives' holder, when it changes. `source` is less than
+/// `Model.source_count`.
+pub fn stands(model: *Model, source: u8, standing: Standing) void {
     std.debug.assert(source < Model.source_count);
-    const bit = @as(u8, 1) << @intCast(source);
-    if (in_use) model.in_use |= bit else model.in_use &= ~bit;
+    model.drives[source] = standing;
 }
 
 /// What a deck's band says at a time of a press that did nothing. `deck` is less than
 /// `Model.decks`. A time before the press, as a reader on another thread may have, counts as
 /// the press's own.
 pub fn said(model: *const Model, deck: u8, at: units.MonoNs) Said {
-    const notice = model.notices[deck];
-    return if (at.value() -| notice.at.value() < notice_ns) notice.said else .none;
+    const notice = &model.notices[deck];
+    return if (at.value() -| notice.at.value() < notice_ns) notice.said() else .none;
 }
 
 const notice_ns = constants.ui.refusal_ms * std.time.ns_per_ms;
@@ -2820,10 +2853,10 @@ test "a hold whose time was up before its control came up acts though no tick ca
     try testing.expectEqual(0, ticked(&model, 9 * hold_ns).count);
 }
 
-test "a source's eject let go before its time says on both decks that it is to be kept down, for a while and only while that source's drive is in use; one that acted, or whose control is not known to be down, says nothing" {
+test "a source's eject let go before its time says on both decks that it is to be kept down, for a while and only while that source has a drive that it would let go; one that acted, or whose control is not known to be down, says nothing" {
     for ([_]Action{ .eject_first, .eject_second }, 0..) |action, source| {
         var model: Model = .{ .over = .browser };
-        used(&model, @intCast(source), true);
+        stands(&model, @intCast(source), .present);
         try testing.expectEqual(0, ask(&model, 5, action, 1).count);
         try testing.expectEqual(Said.none, said(&model, 0, .from(5)));
         try testing.expectEqual(0, ask(&model, 9, action, 0).count);
@@ -2856,12 +2889,53 @@ test "a source's eject let go before its time says on both decks that it is to b
         _ = ask(&model, unknown + 1, action, 0);
         try testing.expectEqual(Said.none, said(&model, 0, .from(unknown + 1)));
 
-        // the other source's drive in use is not this one's
-        used(&model, @intCast(source), false);
-        used(&model, @intCast(1 - source), true);
-        _ = ask(&model, unknown + 2, action, 1);
-        _ = ask(&model, unknown + 3, action, 0);
-        try testing.expectEqual(Said.none, said(&model, 0, .from(unknown + 3)));
+        // one that it would not let go, whatever the other source's is
+        stands(&model, @intCast(1 - source), .present);
+        for ([_]Standing{ .absent, .checking, .refused, .mounting, .leaving, .ejected }) |standing| {
+            stands(&model, @intCast(source), standing);
+            _ = ask(&model, unknown + 2, action, 1);
+            _ = ask(&model, unknown + 3, action, 0);
+            try testing.expectEqual(Said.none, said(&model, 0, .from(unknown + 3)));
+        }
+    }
+}
+
+test "a source's eject with its drive stuck says so on both decks: as it is let go before its time, and at its time while it is kept down" {
+    for ([_]Action{ .eject_first, .eject_second }, 0..) |action, source| {
+        var model: Model = .{};
+        stands(&model, @intCast(source), .stuck);
+        _ = ask(&model, 5, action, 1);
+        try testing.expectEqual(Said.none, said(&model, 0, .from(5)));
+        _ = ask(&model, 9, action, 0);
+        for (0..Model.decks) |deck| try testing.expectEqual(Said.stuck, said(&model, @intCast(deck), .from(8 + notice_ns)));
+
+        const again = 9 + notice_ns;
+        _ = ask(&model, again, action, 1);
+        _ = ticked(&model, again + hold_ns - 1);
+        try testing.expectEqual(Said.none, said(&model, 0, .from(again + hold_ns - 1)));
+        _ = ticked(&model, again + hold_ns);
+        for (0..Model.decks) |deck| try testing.expectEqual(Said.stuck, said(&model, @intCast(deck), .from(again + hold_ns + notice_ns - 1)));
+        // let go after it, it says nothing more
+        _ = ask(&model, again + hold_ns + notice_ns, action, 0);
+        try testing.expectEqual(Said.none, said(&model, 0, .from(again + hold_ns + notice_ns)));
+    }
+}
+
+test "a press that a deck refused says why on that deck alone, in place of what it said before, and moves nothing else, whatever is up" {
+    for ([_]Model{ .{}, .{ .over = .menu }, .{ .over = .browser } }) |before| {
+        for (std.enums.values(Refused)) |why| {
+            var model = before;
+            stands(&model, 0, .stuck);
+            _ = ask(&model, 1, .eject_first, 1);
+            _ = ask(&model, 2, .eject_first, 0);
+            var kept = model;
+            try testing.expectEqual(0, left(&model, &.happened(.from(7), .deck_refused, .{ .deck = 1, .why = why })).count);
+            try testing.expectEqual(Said.stuck, said(&model, 0, .from(7)));
+            try testing.expectEqual(Said{ .refused = why }, said(&model, 1, .from(6 + notice_ns)));
+            try testing.expectEqual(Said.none, said(&model, 1, .from(7 + notice_ns)));
+            kept.notices[1] = model.notices[1];
+            try testing.expectEqualSlices(u8, std.mem.asBytes(&kept), std.mem.asBytes(&model));
+        }
     }
 }
 

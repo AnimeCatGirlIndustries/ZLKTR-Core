@@ -6,7 +6,7 @@ const Fault = @import("files/op.zig").Fault;
 const Text = @import("text.zig").Text;
 
 /// How a socket's drive stands, from an empty socket to one let go. The words are INFO's.
-pub const Standing = enum {
+pub const Standing = enum(u8) {
     /// Nothing is in the socket.
     absent,
     /// What is in it is being looked at.
