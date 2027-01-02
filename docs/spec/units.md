@@ -1,120 +1,96 @@
 # Units and identities
 
-[`src/units.zig`](../../src/units.zig), [`src/ids.zig`](../../src/ids.zig). Integers only;
-every function is a constant amount of work, reads no clock and allocates nothing. The
-numbers are in [`constants.zig`](../../src/constants.zig).
+Status: Built.
+Source: `src/units.zig`, `src/ids.zig`.
 
-## Audio
+The types of what every program counts in and names things by. What each counts, and why, is in the
+[conventions](../../../docs/specs/conventions.md); who a machine is, in
+[identity](../../../docs/specs/system/identity.md).
 
-| Type | Is |
+## Implements
+
+| Definition | Here |
 |---|---|
-| `Frames` (`u64`) | a position or a length in a file's own audio, at the file's own rate. A frame is one sample a channel |
+| spec:conventions#file-frames "counts of frames of the file's own audio, at the file's own rate" | `Frames` |
+| spec:conventions#engine-frames "each to the nearest frame and exactly, in whole numbers" | `framesAt`. The deck's rate is its program's, and is passed in |
+| spec:conventions#time-own, spec:conventions#time-wall | `MonoNs` and `WallMs`, each a type of its own and no integer that can be added to the other by accident |
+| spec:conventions#beats "a count of millionths of a beat" | `Beats` |
+| spec:conventions#frames-a-beat "a tempo as frames a beat of a stated audio clock" | `BeatFrames` |
+| spec:conventions#bpm-returns "written as frames a beat comes back as itself" | `beatFramesFromMicroBpm`, `microBpmFromBeatFrames` |
+| spec:conventions#colour "It carries no alpha" | `Colour` |
+| spec:system/identity#read-strictly "Sixteen digits, in capitals or not, are a uid" | `Uid.parse` |
+| spec:system/identity#never-told "The address is never sent as an identity" | `controllerUid` gives the uid alone |
 
-A position is never in seconds and never at an engine's rate: a file converted to another
-rate has positions that are no longer its own. **What is stored and sent is always in the
-file's own frames**, so a library means the same on a device that never resamples. A deck
-that converts a file to its engine's rate as it loads it maps a stored position into its own frames as it loads, and
-a position set on the deck back into the file's before it is stored, both through
-`framesAt(frames, from_hz, to_hz)`: the nearest frame, exact in 128-bit integers. From a
-file at a rate at or above the engine's, an engine frame comes back to itself through the
-file's; from one below, it comes back to its nearest, which is then fixed. The engine's
-rate is the deck's, a machine fact, and is passed in.
+## Interfaces
 
-## Bytes
+### Audio
 
-| Type | Is |
+| | |
 |---|---|
-| `Span` (`offset: u64`, `len: u64`) | a run of bytes: `len` of them, the first at `offset`. Whoever gives one says what the offset is from: a file's beginning for a chunk's body, a tag, a PCM file's run of frames or the audio key's region, the region's beginning for one of the key's windows |
+| `Frames` | `u64` |
+| `framesAt(frames, from_hz, to_hz)` | the nearest frame, a half rounded up, exact in 128-bit integers. Neither rate is 0 |
+| `Span` | `offset` and `len`, both `u64`: a run of bytes. Whoever gives one says what the offset is from |
 
-## Time
+### Time
 
-Two kinds. Neither converts to the other, so each is a type of its
-own and not an integer that can be added to another by accident.
-
-| Type | Is | Stored | Sent |
-|---|---|---|---|
-| `MonoNs` | one device's monotonic clock, nanoseconds | never | only beside what relates it to the reader's clock |
-| `WallMs` | milliseconds since the Unix epoch, UTC | yes, optional wherever a device with no clock may write | yes |
-
-| Relation | Function |
+| | |
 |---|---|
-| Two moments on one device | `MonoNs.since`, `MonoNs.after` |
+| `MonoNs` | nanoseconds of one machine's monotonic clock. `since` is 0 when asked backwards; `after` stops at the largest |
+| `WallMs` | milliseconds since the Unix epoch, signed. Optional wherever a machine with no clock may be the writer |
 
-A deck has no wall clock: what dates something on it is another device telling it the time. Time inside
-a session of plays comes with sessions ([tables.md](tables.md#sessions-and-plays), proposed).
+### Musical time
 
-## Musical time
-
-| Type | Is | For |
-|---|---|---|
-| `Beats` (`i64`) | a musical position in micro-beats | every position in beats; `beat` is one |
-| `BeatFrames` (`u64`, 32.32) | a tempo as frames a beat of a stated audio clock | a grid, in the file's frames; a deck, in its stream's |
-| `MicroBpm` (`u32`) | a tempo in millionths of a beat a minute | **derived**: a column to sort by, a screen |
-
-What a deck plays by is a grid, or a `BeatFrames`. `MicroBpm` is exact enough to show and
-to sort by, and is never synced to: a tempo in hundredths of a BPM is 78 parts a million
-off at 128, 28 ms after six minutes.
-
-| Conversion | Exact |
+| | |
 |---|---|
-| `beatFramesFromMicroBpm`, `microBpmFromBeatFrames` | a micro-BPM written to frames a beat comes back as itself |
-| `beatFramesAt(beat_frames, from_hz, to_hz)` | a tempo in frames a beat of a file's audio as frames a beat at an engine's rate, and back; to the nearest |
-| `inRange` | whether a tempo is within the range a clock may have, `min_micro_bpm` to `max_micro_bpm` |
+| `Beats` | `i64`; `beat` is one |
+| `BeatFrames` | `u64`, 32.32 fixed point: a grid's in its file's frames, a deck's in its stream's |
+| `MicroBpm` | `u32`: a column to sort by, a screen |
+| `beatFramesAt(beat_frames, from_hz, to_hz)` | a tempo in frames a beat at one rate as at another, to the nearest |
+| `inRange(micro_bpm)` | whether a clock may have the tempo: `min_micro_bpm` to `max_micro_bpm` |
 
-Vectors: `src/testdata/tempo.txt`, made by `tools/tempo_vectors.py` with exact fractions.
+A tempo of 0 is not one these take.
 
-Nothing that plays or syncs goes through `MicroBpm`.
+### Colour
 
-A machine's own clocks are on its audio clock, so their tempo is a `BeatFrames`, and the
-line that takes a time to a frame is measured ([timing.md](timing.md)). A clock's tempo is
-never made from a `MicroBpm`.
+`Colour` is `0x00RRGGBB` in a `u32` of its own type. `from` drops the top byte of what was stored or
+sent.
 
-**To change** (decided 2026-11-22): `BeatFrames` becomes a type of its own, since it is
-a `u64` in 32.32 and a count of frames passed for it is wrong by a factor of 2^32;
-nothing adds two tempos, so the conversions take and give the type and the 128-bit
-arithmetic stays inside this file's functions. `Beats` stays an alias of `i64`: it is a
-position that the timeline, the follow stage and the grid add, subtract, reduce by the
-quantum and scale every block, and Zig already refuses to mix it with a `u64` without a
-cast. `Frames` and `MicroBpm` become types of their own too. Not yet done; today
-they are aliases.
-
-## Colour
-
-`Colour`: `0x00RRGGBB` in a `u32` of its own type. sRGB as a panel shows it, with no gamma
-handling. The top byte is reserved: written 0, dropped by `Colour.from`, ignored by every
-reader. It is not alpha.
-
-## Identities
+### Identities
 
 | Type | Names | Made by |
 |---|---|---|
-| `Uid` | a row, the same in every library it is copied to: 64 random bits | whoever creates the row, from random bits the caller supplies. The library draws none |
+| `Uid` | a row, the same in every library it is copied to, or a machine: 64 bits | whoever creates the thing, from random bits. This library draws none |
 | `AudioKey` | a file's audio ([audio-key.md](audio-key.md)) | `audio_key.compute` |
 | `Drive` | a drive, by its uid, its volume's serial number and its length: [which drive it is](library.md#2-which-drive-it-is). `Drive.same` is that rule but for its copies | whoever mounted it |
 
-### A controller's uid
+`Uid.text` and `AudioKey.text` are sixteen hexadecimal digits in small letters, the most significant
+first. `Uid.text` and `Uid.parse` are the one rule wherever a uid is written: a `ctl` line, a
+discovery name, 9P's uname and a library's attach name.
 
-`ids.controllerUid(address)`: SHA-256 over the context `"zlktr device uid v1"` (a constant of
-this library) and the unit's Ethernet address, its six bytes in order; the uid is the
-digest's first eight bytes, read little-endian. The serial number is not used. The address is read by
-the deck's supervisor from the boot loader's environment and never leaves the unit; the uid
-does. A unit whose environment lacks the address has no uid, and says so; nothing is
-invented. Vectors: `src/testdata/controller_uid.txt`, made by `tools/controller_uid_vectors.py`
-apart from the code; every address in them is made up.
+### A player's uid
 
-A desktop, a server and any device with no factory identity keep a random `Uid`.
+`controllerUid(address)` takes the six bytes of the unit's Ethernet address and gives what
+[identity](../../../docs/specs/system/identity.md#layout) says. Its context, `zlktr device uid v1`,
+is `constants.device.uid_context`.
 
-A `Uid` as text is sixteen hexadecimal digits, most significant first, wherever one is
-written: a `ctl` line, a discovery name and its `uid` pair, 9P's uname and a library's attach name. `Uid.text` writes them in lower
-case. `Uid.parse` takes exactly sixteen digits of either case and nothing else: no sign,
-prefix, separator or space. These two are the rule for every program; Core's own writers and readers use them.
+## Behaviour
 
-`AudioKey.text` is the key as sixteen lower-case hexadecimal digits, most significant
-first.
+Every function is exact in integers and rounds to the nearest. None takes or gives a float, and a
+result too large for its type is the largest.
 
-## Gaps
+## Limits and budgets
 
-| Gap |
-|---|
-| A musical key's cases and their order are not chosen ([open.md](../open.md), O7) |
-| A controller's uid can be searched back to its Ethernet address (the maker's three bytes are known, the rest are 24 bits); the address is in every frame the deck sends on its network anyway, and the deck's rule is about not publishing it |
+Each is a constant amount of work, reads no clock and allocates nothing.
+
+## How it is checked
+
+`src/testdata/tempo.txt`, made by `tools/tempo_vectors.py` with exact fractions, and
+`src/testdata/controller_uid.txt`, made by `tools/controller_uid_vectors.py`: both apart from the
+code, every address in them made up. The tests beside the code hold the rest.
+
+## Open
+
+| Open | Settled by |
+|---|---|
+| `Frames`, `BeatFrames` and `MicroBpm` are other names for integers, and are to be types of their own. A `BeatFrames` is in 32.32, so a count of frames passed for one is wrong by a factor of 2^32. `Beats` stays an `i64`: the grid and a deck add and scale it every block, and Zig refuses to mix it with a `u64` already | the change, here and in every program |
+| A musical key's cases and their order | [open.md](../open.md), O7 |

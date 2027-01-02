@@ -41,8 +41,8 @@ pub fn divNearest(num: i128, den: i128) i128 {
 pub const Span = struct { offset: u64, len: u64 };
 
 // ---------------------------------------------------------------------------------------
-// Time: three kinds that never convert to each other without a stated relation, so each
-// is a type of its own and none is an integer a caller can add to another.
+// Time: two kinds that never convert to each other, so each is a type of its own and
+// neither is an integer a caller can add to the other.
 
 /// One device's monotonic clock, in nanoseconds. It means nothing on another device: it
 /// is never stored, and never sent except beside what relates it.
