@@ -69,7 +69,7 @@ writing a stick allows ([schema.md](schema.md#what-the-decks-stick-costs)):
 | Write | Touches |
 |---|---|
 | A play begun or ended | one `play` row; the `session` row at its first play |
-| A point set or cleared | `point` rows of one track |
+| A point set, cleared, swapped or taken back | `point` rows of one track, in one transaction |
 | A grid made, moved or taken back; a section set, moved, taken back or cleared | the track's `grid` row by a person, its `grid_section` rows, or both in one transaction |
 
 A counted play writes its `play` row alone. A track's `play_count`, `last_played_rev` and
@@ -91,7 +91,7 @@ ahead in fixed steps (`SQLITE_FCNTL_CHUNK_SIZE`) with free pages kept inside it.
 | `file` | one audio file | its `path` is bytes, as the file system gave them ([open.md](../open.md), O26). `region_offset` and `region_bytes` are its audio region, what its audio key was made of ([audio-key.md](audio-key.md)), so a load needs no parse of the container to find it; `artwork` names the jog's artwork by its asset's `content_hash` ([drive.md](drive.md#a-tracks-artwork-for-a-decks-jog)) |
 | `track` | what a deck loads and a row shows | `kind`: stem set or deck program (provisional, O3) |
 | `track_file` | stem *n* of a track | a plain file is stem 0 alone; a stem set has up to 8 (provisional, O3) |
-| `point` | the cue, a hot cue, a loop | at most 17: the cue, 8 hot cues and 8 loops. Two colours: `swatch`, an index into the palette (0 to 15, the role `swatch_<n>`), and `colour`, what the source gave, which a palette change re-maps from. Across libraries a point is (its track's `uid`, `kind`, `slot`): a cleared slot is that key's tombstone |
+| `point` | the cue, a hot cue, a loop | at most 17: the cue, 8 hot cues and 8 loops. To be changed by [points.md](points.md#the-row): the file's and a person's in a row each, so that `origin` is of the key and a cleared point is a row in use, a place that has a part of a frame, a start and an end. Two colours: `swatch`, an index into the palette (0 to 15, the role `swatch_<n>`), and `colour`, what the source gave, which a palette change re-maps from. Today across libraries a point is (its track's `uid`, `kind`, `slot`), and a cleared slot is that key's tombstone |
 | `row_waveform` | the browser's waveform of a row, 256 columns | a column is [model.md](model.md#waveforms)'s |
 | `list`, `list_track` | the side bar's tree; a playlist's tracks | `kind` is folder, playlist or filter. A filter view is a `list` with an expression, and its matches as last worked out in `list_track` |
 | `tag`, `track_tag` | a DJ's own label on tracks | the desktop's proposal, not approved policy (O8). Two names equal under the fold's tables alone (case, accents, width: step 2 of [sort-key.md](sort-key.md#the-fold-in-order), no article dropped and no number rewritten) are one tag: the writer refuses the second. "The Warmup" and "Warmup", "Set 01" and "Set 1", are two tags. Two libraries' such names are joined, not refused |
@@ -170,7 +170,7 @@ given another meaning.
 ## Changes and their writers
 
 Every table a peer takes changes of has its own `rev` and `deleted`, with an index on `rev`:
-`point`, `list_track`, `track_tag` and `track_file` among them, so "what changed since" is one range of an index in each and a cleared point
+`point`, `list_track`, `track_tag` and `track_file` among them, so "what changed since" is one range of an index in each and a point that is no more
 or a removed stem crosses as a delete. A list has changed since a peer's rev when one of its
 `list_track` rows has, so a track added to a list during a set rewrites no `list` row.
 
@@ -330,7 +330,7 @@ What reading [schema.sql](schema.sql) against a library of 43,669 made-up tracks
 | `song` | `uid`, a title and an artist to show, whether a person made it, `deleted`, `rev` |
 | `file` | a row stays while a track refers to it, and says that it is `gone`. It gets `reader`, `refusal`, `form`, `facts`; `own`, [its own track](scan.md#a-files-own-track); `told` and `file_plays`, the count its tag has and how many counted plays are in it; `skip`, [an MP3's samples left out](library.md#1-when-two-files-hold-the-same-audio); `checked`, the last [full check](scan.md#a-full-check) that opened it; `unread`, the number of the reader that could not decode it to its end; and `left_out`, for one a person took out of the library. From `container` on its columns are null where the header is refused. `analysis` and `artwork` leave it. Found by its path, by its audio, and the gone ones by theirs. **One row a path holds only among rows that are not gone**: another song put at a path has a row beside that of the one that went, and two names swapped twice leave more. An index over `gone = 0`, in place of `UNIQUE (root, path)` |
 | `track_file` | goes, as a track refers to one file. A stem set (O3) brings it back in its own form |
-| `point`, `grid` | `origin`, with no default, so that no writer leaves it out |
+| `point`, `grid` | `origin`, with no default, so that no writer leaves it out. A `point` has the other changes of [points.md](points.md#the-row) too |
 | `list` | what it is called; `folder`, the root and the path it stands for; whether its entries are worked out from it, which ends when a person changes them; whether a person deleted it, which keeps its row; and a column for each way [a list plays](tracks.md#how-a-list-plays), null where it sets none |
 | `root.volume` | the volume's id; null for a drive's own root; `''` for a volume that has none, so that `UNIQUE (volume, path)` still holds |
 | The version | in two parts: a reader opens its own major at any minor, and a minor only adds. With one number, every change would make a prepared drive one with no library on each deck not yet updated |

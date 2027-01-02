@@ -145,7 +145,7 @@ Open:
 ## The drive's log (proposed)
 
 It waits for the owner's word. What a deck adds to a drive that has a library: plays. Cues
-would be a further kind, if they are kept on a drive at all. A prepare playlist has [its own
+would be a further kind ([points.md](points.md#when-it-is-written)). A prepare playlist has [its own
 file](profiles.md#what-is-on-the-drive). It is not called a journal, which is the name of SQLite's own file in the same folder.
 
 It changes how an answer of the owner's is carried out, and needs the owner's word: [as

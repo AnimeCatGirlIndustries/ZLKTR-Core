@@ -94,7 +94,7 @@ reader given a frame no track has holds its answer at its type's end and never o
 [`model/points.zig`](../../src/model/points.zig). A track's defined points as one value: the
 cue, eight hot cues, eight loops, and a word of which are defined, 208 bytes with no
 optional in it. `set` and `setLoop` refuse what is no point by name; `clear` takes a point out ([below](#a-cleared-point-and-a-loop-of-beats)).
-Jumping to a point is the deck's.
+Jumping to a point is the deck's. How a library keeps them, so that each comes back to the deck's frame it was set at, is [points.md](points.md).
 
 ### A cleared point, and a loop of beats
 

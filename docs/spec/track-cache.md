@@ -76,7 +76,7 @@ check another file against.
 |---|---|
 | pages, coverage, overview, detail rows, spectrogram, the analysed grid | the track it loaded, with that track's stored points, grid and picture; position, tempo, cue, loop, points set or cleared, play count, the place in the rows |
 
-A point set on one deck does not show on the other. A load clears what the deck changed, as
+A point set on one deck does not show on the other (decided otherwise, and not built: [one set a track](points.md#on-the-decks)). A load clears what the deck changed, as
 today. Later (step 5 below) a deck's changes stay with its track while the track is in memory:
 loaded again, its position starts over and the changes stay. They are lost when the track
 leaves memory, until the library writes them.

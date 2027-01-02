@@ -659,9 +659,8 @@ themselves it publishes from its `Marks` when one changes, not every block.
 - **Reverse, what is not built.** The loop keys' rules in reverse and a jump that waits for
   the next beat the way the deck travels ([deck-transport.md](deck-transport.md), "Reverse").
 - **Where a point set on a deck is kept.** A deck's edits live in its `Marks` until the
-  track is unloaded. Writing them to the library waits on [the library's
-  tables](tables.md#to-settle-before-the-tables-are-fixed); writing them back into a file's tags is not proposed. Until
-  one is built a point set on a deck is lost at the unload.
+  track is unloaded, and are lost then until what [points.md](points.md) proposes is built. That waits on [the
+  library's tables](tables.md#to-settle-before-the-tables-are-fixed).
 - **A deck before its loop's start.** IN ADJUST can move a loop's start forwards past the
   deck, and nothing takes the deck with it (an end moved back past the deck sends it to the
   start, a cut): the deck plays on into its loop and loops at its end, with no cut, and a

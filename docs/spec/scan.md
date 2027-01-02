@@ -142,7 +142,7 @@ To remove those as well is a second act, with a yes of its own.
 | | Is theirs |
 |---|---|
 | A text, the version, live, explicit, a rating, a colour | when a person set it, to nothing as well. One bit a field (`edited`). A file read again changes only the others |
-| A cue, a loop, the grid, [where a bar begins](library.md#what-is-found-in-a-tracks-audio) | when a person set, moved, named or cleared it (`origin`). One they cleared stays cleared; a grid is made, moved or taken back, and never cleared. A file read again replaces its own and leaves theirs |
+| A cue, a loop, the grid, [where a bar begins](library.md#what-is-found-in-a-tracks-audio) | when a person set, moved, named or cleared it (`origin`). One they cleared stays cleared. The cue point that a deck left is theirs, but does not count where a rule here or in [tracks.md](tracks.md#the-same-file-met-in-a-second-place) asks whether a track has anything of a person's ([points.md](points.md#on-the-decks)); a grid is made, moved or taken back, and never cleared. A file read again replaces its own and leaves theirs |
 | A play | always. A count that a file told is not |
 | A place in a list | in a list whose entries a person made or changed, and in a prepare playlist that the library's holder has. Not in one [worked out from a folder](tracks.md#lists), nor in a filter view |
 | The song | when a person put the track there |

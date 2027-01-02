@@ -1,0 +1,149 @@
+# A track's points, as the library keeps them
+
+**Nothing of it is built.** Today a load puts the points of the file's tags on the deck, and what a pad sets lasts until the next load
+([deck.md](deck.md#a-tracks-marks)). Decided (relayed, 2027-01-02): an edit screen orders and swaps hot cues, and sets start and stop
+points and loops to the single sample; a track on both decks has one set of hot cues and loops, where each deck is told of a change by a flag and the change itself; and no
+point is written into a music file. The rest is proposed. The screen is the umbrella's `docs/design/screens/edit.md`.
+
+A single sample is here a frame of the deck, at 44,100 a second, at a desktop too. A stop point is called an end. The sounds of a sampler are files of their own and no
+points of a track.
+
+| Word | Means |
+|---|---|
+| Point | the cue point, a hot cue, a stored loop, a track's start or its end |
+| Slot | its number among those of its kind, from 0. The cue, the start and the end have one each |
+| The file's | a point as the tags of the track's file say it |
+| A person's | one that a person set, moved, swapped, coloured, named or cleared, on a player or at a desktop |
+
+## A place
+
+| | |
+|---|---|
+| Unit | a frame at the rate of the track's audio, and a part of one in 2^-32, the two parts of [`sinc.position`](../../src/sinc/position.zig) as one signed number of 64 bits. For a converted copy the rate is its source's |
+| Counted from | the first frame behind the encoder's delay, under [the track's `skip`](library.md#1-when-two-files-hold-the-same-audio). So it may be below 0. The deck's frame 0 is the same one of the file that it has open |
+| From a deck's frame | the nearest place, a half going up |
+| To a deck's frame | the nearest frame, a half going up, and only then held inside the track, in the deck's frames. Held in the file's first, a point on a track's last frames would not come back. Of a whole frame this is `units.framesAt` |
+| A file's mark | its millisecond's nearest whole frame, part 0 |
+
+A place set at a frame of the deck comes back to that frame at every rate that a deck takes (`constants.audio.file_rates_hz`) and up to an hour, the longest
+track: computed at each of them for the first 2 s, the last second and 200,000 places between. Whole frames alone do so from 44,100 Hz up. Below it several frames of the deck
+share one of the file: at 32,000 Hz 27 of 100 come back beside where they were set, at 22,050 Hz half.
+
+One pair of functions in Core goes both ways, and a load, an edit and the file's marks use no other.
+
+**A place is made from a deck's frame only when a person sets the point there.** A swap, an order, a colour, a name and a clearing carry each place as it was
+kept. Otherwise a point of the file's between two frames of the deck would move a little each time it is touched.
+
+## Two rows
+
+A slot has two rows at most: the file's, and a person's. The grid [is kept the same way](tables.md#to-settle-before-the-tables-are-fixed).
+
+| | |
+|---|---|
+| The point in use | a person's row where there is one. If that says cleared, none. Else the file's |
+| Which tracks have the file's | a file's [own track](scan.md#a-files-own-track) alone is given them. One that a person made has none: what it copied is theirs. One that came [from a file that is gone](scan.md#a-file-that-is-gone) keeps those it had, and no tag changes them again |
+| The file is read again, and says otherwise | by [the scan's rules](scan.md#a-files-own-track) the own track's rows from the file are replaced, and those that went are gone. A person's are not touched |
+| A person sets a point where it already is, by the deck's frame that its place comes to | nothing is written, and it is no person's for that. So to look at a point on the edit screen changes nothing |
+| A person colours or names one of the file's | it is theirs from then, its place with it |
+| A person clears one | their row says cleared, whether or not the file has one there, and nothing that the tags say later brings it back. The cue point, a start and an end, which no tag states, lose their row instead |
+| A person takes the file's back | their row goes, and the file's is in use again. It is offered where the file has a point and a person's row hides it |
+
+So nothing is ever decided by how near two places are. A tag holds the millisecond, and a person's place beside it may be 48 frames off or a whole bar: theirs is used. We
+write no point into a tag, so a file that says otherwise of its points was changed by another program, and never by our rounding.
+
+**Changed since.** A person's row keeps what the file said of the slot when it was made or last changed by them (`over`). The file's point was changed since when its row is no longer what `over` says: at another
+place, new, or gone. The two are compared exactly, as one millisecond gives one place under one `skip`. Where the file's own `skip` has changed, as when a program writes the encoder's frame of an MP3 anew,
+its marks lie elsewhere in the sound, and are said to be changed once its tags are read anew. So a point that a person moved by a bar is not said to be changed in the file. A screen may
+show it, and nothing is chosen by it.
+
+## The order of hot cues
+
+A hot cue's number is its slot, so the order is the slots'.
+
+| | |
+|---|---|
+| Two are swapped | in one change: each slot then has a person's row with the other's place, colours and name |
+| One is moved to a slot that is not set | the same: the first is then cleared |
+| They are put in the order of their places | a person's act, never by itself. One change of all eight: the set ones from the first slot on, two at one place in the order they had. A slot that keeps its point gets no row |
+| Any of these | is whole or not made. A pull leaves the order as before or as after |
+| Loops | the same, by where they begin. A loop's number is never a hot cue's |
+
+## A start and an end
+
+Two kinds more, one slot each. They are a person's alone: no tag that is read states one. The end is after the start by a frame of the deck at least, and a change that would break
+that is refused. One may be set without the other. Until it is answered [what they do](#open), nothing uses them.
+
+## On the decks
+
+| | |
+|---|---|
+| One set a track | decided: with a track on both decks, a hot cue or a stored loop set on one or on the edit screen is on both at once. Each deck keeps a cue point of its own. A start and an end are of the set too once they do something, two slots more (proposed) |
+| Who has it | the player's program, for each track that a deck has, and after that until all of it is written, where it can be. Where it cannot, until the last deck lets the track go. It has the places as they are kept. A deck has them in its own frames. It sends what a pad did, and the program makes the place, tells the other deck and writes it |
+| A deck that loads the track | is given the set the program has, with what is not on the drive yet and the flags of what was changed. Only where the program has none does it come from the library |
+| Two flags a slot | changed since the load, which is a deck's (`TrackMarks.touched`) and the same on both decks: it keeps the file's marks that come late out. And changed and not on the drive yet, which is the program's, as both decks may have let the track go before it is written |
+| What is heard | never changes by it: a loop that plays, a jump that waits for its beat and a pad held down go by the point as it was. What the next press does changes |
+| The act | goes to each deck as the change alone, and never the whole set to be read again: one event with that deck's own load of the track, the time of the press, a flag for each slot that was changed, and for each of those what it then holds: a place in that deck's frames, a loop's two ends, or nothing. A swap is two such slots. Colours and names, which a deck does not use, go from the program to what shows them. The library's copy names the track. For a load that the deck no longer has it does nothing |
+| Two that cross | slot by slot the later stands, by the time of the press. At one time it is the left deck's, then the right deck's, then the screen's. The program compares those that reach it, and sends a deck only what stands. It cannot see a press of that deck's own that is still on its way, so a deck keeps the time of its own last press for each of the 16 slots, and leaves out of an event those where its own stands. All are in one player and share its clock. This time goes to no other machine |
+| A deck's own | its cue point while the track is loaded, the loop that plays, an end that the jog moves, a loop not stored |
+| The file's marks that come late | are only for a track that [no library knows](tracks.md#a-reference-to-a-track): with a library its rows alone say what is set and what was cleared. They take no slot that was changed since the load, on either deck |
+
+**The cue point** that is kept is the last one that a press of CUE set; of two decks, the later. A jump to a hot cue and a stored loop that is called move the cue point too, and what they set is not
+kept: it would be wherever the last of them was. The deck says which it was. It is written when the track leaves the deck or its drive is let go, and not at each press. It is not said to be unsaved meanwhile, and a drive pulled out
+loses it. It is a person's, but does not count where a rule asks [whether a track has anything of a person's](scan.md#what-is-a-persons): else each track that was once cued would have. Where two tracks become one by such a rule it goes to
+the one that stays, if that has none.
+
+## When it is written
+
+| | |
+|---|---|
+| Each act | is one change, to the library that [the track's points were taken from](tracks.md#a-reference-to-a-track), as soon as [the rule for writing a drive while it plays](tables.md#what-the-deck-writes-while-a-set-plays) lets it |
+| As | rows, or an entry of [the drive's log](drive.md#the-drives-log-proposed) once that is approved. An entry holds a person's rows of the slots that were changed, whole as they then are, or that there is none, and never the act. The commit that folds entries in notes in the log's row how far it came, and none before that is folded again: else a log that stays would undo what a person did at the desktop since. A deck reads them after a mount as it does plays, and takes only those behind what was folded. A full log is as a drive that cannot be written |
+| Until it is on the drive | the track says so ("Not saved"), and an eject waits for it. The power going before that loses it |
+| A drive pulled out before | what is not on it yet is kept until it is back, and is then written. At most 64 tracks that no deck has, a first value: past that the one let go longest ago is lost, and that is said. So is all of it when the player is switched off |
+| A drive that cannot be written | keeps nothing. The points work until the track leaves the last deck that has it, and it says "Not saved" for as long |
+| A drive with no library | the same ([tracks.md](tracks.md#a-drive-with-no-library)) |
+| A track that a desktop serves | its library is the desktop's. The same change goes there, as the rows of the slots that were changed, and harms nothing when it comes twice in a row. The request that carries it is not defined; it comes with the library's other edits over a link. Until then as a drive that cannot be written |
+| Undo | is the screen's own. It puts the rows of the slots back as they were before the act, as one change: where there was none of a person's, the file's is in use again. What a pad did to the same slot since goes with it |
+| A track whose file is gone | can be edited, as its rate and its `skip` are the track's. It is heard only where [another file of its audio](tracks.md#a-reference-to-a-track) is found |
+| Points in a file's tags | are never written. So a point set here is not seen by another program |
+
+## Two libraries
+
+A point is known by its track's `uid`, its kind, its slot and whose it is, and crosses by [the count of its last change](tables.md#changes-and-their-writers). Two cases are open with the row "Anything else" of
+[library.md](library.md#7-two-libraries-kept-alike), which is not agreed yet:
+
+- one slot changed by a person on both sides. Where that is one slot of a swap the other still crosses, so that a swap may end as half of one: a point lost, or there twice
+- a start set on one side and an end on the other that meet the wrong way round. Neither is used then, until a person sets one
+
+## The row
+
+| Column | |
+|---|---|
+| `track`, `kind`, `slot`, `origin` | the key. `kind`: the cue, a hot cue, a loop as they are, and a start and an end, proposed as 3 and 4. Each number is the owner's to approve, with the tables |
+| `at`, `out` | places. `out` for a loop alone |
+| `swatch`, `colour`, `name` | as [now](schema.sql) |
+| `over_at`, `over_out` | a person's alone: the file's places then. Null where it had none |
+| `cleared` | a person's alone: hides the file's. Such a row is in use and crosses as any other |
+| `deleted`, `rev` | `deleted` is for a row that is no more: a person's that was taken back, and the file's that its tags no longer have |
+
+At most 35 a track: eight hot cues and eight loops from the file and as many by a person, and the cue point, a start and an end, which no tag states.
+
+## Open
+
+| | Whose |
+|---|---|
+| What a start and an end do: whether a load stands at the start, and whether a deck stops at the end | the owner |
+| What a load does with a kept cue point. AUTO CUE is decided and not built: with it on, a track that is loaded stands where its sound begins. Recommended, and agreed with the deck: then the kept one is not used; with AUTO CUE off the load stands at the kept one, and with none at the track's start. One that arrives after the load is taken only if the deck was not played, moved or cued since | the owner |
+
+## Tests, written first
+
+1. for each rate a deck takes: each deck's frame of the first seconds, of the last before an hour, and the last frames of tracks of many lengths, to a place and back; with a `skip` taken off and put on; a whole frame as `units.framesAt` has it; a place below 0
+2. a mark of the file's between two frames of the deck: swapped there and back, coloured, cleared and taken back, it is the same place
+3. a file read again with a mark moved by 1 ms, by a bar, gone and new, under each of: no row of a person's, one set, one moved by a bar, one cleared, one cleared where the file had none. Which point is in use, and whether it is said to be changed since: with a title alone changed it never is, and with the file's `skip` changed it is
+4. a point set where it is: no row
+5. each swap with a slot of the file's, a person's, a cleared one and none; the order by place with gaps, with two at one place, and where nothing moves; each of them cut short leaves the one order or the other; each undone, and then a file read again
+6. a start at, before and after the end
+7. two decks and the screen: a set against a set and a set against a swap, crossing each way and at one time; an event for a load that is gone; the file's marks last, and a point that was cleared before the load; a second deck that loads the track before a change is written, and one that does after both let it go
+8. a log folded in, a slot then changed at the desktop, and the same log folded again; an entry of a slot that has no row of a person's
+9. the cue point: set by CUE and then moved by a hot cue and by a stored loop, and left by LOOP IN; on two decks; the drive pulled; a track with no more than it, where a rule asks for something of a person's
+10. a drive pulled before a change is written: put back, and with the player switched off meanwhile; the 65th such track; a drive that cannot be written
