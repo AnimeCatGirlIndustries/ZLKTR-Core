@@ -106,8 +106,8 @@ well as between them.
 | | Need | Length |
 |---|---|---|
 | 1 | Where a deck is heard: the playhead, the way it is going, and with slip the place underneath. Then the start of a track being loaded. A playing deck before a stopped one, then the one with less in memory ahead of it | 2 s each |
-| 2 | What a deck can jump to on the track it plays or loads: the cue point, hot cues, stored loops, and the loop it is in, wherever they lie. Each deck's own | 30 s from the cue, 15 s around each of the others: at most 8 hot cues, 8 stored loops and that loop |
-| 3 | The tracks before and after: start, cue point, hot cues and loops, in that order | 5 s each, 60 s a track at most |
+| 2 | What a deck can jump to on the track it plays or loads: the cue point, hot cues, the loop it is in, stored loops and [stored cue points](points.md#stored-cue-points), wherever they lie. Each deck's own | 30 s from the cue; 15 s around each of at most 8 hot cues and that loop; 5 s from each of at most 8 stored loops and 8 stored cue points. To those two only CALL goes, and it stops the deck there, so what follows is read before PLAY. A pad that played a stored loop at once would need 15 s for it. Today a stored loop has 15 s |
+| 3 | The tracks before and after: start, cue point, hot cues, stored loops and stored cue points, in that order | 5 s each, 60 s a track at most |
 | 3a | [The samplers](samplers.md#in-memory) of both decks: each file whole | 32 MiB a deck, and as much again while an old one is in use |
 | 4 | Of the track a deck plays: a minute behind the playhead, or a quarter of its deck's share where that is less, then ahead, nearest first. In reverse, ahead is backwards | to its end |
 | 5 | The next track, past its 5 s: while time mode shows time remaining, and in a playing track's last 2 minutes | all of it |
@@ -127,8 +127,8 @@ well as between them.
   no point yet, so decoding begins again from the last point there is and makes that page again.
   The overview and the waveform's rows are built in order, so their half-made state stays with the
   entry. This is new: today a page is read again only once the pass is complete.
-- Needs 1 to 3 always fit, with both decks loading and every point set: 22 min 45 s of the 33 min
-  49 s at most, and 24 min 35 s with the rows of every entry held and two spectrograms, 24 min 57 s with those at [50 steps a second](spectrogram.md). That is checked when the program is built. So they are never given up.
+- Needs 1 to 3 always fit, with both decks loading and every point set: 20 min 5 s of the 33 min
+  49 s at most, and 21 min 55 s with the rows of every entry held and two spectrograms, 22 min 17 s with those at [50 steps a second](spectrogram.md). That is checked when the program is built. So they are never given up.
 - Need 3a is never given up either, while a deck has the sampler. At their most, with old files in use, both decks' take 8 min 27 s, and fit beside needs 1 to 3.
 - Needs 1 to 3 are met as soon as they change. The window of need 4 is moved two minutes at a
   time, as now, or by half of it where it is shorter than four, so a file is not opened again for every page.

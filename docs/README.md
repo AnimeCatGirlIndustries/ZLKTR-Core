@@ -24,7 +24,7 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | Files, tracks, songs and lists: what each is, how a list plays, a reference to a track, a drive with no library (proposed) | [spec/tracks.md](spec/tracks.md) |
 | The scan: what is compared and opened, what moved or is gone, files copied to a drive, a library made on one (proposed) | [spec/scan.md](spec/scan.md) |
 | The track cache: one entry a track, who holds it, what is read first and when it is released (proposed) | [spec/track-cache.md](spec/track-cache.md) |
-| A track's points as the library keeps them: a place that comes back to the single sample, the file's and a person's, the order of hot cues, a start and an end (proposed) | [spec/points.md](spec/points.md) |
+| A track's points as the library keeps them: a place that comes back to the single sample, the file's and a person's, the order of hot cues, stored cue points, a start and an end (proposed) | [spec/points.md](spec/points.md) |
 | Samplers as a profile keeps them: a bank of eight places, each an audio file with how it is played, what names one, and what it takes of memory (proposed) | [spec/samplers.md](spec/samplers.md) |
 | The sizes of a track's waveform: which are kept, which each place draws, and where they lie (proposed) | [spec/waveform-sizes.md](spec/waveform-sizes.md) |
 | A track's spectrogram: what it holds, how it is packed, and when it is made (proposed) | [spec/spectrogram.md](spec/spectrogram.md) |

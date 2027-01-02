@@ -185,7 +185,7 @@ pub const Coverage = struct {
 | How the track list is stored | [store.md](store.md) | |
 | Tables, and what the first library holds | [tables.md](tables.md#to-settle-before-the-tables-are-fixed) | the two above, agreed |
 | Waveforms, grids and artwork kept on a drive | section 6 | the owner's word on section 6 |
-| Cue points, hot cues and loops, and a track's start and end | [points.md](points.md) | the owner, on what is open there, and the tables |
+| The cue point, hot cues, loops and stored cue points, and a track's start and end | [points.md](points.md) | the owner, on what is open there, and the tables |
 | A grid that a deck changes | [section 6](#what-is-found-in-a-tracks-audio) has what is kept. Today a load clears it | the tables |
 | Plays, and what a deck writes to a drive | [plays.md](plays.md), [the drive's log](drive.md#the-drives-log-proposed) | the log's approval |
 | AAC | [convert.md](convert.md#aac-converted-by-the-desktop-proposed) | the owner: when |
