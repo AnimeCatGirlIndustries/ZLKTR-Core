@@ -34,7 +34,7 @@ What is connected is state in memory, never in the database.
 
 | Type | Is |
 |---|---|
-| `Device` | uid, kind (`DeviceKind`), name, the build it runs, and the connections it would take now ([tree.md](tree.md)). Built |
+| `Device` | uid, kind (`DeviceKind`), name, the build it runs, and the connections it would take now ([records.md](records.md)). Built |
 | `Link` | how another device is reached: absent, found, connecting, connected, refused, lost |
 | `Where` | a union: `here` (mounted on this computer, with its mount), `on` (in a device on the network: its uid and the slot, its USB port), `local` (this computer's own library) |
 | `LibraryPresence` | absent, appeared, scanning, ready, read_only, refused, ejecting |
@@ -90,7 +90,7 @@ chooses its own.
 
 | Part | Is |
 |---|---|
-| `clocks` | a list: for each clock that exists, which it is, its tempo in nanoseconds a beat ([units.md](units.md), proposed), its transport, and its beat as of the sending |
+| `clocks` | a list: for each clock that exists, which it is, its tempo, its transport, and its beat as of the sending |
 | A clock | the device's own (global); master, whichever deck holds it; the Link session; a MIDI clock in on a named port |
 | `followers` | a list: each deck, each MIDI port out, the Link session, the mixer; and what each follows, or none |
 | `quantum` | beats a bar: one for the whole instrument |
@@ -162,5 +162,7 @@ None yet.
 | Open | Decides it |
 |---|---|
 | The kinds of deck. Until then the kind's union and the stems are provisional | the owner |
+| How the timing is made from what is built: a clock there has a tempo in frames a beat of the audio clock and a signature of its own ([timing.md](timing.md)), where this has one `quantum` for the whole instrument. And the unit of a tempo that crosses to a machine with another audio clock ([conventions](../../../docs/specs/conventions.md#open)) | the shared clock, and that work |
+| Whether what is said of a deck is also what a desktop's own decks are, so that one reader serves both | the desktop's decks |
 | How a port and a clock are named, so that a new machine adds none here | the first second machine |
 | Which fields change often enough to be sent apart from the rest: position, a few times a second | the tree's `events` |

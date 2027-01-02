@@ -7,9 +7,11 @@ Three pictures of a track are made when it is analysed, and kept: its rows, the 
 they lie and what they take of a player's memory. [waveform.md](waveform.md), [waveform-bands.md](waveform-bands.md) and [waveform-value.md](waveform-value.md) have what of
 them is built, and how they look is the design's [waveform.md](../../../docs/design/waveform.md). No program keeps one yet.
 
+Decided: a track's pictures are made when it is analysed, and kept; a small one is only ever a waveform; and each of its columns has a spectral value, drawn as a hue, every
+hue looking equally strong. The rest is proposed.
+
 Of the large waveform the rows alone are kept, and every size of the lane is drawn from them. That is the direction
-and not a fixed rule. The [spectrogram](spectrogram.md) can be chosen in the lane's place. The small one is only ever a waveform, and the value in each of its columns is drawn as a hue, every
-hue looking equally strong.
+and not a fixed rule. The [spectrogram](spectrogram.md) can be chosen in the lane's place.
 
 ## Implements
 
@@ -26,7 +28,7 @@ None: waveform data has no definition yet.
 | Where | an entry of a [pack](library.md#6-what-is-kept-beside-the-database), in blocks of 4 KiB | an entry of a pack | [one file for all](#the-small-ones-together) |
 | In the player's memory | the [arena's pages](track-cache.md#the-rows-whole), for as long as the track's entry is held | the entry's tables, and one more for the track chosen in the browser | [below](#the-small-ones-together) |
 
-Each has its form's number, and the rows' rate is one constant. So a later rate is a new form, and the entries of the old one are made again.
+Each has its form's number, 1 for all three, and the rows' rate is one constant. So a later rate is a new form, and the entries of the old one are made again.
 
 | | |
 |---|---|

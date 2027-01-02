@@ -31,7 +31,7 @@ begins with the ground over the whole layout.
 | The share of `ring` | `ring.cover * cover / 255`, rounded down, at the pixel's place in the largest square in the middle of the rectangle. Nothing outside that square |
 | The pixel then | each of red, green and blue is `(s * a + d * (255 - a) + 127) / 255`, `s` the ink's and `d` what was there. So 255 replaces it. A pixel that is written has its top byte 0; a share of 0 writes nothing |
 | Off the picture | a command is drawn where it lies on the picture and nowhere else |
-| An ink the palette lacks; a source the frame lacks, or not of the command's kind; a glyph past the list's or the face's, or not within the page; a page that is not its size long; [a ring](draw.md#a-ring) of no such part | the caller's error, which the reference asserts and every painter is to |
+| An ink the palette lacks; a source the frame lacks, or not of the command's kind; a glyph past the list's or the face's, or not within the page; a page that is not its size long; a picture that is not its width by its height long; [a ring](draw.md#a-ring) of no such part | the caller's error, which the reference asserts and every painter is to |
 
 A display may do less work than the reference, such as one draw for a run of commands or a waveform kept from frame to frame, and may not draw a
 different pixel. The reference takes no option that a display lacks. There is one painter for each way of reaching pixels, and none is a second description of the rules:
@@ -62,7 +62,7 @@ it.
 | A standing case that holds a player's painter to this: for every picture case, the panel's picture read from the emulator equals `paint` in red, green and blue. The expected picture is `paint` of a list the case builds from the model it states, never of one read back from the program | zlktr-xz's `display` area. Its painter differs in the four points below |
 | The rounding of a glyph's part cover and a waveform's is from the emulator's model, and not from the unit. Its probe cases agree with the unit to within 2 a channel | a probe case on the unit with a page of known coverage |
 | What `paint` costs for the largest frame at 800 by 480, on a desktop and on a player's processor | the first caller on each |
-| A desktop's deck view painted by it, in the same call that builds the list, when something differs and at most once a refresh; how much of a desktop's window the scene draws | the interface, with the desktop ([ui.md](ui.md#shown)) |
+| A desktop's deck view painted by it, in the same call that builds the list. The desktop's conditions: the deck view alone; two pictures at the least, the one that is shown never painted; only when something differs and at most once a refresh, on a task of its own, never the owner's or an audio thread; input given back as a place in the picture's own pixels; a screen reader told from the model; and where the largest frame does not fit a refresh, a faster `paint` or fewer frames, never a second painter. [ui.md](ui.md#shown) has the scene draw all that a player also shows, and a list with a byte form, where the desktop asks for its deck view alone, and pixels | the interface, with the desktop |
 | A window at twice a panel's density: each pixel shown as four, or the scene at a layout and a page twice the size | the desktop's first window from the scene |
 
 Where zlktr-xz's painter (`display/xdj_xz/Painter.zig`) draws otherwise:

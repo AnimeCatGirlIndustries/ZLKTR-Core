@@ -12,7 +12,7 @@ The unit's port carries about 11.9 MiB a second.
 ## The seal and the proof
 
 On the unit, one thread at the default priority beside the running deck program, two runs that agree
-within 3 % (2026-11-29).
+within 3 % (2026-11-29, Core 689cb47).
 
 | | Took |
 |---|---|
@@ -27,7 +27,7 @@ So two lanes cost 2.4 % of a core, sixteen 19 %, and the port's ceiling 55 %.
 
 ## A file read over Wi-Fi
 
-On the unit, from a desktop, before the connection was sealed (2026-11-24). No read failed in 90 s.
+On the unit, from a desktop, before the connection was sealed (2026-11-24, XZ f9debaf and Desktop 9cd5ba2). No read failed in 90 s.
 
 | | A message of 64 KiB, 60 s | 128 KiB, 30 s |
 |---|---|---|

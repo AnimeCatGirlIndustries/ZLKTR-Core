@@ -29,7 +29,8 @@ the connection was proved, so the proof can change without the client.
 
 A `Session` has the message size agreed, the key to keep for a resume, the root's qid and the
 connection's keys. The keys in it are the caller's: kept in memory alone, never stored, and wiped when the
-session is over.
+session is over. The opening's own copy is not wiped: the link writes its
+session over it.
 
 | `Failed` | When |
 |---|---|

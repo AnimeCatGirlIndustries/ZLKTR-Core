@@ -22,12 +22,12 @@ byte for byte, is the definition's.
 
 | A reader's | Gives |
 |---|---|
-| `markOf(first 84 bytes)` | the mark of a file in the form, or null for any other: no RIFF or WAVE, another form of `fmt `, another rate, depth or count of channels, or no mark of 40 bytes at byte 36 |
-| `Mark.encode`, `decode` | the mark's 40 bytes. `UnknownLayout` for a layout that is not 1. `BadMark` for one that is true of no file: no frames, a first sample before byte 92, past 65,636 or at an odd byte, a file past what RIFF counts, or a source whose rate and length do not give the frames |
+| `markOf(first 84 bytes)` | the mark of a file in the form; `UnknownLayout` or `BadMark` for one whose mark `decode` refuses; null for any other file: no RIFF or WAVE, another form of `fmt `, another rate, depth or count of channels, or no mark of 40 bytes at byte 36 |
+| `Mark.encode`, `decode` | the mark's 40 bytes. `UnknownLayout` for a layout that is not 1. `BadMark` for one that is true of no file: no frames, a first sample before byte 92, past 65,636, at an odd byte or after a chunk too small to be one (92 to 102), a file past what RIFF counts, or a source whose rate and length do not give the frames |
 | `audioBytes`, `fileBytes`, `dataHeadAt`, `waveformAt`, `overviewAt`, `rowAt(row)` | a place or a size, worked from the mark alone |
 | `isDataHead(8 bytes)` | whether the head of `data` bears the mark out |
 | `picturesAt(waveform)`, `picturesBytes(waveform)` | the pictures' chunk, by whether there is a waveform before it |
-| `Wave.check(24 bytes, mark)` | how much of the waveform is known, `whole` or `part`. `UnknownLayout` for another layout, or a flag that is not known. `Mismatch` where the chunk's name, its size, the rows a second, the columns or the rows are not those that the mark's frames give |
+| `Wave.check(24 bytes, mark)` | how much of the waveform is known, `whole` or `part`. `UnknownLayout` for another layout, or a flag that is not known. `Mismatch` where the chunk's name, its size, the rows a second, the columns or the rows are not those that the mark's frames give, or where the file the mark describes has no room for the whole chunk |
 
 | A writer's | Gives |
 |---|---|

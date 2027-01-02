@@ -30,11 +30,11 @@ rate is given at `begin`.
 |---|---|
 | `level(frames)` | a column's peak: 256 a full scale, held to 255. A sample that is no number is 0 |
 | `rowFrame(row, rate, per_second)`, `rowAt(frame, …)` | the frame a row begins at, and the row a frame is in |
-| `Overview(columns, max_chunks, chunk_frames)` | the whole track, from chunks in any order. `filled` is how many columns from the start are finished without a gap. A later one may be finished and is not said to be |
-| `Rows` | a whole track's rows, from its start, a run of any length at a time, with the bands where their split is given |
-| `Detail(rows, chunk_frames)` | a window of rows round a playhead, from chunks in any order: `first`, the row it begins at, and `made`, which rows are finished |
-| `Detail.follow(row, sight)` | moves the window with the playhead |
-| `Detail.wants(number)`, `chunk(number, frames)` | whether a chunk has something for a row that is not made, and the chunk taken in |
+| `Overview(columns, max_chunks, chunk_frames)` | the whole track: `begin`, and then `chunk`, in any order, which is true when `filled` moved. `filled` is how many columns from the start are finished without a gap. A later one may be finished and is not said to be |
+| `Rows.take(frames, split, last, out)` | a whole track's rows, from its start, a run of any length at a time, with the bands where their split is given. `out` has `Rows.most(rate, per_second, frames)` rows. The last run may be empty: it finishes the last row |
+| `Detail(rows, chunk_frames)` | a window of rows round a playhead, from chunks in any order: `first`, the row it begins at, and `made`, which rows are finished. `begin` starts one |
+| `Detail.follow(row, sight)` | moves the window with the playhead. True when it moved, and the rows it gained are then to be made |
+| `Detail.wants(number)`, `chunk(number, frames)` | whether a chunk has something for a row that is not made, and the chunk taken in, which is true when a row was made |
 | `Sight` | the rows that a display shows before the playhead's own and after it |
 
 ## Behaviour
@@ -46,7 +46,7 @@ rate is given at `begin`.
   made.
 - The window moves before a row in sight is outside it. Half of the rows out of sight are then on each side, and it moves again when less than a
   quarter of that half is left on one. Rows that both windows hold are kept. Before the track's start there is nothing to hold, so the window
-  stays at row 0.
+  stays at row 0. A player's window is to have 2,048 rows, of which 1,199 are out of sight, so that a row is there 0.74 s before it is shown.
 - A player's overview and window are peaks alone, and so are the rows of a [converted file](audio-form.md). Nothing makes a
   whole track's rows with their bands yet.
 

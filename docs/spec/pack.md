@@ -48,8 +48,8 @@ All numbers little-endian.
 
 | Kind | | Its body | For five minutes |
 |---:|---|---|---:|
-| 1 | the waveform's rows | [four bytes a row](waveform-sizes.md#interfaces) | 240,000 bytes, in 60 blocks with its head |
-| 2 | the whole track's waveform | two bytes a column, 1,024 of them | 2,048, in one |
+| 1 | the waveform's rows | form 1: [four bytes a row](waveform-sizes.md#interfaces) | 240,000 bytes, in 60 blocks with its head |
+| 2 | the whole track's waveform | form 1: two bytes a column, 1,024 of them | 2,048, in one |
 
 A further kind takes the next number with its form, and a number is never given twice: the [spectrogram](spectrogram.md#how-it-is-packed), the transients and the grid found
 ([library.md](library.md#what-is-found-in-a-tracks-audio)), an MP3's sample index and [the jog's artwork](drive.md#a-tracks-artwork-for-a-decks-jog). Artwork is no track's: it has its own hash
@@ -62,6 +62,8 @@ in place of the key, and a rate, frames and `skip` of 0.
 | `Head.bytes(first)` | how long a head is, from its first block. At most the longest, whatever the bytes say |
 | `Head.read(given)` | the head checked whole, or why not |
 | `Head.is(key, kind, form)` | whether it is the one that was asked for. A reader compares; it never takes them from the entry |
+| `Head.layout`, `blocks`, `blockBytes(number)` | where the body begins, by `Layout.of` its length; how many blocks it has; and how long one is |
+| `head_room` | the room that the longest head takes, in whole blocks: what a caller of `read` and `of` gives |
 | `Head.passes(number, block)` | whether a block is that one of this body, as it was written |
 | `Entry.of(what, body, head)` | an entry's three parts to write, with the body hashed |
 | `place(…)` | where the next entry goes, and how long the pack is to be |
@@ -75,10 +77,6 @@ in place of the key, and a rate, frames and `skip` of 0.
 - What does not pass is as if it were not there, and is made again. It is never an error that stops a load. The reasons are told apart, to be
   counted: `NotAnEntry`; `AnotherLayout`, a whole head of another layout or with a bit that is not known; `Malformed`, a length out of its
   bounds, a waveform with a rate of 0, or a check that does not hold; `CutShort`, fewer bytes than the head has.
-- A whole one takes the place of a part, whatever method made either, and a part never takes a whole one's. Else an entry of the greater form, and of
-  one form the greater method, takes the place of the lesser.
-- One of another layout, or with a bit, that the reader does not know is not replaced by it, nor is a whole one of a greater form or method. What it cannot use
-  it does without.
 - In every layout the mark, the layout, the body's length and its bound, the check and the hashes stay where and as they are. So a head is checked
   before its layout is looked at, and a damaged one is made again and never taken for a newer program's.
 - No step reads outside what it was given, whatever the bytes say.
@@ -91,6 +89,15 @@ in place of the key, and a rate, frames and `skip` of 0.
   written over an entry that either names.
 - A pack is grown by 16 MiB at a time, to hold the entry and no further than 1 GiB. Where it would pass that, the next pack is begun. A file shorter than
   what is named in it, as a drive may leave it, is grown back, and the entries lost there do not pass.
+
+### Which one takes the other's place (proposed)
+
+For whoever holds the library. Nothing does it yet.
+
+- A whole one takes the place of a part, whatever method made either, and a part never takes a whole one's. Else an entry of the greater form, and of
+  one form the greater method, takes the place of the lesser.
+- One of another layout, or with a bit, that the reader does not know is not replaced by it, nor is a whole one of a greater form or method. What it cannot use
+  it does without.
 
 ## Limits and budgets
 

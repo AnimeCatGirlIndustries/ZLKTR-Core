@@ -48,7 +48,8 @@ pub const Place = struct { frame: Frames, part: u32 = 0 };
 /// `count` in use, at least one in a grid that `holds`.
 pub const Anchors = struct {
     count: u16,
-    /// The tempo after the last anchor, and before the first.
+    /// The tempo after the last anchor, and of a single one before it too. Before the first of
+    /// several, the first stretch's is carried back.
     tail: BeatFrames,
     /// Where its bars are. A source that states none has them taken: 4/4 from beat 0.
     sections: Sections = .taken,

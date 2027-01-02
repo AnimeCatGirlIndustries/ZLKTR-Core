@@ -31,7 +31,7 @@ None: waveform data has no definition yet.
 | A bin's place | log2(frequency / 40) / log2(400): 0 at 40 Hz and 1 at 16 kHz |
 | A column's value | 1 + 254 × the mean of its bins' places by their weights, rounded, a half going up. 0 is none: where the weights' sum is 0, and [where else](waveform-sizes.md#interfaces) |
 | Put together | the sum of the weights and the sum of the weights × the places are kept, so two parts added are the whole |
-| The sums | whole numbers of 64 bits. Each transform's two are added in `f32`, rounded once to a whole number of 2^-36 of a full-scale tone's power, 108 dB under it, and only whole numbers are added from there. So a track cut anywhere and taken in any order gives the same byte |
+| The sums | whole numbers of 64 bits. Each transform's two are added in `f32`, from its lowest bin to its highest, as the order is part of the result, and rounded once to a whole number of 2^-36 of a full-scale tone's power, 108 dB under it, and only whole numbers are added from there. So a track cut anywhere and taken in any order gives the same byte |
 | A column with no transform in it, of a track under about 10 s | has that of the one nearest its middle, the earlier of two as near |
 | A sample | that is no number counts as 0, and one past 8 times full scale as that |
 

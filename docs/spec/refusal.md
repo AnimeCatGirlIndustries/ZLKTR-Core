@@ -3,7 +3,7 @@
 Status: Built.
 Source: `src/refusal.zig`.
 
-One closed set of reasons for everything that is asked of a machine and refused. A reason is a word, and the same word
+One closed set of reasons for what is asked of a machine's files, drives, libraries and connections, and refused. A reason is a word, and the same word
 is what a log's line says and what 9P's `error` carries, so the two ends of a connection say one thing.
 
 ## Implements
@@ -27,17 +27,17 @@ is what a log's line says and what 9P's `error` carries, so the two ends of a co
 | 1 | a file and its place | whoever loads a track. `no_stick` comes of no error: the drive or the desktop is not there |
 | 32 | a file's format | the same |
 | 64 | what a machine has room for | the same, and a server |
-| 96 | an action asked of a deck | the interface |
+| 96 | an action asked of a deck from elsewhere | nothing yet: `locked`, `heard` and `no_such_deck` are kept for [a remote command](device-state.md#a-remote-command), which is proposed |
 | 128 | a library, and the drive it is on | a desktop's server, and a player for what is in its sockets |
 | 160 | a transfer | a server |
-| 192 | 9P itself | [the client and the server](ninep.md) |
+| 192 | 9P itself | [the client](ninep-client.md) and [the server](ninep-server.md) |
 
 A socket's drive has three: `not_exfat`, whose first sector is another file system's, an encrypted volume's or nothing's;
-`unreadable`, whose first sector could not be read; `not_mounted`, which holds exFAT and could not be mounted.
+`unreadable`, whose first sector could not be read; `not_mounted`, which holds exFAT and could not be mounted. Of a library `unreadable` is that a file of its own cannot be read or is damaged.
 
 ## Behaviour
 
-- A case is here when a program says it. One that no program says any more is taken out, and its number is not used again.
+- A case is here when a program says it, but for the three above. One that no program says any more is taken out, and its number is not used again.
   Numbers are stated and never changed.
 - An error becomes a refusal once, where its input is known:
 
@@ -45,10 +45,11 @@ A socket's drive has three: `not_exfat`, whose first sector is another file syst
 |---|---|---|
 | a far end's refusal | a file operation's `Fault` | `files.peer.faultOf` ([peer-files.md](peer-files.md)) |
 | an audio header's error | a refusal | `audio.refusal` |
-| a system's error, a mount's, a load's step that failed | a `Fault` or a refusal | each program's own |
+| a system's error, a mount's, a load's step that failed | a `Fault` or a refusal | each program's own. A load says `open_failed` or `read_failed` by the step that failed, and its log has the `Fault`. It says `incomplete` itself for a header longer than its window |
 
-- A reason that is no answer to a request stays its own set: why a track has no grid ([grid.md](grid.md)), what is wrong
+- A reason that no other machine is told stays its own set: why a deck refused a press ([deck.md](deck.md)), why a track has no grid ([grid.md](grid.md)), what is wrong
   with a settings file ([config-file.md](config-file.md)).
+- The service between people speaks HTTP, and has no words here.
 
 ## Limits and budgets
 

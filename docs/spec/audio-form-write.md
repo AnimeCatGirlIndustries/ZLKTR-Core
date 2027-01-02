@@ -5,7 +5,7 @@ Source: `src/audio/form_file.zig`, `src/audio/converting.zig`, `src/audio/form_t
 
 What becomes of a source file, and the writing of a file in the
 [converted form](../../../docs/specs/audio/converted-form.md) from it: its audio converted, its tags and
-pictures carried, its waveform made. It is the one writer, for a desktop's serving and for a drive's preparing. The
+pictures carried, its waveform made. It is the one writer, for a desktop's serving, and for a drive's preparing once that is built. The
 places and the heads are [audio-form.md](audio-form.md)'s.
 
 ## Implements
@@ -30,7 +30,7 @@ clock or takes memory.
 |---|---|
 | `planOf(source, file_bytes, version, room)` | reads the header, the tags and the pictures, and says what becomes of the file: `convert` with a `Plan`; `in_form` with its mark, which may be an older converter's; or `as_it_is` with the refusal |
 | `refusalOf(header, file_bytes)` | why a file whose header is read is neither converted nor played, or null |
-| `markOf(source, file_bytes)` | the mark of a file in the form and whole |
+| `markOf(source, file_bytes)` | the mark of a file in the form and whole. Null for any other, also one whose mark is refused: it is the plain WAV that it also is |
 | `Plan.size`, `rows` | the written file's size; how many rows its caller is to have room for |
 | `Writing(Mp3).begin(plan, rows)` | a writing from the file's start, in memory that may hold anything |
 | `step(source)` | the file's next bytes and their place, strictly in order; `done`; or `failed` |
@@ -48,7 +48,10 @@ clock or takes memory.
 | `converting.framesOf(header)` | the converted length, `units.framesAt` to 44,100 Hz, or null |
 | `Converting(Mp3)`: `begin`, `step(window, out, rows)`, `keepFrom`, `held`, `overview` | the audio, 4,096 frames a step, with the rows that they finished. `wait` and `lost` are [the decoding](decoders.md#interfaces)'s |
 | `form_tags.write(source, file_bytes, texts_room, out)` | the tag before the audio, or nothing |
-| `form_tags.Pictures.next`, `chunkBytes`, `Picture.head` | the source's pictures in its order. They are walked twice: for the chunk's size, and then to be written |
+| `form_tags.Pictures.next`, `chunkBytes`, `Picture.head` | the source's pictures in its order. They are walked twice: for the chunk's size, and then to be written. A walk that failed on a read is begun again and never gone on with, as what it had passed is not given again |
+
+The room is the caller's: for `planOf` a `Room`; for `Converting.step` `chunk_bytes` and `chunk_rows`; for `form_tags.write` `texts_bytes` for the
+texts and `bytes_most` for what is written. Less is a caller's fault, and asserted.
 
 ## Behaviour
 
@@ -72,15 +75,18 @@ An ID3v2.4 tag of plain frames with no padding, in this order:
 - A FLAC's text is carried up to a zero byte, which ends an ID3 text. A text that `tags.texts` calls `bad` is not
   carried.
 - Tags that do not hold together are carried as far as they do. The file is still converted.
+- Serato's overview, its offsets and any other object are not carried: they say things of the source's bytes, which are false of these.
 
 ### A picture
 
 An `APIC` frame of the source's type and kind, with no description and the picture's bytes as they lie. 2.2's three
-letters become the type that they stand for.
+letters become the type that they stand for. Passed over, beside what [the definition](../../../docs/specs/audio/converted-form.md#rules) leaves out: a picture
+with no bytes, one that would take the tag past the 28 bits that its length has, and all of a tag from a frame that does not hold together.
 
 The picture that a reader finds may then be another than over the source. Over a WAV or an AIFF with pictures in
 several chunks it takes the first chunk that has a JPEG; over the converted file, whose pictures are one tag, a front
-cover first. And a picture cut off by the source's end is not carried, so another is found.
+cover first. And a picture cut off by the source's end is not carried, so another is found. The same follows, and is not tested, of one left out
+for the 28 bits, and of a front cover behind the 256th frame of the one tag.
 
 ### The waveform
 
@@ -103,7 +109,7 @@ change, since the waveform's head says it.
 |---|---|
 | A `Writing` | about 5 MB, placed once and never on a stack. The rows are its caller's: 2,880,000 bytes for an hour |
 | The tag before the audio | 50,520 bytes at the most, with every text and both objects at their longest. The form allows 65,536, so nothing is cut to fit |
-| A step | one chunk decoded and converted, or one read of the source |
+| A step | one chunk decoded and converted, with the reads that it needs; or one piece of a picture. The first reads the header and the tags again, and with them the whole of an MP3 that does not say its length. `planOf` does the same |
 
 How long a conversion takes is read at [the desktop](../../../zlktr-desktop/docs/contracts/converted-files.md).
 

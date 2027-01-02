@@ -1,5 +1,5 @@
 """Write the vectors of a track's text from a file's tags, from the layouts as
-docs/spec/tags.md ("A track's text") and the umbrella's docs/specs/audio/text-and-marks.md state
+docs/spec/tags.md ("A track's text") and the umbrella's ../docs/specs/audio/text-and-marks.md state
 them, apart from the Zig code: a second
 implementation of where each field's text lies, how it is encoded, and what a reader gives.
 
@@ -123,7 +123,7 @@ def comm(encoding: int, description: bytes, text: bytes, language: bytes = b"eng
 
 
 def stars_of_byte(byte: int) -> int | None:
-    """A popularity frame's byte as stars, by the ranges docs/specs/audio/text-and-marks.md states."""
+    """A popularity frame's byte as stars, by the ranges ../docs/specs/audio/text-and-marks.md states."""
     for most, stars in ((0, None), (57, 1), (114, 2), (174, 3), (229, 4), (255, 5)):
         if byte <= most:
             return stars

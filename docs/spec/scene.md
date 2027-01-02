@@ -15,11 +15,12 @@ time. What is on each screen, and why, is the design's [screens](../../../docs/d
 ## Interfaces
 
 `Scene(layout)` is a namespace of the parts below, each reaching the layout through it. `Layout` is one value that the program gives when it is
-compiled: the panel, the sizes of everything, the decks, the covers and the times of a screen.
+compiled: the panel, the sizes of everything, the decks, the covers and the times of a screen. The decks are two, `left` and `right`, the second mirrored, or none for a program that has none, whose frame is the ground and
+what lies over it. `rate` is the frames a second that a deck's places are counted in.
 
 | Part | Makes |
 |---|---|
-| `screen` | the whole frame: the decks' view, the browser or the menu over it, the pairing box or a question's in its place, the decks' panels, and the selection's mark. The ground alone while the panel is dark. `screen.build` takes all of it as one value, `Shown`, and the frame's time |
+| `screen` | the whole frame: the decks' view, the browser or the menu over it, the pairing box or a question's in its place, the decks' panels, or a progress in the place of all of these; and the selection's mark. The ground alone while the panel is dark. `screen.build` takes all of it as one value, `Shown`, and the frame's time |
 | `decks` | each deck's band, strip and lane, from a `DeckView` |
 | `pulse` | a deck's [beat pulse](#the-beat-pulse), on no screen yet |
 | `overlay`, `overlay_times` | each deck's brake, start and lift panel with its flank, and when it is out |
@@ -27,7 +28,7 @@ compiled: the panel, the sizes of everything, the decks, the covers and the time
 | `browser` | the browser: its buttons, the path, [a page](browser.md) of rows, and why there is none |
 | `pairing` | the pairing code's box |
 | `question` | the box that asks before what cannot be undone |
-| `progress` | a tool at work, in the menu's place |
+| `progress` | a tool at work, in the place of all but the decks. Nothing is drawn over it |
 | `targets` | every touch target's place, by the same boxes the scene draws: the target at a place (`at`), and a target's box (`boxOf`) |
 | `cell`, `palette` | a cell's text, its bar and the selection's mark; the inks by what each is for, and their colours |
 | `face` | the face, read when the program is compiled |
@@ -36,7 +37,7 @@ compiled: the panel, the sizes of everything, the decks, the covers and the time
 |---|---|
 | `decks.DeckView` | its name, transport, tempo, waveform sources, place and length, cue point, loop and how many beats that is, hot cues, stored loops, a pointer to its grid, what its pads do, quantize, slip, and the next track loading or why it was refused. One left at its default draws nothing |
 | `decks.rows_behind`, `rows_ahead` | the rows a lane shows before and after the playhead's own at the most: what [a window of rows](waveform.md) holds round it |
-| `overlay.PanelView` | [the times](control.md#the-times), and two moments |
+| `overlay.PanelView` | [the times](control.md#the-times), the lock, the knob's place and which time it sets, and two moments |
 | `menu.Shown` | the tabs' names, the one shown, its scroll, and its rows: each a label, a value or none for a heading, dim or not, touched or not |
 | `question.Shown`, `progress.Shown` | their words and state, and whether their button takes a press at the frame's time ([ui.md](ui.md#a-question)) |
 | the selection | the target that its mark is on, as `ui.focused` gives it, or none |
@@ -49,7 +50,7 @@ compiled: the panel, the sizes of everything, the decks, the covers and the time
 - A lane's pixel row is 2 rows of the waveform (`lane_group`). Beats nearer than 8 pixel rows are not drawn, as lines that close say nothing, and so
   a frame has a known most. A tempo with no anchor draws none.
 - The selection's mark is a frame just inside its target's box, as wide as the bar. On a target whose bar is along its foot, that bar is the frame's foot. None is drawn where the
-  frame does not show the target.
+  frame does not show the target. It is drawn with what it is on: a row or a button of a view under a box and the panels, a box's button under the panels, a deck's block or a part of its panel over all.
 - A question's words are never cut: `Words.fit` and `progress.Shown.fit` are for a test of whoever asks. A question and the pairing box are never drawn together.
 - Each part's tests are inside its instance, and run through `Scene(layout.for_tests)`.
 
@@ -99,10 +100,10 @@ How colours, sharpness and a finger's reach are on a panel is judged on the unit
 |---|---|
 | a frame's commands and glyphs | worked out from the layout when the program is compiled, and held against its display's |
 | a beat pulse | 6 commands (`pulse.commands`) |
-| a question | five lines of 56 bytes under what will be done, 18 bytes for the act's word |
-| a progress | 68 bytes a line, of which 64 may be other than a space, and four lines of what is waited for |
+| a question | 56 bytes a line: what will be done, five lines of what that means, and why it ended. 18 bytes for the act's word |
+| a progress | as many bytes a line as its bar is wide, 68 at the tests' layout, of which 64 may be other than a space. Four lines of what is waited for, or of how it ended. Its bar is rounded down, so it is full only when all is done, and there is none with nothing to do |
 
-It imports the standard library and this one only, allocates nothing, and has no float.
+The scene imports the standard library and this one only, allocates nothing, and has no float. `src/pictures.zig`, which is a program of the build's, allocates.
 
 ## How it is checked
 

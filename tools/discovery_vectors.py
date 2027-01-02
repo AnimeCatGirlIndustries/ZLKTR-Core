@@ -1,5 +1,5 @@
 """Write discovery's vectors: mDNS messages built field by field from RFC 1035's layouts and
-the profile's text (the umbrella's docs/specs/link/discovery.md, Layout), apart from the Zig code.
+the profile's text (the umbrella's ../docs/specs/link/discovery.md, Layout), apart from the Zig code.
 
     uv run --no-project python tools/discovery_vectors.py src/testdata/discovery.txt
 
@@ -22,7 +22,7 @@ IN, FLUSH = 1, 0x8000
 A, PTR, TXT, AAAA, SRV = 1, 12, 16, 28, 33
 
 HEADER = [
-    "# Discovery's messages, built field by field from RFC 1035 and docs/specs/link/discovery.md,",
+    "# Discovery's messages, built field by field from RFC 1035 and ../docs/specs/link/discovery.md,",
     "# apart from the Zig code and with no name compressed: what a desktop that makes its",
     "# records by hand sends. Made again by",
     "#     uv run --no-project python tools/discovery_vectors.py src/testdata/discovery.txt",

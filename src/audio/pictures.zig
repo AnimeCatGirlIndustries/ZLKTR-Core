@@ -1,6 +1,6 @@
 //! The pictures of a whole track that are kept: 1,024 columns for a strip, 96 for a list's
 //! row, each column a peak and a spectral value. Made in one pass over the track's frames, in
-//! order, a run of any length at a time. docs/spec/waveform-sizes.md.
+//! order, a run of any length at a time. docs/spec/waveform-value.md.
 const std = @import("std");
 const constants = @import("../constants.zig");
 const model = @import("../model.zig");

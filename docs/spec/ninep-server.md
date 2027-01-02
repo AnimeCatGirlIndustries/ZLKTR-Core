@@ -67,7 +67,7 @@ finished by `complete` with a `Done` of its kind. A `Node` is the host's own val
 | `fid_in_use` | a new fid that is held, or a fid already open walked, opened or made again |
 | `not_open` | a read or a write of a fid not opened for it |
 | `out_of_memory` | a new fid with the table full |
-| `busy` | a request with every pending place taken, before the host is asked, or a second pairing at once |
+| `busy` | a request with every pending place taken, before the host is asked; a second pairing at once; or one on a connection that is sealed already |
 | `malformed` | a stat that does not fit, a `uname` that is no uid, a pairing's record of another length or kind, which costs no try |
 | `not_paired` | an attach with no proof, or before the confirmation was read; a wrong code; a key not held; a second response after one was accepted; a stat of the auth fid, or a change to it; and a client in this machine's own name |
 | `read_failed` | a `Tauth` while the random source gives zeros: not `busy`, so nobody tries for ever |
@@ -82,7 +82,8 @@ the answer still to come.
   count is `malformed`. A remove of it is refused `read_only` and lets it go, as any remove does, and nothing
   can then be proved or attached by it.
 - **No attach is taken before the confirmation was read.** The server seals from its read on, so a client
-  that attached without it would have a session in the clear.
+  that attached without it would have a session in the clear. One proof a connection: with it sealed, another is refused, as its
+  keys would be in no use and its `binding` not that of the keys that are.
 - The code is judged against the copy that the offer was made on, and the host puts what that came to on
   its own code, under whatever guards it. So the three tries hold over any number of connections, and a
   code used up, cancelled, replaced or run out between the offer and the response pairs nothing.
@@ -93,7 +94,7 @@ the answer still to come.
 A version that begins `9P2000` is answered `9P2000`, with the lesser message size. Any other, or a size below
 the least, is answered `unknown`, and nothing more is taken until one is agreed.
 
-Asked again: Each pending request is given up and each fid let go, and then it is answered.
+Asked again: each pending request is given up and each fid let go, and then it is answered.
 [Once sealed](link.md#the-seal) it ends the connection.
 
 ### Lifetimes

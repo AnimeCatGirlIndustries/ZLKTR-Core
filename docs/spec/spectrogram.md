@@ -3,8 +3,8 @@
 Status: Proposed.
 Source: none yet.
 
-What a track's spectrogram holds, how it is packed, where it is in memory, and when it is made and read. It shows the left and the right channel, each on its side of the lane, and it is
-kept on the drive and in memory as part of the track's data. How it is drawn is the design's [waveform.md](../../../docs/design/waveform.md). It is for a lane of the decks alone, where
+What a track's spectrogram holds, how it is packed, where it is in memory, and when it is made and read. Decided: it shows the left and the right channel, each on its side of the lane, and it is
+kept on the drive and in memory as part of the track's data. The rest is proposed. How it is drawn is the design's [waveform.md](../../../docs/design/waveform.md). It is for a lane of the decks alone, where
 [`display.waveform`](ui.md#what-a-lane-shows-proposed) chooses it. The other pictures of a track are [its waveforms](waveform-sizes.md).
 
 **The form is not fixed** until the making of one transform and the unpacking of a screen's blocks are timed on the unit. How many steps a second it has is open until then: 25 is the first value and 50 the
