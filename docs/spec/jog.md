@@ -1,114 +1,229 @@
-# jog: a turntable's platter read from a jog, and the platter's state machine
+# The jog
 
-The tracker and platter state machine live in `src/jog/`. Verify thresholds against physical jog motion.
+Status: Built.
+Source: `src/jog.zig`, `src/jog/`.
 
-- **The tracker** is a model of the physical platter, kept from every reply of a jog: where
-  the platter is and how fast it turns, at any time.
-- **The platter's state machine** says what the platter is doing: free, nudged at the rim,
-  held, spinning after a let-go, or scrubbed with SHIFT. That gates every input of a deck.
+Two parts. The tracker is a model of the physical platter, kept from every reply of a jog: where the platter
+is and how fast it turns, at any time. The platter's state machine says what the platter is doing, and so
+what each input does to the deck. A deck runs both on its own thread, the tracker at each reply and the
+machine at each reply and once a block. A target reads its jog's bytes into a `Sample`, and gives the jog's
+numbers and the machine's thresholds. A recording run again through the two gives what the deck did.
 
-The deck runs both on its thread, once a reply and once a block. The desktop would run the
-same two: for a deck of its own, for a controller other than the XDJ's jog, and to replay a
-recording of the unit's jog against a change before it reaches the unit. The deck's own step,
-its `next` and its state are [deck.md](deck.md)'s, `src/deck/`, where a load
-names the program's track by a type parameter.
+## Implements
 
-| File | Holds |
+| Definition | Here |
 |---|---|
-| `src/jog.zig` | the map: `tracker`, `platter` |
-| `jog/tracker.zig` | `Jog`, `Sample`, `Edges`, `At`, `one`, `partsOf`, `Tracker(jog)` |
-| `jog/platter.zig` | `Tag`, `State` and what each state keeps (`Free`, `Nudge`, `Rest`, `Held`, `By`, `Spin`, `Ref`, `Scrub`), `Limits`, `Seen`, `Noted`, `Moved`, and the transitions |
+| spec:deck/jog#touch-holds "the record is held where the deck is" | `touched`: `held`, by the touch, anchored at the deck's place |
+| spec:deck/jog#held-follows "always the same place of the track" | a hold's anchor, set once ([a held record's place](#a-held-records-place)) |
+| spec:deck/jog#held-still "A hand's tremble is not heard" | `follow`: the band round the place the platter came to rest at |
+| spec:deck/jog#motion-holds "held from where the turn began" | `turned`: `held`, by motion, anchored at the count before the turn and the deck's place then |
+| spec:deck/jog#lets-go-stopped "follows the platter until it is still" | `held`, let go: the count followed exactly, until `tick` ends it |
+| spec:deck/jog#motion-ends "held until the platter has been still for a moment" | `tick`, after `release_ms` |
+| spec:deck/jog#touch-again "held again, from where the deck is" | `touched`, from `spin` |
+| spec:deck/jog#brakes-by-hand "slowed by a good part of it or turned round" | `turned`, in `spin` ([a hand before its touch](#a-hand-before-its-touch)) |
+| spec:deck/jog#coast-nothing "does nothing until it has been still" | `free`, with `coasting` |
+| spec:deck/jog#nudge-bends "by more the faster the turn, to a limit" | `nudgePpm` |
+| spec:deck/jog#nudge-becomes-held "held, from where the nudge began" | `turned`, in `nudge`, which keeps where the platter left rest |
+| spec:deck/jog#through-first "that ends and the deck is moved through" | `turned`, with SHIFT: `scrub` |
+| spec:deck/jog#through-ends "else the platter is the motor's, coasting" | `unshifted` |
+| spec:deck/jog#load-under-hand "puts the new track's first frame under it" | `loaded` |
 
-| Caller | For |
-|---|---|
-| `deck` (`src/deck/model.zig`: `next`, `step`), for `zlktr-xz`'s `src/deck/threads/deck.zig` | each reply's `Sample` fed to the deck's `Tracker`, and its edges given to the platter's transitions; `tick`, the follow point and the correction once a block |
-| `zlktr-xz`, `src/deck/jog/root.zig` | the deck's `Tracker(jog)` and its `Limits`, both from `config.deck.jog` |
-| `zlktr-xz`, `src/devices/links/jog_reply.zig` | stays there: the XDJ jog's 24 bytes made into a `Sample`, and PLAY's and CUE's edges (its `Keys`); neither is the tracker's |
-| `zlktr-xz`, `tools/jog-replay/` | a recorded trace replayed through both, with `Limits` given on the command line |
-| the desktop | a deck's platter on the desktop; another controller's jog, made into a `Sample` by that controller's own reader |
+The speed a let-go comes back at, the jump of a deck that is moved through, and slip are the deck's own
+([deck.md](deck.md)).
 
 ## Interfaces
 
-Every type is a value. Nothing allocates, does I/O or reads a clock: every time is an
-argument, a `units.MonoNs` on the clock the jog's replies are stamped by. No float anywhere.
+Every type is a value. Nothing allocates, does I/O or reads a clock: a time is an argument, a `units.MonoNs`
+on the clock that the jog's replies are stamped by. There is no float.
 
 | Quantity | Type |
 |---|---|
-| A count unwrapped | `i64` |
+| A count, carried on past its 16 bits | `i64` |
 | A place between counts | `i64`, in `one` (2^16) a count |
-| A speed or a step | core's `sinc.position.Step` (`unit` is the record's own speed) |
+| A speed or a step | the resampler's `Step`: `unit` is the record's own speed |
 | A deck's place | `i64`, in 2^-32 of a frame |
-| A time | `units.MonoNs` |
 
-| Type | Is | Kind |
-|---|---|---|
-| `Jog` | a jog's numbers: counts a turn; a turn's time at the record's speed (ps); its timer's tick (ps) and the counts a period spans; the still speed (ppm); the longest wait for the next count (`cadence_most_ms`); how far before a block's wake the platter is read (`look_back_ms`); how long a count stands before the platter is at rest (`rest_after_ms`); the replies kept | compile-time parameter |
-| `Sample` | a reply as the tracker takes it: `count: u16`, the absolute count wrapping at 16 bits; `period: ?u16`, ticks the last `counts_a_period` counts took; `down: bool`, the last count went down; `touch: bool` | value |
-| `Tracker(jog)` | the platter's model: the count unwrapped, the latest period and speed and whether it is believed, when the count last moved and the replies' cadence, the reply that showed it stopped, the touch, and the last `jog.recent` replies (time, count, speed as decayed at its time, period, when its next count was due) | value; `jog.recent` sizes it |
-| `Edges` | what a reply changed: the touch on or off (on at a link's first reply when found down: a hand already on the record); a gap in the replies' numbers; the counts moved, signed | value |
-| `At` | where the platter is and how fast it turns at a time: `place` in `one`s, `speed` | value |
-| `State` | what the platter is doing, a tagged union over `Tag` (`free`, `nudge`, `held`, `spin`, `scrub`), each state keeping only its own (a hold's anchor, follow point, rest point, how it began, when let go; a spin's provisional time and its sight of the coast; a scrub's last count) | value |
-| `Limits` | the machine's thresholds: the release, the hand's speed, a grab's drop and window, the hold's band, the correction's time, floor and share, and the nudge's bend and most | value, given at run time |
-| `Seen` | what the machine needs of the deck at an event: where it is, its last step, its motor, the wake, SHIFT, the track's length, and the `Limits`, by value | value |
-| `Moved` | the state after, and what is counted of it (`Noted`: a hold by motion, one unconfirmed, a let-go taken back) | value |
+### The tracker
 
-| Function | Does | Effects |
-|---|---|---|
-| `Tracker.feed(sample, at, seq) Edges` | a reply taken in. The first after an open, or after the link stopped answering, has no movement and no speed. After a loss the count goes on from the last, the nearer way round 16 bits. A period is believed only when the last two counts went the same way and the direction agrees | changes only itself |
-| `Tracker.lost(at) Edges` | the link not answering: the speed 0 at once, the touch taken as off; the next reply is a first | changes only itself |
-| `Tracker.at(time) At` | between two replies, a line between them, each reply's speed as decayed at its time; across a gap in which the platter came to rest, the older reply's fall; past the newest, its speed decayed (`K / max(period, ticks overdue)`) and its place held within a count of it. Under the still speed, 0 | none |
-| `Tracker.readAt(wake)`, `rested(at)`, `pastNewest(at)`, `speedOf(period)`, `still` | the time a block reads the platter at (`look_back_ms` back, never before a stop); at rest (still, and a stop shown or the count standing `rest_after_ms`); past the newest reply; a period's speed; the still speed | none |
-| `touched(state, tracker, seen, on) Moved`, `turned(state, tracker, seen, moved, at) Moved`, `unshifted(state, tracker, seen) State` | the touch went on or off; a reply moved the count (a scrub's turn with SHIFT; under the touch, followed by the hold; untouched, gated by the state: a nudge or a hold by motion from rest, a spin caught by a braking hand); SHIFT let go | none |
-| `released(tracker, seen) Held`, `resumed(tracker, seen) State`, `loaded(state, tracker, at) State`, `cued(state, tracker, cue_frame) State` | a let-go on a motor at rest; the platter given the jog back after a loop's end was moved; a load or an unload; a press putting the deck on a frame (CUE, or a jump to a point): a hold goes on anchored there, a spin ends, a nudge ends | none |
-| `tick(state, tracker, seen, t) Moved` | what the clock alone moves, at the block's time `t` on the platter: a nudge or a coast ended when still; an untouched hold ended once still for the release and the deck within a frame of its place; a provisional spin confirmed | none |
-| `follow(limits, held, p, still) Held`, `correction(limits, e, speed) Step`, `nudgePpm(limits, speed) i64` (`Of`'s: the correction and the nudge need the jog's turn and the frames' rate) | a held platter's follow point (the exact count while it moves; the band's rest point while a touching hand rests); the correction that keeps a held deck on its place; a nudge's bend of the motor | none |
-| `framesOfPlace(counts) i64`, `count_frames`, `settled` | a place's frames at the jog's turn; a count's frames; within a frame | none |
-
-The platter's functions take the tracker by `*const` for the call and keep nothing of it. The
-state's types are values of no jog, at the file's top; the functions are a namespace generic
-over the jog and the frames' rate (`platter.Of(jog, rate)`, with its `Tracker`), since a
-count's frames are a turn's frames (`turn_ps × rate / 10^12`, whole) over `counts_a_turn`.
-Times kept in the state are `MonoNs`: a hold's `off` (let go then) and `still_since`, a spin's
-`provisional_until`, a sight's `time`, and `Seen.wake`.
-
-## What the rules ask, and how it meets them
-
-| Rule ([design.md](../design.md)) | Here |
+| Type or call | Is |
 |---|---|
-| std only | it imports `std` and this library's `sinc` (`Step`, `unit`) and `units` |
-| No I/O, no allocation, no clock | the tracker is a value its caller keeps; a time is an argument |
-| A machine's numbers as compile-time parameters | the jog's numbers (`Jog`) and the frames' rate are compile-time. The thresholds (`Limits`) are a value given at run time: they size nothing, and they are first guesses to be set from a recording of a hand at the unit. A replay tries them against one recording with no rebuild (zlktr-xz's controls.md, "The replay reading a recorded trace") |
-| No float | none: counts, places, speeds and times are integers, 128-bit where a product needs it |
-| A constant bound on each call's work | `at` walks at most `jog.recent` replies; every other call is straight-line |
-| No `usize` with a time or a count | only as an index into the kept replies |
-| A tagged union switched with no `else` | `State` is switched by its cases throughout |
-| The two kinds of time are distinct types ([units.md](units.md)) | every time is a `units.MonoNs`, never a bare `u64` |
+| `Jog` | the jog's numbers, given at compile time: its counts a turn, a turn's time at the record's speed, its timer's tick and the counts a period spans, and the times and the speed below. Each is in the source with its unit |
+| `Sample` | a reply: the absolute `count`, wrapping at 16 bits; the `period`, in ticks, that the last counts took, or none; whether the last count went `down`; the `touch` |
+| `Tracker(jog)` | the model. It keeps the last `jog.recent` replies |
+| `feed(sample, time, seq)` | takes a reply, with its time and number. Gives `Edges`: the touch gone on or off, a gap in the numbers, and the counts moved, signed |
+| `lost(time)` | the link does not answer |
+| `at(time)` | where the platter is and how fast it turns, as `At` |
+| `readAt(wake)` | the time at which a block made at `wake` reads the platter |
+| `rested(time)`, `pastNewest(time)` | whether the platter is at rest; whether a time is past the newest reply |
+| `speedOf(period)`, `still` | a period's speed; the speed under which the platter is still |
 
-## What stays in zlktr-xz
+### The platter
 
-The jog's bytes and keys (`jog_reply.zig`); the deck's `Jog` and `Limits` from its config
-(`jog/root.zig`); the making of a block (`deck.make`, `engine/block.zig`, the arena); the
-thread, the trace and the report. The deck's step, `next` and state are core's `deck`
-([deck.md](deck.md)).
+`platter.Of(jog, rate)` has the transitions, for a jog and the rate of the deck's frames. Each takes the
+tracker to read, and keeps nothing of it.
+
+| Type or call | Is |
+|---|---|
+| `State` | what the platter is doing, each state with only what it keeps ([the states](#the-states)) |
+| `Limits` | the thresholds, given at run time, so that a recording is run again with others without a build |
+| `Seen` | what an event needs of the deck: its place, its last step, its motor's step, the wake, SHIFT, the track's length, and the `Limits` |
+| `Moved` | the state after, and what is to be counted of it: a hold by motion, one that no touch confirmed, a let-go taken back |
+| `touched(state, tracker, seen, on)` | the touch went on or off |
+| `turned(state, tracker, seen, moved, time)` | a reply moved the count |
+| `unshifted(state, tracker, seen)` | SHIFT was let go |
+| `tick(state, tracker, seen, t)` | what the clock alone moves, once a block |
+| `loaded(state, tracker, time)` | a load or an unload |
+| `cued(state, tracker, frame)` | a press put the deck on a frame |
+| `released(tracker, seen)` | the hold of a deck that stops while its record comes back |
+| `resumed(tracker, seen)` | the platter has the jog again, after a loop's end was moved with it |
+| `follow(limits, held, p, still)` | a held platter's follow point |
+| `correction(limits, e, speed)` | the step that keeps a held deck on its place |
+| `nudgePpm(limits, speed)` | how far a nudge bends the motor |
+| `framesOfPlace(counts)`, `count_frames`, `settled` | a place in frames; a count's frames; the frame within which a deck is on its place |
+
+## Behaviour
+
+### What the tracker keeps
+
+- The platter's place is the first reply's count and every movement since, each the nearer way round 16
+  bits. After a gap in the numbers that is exact unless the platter moved more than 32,767 counts unseen.
+- The speed is from the jog's own period, by its timer, and never counts over a reply's time: a reply's time
+  is known to about 1 ms, which is 3.6 counts at the record's speed.
+- A period is believed only when the last two counts went the same way, and the reply's direction is the way
+  the count moved. Until then the speed is 0.
+- The first reply after an open, and the first after the link did not answer, has no movement and no speed.
+  A touch found down then is given as the touch going on: a hand is on the record. After a loss the count
+  goes on from the last one, so that what a hold or a scrub keeps stays in the same count.
+- When the link does not answer, the speed is 0 at once, the replies kept are dropped, and the touch is taken
+  as off.
+- No reply at all is no loss. A hold whose touch is down stays until a reply or a failed link ends it, and no
+  time does.
+
+### Where the platter is, at a time
+
+| The time is | Place | Speed |
+|---|---|---|
+| between two replies | on the line between their counts | on the line between their speeds. Where the older had fallen still before the newer came, the older's fall |
+| at or past the newest | the newest count and the speed times the time since, within one count of it | the reply's until its next count is due, and then the fall |
+| before the oldest | the oldest's count | the oldest's |
+
+- The next count is due as long after the reply that last moved the count as that reply came after the one
+  before it, and at most `cadence_most_ms`.
+- The fall is the speed of a period as long as the count is overdue, where that is longer than the reply's
+  own. Replies that are few but steady are never overdue, and a platter stopped dead is overdue at once.
+- A speed under `still` is 0, and a still platter past the newest reply is on its count.
+- The platter is at rest when it is still, and a reply has shown it stopped or the count has stood for
+  `rest_after_ms`. A slow, meant move whose count still goes on is not at rest.
+
+A block reads the platter `look_back_ms` before its wake, so that the time nearly always falls between two
+replies. It never reads before a reply that showed the platter stopped. So the first block that knows of a
+stop is made at it, and none slides on at the speed before it.
+
+### The states
+
+The motor runs when its step is not 0, whatever the deck is set to do: a deck that brakes has a running
+motor.
+
+| State | The platter is | What is heard | It keeps |
+|---|---|---|---|
+| `free` | not acted on | the motor | whether it is coasting: not still since the last let-go or scrub |
+| `nudge` | turned at the rim, slowly and one way, while the motor runs | the motor, bent | the count where the platter left rest, the deck's place then, and the way it went |
+| `held` | the record under a hand, or followed after a let-go on a stopped deck | the platter | its anchor, its follow point and rest, whether the touch or motion began it, when it was let go, and since when it has been still |
+| `spin` | let go of on a playing deck | the record on its way back to the motor's speed | until when the let-go is provisional, and a sight of the platter: its speed, time and count, and the deck's place |
+| `scrub` | turned with SHIFT | the motor, and the deck's place jumping with the count | the count at the last block |
+
+| From | On | To |
+|---|---|---|
+| `free`, `nudge` | the touch on | `held`, anchored where the deck is, and at rest if the platter is still |
+| `free`, not coasting | an untouched turn, the motor at rest, or faster than the hand's speed | `held` by motion |
+| `free`, not coasting | an untouched turn, the motor running, no faster than the hand's speed | `nudge` |
+| `free`, coasting | an untouched turn | `free`: nothing |
+| `free`, coasting | the platter still | `free`, not coasting |
+| `nudge` | faster than the hand's speed, or turned the other way | `held` by motion, anchored where the nudge began |
+| `nudge` | the platter still | `free` |
+| `held` | the touch off, the motor running | `spin`, provisional for `release_ms` |
+| `held` | the touch off, the motor at rest | `held`, let go |
+| `held`, let go or by motion | the touch on | `held` by the touch, its anchor kept |
+| `held`, let go or by motion | the platter still and its count standing for `release_ms`, and the deck within a frame of its place | `free` with the motor at rest; `spin` with it running |
+| `spin` | the touch on | `held`, anchored where the deck is |
+| `spin` | a braking hand | `held` by motion, anchored at the sight |
+| `spin` | the record at the motor's speed (the deck's step sees it) | `free`, coasting if the platter still turns |
+| `spin` | the deck stopped (the same) | `held`, let go, anchored where the deck is |
+| any but `scrub` | a turn with SHIFT | `scrub`, from the count before the turn |
+| `scrub` | SHIFT let go | `held` if touched, anchored where the deck is; else `free`, coasting |
+| `nudge` | a load, an unload, or a press that puts the deck on a frame | `free` |
+| `held` | the same | `held`, anchored at the new frame, where the platter is |
+| `spin` | a load or an unload | `held` if touched, anchored at the first frame; else `free`, coasting |
+| `spin` | a press that puts the deck on a frame | `free`, coasting |
+| `scrub` | any of them, and a touch | `scrub`. A touch counts when SHIFT is let go |
+
+A let-go on a running motor begins at once. A touch within `release_ms` is a new hold where the deck is then,
+and what the deck moved in between is not given back.
+
+### A hand before its touch
+
+A hand that turns the platter is seen in the motion before the touch is.
+
+| State | A hand is |
+|---|---|
+| `free`, the motor at rest | any untouched turn from rest |
+| `free`, the motor running | an untouched turn faster than `hand_speed_ppm` of the record's speed. A slower one is the rim |
+| `nudge` | a turn that passes that speed, or goes the other way. A slow drag one way stays a nudge |
+| `spin` | a platter that within `grab_window_ms` of a sight has turned round, or lost more than `grab_drop_ppm` of its speed. Only a sight faster than the hand's speed counts: what a lifting hand leaves is slower, and dies by itself |
+
+A spin's sight is taken at the let-go, and again when it is older than the window. A hold by motion is
+anchored at the count where the motion began and where the deck was then: its place now, less what it has
+played since at its last step.
+
+### A held record's place
+
+- A hold takes its anchor once: a count and a frame. The deck's place is the anchor's frame and the follow
+  point's movement since the anchor's count. So the same place of the platter is the same sound.
+- Under a hand that moves, the follow point is the platter's place exactly.
+- When the platter comes to rest under a hand, the follow point is that place while the count stays within
+  `hold_band` of it. Only leaving the band ends the rest, and the follow point is then the exact place again,
+  with nothing carried. A resting hand that rocks a few counts may read as a speed, and is still a resting
+  hand.
+- Let go, or held by motion with no touch, there is no band: every count is followed.
+- `correction` holds the deck to its place. While the platter moves it is 0 within a count, so that the deck
+  does not hunt at a count's edge, and past that the error less a count over `correction_ms`. With the
+  platter still it is the whole error over them. It is held to the greater of `correction_floor_ppm` of the
+  record's speed and `correction_share_ppm` of the platter's.
+- Past the greatest step a block can be made at, the deck's step moves the anchor and counts the frames given
+  up.
+
+### What no jog can tell
+
+- A hand put straight down on a still jog makes no motion: a playing record stops when the touch is told.
+- A fingertip that never closes the touch is no touch. On a stopped deck it moves the record and does not
+  keep it from playing; on a playing one it is the rim, unless it goes faster than the hand's speed.
+- A jog's top does not turn with the motor. A hand on it holds the record, and never pushes it.
+- A hand that catches a coasting jog takes the jog's speed, which is no longer the record's.
+
+## Limits and budgets
+
+- `at` walks at most `jog.recent` replies, and every other call is straight-line code. Nothing waits and
+  nothing is allocated.
+- A product that needs it is taken in 128 bits: a few at each reply and each block.
 
 ## How it is checked
 
-The tracker's tests read a jog described in the test, and the platter's are given `Limits`
-written in the test. Most of the platter's transitions are tested through the deck's `next` and
-block step, in `src/deck/model.zig` ([deck.md](deck.md)). `zlktr-xz`'s `tools/jog-replay` runs a
-recorded trace through the same code, compares each block and names the first that differs; its
-controls.md, "The replay reading a recorded trace", says which traces it has been run on. The deck's 32-bit tests run in the ARMv7 container, as for every piece.
+The tests beside the code, run on the host and in the deck's 32-bit build, each with a jog and `Limits` that
+it writes out:
+
+- the tracker: the wrap, a gap, a loss and the reply after it, a period that is not believed, the fall, a
+  platter that came to rest between two replies, and the place past the newest;
+- the platter: the follow point and the band, the correction, a nudge's bend, a load, and a press that puts
+  the deck on a frame.
+
+Most transitions are tested through the deck ([deck.md](deck.md)). On the XDJ-XZ a recording of the jog is
+run again through the same code by that player's `tools/jog-replay`, which compares each block and names the
+first that differs.
 
 ## Open
 
-- The 16-bit wrap of `Sample.count` is the XDJ jog's. A controller with another counter
-  unwraps to 16 bits in its reader, or `Jog` takes the count's width.
-- The cost of the 128-bit products on the Cortex-A9, once a reply and once a block: not
-  measured.
-
-## Settled in core's review (2026-12-08)
-
-- `Seen` holds `Limits` by value, so every type here is a value; 40 bytes a call is nothing
-  beside a reply's work.
-- A time is `units.MonoNs`, as everywhere in core.
-- The module is `jog`.
+| Open | Settled by |
+|---|---|
+| The thresholds are first values | a recording of a hand at the unit |
+| A count wraps at 16 bits. A jog with another counter brings its own to 16 in its reader, or `Jog` takes the width | such a jog |
+| What the 128-bit products cost | a measure on the unit |

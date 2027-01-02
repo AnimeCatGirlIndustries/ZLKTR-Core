@@ -190,7 +190,7 @@ pub fn Tracker(comptime jog: Jog) type {
                 self.touched = time;
             }
             // what the platter's speed is at this reply: a period still there with the count
-            // standing is decayed as stock's, by the time since the count moved, so that a
+            // standing is decayed by the time since the count moved, so that a
             // time between two such replies is not the speed the platter had when it last
             // moved
             self.keep(.{ .time = time, .count = self.count, .speed = self.decayed(time), .period = self.period, .due = self.due() });
@@ -213,7 +213,7 @@ pub fn Tracker(comptime jog: Jog) type {
 
         /// Where the platter is and how fast it turns at `time`: between two replies, each in a
         /// line between them, each reply's speed as decayed at its time; past the newest, its
-        /// speed decayed as stock's and its place held within one count of it, and on its
+        /// speed decayed and its place held within one count of it, and on its
         /// count once it is still. A speed under the still speed is 0.
         pub fn at(self: *const Self, time: MonoNs) At {
             if (self.len == 0) return .{ .place = self.count * one, .speed = 0 };
@@ -268,8 +268,8 @@ pub fn Tracker(comptime jog: Jog) type {
         }
 
         /// The latest speed at `time`: the reply's until the next count is due, one cadence
-        /// after the reply that last moved it (held to `cadence_most_ms`); past that, stock's
-        /// formula from then, `K / max(period, ticks overdue)`: two counts over the time the
+        /// after the reply that last moved it (held to `cadence_most_ms`); past that, the
+        /// fall from then, `K / max(period, ticks overdue)`: two counts over the time the
         /// count is overdue, so no faster than a platter whose count has not come can be
         /// turning. Replies sparse but steady are never overdue; a platter stopped dead is
         /// overdue one cadence on.
@@ -296,7 +296,7 @@ pub fn Tracker(comptime jog: Jog) type {
         }
 
         /// `speed` at `time`, its next count due at `due_at`: as it is until then; past it
-        /// stock's formula from then, `K / max(period, ticks overdue)`.
+        /// the fall from then, `K / max(period, ticks overdue)`.
         fn fall(speed: Step, period: ?u16, due_at: MonoNs, time: MonoNs) Step {
             const p = period orelse return speed;
             if (speed == 0 or time.value() <= due_at.value()) return speed;
@@ -391,7 +391,7 @@ test "the touch's edges, on and off" {
     try testing.expectEqual(@as(?bool, false), t.feed(r, mono(1003 * ms), 3).touch);
 }
 
-test "the next count is due one cadence after the last: until then the reply's speed; overdue, stock's formula from then, and under 0.05 it is 0" {
+test "the next count is due one cadence after the last: until then the reply's speed; overdue, the fall from then, and under 0.05 it is 0" {
     var t = started();
     // a reply a millisecond after the first: the cadence is 1 ms, the next count due at 1002
     _ = t.feed(turning(1002, 289), mono(1001 * ms), 1);
