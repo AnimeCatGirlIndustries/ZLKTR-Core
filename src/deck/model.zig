@@ -881,7 +881,7 @@ pub fn Of(comptime d: Description) type {
                 .empty => .{ .limits = limits.*, .at = 0, .step = 0, .motor = 0, .wake = .from(wake_ns), .shift = deck.shift, .rim = deck.rim },
                 .loaded => |playing| seen: {
                     const bounds: Bounds = .of(&playing);
-                    break :seen .{ .limits = limits.*, .at = @intCast(playing.at.fixed()), .step = playing.step, .motor = playing.motor, .wake = .from(wake_ns), .shift = deck.shift, .rim = deck.rim, .low = bounds.low, .high = bounds.high };
+                    break :seen .{ .limits = limits.*, .at = @intCast(playing.at.fixed()), .step = playing.step, .motor = playing.motor, .plays = playing.transport == .playing, .wake = .from(wake_ns), .shift = deck.shift, .rim = deck.rim, .low = bounds.low, .high = bounds.high };
                 },
             };
         }
@@ -3951,14 +3951,16 @@ test "on a running motor an untouched movement past the hand's speed is held fro
         h.reply(&deck, t, 1, periodFor(140));
         try testing.expect(deck.platter == .nudge);
     }
-    // quick: past the hand's speed, held from the count before that turn
-    const at: i64 = @intCast(deck.track.loaded.at.fixed());
-    h.reply(&deck, t, 4, periodFor(1000));
-    try testing.expect(deck.platter == .held);
-    try testing.expectEqual(platter.By.motion, deck.platter.held.by);
-    try testing.expectEqual(@as(i64, 1051 * tracker.one), deck.platter.held.anchor_count);
-    try testing.expectEqual(at, deck.platter.held.anchor_frame);
-    try testing.expectEqual(@as(?platter.Noted, .hold_by_motion), h.noted);
+    // quick: past the hand's speed, held from the count before that turn, and from where the
+    // deck was at its reply, a millisecond before the deck had it
+    const was = deck.track.loaded;
+    const edges = h.jog.feed(.{ .down = false, .touch = false, .count = h.raw +% 4, .period = periodFor(1000) }, .from(t), h.seq);
+    const n = nextOf(deck, &no_marks, &h.jog, deck_limits, .{ .reply = .{ .edges = edges, .ns = t } }, t + 1 * ms);
+    const held = n.deck.platter.held;
+    try testing.expectEqual(platter.By.motion, held.by);
+    try testing.expectEqual(@as(i64, 1051 * tracker.one), held.anchor_count);
+    try testing.expectEqual(@as(i64, @intCast(was.at.fixed())) - 44 * @as(i64, was.step), held.anchor_frame);
+    try testing.expectEqual(@as(?platter.Noted, .hold_by_motion), n.noted);
 }
 
 test "on a running motor a switch-off begins the let-go at once; on again within the release time it is a fresh hold, the let-go taken back and counted" {
@@ -4175,13 +4177,14 @@ test "JOG MODE back while the wheel bends a playing deck: a fast turn holds the 
     try testing.expect(@abs(deck.platter.held.anchor_frame - here) <= @as(i64, block_frames) << 32);
 }
 
-test "a wheel that bends a deck as it is paused moves the record once the motor is at rest, in either way" {
+test "a wheel that bends a deck as it is paused moves nothing of it until it has been still, in either way; the next turn then moves the record" {
     for ([_]bool{ false, true }) |rim| {
         var deck = play(longTrack()).deck;
         if (rim) deck = told(deck, .jog_mode);
         var h = handAt(&deck, 0);
         var wake: u64 = 1 * ms;
         var t = wake;
+        var stands: Position = undefined;
         for (0..40) |n| {
             if (n == 20) {
                 try testing.expect(deck.platter == .nudge);
@@ -4189,10 +4192,69 @@ test "a wheel that bends a deck as it is paused moves the record once the motor 
             }
             t += 1 * ms;
             while (wake < t) : (wake += block_ns) _ = h.block_(&deck, wake);
+            if (n == 25) stands = deck.track.loaded.at;
             h.reply(&deck, t, 1, periodFor(200));
         }
-        try testing.expect(deck.platter == .held and deck.track.loaded.step > 0);
+        try testing.expect(deck.platter.free.coasting);
+        try testing.expectEqual(stands, deck.track.loaded.at);
+        for (0..20) |_| {
+            _ = h.block_(&deck, wake);
+            wake += block_ns;
+        }
+        h.reply(&deck, wake, 1, periodFor(200));
+        try testing.expectEqual(platter.By.motion, deck.platter.held.by);
     }
+}
+
+test "a slow nudge turned round is held, in the first way; not while the motor turns round itself, and not where JOG MODE has just ended the second way" {
+    var deck = told(play(longTrack()).deck, .{ .brake_ms = 20 });
+    deck.track.loaded.at = .{ .frame = 8_000 };
+    var h = handAt(&deck, 0);
+    _ = h.block_(&deck, 1 * ms);
+    h.reply(&deck, 2 * ms, 1, periodFor(140));
+    try testing.expect(deck.platter == .nudge);
+    var round = deck;
+    var other = h;
+    other.reply(&round, 6 * ms, -1, periodFor(140));
+    try testing.expectEqual(platter.By.motion, round.platter.held.by);
+    // the same in the second way bends on, and back in the first is a nudge the new way
+    round = told(deck, .jog_mode);
+    other = h;
+    other.reply(&round, 6 * ms, -1, periodFor(140));
+    try testing.expect(round.platter == .nudge);
+    round = nextOf(round, &no_marks, &other.jog, deck_limits, .{ .command = .jog_mode }, 7 * ms).deck;
+    other.reply(&round, 10 * ms, -1, periodFor(140));
+    try testing.expect(round.platter == .nudge);
+    // REV: the motor comes to rest and goes back, and a slow turn begun at any block of it is the rim's
+    deck = told(deck, .reverse);
+    var wake: u64 = 5 * ms;
+    var rested = false;
+    for (0..60) |_| {
+        _ = h.block_(&deck, wake);
+        rested = rested or deck.track.loaded.motor == 0;
+        var turned = deck;
+        turned.platter = .{ .free = .{} };
+        var hand = h;
+        hand.reply(&turned, wake, 1, periodFor(140));
+        try testing.expect(turned.platter == .nudge);
+        wake += block_ns;
+    }
+    try testing.expect(rested and deck.track.loaded.motor < 0);
+}
+
+test "JOG MODE with the record of a stopped deck held, its touch gone off in the same turn: the record is let go" {
+    var deck = longTrack();
+    var h = handAt(&deck, 0);
+    h.press(&deck, 1 * ms, true);
+    try testing.expectEqual(platter.By.touch, deck.platter.held.by);
+    h.touch = false;
+    // the tracker has the reply, and the deck its command first
+    const edges = h.jog.feed(.{ .down = false, .touch = false, .count = h.raw, .period = null }, .from(2 * ms), h.seq);
+    h.seq += 1;
+    deck = nextOf(deck, &no_marks, &h.jog, deck_limits, .{ .command = .jog_mode }, 2 * ms).deck;
+    deck = nextOf(deck, &no_marks, &h.jog, deck_limits, .{ .reply = .{ .edges = edges, .ns = 2 * ms } }, 2 * ms).deck;
+    for (1..40) |n| _ = h.block_(&deck, 2 * ms + n * block_ns);
+    try testing.expect(deck.platter == .free);
 }
 
 test "all rim, the way is the deck's with no track on it and with a loop's end in hand: a hand on the top holds nothing of the track loaded then, and JOG MODE there is the platter's when the jog is its own again" {

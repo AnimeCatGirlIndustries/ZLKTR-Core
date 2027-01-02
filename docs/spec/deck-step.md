@@ -64,7 +64,8 @@ stopped. A deck that a key sounds from a point goes forward whatever its directi
 | `scrub` | the motor's. At the block's start the deck is moved by the counts since the last block, a turn `scrub_turn_frames` |
 
 In a rev slip "the motor's" is its negative, and in a search kept up the tempo's step forward. A `spin` on a stopped
-deck becomes a hold that was let go, before the block is made. A step past the greatest is held to it.
+deck becomes a hold that was let go, before the block is made, and a hold on a playing deck whose jog is
+[all rim](jog.md#all-rim) a `spin`. A step past the greatest is held to it.
 
 ### The line across a block
 

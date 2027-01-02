@@ -130,6 +130,9 @@ pub const Seen = struct {
     step: Step,
     /// The motor's step: not 0 is a running motor, whatever the transport.
     motor: Step,
+    /// The deck is set to play: its motor runs, though it passes through rest as it turns
+    /// round or has not had its first block.
+    plays: bool = false,
     /// The turn's wake, the clock the jog's replies are stamped by.
     wake: MonoNs,
     /// SHIFT held.
@@ -143,7 +146,7 @@ pub const Seen = struct {
     high: i64 = 0,
 
     fn running(seen: Seen) bool {
-        return seen.motor != 0;
+        return seen.plays or seen.motor != 0;
     }
 
     /// Whether a hand on the jog is on the record.
@@ -444,14 +447,15 @@ pub fn Of(comptime jog: tracker.Jog, comptime rate: u32) type {
         }
 
         /// What the clock alone moves, at the block's time `t` on the platter: a nudge or a coast
-        /// ending when the platter is still, a nudge with its motor too; an untouched hold (let go on a motor at rest, or begun
+        /// ending when the platter is still; a nudge whose motor has come to rest a coast, so that
+        /// a paused deck stands where it was paused; an untouched hold (let go on a motor at rest, or begun
         /// by motion) ending once the platter has been still for the release time, Free on a motor
         /// at rest and a spin to the tempo on a running one; a provisional spin confirmed.
         pub fn tick(state: State, jog_: *const Tracker, seen: Seen, t: MonoNs) Moved {
             const still = jog_.at(t).speed == 0;
             return switch (state) {
                 .free => |free| .{ .state = .{ .free = .{ .coasting = free.coasting and !still } } },
-                .nudge => if (still or !seen.running()) .{ .state = .{ .free = .{} } } else .{ .state = state },
+                .nudge => .{ .state = if (still or !seen.running()) .{ .free = .{ .coasting = !still } } else state },
                 .held => |held| blk: {
                     const release = @as(u64, seen.limits.release_ms) * ns_per_ms;
                     if (!seen.felt(jog_.touch) and (held.off != null or held.by == .motion)) {

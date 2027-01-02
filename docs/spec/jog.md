@@ -142,7 +142,8 @@ motor.
 | `free`, coasting | an untouched turn | `free`: nothing |
 | `free`, coasting | the platter still | `free`, not coasting |
 | `nudge` | faster than the hand's speed, or turned the other way | `held` by motion, anchored at the count before that turn and the deck's place then |
-| `nudge` | the platter still, or the motor at rest | `free` |
+| `nudge` | the platter still | `free` |
+| `nudge` | the motor at rest and the deck not set to play | `free`, coasting: a paused deck stands where it was paused |
 | `held` | the touch off, the motor running | `spin`, provisional for `release_ms` |
 | `held` | the touch off, the motor at rest | `held`, let go |
 | `held`, let go or by motion | the touch on | `held` by the touch, its anchor kept |
@@ -193,7 +194,7 @@ A hand that turns the platter is seen in the motion before the touch is.
 | `spin` | a platter that within `grab_window_ms` of a sight has turned round, or lost more than `grab_drop_ppm` of its speed. Only a sight faster than the hand's speed counts: what a lifting hand leaves is slower, and dies by itself |
 
 A spin's sight is taken at the let-go, and again when it is older than the window. A hold by motion is
-anchored at the count where the motion began and where the deck was then: its place now, less what it has
+anchored at that sight in a spin, and else at the count before the turn that is a hand's, and where the deck was then: its place now, less what it has
 played since at its last step.
 
 ### A held record's place
