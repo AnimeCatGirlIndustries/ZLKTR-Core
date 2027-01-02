@@ -104,7 +104,7 @@ in a Zig test.
 | Where | under a `testdata/` directory beside the code |
 | Form | text: `#` begins a comment, and a line is a name and hexadecimal bytes, or as the directory's `README` says. Nothing needs this library to read one |
 | The Zig tests | embed the same files |
-| Made | apart from the Zig code: by hand, by a program under `tools/` run with `uv run`, or by recording another program. The file's head says which. `store.txt` alone has no head and is this library's own output, which `tools/store_vectors.py` has read with two other readers |
+| Made | apart from the Zig code: by hand, by a program under `tools/` run with `uv run`, or by recording another program. The file's head says which. Two are this library's own output, read back by two other readers: `arrow_written.txt`, whose head says so, and `store.txt`, which has no head (`tools/store_vectors.py`) |
 | Names, addresses and serial numbers in them | are made up |
 | Changed | never. A vector that changes is a change of the format |
 

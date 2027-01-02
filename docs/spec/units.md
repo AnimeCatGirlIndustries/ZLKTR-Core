@@ -94,4 +94,4 @@ code, every address in them made up. The tests beside the code hold the rest.
 | Open | Settled by |
 |---|---|
 | `Frames`, `BeatFrames` and `MicroBpm` are other names for integers, and are to be types of their own. A `BeatFrames` is in 32.32, so a count of frames passed for one is wrong by a factor of 2^32. `Beats` stays an `i64`: the grid and a deck add and scale it every block, and Zig refuses to mix it with a `u64` already | the change, here and in every program |
-| A musical key's cases and their order | the library's line of work ([the plan](../plan.md#not-decided)) |
+| A musical key's cases and their order | the owner ([the plan](../plan.md#not-decided)) |

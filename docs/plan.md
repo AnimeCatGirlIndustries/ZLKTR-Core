@@ -28,7 +28,7 @@ Each row holds up more than one page.
 
 | Open | Decides it | What waits |
 |---|---|---|
-| The kinds of deck: which of them every machine has, and whether the count of stems, 8, is a fact of the format or of one player's lanes | the owner, as a stored number is fixed only with that approval | the stored kinds of a track ([tables.md](spec/tables.md)) and what a machine says of a deck ([device-state.md](spec/device-state.md)) |
+| The kinds of deck: which of them every machine has, and whether the count of stems, 8, is a fact of the format or of one player's lanes | the owner | the stored kinds of a track ([tables.md](spec/tables.md)) and what a machine says of a deck ([device-state.md](spec/device-state.md)) |
 | A musical key's values and their order | the same | [units.md](spec/units.md), and key numbers that another program can read |
 | Tags, which side's change stands, and a session with no date | the library's definitions | the last form of the tables, and [two libraries kept alike](spec/library.md#7-two-libraries-kept-alike) |
 | The widths that nobody has settled: the gain's unit, a colour's width in a table, a deck's tempo in its state | the tables | the same |
@@ -221,7 +221,7 @@ The kernel, the emulator, Core and `zlktr-xz`. The kernel's part is one landing 
 | The mixer's and the jogs' transfers run without a pause, 2,231 and 1,548 to 1,672 a second, and the power microcontroller is polled every 2 ms as another program did | the kernel's task `mculink.gated-pace`: the microcontrollers' own ticks, and what a key's delay may be |
 | A frame that replaces one still waiting, where the node sends every frame in order | the kernel's task `mculink.write-replace`, with the deck's work |
 | A wake from a dark screen | the standby design |
-| The two seconds of a USB STOP key run on when the power microcontroller stops, or is reset, with the key down and its bus still at work: a failed reply is only counted, and the program is told nothing. So a drive can be let go by a key that nobody holds | the kernel's next key: after 25 failed replies running its driver says `not_answering`, which ends the two seconds as the deck program stands. Then a case of the far area, and `links.md` of `zlktr-xz`, "One read: a record" |
+| The two seconds of a USB STOP key run on when the power microcontroller stops, or is reset, with the key down and its bus still at work: a failed reply is only counted, and the program is told nothing. So a drive can be let go by a key that nobody holds | the kernel's next key: its driver is to say `not_answering` after 25 failed replies running, which will end the two seconds as the deck program stands. Then a case of the far area, and `links.md` of `zlktr-xz`, "One read: a record" |
 | `.zlktr`, its database, its `incoming/`, `drive.conf` and the drive's log: [a proposed layout](spec/drive.md), which no program makes, and only the store's, the packs' and a list's forms in code | the library's |
 | A save's place among a drive's transfers | [the shuttle](spec/shuttle.md) |
 | The emulator's jog and the harness that runs the microcontroller's own routines, in `xz-emu`, agree on a reply. Sensing and the display are not compared, and which of the two the deck's tests take is not said | the emulator's |
