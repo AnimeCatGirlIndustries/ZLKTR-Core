@@ -26,8 +26,8 @@ track loaded again is read again; and a long track has a way of its own.
 ## The design
 
 1. **One entry a track.** An entry is one media's audio in memory, read from one form of its file
-   ([below](#the-key)), with what is made once from it: its overview, its analysed
-   grid, where its decoding can resume, and its [coverage](library.md#3-how-much-of-it-is-here).
+   ([below](#the-key)), with what is made once from it: its overview, its [detail rows](#the-rows-whole),
+   its [spectrogram](spectrogram.md), its analysed grid, where its decoding can resume, and its [coverage](library.md#3-how-much-of-it-is-here).
    It names no deck and no track: stored points, a grid that a person set and the picture are
    the track's, and a deck takes them from the track it loads.
 2. **Holders.** A deck holds the track it plays and, while it loads another, that one too. It
@@ -74,7 +74,7 @@ check another file against.
 
 | The entry's | Each deck's own |
 |---|---|
-| pages, coverage, overview, the analysed grid | the track it loaded, with that track's stored points, grid and picture; position, tempo, cue, loop, points set or cleared, play count, the close-up waveform |
+| pages, coverage, overview, detail rows, spectrogram, the analysed grid | the track it loaded, with that track's stored points, grid and picture; position, tempo, cue, loop, points set or cleared, play count, the place in the rows |
 
 A point set on one deck does not show on the other. A load clears what the deck changed, as
 today. Later (step 5 below) a deck's changes stay with its track while the track is in memory:
@@ -84,6 +84,20 @@ leaves memory, until the library writes them.
 A deck is given two numbers: a handle, to read pages by, and its own load number, one more at
 every load. The second is what says "a new track": the same track loaded again on the deck that
 holds it starts over, though the handle is the same.
+
+## The rows, whole
+
+A track's detail rows stay with its entry for the whole track, so that a jump, a loop or a second deck makes none of them unknown again.
+
+| | |
+|---|---|
+| A row | as it is today: four bytes, 100 a second, both channels together ([model.md](model.md#waveforms)). One level is kept, in memory and on a drive, under a form number, so that a finer one can be added beside it |
+| Where | in the arena's own pages of 24,576 bytes, each 61.44 s of rows: 5 for five minutes, 59 for an hour |
+| How long | as long as the entry is held. They are never given up for audio. A warm track, which nobody holds, loses them as it does its audio. With eight entries of an hour held they are 472 pages, 44 s of audio, counted when the program is built beside needs 1 to 3 |
+| Which are known | a bit for each 16 rows, and a count that moves with each change. A reader of a page that went finds it by the page's generation, [as for audio](#reading-without-waiting) |
+| From a drive | read before the audio past a deck's first 2 s, first round the playhead: a block of 4 KiB is 10.24 s. A neighbour's are read only for the parts that its need 3 reads |
+| A wider zoom | 2, 4 or 8 rows a pixel, counted from the track's start: the greatest of them, taken as they are drawn. Nothing more is stored |
+| A closer one, if it is wanted | made from the track's audio in memory as it comes into sight, and not kept. Where that audio is not here, the kept row is drawn taller |
 
 ## What is read first
 
@@ -97,7 +111,7 @@ well as between them.
 | 3 | The tracks before and after: start, cue point, hot cues and loops, in that order | 5 s each, 60 s a track at most |
 | 4 | Of the track a deck plays: a minute behind the playhead, then ahead, nearest first. In reverse, ahead is backwards | to its end |
 | 5 | The next track, past its 5 s: while time mode shows time remaining, and in a playing track's last 2 minutes | all of it |
-| 6 | Of the track a deck plays: what is further behind, nearest first | to its start |
+| 6 | Of the track a deck plays: what is further behind, nearest first. Its [spectrogram](spectrogram.md#in-memory) comes before this, and may take these pages | to its start |
 | 7 | A warm track: held by nobody, not yet released | never read, only kept |
 
 - Time mode is whether the screen shows the time played or the time remaining. Its key does nothing
@@ -114,7 +128,7 @@ well as between them.
   The overview and the waveform's rows are built in order, so their half-made state stays with the
   entry. This is new: today a page is read again only once the pass is complete.
 - Needs 1 to 3 always fit, with both decks loading and every point set: 22 min 45 s of the 33 min
-  49 s at most. That is checked when the program is built. So they are never given up.
+  49 s at most, and 23 min 51 s with the rows of every entry held and two spectrograms, 24 min 13 s with those at [50 steps a second](spectrogram.md). That is checked when the program is built. So they are never given up.
 - Needs 1 to 3 are met as soon as they change. The window of need 4 is moved two minutes at a
   time, as now, so a file is not opened again for every page.
 
@@ -126,7 +140,7 @@ well as between them.
 | R2 | Nothing uses a track: no deck, and it is no neighbour | warm, while a deck still follows a list it is kept for. So going back along a list is at once |
 | R3 | A deck has left its playlist, album or folder | that list's neighbours, and its warm tracks, are dropped at once, unless the other deck holds them or follows a list they are kept for |
 | R4 | A track is let go, and no deck follows any list it is kept for | dropped at once |
-| R5 | A page is needed and none is free | pages go in this order: warm tracks, the one let go longest ago first; then needs 6, 5 and 4, each from its far end, and from the deck that is over its half first. A deck within its half gives up nothing to the other deck's needs 4 to 6. Only ever for a page needed more |
+| R5 | A page is needed and none is free | pages go in this order: warm tracks, the one let go longest ago first; then needs 6, 5 and 4, each from its far end, and from the deck that is over its half first. A deck within its half gives up nothing to the other deck's needs 4 to 6. Only ever for a page needed more. The rows of a held track, and a [spectrogram](spectrogram.md#in-memory) once it is held, are never given up |
 | R6 | All entries are in use | the warm track let go longest ago is dropped |
 | R7 | The unit itself is short of memory | the pages already free are given back to the system first. Only if it is still short are warm tracks dropped, the one let go longest ago first, and theirs given back. Begins under 64 MiB available, ends over 96: first values, to be measured |
 | R8 | The stick or desktop goes | what a deck plays stays. Its neighbours and warm tracks that can be had from nowhere else are dropped |
@@ -163,6 +177,9 @@ The arena stays 512 MiB: 21,845 pages of 93 ms, 33 min 49 s of audio.
 | Two different tracks, each with a track before and after | whole to 14 min 54 s each, and less while one is loading |
 | Two one-hour tracks, each with a track before and after, every point set | 10 min 8 s each, and every cue, point and loop |
 | One one-hour track on both decks, the same, each deck with points of its own | 20 min 17 s shared between the two playheads, and every cue, point and loop of both |
+
+These are the times of audio alone. The rows and the spectrograms lie in the same pages: at their most they take about 10 s from one track, 5 s from each of two, and
+16 s from each of two one-hour tracks, and the neighbours' rows besides. With the spectrograms at 50 steps a second that is 15, 8 and 27 s.
 
 An hour takes 908 MiB and the controller has 1 GB in all, so deck-transport.md's "a track of an
 hour and more is whole in memory" goes.
@@ -236,6 +253,7 @@ zlktr-xz:
 26. a long track, slip held for longer than the minute behind: the return is not silent (`stream`)
 27. a long track in a loop of over a minute that is not stored: its wrap is not silent (`stream`)
 28. a long track reversed from its middle: nothing is missed inside the window (`stream`)
+29. after any jump in what the first pass has read, no row in sight is unknown; two decks on one track make its rows once; a track from a prepared drive shows its rows before its audio is whole (`display`)
 
 Then on the unit, which needs the owner's word: the time to ready of a second deck, what making
 the key adds to a load, missed blocks with two long tracks playing, memory available with the

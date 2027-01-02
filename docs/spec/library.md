@@ -225,24 +225,26 @@ another program is read (proposed: no, a collection reaches a drive through Desk
 
 ## 6. What is kept beside the database
 
-**Proposed; the owner has not been asked.** What can be made again from a track's audio: its overview,
-its detail waveform, the analysed grid, the jog's artwork, an MP3's sample index. The form was worked
+Decided: a track's [spectrogram](spectrogram.md) is kept on the drive, as its other data is, and made once, by the application or the player. **The rest is proposed; the owner has not been asked.**
+
+What can be made again from a track's audio: its overview,
+its detail waveform, its spectrogram, the analysed grid, the jog's artwork, an MP3's sample index. The form was worked
 out with the deck and Desktop, and is specified byte by byte when it is built. For the owner to say:
 whether a grid that a person edited is a row of the database, where the owner's words put the grid in
-the container; packs of bounded size; who tidies them; and whether a deck keeps what it makes.
+the container; packs of bounded size; who tidies them; and whether a deck keeps what else it makes.
 
 | | Because |
 |---|---|
-| A few packs of bounded size under `.zlktr`, any kind in any pack. Not a file a track, nor a file a kind | exFAT finds a name by reading its directory, and a library has 43,669 tracks; detail alone is 5.9 GiB, which one file could not be tidied without writing again |
+| A few packs of bounded size under `.zlktr`, any kind in any pack. Not a file a track, nor a file a kind | exFAT finds a name by reading its directory, and a library has 43,669 tracks; detail alone is 5.9 GiB and the spectrograms about 5.6, or 10.6 at [50 steps a second](spectrogram.md), which one file could not be tidied without writing again |
 | A pack is grown ahead in fixed steps, while no load reads the drive | a deck's write then takes no space and changes no directory. Measured on the deck's kernel in the emulator: 4 KiB written inside a grown file and synced wrote its own 4 KiB and nothing more |
 | An entry is written past every entry a row names, and synced, and then its row is committed. Nothing is written over in place | a pull leaves bytes that no row names, and the old entry or the new one |
 | An entry says what it is, its version, whose audio it is, and a hash of its body | one that does not pass is absent and made again |
-| One entry for a track's whole detail, in blocks of 4 KiB that each have a hash, over the audio key and the block's number in the track's detail too, never its place in the pack | a row for each block makes the database nearly four times as large; a hash over the whole would read 144 KB to show ten seconds; a block left by another track cannot pass; and tidying copies blocks as they are |
+| One entry for a track's whole detail, and one for its spectrogram, in blocks of 4 KiB that each have a hash, over the audio key, the kind, the form's number and the block's number in its entry too, never its place in the pack | a row for each block makes the database nearly four times as large; a hash over the whole would read 144 KB to show ten seconds; a block left by another track, or of another kind, cannot pass; and tidying copies blocks as they are |
 | A grid that a person edited is a row of the database | it cannot be made again, so losing a pack loses nothing |
 | No waveform for a row is kept | it is made from the overview |
 | Desktop makes packs, tidies and deletes them. A deck adds to space already grown, and may grow a pack while no load reads the drive. With no room it writes nothing | tidying rewrites up to a pack |
-| What a deck makes as it loads is its peaks alone, marked so, in rows of its engine's rate, 441 frames. Desktop puts a full one in its place | the deck makes no bands |
-| First figures | 1 GiB a pack, grown 16 MiB at a time, 2,048 pairs at most in a sample index. 6.6 GiB in all for 43,669 tracks. An overview with its header is 4,132 bytes, so it takes two blocks |
+| What a deck makes of a waveform as it loads is its peaks alone, marked so, in rows of its engine's rate, 441 frames. Desktop puts a full one in its place | the deck makes no bands |
+| First figures | 1 GiB a pack, grown 16 MiB at a time, 2,048 pairs at most in a sample index. About 12.2 GiB in all for 43,669 tracks, 5.6 of it spectrograms, or 17.2 with those at 50 steps a second. An overview with its header is 4,132 bytes, so it takes two blocks |
 
 ## 7. Two libraries kept alike
 
@@ -271,7 +273,7 @@ Later, and not designed in full. What the tables are to allow, and what is propo
 |---|---|
 | A flash drive alone reads 19.5 MiB/s on a jack and 19.3 behind a hub; two at once 14.2 each, as both jacks share one 480 Mbit/s port. 4 KiB at a new place takes 20 to 30 ms | the unit, 2026-12-24, `dd`, the deck running with no track playing |
 | A database opens in 17.9 ms cold. 12 rows take 28.7 ms cold and 0.31 warm. Eight plays commit in near 200 ms, at worst 2 s. The drive stalls 1 to 6 s every 25 to 30 commits. A directory is read in near 65 ms | the unit, 2026-11-22, one exFAT drive, 43,669 made-up tracks, an earlier schema |
-| The database is 246.3 MiB as [schema.sql](schema.sql) has it, and 50.4 with what [tables.md](tables.md#to-settle-before-the-tables-are-fixed) proposes. The tracks as an Arrow file are 16.9 | a host, 2026-11-30, the same count of made-up tracks with short texts |
+| The database is 246.3 MiB as [schema.sql](schema.sql) has it, and 50.4 with what [tables.md](tables.md#to-settle-before-the-tables-are-fixed) proposes, to which the spectrograms' rows add 3.2, worked out. The tracks as an Arrow file are 16.9 | a host, 2026-11-30, the same count of made-up tracks with short texts |
 | 64 rows along a sort: 128 us, at worst 237 | an M1, 2026-12-03, the file cached |
 
 ## 9. Order of work

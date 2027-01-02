@@ -335,7 +335,7 @@ What reading [schema.sql](schema.sql) against a library of 43,669 made-up tracks
 | `root.volume` | the volume's id; null for a drive's own root; `''` for a volume that has none, so that `UNIQUE (volume, path)` still holds |
 | The version | in two parts: a reader opens its own major at any minor, and a minor only adds. With one number, every change would make a prepared drive one with no library on each deck not yet updated |
 | `row_waveform` | goes: 57 MiB. A row's 256 columns are made from the overview's 1,024 |
-| `asset` | one row for a track's detail, not one a chunk, and its pack by number: 135,374 rows and 10 MiB, for 1,620,120 and 149. The database is then 50.4 MiB, not 246.3 |
+| `asset` | one row for a track's detail, not one a chunk, one for its [spectrogram](spectrogram.md), and its pack by number: 179,043 rows and 13.2 MiB, for 1,620,120 and 149. The database is then 53.6 MiB, not 246.3: 50.4 measured, and 3.2 for the spectrograms' rows worked out |
 | A person's grid | a `grid` table, synced by `rev` as a point is, over the analysed one. A deck's grid edit writes its row |
 | `file.content_hash` | INTEGER, as `asset`'s is |
 | `play_count`, `last_played_*`, `rotation` | written with no new `rev` and never sent: worked out, they would make every track played look changed |

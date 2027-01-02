@@ -292,7 +292,7 @@ These parts are specified, but not described here:
 | Audio headers, tags, and what identifies a file's audio | [spec/audio.md](spec/audio.md), [spec/tags.md](spec/tags.md), [spec/audio-key.md](spec/audio-key.md) |
 | The resampler | [spec/sinc.md](spec/sinc.md) |
 | The sort key for text | [spec/sort-key.md](spec/sort-key.md) |
-| The library, and the track cache (proposed, not built) | [spec/library.md](spec/library.md), [spec/track-cache.md](spec/track-cache.md) |
+| The library, the track cache and a track's spectrogram (proposed, not built) | [spec/library.md](spec/library.md), [spec/track-cache.md](spec/track-cache.md), [spec/spectrogram.md](spec/spectrogram.md) |
 
 ## How it is checked
 
