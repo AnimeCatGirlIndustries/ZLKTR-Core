@@ -11,6 +11,7 @@ window is drawn from the same scene.
 | `scene/layout.zig` | `Layout`: a machine's numbers for its screen, integers and one enum type |
 | `scene/screen.zig` | the whole frame: the decks' view, the browser or the menu over it, the pairing box or a question's in its place, the overlays, and the selection's mark drawn with what it is on: a row or a button under a box and the overlays, a box's button under the overlays, a deck's block or a part of its panel over all; the ground alone while the panel is dark; the blink, counted in panel refreshes |
 | `scene/decks.zig` | each deck's band (its track's name, PLAY or PAUSE, its tempo, the next track loading or refused, its CUE or LOOP line, a loop that is a power of two of the grid's beats said in beats, `LOOP 4 BEATS`, `LOOP 1/2 BEAT`), its whole-track strip with the playhead's mark, the cue's tick, each hot cue's tick and the loop's span, and its scrolling lane with the cue's and the loop's lines and each hot cue's line, its number (1 to 8) over the line's left end. The hot cues share one ink, `hot`. Each stored loop is a span on the strip at half the deck's own loop's cover and under it, and its in and out lines across the lane, fainter than the deck's own (`stored_cover`). The grid's beats are lines across the lane in the ink `beat`, one that begins a bar whole and the others fainter (`beat_cover`), from the grid's anchors and its [sections](timing.md#a-tracks-bars) alone: a bar that begins between two beats, as every other one in 7/8, has no line of its own, a tempo with no anchor has no beat's place and draws none, and no beat is drawn before the first row or past the last the lane shows. Beats nearer than 8 rows (`beat_rows_least`, so more than `lane_beats` in sight) are not drawn: lines that close say nothing, and the list holds a known most. At the right end of the band's first line, dim, what the pads send (`HOT CUE`, `BEAT LOOP`, `SLIP LOOP`, `BEAT JUMP`), `Q` before it while quantize is on and `S` before that while slip is, a space between, the name giving up that room and a space; at the right end of the third line, beside CUE or LOOP, the deck's tempo in beats a minute to the hundredth (`128.00`): the grid's at the playhead, at the deck's tempo, and nothing with no grid or above `999.99`. The covers, the 8 rows and the two inks' colours are choices, first values for an eye at the panel |
+| `scene/pulse.zig` | a deck's [beat pulse](#the-beat-pulse), on no screen yet |
 | `scene/overlay.zig`, `scene/overlay_times.zig` | each deck's brake, start and lift panel and its flank block, from `control.vinyl` ([control.md](control.md)); when it is out, from two times |
 | `scene/menu.zig` | the settings menu: its tabs, named by the caller, and a tab's rows of text, scrolled |
 | `scene/browser.zig` | the file browser: its buttons, the path, a page of rows each a name, what it is and whether OPEN enters it; at the path's right, where the page stands in its folder and how many names are not shown; in the rows' place, why a folder was not read (`files.Fault`, a line for each) or that it has nothing to show |
@@ -83,6 +84,31 @@ of hot cues and stored loops, the detail rows a second of `constants.waveform`, 
 deck's own words for a loop and a pad mode (`LoopView`, `sinc.Loop`, `PadMode`): nothing of
 a program is reached.
 
+## The beat pulse
+
+`pulse.build` puts a beat pulse into a list: a ring cut into the bar's segments, as many as
+the signature's upper number, the present one lit. Its look is the umbrella's
+`docs/design/screens/decks.md`, "The beat pulse", and its covers are that page's first
+values. Nothing calls it but the pictures: its place is in a transport that is not built, and
+the ring's ink and the edge's are not in the palette, so the caller gives both.
+
+| It is given | |
+|---|---|
+| A rectangle | the pulse is in the largest square in its middle. The ring, its ticks and its edge fill that square: one 48 wide has a ring of 36 and its ticks within 42 |
+| `bar` | the track's bar at the place heard as the picture is lit, from the grid's `barAt`. Null is a track with no beats: a ring not cut |
+| `travel` | how far the sound goes along the track in one refresh, in beats, at the speed it has there. Past half a segment none is lit. It is no distance between two pictures: after a jump, and at a loop's return, the segment of the new place is lit at once |
+
+| It draws, in this order | |
+|---|---|
+| The edge | round the ring and its ticks |
+| The segments not lit | but the first |
+| The one lit | its light whole as it begins and falling to its end |
+| The first | in an ink of its own, whole where a person or a source said the one; its outer quarter alone where it was found or taken, and the rest as any other |
+| The ticks | at the bar's start, and at each group's |
+
+It takes at most `pulse.commands`, 6, of a list. It is worked out from the place and never
+counted, so a loop, a jump and reverse are the track's own bar at the place that is heard.
+
 ## The face
 
 Spleen 8x16 by Frederic Cambus, BSD 2-Clause. Its BDF, cut to U+0020 to U+007E and U+00A0 to
@@ -115,6 +141,7 @@ the design on a host: `src/pictures.zig`, a program of its own and no part of th
 | What is made up | all a case says: the rows, the names, the code, and the track, whose grid and waveform are worked out from formulas. Nothing is taken from a drive, a library or a unit, and no time is read, so a build gives the same pictures each time |
 | A PNG | red, green and blue a byte each, its rows stored and not packed: 1.2 MB for an 800 by 480 picture |
 | The directory | a picture there of a case since renamed or removed stays until it is deleted by hand |
+| A part on no screen | has a case of its own that draws it in each of its states: the beat pulse, `beat-pulse` |
 | Never in this repository | a picture is an answer to a build. No test compares one with a file. The umbrella's manual keeps packed copies of those it shows, made anew by its `tools/manual-pictures`, so a case's name is the manual's too |
 
 It says what a screen looks like by the rules. How colours, sharpness and a finger's reach

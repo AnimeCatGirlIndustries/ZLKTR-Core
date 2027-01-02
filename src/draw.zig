@@ -6,8 +6,9 @@
 //! program, makes no system call, takes no memory after its values exist, and every call's
 //! work has a bound that is stated where the call is. docs/spec/draw.md.
 //!
-//!   cmd        a draw command: a fill, a run of glyphs or a waveform, in an ink at a cover
+//!   cmd        a draw command: a fill, a run of glyphs, a waveform or a part of a ring, in an ink at a cover
 //!   text       a run of text as placed glyphs, and the face they are of
+//!   ring       a ring cut into segments: what of a pixel each part of it covers
 //!   wave       a waveform's arithmetic: the columns a row shows, a row's look at a width
 //!   list       a frame's commands, in a store of a fixed size
 //!   display    what a target's display is: its limits, and what it says of a frame
@@ -18,6 +19,7 @@ pub const list = @import("draw/list.zig");
 pub const display = @import("draw/display.zig");
 pub const pace = @import("draw/pace.zig");
 pub const reference = @import("draw/reference.zig");
+pub const ring = @import("draw/ring.zig");
 pub const text = @import("draw/text.zig");
 pub const wave = @import("draw/wave.zig");
 
@@ -34,6 +36,7 @@ test {
     _ = display;
     _ = pace;
     _ = reference;
+    _ = ring;
     _ = text;
     _ = wave;
 }

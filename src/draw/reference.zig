@@ -11,6 +11,7 @@
 const std = @import("std");
 const cmd = @import("cmd.zig");
 const text = @import("text.zig");
+const ring = @import("ring.zig");
 const wave = @import("wave.zig");
 const units = @import("../units.zig");
 const Cmd = cmd.Cmd;
@@ -72,6 +73,18 @@ pub fn paint(picture: Picture, given: Given, commands: []const Cmd, placed: []co
                     var x = on.x0;
                     while (x < on.x1) : (x += 1) {
                         if (wave.lit(@intCast(x - c.rect.x), c.rect.w, look.reach)) lay(picture, x, y, ink, share);
+                    }
+                }
+            },
+            .ring => {
+                const side = @min(c.rect.w, c.rect.h);
+                const left = @as(i32, c.rect.x) + (c.rect.w - side) / 2;
+                const top = @as(i32, c.rect.y) + (c.rect.h - side) / 2;
+                var y = @max(on.y0, top);
+                while (y < @min(on.y1, top + side)) : (y += 1) {
+                    var x = @max(on.x0, left);
+                    while (x < @min(on.x1, left + side)) : (x += 1) {
+                        lay(picture, x, y, ink, part(ring.cover(c.ring(), side, @intCast(x - left), @intCast(y - top)), c.cover));
                     }
                 }
             },
@@ -673,6 +686,45 @@ test "a scrolling strip off the right and the bottom of the picture: its own row
     });
 }
 
+test "a ring is in the largest square in the middle of its rectangle, at what it covers under the command's cover" {
+    // a square of 50 in the middle of 52 by 50; the ring not cut, so that any place from
+    // 11 to 18 pixels from its middle is in it
+    const not_cut: ring.Ring = .{ .count = 1, .part = .segments, .which = 1 };
+    const as = Cmd.ofRing(not_cut);
+    const c: Cmd = .{ .op = .ring, .ink = white, .cover = 128, .source = as.source, .rect = .{ .x = 0, .y = 0, .w = 52, .h = 50 }, .arg = as.arg };
+    try testing.expectEqual(not_cut, c.ring());
+    var pixels: [52 * 50]u32 = @splat(0xAA000000);
+    paint(.{ .w = 52, .h = 50, .pixels = &pixels }, sample, &.{c}, &.{}, &.{});
+    // (255 * 128 + 0 * 127 + 127) / 255 is 128
+    const lit = 0x00808080;
+    // the middle is between the pixels 25 and 26 across, and 24 and 25 down
+    try testing.expectEqual(@as(u32, lit), pixels[24 * 52 + 26 + 12]);
+    try testing.expectEqual(@as(u32, lit), pixels[25 * 52 + 25 - 12]);
+    try testing.expectEqual(@as(u32, lit), pixels[(25 + 12) * 52 + 25]);
+    // the hole, and past the ring, are not touched
+    for ([_]usize{ 24 * 52 + 26, 24 * 52 + 26 + 7, 24 * 52 + 26 + 20, 0, 52 * 50 - 1 }) |i| try testing.expectEqual(@as(u32, 0xAA000000), pixels[i]);
+    // the same with its left half off the picture, and its top: what is on it is the same
+    var half: [26 * 25]u32 = @splat(0xAA000000);
+    var moved = c;
+    moved.rect.x = -26;
+    moved.rect.y = -25;
+    paint(.{ .w = 26, .h = 25, .pixels = &half }, sample, &.{moved}, &.{}, &.{});
+    for (0..25) |y| try testing.expectEqualSlices(u32, pixels[(y + 25) * 52 + 26 ..][0..26], half[y * 26 ..][0..26]);
+    // in a rectangle much wider or taller it is the square's own picture, 20 in
+    var square: [20 * 20]u32 = @splat(0xAA000000);
+    var wide: [60 * 20]u32 = @splat(0xAA000000);
+    var tall: [20 * 60]u32 = @splat(0xAA000000);
+    var at = c;
+    at.rect = .{ .x = 0, .y = 0, .w = 20, .h = 20 };
+    paint(.{ .w = 20, .h = 20, .pixels = &square }, sample, &.{at}, &.{}, &.{});
+    at.rect.w = 60;
+    paint(.{ .w = 60, .h = 20, .pixels = &wide }, sample, &.{at}, &.{}, &.{});
+    at.rect = .{ .x = 0, .y = 0, .w = 20, .h = 60 };
+    paint(.{ .w = 20, .h = 60, .pixels = &tall }, sample, &.{at}, &.{}, &.{});
+    for (0..20) |y| try testing.expectEqualSlices(u32, square[y * 20 ..][0..20], wide[y * 60 + 20 ..][0..20]);
+    try testing.expectEqualSlices(u32, &square, tall[20 * 20 ..][0..400]);
+}
+
 test "a picture of no width or no height: every kind of command is painted and no pixel is read or written" {
     // the picture's pixels are none, taken from the middle of four that must stand
     const placed = [_]text.Placed{.{ .dx = 0, .dy = 0, .glyph = 'a' }};
@@ -687,6 +739,7 @@ test "a picture of no width or no height: every kind of command is painted and n
         glyphs(0, 0, 0, 1, white, cmd.whole),
         .{ .op = .wave_whole, .ink = white, .cover = cmd.whole, .source = 0, .rect = .{ .x = 0, .y = 0, .w = 2, .h = 2 }, .arg = 0 },
         .{ .op = .wave_up, .ink = white, .cover = cmd.whole, .source = 1, .rect = .{ .x = 0, .y = 0, .w = 2, .h = 2 }, .arg = wave.one },
+        .{ .op = .ring, .ink = white, .cover = cmd.whole, .source = 0, .rect = .{ .x = 0, .y = 0, .w = 2, .h = 2 }, .arg = 1 },
     };
     var store: [4]u32 = @splat(0xAA102030);
     paint(.{ .w = 0, .h = 3, .pixels = store[2..2] }, sample, &commands, &placed, &sources);

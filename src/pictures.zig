@@ -28,6 +28,8 @@ const Case = struct {
     mark: ?core.ui.Target = null,
     /// The ground alone.
     dark: bool = false,
+    /// The beat pulse in each of its states, on no screen: none shows it yet.
+    pulses: bool = false,
 };
 
 const second = layout.rate;
@@ -43,6 +45,11 @@ const grid: core.model.grid.Grid = .{ .grid = core.model.grid.Anchors.of(&.{firs
 fn onBeat(n: Frames) Frames {
     return first_beat + (n * (second * 60) + beats_a_minute - 1) / beats_a_minute;
 }
+
+/// The pictures' colours: the palette's, and after them the design's dark ones for the pulse,
+/// which the palette has not: the ring's, the first segment's and the edge's.
+const built_in = Scene.palette.built_in;
+const inks = built_in ++ [_]core.units.Colour{ .rgb(0x41, 0xE8, 0xCA), .rgb(0xFF, 0xBE, 0x3D), .rgb(0x0F, 0x0F, 0x0F) };
 
 /// When every frame is lit, and what came before it.
 const lit_ns = 100 * std.time.ns_per_s;
@@ -168,7 +175,43 @@ const cases = [_]Case{
         .takes = true,
     } },
     .{ .name = "dark", .dark = true },
+    .{ .name = "beat-pulse", .pulses = true },
 };
+
+/// The beat pulse: a row for each signature, and along it five places round its bar,
+/// then the one as it is taken and not said, lit and not, a speed too fast to see, and no
+/// beats. The lower half of each row lies over a lane's colour. Beside them one of each
+/// signature at four times the size.
+fn pulses(list: *screen.List) void {
+    const of: Scene.pulse.Inks = .{ .segment = built_in.len, .one = built_in.len + 1, .edge = built_in.len + 2 };
+    const signature = core.timing.Signature;
+    const all = [_]signature{
+        .{ .count = 3, .unit = 4, .units_a_beat = 1 },
+        .common,
+        .{ .count = 6, .unit = 8, .units_a_beat = 3, .groups = .{ 3, 3, 0, 0, 0, 0, 0, 0 } },
+        .{ .count = 7, .unit = 8, .units_a_beat = 2, .groups = .{ 2, 2, 3, 0, 0, 0, 0, 0 } },
+    };
+    list.fill(.{ .x = 0, .y = 0, .w = layout.panel_width, .h = layout.panel_height }, Scene.palette.column, draw.cmd.whole);
+    for (all, 0..) |s, row| {
+        const y: i16 = @intCast(10 + 58 * row);
+        list.fill(.{ .x = 0, .y = y + 24, .w = 560, .h = 24 }, Scene.palette.lane, draw.cmd.whole);
+        for (0..9) |n| {
+            const in_bar: core.units.Beats = switch (n) {
+                0...4 => @divFloor(s.bar() * @as(core.units.Beats, @intCast(n)), 5),
+                6 => @divFloor(s.bar(), 2),
+                else => 0,
+            };
+            const heard: ?Scene.pulse.Heard = if (n == 8) null else .{
+                .bar = .{ .number = 0, .place = s.place(in_bar), .signature = s, .one = if (n == 5 or n == 6) .taken else .set },
+                .travel = if (n == 7) core.units.beat else 0,
+            };
+            Scene.pulse.build(list, .{ .x = @intCast(10 + 60 * n), .y = y, .w = 48, .h = 48 }, heard, of, .{});
+        }
+        Scene.pulse.build(list, .{ .x = @intCast(4 + 198 * row), .y = 262, .w = 192, .h = 192 }, .{
+            .bar = .{ .number = 0, .place = s.place(@divFloor(s.bar() * @as(core.units.Beats, @intCast(2 * row + 1)), 9)), .signature = s, .one = if (row == 1) .taken else .set },
+        }, of, .{});
+    }
+}
 
 /// A made-up track's waveform: a hit on each beat that dies away, a lighter one between two,
 /// and in each 128 beats the last 32 with no low sound. `covers` frames from `from`.
@@ -232,7 +275,7 @@ const Picture = draw.reference.Picture;
 /// A case as pixels, over whatever `picture` held.
 fn paint(picture: Picture, case: Case, track: *const Track) void {
     var list: screen.List = .empty;
-    if (case.dark) screen.ground(&list) else screen.build(&list, .{
+    if (case.pulses) pulses(&list) else if (case.dark) screen.ground(&list) else screen.build(&list, .{
         .decks = if (case.alone) null else .{ .views = &case.decks, .panels = &case.panels },
         .menu = case.menu,
         .browser = case.browser,
@@ -242,7 +285,7 @@ fn paint(picture: Picture, case: Case, track: *const Track) void {
         .selection = case.mark,
     }, frame);
     std.debug.assert(list.dropped == 0);
-    draw.reference.paint(picture, .{ .face = &Scene.face.face, .page = Scene.face.page, .palette = &Scene.palette.built_in }, list.items(), list.placed(), &track.sources());
+    draw.reference.paint(picture, .{ .face = &Scene.face.face, .page = Scene.face.page, .palette = &inks }, list.items(), list.placed(), &track.sources());
 }
 
 /// A picture as a PNG: red, green and blue a byte each, its rows stored and not packed, so

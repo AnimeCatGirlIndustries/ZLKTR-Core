@@ -9,11 +9,12 @@ draws it. Neither knows the other. The deck's screen is drawn this way. Proposed
 
 | File | Holds |
 |---|---|
-| `src/draw.zig` | the map: `cmd`, `list`, `display`, `pace`, `reference`, `text`, `wave`, and the names `Cmd`, `Face`, `Ink`, `List`, `Op`, `Rect` |
-| `draw/cmd.zig` | a command: a fill, a run of glyphs, a whole track's waveform, a scrolling window's; in an ink (`Ink`, a palette's index) at a cover (0 to 255, `whole`) over a rectangle |
+| `src/draw.zig` | the map: `cmd`, `list`, `display`, `pace`, `reference`, `ring`, `text`, `wave`, and the names `Cmd`, `Face`, `Ink`, `List`, `Op`, `Rect` |
+| `draw/cmd.zig` | a command: a fill, a run of glyphs, a whole track's waveform, a scrolling window's, a part of a ring; in an ink (`Ink`, a palette's index) at a cover (0 to 255, `whole`) over a rectangle |
 | `draw/list.zig` | `List(spec)`: a frame's commands and placed glyphs in a store of a fixed size; what did not fit is counted (`dropped`), never written past |
 | `draw/text.zig` | `Face` (glyphs by code point, U+0000 to U+00FF, each a rectangle of the face's page with its place against the pen and its advance), `Page` (a face's bitmap of coverage), `place` and `measure`: a run of UTF-8 as placed glyphs |
 | `draw/wave.zig` | a waveform's arithmetic: a whole track's columns at a strip's height, a scrolling window's rows at a pixel row, a group of them from the track's start, the greatest of each field, and how many of a strip's are shown as not read (`unread`), a row's look at a width; sources (`Whole`, `Window`) borrowed for a frame |
+| `draw/ring.zig` | a ring cut into segments: how much of a pixel each part of it covers ([A ring](#a-ring)) |
 | `draw/pace.zig` | when a frame is drawn: the next when the last was shown, a period with none shown counted late, `lost` after a run of them |
 | `draw/reference.zig` | `Picture`, `Given` and `paint`: what a list looks like, as pixels ([the reference painter](#the-reference-painter)) |
 | `draw/display.zig` | what a display is: its `Limits` (commands, glyphs, waveform sources a frame) and `Shown` (a frame's refresh count and time), checked of a display type at compile time (`check`) |
@@ -87,9 +88,10 @@ What a pixel is, for a command that reaches it:
 | The share `a` of a `fill` | the command's cover |
 | The share of `glyphs` | `c * cover / 255`, rounded down, `c` the page's coverage at the glyph's own pixel there: one pixel of the page a pixel of the picture, none between. The command's rectangle is the run's line and clips nothing: a glyph placed outside it is drawn where it is on the picture |
 | The share of `wave_whole` and `wave_up` | `look.cover * cover / 255`, rounded down, where `wave.lit` says the row lights the pixel (`wave.wholeRow`, `wave.windowRow`, `wave.look`, called and never restated); a pixel a row does not light is not touched |
+| The share of `ring` | `ring.cover * cover / 255`, rounded down, at the pixel's place in the largest square in the middle of the rectangle; nothing outside that square |
 | The pixel then | each of red, green and blue is `(s * a + d * (255 - a) + 127) / 255`, `s` the ink's and `d` what was there, its top byte not read. So 255 replaces it. A pixel written has its top byte 0; a share of 0 writes nothing and leaves the whole pixel, its top byte with it |
 | Off the picture | a command is drawn where it lies on the picture and nowhere else |
-| An ink the palette lacks, a source the frame lacks or one not of the command's kind, a glyph past the list's or the face's, a glyph whose rectangle is not within the page, a page that is not `width * height` long | the caller's error. The reference asserts each, and every painter is to: the scene builds a list and its sources together and never makes such a command, and a face is made with its page |
+| An ink the palette lacks, a source the frame lacks or one not of the command's kind, a glyph past the list's or the face's, a glyph whose rectangle is not within the page, a page that is not `width * height` long, a ring of no such part | the caller's error. The reference asserts each, and every painter is to: the scene builds a list and its sources together and never makes such a command, and a face is made with its page |
 
 Where zlktr-xz's painter draws otherwise today, read at its `display/xdj_xz/Painter.zig`.
 Each is closed with the standing case below, by that painter:
@@ -105,6 +107,33 @@ Its work is bounded by the commands' areas on the picture, and for a whole
 track's row by the columns the row shows. No real-time turn calls it. What a
 frame costs on a controller's processor is measured with the first program
 there that paints with it.
+
+### A ring
+
+What a beat pulse is drawn with ([scene.md](scene.md#the-beat-pulse)): a ring cut into 1 to
+32 equal segments, the first beginning at twelve o'clock and the rest clockwise. One command
+draws one part of it, for the segments whose bits are set, in one ink at one cover.
+
+| In 48ths of the square's side | |
+|---|---|
+| The ring | 18 from the middle to its outside, 10 to its hole |
+| Two segments | 2 apart. A ring of one segment is not cut |
+
+| Part | Is |
+|---|---|
+| `segments` | the segments whole |
+| `rim`, `within` | their outer quarter, from 16 to 18, and what is left of them |
+| `ticks` | a tick 2 wide where each segment begins, from 18 to 21 |
+| `edge` | the whole ring's shape, and that of those ticks, grown: whole as far as 1 outside it, and gone at 3. A tick grows by its sides and its end, so its corners stay square |
+
+`ring.cover` says how much of a pixel is covered: by how far the pixel's middle is inside the
+shape, half on its line and all or nothing half a pixel from it, in integers. So where a
+segment is narrower than a pixel, as at the hole of a small ring of 32, it is never whole.
+A pixel costs a square root of 64 bits, and up to four products of 64 bits for each segment
+whose bit is set. It is the same for the same ring, so a painter that cannot work it for each
+pixel keeps what it says of a ring as a page, as it keeps a glyph. A ring is another when
+its bits are, and a pulse's are at every segment: for one signature it takes about two pages
+for each segment.
 
 ### One definition, and how each painter is held to it
 
@@ -183,6 +212,7 @@ and the draw thread.
 - a list's store and what it drops;
 - text placed against a face (UTF-8, the box, controls, the cut);
 - the waveform's arithmetic;
+- the ring, against values worked in floats by `tools/ring_vectors.py`, its segments each as large as the next, and its edge under all of it;
 - the reference painter's vectors: each rule of a pixel, worked by hand;
 - the pace's turns.
 

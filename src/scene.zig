@@ -12,6 +12,7 @@
 //!   face      the face its text is set in
 //!   screen    the whole frame: its list, the decks' view and the overlays over it, the blink
 //!   decks     the decks' view: each deck's band, strip and lane
+//!   pulse     a deck's beat pulse: where the sound is in its bar
 //!   overlay   each deck's brake and start overlay: its flank's block and its panel
 //!   menu      the settings menu: its tabs and a tab's rows of text
 //!   browser   the file browser: its buttons, the path, a page of rows
@@ -33,6 +34,7 @@ pub fn Scene(comptime the_layout: Layout) type {
         pub const face = @import("scene/face.zig");
         pub const screen = @import("scene/screen.zig").Of(@This());
         pub const decks = @import("scene/decks.zig").Of(@This());
+        pub const pulse = @import("scene/pulse.zig");
         pub const overlay = @import("scene/overlay.zig").Of(@This());
         pub const menu = @import("scene/menu.zig").Of(@This());
         pub const browser = @import("scene/browser.zig").Of(@This());
@@ -58,6 +60,7 @@ test {
     _ = @import("scene/layout.zig");
     _ = @import("scene/palette.zig");
     _ = @import("scene/face.zig");
+    _ = @import("scene/pulse.zig");
     // each part's tests are in its instance, at the tests' layout
     std.testing.refAllDecls(TestScene.screen);
     std.testing.refAllDecls(TestScene.decks);

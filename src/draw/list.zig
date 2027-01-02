@@ -14,6 +14,7 @@ const text_ = @import("text.zig");
 const Cmd = cmd.Cmd;
 const Ink = cmd.Ink;
 const Rect = cmd.Rect;
+const Ring = @import("ring.zig").Ring;
 
 pub const Spec = struct {
     /// The most commands a frame holds.
@@ -106,6 +107,15 @@ pub fn List(comptime spec: Spec) type {
         pub fn fill(self: *Self, rect: Rect, ink: Ink, cover: u8) void {
             if (rect.w == 0 or rect.h == 0 or cover == 0) return;
             self.push(.{ .op = .fill, .ink = ink, .cover = cover, .source = 0, .rect = rect, .arg = 0 });
+        }
+
+        /// A part of a ring in the middle of `rect`, in `ink` at `cover`. One that would draw
+        /// nothing (no width, no height, no cover, or none of its segments chosen, but for the
+        /// edge, which is round the ring all the same) is not kept.
+        pub fn ring(self: *Self, rect: Rect, of: Ring, ink: Ink, cover: u8) void {
+            if (rect.w == 0 or rect.h == 0 or cover == 0 or (of.which == 0 and of.part != .edge)) return;
+            const as = Cmd.ofRing(of);
+            self.push(.{ .op = .ring, .ink = ink, .cover = cover, .source = as.source, .rect = rect, .arg = as.arg });
         }
 
         fn push(self: *Self, c: Cmd) void {
@@ -252,4 +262,29 @@ test "a scrolling waveform is one command over its rectangle, its place its argu
     try testing.expectEqual(cmd.Op.wave_up, got[0].op);
     try testing.expectEqual(@as(i32, -300), got[0].place());
     try testing.expectEqual(@as(u8, 2), got[0].source);
+}
+
+test "a ring is one command over its rectangle, its segments and its part packed and read back" {
+    var list: List(.{ .commands = 8, .glyphs = 8 }) = .empty;
+    const rings = [_]Ring{
+        .{ .count = 1, .part = .segments, .which = 1 },
+        .{ .count = 7, .part = .rim, .which = 0b1010101 },
+        .{ .count = 32, .part = .ticks, .which = 0x8000_0001 },
+        // the edge is round the ring with no tick too
+        .{ .count = 32, .part = .edge, .which = 0 },
+    };
+    for (rings) |r| list.ring(some, r, 5, 200);
+    // one that would draw nothing is not kept
+    list.ring(some, .{ .count = 4, .part = .segments, .which = 0 }, 5, 200);
+    list.ring(some, rings[0], 5, 0);
+    list.ring(.{ .x = 1, .y = 1, .w = 0, .h = 4 }, rings[0], 5, 200);
+    list.ring(.{ .x = 1, .y = 1, .w = 4, .h = 0 }, rings[0], 5, 200);
+    try testing.expectEqual(rings.len, list.items().len);
+    for (rings, list.items()) |r, c| {
+        try testing.expectEqual(r, c.ring());
+        try testing.expectEqual(cmd.Op.ring, c.op);
+        try testing.expectEqual(some, c.rect);
+        try testing.expectEqual(@as(Ink, 5), c.ink);
+        try testing.expectEqual(@as(u8, 200), c.cover);
+    }
 }
