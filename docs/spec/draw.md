@@ -77,7 +77,7 @@ It lays nothing out. A glyph is where the list's placed glyphs put it, as
 It draws over what the picture holds and clears nothing first. A frame
 `scene.screen.build` builds begins with the ground over the whole layout, so a
 picture of the layout's size holds nothing of an older frame after it: a test
-of the scene holds that for every screen it builds (proposed with this), and a
+of the scene holds that for every screen it builds (`src/scene/screen.zig`), and a
 caller with two pictures needs no clear of its own.
 
 What a pixel is, for a command that reaches it:

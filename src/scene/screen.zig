@@ -76,6 +76,38 @@ pub fn Of(comptime N: type) type {
             try testing.expectEqual(@as(usize, 0), list.placed().len);
         }
 
+        test "every frame begins with the ground over the whole panel, so a picture holds nothing of the frame before" {
+            const t = @import("testing.zig").t0;
+            const frame: Frame = .{ .lit_ns = t + std.time.ns_per_s, .refresh = 0 };
+            const name: [8]u8 = @splat('W');
+            const deck: decks.DeckView = .{ .name = &name, .overview = true, .detail = true, .at = 1, .frames = 2 };
+            const none: [N.deck_count]overlay.PanelView = .{ .{}, .{} };
+            const up: overlay.PanelView = .{ .vinyl = .{ .locked = true, .knob = .{ .place = 0, .caught = false } }, .overlay = (N.overlay_times.Times{}).adjust(t) };
+            const open: menu.Shown = .{ .tabs = &.{ "DECK", "MIXER", "SYSTEM", "INFO", "NETWORK" }, .tab = 0, .rows = &.{} };
+            const files: browser.Shown = .{ .selection = .{}, .page = &.{ .rows = &.{} } };
+            const code: pairing.Pairing = .{ .code = .{ 1, 2, 3, 4, 5, 6 }, .until_ns = t + 30 * std.time.ns_per_s, .tries = 3 };
+            const whole_panel: draw.Cmd = .{ .op = .fill, .ink = palette.background, .cover = draw.cmd.whole, .source = 0, .rect = .{ .x = 0, .y = 0, .w = layout.panel_width, .h = layout.panel_height }, .arg = 0 };
+
+            var list: List = .empty;
+            // empty decks; decks with a track; the menu; the browser; the pairing box over the menu;
+            // both panels
+            build(&list, &.{ .{}, .{} }, null, null, null, &none, null, frame);
+            try testing.expectEqual(whole_panel, list.items()[0]);
+            build(&list, &.{ deck, deck }, null, null, null, &none, null, frame);
+            try testing.expectEqual(whole_panel, list.items()[0]);
+            build(&list, &.{ deck, deck }, open, null, null, &none, null, frame);
+            try testing.expectEqual(whole_panel, list.items()[0]);
+            build(&list, &.{ deck, deck }, null, files, null, &none, null, frame);
+            try testing.expectEqual(whole_panel, list.items()[0]);
+            build(&list, &.{ deck, deck }, open, null, &code, &none, null, frame);
+            try testing.expectEqual(whole_panel, list.items()[0]);
+            build(&list, &.{ deck, deck }, null, null, null, &.{ up, up }, null, frame);
+            try testing.expectEqual(whole_panel, list.items()[0]);
+            // and the frame while the panel is dark is that one command
+            ground(&list);
+            try testing.expectEqualSlices(draw.Cmd, &.{whole_panel}, list.items());
+        }
+
         test "the blink is on for its count of refreshes and off for as many, from the first" {
             const n = layout.blink_frames;
             try testing.expect((Frame{ .lit_ns = 0, .refresh = 0 }).blinkOn());
