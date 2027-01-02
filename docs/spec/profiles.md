@@ -86,11 +86,13 @@ Which keys they are is decided, and [ui.md](ui.md#actions) binds them. What the 
 | A question is on the screen | no key chooses, as what it would change may be covered |
 | The pairing box is | it is chosen, beneath the box, as the keys for the views act there |
 | During a start, before the start has chosen | the person's choice stands, and the start makes none |
-| While a deck plays | it is chosen at once. Only the settings that wait do so |
+| While a deck plays | it is chosen at once. The mixer's settings are left as they are, and those that wait do so |
 
-Which settings then come in force, and when, is [settings-store.md](settings-store.md)'s. Those that
-change what is heard wait: a deck's own until that deck does not play, the mixer's until no deck does or
-the DJ presses the waiting row.
+Which settings then come in force, and when, is [settings-store.md](settings-store.md)'s. While a deck
+plays the mixer's are left as they are, and with none playing they come at once; one changed by hand comes at once always
+(decided). Those left out do not come by themselves when the music stops, but at the next choice with no deck playing
+(proposed). Those of a deck's own that change what is heard wait until that deck does not play, or the DJ presses the waiting
+row.
 
 ## A tied profile
 
