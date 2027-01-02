@@ -1,5 +1,5 @@
 //! Where each touch target of the screen is: each deck's brake, start and lift panel and its
-//! parts, its flank block, the settings menu, the browser, the pairing box and the question's. The
+//! parts, its flank block, the settings menu, the browser, the pairing box, the question's and a progress. The
 //! scene draws from it and the interface's step finds what is at a place by it (`at`), so a
 //! target is where it is drawn and the panel's size is worked out once (docs/spec/scene.md).
 //! Pure data and arithmetic: nothing of drawing is imported; a target's name is the
@@ -332,6 +332,41 @@ pub fn Of(comptime N: type) type {
             return .{ .kind = .question, .index = @backingInt(part) };
         }
 
+        /// A progress's bar, whose width its lines have too: the menu's, inside its space.
+        pub const progress_bar: Box = .{
+            .x = menu.x + layout.menu_pad,
+            .y = menu.y + layout.progress_bar_top,
+            .w = menu.w - 2 * layout.menu_pad,
+            .h = layout.progress_bar_height,
+        };
+
+        /// A progress's buttons, of which at most one is there: the tool stopped, and the way out.
+        pub const ProgressPart = enum(u8) { stop, leave };
+
+        /// A button's place: at the menu's foot, the way out at the near end and the stop at the
+        /// far one, so that a press meant for a stop that has just gone is on nothing.
+        pub fn progressBox(part: ProgressPart) Box {
+            const w = layout.pairing_cancel_width;
+            return .{
+                .x = switch (part) {
+                    .leave => menu.x + layout.menu_pad,
+                    .stop => menu.x + menu.w - layout.menu_pad - w,
+                },
+                .y = menu.y + menu.h - layout.menu_pad - layout.menu_tab,
+                .w = w,
+                .h = layout.menu_tab,
+            };
+        }
+
+        /// The button a progress has, if any.
+        pub fn progressButton(progress: Showing.Progress) ?ProgressPart {
+            return switch (progress) {
+                .none, .runs, .stopping => null,
+                .stoppable => .stop,
+                .ended => .leave,
+            };
+        }
+
         /// Where a target is while it is shown: a row by its count from the top of those shown.
         pub fn boxOf(of: Target) Box {
             return switch (of.kind) {
@@ -341,6 +376,7 @@ pub fn Of(comptime N: type) type {
                 .panel => panel(@fromBackingInt(@intCast(of.deck))),
                 .pairing => pairingBox(@fromBackingInt(of.index)),
                 .question => questionBox(@fromBackingInt(of.index)),
+                .progress => progressBox(@fromBackingInt(of.index)),
                 .browser_button => browserButton(@fromBackingInt(@intCast(of.index))),
                 .browser_row => browserRow(of.index),
                 .browser_row_end => browserRowEnd(of.index),
@@ -349,18 +385,23 @@ pub fn Of(comptime N: type) type {
             };
         }
 
-        /// What is at a place, from what is drawn last down: the flanks' blocks and the decks'
+        /// What is at a place, from what is drawn last down: a progress's button, and nothing
+        /// else while it is up; where there are decks the flanks' blocks and the decks'
         /// panels, the question's box, under which nothing else is found, the pairing box, then
         /// the browser or the menu. A panel and a box take a place off their parts themselves,
         /// so it never reaches what is beneath.
         pub fn at(x: i32, y: i32, showing: Showing) Target {
-            for (std.enums.values(layout.Deck)) |which| {
+            if (showing.progress != .none) {
+                const part = progressButton(showing.progress) orelse return .{};
+                return if (progressBox(part).holds(x, y)) .{ .kind = .progress, .index = @backingInt(part) } else .{};
+            }
+            if (showing.decks) for (std.enums.values(layout.Deck)) |which| {
                 const deck: u8 = @backingInt(which);
                 if (opener(which).holds(x, y)) return .{ .kind = .opener, .deck = deck };
                 if (!showing.panelOf(deck) or !panel(which).holds(x, y)) continue;
                 const part = hit(which, x, y) orelse return .{ .kind = .panel, .deck = deck };
                 return .{ .kind = .part, .deck = deck, .index = @backingInt(part) };
-            }
+            };
             if (showing.question != .none) return questionAt(x, y, showing.question);
             if (showing.pairing) if (pairingHit(x, y)) |part| return .{ .kind = .pairing, .index = @backingInt(part) };
             switch (showing.over) {
@@ -438,6 +479,25 @@ pub fn Of(comptime N: type) type {
                 const b = questionBox(part);
                 try testing.expectEqual(rest, at(b.x, b.y, .{ .question = .ended }));
             }
+        }
+
+        test "under a progress nothing is found but the button it has; with no decks there is no block and no panel" {
+            const under: Showing = .{ .question = .stands, .pairing = true, .over = .menu, .panels = 3 };
+            for (std.enums.values(Showing.Progress)) |progress| {
+                var showing = under;
+                showing.progress = progress;
+                if (progress == .none) continue;
+                for (std.enums.values(ProgressPart)) |part| {
+                    const b = progressBox(part);
+                    const want: Target = if (progressButton(progress) == part) .{ .kind = .progress, .index = @backingInt(part) } else .{};
+                    try testing.expectEqual(want, at(b.x, b.y, showing));
+                }
+                for ([_]Box{ opener(.left), panel(.right), questionBox(.act), tabBox(0), rowBox(3) }) |b| try testing.expectEqual(Target{}, at(b.x + 1, b.y + 1, showing));
+            }
+            const b = opener(.left);
+            try testing.expectEqual(Target{}, at(b.x, b.y, .{ .over = .menu, .decks = false }));
+            const row = rowBox(3);
+            try testing.expectEqual(Target{ .kind = .menu_row, .index = 3 }, at(row.x, row.y, .{ .over = .menu, .decks = false, .panels = 3 }));
         }
 
         test "each deck's panel is against its outer edge, under its band, clear of the playhead's line" {

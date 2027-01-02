@@ -21,6 +21,8 @@ pub const Target = extern struct {
         pairing,
         /// The question box's parts (`targets.QuestionPart`).
         question,
+        /// A progress's button (`targets.ProgressPart`).
+        progress,
         browser_button,
         browser_row,
         /// A row's right end: on the first page, where a stick is ejected.
@@ -43,12 +45,24 @@ pub const Showing = struct {
     panels: u8 = 0,
     pairing: bool = false,
     question: Question = .none,
+    progress: Progress = .none,
+    /// There are decks beneath: their blocks and panels are there.
+    decks: bool = true,
     over: Over = .none,
 
     pub const Over = enum(u8) { none, menu, browser };
 
     /// The question box: not up, asking, or saying why its question ended by itself.
     pub const Question = enum(u8) { none, stands, ended };
+
+    /// A tool's progress, which covers all else: not up, at work, at work and may be stopped,
+    /// told to stop, and ended, with a way out.
+    pub const Progress = enum(u8) { none, runs, stoppable, stopping, ended };
+
+    /// A box or a progress is over the view that is up, and has the selection.
+    pub fn covered(showing: Showing) bool {
+        return showing.pairing or showing.question != .none or showing.progress != .none;
+    }
 
     pub fn panelOf(showing: Showing, deck: u8) bool {
         return showing.panels >> @intCast(deck) & 1 != 0;

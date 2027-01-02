@@ -15,14 +15,15 @@ pub fn Of(comptime N: type) type {
         const browser = N.browser;
         const pairing = N.pairing;
         const question = N.question;
+        const progress = N.progress;
         const cell = N.cell;
         const targets = N.targets;
         const Target = @import("../ui/target.zig").Target;
         const palette = N.palette;
 
         pub const List = draw.List(.{
-            .commands = decks.worst.commands + @max(menu.worst.commands, browser.worst.commands) + @max(pairing.worst.commands, question.worst.commands) + overlay.worst.commands + cell.focus_commands,
-            .glyphs = decks.worst.glyphs + @max(menu.worst.glyphs, browser.worst.glyphs) + @max(pairing.worst.glyphs, question.worst.glyphs) + overlay.worst.glyphs,
+            .commands = decks.worst.commands + @max(menu.worst.commands, browser.worst.commands, progress.worst.commands) + @max(pairing.worst.commands, question.worst.commands) + overlay.worst.commands + cell.focus_commands,
+            .glyphs = decks.worst.glyphs + @max(menu.worst.glyphs, browser.worst.glyphs, progress.worst.glyphs) + @max(pairing.worst.glyphs, question.worst.glyphs) + overlay.worst.glyphs,
         });
 
         /// A frame's place in time.
@@ -61,6 +62,8 @@ pub fn Of(comptime N: type) type {
             pairing: ?*const pairing.Pairing = null,
             /// Drawn in the pairing box's place where both are given.
             question: ?question.Shown = null,
+            /// Drawn in the place of all but the decks: nothing lies over it.
+            progress: ?progress.Shown = null,
             /// The target the selection's mark is on while it shows (`ui.focused`).
             selection: ?Target = null,
 
@@ -77,6 +80,11 @@ pub fn Of(comptime N: type) type {
             if (shown.decks) |d| decks.build(list, d.views, frame.blinkOn()) else ground(list);
             const on = shown.selection orelse Target{};
             const barred = markOf(on, shown, frame);
+            if (shown.progress) |p| {
+                progress.build(list, p);
+                if (on.kind == .progress) mark(list, on, barred);
+                return;
+            }
             if (shown.browser) |f| browser.build(list, f) else if (shown.menu) |m| menu.build(list, m);
             switch (on.kind) {
                 .menu_row, .browser_row, .browser_row_end, .browser_button => mark(list, on, barred),
@@ -114,6 +122,10 @@ pub fn Of(comptime N: type) type {
                     return if (shown.question == null and code.code != null) false else null;
                 },
                 .question => return if ((shown.question orelse return null).ended) null else false,
+                .progress => {
+                    const button = targets.progressButton((shown.progress orelse return null).is) orelse return null;
+                    return if (@backingInt(button) == on.index) false else null;
+                },
             }
         }
 
@@ -397,6 +409,23 @@ pub fn Of(comptime N: type) type {
                 }
                 try testing.expect(covered != 0);
             }
+        }
+
+        test "a progress is drawn in the place of what else there is, its mark on the button it has" {
+            const shown: progress.Shown = .{ .heading = "UPDATE", .is = .ended };
+            var alone: List = .empty;
+            build(&alone, .{ .progress = shown }, late);
+            const rows = [_]menu.Row{.{ .label = "A" }};
+            const open: menu.Shown = .{ .tabs = &.{ "DECK", "MIXER", "SYSTEM", "INFO", "NETWORK" }, .tab = 0, .rows = &rows };
+            const leave: Target = .{ .kind = .progress, .index = @backingInt(targets.ProgressPart.leave) };
+            const stop: Target = .{ .kind = .progress, .index = @backingInt(targets.ProgressPart.stop) };
+            var list: List = .empty;
+            build(&list, .{ .menu = open, .question = .{ .words = &asking }, .progress = shown, .selection = stop }, late);
+            try testing.expectEqualSlices(draw.Cmd, alone.items(), list.items());
+            try testing.expectEqual(@as(usize, 4), marks(&list, .{ .progress = shown, .selection = leave }, late));
+            try testing.expectEqual(@as(usize, 4), marks(&list, .{ .progress = .{ .heading = "A", .is = .stoppable }, .selection = stop }, late));
+            try testing.expectEqual(@as(usize, 0), marks(&list, .{ .progress = .{ .heading = "A", .is = .stopping }, .selection = stop }, late));
+            try testing.expectEqual(@as(usize, 0), marks(&list, .{ .menu = open, .selection = leave }, late));
         }
 
         test "with no decks the frame is the ground and what lies over it: no flank's block, no panel, and no mark on one" {
