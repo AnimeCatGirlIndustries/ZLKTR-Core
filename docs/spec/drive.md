@@ -118,7 +118,7 @@ pull can also leave two files of one name. So nothing of ours is renamed on a dr
 
 | After a pull, or a write that failed | |
 |---|---|
-| A note of a removal is there | it says so, and has the path, the size and the first bytes too. Whoever next holds the library to write it finishes it, never a running player: the rows, then the file, if it is still the one the note means, then the note ([taking a file off](drive-copy.md)) |
+| A note of a removal is there | it says so, and has the path, the size and the first bytes too. Whoever next holds the library to write it finishes it, never a running player: the rows, then the file, if it is still the one the note means, then the note ([taking a file off](drive-copy.md#a-file-taken-off)) |
 | A note is there | whoever writes to the drive next, before it adds anything, looks at the note's path. A file there that is empty, or is no larger than the noted size and begins with the noted bytes, is removed; any other is another program's, put there since, and stays. The note is then removed. A path the rule for one refuses (`files.op.wellFormed`), or one that names a directory, removes nothing but the note |
 | The file is whole and its note was not yet removed | it is removed too and is made again. Rare, and simpler than proving that it is whole |
 | A program that knows nothing of notes, or a drive that is read-only | may show the unfinished file. A deck refuses one in the page form by its size against its mark ([audio-form.md](audio-form.md)); another kind is refused where its header counts more audio than there is |

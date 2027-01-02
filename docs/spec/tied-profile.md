@@ -87,7 +87,7 @@ their names for a person to see.
 | | |
 |---|---|
 | Which | a tied drive's, to its desktop. It is asked for when that drive's profile is chosen |
-| Held | from Enable for as long as the drive is in the player, whichever profile is chosen, so that choosing between two asks for no click. Two at the most: a third tied drive works from its copy, and the screen says so. A player holds one yet; two are not measured |
+| Held | from Enable for as long as the drive is in the player, whichever profile is chosen, so that choosing between two asks for no click. Two at the most: a third tied drive works from its copy, and the screen says so. A player holds only one so far; two are not measured |
 | The drive is pulled | the drive's key and the grant's are wiped at once. The link stays for the reads that had begun and nothing else: no new load, no edit. A track only read ahead has not begun: it is let go, and its entry opened again as any [load](track-open.md). The desktop is told. It closes when each such track is whole in memory or let go. If it drops, it is not made again |
 | The grant is ended, or the drive invalidated, at the desktop | the link ends at once, in the middle of a read too. The track plays on as far as it is in memory |
 | The desktop refuses | the screen says so, and the profile goes on as with the desktop away. A refusal is not signed, so the player neither removes the tie nor writes the refusal down. It asks again when the drive is put in again, the player starts, or a person asks |
@@ -98,7 +98,7 @@ their names for a person to see.
 | Limit | Value | Kind |
 |---|---|---|
 | revisions that a desktop remembers of a list | the ids of the last 65,536, 1 MiB, so that a copy which lay in a drawer for a year is still known and brings nothing old back | a first value |
-| links | two | not measured: a player holds one yet |
+| links | two | not measured: a player holds only one so far |
 
 ## How it is checked
 

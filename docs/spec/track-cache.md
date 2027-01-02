@@ -86,7 +86,7 @@ A track's detail rows stay with its entry for the whole track, so that a jump, a
 |---|---|
 | A row | four bytes, [200 a second](waveform-sizes.md#interfaces), both channels together ([waveform.md](waveform.md)). The rows alone are kept in the pages, under a form number |
 | Where | in the arena's own pages of 24,576 bytes, each 30.72 s of rows: 10 for five minutes, 118 for an hour |
-| How long | as long as the entry is held. They are never given up for audio. A warm track, which nobody holds, loses them as it does its audio. With eight entries of an hour held they are 944 pages, 88 s of audio, counted when the program is built beside needs 1 to 3 |
+| How long | as long as the entry is held. They are never given up for audio. A warm track, which nobody holds, loses them as it does its audio. With eight entries of an hour held they are 944 pages, 88 s of audio, counted when the program is built beside [needs 1 to 3](track-needs.md#what-is-read-first) |
 | Which are known | a bit for each 16 rows, and a count that moves with each change. A reader of a page that went finds it by the page's generation, [as for audio](#reading-without-waiting) |
 | From a drive | read before the audio past a deck's first 2 s, first round the playhead: a block of 4 KiB is 5.12 s. A neighbour's are read only for the parts that its need 3 reads |
 | The lane's sizes | all [from the rows, as they are drawn](waveform-sizes.md#which-one-each-place-draws). Nothing more is kept |
@@ -106,7 +106,7 @@ happen only to a deck that jumps to a part as that part goes.
 | A deck plays into a part not here | silence for that part, counted, and the track runs on. With a source there it becomes need 1 and is read next |
 | A file cannot be read or decoded on | what is here plays on, for every deck that holds it, and that file is not tried again until it is loaded by hand, or its drive or desktop has been away and is back: reads can fail before a pull is known. If no deck could play it yet, the load is refused on each, with why |
 | The file has changed when it is opened again | none of its new audio is mixed in: its key is checked |
-| The disk cannot keep up | the order above decides. Need 6 waits, then 5, then 4, then 3a, then 3 |
+| The disk cannot keep up | [the order of the needs](track-needs.md#what-is-read-first) decides. Need 6 waits, then 5, then 4, then 3a, then 3 |
 | A load is refused | the deck keeps the track it had |
 
 ## Limits and budgets

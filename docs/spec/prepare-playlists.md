@@ -96,5 +96,5 @@ None yet.
 | Whether a deck plays from it as soon as it holds a track, as above, or only when it is the list chosen | the owner |
 | Whether an entry that has played leaves the list | the owner |
 | Whether playing on at a track's end passes over an entry whose file is missing. The key does not | the owner |
-| Whether the copy a desktop reads has the layout of the drive's [`prepare.list`](profile-files.md) without its tie | the design of the file |
+| Whether the copy a desktop reads has the layout of the drive's [`prepare.list`](list-file.md) without its tie | the design of the file |
 | Prepare playlists have no definition yet | [the index](../../../docs/specs/README.md) |

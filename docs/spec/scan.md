@@ -7,8 +7,9 @@ How a library learns what is on a disk. One rule in Core for everyone who scans:
 desktop over its own folders, the desktop over a drive in the Mac, and recovery over a drive in the
 player. What the rows mean is [tracks.md](tracks.md), and what is read of one file, which is built, is [import.md](import.md).
 
-Two of its rules are decided, and the rest is a proposal. A scan compares each file's last modified time with the library's database and opens what is new or
-changed. And the running player never scans.
+Decided: a scan compares each file's last modified time with the library's database and opens what is new or
+changed. It can be done in the desktop too, and a file that the desktop [copied to a drive](drive-copy.md) needs none.
+The running player never scans: [making a library](drive-library.md) there, and formatting, are done in recovery. The rest is a proposal.
 
 | Page | Has |
 |---|---|
@@ -260,4 +261,4 @@ time the same; the first scan and the second of 4,000 made files, timed.
 |---|---|
 | How long it takes on a drive: every figure above is worked out | the first scan of a made drive in the player |
 | Whether one drive's times are the same read on the Mac and on the player | one drive written on each and read on the other |
-| The first values | the same |
+| The first values | the first scan of a made drive |

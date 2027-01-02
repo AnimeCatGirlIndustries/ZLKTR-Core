@@ -51,15 +51,23 @@ Each other value that can be set gets an id in the same way: a playlist's name a
 | make a playlist | one that is there, or was deleted since, is left |
 | delete a playlist | names the revision its sender saw, and is refused if the list has moved. One that is gone is no error |
 
+What was sent of them is kept as [an entry's](list-tie.md#an-answer-that-is-lost) is, by the new id of each value. To test: a rename and a selection
+whose answer was lost, each then undone or done again on the player: the last act stands.
+
+What is remembered of the entries removed from a list, so that nothing depends on which copy of a drive was last seen or on what a pull left on it:
+
+| By | The last | Kind |
+|---|---|---|
+| a desktop | 65,536, 512 KiB | a first value |
+| a player that holds a list | 500, which an edit that comes late over one link needs | follows |
+
 ## Limits and budgets
 
 | Limit | Value | Kind |
 |---|---|---|
 | an edit's entries | 500, a list's most | follows |
-| removed entries that a desktop remembers of a list | the last 65,536, 512 KiB | a first value |
-| those that a player that holds a list remembers | the last 500, which an edit that comes late over one link needs | follows |
 
-Nothing then depends on which copy of a drive was last seen, or on what a pull left on it. Past what is remembered a removed track may be back. Each of an edit's entries is looked for in the list
+How many removed entries are remembered is the caller's: `Seen` takes the memory it is given. Past what is remembered a removed track may be back. Each of an edit's entries is looked for in the list
 and among those removed, so it is not for an audio turn.
 
 ## How it is checked

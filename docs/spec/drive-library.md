@@ -20,8 +20,8 @@ What recovery holds the program that does it to:
 | Given | the socket, and `--expect` with the identity of the drive that the person said yes to, as `zlktr-xz`'s maintenance spec has it. Another drive, or the same one put in again since, is refused. Mark and fill are given one identity, and after a format the one that its last line names, so mark changes nothing that the identity is made of |
 | A full check | is asked for by `--full` |
 | For | a drive that is exFAT. Any other is offered a format instead |
-| Refuses, with nothing changed | a system that is not recovery, by `recovery` on the kernel's command line; the player's lock held by another; a drive that is mounted already; one that takes no writes |
-| Holds | the player's lock while it runs |
+| Refuses, with nothing changed | a system that is not recovery, by `recovery` on the kernel's command line; the unit's lock held by another; a drive that is mounted already; one that takes no writes |
+| Holds | the unit's lock while it runs |
 | Mounts | the drive itself, from the socket, under `/run/stick/`, after it has worked out the identity. It lets go at its end and when it is stopped, and the supervisor of what is left |
 | Says | the files found, with no total, while it walks; then files done of files, and how many could not be read. In a file that takes long, how much of it is read. A line at most four times a second and at least every 5 s, made by the work and not by a timer, and the same to `/run/zlktr-tools.progress`. A single read that hangs says nothing, and the menu stops a program whose line has not changed for 5 minutes |
 | A read that fails | ends that file: none is asked for twice in a row, as one on a failing drive can take about 3 minutes (worked out) |

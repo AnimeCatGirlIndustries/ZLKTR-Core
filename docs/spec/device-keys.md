@@ -64,7 +64,7 @@ the digits differ somebody may be between the two, who attaches to the desktop a
 desktop so in a way it could believe, so the page after a no says to end the link and block it there as well.
 
 The player asks with digits only when a person there presses for it, never again by itself, and says so when such a
-request fails on its way: each one that fails unseen is a free try for whoever is between ([why C](access-key-exchange.md)).
+request fails on its way: each one that fails unseen is a free try for whoever is between ([why C](access-key-exchange.md#why-c)).
 
 ### How long an Enable lasts
 
@@ -91,7 +91,7 @@ and from the other files on the drive.
 |---|---|
 | finds, steals or copies the drive | ask, on the desktop's network, and open nothing until somebody there clicks Enable. Once the drive is invalidated its key cannot even ask; but they can put a new key on it and ask as a new drive, under the name the person knows, with digits that no player of the person's shows. With a click given by mistake: read all the music and the database that the desktop serves; change, clear and delete this profile's prepare playlist, and the library's playlists once they are served; report plays; show the desktop false folders and titles. Not reach a file outside the served folders, change another profile's prepare playlist, a file, a tag or a setting. With no network: what is on the drive |
 | listens | see the public key, both names, the drive's name and the player's uid, which cross before the seal, and so know the same drive again. Not the library, nor anything after the attach |
-| records a connection and later gets the drive | not read the recording: E is gone |
+| records a connection and later gets the drive | not read the recording: the [secret](access-key-exchange.md#interfaces) it was sealed by is gone |
 | poses as the desktop | not complete it with a tied drive. At a first tie only if the person at the player says that the digits agree when they do not |
 | poses as the player | not ask as a tied drive without its private key |
 | reads the desktop's list | pose as the desktop to those drives, and not as a drive |
@@ -102,8 +102,8 @@ and from the other files on the drive.
 
 Pairing by a typed code ([pairing.md](pairing.md)) is built, and is proposed to go when this is. With a click
 for each connection it would be a second way in, which opens more and is not asked for. What it does for a player
-with no tied drive, for a desktop that opens a player, and between two players is the request above with a key of
-one run. It goes in the change that brings the request, so that there is never a build with neither. What is lost:
+with no tied drive, for a desktop that opens a player, and between two players is the request above with [a key of
+one run](grant.md#behaviour). It goes in the change that brings the request, so that there is never a build with neither. What is lost:
 a code cannot be typed wrongly and pass, while digits can be clicked through without a look. What stays of it is
 the resume, which is how a grant outlasts a lost network.
 
@@ -111,7 +111,7 @@ the resume, which is how a grant outlasts a lost network.
 
 | Limit | Value | Kind |
 |---|---|---|
-| a yes at the player, after the Enable | 5 minutes | a first value |
+| a yes at the player, after the Enable | 5 minutes | a choice |
 | a network lost, with the grant kept | 10 minutes, to outlast a cable put back or a router's restart | a first value, not measured |
 
 ## How it is checked

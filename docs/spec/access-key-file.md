@@ -16,7 +16,7 @@ None: a tie has no definition yet.
 | Bytes | Field |
 |---|---|
 | 8 | `ZLKTRKEY` |
-| 2 | version, 1: Ed25519 and the exchange below |
+| 2 | version, 1: Ed25519 and [the exchange](access-key-exchange.md) |
 | 1 | the length of the desktop's name |
 | 5 | zero |
 | 8 | the desktop's uid |

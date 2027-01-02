@@ -40,7 +40,7 @@ lists and settings and no database.
 
 Decided: a desktop sees the drive that is tied to it as soon as that is enabled, and each other drive in
 the player after one yes on the player's screen. Any drive may be tied to a stranger's desktop, and any other in the
-player may be a guest's. How the page looks is for the umbrella's
+player may be a guest's. The rest of this section is proposed. How the page looks is for the umbrella's
 `docs/design/screens/browser.md`.
 
 | | |

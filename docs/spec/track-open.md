@@ -35,6 +35,8 @@ put in meanwhile changes nothing for it. It is done again only when the entry ch
 loaded. What is in memory is known by the file that was opened, its drive, path, length and stamp, and by its audio ([the cache's key](track-cache.md#the-key)), and never by the
 reference: two entries that open one file share it, and what is kept of a file at another stamp is used for it only once its audio is found to be the same.
 
+It is fixed when the load begins. A link that drops during a long track does not go over to the drive's copy, since a converted file is not shown to line up with it, frame for frame.
+
 ### What is the track's
 
 | | |
@@ -42,27 +44,19 @@ reference: two entries that open one file share it, and what is kept of a file a
 | Its cues, loops and grid | are the track's, by `track`, from the library that answered in step 1, else from the profile's, moved by [the track's `skip` less the opened file's](library.md#1-when-two-files-hold-the-same-audio). With no library that knows it: those in the tags of the file that was opened. Which beats and which bars that gives, with what was found in the audio of the file that was opened, is [the library's rule](library.md#what-is-found-in-a-tracks-audio) |
 | Its plays | are counted for `track`, in one library: that of the drive the file was opened from, if it has the track; else the one the file is served from, if it has; else the profile's. With none that has it, nowhere |
 | The library knows the track, and its file is gone | steps 3 and 4 still find the sound |
-| No `track` in the entry | the track is the file's: [below](tracks.md#a-drive-with-no-library) |
+| No `track` in the entry | the track is the file's, as on [a drive with no library](tracks.md#a-drive-with-no-library) |
 | The track was deleted there | the entry stays and is shown as missing. Steps 2 to 5 are not for it |
-| Another file now lies at the path | it is refused by its length, or by its audio where the reference has one. Another stamp alone refuses nothing. One of the same length, where no audio is known to compare, is not seen |
+| Another file now lies at the path | it is refused by its length, or by its audio where the reference has one. Another stamp alone refuses nothing, so a file changed in place at the same length, as by a change of its tags, is taken. One of the same length, where no audio is known to compare, is not seen |
 
 ### An entry of a list
 
 | | |
 |---|---|
-| Is | a uid, 64 random bits drawn by whoever adds it; its place's id; [a reference to a track](track-reference.md); a title and an artist to show, at most 128 and 96 bytes |
+| Is | a uid, 64 random bits drawn by whoever adds it; its place's id; [a reference to a track](track-reference.md); a title and an artist to show ([list.md](list.md#limits-and-budgets)) |
 | Names | a track on a drive, or one that a desktop serves, whose path is then `<root>/<path>` under its library's `audio/` |
 | May name beside it | the drive's own copy of a served file, by its path, length and stamp on the drive. The desktop writes it with the drive in the Mac, when a person has put the file there or it has matched the two. So a track added on the desktop while the drive is in a player names the served file alone until then |
 | Is refused | when its file is neither on a drive in the player nor served by the desktop. A desktop takes one on a drive that it cannot see unchecked |
 | Whose track or file has gone | stays, and is shown as missing |
-
-Another stamp alone refuses no file: what that lets
-through is a file changed in place at the same length, such as edited tags.
-
-The file is chosen when the track is read ahead, and not at the press: an audio key is checked by at most three
-reads of 64 KiB. It is fixed when the load begins. A link that drops during a long track does not go over to
-the drive's copy, since a converted file is not shown to line up with it, frame for frame. A play counts for
-the track that the entry names.
 
 ## Limits and budgets
 

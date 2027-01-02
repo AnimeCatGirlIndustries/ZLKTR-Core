@@ -260,7 +260,7 @@ view holds an expression ([below](#the-filter-grammar)) and shows what matches.
 insert, so a move writes one row; a list is renumbered only when a gap runs out, in one
 transaction.
 
-Proposed with [profiles](list-edit.md), and to settle with [the rest](#to-settle-before-the-tables-are-fixed):
+Proposed with [the edits of playlists](list-edit.md#proposed), and to settle with [the rest](#to-settle-before-the-tables-are-fixed):
 
 | | |
 |---|---|

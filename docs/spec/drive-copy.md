@@ -3,7 +3,7 @@
 Status: Proposed.
 Source: none yet.
 
-The desktop copies a track's file to a drive and writes its rows with it. It knows the track already, so the drive needs no [scan](scan.md) after it.
+The desktop copies a track's file to a drive and writes its rows with it. It knows the track already, so the drive needs no [scan](scan.md) after it: that is decided, and the rest is a proposal.
 
 ## Implements
 

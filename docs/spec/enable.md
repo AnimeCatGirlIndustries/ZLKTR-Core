@@ -11,7 +11,7 @@ None: a tie has no definition yet.
 
 ## Interfaces
 
-None yet: the host is given [what was granted](access-key-exchange.md) with the peer.
+None yet: the host is given [what was granted](grant.md) with the peer.
 
 ## Behaviour
 
@@ -71,7 +71,7 @@ A drive is tied to one desktop. Tied to a second, the drive's file names that on
 | Limit | Value | Kind |
 |---|---|---|
 | requests of known drives | one a key and player, 4 a key, 16 in all | a first value |
-| requests with digits | one an address, 4 in all, each for 5 minutes | a first value, which [the exchange](access-key-exchange.md#why-c) rests on |
+| requests with digits | one an address, 4 in all, each for 5 minutes | the counts are first values, which [the exchange](access-key-exchange.md#why-c) rests on. The time is a choice |
 
 ## How it is checked
 

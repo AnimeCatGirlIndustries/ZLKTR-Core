@@ -62,7 +62,7 @@ In this order:
 2. Core: the cache's rule and its tests.
 3. The player's arena, loader and load number together, and the old way removed in the same change.
    Desktop's new mark with it.
-4. R1 to R4 are in the rule and its tests from step 2. Until TRACK SEARCH walks a list ([library.md](spec/library.md#4-the-list-a-track-came-from-outline)) the only list is the folder a track was loaded from: R2 to R4 work by it, and there
+4. [R1 to R4](spec/track-needs.md#when-a-track-is-released) are in the rule and its tests from step 2. Until TRACK SEARCH walks a list ([library.md](spec/library.md#4-the-list-a-track-came-from-outline)) the only list is the folder a track was loaded from: R2 to R4 work by it, and there
    are no neighbours.
 5. A deck's changes kept with its track: the event `switched` of [deck-rest.md](spec/deck-rest.md#interfaces), in the deck's model.
 

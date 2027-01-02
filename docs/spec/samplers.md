@@ -69,7 +69,7 @@ In each case the place keeps what it holds. A player or a desktop changes nothin
 
 | | |
 |---|---|
-| One file | `.zlktr/samplers.list` on the profile's drive has the set, as [`prepare.list`](profile-files.md) has its list: one [record](records.md) with the form's number first, then the XxHash64 of its bytes. It is written whole, so a pull leaves the set as before the change or as after |
+| One file | `.zlktr/samplers.list` on the profile's drive has the set, as [`prepare.list`](list-file.md) has its list: one [record](records.md) with the form's number first, then the XxHash64 of its bytes. It is written whole, so a pull leaves the set as before the change or as after |
 | What it has | a [revision](list.md#behaviour) for the set; each sampler; and on a tied drive the revision last taken, and for each sampler the ids last taken and those sent and not answered, with the revision that a make was sent with |
 | The most | 64 samplers and 64 KiB of paths, first values: about 240 KiB in all. What would go past either is refused |
 | A file that cannot be read | no samplers are shown, and that is said. One of a form that is not known is never written over, and every change is refused. One that is damaged is left until a person makes a sampler, or the desktop's set is taken |
@@ -101,7 +101,7 @@ The set is the desktop's, with a copy on the drive, by [the rule for its lists](
 | so that there are more than the most | the samplers made here that do not fit are refused, and a place whose path does not fit. They leave the player's set, and the player says how many |
 | so that one sampler is more than a deck can hold | all its places are kept. A deck reads them in their order, and one that does not fit is not ready |
 
-A desktop keeps with the uid of each sampler that was deleted the revision of that, as many as [it does for a list](tied-profile.md#limits-and-budgets). A sampler deleted on the player with the desktop away is one of those last taken that the set no longer has, and so is owed. It comes with [the lists' own steps](../plan.md#profiles): 1 for a drive alone, 2 for the tie, and 3 for the desktop's edits of a drive in the player.
+A desktop keeps with the uid of each sampler that was deleted the revision of that, as many as [it does of a list's entries](list-edit.md#proposed). A sampler deleted on the player with the desktop away is one of those last taken that the set no longer has, and so is owed. It comes with [the lists' own steps](../plan.md#profiles): 1 for a drive alone, 2 for the tie, and 3 for the desktop's edits of a drive in the player.
 
 ### What names one
 

@@ -67,7 +67,7 @@ by its number.
 | The machine's start | the profile of the drive in the socket looked at first, which is [a setting of the player's own](settings-store.md#the-players-own-settings), or of the next socket's where that one has no present drive, and so on round. Nothing else is remembered over a power-off or a restart of the machine |
 | The program started again alone | is no start: the profile that was chosen still is ([settings-store.md](settings-store.md#the-chosen-drive)). A prepare playlist whose last changes are not on its drive is kept in the same place, so an addition made while the drive was out is not lost. A drive with no identity is not known again |
 | A number with no present drive | nothing changes, and the screen says so |
-| The chosen drive is pulled | its settings stay in force, and no other takes over, neither one that is in the player nor one put in after it. Put back in either socket, it is the chosen one. Its prepare playlist stays in memory and can be added to. Once it is back, what was changed since the last write goes on top of the list it has, by [the rule for a tied profile](tied-profile.md), and is written |
+| The chosen drive is pulled | its settings stay in force, and no other takes over, neither one that is in the player nor one put in after it. Put back in either socket, it is the chosen one. Its prepare playlist stays in memory and can be added to. Once it is back, what was changed since the last write goes on top of the list it has, by [the rule for a tied profile](list-tie.md#both-sides-changed), and is written |
 | It is ejected | the same, but that nothing can be added to its prepare playlist until it is back: the screen says so |
 | A drive arrives | is chosen only where no drive has been since the machine's start. So swapping drives changes nothing until a person chooses |
 | A drive with no identity (a volume serial of 0, no uid) | is not known again when it is put back: a person chooses it by its number |
@@ -80,7 +80,7 @@ by its number.
 
 ### The keys
 
-Which keys they are is decided, and [ui-rest.md](ui-rest.md#keys) binds them.
+Which keys they are is decided, and [ui-rest.md](ui-rest.md#keys) binds them. What the next one is, and the rest here, is proposed.
 
 | Asked by | Chooses |
 |---|---|
@@ -113,6 +113,4 @@ None yet.
 
 ## Open
 
-| Open | Decides it |
-|---|---|
-| The order of the work: a drive alone, its prepare playlist and its place on the player; then the tie; then the player serving its drives; then the other playlists, a drive's database by `query` and a load by the same audio; then a drive in a Mac, opened by a player | [the plan](../plan.md#profiles) |
+None. What comes in which order is in [the plan](../plan.md#profiles).

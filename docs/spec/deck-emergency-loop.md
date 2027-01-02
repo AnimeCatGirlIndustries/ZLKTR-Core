@@ -69,5 +69,5 @@ block that would reach the end makes the loop there. So nothing outside is read.
 
 | Open | Decides it |
 |---|---|
-| A program that sends the event | the player's program, with the order in which [the track cache](track-cache.md) fills |
+| A program that sends the event | the player's program, with the order in which [the track cache](track-needs.md#what-is-read-first) fills |
 | That a deck's loop is this one is not said in its view | a screen that shows it |

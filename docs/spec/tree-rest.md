@@ -18,7 +18,7 @@ None. The definitions are to be written with it
   state                  a value    the machine's state (device-state.md)
   events                 a stream   what has happened since the last read; with nothing, the read waits
   settings               bytes      the settings in force as a configuration file; a write stages one
-  tie                    a value    what a tied drive keeps of this desktop (device-keys.md)
+  tie                    a value    what a tied drive keeps of this desktop (access-key-file.md)
   jobs                   a value    a record a job: its kind, its state (waiting, running, done, failed), done and to do, its first error
   lib/<library>/
     info                 a value    the library's state (device-state.md)

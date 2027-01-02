@@ -181,7 +181,7 @@ pub const Coverage = struct {
 | Part | Where | Waits for |
 |---|---|---|
 | Files, tracks, songs and lists | [tracks.md](tracks.md), written in full | |
-| What a scan does, and a library made on a drive | [scan.md](scan.md), written in full | |
+| What a scan does, and a library made on a drive | [scan.md](scan.md), [drive-library.md](drive-library.md), written in full | |
 | How the track list is stored | [store.md](store.md) | |
 | Tables, and what the first library holds | [tables.md](tables.md#to-settle-before-the-tables-are-fixed) | the two above, agreed |
 | Waveforms, grids and artwork kept on a drive | section 6 | the owner's word on section 6 |
@@ -202,10 +202,10 @@ pub const Coverage = struct {
 | Who writes into an audio file | "for now we should just have each device manage the library they are working with. If the controller has a 9p drive mounted and playing files, the play count should be updated." |
 | A rating in a file's tags | "0/null is unrated. 57 one star, 114 two, etc. The ranges sound correct as well." Built ([tags.md](tags.md)) |
 | The track list as columns | "yes, I was also thinking a columnar data store a la polars. Then the playlists just have the references to the tracks. The library data like playlists, history, filters, etc could be in sqlite. Then stream of whatever the columnar store is for the track itself." (relayed, 2026-12-03). Beside SQLite, and tags, notes and filter views after the first version: yes (relayed, 2027-01-02) |
-| Tracks, files and songs | a track refers to a file, and must; it has its own cues and loops. Every file in the library has at least one. A song may refer to many tracks: album, EP, club, live. Plays are counted for each and summed for the song. Albums, EPs and playlists are one kind of list, of tracks and never of songs, may set how they play, and may be made from a folder. Songs are to aid in searching. Live and explicit are each a filter ([tracks.md](tracks.md#interfaces); relayed, 2027-01-02) |
+| Tracks, files and songs | a track refers to a file, and must; it has its own cues and loops. Every file in the library has at least one. A song may refer to many tracks: album, EP, club, live. Plays are counted for each and summed for the song. Albums, EPs and playlists are one kind of list, of tracks and never of songs, may set how they play, and may be made from a folder. Songs are to aid in searching. Live and explicit are each a filter ([tracks.md](tracks.md#interfaces), [songs.md](songs.md), [lists.md](lists.md); relayed, 2027-01-02) |
 | A file whose tags change | the same track: yes (relayed, 2027-01-02). An MP3 is known by its audio for that (relayed). Which of its bytes are its audio is [the rule here](#1-when-two-files-hold-the-same-audio), chosen from measurements and not asked. A tag that a program puts behind a FLAC is no part of its audio either, so that it stays the same track: yes (relayed, 2027-01-02) |
 | A track whose files are all gone | goes only when nothing of theirs is on it (relayed, 2027-01-02) |
-| A scan | "ideally you check a last modified against the db"; "this can also be done on the application, and if you copy files correctly, should be fairly transparent" ([scan.md](scan.md); relayed, 2027-01-02) |
+| A scan | "ideally you check a last modified against the db"; "this can also be done on the application, and if you copy files correctly, should be fairly transparent" ([scan.md](scan.md), [drive-copy.md](drive-copy.md); relayed, 2027-01-02) |
 | Its format | "we can use a vanilla arrow file in our container format" ([store.md](store.md)) |
 | One database file a library | and what can be made again from the audio, the beat grid among it, in a container format of our own. Assets are a table that points to a file, which the [store](store.md) would change. All of it under `.zlktr` (2026-11-29) |
 | A library made on the player | "this should be done from recovery", as is a format (relayed, 2027-01-02). It takes the place of an answer of 2026-11-22, by which a deck's own scan could make one. The running player never scans: a new file is browsed in its folder and played, and joins the library at a scan in recovery or in the application (relayed, 2027-01-02) |
@@ -214,7 +214,7 @@ pub const Coverage = struct {
 | Settings | a file in the drive's one dot folder, which the library is in too; kept over a restart, saved as each is changed, and changed when the chosen drive is ([settings-store.md](settings-store.md#the-chosen-drive); 2026-12-24). Today `deck.conf` at the root. Proposed name: `.zlktr/settings.conf`. Not asked: settings with no drive in, and whether a controller makes the folder on a drive nobody prepared ([ui-plan.md](../ui-plan.md), 3 and 14) |
 | Next and previous track | from the view the track was loaded from, in its order. A playlist may wrap at its end |
 | Prepare playlists | one a drive: SHIFT + USB 1 shows the one of the drive in USB 1, SHIFT + USB 2 the other's. Adding goes to the chosen drive's, either deck plays from either, and it is kept on the drive when the player is switched off (relayed, 2027-01-02) |
-| A drive and a desktop | may be tied into one profile, the desktop its primary. A drive put in only asks, and a person clicks Enable in the application every time. Lists are changed from both sides, and an entry is a reference to a track ([profiles.md](profiles.md#interfaces); relayed, 2027-01-02) |
+| A drive and a desktop | may be tied into one profile, the desktop its primary. A drive put in only asks, and a person clicks Enable in the application every time. Lists are changed from both sides, and an entry is a reference to a track ([tied-profile.md](tied-profile.md#interfaces), [track-reference.md](track-reference.md); relayed, 2027-01-02) |
 | Two libraries kept alike | "simple dumb syncing" for now, taken up later |
 
 Open too, for when their part comes: whether a rating is written to a file, and
