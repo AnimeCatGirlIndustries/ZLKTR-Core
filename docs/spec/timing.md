@@ -294,4 +294,4 @@ rendered, but for one end 30 us off. The unit's own ends are not in the reposito
 |---|
 | Whether the stamps place two streams to the frame on a unit: the plan's measurement 1 |
 | What keeps the global clock: its tempo set, tapped, started and stopped. It comes with the thread that calls `turn` |
-| How a deck puts its own clock on its track: the plan's step 6. How it follows one is in [deck-follow.md](deck-follow.md) |
+| The thread that calls `turn`, and gives a deck its clock: the plan's step 7. How a deck follows one and keeps its own is in [deck-follow.md](deck-follow.md) |

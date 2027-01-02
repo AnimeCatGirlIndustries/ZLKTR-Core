@@ -60,16 +60,30 @@ pub const Sections = struct {
         return true;
     }
 
+    /// How far into a bar a beat is, in micro-beats, and that bar's signature and who says so.
+    pub const Within = struct { in: Beats, signature: Signature, one: One };
+
+    pub fn within(self: *const Sections, at: Beats) Within {
+        const s = &self.all[self.sectionAt(at)];
+        return .{ .in = @intCast(@mod(@as(i128, at) - s.from, s.signature.bar())), .signature = s.signature, .one = s.one };
+    }
+
+    fn sectionAt(self: *const Sections, at: Beats) usize {
+        var i: usize = 0;
+        while (i + 1 < self.count and self.all[i + 1].from <= at) i += 1;
+        return i;
+    }
+
     /// Where in the bars a beat is. Before the first section the first is carried back. A
     /// section begins a bar, so one that begins before the last bar is whole cuts it short.
     pub fn barAt(self: *const Sections, at: Beats) Bar {
         var number: i128 = 0;
-        var i: usize = 0;
-        while (i + 1 < self.count and self.all[i + 1].from <= at) : (i += 1) {
-            const long: i128 = @as(i128, self.all[i + 1].from) - self.all[i].from;
-            number += @divFloor(long + self.all[i].signature.bar() - 1, self.all[i].signature.bar());
+        const last = self.sectionAt(at);
+        for (self.all[0..last], self.all[1..][0..last]) |this, after| {
+            const long: i128 = @as(i128, after.from) - this.from;
+            number += @divFloor(long + this.signature.bar() - 1, this.signature.bar());
         }
-        const s = &self.all[i];
+        const s = &self.all[last];
         const on = @as(i128, at) - s.from;
         const bar = s.signature.bar();
         return .{

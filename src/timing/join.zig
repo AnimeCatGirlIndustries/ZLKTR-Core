@@ -232,8 +232,13 @@ pub const Kept = struct {
         }
     }
 
+    /// Whether the deck is in the beat, or near it: what a small change of speed closes.
+    pub fn inBeat(self: Kept, clock: Clock, moment: Moment, track: *const grid.Anchors, at: grid.Place) bool {
+        return isNear(self.distance(clock, moment, track, at));
+    }
+
     /// The deck is in the beat, or near it, at the clock's tempo or as good as at it.
-    fn settle(self: *Kept) void {
+    pub fn settle(self: *Kept) void {
         self.how = .in;
         self.bend = 0;
     }

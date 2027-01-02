@@ -34,6 +34,7 @@ const tracker = @import("../jog/tracker.zig");
 const points = @import("../model/points.zig");
 const grid = @import("../model/grid.zig");
 const follow = @import("follow.zig");
+const ownclock = @import("ownclock.zig");
 const shared = @import("shared.zig");
 const units = @import("../units.zig");
 
@@ -693,6 +694,8 @@ pub fn Of(comptime d: Description) type {
             remains: ?Remains = null,
             /// What the deck keeps of the clock it follows.
             follower: follow.Follower = .{},
+            /// Its motor has come to its tempo's speed since it last stood.
+            up: bool = false,
         };
 
         pub const Track = union(enum) {
@@ -1353,7 +1356,7 @@ pub fn Of(comptime d: Description) type {
                         switch (to.track) {
                             .empty => {},
                             .loaded => |*playing| {
-                                if (follows(&deck)) unfollowed(&to.tempo, playing);
+                                if (playing.follower.kept != null) unfollowed(&to.tempo, playing);
                                 playing.follower = .{};
                             },
                         }
@@ -1973,6 +1976,8 @@ pub fn Of(comptime d: Description) type {
                 if (now.loop == .looping and was.loop != .looping) holds.begin(.loop, .down);
             }
             if (holds.away()) {
+                // what took the deck away moved it and not the place that follows
+                if (now.slip == null) now.follower.stays(&was.follower);
                 now.slip = now.slip orelse was.at;
                 return null;
             }
@@ -2368,7 +2373,7 @@ pub fn Of(comptime d: Description) type {
         fn follows(deck: *const Deck) bool {
             return switch (deck.track) {
                 .empty => false,
-                .loaded => |*playing| playing.follower.kept != null,
+                .loaded => |*playing| playing.follower.follows(),
             };
         }
 
@@ -2376,9 +2381,11 @@ pub fn Of(comptime d: Description) type {
         /// the nearest part a million, and the slider has that to meet.
         fn unfollowed(tempo: *Tempo, playing: *Playing) void {
             if (playing.follower.running) playing.motor = stepOf(tempo.ppm);
+            // one that was held to its own clock had its tempo from the slider all the while
+            if (!playing.follower.leads) tempo.caught = onTempo(tempo);
             playing.follower.kept = null;
             playing.follower.running = false;
-            tempo.caught = onTempo(tempo);
+            playing.follower.leads = false;
         }
 
         /// The tempo a step is, to the nearest part a million.
@@ -2475,6 +2482,9 @@ pub fn Of(comptime d: Description) type {
             /// The clock the block follows, for `after`: null where it follows none, or what
             /// follows is the place underneath.
             given: ?*const follow.Given = null,
+            /// The step the deck's tempo is, and how the place underneath went round the loop.
+            tempo: Step = 0,
+            under: ownclock.Returned = .{},
             /// The tracker's answer at the block's time on the platter.
             platter_at: tracker.At,
         };
@@ -2502,10 +2512,12 @@ pub fn Of(comptime d: Description) type {
                     var now = playing;
                     // the tempo's step the deck's way; a key that sounds a stopped deck from a
                     // point sounds it forward
-                    const given = if (deck.sync and !deck.reverse) clock else null;
+                    const given = if (clock) |c| (if ((deck.sync or c.leads) and !deck.reverse) c else null) else null;
                     const followed: ?Step = if (given) |g| now.follower.speed(g, placeOf(now.slip orelse now.at), stepOf(deck.tempo.ppm)) else null;
                     // turned round, or its clock is gone: it goes on at the speed it has
                     if (followed == null and playing.follower.kept != null) unfollowed(&begun.tempo, &now);
+                    // one that is made the master has its tempo from the slider again
+                    if (playing.follower.follows() and now.follower.leads) begun.tempo.caught = onTempo(&begun.tempo);
                     const tempo_step = followed orelse stepOf(begun.tempo.ppm);
                     const wants: Step = if (playing.transport != .playing) 0 else if (deck.reverse and !deck.holds.on(.preview)) -tempo_step else tempo_step;
                     // a change of direction passes through rest: the brake's time down, then
@@ -2565,10 +2577,12 @@ pub fn Of(comptime d: Description) type {
                             }
                         }
                         if (playing.transport != .playing) now.follower.jumped();
-                        if (!drives) now.follower.rests();
                         now.follower.running = drives;
-                        begun.tempo.ppm = tempoOf(if (now.follower.sliding()) motor else tempo_step);
+                        if (now.follower.follows()) begun.tempo.ppm = tempoOf(if (now.follower.sliding()) motor else tempo_step);
                     }
+                    // what the deck's own clock is made of: for a deck that is held to that clock
+                    // the slider's tempo, and never the clock's own again
+                    const tempo = if (!now.follower.follows()) stepOf(begun.tempo.ppm) else if (now.follower.sliding()) motor else tempo_step;
                     const stood = now;
                     // a rev slip: the deck heard the other way from its motor, which goes on as
                     // it would, the place underneath with it
@@ -2665,6 +2679,7 @@ pub fn Of(comptime d: Description) type {
                     const grabbed = begun.platter == .held and playing.made_as != .held;
                     var from: Step = if (!grabbed and !at_rest and (slides or playing.slid)) playing.step else to;
                     now.motor = motor;
+                    now.up = now.transport == .playing and (now.up or drives or ramped == wants);
                     now.step = to;
                     now.slid = slides;
                     now.made_as = begun.platter;
@@ -2695,6 +2710,7 @@ pub fn Of(comptime d: Description) type {
                         asked = 0;
                         now.step = 0;
                     }
+                    var returned: ownclock.Returned = .{};
                     if (now.slip) |*slip| {
                         const on: i64 = @intCast(slip.fixed());
                         const by = @divTrunc(playing.motor + motor, 2) * d.block_frames;
@@ -2702,7 +2718,8 @@ pub fn Of(comptime d: Description) type {
                         // the way the motor went, as the walk takes a deck round
                         if (!begun.holds.on(.loop)) if (now.loop.played()) |l| {
                             under = sinc.position.round(under, playing.motor + motor, l);
-                            if (drives) now.follower.went(given.?, on, by, under, l);
+                            returned = .{ .loop = l, .times = follow.times(on + by - under, l) };
+                            if (drives) now.follower.went(given.?, returned);
                         };
                         // and round the loop at the end of what there is, as the deck would; at the
                         // other end it waits for the motor to turn round
@@ -2718,7 +2735,7 @@ pub fn Of(comptime d: Description) type {
                     // deck round
                     if (now.off_start and now.loop.played() == null and sinc.position.heading(from, to) <= 0) now.at = .before_start;
                     begun.track = .{ .loaded = now };
-                    return .{ .deck = begun, .from = from, .asked = asked, .given = if (drives and now.slip == null) given else null, .held_place = held_place, .jumped = jumped, .taken = went, .correction = correction, .past_newest = past_newest, .noted = ticked.noted, .platter_at = a };
+                    return .{ .deck = begun, .from = from, .asked = asked, .given = if (drives and now.slip == null) given else null, .tempo = tempo, .under = returned, .held_place = held_place, .jumped = jumped, .taken = went, .correction = correction, .past_newest = past_newest, .noted = ticked.noted, .platter_at = a };
                 },
             }
         }
@@ -2777,6 +2794,8 @@ pub fn Of(comptime d: Description) type {
             ended: bool,
             /// The frames a held platter ran ahead of the deck past the greatest step, given up.
             given_up: u32 = 0,
+            /// What its motor has done, for the deck's own clock.
+            motor: ownclock.Motor = .{},
         };
 
         /// What the deck is after the block `stepped` asked, the block's walk having left it
@@ -2792,10 +2811,19 @@ pub fn Of(comptime d: Description) type {
                     const was = before.track.loaded;
                     // run back off the track's start, the deck rests on its first frame
                     const off_start = std.meta.eql(outcome.at, Position.before_start);
-                    if (stepped.given) |given| if (now.loop.played()) |l| {
-                        // the returns of its loop, which are no distance from the beat
-                        now.follower.went(given, @intCast(now.at.fixed()), @divTrunc(stepped.from + now.step, 2) * d.block_frames, @intCast(outcome.at.fixed()), l);
+                    // the returns of its loop, which are no distance from the beat
+                    var returned = stepped.under;
+                    if (now.slip == null) if (now.loop.played()) |l| {
+                        returned = .{ .loop = l };
+                        // off the track's start is no place to have gone round from, or to
+                        if (!off_start and !std.meta.eql(now.at, Position.before_start)) {
+                            const gone = @as(i64, @intCast(now.at.fixed())) + @divTrunc(stepped.from + now.step, 2) * d.block_frames;
+                            returned.times = follow.times(gone - @as(i64, @intCast(outcome.at.fixed())), l);
+                        }
+                        if (stepped.given) |given| now.follower.went(given, returned);
                     };
+                    returned.seam = now.follower.seam;
+                    now.follower.seam = null;
                     now.at = if (off_start) .{ .frame = 0 } else outcome.at;
                     now.off_start = off_start;
                     // held past the greatest: the place the deck cannot reach is given up, the anchor
@@ -2839,7 +2867,14 @@ pub fn Of(comptime d: Description) type {
                     // an end is the block the end stopped playing, or that ran onto it: a hand pushing
                     // the record on against it after is held there, block by block, and is not another
                     const ended = at_end and (was.transport == .playing or !std.meta.eql(outcome.at, was.at));
-                    return .{ .deck = left, .step = to, .ended = ended, .given_up = given_up };
+                    return .{ .deck = left, .step = to, .ended = ended, .given_up = given_up, .motor = .{
+                        .plays = now.transport == .playing and !left.holds.on(.preview),
+                        .up = was.up,
+                        .at = placeOf(now.slip orelse now.at),
+                        .speed = stepped.tempo,
+                        .returned = returned,
+                        .offset = now.follower.offBy(),
+                    } };
                 },
             }
         }

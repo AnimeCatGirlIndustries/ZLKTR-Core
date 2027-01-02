@@ -16,6 +16,7 @@ const shared = @import("shared.zig");
 const points = @import("../model/points.zig");
 const grid = @import("../model/grid.zig");
 const follow = @import("follow.zig");
+const ownclock = @import("ownclock.zig");
 const timing = @import("../timing.zig");
 const units = @import("../units.zig");
 const control = @import("../control.zig");
@@ -112,6 +113,8 @@ const Player = struct {
     clock: ?timing.Clock = null,
     named: timing.follow.Name = .global,
     how: timing.join.How = .{},
+    /// That clock is the deck's own, which another follows.
+    leads: bool = false,
     sounded: u64 = 1 << 20,
     /// The frame each sample of the last block was heard at, or `silence`.
     names: [block]f32 = undefined,
@@ -184,7 +187,7 @@ const Player = struct {
     }
 
     fn sounds(p: *Player) Turn {
-        const given: ?follow.Given = if (p.clock) |clock| .{ .clock = clock, .named = p.named, .from = .at(p.sounded), .grid = &p.marks.marks.grid, .how = p.how } else null;
+        const given: ?follow.Given = if (p.clock) |clock| .{ .clock = clock, .named = p.named, .from = .at(p.sounded), .grid = &p.marks.marks.grid, .how = p.how, .leads = p.leads } else null;
         p.sounded += block;
         var t: Turn = .{ .before = p.deck, .stepped = D.step(p.deck, &p.jog, &limits, p.now, if (given) |*g| g else null), .walked = undefined, .places = undefined, .after = undefined };
         p.names = @splat(silence);
@@ -627,6 +630,8 @@ test "heard: SYNC slides a playing deck into the clock's tempo and beat over eig
         for (0..slide_blocks) |_| {
             const t = p.plays();
             try testing.expectEqual(null, t.stepped.taken);
+            // each block takes the speed up from where the last one left it
+            try testing.expectEqual(t.before.track.loaded.step, t.stepped.from);
             try testing.expectApproxEqAbs(speed, speedHeard(&p), 0.003);
             speed = speedHeard(&p);
         }
@@ -687,6 +692,8 @@ test "heard: a stopped deck started with a clock to follow is at its tempo from 
 
 test "heard: a nudge of a deck that follows stays, until its SYNC is turned off and on" {
     var p = beside(21_000, 0);
+    p.pad(.hot_cue, 1);
+    p.does(.{ .pad_up = 1 });
     p.does(.sync);
     _ = p.hears(slide_blocks);
     p.speed = 200;
@@ -704,11 +711,22 @@ test "heard: a nudge of a deck that follows stays, until its SYNC is turned off 
     p.pad(.beat_jump, 3);
     _ = p.hears(1);
     try testing.expectApproxEqAbs(by, past(&p), 0.8);
-    // one of 20 s does not
+    // and a hot cue that slip takes back
+    var cued = p;
+    cued.does(.slip);
+    cued.does(.{ .pad_mode = .hot_cue });
+    cued.does(.{ .pad = 1 });
+    _ = cued.hears(40);
+    cued.does(.{ .pad_up = 1 });
+    _ = cued.hears(1);
+    try testing.expectApproxEqAbs(by, past(&cued), 0.8);
+    // one that stays does not, nor one of 20 s
+    cued.does(.slip);
+    cued.does(.{ .pad = 1 });
     far.does(.{ .shift = true });
     far.does(.{ .search = .back });
     far.does(.{ .search_up = .back });
-    for ([_]*Player{ &p, &far }) |q| {
+    for ([_]*Player{ &p, &far, &cued }) |q| {
         if (q == &p) {
             p.does(.sync);
             _ = p.hears(5);
@@ -716,6 +734,29 @@ test "heard: a nudge of a deck that follows stays, until its SYNC is turned off 
         }
         _ = q.hears(slide_blocks);
         try inBeat(q, 20, 0.6);
+    }
+}
+
+test "heard: a deck that follows, put elsewhere while the wheel bends it, stays where the wheel leaves it" {
+    var p = beside(21_000, 0);
+    p.does(.sync);
+    _ = p.hears(slide_blocks);
+    p.speed = 200;
+    _ = p.hears(50);
+    p.pad(.hot_cue, 1);
+    p.does(.{ .pad_up = 1 });
+    _ = p.hears(150);
+    try testing.expect(p.deck.platter == .nudge);
+    p.does(.{ .pad = 1 });
+    const landed = past(&p);
+    _ = p.hears(50);
+    p.speed = 0;
+    _ = p.hears(20);
+    const by = past(&p);
+    try testing.expect(@abs(by - landed) > 50);
+    for (0..300) |_| {
+        _ = p.plays();
+        try testing.expectApproxEqAbs(by, past(&p), 0.8);
     }
 }
 
@@ -829,6 +870,360 @@ test "heard: a clock that is there and not followed changes no bit of what a dec
             try testing.expectEqualDeep(p.deck, other.deck);
             try testing.expectEqualSlices(f32, &p.names, &other.names);
         }
+    }
+}
+
+test "heard: a deck away by slip has the place underneath held to the clock, through a change of its tempo, a nudge and a slide not yet ended" {
+    for ([_]enum { hand, nudge, loop }{ .hand, .nudge, .loop }) |by| {
+        errdefer std.debug.print("{t}\n", .{by});
+        var p = beside(21_000, 5_000);
+        p.pad(.hot_cue, 1);
+        p.does(.{ .pad_up = 1 });
+        _ = p.hears(4);
+        p.does(.slip);
+        p.does(.sync);
+        _ = p.hears(300);
+        switch (by) {
+            .hand => {
+                p.touch = true;
+                p.speed = -1500;
+            },
+            .nudge => {
+                p.does(.{ .pad = 1 });
+                p.speed = 200;
+            },
+            // half a beat, held by its pad, and the clock put a third of a beat on meanwhile
+            .loop => p.pad(.slip_loop, 1),
+        }
+        _ = p.hears(200);
+        if (by == .loop) {
+            p.how.by = .jump;
+            p.clock.?.beat += units.beat / 3;
+            p.clock.?.generation += 1;
+        } else p.clock = p.clock.?.retempo(.at(p.sounded), 20_500 << 32).?;
+        _ = p.hears(slide_blocks);
+        // in the beat as it is given back, and not brought in after
+        p.how.by = .slide;
+        p.touch = false;
+        p.speed = 0;
+        for (0..sent.pads) |n| p.does(.{ .pad_up = @intCast(n) });
+        for (0..200) |_| {
+            if (p.deck.track.loaded.slip == null) break;
+            _ = p.hears(1);
+        }
+        try testing.expectEqual(null, p.deck.track.loaded.slip);
+        try inBeat(&p, 100, 1);
+    }
+}
+
+test "heard: a hand with slip on a looping deck that follows, and the loop halved under it, leave the place underneath going round as it was set" {
+    var p = beside(21_000, 0);
+    p.does(.sync);
+    _ = p.hears(slide_blocks);
+    p.does(.loop_in);
+    p.does(.loop_in_up);
+    _ = p.hears(124);
+    p.does(.loop_out);
+    p.does(.loop_out_up);
+    p.does(.slip);
+    p.touch = true;
+    p.speed = 300;
+    const own = p.deck.track.loaded.motor;
+    for (0..600) |n| {
+        if (n == 290) {
+            p.does(.{ .shift = true });
+            p.does(.four_beat);
+            p.does(.four_beat_up);
+            p.does(.{ .shift = false });
+        }
+        const t = p.plays();
+        try testing.expect(p.deck.track.loaded.slip != null);
+        try testing.expectApproxEqAbs(@as(f64, @floatFromInt(own)) / unit, @as(f64, @floatFromInt(t.stepped.deck.track.loaded.motor)) / unit, 0.0005);
+    }
+}
+
+test "heard: a deck stopped has lost its nudge, and one sounded from a point or searched through is brought in by nothing" {
+    var p = beside(21_000, 0);
+    p.does(.sync);
+    _ = p.hears(slide_blocks);
+    p.speed = 200;
+    _ = p.hears(150);
+    p.speed = 0;
+    _ = p.hears(20);
+    try testing.expect(past(&p) > 300);
+    p.press(.{ .play = true });
+    _ = p.hears(1);
+    try p.expectSilence(3);
+    p.press(.{ .play = true });
+    _ = p.hears(slide_blocks);
+    try inBeat(&p, 20, 0.6);
+
+    p.how.by = .jump;
+    p.press(.{ .play = true });
+    _ = p.hears(2);
+    // a place that is on no beat of the clock's as it is sounded
+    p.press(.{ .cue = true });
+    p.press(.{ .cue_up = true });
+    p.press(.{ .cue = true });
+    for (0..40) |_| {
+        try testing.expectEqual(null, p.plays().stepped.taken);
+        try testing.expectApproxEqAbs(1.05, speedHeard(&p), 0.0005);
+    }
+    p.press(.{ .cue_up = true });
+    p.press(.{ .play = true });
+    _ = p.hears(40);
+    // up to its first two skips, each no whole number of beats
+    p.does(.{ .search = .back });
+    var last = false;
+    var cuts: usize = 0;
+    while (cuts < 2) {
+        const cut = p.plays().stepped.taken != null;
+        errdefer std.debug.print("cut {d} at {d}\n", .{ cuts, p.deck.track.loaded.at.frame });
+        try testing.expect(!(cut and last));
+        last = cut;
+        cuts += @intFromBool(cut);
+    }
+    _ = p.plays();
+    try testing.expectEqual(null, p.plays().stepped.taken);
+}
+
+test "heard: SYNC turned off as a deck is being brought in leaves it the speed it has" {
+    var p = beside(21_000, 9_000);
+    try p.expect(4, 0, 1);
+    p.does(.sync);
+    _ = p.hears(600);
+    const speed = @as(f64, @floatFromInt(p.deck.track.loaded.motor)) / unit;
+    try testing.expect(@abs(speed - 1.05) > 0.01);
+    p.does(.sync);
+    for (0..100) |_| {
+        const t = p.plays();
+        try testing.expectApproxEqAbs(speed, @as(f64, @floatFromInt(t.stepped.asked)) / unit, 0.000001);
+    }
+}
+
+/// Two decks and the clock of each, as the threads that make their blocks have them: a turn
+/// makes a block of each, and each reads the other's clock as it was last written.
+const Pair = struct {
+    decks: [2]Player,
+    clocks: [2]ownclock.Own = @splat(.{}),
+    /// The deck that is the master, and whether the other follows it.
+    master: u1 = 0,
+    followed: bool = true,
+    /// The deck whose block is made first.
+    first: u1 = 0,
+    /// Turns in which a deck writes silence, and no block is made of it.
+    silent: [2]u32 = @splat(0),
+
+    /// How far ahead of its blocks a new tempo of a clock that is followed begins.
+    const lead = 2 * block;
+
+    /// Both play, each track with a grid of its own, and the second has SYNC on.
+    fn playing(marks: [2]*const model.Marks) Pair {
+        var pair: Pair = .{ .decks = @splat(.loaded()) };
+        for (&pair.decks, marks) |*p, m| {
+            p.does(.{ .load = .{ .of = .{ .lane = 0, .load = 2 }, .frames = track_frames } });
+            p.take(.{ .marks = m });
+            p.press(.{ .play = true });
+        }
+        pair.decks[1].does(.sync);
+        return pair;
+    }
+
+    fn turn(pair: *Pair) void {
+        for ([_]u1{ pair.first, ~pair.first }) |n| {
+            const p = &pair.decks[n];
+            if (pair.silent[n] != 0) {
+                pair.silent[n] -= 1;
+                p.sounded += block;
+                p.now += block_ns;
+                continue;
+            }
+            const leads = pair.followed and n == pair.master;
+            p.leads = leads;
+            p.named = .{ .deck = pair.master };
+            p.clock = if (leads or n != pair.master) pair.clocks[pair.master].clock else null;
+            if (p.clock) |clock| if (!clock.playing) {
+                p.clock = null;
+            };
+            const t = p.plays();
+            _ = pair.clocks[n].heard(&t.after.motor, &p.marks.marks.grid, .at(p.sounded), leads, lead);
+        }
+    }
+
+    fn turns(pair: *Pair, n: usize) void {
+        for (0..n) |_| pair.turn();
+    }
+
+    /// The beat of its track that a deck was last heard at.
+    fn beatOf(pair: *const Pair, n: u1) f64 {
+        const p = &pair.decks[n];
+        const name: f64 = p.names[block - 1];
+        const at: grid.Place = .{ .frame = @intFromFloat(name), .part = @intFromFloat(@mod(name, 1) * 4294967296) };
+        return @as(f64, @floatFromInt(p.marks.marks.grid.grid.beatOn(at))) / units.beat;
+    }
+
+    /// How many frames of a beat of 22,050 the second is past the first's beat.
+    fn apart(pair: *const Pair) f64 {
+        return (@mod(pair.beatOf(1) - pair.beatOf(0) + 0.5, 1) - 0.5) * follow_beat;
+    }
+
+    fn together(pair: *Pair, turns_: usize, most: f64) !void {
+        for (0..turns_) |n| {
+            pair.turn();
+            if (@abs(pair.apart()) <= most) continue;
+            std.debug.print("turn {d}: {d} frames apart\n", .{ n, pair.apart() });
+            return error.TestUnexpectedResult;
+        }
+    }
+};
+
+/// A track whose tempo is another from its eighth beat on and another from its twelfth.
+const turning_marks: model.Marks = .{ .grid = .{ .grid = grid.Anchors.of(&.{ 500, 168_500, 250_500 }, &.{ 0, 8, 12 }, 21_500 << 32) catch unreachable } };
+const other_marks: model.Marks = .{ .grid = .{ .grid = grid.Anchors.of(&.{7_000}, &.{0}, 21_000 << 32) catch unreachable } };
+
+test "heard: two decks, the second with SYNC on, are in the beat with each other through every move of the first's slider, whichever is made first" {
+    for ([_]u1{ 0, 1 }) |first| {
+        var pair: Pair = .playing(.{ &follow_marks, &other_marks });
+        pair.first = first;
+        // round eight beats each, so that the track does not end
+        for (&pair.decks) |*p| {
+            p.pad(.beat_loop, 5);
+            p.does(.{ .pad_up = 5 });
+        }
+        pair.turns(slide_blocks);
+        try pair.together(200, 1);
+        // for 20 s; it was held so for an hour
+        try pair.together(20 * 44_100 / block, 1.2);
+        var prng: std.Random.DefaultPrng = .init(first);
+        const r = prng.random();
+        for (0..40) |_| {
+            pair.decks[0].does(.{ .slide = r.intRangeAtMost(i32, -1_000_000, 1_000_000) });
+            try pair.together(5, 12);
+            pair.turns(100);
+            try pair.together(200, 1);
+            // the first is where its own clock has it
+            const p = &pair.decks[0];
+            const has = p.marks.marks.grid.grid.beatOn(.{ .frame = p.deck.track.loaded.at.frame, .part = p.deck.track.loaded.at.part });
+            const off = @mod(has - pair.clocks[0].clock.?.beatAt(.at(p.sounded)) + units.beat / 2, units.beat) - units.beat / 2;
+            try testing.expect(@abs(off) <= 30);
+        }
+    }
+}
+
+test "heard: a track that changes its own tempo takes the deck that follows with it, and is taken by the one it follows" {
+    for ([_][2]*const model.Marks{ .{ &turning_marks, &other_marks }, .{ &follow_marks, &turning_marks } }) |marks| {
+        var pair: Pair = .playing(marks);
+        pair.decks[1].how.slide_beats = 4;
+        pair.turns(4 * follow_beat / block + 200);
+        for (0..1800) |_| {
+            pair.turn();
+            if (@abs(pair.apart()) > 20) {
+                std.debug.print("{d} apart at beat {d}\n", .{ pair.apart(), pair.beatOf(0) });
+                return error.TestUnexpectedResult;
+            }
+        }
+        try pair.together(100, 1);
+    }
+}
+
+test "heard: nothing done to the track of a deck that is followed moves the one that follows" {
+    for ([_]enum { hot_cue, hand, nudge, loop, reverse, silence }{ .hot_cue, .hand, .nudge, .loop, .reverse, .silence }) |what| {
+        errdefer std.debug.print("{t}\n", .{what});
+        var pair: Pair = .playing(.{ &follow_marks, &other_marks });
+        const p = &pair.decks[0];
+        pair.turns(20);
+        p.pad(.hot_cue, 1);
+        p.does(.{ .pad_up = 1 });
+        pair.turns(slide_blocks);
+        const clock = pair.clocks[0].clock.?;
+        switch (what) {
+            .hot_cue => p.does(.{ .pad = 1 }),
+            .hand => p.touch = true,
+            .nudge => p.speed = 200,
+            .loop => {
+                p.does(.loop_in);
+                p.does(.loop_in_up);
+                pair.turns(60);
+                p.does(.loop_out);
+                p.does(.loop_out_up);
+            },
+            .reverse => p.does(.reverse),
+            .silence => pair.silent[0] = 30,
+        }
+        const speed = speedHeard(&pair.decks[1]);
+        for (0..200) |_| {
+            pair.turn();
+            try testing.expectApproxEqAbs(speed, speedHeard(&pair.decks[1]), 0.0005);
+        }
+        // not once was the clock written anew
+        try testing.expectEqualDeep(clock, pair.clocks[0].clock.?);
+        // and where it is, the first stays: it is not brought back
+        if (what != .hand) try testing.expect(@abs(pair.apart()) > 100 or what == .loop);
+        if (what == .reverse) continue;
+        if (what == .hand) p.touch = false;
+        if (what == .nudge) p.speed = 0;
+        pair.turns(200);
+        if (what == .loop) continue;
+        const apart = pair.apart();
+        for (0..200) |_| {
+            pair.turn();
+            try testing.expectApproxEqAbs(apart, pair.apart(), 1);
+        }
+    }
+}
+
+test "heard: a deck in the beat that is made the master has the other follow it, and no one hears it, in a loop of any length too" {
+    for ([_]bool{ false, true }) |looped| {
+        var pair: Pair = .playing(.{ &follow_marks, &other_marks });
+        pair.decks[0].does(.sync);
+        pair.turns(slide_blocks);
+        if (looped) {
+            const p = &pair.decks[1];
+            p.does(.loop_in);
+            p.does(.loop_in_up);
+            pair.turns(60);
+            p.does(.loop_out);
+            p.does(.loop_out_up);
+            pair.turns(100);
+        }
+        const speeds = [_]f64{ speedHeard(&pair.decks[0]), speedHeard(&pair.decks[1]) };
+        pair.master = 1;
+        for (0..300) |_| {
+            pair.turn();
+            for (&pair.decks, speeds) |*p, speed| if (!looped or p == &pair.decks[0]) try testing.expectApproxEqAbs(speed, speedHeard(p), 0.0005);
+            if (!looped) try testing.expect(@abs(pair.apart()) <= 1);
+        }
+        // and the tempo is now the second's slider's, once that has met it
+        pair.decks[1].does(.{ .slide = -1_000_000 });
+        pair.decks[1].does(.{ .slide = 1_000_000 });
+        pair.turns(100);
+        try testing.expect(speedHeard(&pair.decks[1]) > 1.05);
+        try testing.expectApproxEqAbs(speedHeard(&pair.decks[1]) * 22_050 / 21_000, speedHeard(&pair.decks[0]), 0.001);
+    }
+}
+
+test "heard: a deck that no one follows has its clock on its track, wherever that is put: one that follows it next is in the beat that is heard" {
+    for ([_]bool{ false, true }) |reversed| {
+        var pair: Pair = .playing(.{ &follow_marks, &other_marks });
+        pair.followed = false;
+        pair.decks[1].does(.sync);
+        const p = &pair.decks[0];
+        pair.turns(30);
+        p.pad(.hot_cue, 1);
+        p.does(.{ .pad_up = 1 });
+        pair.turns(77);
+        p.does(.{ .pad = 1 });
+        pair.turns(20);
+        if (reversed) {
+            p.does(.reverse);
+            pair.turns(10);
+            p.does(.reverse);
+            pair.turns(1);
+        }
+        pair.followed = true;
+        pair.decks[1].does(.sync);
+        pair.turns(slide_blocks);
+        try pair.together(100, 1);
     }
 }
 
@@ -1200,6 +1595,52 @@ test "heard: whatever a deck with a clock was sent, once it plays on by itself w
             std.debug.print("{d} micro-beats from the beat, kept {d} off it\n", .{ out, kept.offset });
             return error.TestUnexpectedResult;
         }
+    }
+}
+
+test "heard: whatever two decks were sent, and however often the one or the other was master, a deck that no one follows has its clock on its track and the other comes into its beat" {
+    for (0..24) |seed| {
+        errdefer std.debug.print("seed {d}\n", .{seed});
+        var prng: std.Random.DefaultPrng = .init(seed);
+        const r = prng.random();
+        var pair: Pair = .playing(.{ &file_marks, &file_marks });
+        for (0..800) |_| {
+            switch (r.uintLessThan(u8, 128)) {
+                0 => pair.master = r.int(u1),
+                1 => pair.followed = r.boolean(),
+                2 => pair.silent[r.int(u1)] = r.uintLessThan(u32, 20),
+                3 => pair.first = r.int(u1),
+                else => {},
+            }
+            for (&pair.decks) |*p| if (r.uintLessThan(u8, 3) == 0) p.take(anything(p, r));
+            pair.turn();
+            for (&pair.decks) |*p| if (broken(p.deck)) |rule| {
+                std.debug.print("{s}\n", .{rule});
+                return error.TestUnexpectedResult;
+            };
+        }
+        pair.silent = @splat(0);
+        pair.master = 0;
+        pair.followed = false;
+        for (&pair.decks) |*p| {
+            letGo(p);
+            p.take(.{ .remains = null });
+            if (D.view(&p.deck).reverse) p.does(.reverse);
+        }
+        pair.turns(200);
+        for (&pair.decks) |*p| {
+            p.does(.{ .load = .{ .of = .{ .lane = 0, .load = 3 }, .frames = track_frames } });
+            p.take(.{ .marks = &follow_marks });
+            if (p.deck.track.loaded.transport == .stopped) p.press(.{ .play = true });
+            p.does(.tempo_reset);
+            if (p.deck.tempo.ppm != 0 or p.deck.tempo.locked) p.does(.tempo_reset);
+            pair.turns(7);
+        }
+        if (!D.view(&pair.decks[1].deck).sync) pair.decks[1].does(.sync);
+        pair.followed = true;
+        // a slide begun while the first came to its speed leaves up to 1/32 of a beat
+        pair.turns(slide_blocks + 400);
+        try pair.together(100, 1.2);
     }
 }
 
