@@ -27,14 +27,18 @@ pub fn Of(comptime N: type) type {
             pub fn grown(self: Times, t_ns: u64) u64 {
                 if (self.adjusted_ns == 0) return 0;
                 const in = @min(t_ns -| self.shown_ns, pop_ns);
-                const gone = self.adjusted_ns + hide_ns + pop_ns;
-                const out = @min(gone -| t_ns, pop_ns);
+                const out = @min(self.goneAt() -| t_ns, pop_ns);
                 return @min(in, out);
             }
 
             /// Whether the panel is whole at `t_ns`: its targets are live then and only then.
             pub fn whole(self: Times, t_ns: u64) bool {
                 return self.grown(t_ns) == pop_ns;
+            }
+
+            /// When the panel has gone, if nothing adjusts it again; 0 for one never adjusted.
+            pub fn goneAt(self: Times) u64 {
+                return if (self.adjusted_ns == 0) 0 else self.adjusted_ns + hide_ns + pop_ns;
             }
 
             /// The times of a panel that is whole put away at `t_ns`: it begins to shrink then, as if

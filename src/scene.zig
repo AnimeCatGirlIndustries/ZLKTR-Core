@@ -16,6 +16,7 @@
 //!   menu      the settings menu: its tabs and a tab's rows of text
 //!   browser   the file browser: its buttons, the path, a page of rows
 //!   pairing   the pairing code's box, the code large, CANCEL
+//!   question  the box that asks before what cannot be undone
 //!   targets   every touch target's place, which the controller hit-tests
 //!   cell      a cell's text and mark, as every panel draws them
 //!   overlay_times  when a deck's panel is out, from the controller's two times
@@ -35,6 +36,7 @@ pub fn Scene(comptime the_layout: Layout) type {
         pub const menu = @import("scene/menu.zig").Of(@This());
         pub const browser = @import("scene/browser.zig").Of(@This());
         pub const pairing = @import("scene/pairing.zig").Of(@This());
+        pub const question = @import("scene/question.zig").Of(@This());
         pub const targets = @import("scene/targets.zig").Of(@This());
         pub const overlay_times = @import("scene/overlay_times.zig").Of(@This());
         pub const cell = @import("scene/cell.zig").Of(@This());
@@ -61,6 +63,7 @@ test {
     std.testing.refAllDecls(TestScene.menu);
     std.testing.refAllDecls(TestScene.browser);
     std.testing.refAllDecls(TestScene.pairing);
+    std.testing.refAllDecls(TestScene.question);
     std.testing.refAllDecls(TestScene.targets);
     std.testing.refAllDecls(TestScene.overlay_times);
     std.testing.refAllDecls(TestScene.cell);

@@ -25,12 +25,17 @@ pub const Effect = extern struct {
         cancel,
         /// Of the menu's holder: a row of a tab pressed. What the row does is its.
         row,
+        /// Of the asker: the question answered, its number in `generation`, and in `row` 1 for
+        /// a yes and 0 for a no.
+        answered,
     };
 
     /// A row of the page that was seen, so that a page gone since names no other file.
     pub const Choice = extern struct {
+        /// The page's generation, or a question's number; 0 for the rest.
         generation: u32 = 0,
-        /// The row, of a page or of a menu's tab, or the part of a deck's panel by its number.
+        /// The row, of a page or of a menu's tab, the part of a deck's panel by its number, or
+        /// a question's answer.
         row: u8 = 0,
         /// The deck a load or a part is for, by its number; 0 for the rest.
         deck: u8 = 0,

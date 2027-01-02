@@ -1,5 +1,5 @@
 //! Where each touch target of the screen is: each deck's brake, start and lift panel and its
-//! parts, its flank block, the settings menu, the browser and the pairing box. The
+//! parts, its flank block, the settings menu, the browser, the pairing box and the question's. The
 //! scene draws from it and the interface's step finds what is at a place by it (`at`), so a
 //! target is where it is drawn and the panel's size is worked out once (docs/spec/scene.md).
 //! Pure data and arithmetic: nothing of drawing is imported; a target's name is the
@@ -305,6 +305,33 @@ pub fn Of(comptime N: type) type {
             return t_ns -| ended < pairing_said_ns;
         }
 
+        /// What a touch on the question's box acts on: CANCEL, the act, or the box, which takes a
+        /// touch off both and does nothing with it. The box is the pairing's place and size.
+        pub const QuestionPart = enum(u8) { cancel, act, box };
+
+        /// A part's place: the two buttons side by side about the box's middle, as wide as the
+        /// pairing's CANCEL and at its height.
+        pub fn questionBox(part: QuestionPart) Box {
+            var button = pairingBox(.cancel);
+            const aside: i16 = (layout.pairing_cancel_width + layout.question_button_gap) / 2;
+            switch (part) {
+                .cancel => button.x -= aside,
+                .act => button.x += aside,
+                .box => return pairing,
+            }
+            return button;
+        }
+
+        /// What a place is with the question's box up: one of its buttons while it asks, the
+        /// rest of the box, or nothing, as what is beside it takes no touch.
+        fn questionAt(x: i32, y: i32, question: Showing.Question) Target {
+            if (!pairing.holds(x, y)) return .{};
+            const part: QuestionPart = for ([_]QuestionPart{ .cancel, .act }) |button| {
+                if (question == .stands and questionBox(button).holds(x, y)) break button;
+            } else .box;
+            return .{ .kind = .question, .index = @backingInt(part) };
+        }
+
         /// Where a target is while it is shown: a row by its count from the top of those shown.
         pub fn boxOf(of: Target) Box {
             return switch (of.kind) {
@@ -313,6 +340,7 @@ pub fn Of(comptime N: type) type {
                 .part => box(@fromBackingInt(@intCast(of.deck)), @fromBackingInt(@intCast(of.index))),
                 .panel => panel(@fromBackingInt(@intCast(of.deck))),
                 .pairing => pairingBox(@fromBackingInt(of.index)),
+                .question => questionBox(@fromBackingInt(of.index)),
                 .browser_button => browserButton(@fromBackingInt(@intCast(of.index))),
                 .browser_row => browserRow(of.index),
                 .browser_row_end => browserRowEnd(of.index),
@@ -322,8 +350,9 @@ pub fn Of(comptime N: type) type {
         }
 
         /// What is at a place, from what is drawn last down: the flanks' blocks and the decks'
-        /// panels, the pairing box, then the browser or the menu. A panel and the box take a
-        /// place off their parts themselves, so it never reaches what is beneath.
+        /// panels, the question's box, under which nothing else is found, the pairing box, then
+        /// the browser or the menu. A panel and a box take a place off their parts themselves,
+        /// so it never reaches what is beneath.
         pub fn at(x: i32, y: i32, showing: Showing) Target {
             for (std.enums.values(layout.Deck)) |which| {
                 const deck: u8 = @backingInt(which);
@@ -332,6 +361,7 @@ pub fn Of(comptime N: type) type {
                 const part = hit(which, x, y) orelse return .{ .kind = .panel, .deck = deck };
                 return .{ .kind = .part, .deck = deck, .index = @backingInt(part) };
             }
+            if (showing.question != .none) return questionAt(x, y, showing.question);
             if (showing.pairing) if (pairingHit(x, y)) |part| return .{ .kind = .pairing, .index = @backingInt(part) };
             switch (showing.over) {
                 .none => {},
@@ -364,6 +394,7 @@ pub fn Of(comptime N: type) type {
                 for (touched) |part| try expectFound(.{ .kind = .part, .deck = deck, .index = @backingInt(part) }, box(which, part), whole);
             }
             for (std.enums.values(PairingPart)) |part| try expectFound(.{ .kind = .pairing, .index = @backingInt(part) }, pairingBox(part), .{ .pairing = true });
+            for (std.enums.values(QuestionPart)) |part| try expectFound(.{ .kind = .question, .index = @backingInt(part) }, questionBox(part), .{ .question = .stands });
             for (std.enums.values(BrowserPart)) |part| try expectFound(.{ .kind = .browser_button, .index = @backingInt(part) }, browserButton(part), .{ .over = .browser });
             for (0..browser_rows_fit) |n| {
                 try expectFound(.{ .kind = .browser_row, .index = @intCast(n) }, browserRow(@intCast(n)), .{ .over = .browser });
@@ -387,6 +418,26 @@ pub fn Of(comptime N: type) type {
             // off its parts a panel still takes the place
             const brake = box(.left, .brake);
             try testing.expectEqual(Target{ .kind = .panel }, at(brake.x, brake.y, .{ .panels = 1, .over = .browser }));
+        }
+
+        test "the question's box: its buttons either side of its middle; with it up nothing beside it is found but a deck's block and its panel, and ended it has no button" {
+            try testing.expectEqual(pairing, questionBox(.box));
+            try testing.expectEqual(Box{ .x = 220, .y = 332, .w = 160, .h = 40 }, questionBox(.cancel));
+            try testing.expectEqual(Box{ .x = 420, .y = 332, .w = 160, .h = 40 }, questionBox(.act));
+            const over: Showing = .{ .question = .stands, .pairing = true, .over = .browser };
+            const row = browserRow(0);
+            try testing.expectEqual(Target.Kind.browser_row, at(row.x, row.y, .{ .over = .browser }).kind);
+            try testing.expectEqual(Target{}, at(row.x, row.y, over));
+            const block = opener(.right);
+            try testing.expectEqual(Target{ .kind = .opener, .deck = 1 }, at(block.x, block.y, over));
+            const out: Showing = .{ .question = .stands, .panels = 1 };
+            const lock = box(.left, .lock);
+            try testing.expectEqual(Target{ .kind = .part, .index = @backingInt(Part.lock) }, at(lock.x, lock.y, out));
+            const rest: Target = .{ .kind = .question, .index = @backingInt(QuestionPart.box) };
+            for ([_]QuestionPart{ .cancel, .act }) |part| {
+                const b = questionBox(part);
+                try testing.expectEqual(rest, at(b.x, b.y, .{ .question = .ended }));
+            }
         }
 
         test "each deck's panel is against its outer edge, under its band, clear of the playhead's line" {

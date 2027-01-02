@@ -1,5 +1,5 @@
 //! The whole screen: the decks' view, the settings menu over it while it is open, the pairing
-//! code's box over that while it is up, and each deck's brake and start overlay over those;
+//! code's box or a question's over that while one is up, and each deck's brake and start overlay over those;
 //! and the selection's mark over what it is on.
 //! The frame's list is made to hold all of them at their largest. And the frame's place in time: when
 //! it is lit, and which of the panel's refreshes it is, which the screen's one blink counts.
@@ -14,14 +14,15 @@ pub fn Of(comptime N: type) type {
         const menu = N.menu;
         const browser = N.browser;
         const pairing = N.pairing;
+        const question = N.question;
         const cell = N.cell;
         const targets = N.targets;
         const Target = @import("../ui/target.zig").Target;
         const palette = N.palette;
 
         pub const List = draw.List(.{
-            .commands = decks.worst.commands + @max(menu.worst.commands, browser.worst.commands) + pairing.worst.commands + overlay.worst.commands + cell.focus_commands,
-            .glyphs = decks.worst.glyphs + @max(menu.worst.glyphs, browser.worst.glyphs) + pairing.worst.glyphs + overlay.worst.glyphs,
+            .commands = decks.worst.commands + @max(menu.worst.commands, browser.worst.commands) + @max(pairing.worst.commands, question.worst.commands) + overlay.worst.commands + cell.focus_commands,
+            .glyphs = decks.worst.glyphs + @max(menu.worst.glyphs, browser.worst.glyphs) + @max(pairing.worst.glyphs, question.worst.glyphs) + overlay.worst.glyphs,
         });
 
         /// A frame's place in time.
@@ -48,23 +49,42 @@ pub fn Of(comptime N: type) type {
             return @as(u64, last.count) + ahead;
         }
 
-        /// The frame for these decks, the browser or else the menu if one is open, the pairing code's
-        /// box if it is up, and the decks' panels, written into `list` from nothing: in that
-        /// order, each over the last. The selection's mark is on the target `selection` while it
-        /// shows (`ui.focused`), drawn with what it is on: a row or a button under the code's box
-        /// and the panels, CANCEL under the panels, a deck's block or a part of its panel over all.
-        pub fn build(list: *List, deck_views: *const [N.deck_count]decks.DeckView, open: ?menu.Shown, files: ?browser.Shown, code: ?*const pairing.Pairing, overlays: *const [N.deck_count]overlay.PanelView, selection: ?Target, frame: Frame) void {
-            decks.build(list, deck_views, frame.blinkOn());
-            const on = selection orelse Target{};
-            const barred = markOf(on, open, files, code, overlays, frame);
-            if (files) |f| browser.build(list, f) else if (open) |m| menu.build(list, m);
+        /// What a frame is made of, each part over the one before it. What a part points at
+        /// stays as it is until the build returns.
+        pub const Shown = struct {
+            /// The decks and each one's panel; none for a program with no decks, whose frame is
+            /// the ground and what lies over it.
+            decks: ?Decks = null,
+            menu: ?menu.Shown = null,
+            /// Drawn in the menu's place where both are given.
+            browser: ?browser.Shown = null,
+            pairing: ?*const pairing.Pairing = null,
+            /// Drawn in the pairing box's place where both are given.
+            question: ?question.Shown = null,
+            /// The target the selection's mark is on while it shows (`ui.focused`).
+            selection: ?Target = null,
+
+            pub const Decks = struct {
+                views: *const [N.deck_count]decks.DeckView,
+                panels: *const [N.deck_count]overlay.PanelView,
+            };
+        };
+
+        /// The frame, written into `list` from nothing. The selection's mark is drawn with what
+        /// it is on: a row or a button under a box and the panels, a box's button under the
+        /// panels, a deck's block or a part of its panel over all.
+        pub fn build(list: *List, shown: Shown, frame: Frame) void {
+            if (shown.decks) |d| decks.build(list, d.views, frame.blinkOn()) else ground(list);
+            const on = shown.selection orelse Target{};
+            const barred = markOf(on, shown, frame);
+            if (shown.browser) |f| browser.build(list, f) else if (shown.menu) |m| menu.build(list, m);
             switch (on.kind) {
                 .menu_row, .browser_row, .browser_row_end, .browser_button => mark(list, on, barred),
                 else => {},
             }
-            if (code) |p| pairing.build(list, p, frame.lit_ns);
-            if (on.kind == .pairing) mark(list, on, barred);
-            overlay.build(list, overlays, frame);
+            if (shown.question) |q| question.build(list, q) else if (shown.pairing) |p| pairing.build(list, p, frame.lit_ns);
+            if (on.kind == .pairing or on.kind == .question) mark(list, on, barred);
+            if (shown.decks) |d| overlay.build(list, d.panels, frame);
             if (on.kind == .opener or on.kind == .part) mark(list, on, barred);
         }
 
@@ -75,19 +95,26 @@ pub fn Of(comptime N: type) type {
 
         /// Whether the mark on a target has the chosen bar for its foot; null where this frame
         /// does not show the target, which then has no mark: the selection is published apart
-        /// from a page's rows, the pairing's code and the time the frame is lit at.
-        fn markOf(on: Target, open: ?menu.Shown, files: ?browser.Shown, code: ?*const pairing.Pairing, overlays: *const [N.deck_count]overlay.PanelView, frame: Frame) ?bool {
-            return switch (on.kind) {
+        /// from a page's rows, the pairing's code, the question and the time the frame is lit at.
+        fn markOf(on: Target, shown: Shown, frame: Frame) ?bool {
+            switch (on.kind) {
                 // the selection is never on these
-                .none, .panel, .menu_tab => null,
-                .opener => false,
-                .part => if (overlays[on.deck].overlay.whole(frame.lit_ns)) overlay.barred(&overlays[on.deck], @fromBackingInt(@intCast(on.index))) else null,
-                .menu_row => if (files == null and open != null) false else null,
-                .browser_button => if (files != null) false else null,
-                .browser_row => if (files != null and browser.chosenAt(files.?, on.index)) true else null,
-                .browser_row_end => if (files != null and browser.ejectsAt(files.?, on.index)) false else null,
-                .pairing => if (code != null and code.?.code != null) false else null,
-            };
+                .none, .panel, .menu_tab => return null,
+                .opener => return if (shown.decks != null) false else null,
+                .part => {
+                    const panel = &(shown.decks orelse return null).panels[on.deck];
+                    return if (panel.overlay.whole(frame.lit_ns)) overlay.barred(panel, @fromBackingInt(@intCast(on.index))) else null;
+                },
+                .menu_row => return if (shown.browser == null and shown.menu != null) false else null,
+                .browser_button => return if (shown.browser != null) false else null,
+                .browser_row => return if (browser.chosenAt(shown.browser orelse return null, on.index)) true else null,
+                .browser_row_end => return if (browser.ejectsAt(shown.browser orelse return null, on.index)) false else null,
+                .pairing => {
+                    const code = shown.pairing orelse return null;
+                    return if (shown.question == null and code.code != null) false else null;
+                },
+                .question => return if ((shown.question orelse return null).ended) null else false,
+            }
         }
 
         /// The frame while the panel is dark: the ground alone, behind it.
@@ -101,7 +128,7 @@ pub fn Of(comptime N: type) type {
         test "while the panel is dark the frame is the ground alone" {
             var list: List = .empty;
             const name: [8]u8 = @splat('W');
-            build(&list, &.{ .{ .name = &name }, .{} }, null, null, null, &.{ .{}, .{} }, null, .{ .lit_ns = 0, .refresh = 0 });
+            build(&list, .{ .decks = .{ .views = &.{ .{ .name = &name }, .{} }, .panels = &.{ .{}, .{} } } }, .{ .lit_ns = 0, .refresh = 0 });
             ground(&list);
             try testing.expectEqual(@as(usize, 1), list.items().len);
             try testing.expectEqual(draw.Rect{ .x = 0, .y = 0, .w = 800, .h = 480 }, list.items()[0].rect);
@@ -124,17 +151,17 @@ pub fn Of(comptime N: type) type {
             var list: List = .empty;
             // empty decks; decks with a track; the menu; the browser; the pairing box over the menu;
             // both panels
-            build(&list, &.{ .{}, .{} }, null, null, null, &none, null, frame);
+            build(&list, .{ .decks = .{ .views = &.{ .{}, .{} }, .panels = &none } }, frame);
             try testing.expectEqual(whole_panel, list.items()[0]);
-            build(&list, &.{ deck, deck }, null, null, null, &none, null, frame);
+            build(&list, .{ .decks = .{ .views = &.{ deck, deck }, .panels = &none } }, frame);
             try testing.expectEqual(whole_panel, list.items()[0]);
-            build(&list, &.{ deck, deck }, open, null, null, &none, null, frame);
+            build(&list, .{ .decks = .{ .views = &.{ deck, deck }, .panels = &none }, .menu = open }, frame);
             try testing.expectEqual(whole_panel, list.items()[0]);
-            build(&list, &.{ deck, deck }, null, files, null, &none, null, frame);
+            build(&list, .{ .decks = .{ .views = &.{ deck, deck }, .panels = &none }, .browser = files }, frame);
             try testing.expectEqual(whole_panel, list.items()[0]);
-            build(&list, &.{ deck, deck }, open, null, &code, &none, null, frame);
+            build(&list, .{ .decks = .{ .views = &.{ deck, deck }, .panels = &none }, .menu = open, .pairing = &code }, frame);
             try testing.expectEqual(whole_panel, list.items()[0]);
-            build(&list, &.{ deck, deck }, null, null, null, &.{ up, up }, null, frame);
+            build(&list, .{ .decks = .{ .views = &.{ deck, deck }, .panels = &.{ up, up } } }, frame);
             try testing.expectEqual(whole_panel, list.items()[0]);
         }
 
@@ -176,7 +203,7 @@ pub fn Of(comptime N: type) type {
             const frame: Frame = .{ .lit_ns = t + std.time.ns_per_s, .refresh = 0 };
             // on a deck's block, which has no bar along its foot: the whole frame
             const on: Target = .{ .kind = .opener, .deck = 1 };
-            build(&list, &.{ full, full }, shown, null, &code, &.{ up, up }, on, frame);
+            build(&list, .{ .decks = .{ .views = &.{ full, full }, .panels = &.{ up, up } }, .menu = shown, .pairing = &code, .selection = on }, frame);
             try testing.expectEqual(@as(u32, 0), list.dropped);
             // within every view's largest; and the menu and the code's box are there, over these
             // decks and the overlays at their largest
@@ -184,9 +211,17 @@ pub fn Of(comptime N: type) type {
             var alone: List = .empty;
             decks.build(&alone, &.{ full, full }, true);
             try testing.expect(list.items().len > alone.items().len + overlay.worst.commands + cell.focus_commands);
+            // a question, which has the most glyphs, in the code's place
+            const line: [question.line_chars]u8 = @splat('W');
+            const lines: [question.means_most][]const u8 = @splat(&line);
+            const words: question.Words = .{ .what = &line, .means = &lines, .act = line[0..question.act_chars] };
+            var asked: List = .empty;
+            build(&asked, .{ .decks = .{ .views = &.{ full, full }, .panels = &.{ up, up } }, .menu = shown, .pairing = &code, .question = .{ .words = &words }, .selection = on }, frame);
+            try testing.expectEqual(@as(u32, 0), asked.dropped);
+            try testing.expect(asked.placed().len > list.placed().len);
             // the frame with no mark showing, then the mark's four sides, in the mark's ink
             var unmarked: List = .empty;
-            build(&unmarked, &.{ full, full }, shown, null, &code, &.{ up, up }, null, frame);
+            build(&unmarked, .{ .decks = .{ .views = &.{ full, full }, .panels = &.{ up, up } }, .menu = shown, .pairing = &code }, frame);
             try testing.expectEqual(unmarked.items().len + cell.focus_commands, list.items().len);
             try testing.expectEqualSlices(draw.Cmd, unmarked.items(), list.items()[0..unmarked.items().len]);
             try testing.expectEqualSlices(draw.text.Placed, unmarked.placed(), list.placed());
@@ -199,9 +234,9 @@ pub fn Of(comptime N: type) type {
             try testing.expectEqual(draw.Rect{ .x = box.x, .y = box.y + @as(i16, @intCast(box.h)) - cell.bar, .w = box.w, .h = cell.bar }, sides[3].rect);
         }
 
-        /// The frame with the mark on `on`, and the fills in the mark's ink.
-        fn marks(list: *List, open: ?menu.Shown, files: ?browser.Shown, code: ?*const pairing.Pairing, panels: *const [N.deck_count]overlay.PanelView, on: Target, frame: Frame) usize {
-            build(list, &.{ .{}, .{} }, open, files, code, panels, on, frame);
+        /// The frame, and the fills in the mark's ink.
+        fn marks(list: *List, shown: Shown, frame: Frame) usize {
+            build(list, shown, frame);
             var n: usize = 0;
             for (list.items()) |item| n += @intFromBool(item.ink == palette.focus);
             return n;
@@ -220,6 +255,7 @@ pub fn Of(comptime N: type) type {
         const begun = @import("testing.zig").t0;
         const late: Frame = .{ .lit_ns = begun + std.time.ns_per_s, .refresh = 0 };
         const no_panels: [N.deck_count]overlay.PanelView = .{ .{}, .{} };
+        const no_decks: [N.deck_count]decks.DeckView = .{ .{}, .{} };
 
         test "on a target with the chosen bar along its foot the mark is three sides and the bar: a panel's preset in force, and its lock while it holds" {
             const whole: N.overlay_times.Times = (N.overlay_times.Times{}).adjust(begun);
@@ -234,7 +270,7 @@ pub fn Of(comptime N: type) type {
                 const panels: [N.deck_count]overlay.PanelView = .{ .{}, .{ .vinyl = .{ .locked = case[1], .times = .{ .brake_ms = 0, .start_ms = 0 } }, .overlay = whole } };
                 var list: List = .empty;
                 const on: Target = .{ .kind = .part, .deck = 1, .index = @backingInt(case[0]) };
-                try testing.expectEqual(@as(usize, if (case[2]) 3 else 4), marks(&list, null, null, null, &panels, on, late));
+                try testing.expectEqual(@as(usize, if (case[2]) 3 else 4), marks(&list, .{ .decks = .{ .views = &no_decks, .panels = &panels }, .selection = on }, late));
                 const box = targets.boxOf(on);
                 const middle = @as(i32, box.x) + box.w / 2;
                 try testing.expectEqual(@as(?draw.Ink, palette.focus), inkAt(&list, middle, box.y));
@@ -251,30 +287,30 @@ pub fn Of(comptime N: type) type {
             const end: Target = .{ .kind = .browser_row_end, .index = 0 };
             const up: Target = .{ .kind = .browser_button, .index = 0 };
             var list: List = .empty;
-            try testing.expectEqual(@as(usize, 3), marks(&list, null, shown, null, &no_panels, on, late));
+            try testing.expectEqual(@as(usize, 3), marks(&list, .{ .browser = shown, .selection = on }, late));
             const box = targets.boxOf(on);
             const foot = @as(i32, box.y) + box.h - 1;
             var x: i32 = @as(i32, box.x);
             while (x < @as(i32, box.x) + box.w) : (x += 1) try testing.expectEqual(@as(?draw.Ink, palette.chosen), inkAt(&list, x, foot));
-            try testing.expectEqual(@as(usize, 4), marks(&list, null, shown, null, &no_panels, end, late));
+            try testing.expectEqual(@as(usize, 4), marks(&list, .{ .browser = shown, .selection = end }, late));
             // a row that is not the one chosen; one with no stick in it; another page's; one
             // being read; one asked for; no browser
-            try testing.expectEqual(@as(usize, 0), marks(&list, null, shown, null, &no_panels, .{ .kind = .browser_row, .index = 1 }, late));
+            try testing.expectEqual(@as(usize, 0), marks(&list, .{ .browser = shown, .selection = .{ .kind = .browser_row, .index = 1 } }, late));
             var second = shown;
             second.selection.selected = 1;
-            try testing.expectEqual(@as(usize, 0), marks(&list, null, second, null, &no_panels, .{ .kind = .browser_row_end, .index = 1 }, late));
+            try testing.expectEqual(@as(usize, 0), marks(&list, .{ .browser = second, .selection = .{ .kind = .browser_row_end, .index = 1 } }, late));
             var asked = shown;
             asked.selection.pending = true;
             for ([_]Target{ on, end }) |target| {
-                try testing.expectEqual(@as(usize, 0), marks(&list, null, asked, null, &no_panels, target, late));
+                try testing.expectEqual(@as(usize, 0), marks(&list, .{ .browser = asked, .selection = target }, late));
                 page = .{ .generation = 4, .rows = &rows };
-                try testing.expectEqual(@as(usize, 0), marks(&list, null, shown, null, &no_panels, target, late));
+                try testing.expectEqual(@as(usize, 0), marks(&list, .{ .browser = shown, .selection = target }, late));
                 page = .{ .generation = 3, .rows = &rows, .state = .reading };
-                try testing.expectEqual(@as(usize, 0), marks(&list, null, shown, null, &no_panels, target, late));
-                try testing.expectEqual(@as(usize, 0), marks(&list, null, null, null, &no_panels, target, late));
+                try testing.expectEqual(@as(usize, 0), marks(&list, .{ .browser = shown, .selection = target }, late));
+                try testing.expectEqual(@as(usize, 0), marks(&list, .{ .selection = target }, late));
             }
             // a button is there whatever the page is
-            try testing.expectEqual(@as(usize, 4), marks(&list, null, shown, null, &no_panels, up, late));
+            try testing.expectEqual(@as(usize, 4), marks(&list, .{ .browser = shown, .selection = up }, late));
         }
 
         test "a part is marked only while its panel is whole at the frame's time, CANCEL only while a code stands, and a menu's row only while the menu is drawn" {
@@ -282,18 +318,18 @@ pub fn Of(comptime N: type) type {
             const lock: Target = .{ .kind = .part, .deck = 0, .index = @backingInt(targets.Part.lock) };
             var list: List = .empty;
             const pop = N.overlay_times.pop_ns;
-            try testing.expectEqual(@as(usize, 0), marks(&list, null, null, null, &panels, lock, .{ .lit_ns = begun + pop - 1, .refresh = 0 }));
-            try testing.expectEqual(@as(usize, 4), marks(&list, null, null, null, &panels, lock, .{ .lit_ns = begun + pop, .refresh = 0 }));
+            try testing.expectEqual(@as(usize, 0), marks(&list, .{ .decks = .{ .views = &no_decks, .panels = &panels }, .selection = lock }, .{ .lit_ns = begun + pop - 1, .refresh = 0 }));
+            try testing.expectEqual(@as(usize, 4), marks(&list, .{ .decks = .{ .views = &no_decks, .panels = &panels }, .selection = lock }, .{ .lit_ns = begun + pop, .refresh = 0 }));
             const cancel: Target = .{ .kind = .pairing, .index = @backingInt(targets.PairingPart.cancel) };
             const standing: pairing.Pairing = .{ .code = .{ 1, 2, 3, 4, 5, 6 }, .until_ns = begun + 30 * std.time.ns_per_s, .tries = 3 };
             const ended: pairing.Pairing = .{ .ended = .cancelled, .ended_ns = late.lit_ns };
-            try testing.expectEqual(@as(usize, 4), marks(&list, null, null, &standing, &no_panels, cancel, late));
-            try testing.expectEqual(@as(usize, 0), marks(&list, null, null, &ended, &no_panels, cancel, late));
+            try testing.expectEqual(@as(usize, 4), marks(&list, .{ .pairing = &standing, .selection = cancel }, late));
+            try testing.expectEqual(@as(usize, 0), marks(&list, .{ .pairing = &ended, .selection = cancel }, late));
             const on: Target = .{ .kind = .menu_row, .index = 1 };
             const rows = [_]menu.Row{ .{ .label = "A" }, .{ .label = "B" } };
             const open: menu.Shown = .{ .tabs = &.{ "DECK", "MIXER", "SYSTEM", "INFO", "NETWORK" }, .tab = 0, .rows = &rows };
-            try testing.expectEqual(@as(usize, 4), marks(&list, open, null, null, &no_panels, on, late));
-            try testing.expectEqual(@as(usize, 0), marks(&list, null, null, null, &no_panels, on, late));
+            try testing.expectEqual(@as(usize, 4), marks(&list, .{ .menu = open, .selection = on }, late));
+            try testing.expectEqual(@as(usize, 0), marks(&list, .{ .selection = on }, late));
         }
 
         test "a deck's panel covers the mark of what is beneath it in the browser and on the code's box, and the code's box that of the menu and the browser" {
@@ -320,7 +356,7 @@ pub fn Of(comptime N: type) type {
                 const box = targets.boxOf(case[0]);
                 var list: List = .empty;
                 const code: ?*const pairing.Pairing = if (case[3]) &standing else null;
-                try testing.expect(marks(&list, case[1], case[2], code, if (case[4]) &both else &no_panels, case[0], late) != 0);
+                try testing.expect(marks(&list, .{ .decks = .{ .views = &no_decks, .panels = if (case[4]) &both else &no_panels }, .menu = case[1], .browser = case[2], .pairing = code, .selection = case[0] }, late) != 0);
                 // along the mark's top edge: under what covers it, and the mark everywhere else
                 var covered: usize = 0;
                 var x: i32 = box.x;
@@ -334,6 +370,49 @@ pub fn Of(comptime N: type) type {
             }
         }
 
+        const asking: question.Words = .{ .what = "FORMAT THE DRIVE IN USB 2", .means = &.{"EVERYTHING ON IT IS LOST"}, .act = "FORMAT", .ended = "THE DRIVE WAS PULLED" };
+
+        test "a question is drawn in the pairing box's place, its mark on the button the selection is on while it asks; a deck's panel lies over both" {
+            const standing: pairing.Pairing = .{ .code = .{ 1, 2, 3, 4, 5, 6 }, .until_ns = begun + 30 * std.time.ns_per_s, .tries = 3 };
+            const code: Target = .{ .kind = .pairing, .index = @backingInt(targets.PairingPart.cancel) };
+            var alone: List = .empty;
+            build(&alone, .{ .question = .{ .words = &asking } }, late);
+            var list: List = .empty;
+            try testing.expectEqual(@as(usize, 0), marks(&list, .{ .question = .{ .words = &asking }, .pairing = &standing, .selection = code }, late));
+            try testing.expectEqualSlices(draw.Cmd, alone.items(), list.items());
+            const both: [N.deck_count]overlay.PanelView = @splat(.{ .overlay = (N.overlay_times.Times{}).adjust(begun) });
+            for ([_]struct { targets.QuestionPart, layout.Deck }{ .{ .cancel, .left }, .{ .act, .right } }) |case| {
+                const on: Target = .{ .kind = .question, .index = @backingInt(case[0]) };
+                try testing.expectEqual(@as(usize, 4), marks(&list, .{ .question = .{ .words = &asking }, .selection = on }, late));
+                try testing.expectEqual(@as(usize, 0), marks(&list, .{ .question = .{ .words = &asking, .ended = true }, .selection = on }, late));
+                try testing.expectEqual(@as(usize, 0), marks(&list, .{ .selection = on }, late));
+                _ = marks(&list, .{ .decks = .{ .views = &no_decks, .panels = &both }, .question = .{ .words = &asking }, .selection = on }, late);
+                const b = targets.boxOf(on);
+                var covered: usize = 0;
+                var x: i32 = b.x;
+                while (x < @as(i32, b.x) + b.w) : (x += 1) {
+                    const under = targets.panel(case[1]).holds(x, b.y);
+                    covered += @intFromBool(under);
+                    try testing.expectEqual(!under, inkAt(&list, x, b.y).? == palette.focus);
+                }
+                try testing.expect(covered != 0);
+            }
+        }
+
+        test "with no decks the frame is the ground and what lies over it: no flank's block, no panel, and no mark on one" {
+            const rows = [_]menu.Row{.{ .label = "A" }};
+            const open: menu.Shown = .{ .tabs = &.{ "DECK", "MIXER", "SYSTEM", "INFO", "NETWORK" }, .tab = 0, .rows = &rows };
+            var list: List = .empty;
+            build(&list, .{ .menu = open }, late);
+            try testing.expectEqual(@as(?draw.Ink, palette.background), inkAt(&list, 0, 0));
+            const block = targets.opener(.left);
+            try testing.expectEqual(@as(?draw.Ink, palette.background), inkAt(&list, block.x, block.y));
+            try testing.expectEqual(@as(?draw.Ink, palette.panel), inkAt(&list, targets.menu.x, targets.menu.y));
+            for ([_]Target{ .{ .kind = .opener }, .{ .kind = .part, .index = @backingInt(targets.Part.lock) } }) |on| {
+                try testing.expectEqual(@as(usize, 0), marks(&list, .{ .menu = open, .selection = on }, late));
+            }
+        }
+
         test "a deck's panel out over the menu covers the mark of the row beneath it" {
             const panels: [N.deck_count]overlay.PanelView = .{ .{ .overlay = (N.overlay_times.Times{}).adjust(begun) }, .{} };
             const rows = [_]menu.Row{ .{ .label = "A" }, .{ .label = "B" } };
@@ -343,7 +422,7 @@ pub fn Of(comptime N: type) type {
             const over = targets.panel(.left);
             try testing.expect(over.holds(box.x, box.y) and !over.holds(@as(i32, box.x) + box.w - 1, box.y));
             var list: List = .empty;
-            try testing.expectEqual(@as(usize, 4), marks(&list, open, null, null, &panels, on, late));
+            try testing.expectEqual(@as(usize, 4), marks(&list, .{ .decks = .{ .views = &no_decks, .panels = &panels }, .menu = open, .selection = on }, late));
             try testing.expect(inkAt(&list, box.x, box.y).? != palette.focus);
             try testing.expectEqual(@as(?draw.Ink, palette.focus), inkAt(&list, @as(i32, box.x) + box.w - 1, box.y));
         }
