@@ -163,8 +163,7 @@ pub const Holds = struct {
         rev_slip,
         /// A SEARCH key down, forward's and back's: `Hold.flag` while its time is not yet
         /// made and its let-go would be a tap, down since `Hold.since`. Its time made, its
-        /// value is nothing for a key that scans nothing, else one more than the blocks its
-        /// scan has been heard since its last skip (`scanSlot`).
+        /// value is 1 while it scans, and 0 for a key that scans nothing (`scanSlot`).
         search_forward,
         search_back,
     };
@@ -908,7 +907,8 @@ pub fn Of(comptime d: Description) type {
                 out = taken(at_once, &marks.marks, jog_, limits, event, wake_ns);
                 out.deck.quantize = deck.quantize;
             }
-            // no more of a track that can no longer be read will say one
+            // no more of a track that can no longer be read will say one. One wholly in
+            // memory when its drive went is not told of it, and stays at a grid to come
             if (out.refused == .no_grid and !marks.filled and marks.there.count == 0) out.refused = .grid_to_come;
             if (astray(deck, &out, event, &marks.there)) |kept| out = .{ .deck = kept, .refused = .unreadable };
             // 4 BEAT's hold is of the loop its press made: once the deck plays that loop no
@@ -2203,6 +2203,9 @@ pub fn Of(comptime d: Description) type {
             if (deck.platter == .scrub or playing.adjusting != null) return .moved;
             scanLeaves(playing, &deck.holds);
             playing.waiting = null;
+            // the jog of a search that the deck's own run off the track's end ended, where
+            // nothing has come since, is not this one's
+            if (!deck.holds.scanning()) deck.searched = null;
             deck.holds.at(slot).value = 1;
             return null;
         }
@@ -8103,6 +8106,22 @@ test "a scan that passes from one SEARCH key to the other reads the jog's speed 
     }
 }
 
+test "a search begun as the deck's own run off the track's end has ended another is a new one: its own key's way, and its blocks counted from its start" {
+    var h: Hand = .{};
+    var deck = searchedBy(&h, .forward, false);
+    h.reply(&deck, 1400 * ms, 480, 289);
+    for (0..heard_blocks + 1) |_| _ = h.block_(&deck, 1401 * ms);
+    try testing.expectEqual(@as(?command.Search, .forward), deck.searched.?.way);
+    // the other key down, and the deck heard to the track's last frame before its time
+    deck = nextOf(deck, &no_marks, &h.jog, deck_limits, .{ .command = .{ .search = .back } }, 1402 * ms).deck;
+    deck.track.loaded.at = .{ .frame = 8_000_000 - 10 * block_frames };
+    for (0..12) |_| _ = h.block_(&deck, 1403 * ms);
+    try testing.expect(!deck.holds.scanning());
+    deck = nextOf(deck, &no_marks, &h.jog, deck_limits, .wake, 2000 * ms).deck;
+    try testing.expect(deck.holds.scanning());
+    try testing.expectEqualDeep(@as(?D.Searched, .{}), deck.searched);
+}
+
 test "with slip on, a search that ends at the track's start under a hand leaves slip's place there, not where the skip began" {
     var h: Hand = .{};
     var deck = searchedBy(&h, .back, true);
@@ -8114,7 +8133,7 @@ test "with slip on, a search that ends at the track's start under a hand leaves 
     try testing.expect(under.frame <= block_frames);
 }
 
-test "both SEARCH keys down at the track's end: the skip that ends the scan ends it for both, and the blocks after play on" {
+test "both SEARCH keys down at the track's end: the skip that ends the scan ends it for both, and the deck stands there" {
     var deck = play(trackOf(400_000)).deck;
     deck.track.loaded.at = .{ .frame = 300_000 };
     deck = searchDown(searchDown(deck, &no_marks, .back, 1000).deck, &no_marks, .forward, 1000).deck;
@@ -8127,11 +8146,15 @@ test "both SEARCH keys down at the track's end: the skip that ends the scan ends
 
 test "JOG MODE in a search changes the mode and nothing of the jog, which is the search's until its end" {
     var h: Hand = .{};
-    const deck = searchedBy(&h, .forward, true);
-    const pressed = nextOf(deck, &no_marks, &h.jog, deck_limits, .{ .command = .jog_mode }, 1990 * ms).deck;
-    try testing.expect(pressed.rim != deck.rim);
-    try testing.expectEqualDeep(deck.platter, pressed.platter);
-    try testing.expectEqualDeep(deck.searched, pressed.searched);
+    var deck = searchedBy(&h, .forward, true);
+    // to the second way and back: with the hand on the top neither takes the jog from the search
+    for ([_]bool{ true, false }) |rim| {
+        const pressed = nextOf(deck, &no_marks, &h.jog, deck_limits, .{ .command = .jog_mode }, 1990 * ms).deck;
+        try testing.expectEqual(rim, pressed.rim);
+        try testing.expectEqualDeep(deck.platter, pressed.platter);
+        try testing.expectEqualDeep(deck.searched, pressed.searched);
+        deck = pressed;
+    }
 }
 
 test "the counts a jog stands at on its link's first reply, or after a loss, are no turn of it in a search" {

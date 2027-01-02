@@ -50,7 +50,7 @@ stopped. A deck that a key sounds from a point goes forward whatever its directi
 
 - Where the motor goes the other way from what is wanted it goes to rest first, in the brake's time, and then up in
   the start's. With no brake's time the start begins in the same block.
-- While a search is kept up and the platter is `free` or `nudge`, the motor is at what it wants at once.
+- While a search is kept up the motor is at what it wants at once: the platter is `free` for as long.
 - It goes on under every state of the platter.
 
 ### The platter over it

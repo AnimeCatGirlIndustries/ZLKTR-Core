@@ -190,7 +190,7 @@ deck, what keeps a deck away, or which key is down since when. A load and an unl
 | `loop_in` | `loop_in` | when it began, until its hold is made | `loop_in_up`; `released` |
 | `loop_out` | `loop_out` | | `loop_out_up`; `released` |
 | `four_beat` | `four_beat` on a deck that was not looping | when it began | its hold made or lapsed; `four_beat_up`; its loop left; `four_beat` again; `released` |
-| `search_forward`, `search_back` | `search` on a deck with a track | when it began; then whether it searches and the blocks heard since its last skip | its `search_up`; `released` |
+| `search_forward`, `search_back` | `search` on a deck with a track | when it began; then whether it searches | its `search_up`; `released` |
 
 `hand`, `loop`, `pad` and `rev_slip` are what keeps a deck away. The place underneath is kept while any of them
 stands, and what ends slip with no return ends all four. The end of the track that stops a deck does too.

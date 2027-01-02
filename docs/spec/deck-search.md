@@ -59,7 +59,7 @@ Of a track that can no longer be read the ends are those of what there is, and a
 
 A skip reads what the jog has turned since the last one, added up from its replies: a reply that only says where the jog
 stands, the link's first or the one after a loss, adds none. Its counts over those a jog at the record's speed moves in the
-same blocks are its speed, in parts a million. Nothing is read of it between, so a hand that turned and came back has not
+same blocks are its speed, in parts a million. What it turned each way is taken together, so a hand that turned and came back has not
 turned.
 
 | The speed | The skip's way | Its length |
