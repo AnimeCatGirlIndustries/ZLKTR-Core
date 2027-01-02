@@ -15,7 +15,7 @@ the marks on a lane are worked out from. Whole numbers only.
 | spec:deck/loop#beats-make "that many beats of the grid long", spec:deck/loop#beats-tempo-alone, spec:deck/loop#beats-no-grid, spec:deck/loop#beats-past-end | `loopOf` |
 | spec:deck/loop#of-beats-by-length | `expOf` |
 | spec:deck/beat-jump#far, spec:deck/beat-jump#there-and-back, spec:deck/beat-jump#no-grid | `frameOn` |
-| spec:audio/text-and-marks#grid-or-tempo, spec:audio/text-and-marks#grid-whole | `tempo`, and `Anchors.of`, which refuses more than it holds |
+| spec:audio/text-and-marks#grid-whole | `Anchors.of`, which refuses more than it holds, and `holds`, by which [`ofSerato`](marks.md) refuses one that is out of order, outside the track or out of the tempo's range |
 
 ## Interfaces
 
@@ -23,7 +23,7 @@ the marks on a lane are worked out from. Whole numbers only.
 |---|---|
 | `none` | why: no source, too many anchors, a source that does not hold together, or a tempo out of range. Why is a load's answer, and is never stored |
 | `tempo` | one tempo: a beat has a length and no place |
-| `grid` | `Anchors`: each says that beat number so and so is at a frame. Between two of them the tempo is exactly their frames over their beats, and after the last and before the first it is stated |
+| `grid` | `Anchors`: each says that beat number so and so is at a frame. Between two of them the tempo is exactly their frames over their beats, and after the last it is stated. Before the first, the first stretch's tempo is carried back, which with one anchor is the stated one |
 
 | Question | Answer |
 |---|---|
@@ -41,7 +41,7 @@ the marks on a lane are worked out from. Whole numbers only.
 | `Anchors.beatAt`, `frameAt`, `beatFrames` | a frame's beat, a beat's frame, and the tempo there. `beatOn` and `placeAt` are the first two to 2^-32 of a frame |
 
 Every question but `holds` has no answer with `none`. Those that need a beat's place (`barAt`, `beatNear`, `beatFrom`,
-`firstHalf`) have none with `tempo` either.
+`firstHalf`) have none with `tempo` either, and `beatNear` and `beatFrom` none for a beat past the track's end.
 
 ## Behaviour
 
@@ -49,7 +49,7 @@ Every question but `holds` has no answer with `none`. Those that need a beat's p
 
 At least one anchor and at most 256, rising in frame and in beat, all inside the track; a tempo of 1 to 2^24 frames a beat
 between each two of them, after the last and for a tempo alone; and bars that hold. That bounds the arithmetic, so a reader that is given
-a frame no track has gives its type's last value and never overflows.
+a frame no track has gives its type's last value or none, and never overflows.
 
 ### A loop of beats
 
@@ -69,7 +69,7 @@ end a frame from the one that is worked out from its start. So nothing has to ke
 
 It lands on the nearest frame. Where the tempo does not change on the way it is the same count of frames from every
 frame and both ways, so jumps on and back end where they began. Across a change of tempo it is that many of the grid's
-beats. That is not a loop's end, which is the first frame that has reached its beat and may be a frame later. Before the file's
+beats, the beat carried to 2^-16 of a millionth of one, for a track of under 2^56 frames. That is not a loop's end, which is the first frame that has reached its beat and may be a frame later. Before the file's
 first frame is `BeforeStart`; the track's end is the caller's to hold it to.
 
 ### A beat before the file
@@ -87,7 +87,8 @@ beat after it.
 | a beat | 1 to 2^24 frames (`grid.beat_frames_min`, `beat_frames_max`) | a format fact |
 | a grid | about 3.4 KiB. It is placed in memory set aside for it, and not put on a small stack | measured |
 
-Each question is at most two searches of the anchors. `expOf` is besides them a bounded count of steps. Nothing is allocated.
+Each question is at most three searches of the anchors, and `expOf` four and a bounded count of steps. `holds` looks at every anchor.
+Nothing is allocated.
 
 ## How it is checked
 

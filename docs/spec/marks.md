@@ -15,7 +15,7 @@ It is made from a file's tags, turned once into the deck's own frames, and then 
 | spec:deck/hot-cue#of-its-track, spec:deck/loop#stored-lost | the marks emptied by `load` and `unload` |
 | spec:deck/kept-points#not-in-the-file | nothing here writes a file |
 | spec:conventions#engine-frames "A stored place is mapped into the deck's frames at the load" | `Marks.at` |
-| spec:audio/text-and-marks#hot-cues, spec:audio/text-and-marks#loops, spec:audio/text-and-marks#grid | `pointsOf` and `gridOf` |
+| spec:audio/text-and-marks#hot-cues, spec:audio/text-and-marks#loops, spec:audio/text-and-marks#grid, spec:audio/text-and-marks#grid-or-tempo | `pointsOf` and `gridOf` |
 
 ## Interfaces
 
@@ -24,7 +24,7 @@ It is made from a file's tags, turned once into the deck's own frames, and then 
 | `Marks` | `points` and `grid` ([grid.md](grid.md)), in one rate's frames, with no pointer |
 | `Points` | the cue point, eight hot cues and eight loops, each in frames, and a word that says which are set. A value of 208 bytes |
 | `Points.set`, `setLoop` | a point, or a loop of a start and an end, put in a track of a length. `NoSuchPoint` for an index that there is not, `OutOfTrack`, `EmptyLoop` |
-| `Points.clear(which)` | the cue point, a hot cue or a whole loop no longer set. Its value goes to 0, so two sets with the same points are equal. One that was not set stays so |
+| `Points.clear(which)` | the cue point, a hot cue or a whole loop no longer set. Its value goes to 0, so two sets with the same points are equal. One that was not set stays so. `NoSuchPoint` as above |
 | `Points.fill(from, keep)` | each point that is not set here, is set in `from`, and is not one of `keep`, a bit a point (`Points.bit`) |
 | `Points.cuePoint`, `hotCue`, `loopAt` | a point, or null |
 | `read(source, place, rate, length, room, out)` | the marks of a file whose tags are at `place`. A read that fails for bytes not yet held is `error.ReadFailed` and is made again. Tags that do not hold together give nothing and are said, `Read.unread` |
