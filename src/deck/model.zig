@@ -1661,8 +1661,7 @@ pub fn Of(comptime d: Description) type {
         /// Whether the platter leaves a stopped deck's motor to be heard, were it to run.
         fn motorHeard(state: platter.State) bool {
             return switch (state) {
-                .free => |free| !free.coasting,
-                .nudge => true,
+                .free, .nudge => true,
                 .held, .spin, .scrub => false,
             };
         }
@@ -4177,8 +4176,8 @@ test "JOG MODE back while the wheel bends a playing deck: a fast turn holds the 
     try testing.expect(@abs(deck.platter.held.anchor_frame - here) <= @as(i64, block_frames) << 32);
 }
 
-test "a wheel that bends a deck as it is paused moves nothing of it until it has been still, in either way; the next turn then moves the record" {
-    for ([_]bool{ false, true }) |rim| {
+test "a wheel that bends a deck as it is paused, put back on its cue point or given another track moves nothing of it until it has been still, in either way, and PLAY plays it; the next turn then moves the record" {
+    for ([_]bool{ false, true }) |rim| for ([_]enum { play, cue, load }{ .play, .cue, .load }) |stopped_by| {
         var deck = play(longTrack()).deck;
         if (rim) deck = told(deck, .jog_mode);
         var h = handAt(&deck, 0);
@@ -4188,7 +4187,11 @@ test "a wheel that bends a deck as it is paused moves nothing of it until it has
         for (0..40) |n| {
             if (n == 20) {
                 try testing.expect(deck.platter == .nudge);
-                deck = play(deck).deck;
+                deck = switch (stopped_by) {
+                    .play => play(deck).deck,
+                    .cue => cueUp(cueDown(deck).deck).deck,
+                    .load => command_(deck, .{ .load = .{ .of = lane0, .frames = long_frames } }).deck,
+                };
             }
             t += 1 * ms;
             while (wake < t) : (wake += block_ns) _ = h.block_(&deck, wake);
@@ -4197,13 +4200,30 @@ test "a wheel that bends a deck as it is paused moves nothing of it until it has
         }
         try testing.expect(deck.platter.free.coasting);
         try testing.expectEqual(stands, deck.track.loaded.at);
+        if (stopped_by != .play) {
+            try testing.expectEqual(Position{ .frame = 0 }, stands);
+            // on its cue point it sounds while CUE is kept up, the wheel turning on or not
+            try testing.expectEqual(@as(?Cut, .cue), cueDown(deck).cut);
+        }
+        var plays = play(deck).deck;
+        var on = h;
+        var at = wake;
+        for (1..40) |n| {
+            while (at < t + n * ms) : (at += block_ns) _ = on.block_(&plays, at);
+            on.reply(&plays, t + n * ms, 1, periodFor(200));
+        }
+        // all rim the wheel bends a deck that plays, whatever it turns on from
+        if (rim) try testing.expect(plays.platter == .nudge) else {
+            try testing.expect(plays.platter.free.coasting);
+            try testing.expectEqual(unit, plays.track.loaded.step);
+        }
         for (0..20) |_| {
             _ = h.block_(&deck, wake);
             wake += block_ns;
         }
         h.reply(&deck, wake, 1, periodFor(200));
         try testing.expectEqual(platter.By.motion, deck.platter.held.by);
-    }
+    };
 }
 
 test "a slow nudge turned round is held, in the first way; not while the motor turns round itself, and not where JOG MODE has just ended the second way" {
@@ -5189,7 +5209,7 @@ test "a hot cue played to a place outside the loop that plays leaves the loop, s
     try testing.expectEqual(@as(u32, 9000 + block_frames), firstFrame(&deck));
 }
 
-test "a hot cue under a hand: the deck is on its point and the hold goes on anchored there where the platter is, no sound of its own; a nudge ends; a point past a shorter track's end is its last frame" {
+test "a hot cue under a hand: the deck is on its point and the hold goes on anchored there where the platter is, no sound of its own; a nudge goes on from there; a point past a shorter track's end is its last frame" {
     const marks = marksWith(&.{ .{ 0, 3000 }, .{ 1, long_frames - 1 } });
     const turned: D.Tracker = .{ .count = 40 };
     var deck = longTrack();
@@ -5205,10 +5225,10 @@ test "a hot cue under a hand: the deck is on its point and the hold goes on anch
 
     // a playing deck's nudge keeps nothing of the place the deck left
     var nudged = play(longTrack()).deck;
-    nudged.platter = .{ .nudge = undefined };
+    nudged.platter = .{ .nudge = .{ .way = 1 } };
     const jumped = padDown(nudged, &marks, 0, false);
     try testing.expectEqual(@as(?Cut, .hot_cue), jumped.cut);
-    try testing.expectEqual(platter.State{ .free = .{} }, jumped.deck.platter);
+    try testing.expectEqual(nudged.platter, jumped.deck.platter);
 
     // the marks of a longer track than the deck holds: the point is held to the track
     const short = loadedDeck();
@@ -5424,7 +5444,7 @@ test "a loop of beats halved and doubled is the grid's loop of half and twice th
     try testing.expect(beatLoopPad(manual, &marks, 1).deck.track.loaded.loop == .set);
 }
 
-test "a loop halved under a hand: the hold goes on anchored where the deck was put, where the platter is; a nudge ends" {
+test "a loop halved under a hand: the hold goes on anchored where the deck was put, where the platter is; a nudge goes on" {
     const marks = marksAt(256);
     const turned: D.Tracker = .{ .count = 40 };
     var deck = beatLoopPad(playingAt384(), &marks, 2).deck;
@@ -5437,8 +5457,8 @@ test "a loop halved under a hand: the hold goes on anchored where the deck was p
     try testing.expectEqual(@as(i64, 384 + 256) << 32, held.deck.platter.held.anchor_frame);
     try testing.expectEqual(40 * tracker.one, held.deck.platter.held.anchor_count);
 
-    deck.platter = .{ .nudge = undefined };
-    try testing.expectEqual(platter.State{ .free = .{} }, halve(deck, &marks).deck.platter);
+    deck.platter = .{ .nudge = .{ .way = 1 } };
+    try testing.expectEqual(deck.platter, halve(deck, &marks).deck.platter);
 }
 
 test "a hand turning the record of a looping deck goes round the loop with it: left at rest the deck is inside the loop, where the counts put it round the loop, and the hold's place is there" {
@@ -5682,11 +5702,11 @@ test "RELOOP with QUANTIZE on, on a playing deck: the deck plays on to its beat,
     const under = nextOf(held, &marks, &idle, deck_limits, .{ .command = .reloop }, 0);
     try testing.expectEqual(@as(?Cut, .reloop), under.cut);
     try testing.expectEqual(@as(i64, 300) << 32, under.deck.platter.held.anchor_frame);
-    // a nudge ends at the jump
+    // a nudge goes on at the jump
     var nudged = held;
     nudged.quantize = false;
-    nudged.platter = .{ .nudge = undefined };
-    try testing.expectEqual(platter.State{ .free = .{} }, commandWith(nudged, &marks, .reloop).deck.platter);
+    nudged.platter = .{ .nudge = .{ .way = 1 } };
+    try testing.expectEqual(nudged.platter, commandWith(nudged, &marks, .reloop).deck.platter);
 }
 
 /// A track's marks with a beat of 256 frames and these stored loops, each a place and its ends.
@@ -7856,7 +7876,7 @@ test "a scan is the free or bent platter's: begun under a hand it counts nothing
     try testing.expect(!early.holds.scanning());
     // a nudge: the scan counts and skips
     var nudged = searchHeld(deck, &no_marks, .forward).deck;
-    nudged.platter = .{ .nudge = undefined };
+    nudged.platter = .{ .nudge = .{ .way = 1 } };
     _ = renderBlocks(&nudged, heard_blocks);
     try testing.expectEqual(@as(?Cut, .jump), renderBlocks(&nudged, 1).taken);
     // a held platter: begun, not refused, and nothing counted

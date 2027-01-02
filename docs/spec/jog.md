@@ -68,7 +68,7 @@ transition takes the tracker to read, and keeps nothing of it.
 |---|---|
 | `State` | what the platter is doing, each state with only what it keeps ([the states](#the-states)) |
 | `Limits` | the thresholds, given at run time, so that a recording is run again with others without a build |
-| `Seen` | what an event needs of the deck: its place, its last step, its motor's step, the wake, SHIFT, whether the jog is all rim, the first and the last frame that it can be put on, and the `Limits` |
+| `Seen` | what an event needs of the deck: its place, its last step, its motor's step, whether it is set to play, the wake, SHIFT, whether the jog is all rim, the first and the last frame that it can be put on, and the `Limits` |
 | `Moved` | the state after, and what is to be counted of it: a hold by motion, one that no touch confirmed, a let-go taken back |
 | `touched(state, tracker, seen, on)` | the touch went on or off |
 | `turned(state, tracker, seen, moved, time)` | a reply moved the count |
@@ -124,12 +124,12 @@ stop is made at it, and none slides on at the speed before it.
 
 ### The states
 
-The motor runs when its step is not 0, whatever the deck is set to do: a deck that brakes has a running
-motor.
+The motor runs while the deck is set to play, also as it passes through rest to turn round, and else for
+as long as its step is not 0: a deck that brakes has a running motor.
 
 | State | The platter is | What is heard | It keeps |
 |---|---|---|---|
-| `free` | not acted on | the motor | whether it is coasting: not still since the last let-go or scrub |
+| `free` | not acted on | the motor | whether it is coasting: not still since it was let go of, moved the deck through its track, or bent a motor that then came to rest |
 | `nudge` | turned at the rim, slowly and one way, while the motor runs | the motor, bent | the way the platter left its rest |
 | `held` | the record under a hand, or followed after a let-go on a stopped deck | the platter | its anchor, its follow point and rest, whether the touch or motion began it, when it was let go, and since when it has been still |
 | `spin` | let go of on a playing deck | the record on its way back to the motor's speed | until when the let-go is provisional, and a sight of the platter: its speed, time and count, and the deck's place |
@@ -155,7 +155,7 @@ motor.
 | `spin` | the deck stopped (the same) | `held`, let go, anchored where the deck is |
 | any but `scrub` | a turn with SHIFT | `scrub`, from the count before the turn |
 | `scrub` | SHIFT let go | `held` if touched, anchored where the deck is; else `free`, coasting |
-| `nudge` | a load, an unload, or a press that puts the deck on a frame | `free` |
+| `nudge` | a load, an unload, or a press that puts the deck on a frame | `nudge`: it bends the motor on from there, or ends with it at the next block |
 | `held` | the same | `held`, anchored at the new frame, where the platter is |
 | `spin` | a load or an unload | `held` if touched, anchored at the first frame; else `free`, coasting |
 | `spin` | a press that puts the deck on a frame | `free`, coasting |
