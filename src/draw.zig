@@ -12,10 +12,12 @@
 //!   list    a frame's commands, in a store of a fixed size
 //!   display what a target's display is: its limits, and what it says of a frame
 //!   pace    when a frame is drawn: the next when the last was shown
+//!   reference  what a list looks like, as pixels: the painter every display is held to
 pub const cmd = @import("draw/cmd.zig");
 pub const list = @import("draw/list.zig");
 pub const display = @import("draw/display.zig");
 pub const pace = @import("draw/pace.zig");
+pub const reference = @import("draw/reference.zig");
 pub const text = @import("draw/text.zig");
 pub const wave = @import("draw/wave.zig");
 
@@ -31,6 +33,7 @@ test {
     _ = list;
     _ = display;
     _ = pace;
+    _ = reference;
     _ = text;
     _ = wave;
 }
