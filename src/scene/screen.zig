@@ -54,7 +54,7 @@ pub fn Of(comptime N: type) type {
             overlay.build(list, overlays, frame);
         }
 
-        /// The frame in standby: the ground alone, behind the dark panel.
+        /// The frame while the panel is dark: the ground alone, behind it.
         pub fn ground(list: *List) void {
             list.reset();
             list.fill(.{ .x = 0, .y = 0, .w = layout.panel_width, .h = layout.panel_height }, palette.background, draw.cmd.whole);
@@ -62,7 +62,7 @@ pub fn Of(comptime N: type) type {
 
         const testing = std.testing;
 
-        test "in standby the frame is the ground alone" {
+        test "while the panel is dark the frame is the ground alone" {
             var list: List = .empty;
             const name: [8]u8 = @splat('W');
             build(&list, &.{ .{ .name = &name }, .{} }, null, null, null, &.{ .{}, .{} }, .{ .lit_ns = 0, .refresh = 0 });

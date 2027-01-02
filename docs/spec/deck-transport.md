@@ -40,10 +40,10 @@ Decided. `SHIFT` is the deck's own, as it holds it.
 | SHIFT + USB 1, SHIFT + USB 2 | Prepare playlist 1, prepare playlist 2 shown ([The prepare playlists](#the-prepare-playlists)) |
 | LINK | The network drive shown |
 
-On the XZ, REV and SEARCH are charted in the power controller's reply and
+On the XZ, REV and SEARCH are charted in the erp controller's reply and
 bound; TRACK SEARCH is charted and bound to nothing; USB 1, USB 2 and LINK
 are not charted. SEARCH and TRACK SEARCH have no light. The lights of REV and SLIP
-are in the power controller's frame.
+are in the erp controller's frame.
 
 ## Reverse
 

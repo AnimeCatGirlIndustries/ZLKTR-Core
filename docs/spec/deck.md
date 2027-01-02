@@ -204,7 +204,7 @@ The sources, so that neither table is read as authority:
 - **Captured, candidate.** Read from the frames the stock program of zlktr-xz's machine
   wrote to a jog, against the transport it showed, each state seen once or twice
   (zlktr-xz's link spec, "The patterns"). LOOP OUT was lit in every state seen.
-  The pad mode keys' four colours are from one frame it wrote to the power controller, the
+  The pad mode keys' four colours are from one frame it wrote to the erp controller, the
   chosen key's lit and the others' dim.
 - **Our own choice.** The loop's rows, for which no capture has a loop begun or played, and
   the rest of the second table.

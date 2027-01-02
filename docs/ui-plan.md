@@ -38,7 +38,7 @@ Settled, kept for the rows that cite them by number:
 | 1 | The dot folder's name. **`.zlktr`**, as [drive.md](spec/drive.md) has it | the one directory of ours on a drive; no constant names it until a program makes it | | none |
 | 8 | A name in a file that the program does not know. **Landed** | the line is wrong, sets nothing and is named; every other line applies, and a save keeps it where it stood as a comment ([config-file.md](spec/config-file.md)) | | none |
 | 9 | `deck.conf` at a drive's root. **Decided: not read**, as no form is kept for an earlier file | not read; the development drives are moved by hand | read once when the new file is absent, code kept for a file no released program wrote | none |
-| 10 | The controller called power. **Decided: `erp`** | `/dev/mcu-erp`, the schematic's name for it, in the kernel, the emulator and the controller's program (the kernel's task `mculink.node-names`, done). Still to do, in step 6: described everywhere as the decks' and power controller, and the outputs' names as the mute's release | `mcu-decks`, which describes more and hides the supply's role; or no rename | audit, Names |
+| 10 | The controller called power. **Decided: `erp`** | `/dev/mcu-erp`, the schematic's name for it, in the kernel, the emulator and the controller's program (the kernel's task `mculink.node-names`, done). Still to do: described everywhere as the decks' and power controller (the kernel's and the emulator's prose in step 6), and in step 6 the outputs' names as the mute's release | `mcu-decks`, which describes more and hides the supply's role; or no rename | audit, Names |
 | 12 | This plan and the deck's foundation plan (ZLKTR-XZ's `docs/components/deck/foundation-plan.md`) both rework the controls thread and the step. **Settled by the split the foundation plan states** | split by what a thing is. A deck's controls, its key rules and its lights' rule are the foundation plan's, which takes the per-deck half of the step to Core and leaves it the menu, the browser, the touch screen, the mixer and pairing. That interface half is this plan's, with the keyboard and the pointer. The lights module is the one place both route through: a deck's light state in from Core's `deck.lights`, the levels and their settings from this plan's step 6. Steps 1 and 2 here move no deck behaviour; on a file both change, the second to land rebases | one plan that orders both | steps 3 and 6 |
 | 13 | The two programs' ports. **Landed: one, 5640** | `constants.ninep.port`, which an unprivileged process can bind and both programs' defaults read | | none |
 | 17 | The table's system class. **Landed: removed** | a venue's pinned setting, deferred, is a wrong line by a reason of its own ([config-file.md](spec/config-file.md), its gap) | | none |
@@ -88,11 +88,11 @@ or an eye can tell. The deck's work reviews each change to a file both use.
 
 | Work | Closes | Checks |
 |---|---|---|
-| The documents brought to the code; values argued from another program argued from the hardware or said to be choices | D12, X2, X3, X6 | links |
-| Counters that nothing reads published or removed; the second check and the three sequences made one | L7, Z3 to Z6 | the links' tests |
+| Values argued from another program argued from the hardware or said to be choices | X2, X3, X6 | links |
+| A jog's second length check removed; a reply's sequence followed once | L7, Z6 | the links' tests |
 | Bounds: the three effects lists checked at compile time; a refused load or eject told; stacks locked; ring sizes into `config.zig` | U12, U13, L11, K2, K6 | the step's tests |
-| The draw thread: liveness at the main beat; a cost a beat | R2, R6, R8, R9 | the display area |
-| The controls thread: one read of a report a wake; SHIFT and dark held once; link states by the node's event | U8, U9, U10, L4 | the links and far areas |
+| The draw thread: liveness at the main beat; a cost a beat | R2, R6, R9 | the display area |
+| The controls thread: one read of a report a wake; standby the step's effect; dark held once; link states by the node's event | U8, U9, U10, L4 | the links and far areas |
 | The event's own time; the input event's layout in `os` | I5, I8 | the far area |
 
 ### 2. One settings value
@@ -116,7 +116,7 @@ touches to them ([spec/ui.md](spec/ui.md)). Left:
 
 | Work | Closes | Checks |
 |---|---|---|
-| Core: the C declarations of `ui.Model`, `ui.Input` and `ui.Effect`; the scene's moments as `MonoNs`; the pairing's said time, the blink and the overlay's times in `constants.ui` | U15, T7, K1, K5 | Core's tests, host and 32-bit |
+| Core: the C declarations of `ui.Model`, `ui.Input` and `ui.Effect`; the scene's moments as `MonoNs`; the pairing's said time, the blink and the overlay's times in `constants.ui` | U15, T7, K1 | Core's tests, host and 32-bit |
 | ZLKTR-XZ: a deck's controls' actions made by the map, which is then the only file with bytes | I6 | the far area |
 | The controls thread as values with one turn each; the model published on change, status apart | U6, U7, U16, N7 | the display area |
 | The browser's page read by the display alone, and its summary by the controls thread | U5 | the drive area |
@@ -178,7 +178,8 @@ ZLKTR-Desktop, after step 3.
 | Finding | By |
 |---|---|
 | R10, B5: one view of a deck for a display | the deck's plan |
-| T5: one text type, in the controller's three paths | the deck's plan |
+| T5: one text type, in the controller's browser path | the deck's plan |
+| R8: Core's one reader of a published value in the disk thread's keeper | the deck's plan |
 | L13, X7: the links' pacing | the kernel's task `mculink.gated-pace` |
 | R12: a wake from dark | the standby design |
 | B9: four plans over the same files | decision 12 |

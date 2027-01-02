@@ -19,11 +19,15 @@ and ZLKTR-XZ's foundation plan. The controllers' behaviour is stated from the an
 at those commits, and its lines are theirs. Nothing was built or run for it, on a host,
 the emulator or the unit: every figure below is from the sources, a specification or a
 recorded measurement named with its date, and each finding that needs a run names it. The
-lights' rows (G, and U6) were read again at ZLKTR-XZ 3a0b462 and Core b9af917, which send the
+lights' rows (G) were read again at ZLKTR-XZ 3a0b462 and Core b9af917, which send the
 erp controller's lights and the twelve lines, and stand as they are there; the rows on a
-drive's folder (F), the names (N1, N2) and the settings' holders (S1, S6, T1) at Core 7f4461d
+drive's folder (F), the outputs' name (N2) and the settings' holders (S1, T1) at Core 7f4461d
 and the same ZLKTR-XZ; the kernel's rows at the kernel project's 657e29c, where they stand
-and G4's and Z5's lines are that commit's. Two
+and G4's lines are that commit's; and the rows U6 to U8, U11, S6, R8, L7, T4, T5 and X6
+at ZLKTR-XZ 0d9d0ba and Core 92d47d1, where they name declarations and not lines. N1 is
+read at the same ZLKTR-XZ, the kernel project's e4635dd, the emulator's e999a34, the
+loader project's a3e406a, ZLKTR-Services 0bbb884 and Core's documents as they stand beside
+this one. Two
 readings of the unit are used, both of 2026-12-24 on kernel key 5673a1b1 with the deck
 program idle: its list of input devices, and one run of raw sequential reads from two
 drives.
@@ -36,7 +40,7 @@ day, M days, L a week or more or several projects.
 | Wanted | Today |
 |---|---|
 | One definition of the interface for every target | Core holds drawing, hit-testing and the interface's model of the menu's tab and scroll, the browser's choice, the decks' panels and the pairing box (`ui`), which ZLKTR-XZ's step calls. The menu's content, what its rows do and every word shown are ZLKTR-XZ's; the desktop has its own state and text commands and uses none of Core's scene, draw or settings table. Its kept file is read with Core's line reader |
-| One writer of each state, fed by messages | Sound at the centre: one pure `step` is the only writer of the controls' state. Around it the same facts are held again: a setting in up to six places, QUANTIZE and tempo range mirrored by a two-tick guess, SHIFT twice, "dark" in eight places, the lights' state fed by 10 ms samples of a deck's report |
+| One writer of each state, fed by messages | Sound at the centre: one pure `step` writes the controls' state, but for two levels the controls thread mirrors into it. Around it the same facts are held again: a mixer setting in four places, QUANTIZE and tempo range mirrored by a two-tick guess, "dark" in eight places, the lights' state fed by 10 ms samples of a deck's report |
 | No heap, no lock, bounded work | Met. No allocator, mutex or condition variable in the deck program; rings and published values throughout. Three effects lists are unchecked, each a safety panic if passed; stacks and io_uring rings are present but not locked |
 | A frame on the display's event | Met: each frame is drawn on the page-flip event, and a dark panel's thread waits on its wake counter alone. Beside the event runs a 32.5 ms watch timer; while lit the stop is a flag looked at once a turn, and every refresh repaints an unchanged screen |
 | Controllers read, almost never written | Met for the two controllers read by event. Not for the jogs: each is written up to 400 frames a second whatever its deck does. A 10 ms tick runs for ever and polls two link states by system call each time |
@@ -44,7 +48,7 @@ day, M days, L a week or more or several projects.
 | Settings in the dot folder, applied and saved at once, following the primary drive | `deck.conf` at the drive's root, written 5 s after a change. Which of two drives wins can depend on mount order, and a drive inserted after any settings change is not applied and is then overwritten |
 | The library's database and meta information in the dot folder | A proposed layout ([spec/drive.md](spec/drive.md)); no program makes the folder or writes anything in it |
 | Lights and brightness as a subsystem | Begun: one lights module holds each deck's rule, the levels and the stop's dark, and is the one writer of the jogs' lights, each deck's block of the erp controller's state and the twelve LEDs. A light no spec gives a meaning is dark. The backlight is the draw thread's, out or at one default; the levels are constants no setting reaches |
-| Accurate names | The decks' and power controller is `erp` in its node, its calls and every identifier. Prose calls it the power controller, though it is mostly the decks' keys, pads, sliders and lights |
+| Accurate names | The decks' and power controller is `erp` in its node, its calls and every identifier, and the erp controller in ZLKTR-XZ's and Core's prose. The kernel project, the emulator, the loader's device-tree document and ZLKTR-Services' capture tool call it the power controller, though it is mostly the decks' keys, pads, sliders and lights |
 
 ## Input
 
@@ -64,12 +68,12 @@ day, M days, L a week or more or several projects.
 | U1 | `xz/src/deck/control/menu.zig:10-118`; `xz/src/deck/threads/screen_model.zig:120-358`; `xz/src/deck/control/step.zig` (`pressedRow`, `stepMixer`); `core/src/settings.zig:41-43` | The menu's tabs, rows, labels, value words and cycling are the controller's, written by hand. Core's `Row.label` and `unit` have no user | The menu made from the settings table, in Core | L | 2 |
 | U4 | `core/src/ui/model.zig` (`act`, `press`) | The menu has no focus: a row acts by touch and the encoder only scrolls | Focus in the model | M | 4 |
 | U5 | `xz/src/deck/threads/Controls.zig` (`look`); `xz/src/deck/threads/Draw.zig:211, 434-440`; `xz/src/deck/disk/browser.zig:73-90` | The browser's page, about 2.2 KiB by its types, is copied by two threads; the controls thread makes the model's summary of it and needs no more | The disk thread publishes the summary beside the page; rows stay the listing's | M | 3 |
-| U6 | `xz/src/deck/threads/Controls.zig` (over 1,000 lines) | One thread's file is the links' reader, the decoder's and step's driver, the machine's owner and the jog displays' sender. The lights' state is a value of its own, `Lights`, which the thread holds and feeds, and what the erp controller's driver and the LEDs last took are values beside it (`lights/Erp.zig`, `lights/Lines.zig`) | Values with one turn each inside the one thread: surface, machine, jog output | M | 3 |
-| U7 | `xz/src/deck/threads/Controls.zig:103-140, 523, 547, 674, 1003-1030`; `xz/src/deck/threads/Draw.zig:463-470` | The view, the machine's state, link counts and drop counts are one value, published whole after every read and every tick; the draw thread copies it and then five of its fields again | The model published on change; status apart, on its own beat | S | 3 |
-| U8 | `xz/src/deck/threads/Controls.zig:305-307, 553-566`; `xz/src/deck/control/step.zig` (`step`, the `shift` control) | SHIFT is held twice in one thread; the standby chord is taken before the step | Standby is the step's effect. The level is the step's, which sends it; the controls thread's second copy goes. A deck's own `shift` is its received copy of that level, set by the `.shift` command and sent afresh after a loss, and stays | S | 1 |
+| U6 | `xz/src/deck/threads/Controls.zig` (about 1,000 lines) | One thread's file is the links' reader, the decoder's and step's driver, the machine's owner and the jog displays' sender. The lights' state is a value of its own, `Lights`, which the thread holds and feeds, and what the erp controller's driver and the LEDs last took are values beside it (`lights/Erp.zig`, `lights/Lines.zig`) | Values with one turn each inside the one thread: surface, machine, jog output | M | 3 |
+| U7 | `xz/src/deck/threads/Controls.zig` (`Said`, `publish`); `xz/src/deck/threads/Draw.zig` (`readControls`) | The view, the machine's state, link counts and drop counts are one value, published whole after every read and every tick; the draw thread copies the whole of it to read six fields | The model published on change; status apart, on its own beat | S | 3 |
+| U8 | `xz/src/deck/threads/Controls.zig` (`takenByMachine`); `xz/src/deck/control/step.zig` (`step`, the `shift` and `standby` controls) | The standby chord is taken by the controls thread before the step: the thread reads the step's hold of SHIFT to judge it | Standby is the step's effect. A deck's own `shift` is its received copy of SHIFT's level, set by the `.shift` command and sent afresh after a loss, and stays | S | 1 |
 | U9 | `xz/src/deck/lights/root.zig` (`Lights.dark`); `xz/src/deck/threads/Controls.zig:123, 234, 286`; `xz/src/deck/threads/Draw.zig:91, 222, 224, 307` | "dark" is eight flags across two threads: `Lights.dark`, the controls' published `Said.dark`, each jog's `dark_written`, `screen_seen.dark`; the draw thread's `dark`, `asleep`, its published `Said.dark` and a local | One state of the machine, published | S | 1 |
 | U10 | `xz/src/deck/threads/Controls.zig:590, 612, 763` | A deck's report is read three times a tick, each read free to see another turn | One read a wake | S | 1 |
-| U11 | `xz/src/deck/threads/Controls.zig:264-267, 294-300, 608-630, 866` | QUANTIZE and tempo range, the deck's own, are mirrored by waiting two ticks after the key | The deck says the row it took on a ring of its own to the controls: transitions with the turn's time, the report staying the levels | M | 2 |
+| U11 | `xz/src/deck/threads/Controls.zig` (`seeLevels`, `kept_ticks`); `xz/src/deck/control/step.zig` (`State.kept`) | QUANTIZE and tempo range, the deck's own, are mirrored by waiting two ticks after the key. The mirror is in the step's state, and the controls thread writes it there outside `step`, whose header says `step` is the state's only writer | The deck says the row it took on a ring of its own to the controls: transitions with the turn's time, the report staying the levels; the step takes them as an input | M | 2 |
 | U12 | `xz/src/deck/control/step.zig` (`Effects.add`); `xz/src/deck/machine/root.zig:202-205`; `xz/src/deck/disk/volume.zig:145-148`; `xz/zbuild/target.zig:18` | Three fixed lists are added to unchecked. One more than a list holds is a safety panic that ends the program: every deck build keeps the safety checks | A bound checked at compile time for each input | S | 1 |
 | U13 | `xz/src/deck/threads/Controls.zig:966-974` | A load or an eject refused by a full disk ring is counted and otherwise lost; a browse is told | Each refusal is an input | S | 1 |
 | U14 | `desktop/src/app/App.zig:1-4`; `desktop/src/app/State.zig:1-4`; `desktop/platforms/macos/Bridge.zig:111-115`; `desktop/platforms/macos/App/ContentView.swift:66, 151, 162, 208` | The desktop has one owner and published sections, the right shape, but no model in common: selection and menus are the window's, input is text lines, sentences are composed in two languages | The same model and inputs over the bridge | L | 8 |
@@ -86,7 +90,7 @@ day, M days, L a week or more or several projects.
 | S3 | `xz/src/deck/control/step.zig` (`step`, a drive's `preferences`); `xz/src/deck/disk/preferences.zig:289-293, 350-368` | A drive's file is applied only if no setting was changed since the start (a menu row, QUANTIZE, TEMPO RANGE, a knob's value); otherwise it is ignored and overwritten at the next look, or 5 s after that change. One such change before a drive goes in destroys that drive's settings | A primary's file always applies; a drive is written only after a change made while it is primary | M | 2 |
 | S4 | `xz/src/deck/disk/preferences.zig:198-208, 303-311`; `xz/src/deck/threads/Disk.zig:898-906`; `xz/src/deck/app/lifecycle.zig:536-539` | The keeper says of each drive whether its save went, failed, met a full drive or a read-only one, and the disk thread publishes it. Its one reader on the way to the screen leaves it out: the screen says nothing, and a failure is logged and tried again at the next change | The store's state in the model, shown in the menu | S | 2 |
 | S5 | `xz/src/deck/config.zig:750`; `xz/src/deck/disk/preferences.zig:273, 355` | A change is saved 5,000 ms after the last | 1,000 ms, with a most of 5,000 | S | 2 |
-| S6 | `core/src/settings.zig:56-87`; `xz/src/deck/disk/preferences.zig:54-64, 67-113, 117-128, 133-167`; `xz/src/deck/links/mixer_frame.zig` (`Settings`); `core/src/control/vinyl.zig` (`Times`) | A setting has a row in Core and then a field, a default, a mapping each way and assertions in the controller: a mixer setting is declared in six places, and a deck's times are 16 bits beside the table's 32 | `Settings.Values` is the one held value; the frame and the model read it | L | 2 |
+| S6 | `core/src/settings.zig`; `xz/src/deck/disk/preferences.zig`; `xz/src/deck/links/mixer_frame.zig` (`Settings`); `xz/src/deck/threads/screen_model.zig`; `core/src/control/vinyl.zig` (`Times`) | A mixer setting has a row in Core and then, in the controller, a field with its default, its place in the frame and the menu's label: four places. The mapping each way, the row's lookup and the assertions are written once over the fields. A deck's times are 16 bits beside the table's 32 | `Settings.Values` is the one held value; the frame and the model read it | L | 2 |
 | S11 | `core/src/settings.zig:35-44` | A row has no tab and nothing says which device it means something to | `tab` and `applies` | S | 2 |
 | S12 | `xz/src/deck/disk/preferences.zig:210-469` | The keeper (read at mount, the wait, the write, a pull) is portable and lives in the controller | To Core, over a count of volumes | M | 2 |
 | S13 | `core/src/settings.zig:56-87` | No row for a brightness, a pointer or the on-screen keyboard | The rows of [settings-store.md](spec/settings-store.md) | S | 2; acted on in 4, 5, 6 |
@@ -109,7 +113,7 @@ day, M days, L a week or more or several projects.
 | R4 | `xz/src/deck/threads/Draw.zig:313-317, 394-459`; `core/src/draw/pace.zig:36-39` | Every refresh rebuilds the list, every vertex and the stream and paints 800 by 480, changed or not; a frame cannot be skipped because the last frame's flip is the only wake | A vertical-blank event as the idle wake; a frame built only when what is drawn would differ | M | 7 |
 | R6 | `xz/src/deck/display/xdj_xz/Display.zig:70-91, 144` | Only the largest times since the open are kept; no usual cost of a frame is known | A largest a beat that resets | S | 1 |
 | R7 | `xz/src/deck/lights/Backlight.zig:53-62`; `xz/src/deck/threads/Draw.zig:398, 472-475` | The backlight's file is opened, written and closed inside a frame | Kept open; written after the frame is given | S | 6 |
-| R8 | `xz/src/deck/threads/Draw.zig:405-411, 434-440, 499-505, 515-521, 530-536`; `xz/src/deck/threads/Controls.zig:683-688, 746-751, 754-760, 773-779, 789-791`; `core/src/rt.zig:7-10` | "Generation seen, read, keep" is written out four times | One reader in Core's `rt` | S | 1 |
+| R8 | `xz/src/deck/threads/Disk.zig` (`keep`, the keeper's `seen`); `core/src/rt/published.zig` (`news`) | "Generation seen, read, keep" is written out in one place more, beside Core's one reader, which the draw and controls threads use | `news` there too | S | the deck's |
 | R9 | `xz/src/deck/display/xdj_xz/Painter.zig:42-43, 50`; `core/src/scene/screen.zig:18-20`; `xz/src/deck/display/xdj_xz/Display.zig:228-231` | The painter's 448, 1,600 and 4 restate the scene's sums by hand | Derived from the list's type | S | 1 |
 | R10 | `xz/src/deck/threads/screen_model.zig:44-86`; `xz/src/deck/control/jog_view.zig:57` | Two derivations of what a display shows of a deck, at two times | One view from Core, the deck's audit's finding | L | the deck's |
 | R11 | `core/src/draw/display.zig:32-37`; `xz/src/deck/threads/Draw.zig:284, 297, 330, 370, 396, 548` | The contract checks five names; its one user calls six more | The contract is what the thread uses | S | 7 |
@@ -130,7 +134,7 @@ comes; no period of the program's is a requirement of any controller.
 | L3 | `Controls.zig:771, 826-846`; `config.zig:419-423`; `xz/src/deck/links/jog_display.zig:577-636` | Each jog is written up to 400 frames a second, 800 in all, with a deck empty or stopped; the sender has no "nothing changed". The rate's only reason is another program's pace. Based on the firmware's analysis the jog discards a frame whose sequence equals the last, and the driver repeats the standing frame | A frame when the view changed or a fragment is owed; the playing rate chosen by looking at the display on the unit | M | 6 |
 | L4 | `Controls.zig:712, 730` (in `look`, called from `onTick` at `:673`); `xz/src/deck/links/Link.zig:151-156, 186-192` | The outputs' state and the mixer's writability are asked by system call every 10 ms | The node's writable event, armed while the machine waits | S | 1 |
 | L5 | `Controls.zig:381, 414-417`; `config.zig:384` | A 10 ms tick for ever: 100 wakes a second, most finding nothing | A timer to the nearest thing due, none when nothing is | M | 3 |
-| L7 | `xz/src/deck/links/Reader.zig:15-16, 64-65`; `xz/src/deck/links/control_map.zig:381, 393, 401-402`; `deck.zig:560` | A reply's sequence is followed three times and its check made twice, the driver's being the authority | The reader says a gap with the record | S | 1 |
+| L7 | `xz/src/deck/links/Reader.zig` (`expect`, `fresh`, `lost`); `xz/src/deck/threads/deck.zig` (the jog's read); `core/src/jog/tracker.zig` | A reply's sequence is followed twice: by the reader, and for a jog again by Core's tracker | The reader says a gap with the record | S | 1 |
 | L9 | `Controls.zig:644-645` (every tick, 10 ms), `:669` with `config.zig:389` (touch, 1,000 ms); `deck.zig:580-585` with `config.zig:281` (jog, 1,000 ms) | A node that went away is opened again by trying, every 10 ms, 1 s and 1 s | The uevent | S | 4 |
 | L11 | `lifecycle.zig:170-175`; `xz/src/os/sched.zig:46-51`; `xz/src/deck/app/Thread.zig:119` | Memory is locked once, before any thread: stacks and io_uring rings come after and are present but not locked. The unit has no swap | Each stack locked after its touch | S | 1 |
 | L12 | `xz/src/deck/threads/deck_phase.zig:67-88` | A sticky atomic byte between the controls and a deck: a fourth way to share, outside [realtime.md](spec/realtime.md)'s two | Carried by the deck's messages | S | 2 |
@@ -157,7 +161,7 @@ ring three and its display five.
 
 | # | Name | Is | Proposed | Step |
 |---|---|---|---|---|
-| N1 | "the power controller", in prose | The node, the tree's label, the calls and every identifier are `erp`. Comments in 14 files of `xz/src` and the kernel's link specification, with its file `power-controller.md`, still name it by the smaller of its jobs: of its reply's 28 meaningful bytes 24 are deck controls, and of its frame's 110 bytes with a meaning 104 are lights | the erp controller, described as the decks' and power controller | 6 |
+| N1 | "the power controller", in the prose of four projects: the kernel project's (its link specification and that file's name `power-controller.md`, which ZLKTR-XZ cites, its other documents, its driver's comments, its board tree and its cases), the emulator's documents, comments and a command's help, the loader's device-tree document, and ZLKTR-Services' capture tool and its document | The node, the tree's label, the calls and every identifier are `erp`, and ZLKTR-XZ's and Core's source and documents say the erp controller. Those four projects' prose names it by the smaller of its jobs: of its reply's 28 meaningful bytes 24 are deck controls, and of its frame's 110 bytes with a meaning 104 are lights | the erp controller, described as the decks' and power controller | 6 |
 | N2 | `OutputsState`, `Controls.Outputs { down, up }`, the machine's `.outputs` effect | One bit that asks the mute's release; "down" closes nothing. The driver's calls are named for the mute (`MCULINK_IOC_MUTE`) | mute release | 6 |
 | N3 | `xz/src/os/power.zig` | The kernel's reboot and power-off call | `os/reboot.zig` | 6 |
 | N4 | `erp_second_key_byte` | The standby key; the control it reads is `.standby` | `standby_key_byte` | 6 |
@@ -168,8 +172,8 @@ ring three and its display five.
 
 N1 is prose alone: the node's name, the tree's label and compatible, the driver's calls and
 the emulator's device are `erp` (the kernel's task `mculink.node-names`, done). What is left
-is comments and documents in ZLKTR-XZ and the kernel's link specification with its file's
-name, in step 6.
+is the prose of the four projects the row names: the kernel's and the emulator's in step 6,
+the loader's and ZLKTR-Services' with no step.
 
 Of the kernel's tasks this audit names, `mculink.open-queue` and `mculink.node-names` are
 done; `mculink.write-replace` and `mculink.light-level` are recorded and not built.
@@ -181,8 +185,8 @@ done; `mculink.write-replace` and `mculink.light-level` are recorded and not bui
 | T1 | Settings values | Core's `Values`; the controller's `Preferences`; a deck's `control.vinyl.Times`; `control.vinyl.Kept` | S6 | 2 |
 | T2 | A setting's options | the table's choices; `mixer_frame.Curve`, `Attenuation`, `EqCurve`, `MasterEq`; `jog_display.Mode` | the table's | 2 |
 | T3 | A device | `model.device.Device`, `discovery.Peer` in Core; `State.Device`, `App.Known`, the header's struct and the window's on the desktop; `Outgoing` and `Found` on the controller | One fixed view in Core, its C declaration Core's | 8 |
-| T4 | The pairing | `ninep.pairs.View`; `scene.pairing.Pairing` | One | 8 |
-| T5 | Bounded text | `text.Text` is Core's and the desktop's. A device's name is `discovery.Name` in all three. A bare array and length remain in three of the controller's paths | `text.Text` for those | the deck's |
+| T4 | The pairing | `ninep.pairs.View`; `scene.pairing.Pairing`; `ui.Pairing`, what the box is up for | One | 8 |
+| T5 | Bounded text | `text.Text` is Core's and the desktop's. A device's name is `discovery.Name` in all three. A bare array and length remain in the controller's browser path (`disk.browser.Path`), an interface's name (`os.net.Interface`) and the supervisor's serial and diagnostic text (`supervisor/identity.zig`, `supervisor/services.zig`) | `text.Text` for those | the deck's, for the path; no step for the others |
 | T7 | A time | `units.MonoNs`; bare nanoseconds in three scene types; milliseconds in the lights | `MonoNs` for a moment | 3 |
 | T8 | A network | the desktop's `State.Network`; the controller's `info.Network`; nothing in Core | One, with T3 | 8 |
 
@@ -193,7 +197,6 @@ done; `mculink.write-replace` and `mculink.light-level` are recorded and not bui
 | K1 | `config.zig:94` (`pairing_said_ms` 3,000), `:115` (`blink_frames` 15), `:416-417` (`overlay_hide_ms` 1,500, `overlay_pop_ms` 150), `:750` (`write_after_ms` 5,000) | The pairing's said time, the blink, the overlay's times and the save's wait are the interface's, not the machine's | 3 |
 | K2 | `config.zig:845-850`; `xz/src/deck/threads/Net.zig:80`; `core/src/constants.zig` (`code_life_ns`) | `prove_within_ms` restates Core's `code_life_ns` | 1 |
 | K4 | `xz/src/deck/config.zig`, the kernel's tree, the loader's tree | The backlight's default in three places and two forms: the program's share 89 of 248, the loader's tree `<248 0>` with default 89, the kernel's tree `<3300 0>` with default 1184 | 6 |
-| K5 | `xz/src/deck/config.zig` | The blink is counted in frames "at 60 a second"; the panel is 61.58 Hz by its timing | 3 |
 | K6 | `deck.zig:100` (`ring_entries = 2`); `lifecycle.zig:88, 91, 148` (`in_place_ns` 5 s, `look_ns` 50 ms, `ring_entries = 4`); `Controls.zig:267` (`kept_ticks = 2`); the controls thread's ring size is in `config.zig`; also `xz/src/deck/threads/Draw.zig:157` | Ring sizes and waits outside `config.zig` | 1 |
 
 ## Justified only by another program
@@ -208,23 +211,19 @@ unit and the firmware's analysis. These are argued from the program the unit shi
 | X3 | `core/src/settings.zig` (the `jog.display` and `mixer.*` rows) | `jog.display`'s default and the mixer's are the other program's, as its frames were recorded on the unit | the owner's choice; the mixer's own values at its start | 1 |
 | X4 | `xz/src/deck/links/mixer_frame.zig` (`as_recorded`), `xz/src/deck/links/jog_display.zig` | the mixer's frame is made from named fields, and those nobody sets are sent as the unit had them when the stock program's frame was recorded, which a test holds it to; the jog's records carry fields "as captured" | each field the firmware reads from a setting or a stated default, the rest zero | 6 |
 | X5 | `xz/src/deck/links/control_map.zig` | the map is stated from the controllers' firmware analysis, the stock host's reading in agreement. On the stock host's code alone, or not yet pressed at the unit: the mixer's standby and test-mode rows, REV, USB STOP, TRACK MARK | a press at the unit (ZLKTR-XZ's `links.md`, "What a look at the unit confirms") | 0 |
-| X6 | `config.zig` (`display`, `jog`) | the panel's mode; jog constants | the unit's measured timing; the encoder's counts | 1 |
+| X6 | `config.zig` (`deck.jog`) | the jog's constants | the encoder's counts | 1 |
 | X7 | `linux/xz/docs/mculink/spec/README.md:61, 91, 139` | the decks' controller polled every 2 ms, as the other program did | the controller's own tick and what a key's delay may be; the kernel's, with L13 | the kernel's |
 
 ## Stale against the code
 
 | # | Where | Says | Is | Step |
 |---|---|---|---|---|
-| D12 | `core/docs/spec/scene.md:12`, `xz/docs/components/deck/spec/screen.md:593` | "standby" | the stop's dark step, never undone | 1 |
 | D13 | `preferences.zig:8-10, 342-349`; `xz/docs/components/deck/spec/files.md:529` | USB 1 first | so only for drives present at one look, S2 | 2 |
 
 ## Counted and never read, or never reached
 
 | # | Where | What | Step |
 |---|---|---|---|
-| Z3 | `control_map.zig:382-385, 394, 397`; read only at `:486-556` (tests) | `ok`, `bad_check` | 1 |
-| Z4 | `xz/src/deck/links/touch.zig:32, 69`; `Controls.zig:534-537` | a report's pressure | 1 |
-| Z5 | `xz/src/deck/links/record.zig:38-40, 47`; `linux/drivers/misc/mculink/link.zig:341, 352` | `ready_timeout`, a reason the driver retired | 1 |
 | Z6 | `deck.zig:526`; `record.zig:88` | a length check the reader it calls already made | 1 |
 
 ## Two ways to one end
@@ -244,7 +243,7 @@ Each is one thing done or held twice across the projects, for a decision.
 
 ## What is sound and kept
 
-- One pure function as the only writer of the controls' state, fed by one union of inputs.
+- One pure function as the writer of the controls' state, fed by one union of inputs.
 - Rings and published values as the only sharing on a turn; no heap, mutex or condition.
 - Each frame on the display's flip event; the kernel waits for the paint, not the program.
 - Controllers' replies read on readiness with a stated most a wake; a jog's by its deck at
