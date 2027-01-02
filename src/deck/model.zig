@@ -157,8 +157,8 @@ pub const Holds = struct {
         /// 4 BEAT's hold, from a press on a deck that was not looping, while it waits its
         /// time: 4 BEAT is not kept as down.
         four_beat,
-        /// Away, by a rev slip: SHIFT and REV on a playing deck, for as long as REV is
-        /// held, whatever SLIP is. The deck is heard the other way from its motor.
+        /// Away, by a rev slip: REV held on a playing deck, with SHIFT whatever SLIP is, or with
+        /// SLIP on and the deck's direction forward. The deck is heard the other way from its motor.
         rev_slip,
         /// A SEARCH key down, forward's and back's: `Hold.flag` while its time is not yet
         /// made and its let-go would be a tap, down since `Hold.since`. Its time made, its
@@ -611,6 +611,8 @@ pub fn Of(comptime d: Description) type {
             slip_on: bool = false,
             /// The deck's direction is reverse.
             reverse: bool = false,
+            /// A rev slip is held: a playing deck is heard the other way from its direction.
+            rev_slip: bool = false,
             /// Instant start is on.
             instant: bool = false,
             quantize: bool = false,
@@ -627,6 +629,7 @@ pub fn Of(comptime d: Description) type {
                 .caught = deck.tempo.caught,
                 .slip_on = deck.slip,
                 .reverse = deck.reverse,
+                .rev_slip = deck.holds.on(.rev_slip),
                 .instant = deck.instant,
                 .quantize = deck.quantize,
                 .shift = deck.shift,
@@ -1008,16 +1011,18 @@ pub fn Of(comptime d: Description) type {
                         return .{ .deck = to };
                     },
                     .reverse => {
-                        if (!deck.shift) {
+                        // a rev slip is a playing deck's, one that no key sounds from a point
+                        const plays: ?*Playing = switch (to.track) {
+                            .empty => null,
+                            .loaded => |*p| if (p.transport == .playing and !deck.holds.on(.preview)) p else null,
+                        };
+                        // REV alone is one with SLIP on, on a deck whose direction is forward;
+                        // else it turns the direction
+                        if (!deck.shift and (!deck.slip or deck.reverse or plays == null)) {
                             to.reverse = !deck.reverse;
                             return .{ .deck = to };
                         }
-                        // SHIFT and REV: a rev slip, on a deck that plays under its own motor
-                        const playing = switch (to.track) {
-                            .empty => return .{ .deck = deck, .refused = .rev_slip },
-                            .loaded => |*p| p,
-                        };
-                        if (playing.transport != .playing or deck.holds.on(.preview)) return .{ .deck = deck, .refused = .rev_slip };
+                        const playing = plays orelse return .{ .deck = deck, .refused = .rev_slip };
                         to.holds.begin(.rev_slip, .down);
                         playing.slip = playing.slip orelse playing.at;
                         return .{ .deck = to };
@@ -6382,6 +6387,49 @@ test "SHIFT and REV held is rev slip, whatever SLIP is: the deck plays in revers
     try testing.expectEqual(unit, renderBlocks(&deck, 1).step);
     // REV let go with no rev slip held is nothing
     try testing.expectEqual(deck, revSlipUp(deck).deck);
+}
+
+test "REV held with SLIP on is rev slip on a deck that plays forward: back at the let-go to where it would have been, its direction forward throughout; SLIP is read at the press alone" {
+    for ([_]bool{ false, true }) |turned_off| {
+        var deck = told(play(longTrack()).deck, .slip);
+        deck.track.loaded.at = .{ .frame = 8000 };
+        _ = renderBlocks(&deck, 1);
+        const from = deck.track.loaded.at.frame;
+        deck = told(deck, .reverse);
+        try testing.expect(!deck.reverse and deck.holds.on(.rev_slip) and D.view(&deck).rev_slip);
+        try testing.expectEqual(-unit, renderBlocks(&deck, 1).step);
+        try testing.expectEqual(Position{ .frame = from - block_frames }, deck.track.loaded.at);
+        if (turned_off) deck = told(deck, .slip);
+        _ = renderBlocks(&deck, 3);
+        try testing.expectEqual(Position{ .frame = from - 4 * block_frames }, deck.track.loaded.at);
+        const up = revSlipUp(deck);
+        try testing.expectEqual(@as(?Cut, .slip), up.cut);
+        try testing.expectEqual(Position{ .frame = from + 4 * block_frames }, up.deck.track.loaded.at);
+        try testing.expect(!up.deck.reverse and !D.view(&up.deck).rev_slip);
+    }
+    // SLIP turned on while REV is down begins nothing: the press turned the direction
+    const later = told(told(play(longTrack()).deck, .reverse), .slip);
+    try testing.expect(later.reverse and !later.holds.away());
+    try testing.expectEqual(later, revSlipUp(later).deck);
+}
+
+test "REV with SLIP on turns the direction of a deck in reverse, one that does not play, one a key sounds from a point and an empty one; its let-go and a PLAY while it is down do nothing more" {
+    const back = told(told(play(longTrack()).deck, .reverse), .slip);
+    const stopped = told(longTrack(), .slip);
+    const sounding = cueDown(told(longTrack(), .slip)).deck;
+    const empty = told(@as(D.Deck, .{}), .slip);
+    for ([_]D.Deck{ back, stopped, sounding, empty }) |was| {
+        const n = command_(was, .reverse);
+        try testing.expectEqual(@as(?Refused, null), n.refused);
+        try testing.expectEqual(!was.reverse, n.deck.reverse);
+        try testing.expect(!n.deck.holds.on(.rev_slip) and !n.deck.holds.away());
+        try testing.expectEqual(n.deck, revSlipUp(n.deck).deck);
+    }
+    const played = play(told(stopped, .reverse)).deck;
+    try testing.expect(played.reverse and !played.holds.on(.rev_slip));
+    // with SHIFT it is rev slip on a deck in reverse too
+    const held = revSlipDown(back).deck;
+    try testing.expect(held.reverse and held.holds.on(.rev_slip));
 }
 
 test "rev slip is refused on a deck that does not play, one a key sounds from a point, and an empty one; REV alone with SHIFT up is the direction; released ends a rev slip" {

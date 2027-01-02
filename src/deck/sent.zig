@@ -144,8 +144,9 @@ pub fn Of(comptime Loaded: type) type {
             /// `control.tempo.ranges_ppm`: set, when a drive's settings are applied or a
             /// deck is sent its levels afresh.
             tempo_range_kept: u8,
-            /// REV pressed: the deck's direction turned over (docs/spec/deck.md, "Reverse");
-            /// with SHIFT down, a rev slip begun for as long as the key is held.
+            /// REV pressed: the deck's direction turned over (docs/spec/deck.md, "Reverse"); or,
+            /// with SHIFT down, or with SLIP on and the deck playing forward, a rev slip begun for
+            /// as long as the key is held.
             reverse,
             /// REV came up: a rev slip it held ends.
             reverse_up,
