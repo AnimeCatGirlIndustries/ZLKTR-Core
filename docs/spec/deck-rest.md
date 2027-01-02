@@ -45,12 +45,7 @@ own start needs no list and always works.
 A touch is a `to` at the frame of the column touched. It is taken while the deck is stopped or its record is held. It is
 as fine as the overview, 1,024 columns.
 
-### A search's speed
-
-While a search is kept up the jog's speed picks how fast it goes and the jog's way picks its way. Bands at 0.15, 0.5,
-1.0, 1.8 and 2.3 of the record's speed give six levels, from the one that is built to about 135 times the record's
-speed. A band is taken when it is seen twice running. A jog that moved and now rests is the first level. Every number is
-a first value.
+### A loop's end by the search keys
 
 While a loop's end is the jog's, the search's keys are left to it. Whether they should move the end by steps is open.
 

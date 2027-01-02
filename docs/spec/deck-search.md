@@ -1,7 +1,7 @@
 # A deck's search
 
 Status: Built.
-Source: `src/deck/model.zig` (`scanBegin`, `scanLeaves`, `searchTap`, and the skip in `step`), `src/control/search.zig`.
+Source: `src/deck/model.zig` (`scanBegin`, `scanLeaves`, `searchTap`, `skipBy`, `searchEnds`, and the skip in `step`), `src/control/search.zig`.
 
 A tap, a far tap, and a search kept up. The deck holds the keys and times them. Every number is
 `control.search.Numbers`, one definition for every program.
@@ -20,7 +20,9 @@ A tap, a far tap, and a search kept up. The deck holds the keys and times them. 
 | spec:deck/search#a-new-place, spec:deck/search#start-settles | `scanBegin` and `scanLeaves`; the move's row `scan`; the motor at what it wants ([deck-step.md](deck-step.md#the-motor)) |
 | spec:deck/search#both-ways "the way on is taken" | `Holds.scanSlot` |
 | spec:deck/search#jumps-meanwhile | `waitFor` |
-| spec:deck/search#hand-meanwhile | `step`: the count of blocks goes on only while the platter is `free` or `nudge` |
+| spec:deck/search#jog-searches "the jog is the search's" | `settle`: `Deck.searched` begun and ended with `Holds.scanning`; a reply then moves no platter |
+| spec:deck/search#jog-way, spec:deck/search#jog-speed "to 17.9 s at 2.3 of the record's speed" | `skipBy`, by `scan_most_ms`, `jog_most_ppm` and `jog_least_ppm` ([the jog's part](#the-jogs-part)) |
+| spec:deck/search#jog-after | `searchEnds` |
 | spec:deck/search#play-meanwhile | `pressPlay`, which says no cut in one |
 | spec:deck/search#at-the-end, spec:deck/search#at-the-start | the skip in `step` |
 | spec:deck/search#let-go | `search_up` ends the hold and does nothing else |
@@ -29,7 +31,9 @@ A tap, a far tap, and a search kept up. The deck holds the keys and times them. 
 ## Interfaces
 
 The commands `search` and `search_up`, each with its way, and `Holds`' `search_forward` and `search_back`. Each key is
-held and timed alone. `Holds.scanning` says whether one searches.
+held and timed alone. `Holds.scanning` says whether one searches. `Deck.searched` is the jog while one does: the count
+at the last skip, or as the search began, in 32 bits, and the way it last turned, null until it has. It is null whenever
+none searches.
 
 ## Behaviour
 
@@ -40,13 +44,33 @@ jog has a loop's end, is down all the same, and its let-go is then no tap. A wak
 ### A skip
 
 The blocks heard since the last skip are counted in the hold's own value. After 46 of them, 133 ms in blocks of 128 at
-44,100 frames a second and rounded up, the next block begins at the new place: 6.57 s on, or 7.03 s back, with the
-part of a frame kept. A skip that would pass an end is put on the track's first or last frame with no part of one. The
+44,100 frames a second and rounded up, the next block begins at the new place: 6.57 s on, or 7.03 s back, or
+further by [the jog's part](#the-jogs-part), with the part of a frame kept. A skip that would pass an end is put on the track's first or last frame with no part of one. The
 search is then over, the hold standing with its value 0, and the same block is made as the deck then is. At the end it
 is at rest from its first frame.
 
 Of a track that can no longer be read the ends are those of what there is, and a deck put there plays on
 ([deck-emergency-loop.md](deck-emergency-loop.md)).
+
+### The jog's part
+
+A skip reads what the jog has turned since the last one: its counts over those a jog at the record's speed moves in the
+same blocks are its speed, in parts a million. Nothing is read of it between, so a hand that turned and came back has not
+turned.
+
+| The speed | The skip's way | Its length |
+|---|---|---|
+| under `jog_least_ppm` | the way the jog last turned in this search, or the key's | that way's own, 6.57 s or 7.03 s |
+| from there to `jog_most_ppm` | the way it turned | that way's own and, by the speed's share of `jog_most_ppm`, the rest of the way to `scan_most_ms` |
+| over `jog_most_ppm` | the same | `scan_most_ms` |
+
+The jog's top is not felt. The platter is `free` and coasting for as long as the search has the jog, and then as after a
+move through the track (`Platter.resumed`): held where the deck is with a hand on the top, and else free, its turning on
+ignored. A search that ends by itself at an end of the track gives the jog back in that block, and the block is made as
+the platter then is.
+
+A loop made while the deck searches lasts until the next skip, so LOOP IN or LOOP OUT kept up on it takes the jog for no
+end of it.
 
 ## Limits and budgets
 
@@ -61,10 +85,11 @@ every turn's wake.
 | `src/deck/heard.zig`, "a SEARCH key held plays on, then skips its way by its distance" | what is heard |
 | `src/deck/model.zig`: from "a SEARCH key tapped on a playing deck" to "a paused step leaves the loop by the end the deck's direction wraps at" | a tap |
 | the same: from "a SEARCH key held its time scans a playing deck" to "a scan has the motor at its step at once" | a search kept up |
+| the same: "in a search the jog picks the way and the length of a skip" and "a search has the jog" | the jog's part |
 
 ## Open
 
 | Open | Decides it |
 |---|---|
 | Every number: a first value | trying each on the unit |
-| The jog that picks a search's speed; the keys that move a loop's end; the numbers as settings | [deck-rest.md](deck-rest.md#a-searchs-speed) |
+| The keys that move a loop's end; the numbers as settings | [deck-rest.md](deck-rest.md#a-loops-end-by-the-search-keys) |
