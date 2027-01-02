@@ -135,10 +135,16 @@ pub const Browser = extern struct {
         }
     }
 
-    /// The chosen file into a deck: nothing on a folder or among the sources.
+    /// The chosen row where it is a file, which `load` takes: none on a folder or among the
+    /// sources. It says nothing of whether the browser is shown, which is the model's.
+    pub fn file(browser: *const Browser) ?u8 {
+        const row = browser.chosen() orelse return null;
+        return if (browser.listing.inside and !Listing.has(browser.listing.opens, row)) row else null;
+    }
+
+    /// The chosen file into a deck.
     pub fn load(browser: *Browser, deck: u8, effects: *Effects) void {
-        const row = browser.chosen() orelse return;
-        if (!browser.listing.inside or Listing.has(browser.listing.opens, row)) return;
+        const row = browser.file() orelse return;
         effects.add(.asked(.load, .{ .generation = browser.listing.generation, .row = row, .deck = deck }));
     }
 
@@ -148,3 +154,23 @@ pub const Browser = extern struct {
         browser.pending = true;
     }
 };
+
+test "the chosen file: a row of a folder that is none, and no row among the sources, while a page is awaited, or of a page that is empty or cannot be chosen from" {
+    const in_folder: Listing = .{ .generation = 4, .count = 3, .opens = 0b001, .ready = true, .inside = true };
+    var browser: Browser = .{ .listing = in_folder, .selected = 2 };
+    try std.testing.expectEqual(@as(?u8, 2), browser.file());
+    browser.selected = 0;
+    try std.testing.expectEqual(@as(?u8, null), browser.file());
+    browser.selected = 2;
+    browser.pending = true;
+    try std.testing.expectEqual(@as(?u8, null), browser.file());
+    browser.pending = false;
+    // a source that cannot be entered is no file for that
+    browser.listing.inside = false;
+    try std.testing.expectEqual(@as(?u8, null), browser.file());
+    browser.listing = in_folder;
+    browser.listing.ready = false;
+    try std.testing.expectEqual(@as(?u8, null), browser.file());
+    browser = .{ .listing = .{ .generation = 5, .ready = true, .inside = true } };
+    try std.testing.expectEqual(@as(?u8, null), browser.file());
+}
