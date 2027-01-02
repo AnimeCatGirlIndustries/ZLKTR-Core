@@ -221,9 +221,9 @@ fn ByKey(comptime which: enum { path, audio }) type {
     };
 }
 
-/// The orders, each by what its name says. Rows alike in that go by the second, and alike in
+/// The orders that a store has, each by what its name says. Rows alike in that go by the second, and alike in
 /// both by their uids. A row with none comes last.
-const Order = enum {
+pub const Order = enum {
     title,
     artist,
     album,
@@ -231,16 +231,15 @@ const Order = enum {
     tempo,
     path,
 
-    fn of(column: Column) ?Order {
-        return switch (column) {
-            .by_title => .title,
-            .by_artist => .artist,
-            .by_album => .album,
-            .by_genre => .genre,
-            .by_tempo => .tempo,
-            .by_path => .path,
-            else => null,
+    fn column(self: Order) Column {
+        return switch (self) {
+            inline else => |is| @field(Column, "by_" ++ @tagName(is)),
         };
+    }
+
+    fn of(wanted: Column) ?Order {
+        for (std.enums.values(Order)) |is| if (is.column() == wanted) return is;
+        return null;
     }
 };
 
@@ -336,20 +335,26 @@ pub const Store = struct {
 
     /// The track's row, null where the store has none.
     pub fn byUid(self: *const Store, source: anytype, uid: ids.Uid) Table.ReadError!?u32 {
-        const at = try self.firstNotBelow(source, .uid, uid.value());
-        if (at == self.table.rows) return null;
-        return if (try self.table.number(source, .uid, at) == uid.value()) at else null;
+        return self.firstOf(source, .uid, uid.value());
     }
 
     /// The tracks of a file, by its folder and its path: one, or more where a person made more.
+    /// `path` is read again by each `next`, and lives as long as what is given back.
     pub fn byPath(self: *const Store, source: anytype, root: u32, path: []const u8) Table.ReadError!Matches {
         const hash = pathHash(root, path);
-        return .{ .key = hash, .at = try self.firstNotBelow(source, .path_hash, hash), .of = .{ .path = .{ .root = root, .path = path } } };
+        return .{ .key = hash, .at = try self.firstOf(source, .path_hash, hash) orelse self.table.rows, .of = .{ .path = .{ .root = root, .path = path } } };
     }
 
     /// The tracks whose file has that audio.
     pub fn byAudio(self: *const Store, source: anytype, key: ids.AudioKey) Table.ReadError!Matches {
-        return .{ .key = key.value(), .at = try self.firstNotBelow(source, .audio_sorted, key.value()), .of = .audio };
+        return .{ .key = key.value(), .at = try self.firstOf(source, .audio_sorted, key.value()) orelse self.table.rows, .of = .audio };
+    }
+
+    /// The rows of an order from place `from` on, as many as `out` holds, in one read. Those
+    /// places are below the count of rows. A row that the store has not is `Malformed`.
+    pub fn order(self: *const Store, source: anytype, which: Order, from: u32, out: []u32) Table.ReadError!void {
+        try self.table.numbers(u32, source, which.column(), from, out);
+        for (out) |row| if (row >= self.table.rows) return error.Malformed;
     }
 
     /// The rows found, one a call, `matches_most` at the most.
@@ -366,7 +371,8 @@ pub const Store = struct {
                 .path => .{ .path_hash, .path_row },
             };
             while (self.at < table.rows and self.seen < constants.matches_most) {
-                if (try table.number(source, keys, self.at) != self.key) return null;
+                // the first was found by its key
+                if (self.seen != 0 and try table.number(source, keys, self.at) != self.key) return null;
                 const row = try table.number(source, rows, self.at) orelse return null;
                 self.at += 1;
                 self.seen += 1;
@@ -396,12 +402,13 @@ pub const Store = struct {
         return true;
     }
 
-    /// The first row of a sorted column whose key is not below `wanted`, or the count of rows.
-    /// The keys are hashes or random, so lie evenly, and the first read is made where the
-    /// wanted one is to be expected: in a library of 50,000 it is mostly the last too. After
-    /// three of those the rest is halved, so a store that lies evenly or not costs at most
-    /// three reads and the halvings.
-    fn firstNotBelow(self: *const Store, source: anytype, column: Column, wanted: u64) Table.ReadError!u32 {
+    /// The first row of a sorted column whose key is `wanted`, null where none is.
+    /// Uids and hashes lie evenly, so the first read is made where the wanted one is to be
+    /// expected: in a library of 50,000 it is mostly the last too. Tracks with no audio share
+    /// the greatest key, and the more of them there are the more reads an audio takes. After
+    /// three of those the rest is halved, so a search costs at most three reads and the
+    /// halvings, however the keys lie.
+    fn firstOf(self: *const Store, source: anytype, column: Column, wanted: u64) Table.ReadError!?u32 {
         // every key before `low` is below it, and none from `high` on is
         var low: u32 = 0;
         var high: u32 = self.table.rows;
@@ -425,9 +432,13 @@ pub const Store = struct {
             } else if (keys[count - 1] < wanted) {
                 low = from + count;
                 least = keys[count - 1];
-            } else return from + @as(u32, @intCast(std.sort.partitionPoint(u64, keys, wanted, isBelow)));
+            } else {
+                const at = std.sort.partitionPoint(u64, keys, wanted, isBelow);
+                return if (keys[at] == wanted) from + @as(u32, @intCast(at)) else null;
+            }
         }
-        return low;
+        // the one at `high` was read, but where that is the end
+        return if (low < self.table.rows and greatest == wanted) low else null;
     }
 
     fn isBelow(wanted: u64, key: u64) bool {
@@ -443,10 +454,16 @@ const Memory = struct {
     bytes: []const u8,
     reads: u32 = 0,
     asked: u64 = 0,
+    /// Where the file is in `bytes`, for a test that asks whether any read went past it.
+    file: ?units.Span = null,
+    outside: bool = false,
 
     pub fn readAt(self: *Memory, offset: u64, buffer: []u8) error{ReadFailed}!usize {
         self.reads += 1;
         self.asked += buffer.len;
+        if (self.file) |file| if (offset < file.offset or offset + buffer.len > file.offset + file.len) {
+            self.outside = true;
+        };
         if (offset >= self.bytes.len) return 0;
         const n = @min(buffer.len, self.bytes.len - @as(usize, @intCast(offset)));
         @memcpy(buffer[0..n], self.bytes[@intCast(offset)..][0..n]);
@@ -576,6 +593,36 @@ test "what is not in it is not found: another folder, a path cut or longer, anot
     try testing.expectEqual(null, try matches.next(&bare, &empty));
 }
 
+test "an order is read by its places, and a row that the store has not is refused" {
+    var out = try written(&few);
+    defer out.list.deinit(testing.allocator);
+    var source: Memory = .{ .bytes = out.list.items };
+    const store = try opened(&source);
+    // as tools/store_vectors.py has them
+    const wanted = [_]struct { Order, [few.len]u32 }{
+        .{ .title, .{ 3, 0, 1, 4, 2 } },
+        .{ .artist, .{ 0, 1, 3, 4, 2 } },
+        .{ .tempo, .{ 1, 0, 3, 4, 2 } },
+        .{ .path, .{ 0, 1, 4, 3, 2 } },
+    };
+    for (wanted) |is| {
+        var rows: [few.len]u32 = undefined;
+        try store.order(&source, is[0], 0, &rows);
+        try testing.expectEqualSlices(u32, &is[1], &rows);
+        try store.order(&source, is[0], 3, rows[0..2]);
+        try testing.expectEqualSlices(u32, is[1][3..], rows[0..2]);
+    }
+    for (std.enums.values(Order)) |which| for ([_]u32{ few.len, std.math.maxInt(u32) }) |bad| {
+        const at: usize = @intCast(store.table.places.get(which.column()).values + 4);
+        const was = out.list.items[at..][0..4].*;
+        defer out.list.items[at..][0..4].* = was;
+        std.mem.writeInt(u32, out.list.items[at..][0..4], bad, .little);
+        var rows: [2]u32 = undefined;
+        try testing.expectError(error.Malformed, store.order(&source, which, 0, &rows));
+        try store.order(&source, which, 2, &rows);
+    };
+}
+
 test "a path of one hash and other bytes is passed over, and no more than matches_most are gone through" {
     var rows: [constants.matches_most + 6]Row = undefined;
     for (&rows, 1..) |*row, uid| row.* = .{ .uid = .from(uid), .root = 0, .path = "one.wav", .file_bytes = 1, .stamp = 1, .audio = .{ .key = .from(9), .rate_hz = 44_100, .frames = 1, .skip = 0, .format = "wav", .bits = 16 } };
@@ -603,8 +650,8 @@ test "the first of many rows with one key is found, where the read that meets th
     defer out.list.deinit(testing.allocator);
     var source: Memory = .{ .bytes = out.list.items };
     const store = try opened(&source);
-    for ([_]struct { u64, u32 }{ .{ 0, 0 }, .{ 1, 0 }, .{ 2, 300 }, .{ 1 << 63, 300 }, .{ (1 << 63) + 1, 1200 }, .{ std.math.maxInt(u64), 1200 } }) |is|
-        try testing.expectEqual(is[1], try store.firstNotBelow(&source, .audio_sorted, is[0]));
+    for ([_]struct { u64, ?u32 }{ .{ 0, null }, .{ 1, 0 }, .{ 2, null }, .{ 1 << 63, 300 }, .{ (1 << 63) + 1, null }, .{ std.math.maxInt(u64) - 1, null }, .{ std.math.maxInt(u64), 1200 } }) |is|
+        try testing.expectEqual(is[1], try store.firstOf(&source, .audio_sorted, is[0]));
 }
 
 test "a row is found in a few reads, and in no more than the halvings where the keys lie unevenly" {
@@ -620,25 +667,34 @@ test "a row is found in a few reads, and in no more than the halvings where the 
         .path = try std.fmt.allocPrint(arena.allocator(), "music/{d}.flac", .{n}),
         .file_bytes = n,
         .stamp = 1,
-        .audio = .{ .key = .from(std.hash.int(@as(u64, n))), .rate_hz = 44_100, .frames = n, .skip = 0, .format = "flac", .bits = 16 },
+        // one in twenty has none, and those share the greatest key
+        .audio = if (n % 20 == 0) null else .{ .key = .from(std.hash.int(@as(u64, n))), .rate_hz = 44_100, .frames = n, .skip = 0, .format = "flac", .bits = 16 },
     };
     var out = try written(rows);
     defer out.list.deinit(testing.allocator);
     var source: Memory = .{ .bytes = out.list.items };
     const store = try opened(&source);
+    const most = 3 + std.math.log2_int_ceil(u32, count / constants.keys_read) + 1;
     var total: u32 = 0;
     for (0..1000) |i| {
         const n: u32 = @intCast(i * 20 + i % 20);
         source.reads = 0;
         try testing.expectEqual(n, try store.byUid(&source, rows[n].uid));
-        try testing.expect(source.reads <= 3 + std.math.log2_int_ceil(u32, count / constants.keys_read) + 1 + 1);
+        try testing.expect(source.reads <= most);
         source.reads = 0;
-        _ = try store.firstNotBelow(&source, .path_hash, pathHash(0, rows[n].path));
+        _ = (try store.firstOf(&source, .path_hash, pathHash(0, rows[n].path))).?;
         total += source.reads;
         var matches = try store.byPath(&source, 0, rows[n].path);
         try testing.expectEqual(n, try matches.next(&store, &source));
-        var same = try store.byAudio(&source, rows[n].audio.?.key);
-        try testing.expectEqual(n, try same.next(&store, &source));
+        if (rows[n].audio) |audio| {
+            source.reads = 0;
+            var same = try store.byAudio(&source, audio.key);
+            try testing.expect(source.reads <= most);
+            // the row alone, as its key was met in the search
+            source.reads = 0;
+            try testing.expectEqual(n, try same.next(&store, &source));
+            try testing.expectEqual(2, source.reads);
+        }
         try testing.expectEqual(null, try store.byUid(&source, .from(rows[n].uid.value() + 1)));
     }
     try testing.expect(total < 1100);
@@ -647,18 +703,29 @@ test "a row is found in a few reads, and in no more than the halvings where the 
 test "a store that is changed anywhere gives other values or an error, in no more reads" {
     var out = try written(&few);
     defer out.list.deinit(testing.allocator);
-    const bytes = out.list.items;
+    // inside a larger file, so that a read past its end finds bytes
+    const held = try testing.allocator.alloc(u8, out.list.items.len + 2000);
+    defer testing.allocator.free(held);
+    @memset(held, 0x5A);
+    const file: units.Span = .{ .offset = 1000, .len = out.list.items.len };
+    const bytes = held[1000..][0..out.list.items.len];
+    @memcpy(bytes, out.list.items);
+    const scratch = try testing.allocator.create([metadata_bytes]u8);
+    defer testing.allocator.destroy(scratch);
     for (0..bytes.len) |at| {
         const was = bytes[at];
         defer bytes[at] = was;
         bytes[at] = was ^ ([_]u8{ 1, 0x80, 0xFF })[at % 3];
-        var source: Memory = .{ .bytes = bytes };
-        const store = opened(&source) catch continue;
+        var source: Memory = .{ .bytes = held, .file = file };
+        defer testing.expect(!source.outside) catch @panic("read outside the file");
+        const store = Store.open(&source, file, scratch) catch continue;
         source.reads = 0;
         _ = store.byUid(&source, few[3].uid) catch {};
         var matches = store.byPath(&source, few[1].root, few[1].path) catch continue;
         for (0..3) |_| _ = matches.next(&store, &source) catch break;
         for (0..@min(store.table.rows, 5)) |row| _ = store.entry(&source, .whole, @intCast(row)) catch {};
+        var places: [5]u32 = undefined;
+        store.order(&source, .title, 0, places[0..@min(store.table.rows, 5)]) catch {};
         try testing.expect(source.reads < 200);
     }
 }

@@ -5,7 +5,7 @@ which checked the vectors below with a second implementation written from this t
 Once a drive is written with it, it does not change.
 
 **Its rule is number 1**: the regions, the windows and the hash below. The number is stored wherever keys are: once in a library's database, once in its
-[store](store.md#the-columns-built), by its layout in the head of each [entry of a pack](pack.md#an-entry), and in each [reference to a track](tracks.md#a-reference-to-a-track). Keys of two rules are never compared. A later rule gets the next number, and every key is then made again.
+[store](store.md#the-columns-built), by the name of its form, by its layout in the head of each [entry of a pack](pack.md#an-entry), and in each [reference to a track](tracks.md#a-reference-to-a-track). Keys of two rules are never compared. A later rule gets the next number, and every key is then made again.
 No program stores a key yet.
 
 ## What it is

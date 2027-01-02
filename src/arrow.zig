@@ -104,8 +104,10 @@ pub fn Table(comptime Field: type) type {
 
         /// Counts what `values` has. `values` gives the same, asked any number of times, by
         /// `number(field, row) ?u64` and `text(field, row) ?[]const u8`; null for none, which
-        /// only a column that may be absent has. A number fits its column.
+        /// only a column that may be absent has. A number fits its column. `TooLong`: more rows
+        /// than `rows_most`, or a column whose texts are 2 GiB or more, which no reader opens.
         pub fn measure(values: anytype, rows: u32) error{TooLong}!Sizes {
+            if (rows > constants.rows_most) return error.TooLong;
             var sizes: Sizes = .{ .rows = rows, .absent = .initFill(0), .body = .initFill(0) };
             for (fields) |field| {
                 const column = field.column();
@@ -131,7 +133,12 @@ pub fn Table(comptime Field: type) type {
         /// another refuses it. `sizes` is what `measure` gave of the same values. `scratch` is
         /// at least `constants.arrow.metadata_bytes`, and is not kept.
         /// Gives how many bytes the file has.
-        pub fn write(sink: anytype, values: anytype, sizes: *const Sizes, form: []const u8, scratch: *[constants.metadata_bytes]u8) !u64 {
+        pub fn write(sink: anytype, values: anytype, sizes: *const Sizes, comptime form: []const u8, scratch: *[constants.metadata_bytes]u8) !u64 {
+            comptime {
+                var names: usize = 0;
+                for (fields) |field| names += @tagName(field).len;
+                if (roomOf(fields.len, names, form.len) > constants.metadata_bytes) @compileError("the columns' names and the form's do not fit a file's head");
+            }
             var out: Out(@TypeOf(sink)) = .{ .sink = sink };
             try out.put(mark ++ [_]u8{ 0, 0 });
 
@@ -278,7 +285,7 @@ pub fn Table(comptime Field: type) type {
             Malformed,
         };
 
-        /// Finds where each column lies, in two or three reads. `file` is where the Arrow file's
+        /// Finds where each column lies, in three reads. `file` is where the Arrow file's
         /// bytes are in `source`. `scratch` is not kept. A column that the file has and the enum
         /// has not is passed over.
         pub fn open(source: anytype, file: Span, form: []const u8, scratch: *[constants.metadata_bytes]u8) OpenError!Self {
@@ -287,13 +294,14 @@ pub fn Table(comptime Field: type) type {
             try readAll(source, file.offset + file.len - tail_bytes, &tail);
             if (!std.mem.eql(u8, tail[4..], mark)) return error.Malformed;
             const footer_bytes = std.mem.readInt(u32, tail[0..4], .little);
-            if (footer_bytes > scratch.len) return error.AnotherForm;
             if (footer_bytes > file.len - batch_at - tail_bytes) return error.Malformed;
+            if (footer_bytes > scratch.len) return error.AnotherForm;
             const footer_at = file.len - tail_bytes - footer_bytes;
             try readAll(source, file.offset + footer_at, scratch[0..footer_bytes]);
 
             // which buffers are a column's, by the schema's order
-            var first: std.enums.EnumArray(Field, ?u16) = .initFill(null);
+            const First = struct { column: u16, buffer: u16 };
+            var first: std.enums.EnumArray(Field, ?First) = .initFill(null);
             var buffers: u16 = 0;
             var columns: u16 = 0;
             const block = block: {
@@ -314,7 +322,7 @@ pub fn Table(comptime Field: type) type {
                     if (std.meta.stringToEnum(Field, name)) |wanted| {
                         if (first.get(wanted) != null) return error.Malformed;
                         if (holds != wanted.column().holds) return error.AnotherForm;
-                        first.set(wanted, buffers);
+                        first.set(wanted, .{ .column = columns, .buffer = buffers });
                     }
                     buffers += if (holds.width() == null) 3 else 2;
                     columns += 1;
@@ -328,15 +336,17 @@ pub fn Table(comptime Field: type) type {
                     .body = try flat.at(u64, blocks.at + 16),
                 };
             };
-            if (block.metadata > scratch.len) return error.AnotherForm;
             if (block.metadata < prefix_bytes or block.at > footer_at or block.metadata > footer_at - block.at or
                 block.body > footer_at - block.at - block.metadata) return error.Malformed;
+            if (block.metadata > scratch.len) return error.AnotherForm;
 
             try readAll(source, file.offset + block.at, scratch[0..block.metadata]);
             if (!std.mem.eql(u8, scratch[0..4], end_of_stream[0..4])) return error.Malformed;
             const flat: Flat = .{ .bytes = scratch[prefix_bytes..block.metadata] };
             const message_at = try flat.ref(0);
+            if (try flat.int(u16, message_at, 0, 0) != version_5) return error.AnotherForm;
             if (try flat.int(u8, message_at, 1, 0) != header_batch) return error.Malformed;
+            if (try flat.int(u64, message_at, 3, 0) != block.body) return error.Malformed;
             const batch = try flat.child(message_at, 2) orelse return error.Malformed;
             if (try flat.slot(batch, 3) != null) return error.AnotherForm; // compressed
             const rows = try flat.int(u64, batch, 0, 0);
@@ -348,13 +358,19 @@ pub fn Table(comptime Field: type) type {
             var self: Self = .{ .rows = @intCast(rows), .places = undefined };
             const body: Span = .{ .offset = file.offset + block.at + block.metadata, .len = block.body };
             for (fields) |field| {
-                const from = spans.at + 16 * @as(u32, first.get(field).?);
+                const is = first.get(field).?;
+                const node = nodes.at + 16 * @as(u32, is.column);
+                if (try flat.at(u64, node) != rows) return error.Malformed;
+                const from = spans.at + 16 * @as(u32, is.buffer);
                 const present = try flat.span(from, body);
                 const values = try flat.span(from + 16, body);
                 const width = field.column().holds.width();
                 const least = if (width) |w| rows * w else (rows + 1) * 4;
                 if (values.len < least) return error.Malformed;
-                if (present.len != 0) {
+                if (present.len == 0) {
+                    // rows with none, and no word of which they are
+                    if (try flat.at(u64, node + 8) != 0) return error.Malformed;
+                } else {
                     if (!field.column().absent) return error.AnotherForm;
                     if (present.len < std.math.divCeil(u64, rows, 8) catch unreachable) return error.Malformed;
                 }
@@ -388,7 +404,9 @@ pub fn Table(comptime Field: type) type {
         }
 
         /// A column's numbers from row `from` on, as many as `out` holds, in one read. Those rows
-        /// are below `rows`, and a row with none reads 0. `T` is the column's own.
+        /// are below `rows`, and a row with none reads 0. `T` is the column's own. What the
+        /// numbers say is the file's word: one that is a row's is to be held to `rows` before
+        /// it is given to a call here.
         pub fn numbers(self: *const Self, comptime T: type, source: anytype, field: Field, from: u32, out: []T) ReadError!void {
             std.debug.assert(field.column().holds.width().? == @sizeOf(T));
             std.debug.assert(from <= self.rows and out.len <= self.rows - from);
@@ -410,7 +428,8 @@ pub fn Table(comptime Field: type) type {
             return .{ .offset = place.body.offset + from, .len = to - from };
         }
 
-        /// One text in `out`, which is as long as it, or longer: a slice of `out`.
+        /// One text in `out`, which is as long as it, or longer: a slice of `out`. In a damaged
+        /// file a text may be no UTF-8.
         pub fn text(self: *const Self, source: anytype, field: Field, row: u32, out: []u8) (ReadError || error{TooLong})!?[]const u8 {
             const lies = try self.textAt(source, field, row) orelse return null;
             if (lies.len > out.len) return error.TooLong;
@@ -456,8 +475,14 @@ fn Out(comptime Sink: type) type {
     };
 }
 
+/// The most bytes of a schema, or of a batch's head, with what goes round them: of so many
+/// columns, with that many bytes in all their names and in the form's.
+fn roomOf(columns: usize, names: usize, form: usize) usize {
+    return 256 + form + names + 128 * columns;
+}
+
 /// A FlatBuffers value made from its front: a table before what it points to. Its room is
-/// `metadata_bytes`, which holds the most columns with the longest names (checked below).
+/// `metadata_bytes`, which `roomOf` is held to as a table is compiled.
 const Builder = struct {
     buf: []u8,
     len: u32 = 0,
@@ -630,6 +655,7 @@ const Flat = struct {
 
     fn hasForm(self: Flat, schema: u32, form: []const u8) Error!bool {
         const pairs = try self.vector(schema, 2, 4) orelse return false;
+        if (pairs.count > constants.columns_most) return false;
         for (0..pairs.count) |i| {
             const pair = try self.ref(pairs.at + 4 * @as(u32, @intCast(i)));
             const key = try self.text(pair, 0) orelse continue;
@@ -642,7 +668,7 @@ const Flat = struct {
     fn span(self: Flat, from: u32, body: Span) Error!Span {
         const offset = try self.at(u64, from);
         const len = try self.at(u64, @as(u64, from) + 8);
-        if (offset > body.len or len > body.len - offset) return error.Malformed;
+        if (offset % align_bytes != 0 or offset > body.len or len > body.len - offset) return error.Malformed;
         return .{ .offset = body.offset + offset, .len = len };
     }
 };
@@ -699,9 +725,15 @@ const SampleRows = struct {
 const Memory = struct {
     bytes: []const u8,
     reads: u32 = 0,
+    /// Where the file is in `bytes`, for a test that asks whether any read went past it.
+    file: ?Span = null,
+    outside: bool = false,
 
     fn readAt(self: *Memory, offset: u64, buffer: []u8) error{ReadFailed}!usize {
         self.reads += 1;
+        if (self.file) |file| if (offset < file.offset or offset + buffer.len > file.offset + file.len) {
+            self.outside = true;
+        };
         if (offset >= self.bytes.len) return 0;
         const n = @min(buffer.len, self.bytes.len - @as(usize, @intCast(offset)));
         @memcpy(buffer[0..n], self.bytes[@intCast(offset)..][0..n]);
@@ -731,7 +763,9 @@ fn written(rows: u32) !Gathered {
 fn expectSamples(source: *Memory, file: Span, rows: u32) !void {
     const scratch = try testing.allocator.create([constants.metadata_bytes]u8);
     defer testing.allocator.destroy(scratch);
+    source.reads = 0;
     const table = try Samples.open(source, file, sample_form, scratch);
+    try testing.expectEqual(3, source.reads);
     try testing.expectEqual(rows, table.rows);
     const wanted: SampleRows = .{};
     var room: [64]u8 = undefined;
@@ -829,43 +863,235 @@ test "a file cut short or changed anywhere is refused or read, and never past it
         // a file shorter than its row says
         if (Samples.open(&source, .{ .offset = 0, .len = bytes.len }, sample_form, scratch)) |_| return error.TestUnexpectedResult else |_| {}
     }
-    var random: std.Random.DefaultPrng = .init(1);
-    for (0..40_000) |turn| {
-        const at = if (turn < bytes.len * 8) turn / 8 else random.random().uintLessThan(usize, bytes.len);
-        const was = bytes[at];
-        defer bytes[at] = was;
-        bytes[at] = if (turn < bytes.len * 8) was ^ @as(u8, 1) << @intCast(turn % 8) else random.random().int(u8);
-        var source: Memory = .{ .bytes = bytes };
-        const table = Samples.open(&source, .{ .offset = 0, .len = bytes.len }, sample_form, scratch) catch continue;
-        var room: [64]u8 = undefined;
-        for (0..@min(table.rows, 20)) |row| {
-            _ = table.number(&source, .large, @intCast(row)) catch {};
-            _ = table.text(&source, .title, @intCast(row), &room) catch {};
+    // inside a larger file, so that a read past its end finds bytes
+    const held = try testing.allocator.alloc(u8, bytes.len + 2000);
+    defer testing.allocator.free(held);
+    @memset(held, 0x5A);
+    const file: Span = .{ .offset = 1000, .len = bytes.len };
+    const in = held[1000..][0..bytes.len];
+    @memcpy(in, bytes);
+    // each bit, then each number as it might be: none, one, just past what there is, the most
+    const numbers = [_]u64{ 0, 1, 7, bytes.len, bytes.len + 8, std.math.maxInt(i32), std.math.maxInt(u32) - 7, std.math.maxInt(u32), 1 << 63, std.math.maxInt(u64) - 7, std.math.maxInt(u64) };
+    for (0..bytes.len * 8 + bytes.len / 4 * numbers.len * 2) |turn| {
+        @memcpy(in, bytes);
+        if (turn < bytes.len * 8) in[turn / 8] ^= @as(u8, 1) << @intCast(turn % 8) else {
+            const n = turn - bytes.len * 8;
+            const at = n / (numbers.len * 2) * 4;
+            var le: [8]u8 = undefined;
+            std.mem.writeInt(u64, &le, numbers[n / 2 % numbers.len], .little);
+            const wide: usize = if (n % 2 == 0) 4 else 8;
+            const part = in[at..@min(at + wide, in.len)];
+            @memcpy(part, le[0..part.len]);
         }
+        var source: Memory = .{ .bytes = held, .file = file };
+        defer testing.expect(!source.outside) catch @panic("read outside the file");
+        const table = Samples.open(&source, file, sample_form, scratch) catch continue;
+        var room: [64]u8 = undefined;
+        for (0..@min(table.rows, 20)) |row| for (std.enums.values(Sample)) |field| {
+            if (field.column().holds.width() != null)
+                _ = table.number(&source, field, @intCast(row)) catch {}
+            else
+                _ = table.text(&source, field, @intCast(row), &room) catch {};
+        };
     }
 }
 
-test "the most columns, each with a long name, fit the room" {
-    const names = comptime names: {
-        @setEvalBranchQuota(100_000);
-        var list: [constants.columns_most][]const u8 = undefined;
-        for (&list, 0..) |*name, i| name.* = std.fmt.comptimePrint("a_column_name_that_is_long_{d:0>3}", .{i});
-        break :names list;
-    };
-    // as a schema's own table is made: a list, its two strings and its type, of text, a column
-    var buf: [constants.metadata_bytes]u8 = undefined;
-    var b: Builder = .{ .buf = &buf };
-    const schema = b.table(b.hold(), &.{ .none, .ref });
-    b.list(schema[1], names.len);
-    const first = b.len;
-    for (names) |_| b.int(u32, 0);
-    for (names, 0..) |name, i| {
-        const table = b.table(first + 4 * @as(u32, @intCast(i)), &.{ .ref, .{ .int8 = 1 }, .{ .int8 = type_utf8 }, .ref, .none, .ref });
-        b.string(table[0], name);
-        _ = b.table(table[3], &.{.{ .int32 = 64 }});
-        b.list(table[5], 0);
+/// A written file with its heads' places found, to change one thing in.
+const Changed = struct {
+    bytes: []u8,
+    footer: Flat,
+    footer_at: u32,
+    batch_at: u32,
+
+    fn of(bytes: []u8) !Changed {
+        const len = std.mem.readInt(u32, bytes[bytes.len - tail_bytes ..][0..4], .little);
+        const at: u32 = @intCast(bytes.len - tail_bytes - len);
+        var self: Changed = .{ .bytes = bytes, .footer = .{ .bytes = bytes[at..][0..len] }, .footer_at = at, .batch_at = undefined };
+        self.batch_at = @intCast(try self.footer.at(u64, (try self.footer.vector(try self.footer.ref(0), 3, 24)).?.at));
+        return self;
     }
-    // and a batch's head: a node and three buffers a column
-    try testing.expect(b.done().len + 1024 < constants.metadata_bytes);
-    try testing.expect(constants.columns_most * 16 * 4 + 1024 < constants.metadata_bytes);
+    fn batch(self: *const Changed) Flat {
+        return .{ .bytes = self.bytes[self.batch_at + prefix_bytes .. self.footer_at] };
+    }
+    fn set(self: *const Changed, comptime T: type, at: usize, value: T) void {
+        std.mem.writeInt(T, self.bytes[at..][0..@sizeOf(T)], value, .little);
+    }
+    /// A table's field of its own gets the place of another of its fields.
+    fn give(self: *const Changed, flat: Flat, table: u32, index: u16, of_index: u16) !void {
+        const base = @intFromPtr(flat.bytes.ptr) - @intFromPtr(self.bytes.ptr);
+        const back: i32 = @bitCast(try flat.at(u32, table));
+        const places: u32 = @intCast(@as(i64, table) - back);
+        self.set(u16, base + places + 4 + 2 * index, try flat.at(u16, places + 4 + 2 * of_index));
+    }
+};
+
+/// What another writer's files do not show: those have a signed column and a compressed body.
+const Change = enum {
+    end_mark,
+    footer_past_the_file,
+    footer_longer_than_the_room,
+    version,
+    big_endian,
+    dictionaries,
+    columns,
+    column_twice,
+    a_dictionarys_column,
+    a_nested_column,
+    text_for_bytes,
+    two_batches,
+    head_longer_than_the_room,
+    head_short,
+    head_past_the_body,
+    body_past_the_footer,
+    prefix,
+    heads_version,
+    heads_header,
+    heads_body,
+    rows,
+    nodes,
+    buffers,
+    nodes_rows,
+    absent_with_no_word,
+    values_short,
+    present_short,
+    present_where_none_is_absent,
+    a_buffer_off_its_boundary,
+    a_text_past_the_body,
+
+    fn wanted(self: Change) anyerror {
+        return switch (self) {
+            .footer_longer_than_the_room, .version, .big_endian, .dictionaries, .columns, .a_dictionarys_column, .a_nested_column, .text_for_bytes, .two_batches, .head_longer_than_the_room, .heads_version, .rows, .present_where_none_is_absent => error.AnotherForm,
+            else => error.Malformed,
+        };
+    }
+
+    fn make(self: Change, in: *const Changed) !void {
+        const end = in.bytes.len;
+        const f = in.footer;
+        const footer = try f.ref(0);
+        const schema = (try f.child(footer, 1)).?;
+        const columns = (try f.vector(schema, 1, 4)).?;
+        const block = in.footer_at + (try f.vector(footer, 3, 24)).?.at;
+        const b = in.batch();
+        const head = try b.ref(0);
+        const batch = (try b.child(head, 2)).?;
+        const heads = in.batch_at + prefix_bytes;
+        const node = heads + (try b.vector(batch, 1, 16)).?.at;
+        const spans = heads + (try b.vector(batch, 2, 16)).?.at;
+        // the columns in the enum's order: uid, small, middle, large, title, path
+        const column = struct {
+            fn at(flat: Flat, list: Flat.List, which: Sample) !u32 {
+                return flat.ref(list.at + 4 * @as(u32, @backingInt(which)));
+            }
+        }.at;
+        switch (self) {
+            .end_mark => in.bytes[end - 1] = '2',
+            .footer_past_the_file => in.set(u32, end - tail_bytes, std.math.maxInt(u32)),
+            .footer_longer_than_the_room => in.set(u32, end - tail_bytes, constants.metadata_bytes + 8),
+            .version => in.set(u16, in.footer_at + (try f.slot(footer, 0)).?, 3),
+            .big_endian => try in.give(f, schema, 0, 1),
+            .dictionaries => in.set(u32, in.footer_at + (try f.child(footer, 2)).?, 1),
+            .columns => in.set(u32, in.footer_at + columns.at - 4, constants.columns_most + 1),
+            .column_twice => in.bytes[in.footer_at + (try f.child(try column(f, columns, .large), 0)).? + 4 ..][0..5].* = "small".*,
+            .a_dictionarys_column => try in.give(f, try column(f, columns, .middle), 4, 0),
+            .a_nested_column => in.set(u32, in.footer_at + (try f.child(try column(f, columns, .middle), 5)).?, 1),
+            .text_for_bytes => in.set(u8, in.footer_at + (try f.slot(try column(f, columns, .path), 2)).?, type_utf8),
+            .two_batches => in.set(u32, block - 4, 2),
+            .head_longer_than_the_room => {
+                in.set(u32, block + 8, constants.metadata_bytes + 8);
+                in.set(u64, block + 16, 0);
+            },
+            .head_short => in.set(u32, block + 8, prefix_bytes - 1),
+            .head_past_the_body => in.set(u64, block, in.footer_at + 1),
+            .body_past_the_footer => in.set(u64, block + 16, try f.at(u64, block - in.footer_at + 16) + 9),
+            .prefix => in.bytes[in.batch_at + 3] = 0,
+            .heads_version => in.set(u16, heads + (try b.slot(head, 0)).?, 3),
+            .heads_header => in.set(u8, heads + (try b.slot(head, 1)).?, header_schema),
+            .heads_body => in.set(u64, heads + (try b.slot(head, 3)).?, 8),
+            .rows => in.set(u64, heads + (try b.slot(batch, 0)).?, constants.rows_most + 1),
+            .nodes => in.set(u32, node - 4, 5),
+            .buffers => in.set(u32, spans - 4, 13),
+            .nodes_rows => in.set(u64, node + 16 * 2, 8),
+            .absent_with_no_word => in.set(u64, node + 16 * 2 + 8, 1),
+            .values_short => in.set(u64, spans + 16 * 1 + 8, 71),
+            .present_short => in.set(u64, spans + 16 * 2 + 8, 1),
+            .present_where_none_is_absent => in.set(u64, spans + 16 * 0 + 8, 8),
+            .a_buffer_off_its_boundary => in.set(u64, spans + 16 * 1, 4),
+            .a_text_past_the_body => in.set(u64, spans + 16 * 10 + 8, 1 << 40),
+        }
+    }
+};
+
+test "one thing in a file's heads changed: each has its refusal" {
+    // rows enough that a head longer than the room lies inside the file all the same
+    var out = try written(5000);
+    defer out.list.deinit(testing.allocator);
+    var few = try written(9);
+    defer few.list.deinit(testing.allocator);
+    const scratch = try testing.allocator.create([constants.metadata_bytes]u8);
+    defer testing.allocator.destroy(scratch);
+    for (std.enums.values(Change)) |change| {
+        const from = switch (change) {
+            .footer_longer_than_the_room, .head_longer_than_the_room => out.list.items,
+            else => few.list.items,
+        };
+        const bytes = try testing.allocator.dupe(u8, from);
+        defer testing.allocator.free(bytes);
+        const in: Changed = try .of(bytes);
+        try change.make(&in);
+        var source: Memory = .{ .bytes = bytes };
+        testing.expectError(change.wanted(), Samples.open(&source, .{ .offset = 0, .len = bytes.len }, sample_form, scratch)) catch |err| {
+            std.debug.print("{t}\n", .{change});
+            return err;
+        };
+    }
+}
+
+/// One column of texts, each of `len` bytes.
+const Long = struct {
+    bytes: []const u8,
+    const Only = enum {
+        text,
+        pub fn column(_: Only) Column {
+            return .{ .holds = .bytes };
+        }
+    };
+    pub fn number(_: Long, _: Only, _: u32) ?u64 {
+        unreachable;
+    }
+    pub fn text(self: Long, _: Only, _: u32) ?[]const u8 {
+        return self.bytes;
+    }
+};
+
+test "too much is refused before a byte is written, a text longer than what is gathered is written whole, and one longer than its room is said" {
+    try testing.expectError(error.TooLong, Samples.measure(SampleRows{}, constants.rows_most + 1));
+    const Longs = Table(Long.Only);
+    // its bytes are never read: only how many there are
+    const huge = @as([*]const u8, @ptrFromInt(8))[0 .. 1 << 30];
+    try testing.expectError(error.TooLong, Longs.measure(Long{ .bytes = huge }, 2));
+    _ = try Longs.measure(Long{ .bytes = huge[0 .. (1 << 30) - 1] }, 2);
+
+    var bytes: [5000]u8 = undefined;
+    for (&bytes, 0..) |*b, i| b.* = @truncate(i * 7 + i / 256);
+    const values: Long = .{ .bytes = &bytes };
+    const scratch = try testing.allocator.create([constants.metadata_bytes]u8);
+    defer testing.allocator.destroy(scratch);
+    var out: Gathered = .{};
+    defer out.list.deinit(testing.allocator);
+    _ = try Longs.write(&out, values, &try Longs.measure(values, 3), sample_form, scratch);
+    var source: Memory = .{ .bytes = out.list.items };
+    const table = try Longs.open(&source, .{ .offset = 0, .len = out.list.items.len }, sample_form, scratch);
+    var room: [5000]u8 = undefined;
+    for (0..3) |row| try testing.expectEqualSlices(u8, &bytes, (try table.text(&source, .text, @intCast(row), &room)).?);
+    try testing.expectError(error.TooLong, table.text(&source, .text, 1, room[0..4999]));
+}
+
+test "the room that a head is said to need holds it, and the most columns with long names fit" {
+    const scratch = try testing.allocator.create([constants.metadata_bytes]u8);
+    defer testing.allocator.destroy(scratch);
+    const sizes = try Samples.measure(SampleRows{}, 9);
+    for ([_]u8{ header_schema, header_batch }) |header|
+        try testing.expect(Samples.message(scratch, header, 0, sample_form, &sizes).len + 64 <= roomOf(6, 29, sample_form.len));
+    try testing.expect(roomOf(constants.columns_most, constants.columns_most * 64, 64) <= constants.metadata_bytes);
 }
