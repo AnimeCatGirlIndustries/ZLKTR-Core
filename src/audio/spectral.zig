@@ -75,8 +75,6 @@ pub const Transform = struct {
     /// as 0, and one past 8 times full scale as that, as in the bands.
     pub fn sums(self: *Transform, early: []const [2]f32, late: []const [2]f32) Sums {
         std.debug.assert(early.len + late.len == self.points);
-        // a rate so low that no bin counts
-        if (self.bins == 0) return .{};
         const shift: u5 = @intCast(@as(u32, 32) - std.math.log2_int(u32, self.points));
         const step = points_most / self.points;
         for ([_][]const [2]f32{ early, late }, [_]usize{ 0, early.len }) |run, from| {

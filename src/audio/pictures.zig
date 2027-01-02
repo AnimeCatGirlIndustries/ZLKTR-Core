@@ -99,12 +99,13 @@ pub const Pictures = struct {
         self.rate_hz = rate_hz;
         self.frames = frames;
         self.at = 0;
-        self.number = 0;
-        self.next = 0;
         self.before = 0;
         self.previous = .{};
         self.recent = @splat(.{ 0, 0 });
         self.transform.begin(rate_hz);
+        self.number = 0;
+        // at a rate so low that no bin counts there is no transform to come
+        self.next = if (self.transform.bins == 0) frames else 0;
         self.whole = .{};
         self.small = .{};
         return true;
@@ -371,6 +372,14 @@ test "a rate with no transform begins nothing; a low one, and a long track, do" 
     for ([_]u32{ 1, 79, 8_000, 48_001 }) |rate| {
         var made: Made = .{ .rate = rate };
         for ((try picturesOf(&made, rate, 300, 300))[whole_columns..]) |column| if (rate == 1) try testing.expectEqual(@as(u8, 0), column.value);
+    }
+    // none is made where no bin counts, and at the next rate one each 10 ms, as at any
+    for ([_]u32{ 1, 80, 81 }, [_]u32{ 0, 0, 4_096 * 100 / 81 + 1 }) |rate, transforms| {
+        try testing.expect(pictures.begin(rate, 4_096));
+        pictures.take(&@as([4_096][2]f32, @splat(.{ 0.1, 0.1 })));
+        var out: Both = undefined;
+        pictures.end(out[0..whole_columns], out[whole_columns..]);
+        try testing.expectEqual(transforms, pictures.number);
     }
     // a day at the highest rate: no frame's place passes what it is held in
     try testing.expect(pictures.begin(192_000, 24 * 3_600 * 192_000));
