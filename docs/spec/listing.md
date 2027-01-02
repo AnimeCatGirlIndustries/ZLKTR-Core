@@ -14,17 +14,18 @@ and a drive's entries are written into the same form.
 |---|---|
 | spec:library/finding-a-track#hidden "A name that begins with a dot is never shown and never counted" | `hidden` says which. The caller leaves them out before `add` |
 | spec:library/finding-a-track#by-the-bytes "A player puts names in the order of their bytes" | `Window`'s order, the only one it has |
-| spec:library/finding-a-track#not-a-name "A name that cannot be shown is passed over and counted" | `add` and `next` refuse one; the caller counts |
+| spec:library/finding-a-track#not-a-name "A name that cannot be shown is passed over and counted" | [`isName`](files.md#interfaces) says which, and the caller asks it of each entry and counts: an empty name, `.`, `..`, one with a `/` or too long. A drive's listing gives a name that it cannot carry as an empty one |
 
 ## Interfaces
 
 | Call | Does |
 |---|---|
-| `next(listing, at)` | the entry at a place of a listing's bytes, and the place moved past it. `Malformed` for bytes that are no entry |
+| `next(listing, at)` | the entry at a place of a listing's bytes, and the place moved past it. `Malformed` for bytes that are no entry, or a name that is no text of 9P's: the place stays, and the folder cannot be read |
+| `entryBytes(name_bytes)` | the room that an entry with a name that long takes |
 | `put(into, entry)` | an entry written; null when it does not fit, `Malformed` for a name that is no text of 9P's |
 | `stat(entry, path)` | an entry as 9P sends it |
 | `hidden(name)` | whether it begins with a dot |
-| `Window(shape)` | the names nearest a boundary, as many as its memory holds. Its shape is the program's: names, their text, and the most of both that one listing buffer adds |
+| `Window(shape)` | the names nearest a boundary, as many as its memory holds. Its shape is the program's: names, their text, and the most of both that one listing buffer adds. The text that a buffer adds holds at least one name, and the whole text that and one name more: it does not compile otherwise |
 
 | `Window`'s | |
 |---|---|

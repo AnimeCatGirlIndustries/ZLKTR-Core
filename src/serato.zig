@@ -113,7 +113,7 @@ fn cue(body: []const u8) Error!Entry {
 }
 
 /// A loop's body: a zero, its index, its start and its end; what follows (a colour, a lock,
-/// a name) is not read: docs/spec/serato.md, Gaps.
+/// a name) is not read: docs/spec/serato.md, Open.
 fn loop(body: []const u8) Error!Entry {
     if (body.len < 10) return error.Malformed;
     return .{ .loop = .{

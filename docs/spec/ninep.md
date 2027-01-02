@@ -31,7 +31,7 @@ dialect and nothing added. What is made of the messages is on pages of its own:
 |---|---|
 | `codec.decode(bytes, msize)` | one whole message, whose size field equals `bytes.len`, as `{tag, message}`. A view: every string, and the data of an `Rread` or a `Twrite`, is a slice of `bytes`. Or `Malformed` |
 | `codec.encode(buffer, msize, tag, message)` | the bytes written at the start of `buffer`, the size field included. Strings and data are copied. `NoSpace` past `buffer` or `msize`; `Malformed` for a text a reader would refuse, one over 65,535 bytes, or a walk of more than sixteen names |
-| `codec.encodeStat(buffer, stat)`, `codec.decodeStat(bytes)` | one stat entry as a directory's read carries them, its own size first. Decoding gives its length too, so a directory's data are walked entry by entry |
+| `codec.encodeStat(buffer, stat)`, `codec.decodeStat(bytes)` | one stat entry as a directory's read carries them, its own size first. One over 65,535 bytes is `Malformed`. Decoding gives its length too, so a directory's data are walked entry by entry |
 | `codec.wholeStats(listing, offset, room)` | the entries of a listing that fit whole from an offset: a directory's read |
 | `codec.textOk(text)` | whether 9P can carry a text |
 | `header.frameSize(first, msize)` | a message's whole length, from its first four bytes |

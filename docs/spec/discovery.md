@@ -46,6 +46,8 @@ port from the announcement, never from `constants.ninep.port`, UDP's or the send
 
 ## Behaviour
 
+One heard with no `kind` is kept, as a kind that is not known.
+
 A machine heard is a candidate and no proof. The opening is given the uid it means to reach, and
 refuses another before it sends any proof ([opening.md](opening.md)). So a record that lies
 can open nothing, and neither a machine that runs out nor a goodbye is a reason to close a connection

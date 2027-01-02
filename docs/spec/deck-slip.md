@@ -15,7 +15,7 @@ loop or the pad has it, and one more place is kept beside it: where the motor ha
 | spec:deck/slip#away-rev-slip | [a rev slip](#a-rev-slip) |
 | spec:deck/slip#underneath "moves on as the motor would" | `Playing.slip`, moved on in `step` |
 | spec:deck/slip#return | `slipSettle`, by the move's row `slip` |
-| spec:deck/slip#read-at-the-start "Slip is read only when something begins" | `Deck.slip`, read where a hold begins and nowhere else |
+| spec:deck/slip#read-at-the-start "Slip is read only when something begins" | `Deck.slip`, read where a hold begins; and by `pressHot`, for whether a hot cue ends slip |
 | spec:deck/slip#stopped-deck | `slipSettle`, `slipLoop` |
 | spec:deck/slip#loop-not-slips | `step`: the place goes round a loop while `Holds`' `loop` is not on |
 | spec:deck/slip#no-return, spec:deck/slip#jump-away, spec:deck/slip#hot-cue-without | the move's column for slip ([deck.md](deck.md#the-move)) |
@@ -55,7 +55,7 @@ and its end take no time, whatever the brake's and the start's are, and an end o
 
 ## Limits and budgets
 
-The place underneath is 16 bytes of the deck's. One hold by a pad at a time: the last pressed.
+The place underneath and what keeps the deck away are 16 bytes of the deck's. One hold by a pad at a time: the last pressed.
 
 ## How it is checked
 

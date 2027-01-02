@@ -12,7 +12,7 @@ a new setting is a line. What each setting means, and when it is kept, is
 
 | Definition | Here |
 |---|---|
-| spec:drive/settings "### A player's" | `rows`: each name, kind, span, default and scope of that table |
+| spec:drive/settings#brake to spec:drive/settings#peak-limiter, each of a player's settings | `rows`: each name, kind, span, default and scope of that table |
 
 ## Interfaces
 

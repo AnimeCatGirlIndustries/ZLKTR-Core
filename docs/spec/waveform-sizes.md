@@ -1,12 +1,21 @@
-# The sizes of a track's waveform
+# The waveforms that are kept with a track
 
-**Built**: the peaks of a whole track in 1,024 columns, and of rows at 200 a second in a window round the playhead; and a track's rows with their bands at any number a second, and its two small pictures, which nothing calls yet ([waveform.md](waveform.md)). Nothing is kept on a drive, and no other part of this page is built.
+Status: Proposed.
+Source: none yet.
 
-Decided (relayed, 2027-01-02): a track's pictures are made when it is analysed, and kept. A small one is only ever a waveform, and each of its columns has a spectral value, which is drawn as a hue, every hue looking equally strong.
-The [spectrogram](spectrogram.md) can be chosen in the large one's place. The fine rows are 200 a second for now, to be changed if they do not serve. The direction given, and not a fixed rule: of the large one the fine rows alone are kept, and every
-size of the lane is drawn from them. The rest is proposed.
+Three pictures of a track are made when it is analysed, and kept: its rows, the whole track, and a small one. This is which each place draws, where
+they lie and what they take of a player's memory. [waveform.md](waveform.md), [waveform-bands.md](waveform-bands.md) and [waveform-value.md](waveform-value.md) have what of
+them is built, and how they look is the design's [waveform.md](../../../docs/design/waveform.md). No program keeps one yet.
 
-## What is kept
+Of the large waveform the rows alone are kept, and every size of the lane is drawn from them. That is the direction
+and not a fixed rule. The [spectrogram](spectrogram.md) can be chosen in the lane's place. The small one is only ever a waveform, and the value in each of its columns is drawn as a hue, every
+hue looking equally strong.
+
+## Implements
+
+None: waveform data has no definition yet.
+
+## Interfaces
 
 | | The rows | The whole track | The small one |
 |---|---|---|---|
@@ -21,13 +30,15 @@ Each has its form's number, and the rows' rate is one constant. So a later rate 
 
 | | |
 |---|---|
-| Row `n` begins | at the frame nearest to `n` × the file's rate / 200, a half going up, and ends where the next begins. At 44,100 Hz a row is 220 or 221 frames. It is always worked out from the track's start and never added up, so an hour does not drift, and a file of any rate has rows |
-| Column `c` of 1,024 | is the frames from `c` × the track's / 1,024, rounded down, to the next one's, as [built](waveform.md). Of the small one the same with 96 |
-| The peak | the greatest sample, as [built](waveform.md) |
-| The bands | [waveform.md](waveform.md#the-bands)'s |
-| The spectral value | [waveform.md](waveform.md#the-spectral-value)'s: where the column's sound lies between 40 Hz, which is 1, and 16 kHz, 255 |
+| Row `n` begins | where [the one that is built](waveform.md#behaviour) does |
+| Column `c` of 1,024 | is the frames from `c` × the track's / 1,024, rounded down, to the next one's, as in [the one that is built](waveform.md). Of the small one the same with 96 |
+| The peak | the greatest sample, as in [the one that is built](waveform.md) |
+| The bands | [waveform-bands.md](waveform-bands.md)'s |
+| The spectral value | [waveform-value.md](waveform-value.md)'s: where the column's sound lies between 40 Hz, which is 1, and 16 kHz, 255 |
 | A value of 0 | there is none: the column has no power, or no frame, and its peak is then 0; or its weighed power comes to none, as of sound too faint or that never swings; or its sound was read by a player alone. One with a peak and no value is drawn in the plain ink, so it is told from sound that is all low |
-| The small one's values | are made in the pass from [the same sums](waveform.md#the-spectral-value), and not from the 1,024's |
+| The small one's values | are made in the pass from [the same sums](waveform-value.md), and not from the 1,024's |
+
+## Behaviour
 
 ### Drawn at another size
 
@@ -40,7 +51,7 @@ Each has its form's number, and the rows' rate is one constant. So a later rate 
 
 The drawing side does this, and nothing of it is kept.
 
-## Which one each place draws
+### Which one each place draws
 
 | Place | Pixels along it | Spans | In sight | Draws |
 |---|---|---|---|---|
@@ -59,7 +70,7 @@ The drawing side does this, and nothing of it is kept.
 
 The pixels are the design's. Those of a desktop, of the browser's rows and of the chosen track are its first values.
 
-## The small ones, together
+### The small ones, together
 
 A page of the browser shows tracks from anywhere in a library. With each picture in a pack beside the track's others, a page is 11 reads at 11 places.
 
@@ -85,14 +96,16 @@ So a library's lie together in a file of their own, a drive's and a desktop's al
 | A library with more, or not read yet | the rows in sight and the 11 to come are read, each at its place. A row's text is shown at once, and the picture when it comes |
 | A desktop's, on a player | its store and this file are [served](tree.md), each as one file. The rows in sight and the next are read from it at their places. Both are opened together, and each open keeps the file that it began with, so a desktop that tidies meanwhile changes nothing for it. A tidying between the two opens pairs an old store with a new file: a place's check finds that, and pictures are missing until the next opening. Told that the library moved, the player opens both anew. `query` needs no `waveforms` |
 
-## When they are made
+### When they are made
 
 All three in [the one pass](library.md#what-is-found-in-a-tracks-audio) that the application makes over a file, beside the spectrogram and the grid. A track that is not analysed has its rows and its whole made on the player as it loads, by the same code. What a player leaves unknown,
 of the bands and the spectral value, waits for what they cost there.
 
-A file converted for a player carries the rows and the whole track in [its own chunk](audio-form.md#the-waveform-with-the-file). Built, with the peaks alone: its head says so, and will not once it is made from the track's entries. The small one is not in it.
+A file converted for a player carries the rows and the whole track in [its own chunk](audio-form.md). Built, with the peaks alone: its head says so, and will not once it is made from the track's entries. The small one is not in it.
 
-## What is left of the player's memory
+## Limits and budgets
+
+### What is left of the player's memory
 
 The rows, the lane's spectrograms and the samplers lie in the 512 MiB that the tracks' sound has: 33 min 49 s. What must be held there at the most is
 
@@ -113,15 +126,9 @@ and leaves of it 3 min 13 s with the spectrogram at 25 steps a second, and 2 min
 | A drive in both sockets | each has its own 10 |
 | A desktop beside them | takes the rows in sight and the next, 4,224 bytes |
 
-## Open
+## How it is checked
 
-| | Closes it |
-|---|---|
-| Whether the two closest sizes of the lane are sharp enough at 200 rows a second | the owner, at the unit. In drawings the second closest was as the audio itself gives it, and the closest about 7 pixels of 256 off |
-| What is free in the player's memory, for the 20 MiB | read on the unit |
-| What the bands and the value cost on the player | timed on the unit |
-
-## Tests, written first
+By tests, written first:
 
 1. rows at each rate a deck takes, 22,050 and 44,100 among them: where the first, the last and one an hour in begin; each frame in one row; the rows of a file read in any order of pieces
 2. a click at each of a row's ends, and on a column's: in that row and that column alone
@@ -132,3 +139,12 @@ and leaves of it 3 min 13 s with the spectrogram at 25 steps a second, and 2 min
 7. the small ones' file: a place cut short, changed, of another audio, free, and past the end: no picture. A pull at each step of a writing and of a tidying: every track the old one or the new, and none another's. A pass that ends while a tidying runs: its picture is there after it, and so is that of a track edited while it runs. A place given up by a pending row is not written before the store is
 8. a page scrolled by one and by a page with the file whole in memory, half read, and one place more than memory holds; a drive in each socket
 9. the worst case of the memory at its most, and a constant raised past it: does not build
+
+## Open
+
+| Open | Decides it |
+|---|---|
+| Whether the two closest sizes of the lane are sharp enough at 200 rows a second | the owner, at the unit. In drawings the second closest was as the audio itself gives it, and the closest about 7 pixels of 256 off |
+| What is free in the player's memory, for the 20 MiB | read on the unit |
+| What the bands and the value cost on the player | timed on the unit |
+| Whether the spectrogram has 25 steps a second or 50 | [spectrogram.md](spectrogram.md) |

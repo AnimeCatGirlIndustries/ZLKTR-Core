@@ -1,5 +1,5 @@
 //! Why something asked of a device was refused: one closed set, for everything that
-//! crosses between devices. docs/spec/model.md, Refusals.
+//! crosses between devices. docs/spec/refusal.md.
 //!
 //! A refusal's word is its tag's name, lower case: what a log line says, and what 9P's
 //! `error` reply carries, so the two ends say one thing. Numbers are explicit, never

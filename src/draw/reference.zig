@@ -7,7 +7,7 @@
 //! no allocation, no I/O, no float, and nothing of what it is given is kept after it
 //! returns. Its work is bounded by the commands' areas on the picture and, for a whole
 //! track's row, the columns the row shows. No real-time turn calls it.
-//! docs/spec/draw.md.
+//! docs/spec/draw-reference.md.
 const std = @import("std");
 const cmd = @import("cmd.zig");
 const text = @import("text.zig");

@@ -4,7 +4,7 @@ Status: Built.
 Source: `src/deck/model.zig` (`Loop`, `loopOut`, `reloop`, `beatLoop`, `loopInHeld`, `resize`, `intoLoop`, `loopStore`, `loopDelete`, `loopCall`, `beatJump`, `jumpBy`, `settle`, `moveEnd`).
 
 A deck's own loop, the loops its track stores, and a jump of beats, which moves a loop that plays. The grid gives
-every length in beats ([model.md](model.md#a-cleared-point-and-a-loop-of-beats)).
+every length in beats ([grid.md](grid.md)).
 
 ## Implements
 
@@ -24,7 +24,8 @@ every length in beats ([model.md](model.md#a-cleared-point-and-a-loop-of-beats))
 | spec:deck/loop#four-kept-eight, spec:deck/loop#four-kept-left | the event `wake`, and the hold `four_beat` |
 | spec:deck/loop#kept-once | `holdAt` ([deck.md](deck.md#what-is-kept-up)) |
 | spec:deck/loop#q-point-on-beat, spec:deck/loop#q-end-behind, spec:deck/loop#q-start-ahead, spec:deck/loop#q-out-refused | `onBeat`, then `intoLoop` |
-| spec:deck/loop#q-reloop-waits, spec:deck/loop#q-loop-ends-wait | `waitFor` ([deck-points.md](deck-points.md#a-jump-that-waits)) |
+| spec:deck/loop#q-reloop-waits | `waitFor` ([deck-points.md](deck-points.md#a-jump-that-waits)) |
+| spec:deck/loop#q-loop-ends-wait | `loopOut`, `beatLoop`, `loopInHeld` and `slipLoop`, which end it themselves; for `reloop`'s, the event `loop_in` too |
 | spec:deck/loop#adjust-which, spec:deck/loop#adjust-platter | `Holds.adjust`, `settle` |
 | spec:deck/loop#adjust-rate, spec:deck/loop#adjust-heard, spec:deck/loop#adjust-past-deck, spec:deck/loop#adjust-limits "not owed afterwards" | `moveEnd` ([an end moved by the jog](#an-end-moved-by-the-jog)) |
 | spec:deck/loop#store, spec:deck/loop#store-refused | `loopStore` |
@@ -52,7 +53,7 @@ shown. A loop of beats is asked by a power of two of beats, `exp`: -2 is a quart
 
 A loop is one of beats when the grid's loop of a power of two of beats from its start, from a 64th of a beat to 65,536
 beats, ends within a frame of its end. It is resized by asking the grid for the new number of beats and not by its
-frames: doubled by its frames seven times, a quarter of a beat at 128 beats a minute would end 31 frames short of 32
+frames: doubled by its frames seven times, a quarter of a beat at 128 beats a minute would end 4 frames past 32
 beats.
 
 ### An end moved by the jog
@@ -60,7 +61,7 @@ beats.
 While a loop key is down on a looping deck `Playing.adjusting` says which end is the jog's. The platter is then `free`
 and is given nothing of the jog, and the tracker keeps the touch for afterwards. The end moves by a hold's own
 measure, `Platter.count_frames` a count, and is the whole frame nearest to where the counts put it. What is over, less
-than half a frame, is kept for the next turn. At a limit nothing is kept.
+than half a frame, is kept for the next turn. At a limit nothing past it is kept.
 
 It ends when both keys are up or the deck no longer loops, and the platter takes the jog by `resumed`. Counts that
 the platter made while its link was away are no part of it.

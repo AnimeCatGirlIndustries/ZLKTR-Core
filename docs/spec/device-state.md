@@ -1,32 +1,25 @@
-# What a device says of itself
+# What a machine says of itself
 
-**Proposed. Of it, `Device` alone is in code**, as the record of the tree's `device` file
-([`src/model/device.zig`](../../src/model/device.zig), [tree.md](tree.md)). The shape another
-device reads from a device's `state` and `events`, and the command it may send. It is written from what the deck's
-UI/Interaction, Timing and Mixer positions said a remote reader should see
-([requirements.md](../requirements.md#device-state)), and replaces the `DeviceState`,
-`DeckState` and `TimingState` of the desktop's draft where they differ.
+Status: Proposed.
+Source: none yet.
 
-The rest waits on the deck's deck kinds ([open.md](../open.md), O3) before it is written as types.
+The shape that another machine reads from a machine's `state` and `events` ([tree-rest.md](tree-rest.md)), and the command it may send. Of it the record `Device` alone is in code, as the tree's `device` file
+([records.md](records.md), `src/model/device.zig`). The rest waits for [the kinds of deck](../open.md) before it is written as types.
 
-## Rules
+## Implements
 
-| Rule | Because |
+| Definition | Here |
 |---|---|
-| Every position (a deck's, a loop's, a play's) is in the file's own frames | a deck may play a file at another rate than its own; what crosses means the same to a device that never resamples ([units.md](units.md#audio)) |
-| No count is fixed: decks, stems, channels, clocks and followers are lists, each with its own length | two decks, eight lanes and four channels are the XDJ-XZ's |
-| What a device may not know is optional, and says so | a device with no mixer, no wall clock or no Link is a device |
-| A state that can be true together with another is a flag, not a case | a deck can be at its end, reversed and scratched at once |
-| A position is a fact, not a state: "at start" and "at end" are what a reader finds by comparing | |
-| Everything is as of the sending: to show, never to sync by | what relates two devices' clocks is the Link session, not a timestamp in a message |
-| It is its own type, made from the deck's snapshot | the snapshot is sized by the board and published a block; the wire outlives both |
+| spec:link/machines-files | the record of a machine, and what its `state` is to hold |
 
-## A device
+## Interfaces
+
+### A machine
 
 | Field | Is |
 |---|---|
-| `device` | `Device` ([below](#devices-and-libraries)) |
-| `libraries` | a list of `LibraryState` ([below](#devices-and-libraries)) |
+| `device` | `Device` ([below](#machines-and-libraries)) |
+| `libraries` | a list of `LibraryState` ([below](#machines-and-libraries)) |
 | `decks` | a list of decks |
 | `channels` | a list of mixer channels; empty on a device with no mixer |
 | `timing` | the clocks and who follows which |
@@ -35,7 +28,7 @@ The rest waits on the deck's deck kinds ([open.md](../open.md), O3) before it is
 | `outputs_up` | optional: whether the device's outputs are up, as the program last asked of them. Not a measurement of sound |
 | `settings_generation` | moves when the settings in force change |
 
-## Devices and libraries
+### Machines and libraries
 
 What is connected is state in memory, never in the database.
 
@@ -45,9 +38,9 @@ What is connected is state in memory, never in the database.
 | `Link` | how another device is reached: absent, found, connecting, connected, refused, lost |
 | `Where` | a union: `here` (mounted on this computer, with its mount), `on` (in a device on the network: its uid and the slot, its USB port), `local` (this computer's own library) |
 | `LibraryPresence` | absent, appeared, scanning, ready, read_only, refused, ejecting |
-| `LibraryState` | the `Library` row, its `Where`, its presence; the `Refusal` when refused, one of [the library's group](model.md#refusals); tracks and how many scanned; bytes free and in all |
+| `LibraryState` | the `Library` row, its `Where`, its presence; the `Refusal` when refused, one of [the library's group](refusal.md); tracks and how many scanned; bytes free and in all |
 
-## A deck
+### A deck
 
 | Field | Is |
 |---|---|
@@ -58,7 +51,7 @@ What is connected is state in memory, never in the database.
 | `follows` | the clock it follows, or none |
 | `kind` | a union, one case a deck kind: the track deck, a deck program. Every reader names every case |
 
-### The track deck
+#### The track deck
 
 | Field | Is |
 |---|---|
@@ -76,12 +69,12 @@ What is connected is state in memory, never in the database.
 The stem a deck's controls are focused on is the controller's state, not the deck's: a
 reader that shows it takes it from there.
 
-### A deck program
+#### A deck program
 
 Its own state, in its own case of the union: at least its item and its name. What else is
 its own note's to say, when the first one is designed.
 
-## Channels
+### Channels
 
 A list of its own, with its own count; a deck holds an optional channel. A channel's facts
 are each optional **a channel**, not a board: one channel of a list may have a fact that
@@ -90,7 +83,7 @@ the XDJ-XZ: whether a channel's fader is at the bottom or up. No position, cross
 level or tempo is modelled until it is decoded; the mixer's state, when there is one, is an
 optional, versioned record with room for facts a channel and facts of the mixer as a whole.
 
-## Timing
+### Timing
 
 Not one source for the machine. A device keeps several clocks at once and each follower
 chooses its own.
@@ -107,7 +100,7 @@ chooses its own.
 A port is named by the device (`usb_b`, `usb_a_0`), not by a case here: another device has
 other ports.
 
-## A remote command
+### A remote command
 
 Arrives where a touch arrives: an input to the device's controller, so the same rules hold
 whichever way a press comes.
@@ -144,11 +137,30 @@ decks are unloaded by it.
 Nothing a remote may send plays a deck's lanes, cues it or moves it; a preview plays on its
 utility lane, under the preview's rule.
 
-## Gaps
+## Behaviour
 
-| Gap |
-|---|
-| The deck kinds' seven decisions wait on the owner; until then the kind's union and the stems are provisional |
-| How a port and a clock are named on the wire, so that a new device adds none here |
-| The deck's record language (`control.Record`, `Button`, `Value`, `Levels`) is general enough to drive a desktop's virtual deck, by UI/Interaction's reckoning; whether it is shared is not decided |
-| Which fields change often enough to be sent apart from the rest (position, a few times a second) |
+| Rule | Because |
+|---|---|
+| Every position (a deck's, a loop's, a play's) is in the file's own frames | a deck may play a file at another rate than its own; what crosses means the same to a machine that never resamples ([units.md](units.md)) |
+| No count is fixed: decks, stems, channels, clocks and followers are lists, each with its own length | another machine has others |
+| What a machine may not know is optional, and says so | one with no mixer, no wall clock or no Link is a machine too |
+| A state that can be true together with another is a flag, not a case | a deck can be at its end, reversed and scratched at once |
+| A position is a fact, not a state | "at start" and "at end" are what a reader finds by comparing |
+| Everything is as of the sending: to show, never to sync by | what relates two machines' clocks is the Link session, not a time in a message |
+| It is its own type, made from the player's own values | those are sized by one machine and published a block; what is sent outlives both |
+
+## Limits and budgets
+
+None.
+
+## How it is checked
+
+None yet.
+
+## Open
+
+| Open | Decides it |
+|---|---|
+| The kinds of deck. Until then the kind's union and the stems are provisional | the owner |
+| How a port and a clock are named, so that a new machine adds none here | the first second machine |
+| Which fields change often enough to be sent apart from the rest: position, a few times a second | the tree's `events` |

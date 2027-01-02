@@ -1,5 +1,5 @@
 //! A track's defined points: the positions a jump is exact and immediate to, and what a
-//! deck keeps resident around. docs/spec/model.md, Points.
+//! deck keeps resident around. docs/spec/marks.md.
 //!
 //! The set is fixed by the format (`constants.points`): the track's beginning, the cue,
 //! the hot cues, and the loops, each loop a start and an end. Positions are frames of the
@@ -53,7 +53,7 @@ pub const Points = struct {
     const cue_bit: Defined = 1;
 
     comptime {
-        // as docs/spec/model.md says: a set is a small value, and an optional would grow it
+        // as docs/spec/marks.md says: a set is a small value, and an optional would grow it
         std.debug.assert(@sizeOf(Points) == 208);
     }
 

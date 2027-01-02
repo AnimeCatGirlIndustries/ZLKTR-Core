@@ -1,4 +1,4 @@
-"""Write the vectors of a waveform's bands from docs/spec/waveform.md's text, apart from the Zig
+"""Write the vectors of a waveform's bands from docs/spec/waveform-bands.md's text, apart from the Zig
 code: each filter as two sections in direct form, in 64 bits, where the library has
 state-variable filters in 32.
 
@@ -76,7 +76,7 @@ def rows(rate, per_second):
 
 
 with open(sys.argv[1], "w") as f:
-    f.write("# A waveform's rows with their bands, by docs/spec/waveform.md. Made by tools/band_vectors.py,\n")
+    f.write("# A waveform's rows with their bands, by docs/spec/waveform-bands.md. Made by tools/band_vectors.py,\n")
     f.write("# apart from the Zig code, over the sound that it states.\n# rate, rows a second, then each row's peak, low, mid and high in hex\n")
     for rate, per_second in ((32000, 200), (44100, 100), (44100, 200), (48000, 200), (96000, 200), (192000, 100)):
         f.write(f"{rate} {per_second} {rows(rate, per_second).hex()}\n")

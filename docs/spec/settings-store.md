@@ -6,8 +6,9 @@ Source: none yet.
 One store for the settings that a person chooses: a file in the chosen drive's own folder, and one small
 file on the player for [its own](#the-players-own-settings). Both are read and written through
 [the settings' table](settings.md) and [the file's form](config-file.md). What is built today is in
-[the definition](../../../docs/specs/drive/settings.md#keeping-a-players). Where this waits on the owner it
-is written to the answer that is recommended, and [Open](#open) names it.
+[the definition](../../../docs/specs/drive/settings.md#keeping-a-players). Each of its rules says
+whether it is decided or proposed. What is proposed there, and what [Open](#open) names, is written here as it
+is recommended.
 
 ## Implements
 
@@ -52,7 +53,7 @@ values.
 | `lights.brightness` | choice: `dim`, `bright` | `bright` | one with lights | the keys' and the pads' lights. Two levels are what every controller has in common |
 | `display.scale` | choice of six, in the order of [the lanes' zoom](ui.md#the-lanes-zoom-proposed) | 10 ms a pixel | one that draws lanes | how much of a track a lane shows, for every deck. It is turned where the lanes are, and has no row in the menu |
 | `display.waveform` | choice: `waveform`, `spectrogram` | `waveform` | the same | what a lane shows of its track, for every deck ([ui.md](ui.md#what-a-lane-shows-proposed)) |
-| `pointer.speed` | integer, 1 to 9 | 5 | a player | how far a pointing device rolls to move the selection a place, 9 the least. 5 is `constants.ui.motion_step` counts |
+| `pointer.speed` | integer, 1 to 9 | 5 | a player | how far a pointing device rolls to move the selection a place, 9 the least. 5 is `constants.ui.motion_step` counts, and the others' are not set |
 | `keyboard.onscreen` | choice: `auto`, `always`, `never` | `auto` | one with a touch panel | when the keyboard on the screen comes up ([ui.md](ui.md#text-and-the-on-screen-keyboard-proposed)) |
 
 What a level is on the XDJ-XZ, light by light, is that player's own.
@@ -86,8 +87,10 @@ them.
   lock is on. A drive's file has every row but these two. A line in the wrong file is `unknown_setting`.
 - It is read once, at the program's start, before a drive is looked at. With no file, one that cannot be
   read or is too long, or no storage, the defaults are in force. All but the first is a line in the log.
-- It is written only when a person changes a value: at once and whole, to a second file that then takes its
-  name. A power cut leaves the old file or the new one. The second file is never read.
+- It is written only when a person changes a value, at once and whole: a second file in the same folder,
+  synced, renamed over the first, and the folder synced. So a power cut leaves the old file or the new one.
+  The second file is never read.
+- A desktop has no such file, and its table none of these rows.
 - A worker writes it, and nothing that serves the screen or a deck waits for it. A change while a write is
   under way is one more write after it, of the last value. A stop and a standby wait for it, for at most
   `stop_within_ms`.
@@ -103,7 +106,7 @@ and is still in, is not. One that is read-only is present: its file is read, and
 
 **At a start** the sockets are looked at in order from `start.socket`. The first with a present drive is
 chosen as soon as every socket before it is known to have none. One that is still being looked at is waited
-for, all of them together for at most `settle_ms` (2,000). Then the first present drive in that order is
+for, all of them together for at most `settle_ms` (2,000, to be set from the longest mount measured). Then the first present drive in that order is
 chosen. A profile that a person chooses meanwhile stands. A desktop chooses none: it edits the file of the
 drive that a person opened.
 

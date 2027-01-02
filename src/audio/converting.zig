@@ -3,7 +3,7 @@
 //! `audio.sample.wordOf` and packed as `data`'s bytes (`audio.form.pack`), a chunk a step,
 //! with the waveform of those words made beside them. The same three a deck's loader makes
 //! a page with, so the words are the ones a deck's page would hold had the deck converted
-//! the file itself. docs/spec/audio-form.md.
+//! the file itself. docs/spec/audio-form-write.md.
 //!
 //! It reads no file and no clock, and allocates nothing: it is handed a window of the
 //! file's bytes and the memory a chunk's bytes go into.

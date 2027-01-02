@@ -36,7 +36,7 @@ A `Held` is a file as its session names it: a value the caller keeps in its tabl
 
 | Asked | Then |
 |---|---|
-| Before the session is open | `full`, and nothing is kept. What would be refused is refused all the same |
+| Before the session is open | `full`, and nothing is kept. What would be refused is refused all the same, but for a path that is not UTF-8, which is `full` until then |
 | After it has ended | `refused`, `gone` |
 | A path no volume would take, no bytes, a list's buffer under `list_least` | `refused` |
 | A read or a write of a directory, a list of a file, or an open that finds the other kind | `not_a_file`. What was opened is let go |

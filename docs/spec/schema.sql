@@ -193,7 +193,7 @@ CREATE TABLE point (
 ) WITHOUT ROWID;
 CREATE INDEX point_rev ON point (rev);
 
--- The browser's row waveform: 256 columns of 4 bytes, a column as model.md, Waveforms.
+-- The browser's row waveform: 256 columns of 4 bytes, a column as waveform.md has it.
 CREATE TABLE row_waveform (
     track     INTEGER PRIMARY KEY REFERENCES track (id) ON DELETE CASCADE,
     columns   BLOB NOT NULL CHECK (length(columns) = 1024)

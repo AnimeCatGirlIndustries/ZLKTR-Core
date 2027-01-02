@@ -30,7 +30,7 @@ on a page a function:
 |---|---|
 | spec:conventions#acts-where-it-is "the whole frame nearest where its next sound starts, held within the track" | `here` |
 | spec:conventions#cut-on-its-frame "begins exactly there, at the speed it is to play, with no fade" | `Cut`, and a block at one step |
-| spec:conventions#refused-changes-nothing | `Refused`: `next` gives back the deck as it was, but for a loop key or a search key that is then down |
+| spec:conventions#refused-changes-nothing | `Refused`: `next` gives back the deck as it was, but for what the event says of the key itself: a loop key or a search key is then down, or up, and a hold whose time came is made |
 | spec:conventions#one-set-of-consequences "by why it was made" | `move` ([the move](#the-move)) |
 | spec:conventions#hand-goes-on-holding | `move`, by the platter's `cued` |
 | spec:conventions#empty-deck, spec:conventions#moved-by-hand | each press's own test of the track and of `scrub` |
@@ -38,7 +38,7 @@ on a page a function:
 | spec:deck/play-pause#starts, spec:deck/play-pause#stops "it is stopped from the press" | `pressPlay` |
 | spec:deck/play-pause#plays-on, spec:deck/play-pause#stops-sounding | the flag of `Holds`' `preview` |
 | spec:deck/play-pause#end-stops "That it ended is said once" | `after`, and `After.ended` |
-| spec:deck/load#at-its-start, spec:deck/load#forward, spec:deck/load#deck-keeps | the event `load`: `Playing` made anew, the rest of `Deck` kept |
+| spec:deck/load#at-its-start, spec:deck/load#forward, spec:deck/load#deck-keeps | the event `load`, as [the state](#the-state) says of each part |
 | spec:deck/load#kept-up-ends, spec:deck/load#under-a-hand | the same: every hold ended, and the platter's `loaded` |
 | spec:deck/load#goes-with-the-track | the same, and `next`, which empties the marks |
 
@@ -144,12 +144,13 @@ In this order `next`:
 4. ends the hold that `four_beat` began, where the loop that it made is no longer the one that plays;
 5. begins or ends the move of a loop's end by the jog;
 6. begins or ends slip, by what the event changed;
-7. makes the event's change to the marks.
+7. makes the event's change to the marks: a point, `marks` and `remains`;
+8. puts a deck that is outside its run of a track that can no longer be read in the run it stands in, or the nearest.
 
 ### The move
 
 Every write of a deck's place that is not a block's own walk or a load is `move`, which is given why. One
-table then says what follows, and no caller adds to it.
+table then says what follows. One caller adds to it: `jumpBy`, for a stopped deck's step of a search.
 
 | Why | The cue point | The loop | Slip | A jump that waits | The platter is told | The cut |
 |---|---|---|---|---|---|---|
@@ -158,10 +159,11 @@ table then says what follows, and no caller adds to it.
 | `hot_cue`: a hot cue, at once | the point | left where the point is outside it | ends unless slip is on | ends | yes | `hot_cue` |
 | `hot_cue_waited`: the same, made on its beat | the point | the same | ends unless a hot cue's pad keeps the deck away | ends | yes | `hot_cue` |
 | `reloop`: into the loop that is set | stays | plays | stays | ends | yes | `reloop` |
-| `seam`: a place taken by the loop's own rule, and a loop gone back to its start | stays | stays | stays | stays | yes | `reloop` |
+| `seam`: a place taken by the loop's own rule, a loop gone back to its start, and a playing deck put inside what there is of its track | stays | stays | stays | stays | yes | `reloop` |
 | `end_moved`: the jog moved a loop's end before the deck | stays | stays | stays | stays | no: the jog is the loop's | `reloop` |
 | `loop_call`: a stored loop called | the loop's start | the one called, playing | ends | ends | yes | `cue` |
 | `jump`: a jump of beats, a tap of a search | stays | moves with the deck | stays | ends | yes | `jump` |
+| the same, for a stopped deck's step of a search | stays | stays where it is. Where the step takes the deck out by the end that its direction wraps at, left, still set | ends where the loop is left, with what kept the deck away | ends | yes | `jump` |
 | `scan`: a skip of a search kept up | stays | left, still set | ends, with what kept the deck away | ends | yes | `jump` |
 | `slip`: slip's return | stays | stays | ends | ends | yes | `slip`, where the place is another |
 | `platter`: a held record at rest, a move through the track | stays | stays | stays | stays | no: the place is the platter's | none |
@@ -196,7 +198,8 @@ within a hold's time. A search's is made at the first wake from its time on.
 
 ### An end of the track
 
-`after` stops a deck that its walk ran off the end, and one whose motor takes it back onto the first frame. It
+`after` stops a deck that its walk ran off the end, and a playing deck in reverse that its motor, or a hand turning it
+back, takes onto the first frame. It
 ends what keeps the deck away and a search that is kept up. `After.ended` says so for the block that met the end,
 and not for a hand that goes on pushing the record against it. A deck in a rev slip is stopped by neither end.
 
@@ -206,7 +209,7 @@ and not for a hand that goes on pushing the record against it. A deck in a rev s
 |---|---|---|
 | A `Deck` | 264 bytes at the most, and 264 at the XDJ-XZ's numbers in 64 bits and in 32: a deck's thread reads all of it each block | an assertion in `Of`, for every description |
 | A hold | 16 bits; all of them 20 bytes | the test of the holds |
-| A `Command` | 12 bytes with a load named in 32 bits | the program that has the ring, since the size is its `Loaded`'s |
+| A `Command` | 12 bytes with a load named in 32 bits, and to be at most 16 | the program that has the ring, since the size is its `Loaded`'s |
 | A track | under 2^31 frames. A longer one fails an assertion | the program's load, which refuses it |
 | A hold's time | under 8.192 s | an assertion in `Of` |
 | An event, and a step | a constant amount of work, but for a search of the grid and of the eight stored loops | |

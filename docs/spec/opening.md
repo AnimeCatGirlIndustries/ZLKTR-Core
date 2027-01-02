@@ -28,11 +28,12 @@ the connection was proved, so the proof can change without the client.
 | `outBytes(aname_bytes)` | the room that `send` needs |
 
 A `Session` has the message size agreed, the key to keep for a resume, the root's qid and the
-connection's keys.
+connection's keys. The keys in it are the caller's: kept in memory alone, never stored, and wiped when the
+session is over.
 
 | `Failed` | When |
 |---|---|
-| `ended` | bytes that are no message, an answer of another type or tag, a pairing's record that is none, a short `out`, the socket closed |
+| `ended` | bytes that are no message, an answer of another type or tag, a pairing's record that is none, a point that is none, a short `out`, the socket closed |
 | `refused` | the server's word: `not_paired`, `busy`, `no_such_library`. Null for a word this build does not know |
 | `version` | it does not speak 9P2000, or offers a message size below the least or above what was asked |
 | `no_code_shown`, `not_a_code`, `bad_random` | before any response is sent |

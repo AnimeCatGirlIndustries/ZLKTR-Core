@@ -2,7 +2,7 @@
 //! container: the body of the `id3 ` chunk before the audio (`write`), and the pictures of
 //! the `id3 ` chunk after it (`Pictures`). Both are ID3v2.4 tags, so the readers a deck
 //! already has (`tags.zig`, `picture.zig`) give from the served file what they give from
-//! the source. docs/spec/audio-form.md, "The desktop's side".
+//! the source. docs/spec/audio-form-write.md.
 //!
 //! Pure: it asks its caller for the source's bytes at an offset, as the tag readers do, and
 //! allocates nothing.

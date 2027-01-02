@@ -1,5 +1,5 @@
 //! A waveform's column: the one format every waveform is stored and drawn in.
-//! docs/spec/model.md, Waveforms.
+//! docs/spec/waveform.md.
 const std = @import("std");
 const constants = @import("../constants.zig");
 
@@ -8,7 +8,7 @@ const constants = @import("../constants.zig");
 pub const Column = extern struct {
     /// The largest absolute sample, 0 to 255 of full scale.
     peak: u8,
-    /// The same of the sound in each band (docs/spec/waveform.md, The bands); 0 in all three
+    /// The same of the sound in each band (docs/spec/waveform-bands.md); 0 in all three
     /// where they were not made.
     low: u8,
     mid: u8,
@@ -20,8 +20,8 @@ pub const Column = extern struct {
 pub const Tinted = extern struct {
     /// As `Column.peak`.
     peak: u8,
-    /// Where the sound lies, 1 the lowest to 255 the highest (docs/spec/waveform.md, The
-    /// spectral value); 0 where that is not known.
+    /// Where the sound lies, 1 the lowest to 255 the highest (docs/spec/waveform-value.md);
+    /// 0 where that is not known.
     value: u8,
 };
 

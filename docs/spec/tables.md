@@ -93,7 +93,7 @@ ahead in fixed steps (`SQLITE_FCNTL_CHUNK_SIZE`) with free pages kept inside it.
 | `track` | what a deck loads and a row shows | `kind`: stem set or deck program (provisional, O3) |
 | `track_file` | stem *n* of a track | a plain file is stem 0 alone; a stem set has up to 8 (provisional, O3) |
 | `point` | the cue, a hot cue, a loop | at most 17: the cue, 8 hot cues and 8 loops. To be changed by [points.md](points.md#the-row): the file's and a person's in a row each, so that `origin` is of the key and a cleared point is a row in use, a place that has a part of a frame, a start and an end, and eight stored cue points. Its colour is `swatch`, an index into the palette (0 to 15, the role `swatch_<n>`), as chosen here, or `colour`, the exact one that another program gave it, or neither. Today across libraries a point is (its track's `uid`, `kind`, `slot`), and a cleared slot is that key's tombstone |
-| `row_waveform` | the browser's waveform of a row, 256 columns | a column is [model.md](model.md#waveforms)'s |
+| `row_waveform` | the browser's waveform of a row, 256 columns | a column is [waveform.md](waveform.md)'s |
 | `list`, `list_track` | the side bar's tree; a playlist's tracks | `kind` is folder, playlist or filter. A filter view is a `list` with an expression, and its matches as last worked out in `list_track` |
 | `tag`, `track_tag` | a DJ's own label on tracks | the desktop's proposal, not approved policy (O8). Two names equal under the fold's tables alone (case, accents, width: step 2 of [sort-key.md](sort-key.md#the-fold-in-order), no article dropped and no number rewritten) are one tag: the writer refuses the second. "The Warmup" and "Warmup", "Set 01" and "Set 1", are two tags. Two libraries' such names are joined, not refused |
 | `device` | a controller or computer this library has met | a controller's uid is derived from its factory values ([units.md](units.md#a-players-uid)); no address or serial is stored |
@@ -106,7 +106,7 @@ ahead in fixed steps (`SQLITE_FCNTL_CHUNK_SIZE`) with free pages kept inside it.
 Not in the database: settings (`deck.conf` at a drive's root), the bytes of an asset (in the
 container; the database holds where they are), and
 whether a device or a library is connected now, which is state held in memory
-([device-state.md](device-state.md#devices-and-libraries)).
+([device-state.md](device-state.md#machines-and-libraries)).
 
 ## What identifies what
 

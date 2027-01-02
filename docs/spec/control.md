@@ -28,7 +28,7 @@ target reads its own controls and gives its own numbers. Which control is which 
 | spec:deck/search#tap-step "a 150th of a second" and spec:deck/search#tap-far "it jumps 20 s" | `steps_a_second`, `large_ms` |
 | spec:deck/search#kept-time "330 ms" and spec:deck/search#heard-and-skips "133 ms" | `hold_ms`, and `scan_heard_ms` with how far a skip goes either way |
 
-That a tempo's slider is caught is the deck's own ([deck.md](deck.md)).
+That a tempo's slider is caught is the deck's own ([deck-tempo.md](deck-tempo.md)).
 
 ## Interfaces
 
@@ -88,7 +88,7 @@ it anew. A cool-down past the clock's end stops there.
 
 - The names, spans and first values of the three times and the lock are rows of `src/settings.zig`. A name
   that is not there does not compile.
-- A time read from a table past its row's most is the most.
+- A time read from a table past its row's most is the most, and the knob's line ends there too.
 - A preset is not stored: what is kept is the times.
 
 ## Limits and budgets

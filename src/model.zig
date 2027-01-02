@@ -1,5 +1,5 @@
 //! The data model: what is known of a track beside its audio, and what a device says of itself.
-//! docs/spec/model.md.
+//! docs/README.md names each one's page.
 pub const waveform = @import("model/waveform.zig");
 pub const grid = @import("model/grid.zig");
 pub const points = @import("model/points.zig");

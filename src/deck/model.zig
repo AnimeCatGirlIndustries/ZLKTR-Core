@@ -1528,7 +1528,8 @@ pub fn Of(comptime d: Description) type {
         /// The deck's place written, `to`, at a block's start. Every write of `Playing.at`
         /// that is not a block's own walk (`after`) or a load is this one, and what follows
         /// of the cue point, the loop, slip, a jump that waits and the platter is by `why`
-        /// alone, never by the caller: the table of docs/spec/deck.md, "The move".
+        /// alone: the table of docs/spec/deck.md, "The move". One caller adds to it, `jumpBy`, for
+        /// a stopped deck's step of a search.
         /// The platter told is `Platter.cued` at the place's frame. What is returned is the
         /// cut the write is when the deck sounds: the caller knows whether it does. Slip's
         /// return to where the deck is already is none.
@@ -5094,8 +5095,8 @@ test "a loop of beats halved and doubled is the grid's loop of half and twice th
         try testing.expectEqual(try marks.grid.loopOf(384, grid.beatsOf(exp).?, frames), points.Loop{ .in = loopOf(deck).in, .out = loopOf(deck).out });
         deck = double(deck, &marks).deck;
     }
-    // doubled seven times by its frames it would be 128 quarters of 5,168 frames, 31 frames
-    // short of the grid's 32 beats
+    // doubled seven times by its frames it would be 128 quarters of 5,168 frames, 4 frames
+    // past the grid's 32 beats
     try testing.expectEqual(@as(u32, 384 + 661_500), loopOf(deck).out);
     while (exp > grid.loop_min_exp) : (exp -= 1) {
         try testing.expectEqual(try marks.grid.loopOf(384, grid.beatsOf(exp).?, frames), points.Loop{ .in = loopOf(deck).in, .out = loopOf(deck).out });

@@ -34,9 +34,9 @@ kept before and after each message for the seal.
 | `open` a path, to read, write or both | `opened`: the file, its length, its stamp, its qid's number, whether it is a directory |
 | `read` at an offset into a buffer | `read`: the bytes. Asked on until the buffer is full or the file ends, so fewer means the end |
 | `read_once` | `read`: one answer, never asked on, for a file whose read waits for something to happen |
-| `write` at an offset | `wrote`: the total. One `Twrite` after another, never two at once, since a far end paces a sender by its answers |
+| `write` at an offset | `wrote`: the total, which is short where the far end took no more. One `Twrite` after another, never two at once, since a far end paces a sender by its answers |
 | `stat` | `stat`: a view of the message it came in |
-| `close` | `ok` |
+| `close` | `ok`. From its `submit` on the file is gone, and what was still asked of it is given up with no result told |
 | Any | `refused`, with the far end's word, or null for a word this build does not know |
 
 ## Behaviour
@@ -48,7 +48,8 @@ kept before and after each message for the seal.
 - A path has no `/` first or last. An empty one is the root. One that
   [no volume would take](files.md), or is not UTF-8, is refused `malformed` before anything is sent.
 - A directory's read is one message of whole entries. Its offset is 0, or the last read's offset and
-  count; another is `malformed`. One is outstanding at a time, and a second is `busy`.
+  count; another is `malformed`. One is outstanding at a time, and a second is `busy`. After one given up the next
+  begins at 0.
 - Refused at `submit` as well: a file not held (`unknown_fid`), a read or a write the file was not opened
   for (`not_open`), and a buffer of no bytes (`malformed`).
 - Messages go in the order they came due, so requests are first sent in the order they were submitted.

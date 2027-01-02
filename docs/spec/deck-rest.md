@@ -11,7 +11,6 @@ What is designed for the model of a deck and not built. Each part joins the page
 |---|---|
 | spec:deck/track-search#next, spec:deck/track-search#previous, spec:deck/track-search#to-the-start, spec:deck/track-search#keeps-playing, spec:deck/track-search#its-own-points, spec:deck/track-search#waits | [another track](#another-track) |
 | spec:deck/track-search#repeats | the same: a key's hold, timed as [a deck's others](deck.md#what-is-kept-up) |
-| spec:deck/search#kept-time | [a search's speed](#a-searchs-speed) |
 
 ## Interfaces
 
@@ -59,7 +58,7 @@ While a loop's end is the jog's, the search's keys are left to it. Whether they 
 
 | Case | Proposed | Built |
 |---|---|---|
-| A loop made on a deck in reverse | it ends where the deck is: `loop-in` marks its end and `loop-out` its start, and a loop of beats is the beats behind the deck | as on a deck that goes forward |
+| A loop made on a deck in reverse | it ends where the deck is: `loop-in` marks its end and `loop-out` its start, and a loop of beats is the beats behind the deck | as on a deck that goes forward. One made ahead of the deck does not put it in the loop at the press and says no cut: the next block's walk takes it in from the loop's end |
 | One resized | its end stays and its start moves | its start stays |
 | A jump with quantize on | waits for the next beat the way the deck goes | at once |
 
@@ -93,6 +92,6 @@ None yet.
 | Open | Decides it |
 |---|---|
 | Whether the widest range is refused with key lock on. Proposed: past 16% until the stretcher is measured at it | the measurement |
-| A tap's beats and the far tap as settings, 4 beats and 20 s by default. 16 beats is the other value to try | the owner, on the unit |
+| A tap's beats and the far tap are to be settings, 4 beats and 20 s by default. Whether 16 beats is better is open | the owner, on the unit |
 | Whether a strip may be touched while a deck plays | the owner |
-| Key lock has no definition yet | [the index](../../../docs/specs/README.md) |
+| Key lock, and a search by the jog, have no definition yet | [the index](../../../docs/specs/README.md) |

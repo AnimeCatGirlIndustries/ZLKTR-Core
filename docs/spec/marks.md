@@ -1,7 +1,7 @@
 # A track's marks
 
 Status: Built.
-Source: `src/model/marks.zig`, `src/deck/model.zig` (`TrackMarks`, `Edit`), `src/tags.zig` (`Where`).
+Source: `src/model/marks.zig`, `src/model/points.zig`, `src/deck/model.zig` (`TrackMarks`, `Edit`), `src/tags.zig` (`Where`).
 
 What a deck knows of its track beside the sound and the length: its stored points and its beat grid, as one value.
 It is made from a file's tags, turned once into the deck's own frames, and then changed by the deck alone.
@@ -15,13 +15,18 @@ It is made from a file's tags, turned once into the deck's own frames, and then 
 | spec:deck/hot-cue#of-its-track, spec:deck/loop#stored-lost | the marks emptied by `load` and `unload` |
 | spec:deck/kept-points#not-in-the-file | nothing here writes a file |
 | spec:conventions#engine-frames "A stored place is mapped into the deck's frames at the load" | `Marks.at` |
-| spec:audio/text-and-marks | `pointsOf` and `gridOf` |
+| spec:audio/text-and-marks#hot-cues, spec:audio/text-and-marks#loops, spec:audio/text-and-marks#grid | `pointsOf` and `gridOf` |
 
 ## Interfaces
 
 | Type or call | Is |
 |---|---|
-| `Marks` | `points` and `grid` ([model.md](model.md#the-grid)), in one rate's frames, with no pointer |
+| `Marks` | `points` and `grid` ([grid.md](grid.md)), in one rate's frames, with no pointer |
+| `Points` | the cue point, eight hot cues and eight loops, each in frames, and a word that says which are set. A value of 208 bytes |
+| `Points.set`, `setLoop` | a point, or a loop of a start and an end, put in a track of a length. `NoSuchPoint` for an index that there is not, `OutOfTrack`, `EmptyLoop` |
+| `Points.clear(which)` | the cue point, a hot cue or a whole loop no longer set. Its value goes to 0, so two sets with the same points are equal. One that was not set stays so |
+| `Points.fill(from, keep)` | each point that is not set here, is set in `from`, and is not one of `keep`, a bit a point (`Points.bit`) |
+| `Points.cuePoint`, `hotCue`, `loopAt` | a point, or null |
 | `read(source, place, rate, length, room, out)` | the marks of a file whose tags are at `place`. A read that fails for bytes not yet held is `error.ReadFailed` and is made again. Tags that do not hold together give nothing and are said, `Read.unread` |
 | `pointsOf(entries, rate, length, out)` | Serato's markers as points. Gives how many it left out |
 | `gridOf(object, tempo, rate, length, scratch, out)` | Serato's beat grid, or else the tag's tempo alone, or else none and why |
@@ -74,6 +79,7 @@ events.
 
 | Tests in | Hold |
 |---|---|
+| `src/model/points.zig` | each kind set, cleared when set and when not, past the count, and the value after; a fill |
 | `src/model/marks.zig` | each rule of [From a file](#from-a-file) and [To the deck's rate](#to-the-decks-rate), on bytes that the tests make: markers, a grid, an MP3's tag with sound behind it, the tag's tempo with no grid, a read that fails |
 | `src/tags.zig` | a WAV's tag found with the file's start let go; an MP3 with none |
 | `src/deck/model.zig`: "the track's marks are the deck's", "the file's marks, read late", "marks filled from a file's", "the file's marks do not replace what the holder set or cleared" | [A deck's own](#a-decks-own) |

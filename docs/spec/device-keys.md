@@ -278,7 +278,7 @@ address could send one: the player never removes a tie for it and never writes i
 
 | | |
 |---|---|
-| Core | the file's name and size in `constants.drive`, its reader and writer; `files.whole` in a directory; C in the challenge; kinds 8 to 11 and the resume's name, with a response's length known by its kind; the digits; an opening that waits for a person; the refusal `not_enabled`, which is no word of [model.md](model.md#refusals) yet; grants in place of `Pairs`, and the resume that names one; `end` in `ctl`; when each side seals; `Peer.proved` with the public key, library, profile and grant; `tie` and the tree as such a session sees it. Then the code's removal |
+| Core | the file's name and size in `constants.drive`, its reader and writer; `files.whole` in a directory; C in the challenge; kinds 8 to 11 and the resume's name, with a response's length known by its kind; the digits; an opening that waits for a person; the refusal `not_enabled`, which is no word of [refusal.md](refusal.md) yet; grants in place of `Pairs`, and the resume that names one; `end` in `ctl`; when each side seals; `Peer.proved` with the public key, library, profile and grant; `tie` and the tree as such a session sees it. Then the code's removal |
 | Desktop | the requests, Enable, Not now, Block and the limits; the stored list; invalidating; ending a grant; the connection to a player by a grant |
 | The player | making a key and writing the file; picking a desktop; the digits and the wait on its screen; a grant's end with the drive; a person's untying |
 

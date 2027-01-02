@@ -25,6 +25,7 @@ pub const Read = union(enum) { audio: Facts, refused: Refusal };
 
 | | |
 |---|---|
+| `isAudioName(name)` | whether a file of this name is worth opening, by its extension in any case |
 | `source` | the caller's, `readAt(offset, buffer) error{ReadFailed}!usize`, asked for ranges anywhere in the file |
 | `Room` | the texts' memory, the caller's, one a scan. They lie in it until the next `read` |
 | `Facts` | a value with no pointer in it |
@@ -40,6 +41,7 @@ pub const Read = union(enum) { audio: Facts, refused: Refusal };
 
 ## Behaviour
 
+- A header with a rate of 0 is refused `unsupported_rate`: no place in such a file is a time.
 - A scan is stopped through its source, which answers `ReadFailed` once it is cancelled: `read`
   returns at once, having asked nothing more. The caller knows whether it cancelled or the file could
   not be read.
@@ -65,6 +67,6 @@ one that counts the bytes asked. No file of a person's.
 
 | Open | Settled by |
 |---|---|
-| The audio key, its points and its grid, a track's and a disc's number, and whether the tags say live or explicit | [the stored scan](scan.md), which needs them |
+| The audio key, its points and its grid, a track's and a disc's number, and whether the tags say live or explicit. A year is to be its text's first four digits, and an MP3's depth 0 | [the stored scan](scan.md), which needs them |
 | A file with no byte of audio whose header names no fault, as a FLAC of a header alone, is taken: `refusalOf` has no word for it | the same |
 | A file's sort names (`TSOT` and the like) are not read, so a list sorts by the text shown | [the sort key](sort-key.md) |

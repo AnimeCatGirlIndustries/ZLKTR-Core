@@ -26,7 +26,7 @@ What the cue point's press and a pad do to a deck, and how a press waits for its
 | spec:deck/quantize#jump-waits, spec:deck/quantize#at-once | `waitFor`, by `Grid.beatFrom` |
 | spec:deck/quantize#near-the-start, spec:deck/quantize#brings-with-it | `step`, and `made` ([a jump that waits](#a-jump-that-waits)) |
 | spec:deck/quantize#one-waits | `Playing.waiting`, which has room for one |
-| spec:deck/quantize#made-early, spec:deck/quantize#ended | `standing`, looked at as each block begins; the move's column for a jump that waits |
+| spec:deck/quantize#made-early, spec:deck/quantize#ended | `standing`, looked at as each block begins; the move's column for a jump that waits; and what ends one with no move: `pressCue`, a pad's let-go, a search begun, the loop's own calls ([deck-loops.md](deck-loops.md)), and another run of a track that can no longer be read |
 
 ## Interfaces
 
@@ -63,11 +63,12 @@ the step is known, for the beat.
   first block at or past the beat, as far past the point.
 - A block that finds the deck behind where the last one found it makes the jump at once: something took the deck
   back.
-- It is made before the platter is read, so a hold goes on from the point.
+- One made early is made before the platter is read, so a hold goes on from the point. One made on its beat is made once
+  the step is known.
 
 ## Limits and budgets
 
-A `Waiting` is 16 bytes of the deck's. A press looks up the grid once.
+A `Waiting` is 16 bytes, and 24 of the deck's with whether there is one and whether quantize is on. A press looks up the grid once.
 
 ## How it is checked
 

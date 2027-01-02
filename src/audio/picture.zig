@@ -351,7 +351,7 @@ fn tagOf(out: []u8, frames: []const struct { *const [4]u8, []const u8 }) []u8 {
 }
 
 test "a WAV with a tag of marks before its audio and a tag of pictures after it: the picture is found, and the tags read are the first chunk's" {
-    // docs/spec/audio-form.md, "The picture": the form a converted file takes
+    // docs/spec/audio-form-write.md, "A picture": the form a converted file takes
     const cover = [_]u8{ 0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 0xff, 0xd9 };
     const grid = [_]u8{ 1, 0, 0, 0, 0, 0, 9 };
     var marks_buffer: [160]u8 = undefined;

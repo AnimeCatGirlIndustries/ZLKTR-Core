@@ -1,5 +1,5 @@
-"""Write the vectors of a track's two small pictures from docs/spec/waveform.md's and
-waveform-sizes.md's text, apart from the Zig code: numpy's transform, in 64 bits, of each channel
+"""Write the vectors of a track's two small pictures from docs/spec/waveform-value.md's
+text, apart from the Zig code: numpy's transform, in 64 bits, of each channel
 by itself, where the library has its own in 32 and of both at once.
 
     uv run --no-project --with numpy python tools/spectral_vectors.py src/audio/testdata/spectral.txt
@@ -65,7 +65,7 @@ def pictures(rate, frames):
 
 
 with open(sys.argv[1], "w") as f:
-    f.write("# A track's picture in 1,024 columns and then in 96, by docs/spec/waveform.md and waveform-sizes.md.\n")
+    f.write("# A track's picture in 1,024 columns and then in 96, by docs/spec/waveform-value.md.\n")
     f.write("# Made by tools/spectral_vectors.py, apart from the Zig code, over the sound that it states.\n")
     f.write("# rate, frames, then each column's peak and spectral value in hex\n")
     for rate, frames in ((44100, 529200), (44100, 30011), (22050, 9999), (48000, 48000), (96000, 50000), (192000, 70000), (8000, 90001), (44100, 50)):

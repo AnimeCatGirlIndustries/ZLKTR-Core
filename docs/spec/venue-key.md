@@ -17,16 +17,16 @@ None.
 
 | Record | Carries |
 |---|---|
-| The challenge, with no code shown | the player's point on the base point, `Ya = ya·B`, under a kind of its own. A point on the code's generator cannot serve, since the client has no code |
-| The response, kind 6 | `Yb = yb·B`, and an Ed25519 signature by the venue's key over a label, both uids, `sid`, `Ya` and `Yb`: 97 bytes |
+| The challenge | the one that is built. Its `Yr` is on the base point, with a code shown or without, so it is the player's half here too. `Ya` cannot serve, being on a generator that only the code gives |
+| The response, kind 6 | `Yb = yb·B`, and an Ed25519 signature by the venue's key over a label, both uids, `sid`, `Yr` and `Yb`: 97 bytes |
 | The confirmation | the one that is built |
 
 ## Behaviour
 
-- Only a locked player takes one, and only against the challenge of that kind.
-- It checks the signature with its lock's key, and both ends work out `K = ya·Yb`. The session key, the
+- Only a locked player takes one.
+- It checks the signature with its lock's key, and both ends work out `K = yr·Yb = yb·Yr`. The session key, the
   binding and the seal's keys come of that, under labels of their own.
-- The venue is proved to the player. The player is proved only to hold that exchange's `ya`, having no
+- The venue is proved to the player. The player is proved only to hold that exchange's `yr`, having no
   lasting key. One who stands between cannot work out `K`.
 - A resume is then no proof of the venue: it proves its key on each connection.
 

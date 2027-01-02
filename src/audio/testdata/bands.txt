@@ -1,4 +1,4 @@
-# A waveform's rows with their bands, by docs/spec/waveform.md. Made by tools/band_vectors.py,
+# A waveform's rows with their bands, by docs/spec/waveform-bands.md. Made by tools/band_vectors.py,
 # apart from the Zig code, over the sound that it states.
 # rate, rows a second, then each row's peak, low, mid and high in hex
 32000 200 ea6331a55d5d624e5d6939005d5d624e5d6917005d5e624e5d690b005d69624e5d6805005d69624eea6062a55d693d045d5d624e5d6917005d5d624e5d691600005d3127000000000000000000000000ea041ba5000000000000000000000000000000000000000000000000000000000000000000000000ea041ba5000000007f0d73b27f0d688f7f1168aa7e11689e7f1168917f0b689d7f0e68a77e08689bff0b6dab7f1068967f1e68a77d1468817f1068a77b0e68a6800968ad7d0c68a7

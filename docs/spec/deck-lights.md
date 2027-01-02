@@ -66,20 +66,20 @@ Each blink begins, lit, when what it shows began.
 | stopped on its cue point | blinks, `play_at_cue_ms` | lit | lit | lit |
 | playing | lit | lit | lit | lit |
 | stopped elsewhere | blinks, `play_stopped_ms` | blinks, `cue_stopped_ms` | lit | lit |
-| a cue point just marked | as its state | as its state | blinks, `loop_in_ms`, for `marked_for_ms` | as its state |
+| a cue point just marked | as its state | as its state | blinks, `loop_in_ms`, for `marked_for_ms`, but where a loop blinks it | as its state |
 | a loop's start marked | as its state | as its state | blinks, `loop_in_ms` | lit |
 | a loop that plays | as its state | as its state | blinks, `looping_ms` | with `loop_in` |
 
 | Light | Shows |
 |---|---|
-| `reloop` | lit while a loop is set; with `loop_in` while it plays; dark with none, with no track and through a load |
+| `reloop` | lit while a loop is set; with `loop_in` while it plays; dark with none or with only a start marked, with no track and through a load |
 | `reverse` | lit while the direction is reverse and in a rev slip |
 | `slip` | lit while slip is on. With instant start on it is turned over for `instant_for_ms` every `instant_every_ms`. While the deck is away neither shows, and it beats with the place underneath. Where no beat is known there, and once that place has stood still for `away_ms`, it blinks, `away_ms` lit and as long dark. Without that a place that stands in a beat would hold it lit or dark by chance |
 | `tempo_reset` | lit while the track held is at its own speed |
 | `load` | with `loop_in` while the deck loads; else lit while what it would load is a track |
 | `ring` | lit. It blinks, `ending_ms`, while the track runs out, where `About.end_warning` has it |
 | `modes` | white for hot cues, orange for loops, blue for slip loops, red for jumps. The chosen one is lit and the others dim |
-| `pads` | for hot cues, white where one is set. In the two modes of loops the pad of the loop that plays blinks with the loop, in its mode's colour. Every other pad is dark |
+| `pads` | for hot cues, white where one is set. In the two modes of loops the pad of the loop that plays blinks with the loop, in its mode's colour. Every other pad is dark, and so are all in those three modes with no track and through a load |
 
 The cue point is taken as marked when the deck comes to stand on it, from playing or from elsewhere, and when the same
 track's cue point moves. A load does not mark it.

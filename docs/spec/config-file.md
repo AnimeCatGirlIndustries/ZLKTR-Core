@@ -15,7 +15,7 @@ compile time: [`Settings(decks)`](settings.md) for a player's. Of a file of text
 | spec:drive/config-file#costs-itself "A wrong line sets nothing, and every other line stands" | `Codec.parse` counts both, and names as many of the wrong as its caller has room for |
 | spec:drive/config-file#first-stands "Of two right lines that give one setting, the first stands and the later is wrong" | the same |
 | spec:drive/config-file#too-long "A file over 16 KiB sets nothing" | `error.TooLong`. What a program does with such a file is its own |
-| spec:drive/config-file#always-fits "A table's settings always have their room in the 16 KiB" | `Codec.rows_bytes_most` is the most they take, known at compile time, so a save cannot fail |
+| spec:drive/config-file#always-fits "A table's settings always have their room in the 16 KiB" | `Codec.rows_bytes_most` is the most they take, known at compile time, so a save into that much cannot fail |
 | spec:drive/config-file#comment-after "In a table's file no value holds a `#`" | `Lines.uncommented`, which a file of text does not call |
 
 ## Interfaces
@@ -23,7 +23,7 @@ compile time: [`Settings(decks)`](settings.md) for a player's. Of a file of text
 | Call | |
 |---|---|
 | `Codec(Table).parse` | a file's bytes over a base, the program's defaults: the values, how many lines set one and how many are wrong |
-| `Codec(Table).write` | the values, the base, and the file they are to take the place of, or no bytes where there is none. That file is the caller's to hold, apart from the buffer written to |
+| `Codec(Table).write` | the values, the base, and the file they are to take the place of, or no bytes where there is none. That file is the caller's to hold, apart from the buffer written to. Null where the buffer is under `rows_bytes_most` and they do not fit |
 | `Lines.next` | each line that is neither blank nor a comment, with its number: a key and a value, or `not_a_setting` |
 | `Lines.nextText` | the comments too, for a program that writes them back |
 | `Why` | why a line is wrong, and `words` for it, as a sentence for a log or a screen. Every program's, the desktop's among them |
@@ -57,6 +57,5 @@ reads and saves that again. No file a DJ wrote is among them.
 
 | Open | Settled by |
 |---|---|
-| A whole number is read more widely than its definition says: `+700`, `1_500` and `-0` are taken | `settings.zig`, which takes digits alone |
 | A configuration written through another machine's tree: its words cross as refusals, a group of `Refusal` to be added, with a word for the file's size that is not a track's `too_long` | the [tree's](tree-rest.md) settings, [open.md](../open.md) |
-| A line for a setting that a venue has fixed is to be wrong by a reason of its own, and the codec would take the fixed ones beside the table | [device-keys.md](device-keys.md#a-venues-visit) |
+| A line for a setting that a venue has fixed is to be wrong by a reason of its own, `venue_locked`, and the codec would take the fixed ones beside the table | [device-keys.md](device-keys.md#a-venues-visit) |

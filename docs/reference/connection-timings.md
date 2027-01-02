@@ -44,8 +44,9 @@ On the unit, from a desktop, before the connection was sealed (2026-11-24). No r
 
 ## Between two programs on one computer
 
-Through a container's network, before the seal: connected in 1.6 ms, opened in 9.7 ms, and 291 MB a second
-with one 64 KiB read at a time. So the client itself is no limit.
+Through a container's network on the Mac, before the seal (2026-11-24, both built `ReleaseSafe`): connected
+in 1.6 ms, opened in 9.7 ms, and 291 MB a second with one 64 KiB read at a time. So the client's own work is
+small. On the unit's processor it was not read apart.
 
 ## Open
 

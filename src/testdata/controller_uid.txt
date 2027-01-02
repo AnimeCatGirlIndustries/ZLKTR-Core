@@ -1,5 +1,5 @@
 # A controller's uid: SHA-256 over the context and the address's six bytes; the uid is
-# the digest's first eight bytes, read little-endian. docs/spec/units.md, A controller's uid.
+# the digest's first eight bytes, read little-endian. docs/spec/units.md, A player's uid.
 # Made by tools/controller_uid_vectors.py, from that text and apart from the Zig code.
 # The addresses are made up: no unit's real values are ever written here.
 # address uid (hexadecimal)

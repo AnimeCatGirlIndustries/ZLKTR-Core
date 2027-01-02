@@ -1,4 +1,4 @@
-# `played` on a device's ctl, as docs/spec/tree.md and docs/spec/ctl.md have it: `played <library> <play> file <version> <path>` or
+# `played` on a device's ctl, as docs/spec/ctl.md has it: `played <library> <play> file <version> <path>` or
 # `played <library> <play> track <uid>`, one command a write, a newline at its end allowed.
 # Written by hand from that grammar; nothing generates it. Tab-separated, `\n` a newline:
 #   ok <line> <library> <play> file <version> <path>

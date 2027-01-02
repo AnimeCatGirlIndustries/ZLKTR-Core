@@ -1,7 +1,7 @@
 # A file's start: where its audio lies and what it is
 
 Status: Built.
-Source: `src/audio/header.zig`, `src/audio/chunks.zig`, `src/audio/wav.zig`, `src/audio/aiff.zig`, `src/audio/flac.zig`, `src/audio/mp3.zig`, `src/audio/tail.zig`, `src/audio/picture.zig`.
+Source: `src/audio/header.zig`, `src/audio/chunks.zig`, `src/audio/wav.zig`, `src/audio/aiff.zig`, `src/audio/flac.zig`, `src/audio/mp3.zig`, `src/audio/pcm.zig`, `src/audio/tail.zig`, `src/audio/picture.zig`, `src/audio.zig`.
 
 What is read of an audio file before any of it is decoded: its format, where its frames begin, how many
 there are and at what rate, and the picture in it. The player's loader reads it as a file arrives, and a
@@ -47,10 +47,10 @@ to be had now: a drive that failed, or bytes that have not arrived.
 
 | Format | Read |
 |---|---|
-| WAV | `fmt `, its first 40 bytes: the encoding 1, or the extensible form with PCM in it. `data` after it: its body, its stated length. Little endian |
+| WAV | `fmt `, at least 16 bytes, of which the first 40 are read: the encoding 1, or the extensible form, `0xFFFE`, with 1 in the first two bytes of its sub-format, 24 bytes in. `data` after it: its body, its stated length. Little endian |
 | AIFF, AIFF-C | `COMM`: channels, frames, depth, and the rate, an 80-bit number read with whole numbers alone. The compression `NONE`, `twos` or `sowt`, which is little endian. `SSND`, its offset passed over |
-| FLAC | `STREAMINFO`: the fewest and most samples a block, the rate, channels, depth and length. The audio follows the last metadata block |
-| MP3 | the first header of Layer III, the encoder's tag after its side information, and the encoder's delay and padding where LAME or FFmpeg wrote them |
+| FLAC | `STREAMINFO`, 34 bytes: the fewest and most samples a block, the rate (20 bits), channels, depth and length (36 bits). The audio follows the last metadata block. One of kind 127 is refused |
+| MP3 | the first header of Layer III, the encoder's tag after its side information, and the encoder's delay and padding, 12 bits each, where LAME or FFmpeg wrote them (`LAME`, `Lavf`, `Lavc`) |
 
 - An MP3's first block of sound is the first header that has another of its rate after it. Right at a tag's
   end, or at the file's first byte, one that holds an encoder's tag needs none after it.
@@ -76,7 +76,7 @@ to be had now: a drive that failed, or bytes that have not arrived.
 | a WAV, an AIFF | the same, in a chunk `id3 ` or `ID3 `, often after the audio |
 
 - A front cover is taken over any other, and otherwise the first.
-- Only a JPEG is taken, by its stated type, as its bytes lie, and only where it fits `out` whole. Whether
+- Only a JPEG is taken, by its stated type (`image/jpeg`, `image/jpg`, or 2.2's `JPG`), as its bytes lie, and only where it fits `out` whole. Whether
   it is in the form a jog takes is the caller's to look at.
 - One whose bytes do not lie in the tag as they are (compressed, encrypted, unsynchronised) is passed
   over.
@@ -90,12 +90,12 @@ to be had now: a drive that failed, or bytes that have not arrived.
   length is counted to its end, one read of 5 bytes a block of sound, some 2,300 a minute.
 - A caller whose file is still arriving calls `parse` again with more, and pays its reads again.
 
-| Call | Reads at most |
+| Call | Reads |
 |---|---|
-| `parse`, a WAV, an AIFF or a FLAC | 129 |
-| `parse`, an MP3 that says its length | 6 |
-| `start`, any other MP3 | 2 more; and one for each 253 bytes looked over behind a tag |
-| `region`, a FLAC or an MP3 | 3 |
+| `start`, a WAV, an AIFF or a FLAC | some 130 at the most, for 64 chunks or blocks |
+| `start`, an MP3 | 5 to 8 with one tag or none, 5 where it says its length and has no tag; and 2 for each further tag |
+| The same, its first block of sound looked for behind a tag | one more for each 253 bytes looked over and one for each header among them: some 22,000 at the worst |
+| `region`, a FLAC or an MP3 | 3 at the most |
 
 ## How it is checked
 

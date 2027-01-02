@@ -19,7 +19,7 @@ None. The definitions are to be written with it
   events                 a stream   what has happened since the last read; with nothing, the read waits
   settings               bytes      the settings in force as a configuration file; a write stages one
   tie                    a value    what a tied drive keeps of this desktop (device-keys.md)
-  jobs                   a value    a record a job: its kind, its state, done and to do, its first error
+  jobs                   a value    a record a job: its kind, its state (waiting, running, done, failed), done and to do, its first error
   lib/<library>/
     info                 a value    the library's state (device-state.md)
     library.db           bytes      its database, read whole
@@ -37,7 +37,7 @@ None. The definitions are to be written with it
 |---|---|
 | A value | reading it whole, from offset 0 |
 | A request | opening it, writing one request, reading the answer on the same fid and letting it go. Each open is its own conversation |
-| Bytes | reading and writing at an offset |
+| Bytes | reading and writing at an offset. `library.db`, `store` and `waveforms.small` are read only |
 
 `ctl` and `events` are neither. A value and an answer hold [records](records.md), and commands and settings
 are text, one a line.
@@ -48,12 +48,12 @@ To join [`played`](ctl.md):
 
 | Command | Does |
 |---|---|
-| `load <deck> <library> <track>` | a load as from the deck's own screen. It succeeds once the file is open; that it is ready comes as an event |
+| `load <deck> <library> <track>` | a load as from the deck's own screen. It succeeds once the file is open; that it is ready comes as an event. [What refuses it](device-state.md#a-remote-command) |
 | `unload <deck>` | takes the track off |
 | `preview <deck> <library> <track> <frame>` | plays it on the deck's utility lane. Refused `heard` on a deck that is heard |
 | `eject <library>` | its decks unloaded, its writes done, its drive let go; succeeds when it may be pulled |
 | `scan <library>` | a desktop's job. A player refuses it |
-| `commit <library> <name> <hash>` | a file in `incoming/` is whole |
+| `commit <library> <name> <hash>` | a file in `incoming/` is whole. Given on the connection that wrote it |
 | `cancel <job>` | |
 | `clock <ms>` | the time of day, from a machine that has a clock: the player dates its session from it |
 | `end` | the player ends [the grant](device-keys.md#what-a-grant-opens) that this session is by |
@@ -79,8 +79,18 @@ A line of text, answered by records.
 
 ### Events
 
-A read gives all since that fid's last read: `library`, `deck`, `play`, `job`, `fault`, `settings`. A
-reader too far behind is sent `resync` and reads `state` again. A deck's state is sent at most once a
+A read gives all since that fid's last read:
+
+| Event | Says |
+|---|---|
+| `library` | it appeared, is being scanned and how far, is ready, is read only, was refused or is gone; and its revision |
+| `deck` | what a deck is doing |
+| `play` | one began, or ended |
+| `job` | how far one is |
+| `fault` | one was raised, or cleared |
+| `settings` | they changed |
+
+A reader too far behind is sent `resync` and reads `state` again. A deck's state is sent at most once a
 frame and only when it changed, and its position a few times a second while it plays.
 
 ### On the player
@@ -104,7 +114,9 @@ frame and only when it changed, and its position a few times a second while it p
    file is gone. It answers once synced, which may take as long as a set, so its reader sets no deadline.
 3. Only then is a row written that names it.
 
-- A write is answered once the disk thread has the chunk: the sender is paced by the stick. One chunk is
+- No file's stat is changed: a `Twstat` is refused everywhere.
+- A chunk is no larger than a message. A write is answered once the disk thread has it: the sender is paced
+  by the stick. One chunk is
   in its hands at a time, between page reads.
 - Nothing is written while a deck holds audio of that stick.
 - The hash is made as the bytes are written.

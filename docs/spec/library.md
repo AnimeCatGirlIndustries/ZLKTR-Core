@@ -236,7 +236,7 @@ the container; packs of bounded size; who tidies them; and whether a deck keeps 
 
 | | Because |
 |---|---|
-| A few packs of bounded size under `.zlktr`, any kind in any pack. Not a file a track, nor a file a kind | exFAT finds a name by reading its directory, and a library has 43,669 tracks; the waveforms' rows alone are [11.8 GiB](waveform-sizes.md#what-is-kept), and the spectrograms about 5.6, or 10.6 at [50 steps a second](spectrogram.md), which one file could not be tidied without writing again |
+| A few packs of bounded size under `.zlktr`, any kind in any pack. Not a file a track, nor a file a kind | exFAT finds a name by reading its directory, and a library has 43,669 tracks; the waveforms' rows alone are [11.8 GiB](waveform-sizes.md#interfaces), and the spectrograms about 5.6, or 10.6 at [50 steps a second](spectrogram.md), which one file could not be tidied without writing again |
 | A pack is grown ahead in fixed steps, while no load reads the drive | a deck's write then takes no space and changes no directory. Measured on the deck's kernel in the emulator: 4 KiB written inside a grown file and synced wrote its own 4 KiB and nothing more |
 | Nothing is written over in place, and an entry is [synced before its row is committed](pack.md#writing-one) | a pull leaves bytes that no row names, and the old entry or the new one |
 | An entry says what it is, its form, whose audio it is, and has [a hash for each 4 KiB of its body](pack.md#an-entry) | one that does not pass is absent and made again |

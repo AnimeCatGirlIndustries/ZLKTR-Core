@@ -12,7 +12,7 @@ answered, and seals all that crosses after the proof.
 
 | Definition | Here |
 |---|---|
-| spec:link/who-talks#sealed "everything in both directions is sealed. There is no other way to connect" | both ends seal from the attach on, and no mode leaves it out |
+| spec:link/who-talks#sealed "everything in both directions is sealed. There is no other way to connect" | both ends seal from the attach on. The server refuses an attach until the client has read the confirmation, which is where its seal begins ([the proof](ninep-server.md#the-proof)) |
 | spec:link/who-talks#broken-seal "ends the connection" | a record that does not open ends the client's session `malformed`, and the server's step says `drop` |
 | spec:link/who-talks#given-up "Where that is not answered either" | `late`, asked again of a request already given up |
 
@@ -33,7 +33,7 @@ Both ends:
 | Call | Does |
 |---|---|
 | `begin(ours, theirs, aname, proof, random, asked)` | a session's opening, the socket being connected |
-| `submit`, `forget`, `late`, `closed` | the client's own |
+| `submit`, `forget`, `late`, `closed` | the client's own. Until the session is open, `submit` gives `full`, and `late` ends it |
 | `next()` | what happened: `opened`, `done`, `ended` once, else `none` |
 
 `Server(Host, capacity, msize)`:
@@ -88,16 +88,17 @@ counts the message and the tag.
   the proof that a version would forget. A new session is a new connection.
 - A spent count (2^64 - 1 records) ends it too, and no nonce is used twice. A `Direction` is never
   copied, for the same reason.
-- The keys are wiped where they lie when the connection ends.
-- A count is checked before more is read: a record that could not hold a message and its tag, or would
+- The link wipes its own copy of the keys when the connection ends, and at the next `begin`. So `init` is for
+  memory just had, never for a link that has had a session. The copy in `opened` is the caller's to wipe.
+- A length is checked before more is read: a record that could not hold a message and its tag, or would
   hold one over `msize`, is refused from its first four bytes.
 
 ## Limits and budgets
 
 - No I/O, no clock and no memory taken. Each call is at most one pass over one message, and a write's
   bytes are copied once into their record.
-- The client's link has two buffers of `msize` and 20 bytes. The server's has two for each pending
-  request.
+- The client's link has two buffers of `msize` and 20 bytes. The server's has one to receive in, two for
+  each pending request, and a small one for a refusal.
 - On the unit a page of 24,576 bytes is sealed or opened in 1.1 ms, about 22.5 MB a second. Two lanes
   take 2.4 % of a core, and sixteen a fifth
   ([the readings](../reference/connection-timings.md#the-seal-and-the-proof)).

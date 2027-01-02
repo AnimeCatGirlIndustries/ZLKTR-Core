@@ -1,7 +1,7 @@
 //! A file in a deck's page form, written from its source strictly front to back: what is to
 //! be written, from the source's header, tags and pictures alone (`planOf`), and its bytes
 //! a piece at a time, each with its place (`Writing`). The one writer of the form, for a
-//! computer's serving and for the preparing of a drive. docs/spec/audio-form.md.
+//! computer's serving and for the preparing of a drive. docs/spec/audio-form-write.md.
 //!
 //! It opens no file, reads no clock and allocates nothing. It asks its caller for the
 //! source's bytes at an offset (`readAt(offset, buffer) error{ReadFailed}!usize`, fewer

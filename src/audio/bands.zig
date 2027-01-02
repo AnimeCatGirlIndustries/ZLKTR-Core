@@ -1,7 +1,7 @@
 //! A track's sound split into the three bands a waveform's column has: low, mid and high.
 //! The split is by filters, one sample after another, so a band is as sharp in time as the
 //! sound is, and a band's level is `waveform.level`'s of what is in it: the peak's own rule.
-//! docs/spec/waveform.md, The bands.
+//! docs/spec/waveform-bands.md.
 //!
 //! An edge is a pair of fourth-order Linkwitz-Riley filters: 24 dB an octave each side, and 6 dB
 //! down in both bands on the edge itself. The sound is split at the lower edge, and what is

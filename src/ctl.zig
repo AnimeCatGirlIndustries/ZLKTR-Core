@@ -1,6 +1,6 @@
 //! A device's `ctl`: the commands another device writes to it, one a write. Here, so every
 //! device that serves the tree reads one grammar and a device that reports to one can write
-//! it. docs/spec/ctl.md; the commands are docs/spec/tree.md's.
+//! it. docs/spec/ctl.md; the commands still to come are docs/spec/tree-rest.md's.
 //!
 //! Pure: a line in and a view of it out, or a value in and its line out. No allocation; work
 //! bounded by the line's length.
@@ -16,7 +16,7 @@ pub const Error = error{
 
 /// A play that counted, of a file or a track of a library, reported by the device that
 /// played it. A view: `path` is a slice of the line it was parsed from.
-/// docs/spec/plays.md, The report.
+/// docs/spec/plays.md, A report.
 pub const Played = struct {
     library: Uid,
     /// The uid the player made for the play: the same play asked again is counted once.

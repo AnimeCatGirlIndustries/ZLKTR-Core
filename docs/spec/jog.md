@@ -28,8 +28,8 @@ numbers and the machine's thresholds. A recording run again through the two give
 | spec:deck/jog#through-ends "else the platter is the motor's, coasting" | `unshifted` |
 | spec:deck/jog#load-under-hand "puts the new track's first frame under it" | `loaded` |
 
-The speed a let-go comes back at, the jump of a deck that is moved through, and slip are the deck's own
-([deck.md](deck.md)).
+The speed a let-go comes back at and a deck moved through its track are [the deck's step](deck-step.md)'s, and what slip
+does under a hand is [slip](deck-slip.md)'s.
 
 ## Interfaces
 
@@ -59,14 +59,14 @@ on the clock that the jog's replies are stamped by. There is no float.
 
 ### The platter
 
-`platter.Of(jog, rate)` has the transitions, for a jog and the rate of the deck's frames. Each takes the
-tracker to read, and keeps nothing of it.
+`platter.Of(jog, rate)` has the transitions, for a jog and the rate of the deck's frames. Each
+transition takes the tracker to read, and keeps nothing of it.
 
 | Type or call | Is |
 |---|---|
 | `State` | what the platter is doing, each state with only what it keeps ([the states](#the-states)) |
 | `Limits` | the thresholds, given at run time, so that a recording is run again with others without a build |
-| `Seen` | what an event needs of the deck: its place, its last step, its motor's step, the wake, SHIFT, the track's length, and the `Limits` |
+| `Seen` | what an event needs of the deck: its place, its last step, its motor's step, the wake, SHIFT, the first and the last frame that it can be put on, and the `Limits` |
 | `Moved` | the state after, and what is to be counted of it: a hold by motion, one that no touch confirmed, a let-go taken back |
 | `touched(state, tracker, seen, on)` | the touch went on or off |
 | `turned(state, tracker, seen, moved, time)` | a reply moved the count |
@@ -110,7 +110,8 @@ tracker to read, and keeps nothing of it.
 - The next count is due as long after the reply that last moved the count as that reply came after the one
   before it, and at most `cadence_most_ms`.
 - The fall is the speed of a period as long as the count is overdue, where that is longer than the reply's
-  own. Replies that are few but steady are never overdue, and a platter stopped dead is overdue at once.
+  own. Replies that are few but steady are never overdue, and a platter stopped dead is overdue one such
+  interval after its last count.
 - A speed under `still` is 0, and a still platter past the newest reply is on its count.
 - The platter is at rest when it is still, and a reply has shown it stopped or the count has stood for
   `rest_after_ms`. A slow, meant move whose count still goes on is not at rest.
@@ -216,7 +217,7 @@ it writes out:
 - the platter: the follow point and the band, the correction, a nudge's bend, a load, and a press that puts
   the deck on a frame.
 
-Most transitions are tested through the deck ([deck.md](deck.md)). On the XDJ-XZ a recording of the jog is
+Most transitions are tested through the deck ([deck-step.md](deck-step.md#how-it-is-checked)). On the XDJ-XZ a recording of the jog is
 run again through the same code by that player's `tools/jog-replay`, which compares each block and names the
 first that differs.
 

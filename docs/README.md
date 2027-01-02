@@ -21,7 +21,8 @@ A page is **built** or **proposed**. Those marked below are proposed, and no pro
 |---|---|
 | [constants.md](spec/constants.md) | where a number is declared, and which may be |
 | [units.md](spec/units.md) | frames, time, musical time, tempo, colour, identities |
-| [model.md](spec/model.md) | waveforms, a track's grid and points, refusals |
+| [refusal.md](spec/refusal.md) | the words for what is refused |
+| [grid.md](spec/grid.md) | a track's beat grid |
 | [timing.md](spec/timing.md) | time signatures, clocks, the audio's clock against the processor's, and who is master |
 | [text.md](spec/text.md) | text held in a value |
 | [sort-key.md](spec/sort-key.md) | text folded to a key that sorts |
@@ -56,8 +57,10 @@ A page is **built** or **proposed**. Those marked below are proposed, and no pro
 | [audio-key.md](spec/audio-key.md) | what identifies a file's audio |
 | [tags.md](spec/tags.md), [serato.md](spec/serato.md) | a file's tags, and Serato's objects in them |
 | [import.md](spec/import.md) | a file's facts, for a list |
-| [convert.md](spec/convert.md), [audio-form.md](spec/audio-form.md) | a file converted for a player, and the form it has |
-| [waveform.md](spec/waveform.md), [waveform-sizes.md](spec/waveform-sizes.md) | a waveform's making, and its sizes |
+| [convert.md](spec/convert.md) | a track's frames made those of another rate |
+| [audio-form.md](spec/audio-form.md), [audio-form-write.md](spec/audio-form-write.md) | the converted form's bytes, and a file written in it |
+| [waveform.md](spec/waveform.md), [waveform-bands.md](spec/waveform-bands.md), [waveform-value.md](spec/waveform-value.md) | a waveform made, its bands and its spectral value |
+| [waveform-sizes.md](spec/waveform-sizes.md) | what is kept of a waveform (proposed) |
 | [spectrogram.md](spec/spectrogram.md) | a track's spectrogram (proposed) |
 | [pack.md](spec/pack.md) | the file that keeps what was made from a track's sound |
 | [reference/serato-library.md](reference/serato-library.md) | the library that Serato keeps on a drive |
@@ -105,9 +108,10 @@ A page is **built** or **proposed**. Those marked below are proposed, and no pro
 |---|---|
 | [settings.md](spec/settings.md) | the settings' table |
 | [config-file.md](spec/config-file.md) | a configuration file, read and written |
-| [settings-store.md](spec/settings-store.md) | where settings are kept, and which are in force |
+| [settings-store.md](spec/settings-store.md) | where settings are kept, and which are in force (proposed) |
 | [ui.md](spec/ui.md) | the interface's model |
 | [scene.md](spec/scene.md), [draw.md](spec/draw.md) | what is on a screen, and the drawing of it |
+| [draw-reference.md](spec/draw-reference.md) | the painter that the others are checked against |
 
 ## Words
 

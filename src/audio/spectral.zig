@@ -1,6 +1,5 @@
 //! Where a sound lies between low and high: a transform's power weighed and summed, and the
-//! one byte that the sums of a run of transforms come to. docs/spec/waveform.md, The spectral
-//! value.
+//! one byte that the sums of a run of transforms come to. docs/spec/waveform-value.md.
 const std = @import("std");
 const constants = @import("../constants.zig");
 

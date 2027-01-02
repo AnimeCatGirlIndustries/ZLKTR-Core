@@ -1,165 +1,118 @@
-# scene: the screen as data, from a model of plain fields
+# The screen as data
 
-The deck's screen as a frame's list of draw commands, built from a screen model of plain
-fields or this library's own types, and nothing else, so that the same model is the same list
-every time. The deck builds its screen with it. Proposed in [ui.md](ui.md): a desktop's
-window is drawn from the same scene.
+Status: Built.
+Source: `src/scene.zig`, `src/scene/`, `src/pictures.zig`.
 
-| File | Holds |
+A screen's frame as [a list of commands](draw.md), made from plain values and nothing else, so that the same values are the same list every
+time. What is on each screen, and why, is the design's [screens](../../../docs/design/README.md); here is how it is made.
+
+## Implements
+
+| Definition | Here |
 |---|---|
-| `src/scene.zig` | the map, and `Scene(comptime layout: Layout) type`, the namespace every part is reached through |
-| `scene/layout.zig` | `Layout`: a machine's numbers for its screen, integers and one enum type |
-| `scene/screen.zig` | the whole frame: the decks' view, the browser or the menu over it, the pairing box or a question's in its place, the overlays, and the selection's mark drawn with what it is on: a row or a button under a box and the overlays, a box's button under the overlays, a deck's block or a part of its panel over all; the ground alone while the panel is dark; the blink, counted in panel refreshes |
-| `scene/decks.zig` | each deck's band (its track's name, PLAY or PAUSE, its tempo, the next track loading or refused, its CUE or LOOP line, a loop that is a power of two of the grid's beats said in beats, `LOOP 4 BEATS`, `LOOP 1/2 BEAT`), its whole-track strip with the playhead's mark, the cue's tick, each hot cue's tick and the loop's span, and its scrolling lane with the cue's and the loop's lines and each hot cue's line, its number (1 to 8) over the line's left end. The hot cues share one ink, `hot`. Each stored loop is a span on the strip at half the deck's own loop's cover and under it, and its in and out lines across the lane, fainter than the deck's own (`stored_cover`). The grid's beats are lines across the lane in the ink `beat`, one that begins a bar whole and the others fainter (`beat_cover`), from the grid's anchors and its [sections](timing.md#a-tracks-bars) alone: a bar that begins between two beats, as every other one in 7/8, has no line of its own, a tempo with no anchor has no beat's place and draws none, and no beat is drawn before the first row or past the last the lane shows. Beats nearer than 8 rows (`beat_rows_least`, so more than `lane_beats` in sight) are not drawn: lines that close say nothing, and the list holds a known most. At the right end of the band's first line, dim, what the pads send (`HOT CUE`, `BEAT LOOP`, `SLIP LOOP`, `BEAT JUMP`), `Q` before it while quantize is on and `S` before that while slip is, a space between, the name giving up that room and a space; at the right end of the third line, beside CUE or LOOP, the deck's tempo in beats a minute to the hundredth (`128.00`): the grid's at the playhead, at the deck's tempo, and nothing with no grid or above `999.99`. The covers, the 8 rows and the two inks' colours are choices, first values for an eye at the panel |
-| `scene/pulse.zig` | a deck's [beat pulse](#the-beat-pulse), on no screen yet |
-| `scene/overlay.zig`, `scene/overlay_times.zig` | each deck's brake, start and lift panel and its flank block, from `control.vinyl` ([control.md](control.md)); when it is out, from two times |
-| `scene/menu.zig` | the settings menu: its tabs, named by the caller, and a tab's rows of text, scrolled |
-| `scene/browser.zig` | the file browser: its buttons, the path, a page of rows each a name, what it is and whether OPEN enters it; at the path's right, where the page stands in its folder and how many names are not shown; in the rows' place, why a folder was not read (`files.Fault`, a line for each) or that it has nothing to show |
-| `scene/pairing.zig` | the pairing code's box, its figures drawn as fills, from `ninep.pairs`' view |
-| `scene/question.zig` | the box that asks before what cannot be undone: what will be done, what that means, CANCEL and the act |
-| `scene/progress.zig` | a tool at work, in the menu's place: its lines, a bar of how much is done, and the one button there is |
-| `scene/targets.zig` | every touch target's place, by the same boxes the scene draws, the target at a place (`at`), which `ui.step` asks ([ui.md](ui.md)), and a target's box (`boxOf`), which the mark is drawn in |
-| `scene/cell.zig`, `scene/palette.zig` | a cell's text, its chosen bar and the selection's mark: a frame as wide as the bar (`cell.bar`, 2 pixels), in the ink `focus`, just inside the target's box. Four fills; on a target whose chosen bar is along its foot (the browser's chosen row, a preset in force, the lock while it holds: `overlay.barred`) that bar is the frame's foot, and the mark is three. None is drawn where the frame does not show the target: a browser row of another page than the choice's, a part of a panel not whole at the frame's time, CANCEL with no code standing, a button of a question that has ended. The inks by what each is for, and their colours |
-| `scene/face.zig`, `scene/face/` | the face: Spleen 8x16, read at compile time into a `draw.Face` and its page |
-| `scene/testing.zig` | what the parts' tests share: what a run of glyphs says (`saidBy`) and a moment on the clock (`t0`). Test code alone |
-
-| Caller | For |
-|---|---|
-| `zlktr-xz`, `src/deck/threads/Draw.zig` | a frame each refresh, from the model its `threads/screen_model.zig` makes of what the threads publish, and the browser's page as the navigator publishes it |
-| `ui` (`src/ui/model.zig`) | `targets.at` for the target a touch is on, `partBeside` for the part of a panel one cell a way, `overlay_times` for when a deck's panel is whole |
-| `zlktr-xz`, `src/deck/control/step.zig` | the scene it hands `ui.step`; `targets.Browser` and `overlay_times.Times`, as it tells the screen the browser's choice and a panel's times |
+| spec:conventions#lane-bars | the lane's beats, from the [grid](grid.md)'s anchors and its sections |
 
 ## Interfaces
 
-`Scene(comptime layout: Layout)` returns a namespace of the parts above, each reaching the
-layout through it, none keeping its own copy. `Layout` is a plain struct of `comptime_int`
-fields and `Deck: type`, an enum with `left` and `right`. Each part that depends on the
-layout is `pub fn Of(comptime N: type) type`, reaching the layout and its siblings through
-`N`. A part's tests are inside its instance, since Zig lets no generic struct share a name
-with its file's level; `scene.zig`'s test block runs them through `std.testing.refAllDecls` of
-`Scene(layout.for_tests)`, the XDJ-XZ's numbers kept as test data. Pure: no I/O, no allocation, integers only. A
-frame is built into the caller's `draw.List`, reset first. What each part is given (a deck's
-view, the menu's rows, a browser page, the pairing) holds slices that must stay as they are
-until the build returns, and nothing is kept between frames.
+`Scene(layout)` is a namespace of the parts below, each reaching the layout through it. `Layout` is one value that the program gives when it is
+compiled: the panel, the sizes of everything, the decks, the covers and the times of a screen.
 
-`Layout` is a plain struct, given once by the program, each value with its source in the
-program:
-
-| Field | Is |
+| Part | Makes |
 |---|---|
-| `panel_width`, `panel_height` | the panel, in pixels |
-| `Deck` | the program's deck enum type, two members: the first drawn on the left, the second mirrored on the right |
-| `flank_width`, `header_height`, `overview_width`, `marker_height`, `cue_tick_height`, `lane_margin`, `playhead_row` | the side columns, the bands, the strip, its marks, the lane and the playhead's row |
-| `overlay_*`, `menu_*` (with `menu_tabs`, `menu_label_chars`), `pairing_*`, `question_button_gap`, `browser_row_end` | the overlay's, the menu's, the pairing box's and the browser's sizes, and the space between a question's two buttons, whose box and lines are the pairing's |
-| `progress_*` | how far under the menu's top each line of a progress is, and its bar, and the bar's height. Its surface, its margins and its buttons are the menu's and the pairing box's |
-| `loop_strip_cover`, `loop_lane_cover`, `loop_out_looping`, `overlay_dark` | covers and line heights |
-| `rate` | the frames a second a deck's places are in (the deck's 44,100) |
-| `blink_frames` | the screen's one blink, counted in panel refreshes |
-| `overlay_hide_ns`, `overlay_pop_ns`, `pairing_said_ns` | spans, in nanoseconds, never a bare count of milliseconds |
+| `screen` | the whole frame: the decks' view, the browser or the menu over it, the pairing box or a question's in its place, the decks' panels, and the selection's mark. The ground alone while the panel is dark. `screen.build` takes all of it as one value, `Shown`, and the frame's time |
+| `decks` | each deck's band, strip and lane, from a `DeckView` |
+| `pulse` | a deck's [beat pulse](#the-beat-pulse), on no screen yet |
+| `overlay`, `overlay_times` | each deck's brake, start and lift panel with its flank, and when it is out |
+| `menu` | the settings' menu: its tabs, and a tab's rows of text, scrolled |
+| `browser` | the browser: its buttons, the path, [a page](browser.md) of rows, and why there is none |
+| `pairing` | the pairing code's box |
+| `question` | the box that asks before what cannot be undone |
+| `progress` | a tool at work, in the menu's place |
+| `targets` | every touch target's place, by the same boxes the scene draws: the target at a place (`at`), and a target's box (`boxOf`) |
+| `cell`, `palette` | a cell's text, its bar and the selection's mark; the inks by what each is for, and their colours |
+| `face` | the face, read when the program is compiled |
 
-`screen.build` takes them as one value, `screen.Shown`, and a frame's place in time. The decks with
-their panels are one part of it, and none for a program that has no decks: its frame is the
-ground and what lies over it.
-
-The model's parts, in the scene's own types or this library's:
-
-| Part | Is |
+| What is given | Is |
 |---|---|
-| A deck's view, `decks.DeckView` | its name, transport, tempo, waveform sources, place and length, cue, loop (the deck's own `LoopView`: its state and its ends) and the power of two of beats it is long when it is one (`loop_beats`), the hot cues set (`hot`, by number, in frames), the stored loops kept (`loops`, by number, each a `sinc.Loop`, its two ends in frames), the track's grid (`grid`, a pointer to `model.grid.Grid` in the deck's frames, or none), what the pads send (`pads`: HOT CUE, BEAT LOOP, SLIP LOOP or BEAT JUMP, or none to say nothing of them), whether quantize is on (`quantize`) and whether slip is (`slip`), and the next track loading or its `Refusal`. Each of `loop_beats`, `hot`, `loops`, `grid`, `pads`, `quantize`, `slip` and the next track left at its default draws nothing |
-| A lane's sight, `decks.rows_behind` and `decks.rows_ahead` | the detail rows a lane shows before and after the playhead's own, at the most, from the layout and `lane_group`, the rows of one of its pixel rows (2, so 10 ms): what a window of rows must hold round the playhead ([waveform.md](waveform.md)) |
-| The overlay's, `overlay.PanelView` | core's `control.vinyl`, and two moments, `units.MonoNs` |
-| A menu, `menu.Shown` | the tabs' names, the tab shown, its scroll and its rows, each a label, a value or none for a heading, dim or not, touched or not |
-| A browser page | this library's `browser.Page` ([browser.md](browser.md#interfaces)) |
-| The pairing, `pairing.Pairing` | core's `ninep.pairs` view, and the last desktop's name, a `discovery.Name` |
-| The question, `question.Shown` | its words (`Words`: what will be done and at most five lines of what that means, 56 bytes of UTF-8 each, the act's word, 18, and what it says when it ended by itself, 56: none is cut, and `Words.fit` is for its asker's test); whether it has ended by itself; and whether the act takes a press at the frame's time, as `ui.questionTakes` gives it, without which its word is `dim`. In the pairing box's place and at its size, and never drawn with it, so a frame's most takes the larger of the two ([ui.md](ui.md#a-question)) |
-| A progress, `progress.Shown` | its lines (what was begun, that the unit stays on, the step, the figures, and at most four of what is waited for or how it ended), each 68 bytes of UTF-8 of which 64 may be other than a space, none cut (`Shown.fit`, for its caller's test); how much is done of how much, 64 bits each, drawn rounded down and not at all of nothing; and its state, which says the button, and whether that takes a press at the frame's time, without which its word is `dim` ([ui.md](ui.md#a-progress)). Nothing is drawn over it |
-| The selection, `ui.Target` | the target its mark is on, as `ui.focused` gives it; none while no mark shows |
+| `decks.DeckView` | its name, transport, tempo, waveform sources, place and length, cue point, loop and how many beats that is, hot cues, stored loops, a pointer to its grid, what its pads do, quantize, slip, and the next track loading or why it was refused. One left at its default draws nothing |
+| `decks.rows_behind`, `rows_ahead` | the rows a lane shows before and after the playhead's own at the most: what [a window of rows](waveform.md) holds round it |
+| `overlay.PanelView` | [the times](control.md#the-times), and two moments |
+| `menu.Shown` | the tabs' names, the one shown, its scroll, and its rows: each a label, a value or none for a heading, dim or not, touched or not |
+| `question.Shown`, `progress.Shown` | their words and state, and whether their button takes a press at the frame's time ([ui.md](ui.md#a-question)) |
+| the selection | the target that its mark is on, as `ui.focused` gives it, or none |
 
-Of this library the scene takes `control.vinyl`, `Refusal`, `browser` (a page, its rows, a
-socket's drive) and `constants.browser`, `files.Fault`, `ninep.pairs`' view, `ids.Uid`,
-`discovery.Name`, `model.grid` (a deck's beats and its tempo), `model.points`' counts
-of hot cues and stored loops, the detail rows a second of `constants.waveform`, `units`, `ui`'s
-`Target`, `Showing` and `Way` (what `targets.at` gives and is asked with, and the way
-`partBeside` looks), and the
-deck's own words for a loop and a pad mode (`LoopView`, `sinc.Loop`, `PadMode`): nothing of
-a program is reached.
+## Behaviour
 
-## The beat pulse
+- What is given holds slices that stay as they are until the build returns. Nothing is kept between two frames.
+- A moment is a reading of the monotonic clock, a span is in nanoseconds, and the one blink is counted in the panel's refreshes.
+- What a menu's row says, and what a touch on it does, are the program's.
+- A lane's pixel row is 2 rows of the waveform (`lane_group`). Beats nearer than 8 pixel rows are not drawn, as lines that close say nothing, and so
+  a frame has a known most. A tempo with no anchor draws none.
+- The selection's mark is a frame just inside its target's box, as wide as the bar. On a target whose bar is along its foot, that bar is the frame's foot. None is drawn where the
+  frame does not show the target.
+- A question's words are never cut: `Words.fit` and `progress.Shown.fit` are for a test of whoever asks. A question and the pairing box are never drawn together.
+- Each part's tests are inside its instance, and run through `Scene(layout.for_tests)`.
 
-`pulse.build` puts a beat pulse into a list: a ring cut into the bar's segments, as many as
-the signature's upper number, the present one lit. Its look is the umbrella's
-`docs/design/screens/decks.md`, "The beat pulse", and its covers are that page's first
-values. Nothing calls it but the pictures: its place is in a transport that is not built, and
-the ring's ink and the edge's are not in the palette, so the caller gives both.
+### The beat pulse
+
+`pulse.build` puts a beat pulse into a list: a ring cut into the bar's segments, as many as the signature's upper number, with the present one
+lit. Its look and its covers are [the design's](../../../docs/design/screens/decks.md). Only the pictures call it: its place is in a transport that is
+not built, and the inks of the ring and of its edge are not in the palette, so the caller gives both.
 
 | It is given | |
 |---|---|
-| A rectangle | the pulse is in the largest square in its middle. The ring, its ticks and its edge fill that square: one 48 wide has a ring of 36 and its ticks within 42 |
-| `bar` | the track's bar at the place heard as the picture is lit, from the grid's `barAt`. Null is a track with no beats: a ring not cut |
+| a rectangle | the pulse is in the largest square in its middle. The ring, its ticks and its edge fill that square: one 48 wide has a ring of 36, and its ticks within 42 |
+| `bar` | the track's bar at the place that is heard as the picture is lit, from [the grid's](grid.md) `barAt`. Null is a track with no beats: a ring not cut |
 | `travel` | how far the sound goes along the track in one refresh, in beats, at the speed it has there. Past half a segment none is lit. It is no distance between two pictures: after a jump, and at a loop's return, the segment of the new place is lit at once |
 
 | It draws, in this order | |
 |---|---|
-| The edge | round the ring and its ticks |
-| The segments not lit | but the first |
-| The one lit | its light whole as it begins and falling to its end |
-| The first | in an ink of its own, whole where a person or a source said the one; its outer quarter alone where it was found or taken, and the rest as any other |
-| The ticks | at the bar's start, and at each group's |
+| the edge | round the ring and its ticks |
+| the segments not lit | but the first |
+| the one lit | its light whole as it begins and falling to its end |
+| the first | in an ink of its own, whole where a person or a source said the one. Where it was found or taken, its outer quarter alone, and the rest as any other |
+| the ticks | at the bar's start, and at each group's |
 
-It takes at most `pulse.commands`, 6, of a list. It is worked out from the place and never
-counted, so a loop, a jump and reverse are the track's own bar at the place that is heard.
+It is worked out from the place and never counted, so a loop, a jump and reverse are the track's own bar at the place that is heard.
 
-## The face
+### The face
 
-Spleen 8x16 by Frederic Cambus, BSD 2-Clause. Its BDF, cut to U+0020 to U+007E and U+00A0 to
-U+00FF (191 glyphs), and its LICENSE sit under `src/scene/face/`, with the README of the cut
-(the release, its hash, the cut's command) and each file's SHA-256, as `third_party/minimp3`'s
-README is. They sit under `src/`, not `third_party/`, because the library's module is rooted
-at `src/root.zig` and `@embedFile` reaches only under a module's root. `face.zig` reads the
-BDF at compile time into the glyphs and a page of 250 by 144. The licence's notice is kept
-with the files.
+Spleen 8x16 by Frederic Cambus, under the 2-clause BSD licence: 191 glyphs, U+0020 to U+007E and U+00A0 to U+00FF. Its file, its licence and how it was
+cut are in `src/scene/face/`, under `src/` since a module can embed only files below its root.
 
-## Rules met
+### Pictures
 
-- std, `draw` and this library only; no I/O, no allocation, integers only.
-- A machine's numbers are one compile-time value, `Layout`, as `Settings(decks)` and
-  `Convert(rate, chunk)` take theirs; a panel's geometry stays the program's and reaches this
-  library as that value.
-- A moment is a `units.MonoNs` (a frame's `lit_ns`, the overlay's showing and last change); a span is nanoseconds from `Layout`; the blink is counted in refreshes. `units.MonoNs` is a clock reading, never a duration.
-- What the menu's rows say and what a touch on a row means stay the program's: the scene
-  draws rows of text and gives places.
+`zig build pictures` draws a picture of each screen to `zig-out/pictures`, to look at the design on a computer.
 
-## Pictures
+- A case is a row of one table in `src/pictures.zig`: a name, and what `screen.build` is given. Every blink is lit.
+- It is painted by [the reference](draw-reference.md), at the layout of the scene's tests.
+- Everything in it is made up, the track's grid and waveform by formulas, and no time is read, so a build gives the same pictures each time.
+- A part on no screen has a case of its own that draws it in each of its states: the beat pulse, `beat-pulse`.
+- A picture of a case that was since renamed stays there until it is deleted by hand.
+- None is kept in this repository. The umbrella's manual keeps copies of those it shows, made by its `tools/manual-pictures`, so a case's name is the manual's too.
 
-`zig build pictures` draws a picture of each screen to `zig-out/pictures`, for looking at
-the design on a host: `src/pictures.zig`, a program of its own and no part of the library.
+How colours, sharpness and a finger's reach are on a panel is judged on the unit.
 
-| Rule | |
+## Limits and budgets
+
+| Limit | Value |
 |---|---|
-| A case is a name and what `screen.build` is given | in one table, compiled. A screen or a state of one is added as a row. What the selection's mark is on is the case's, and none where it says nothing. One thing given is the same for all: a frame with every blink lit. A picture of it otherwise is a field added to the case. There is no file to read a model from, so nothing parses one |
-| Drawn by the definition | the list is painted by [draw.md](draw.md)'s reference painter, with the built-in palette, face and page, at the layout the scene's tests are made at |
-| What is made up | all a case says: the rows, the names, the code, and the track, whose grid and waveform are worked out from formulas. Nothing is taken from a drive, a library or a unit, and no time is read, so a build gives the same pictures each time |
-| A PNG | red, green and blue a byte each, its rows stored and not packed: 1.2 MB for an 800 by 480 picture |
-| The directory | a picture there of a case since renamed or removed stays until it is deleted by hand |
-| A part on no screen | has a case of its own that draws it in each of its states: the beat pulse, `beat-pulse` |
-| Never in this repository | a picture is an answer to a build. No test compares one with a file. The umbrella's manual keeps packed copies of those it shows, made anew by its `tools/manual-pictures`, so a case's name is the manual's too |
+| a frame's commands and glyphs | worked out from the layout when the program is compiled, and held against its display's |
+| a beat pulse | 6 commands (`pulse.commands`) |
+| a question | five lines of 56 bytes under what will be done, 18 bytes for the act's word |
+| a progress | 68 bytes a line, of which 64 may be other than a space, and four lines of what is waited for |
 
-It says what a screen looks like by the rules. How colours, sharpness and a finger's reach
-are on the panel is judged on the unit.
-
-## What stays in zlktr-xz
-
-`threads/screen_model.zig` (what the program's state says: a deck's view from its report and
-lane, the menu's words), `disk/browser.zig` (the navigator, whose view hands out the
-[page](browser.md#interfaces) the scene draws), `control/menu.zig` (the menu's
-tabs and rows and what a touch acts on), the draw thread, the display, `config.zig`'s values
-(given as `Layout`) and the board.
+It imports the standard library and this one only, allocates nothing, and has no float.
 
 ## How it is checked
 
-The scene's own tests (each part's frame, its largest fitting its
-list, targets and hit-testing, the face's glyphs and page, the times), at `zlktr-xz`'s layout
-given as a test's `Layout`. Every picture is drawn by a test, with no command or glyph
-dropped. Then the deck's 32-bit tests in the ARMv7 container.
-`zlktr-xz`'s display area runs on the emulator: the pictures of the whole program, the touch
-through the controls thread to a picture, and the display's rate.
+- The scene's tests: each part's frame, its largest within its list, the targets and what is under a place, the glyphs, and the times. Every picture is drawn with nothing dropped.
+- The same in a player's 32-bit build, as [Core's README](../../README.md#building-and-testing) has it.
+- On a player, zlktr-xz's `display` area in the emulator: the pictures of the whole program, and a touch through to one.
+
+## Open
+
+| Open | Decides it |
+|---|---|
+| The covers, the 8 rows and the inks' colours are first values | a look at the unit |
+| A desktop's window drawn from the same scene | [ui.md](ui.md#shown) |

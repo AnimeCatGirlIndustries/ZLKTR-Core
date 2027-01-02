@@ -509,7 +509,7 @@ the decks' views ([scene.md](scene.md)), and the selection's mark on the target
 |---|---|---|
 | The screen | the model; each deck's view from its report; the listing's rows | `scene`'s draw list: the decks, the panel on top, the keyboard, the selection's mark |
 | A jog's face | the deck's view; the model's `settings` | one value a target's frame is made from |
-| The lights | each deck's lights ([deck.md](deck.md)); the model, for a light that is the interface's (a socket's, standby's) | a named light off, on or blinking, the time handed in |
+| The lights | each deck's lights ([deck-lights.md](deck-lights.md)); the model, for a light that is the interface's (a socket's, standby's) | a named light off, on or blinking, the time handed in |
 | A desktop's window | the model, copied out whole with its generation | the scene's list for everything a controller also shows (the decks, the menu, the browser, the keyboard); native controls only for what is the desktop's alone and not in the model (this computer's name, its shared folder, where it announces, its devices) |
 
 | Across a boundary | |

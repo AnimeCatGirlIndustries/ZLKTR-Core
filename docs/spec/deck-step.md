@@ -50,7 +50,7 @@ stopped. A deck that a key sounds from a point goes forward whatever its directi
 
 - Where the motor goes the other way from what is wanted it goes to rest first, in the brake's time, and then up in
   the start's. With no brake's time the start begins in the same block.
-- While a search is kept up, and no hand has the record, the motor is at what it wants at once.
+- While a search is kept up and the platter is `free` or `nudge`, the motor is at what it wants at once.
 - It goes on under every state of the platter.
 
 ### The platter over it
@@ -108,4 +108,4 @@ platter's place is read at `tracker.readAt(wake)`, never at the wake itself ([jo
 | Open | Decides it |
 |---|---|
 | A hand that turns a deck which the start's move left before its loop. Its place is still taken the nearest way round the loop, so a turn of more than half the loop's length in a block moves the deck by whole lengths. No test holds it | whether a start moved past the deck takes the deck with it ([the loop](../../../docs/specs/deck/loop.md#open)) |
-| A nudge and a move through the track in a rev slip: read in the source, held by no test | a test of each |
+| A nudge in a rev slip, and a move through the track in one away from its start: read in the source, held by no test | a test of each |

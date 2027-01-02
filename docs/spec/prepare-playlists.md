@@ -73,8 +73,9 @@ other list of a drive in a player is a value file of the player's [tree](tree.md
 | Who may read it | a desktop with [a grant](device-keys.md#what-a-grant-opens) |
 
 A desktop keeps one connection to the player while it prepares for it, and that is its place among the connections that the
-player serves. So a player closes a connection whose other end no longer answers, and the number it serves is raised before
-two desktops may prepare for one player.
+player serves. A player serves two at once, a desktop and another player, so with two desktops the other player waits. So it closes a
+connection whose other end no longer answers, and the number it serves is raised before two desktops may prepare for one
+player.
 
 ## Limits and budgets
 

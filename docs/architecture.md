@@ -105,8 +105,8 @@ on one core. The cost of the two fences on the Cortex-A9 is not measured.
 
 ## 9P between devices: `ninep`
 
-[src/ninep/](../src/ninep/), specified in [spec/ninep.md](spec/ninep.md) with the rules
-in [spec/records.md](spec/records.md). Devices share files and commands over
+[src/ninep/](../src/ninep/), specified in [spec/ninep.md](spec/ninep.md), with what its
+files hold in [spec/records.md](spec/records.md). Devices share files and commands over
 9P2000, Plan 9's file protocol, on TCP. The layers, from the bottom:
 
 | Layer | File | Does |
@@ -123,7 +123,8 @@ The codec is checked against messages recorded from plan9port's own `9p` client
 
 ### The client and its connection machine
 
-[spec/ninep.md, The client machine](spec/ninep-client.md).
+[spec/ninep-client.md](spec/ninep-client.md), [spec/opening.md](spec/opening.md) and
+[spec/ninep-server.md](spec/ninep-server.md).
 
 The client machine (`client.zig`) is one connection of a 9P client after the session is
 set up. The program hands it requests as values: open a path, read, read once, stat,
@@ -154,8 +155,7 @@ later, with the token the machine gave it, so a slow read never blocks other req
 
 ### The link and its seal
 
-[spec/ninep.md, The link](spec/link.md) and
-[The seal](spec/link.md#the-seal).
+[spec/link.md](spec/link.md).
 
 Every program used to keep the same glue around the machines: gathering bytes into whole
 messages, holding a message until it was sent, keeping a waiting request's buffers. The
@@ -186,7 +186,8 @@ Each direction has its own key and its own count of records, and the count is th
 So a record that is changed, cut, replayed, reordered or sealed under the other
 direction's key does not open, and the connection ends. A version message after sealing
 also ends the connection, which differs from plain 9P2000 (the keys belong to the pairing
-a version would reset). There is no unsealed mode. The program never sees a record: it
+a version would reset). No attach is taken before the seal begins, so
+no session is in the clear. The program never sees a record: it
 hands over and is given plain messages, and the link adds the record's 20 bytes to its
 own buffers.
 
@@ -198,8 +199,7 @@ the deck's threads in the emulator. Check the consumer plans for physical pairin
 
 ## Pairing
 
-[spec/ninep.md, Pairing](spec/pairing.md); the design and its reasons are in
-[pairing.md](spec/pairing.md#the-keys).
+[spec/pairing.md](spec/pairing.md).
 
 A device that serves files shows a six-digit code on its screen when a person asks it to.
 The person types the code on the device that wants access. The code lasts a minute and
@@ -288,7 +288,7 @@ These parts are specified, but not described here:
 
 | Part | Specification |
 |---|---|
-| The data model, units and identities | [spec/model.md](spec/model.md), [spec/units.md](spec/units.md) |
+| A track's points and its grid, units and identities | [spec/marks.md](spec/marks.md), [spec/grid.md](spec/grid.md), [spec/units.md](spec/units.md) |
 | Audio headers, tags, and what identifies a file's audio | [spec/audio.md](spec/audio.md), [spec/tags.md](spec/tags.md), [spec/audio-key.md](spec/audio-key.md) |
 | The resampler | [spec/sinc.md](spec/sinc.md) |
 | The sort key for text | [spec/sort-key.md](spec/sort-key.md) |

@@ -228,7 +228,7 @@ pub const pack = struct {
     pub const seed = 0;
 };
 
-/// A controller's identity. docs/spec/units.md, A controller's uid.
+/// A controller's identity. docs/spec/units.md, A player's uid.
 pub const device = struct {
     /// What a controller's uid is hashed under, before its factory values.
     pub const uid_context = "zlktr device uid v1";
@@ -288,9 +288,8 @@ pub const files = struct {
 /// 9P2000 between devices.
 pub const ninep = struct {
     pub const version = "9P2000";
-    /// The message size asked for, and the least ever accepted: one page of a deck's
-    /// arena and its header must be one message.
-    pub const msize_asked = 1024 * 1024;
+    /// The least message size ever accepted: one page of a deck's arena and its header must
+    /// be one message.
     pub const msize_min = 32 * 1024;
     /// DNS-SD service a device announces.
     pub const service = "_zlktr._tcp";
@@ -429,8 +428,4 @@ pub const rt = struct {
 
 test "the tempo limits are a range" {
     try std.testing.expect(tempo.min_bpm > 0 and tempo.min_bpm < tempo.max_bpm);
-}
-
-test "the message sizes are a range" {
-    try std.testing.expect(ninep.msize_min <= ninep.msize_asked);
 }

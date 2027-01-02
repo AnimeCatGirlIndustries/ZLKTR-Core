@@ -32,7 +32,7 @@ shares a handle with this.
 |---|---|
 | `texts(source, file_bytes, buffer)` | every field's text, and the four numbers. Its one error is `ReadFailed` |
 | `Texts` | a value: where each text lies in `buffer`; the sets `found`, `cut` and `bad`; `broken`; `tempo`, `rating`, `plays` and `serato_plays`, each null for none. `get(buffer, field)` gives a text |
-| `readObject(source, which, out)` | the bytes of one of Serato's objects, the same from an ID3 tag's `GEOB` frame and from a FLAC's comment. The older markers, `Serato Markers_`, are given from an ID3 tag alone: a file in the [converted form](audio-form.md) carries them on, and no program reads them |
+| `readObject(source, which, out)` | the bytes of one of Serato's objects, the same from an ID3 tag's `GEOB` frame and from a FLAC's comment, which is base64 of a body laid out as that frame's: a type, an empty file's name and the object's name, each ended by a zero, and then the bytes. The older markers, `Serato Markers_`, are given from an ID3 tag alone: a file in the [converted form](audio-form.md) carries them on, and no program reads them |
 | `Where.step(source, file_bytes)` | where the tags are, of a file read as it arrives: it waits where it stands on `ReadFailed` and is stepped again, so a chunk behind the audio is found though the source has let the file's start go |
 | `objectAt`, `tempoAt` | the object and the tempo, read from that place. `tempoAt` does not judge the range, so that a tempo out of range is told from none |
 | `id3Chunk`, `Frames`, `Frame.open`, `Frame.plain`, `base64`, `syncsafe`, `pastTag` | the pieces they are made of, which the picture's find and the MP3 and FLAC headers use too |
@@ -49,7 +49,7 @@ walks.
 
 | Fault | |
 |---|---|
-| A frame's header that is no header, or a file that ends inside the body of a frame that is read | ends the walk. `objectAt` and `tempoAt` give what was found before it, and `Malformed` when they had not found it, since the rest may have held it. No part of a body is given as the whole |
+| A frame's header that is no header (an identifier that is not capitals and digits, or a length past the tag's end), or a file that ends inside the body of a frame that is read | ends the walk. `objectAt` and `tempoAt` give what was found before it, and `Malformed` when they had not found it, since the rest may have held it. No part of a body is given as the whole |
 | A cut in the body of a last frame that nothing here opens, or in the tag's own ten bytes | is not said: the second is no tag |
 | A 2.2 tag marked compressed, a tag's length not of seven bits a byte, an extended header that runs past the tag, or in 2.4 says less than its own six bytes | nothing of the tag is read |
 | A 2.4 frame's length written eight bits a byte, as 2.3's is | is read: of the two lengths the one that leads to another frame, to padding or to the tag's end, and the format's own where both do or neither. Padding is ten zeros, or zeros to the tag's end: a body of more zeros than that, where the other length lands, is taken for it, and the tag ends there |

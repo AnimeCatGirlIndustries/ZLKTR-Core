@@ -50,7 +50,7 @@ block that would reach the end makes the loop there. So nothing outside is read.
 
 - After an event that put the deck in another run, that run is the deck's. Slip ends there, and so does a jump that
   waits for a beat of the run it left.
-- A grid that comes late makes the two loops anew, if none of them plays yet.
+- A grid that comes late makes the two loops anew. One that plays already stays as it is.
 - The place underneath goes round the loop at the end as well. At the other end it waits for the motor to turn round.
 - The loops' beats are the grid's. Where the tempo does not change between, a deck put inside is on the beat it was on.
 

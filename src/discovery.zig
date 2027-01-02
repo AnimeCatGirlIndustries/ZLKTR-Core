@@ -1,6 +1,6 @@
 //! One device's side of discovery on one interface: its own `_zlktr._tcp` records announced
 //! and answered, and the other devices that announce one kept while their records live. The
-//! same value on the deck and on the desktop. docs/spec/discovery.md, The machine.
+//! same value on the deck and on the desktop. docs/spec/discovery.md.
 //!
 //! It is given the time, the interface's address and each datagram received, and gives
 //! back the datagrams to send. No I/O, no clock, no random source, no allocation: the

@@ -4,9 +4,9 @@ Status: Built.
 Source: `src/plays.zig`, `src/plays/`.
 
 When a load counts as a play, the report of it to the machine that holds its file, and what that
-machine answers and keeps. What a play is, and what two machines say of one, are
-[defined](../../../docs/specs/library/plays.md) [twice over](../../../docs/specs/link/play-sent.md):
-by every program alike. The line that crosses is [ctl.md](ctl.md)'s.
+machine answers and keeps. What a play is, is
+[defined](../../../docs/specs/library/plays.md) for every program alike, and so is
+[what two machines say of one](../../../docs/specs/link/play-sent.md). The line that crosses is [ctl.md](ctl.md)'s.
 
 ## Implements
 
@@ -87,4 +87,5 @@ answer, and a log cut at every byte.
 |---|---|
 | A play of a file on a drive is kept by nobody | the drive's log, proposed in [drive.md](drive.md#the-drives-log-proposed) |
 | A play named by a track's uid is refused `unknown_item`: no program has rows | the library's storage |
+| A player serves no library, so another player has nobody to tell of a play from a drive in it | the player's tree ([tree-rest.md](tree-rest.md)) |
 | The log is for a machine with no database, which is to hold the plays in its place | the same |

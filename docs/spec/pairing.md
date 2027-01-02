@@ -120,7 +120,8 @@ its initiator and its confirmation in both directions.
 | Pose as the machine that shows the code | it cannot finish, but the client's tag goes first: one guess each time a person types a code there |
 | Keep a person from pairing | yes: three wrong responses end a code, and the person shows another |
 | Make a server work | yes: each `Tauth` costs it a scalar multiplication, and another while a code is shown. The program bounds its connections |
-| Read or change what follows, or what was recorded, by a kept key learned later | no |
+| Read or change what follows the proof, without the code or the kept key | no |
+| Open what was recorded, by a kept key learned later | no. Whoever has learned it can prove itself with it, so connections made from then on are not safe |
 
 ## Limits and budgets
 
@@ -146,4 +147,4 @@ forged confirmation; the table full.
 | Open | Settled by |
 |---|---|
 | What a flood of `Tauth`s costs a player while it plays | a run on the unit with the program's bound on its connections |
-| Nothing ties a code to a machine beforehand: one that claims the right uid and shows a code of its own gets one guess at it | [device-keys.md](device-keys.md), and a security review of it |
+| Nothing ties a code to a machine beforehand: one that claims the uid asked for gets one guess at the code typed there, and pairs if the code it shows is the one the person types | [device-keys.md](device-keys.md), and a security review of it |

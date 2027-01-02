@@ -39,8 +39,8 @@ A single-producer single-consumer queue of fixed capacity.
 | Layout | the two indices and the elements each on a cache line of their own, from the target's line size |
 | Order | first in, first out; nothing is reordered, duplicated or lost except by a refused push |
 
-A ring is one tagged union, defined once in a file both ends import and handled by a `switch` that
-names every case.
+A mailbox's tagged union is defined once in a file both ends import, and handled by a `switch` that names
+every case.
 
 ### The published value
 

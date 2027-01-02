@@ -1,4 +1,4 @@
-//! A track's beat grid: where its beats are in its own audio. docs/spec/model.md, The grid.
+//! A track's beat grid: where its beats are in its own audio. docs/spec/grid.md.
 //!
 //! Integers only. A position is a frame of the file's own audio at the file's rate. An
 //! anchor says "beat number `beat` is at `frame`"; between two anchors the tempo is exactly

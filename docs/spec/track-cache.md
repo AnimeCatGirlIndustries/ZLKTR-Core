@@ -89,7 +89,7 @@ A track's detail rows stay with its entry for the whole track, so that a jump, a
 
 | | |
 |---|---|
-| A row | four bytes, [200 a second](waveform-sizes.md#what-is-kept), both channels together ([model.md](model.md#waveforms)). The rows alone are kept in the pages, under a form number |
+| A row | four bytes, [200 a second](waveform-sizes.md#interfaces), both channels together ([waveform.md](waveform.md)). The rows alone are kept in the pages, under a form number |
 | Where | in the arena's own pages of 24,576 bytes, each 30.72 s of rows: 10 for five minutes, 118 for an hour |
 | How long | as long as the entry is held. They are never given up for audio. A warm track, which nobody holds, loses them as it does its audio. With eight entries of an hour held they are 944 pages, 88 s of audio, counted when the program is built beside needs 1 to 3 |
 | Which are known | a bit for each 16 rows, and a count that moves with each change. A reader of a page that went finds it by the page's generation, [as for audio](#reading-without-waiting) |

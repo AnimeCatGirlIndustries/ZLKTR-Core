@@ -34,8 +34,8 @@ held and timed alone. `Holds.scanning` says whether one searches.
 ## Behaviour
 
 A key refused on an empty deck is not held. One that begins no search, because the deck is moved through its track or the
-jog has a loop's end, is down all the same, and its let-go is then no tap. A wake says one refusal, and where the loop
-key's hold is refused in the same wake it says that one.
+jog has a loop's end, is down all the same, and its let-go is then no tap. A wake says one refusal: of a hold of
+`loop_in` refused in the same wake, that one, and of `four_beat`'s, the search's.
 
 ### A skip
 

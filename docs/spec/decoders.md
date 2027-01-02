@@ -28,7 +28,7 @@ for. `Mp3` is the MP3 decoder's type, handed in by the program since that one li
 | `begin(header)` | from the file's start |
 | `resumeAt(header, point)` | from a point `noted` when a run was first had |
 | `keepFrom(header, needs)` | the first byte that any run from there on wants |
-| `frames(header, window, needs, most)` | a run's frames: `ready`; `wait`, for more of the file; `later`, after `most` compressed blocks; `lost` |
+| `frames(header, window, needs, most)` | a run's frames: `ready`; `wait`, for more of the file; `later`, after `most` compressed blocks; `lost`, where the file goes on and the window will hold no more of it, or where a block does not decode, and `failed` says which |
 | `frames_decoded`, `clipped`, `noted`, `failed` | the blocks decoded since `begin`; the samples held to full scale; the run's resume point; why it stopped |
 
 A `Window` is what has arrived of a file: its bytes, from where, and whether more will come.
@@ -69,4 +69,4 @@ what the reference encoders made.
 
 | Open | Settled by |
 |---|---|
-| Two cases that no test has: more frames held than there is room for, and the ring of resume points past its 64 | a test of each |
+| Two cases that no test has: more frames held than there is room for, and a resume from a point noted after the 64 places have gone round | a test of each |

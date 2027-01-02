@@ -27,7 +27,7 @@ through the folders makes a page, and the [scene](scene.md) draws it. The names 
 | `State` | `reading`, `ready`, or `failed` with the [fault](files.md) |
 | `Page` | the `generation`, the `state`, the `path` (null on the page of the devices), whether there is somewhere `up`, `before` and `after`, the `rows`, where the page `stands` (its first row's index and how many names the folder has, where that is known), and how many names were `passed_over` |
 | `Standing` | how a socket's drive stands. `word()` is the one word for each |
-| `Standing.use()` | whether the drive may be pulled |
+| `Standing.use()` | whether the drive may be pulled, which the light beside its socket shows ([the unit's map](../../../zlktr-xz/docs/mapping/drive.md)) |
 
 The path and the rows are the maker's memory, and the page only points to them.
 
@@ -45,7 +45,7 @@ The path and the rows are the maker's memory, and the page only points to them.
 | `stuck`: it could not be let go | `STUCK` | no | `in_use`, and still when it has been pulled |
 
 `free` is that it may be pulled, or that there is none. Why a drive was refused is
-[the model's](model.md#a-sockets-drive-and-the-mappings).
+[the model's](refusal.md#interfaces).
 
 The player's page of details writes the word as it is. A row of the browser says `EMPTY` for `checking`,
 `refused`, `mounting`, `leaving` and `stuck` too. That is at one place, `said` in `src/scene/browser.zig`,

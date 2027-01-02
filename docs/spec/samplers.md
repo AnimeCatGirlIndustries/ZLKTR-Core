@@ -1,16 +1,29 @@
 # Samplers, as a profile keeps them
 
-**Nothing of it is built.** Decided (relayed, 2027-01-02): a sample is an audio file of its own, typically an airhorn or applause, with no limit to what it may be, held in memory;
-a sampler is a bank of references to such files; each profile keeps samplers as it keeps playlists; and a track may name one, which its load brings in. The rest is proposed.
-What a sampler does on a deck is the umbrella's `docs/specs/deck/samples.md`. Here is what is kept, where, and what it takes of memory.
+Status: Proposed.
+Source: none yet.
+
+A sampler is a bank of references to audio files, kept with a profile as its playlists are. Here is what is kept of one, where, and what it takes of memory. What it does on a deck is [the
+definition](../../../docs/specs/deck/samples.md)'s. How its sounds are played is not designed here.
+
+## Implements
+
+| Definition | Here |
+|---|---|
+| spec:deck/samples#sampler-refers, spec:deck/samples#sample-keeps, spec:deck/samples#any-file | [a place](#a-place) |
+| spec:deck/samples#of-a-profile | [where it is kept](#where-it-is-kept), [a tied profile](#a-tied-profile) |
+| spec:deck/samples#of-a-track, spec:deck/samples#with-its-track, spec:deck/samples#chosen-by-hand | [what names one](#what-names-one) |
+| spec:deck/samples#in-memory, spec:deck/samples#stays-in-memory, spec:deck/samples#old-one-sounds-on, spec:deck/samples#what-fits, spec:deck/samples#sample-no-room | [in memory](#in-memory) |
+| spec:deck/samples#file-gone | [which file is opened](#which-file-is-opened) |
+
+## Interfaces
 
 | Word | Means |
 |---|---|
-| Sampler | a name and eight places |
-| Place | one of the eight, from 0: empty, or a file with how it is played |
+| Place | one of a sampler's eight, from 0: empty, or a file with how it is played |
 | Set | all the samplers of one profile |
 
-## A sampler
+### A sampler
 
 | | |
 |---|---|
@@ -19,7 +32,7 @@ What a sampler does on a deck is the umbrella's `docs/specs/deck/samples.md`. He
 
 The name and each place, an empty one too, have an id: 64 random bits, drawn anew by whoever sets it. An edit carries the new id and the one it replaces.
 
-## A place
+### A place
 
 | | |
 |---|---|
@@ -37,7 +50,9 @@ The name and each place, an empty one too, have an id: 64 random bits, drawn ane
 One file in two places may differ in all but the file. A track of the same file has points of its own, which are not touched. What cannot be (an end at or before the start, a cue point outside the file, a length that is
 not one of these) is refused when it is set.
 
-**Which file is opened** is [the one rule for a reference](tracks.md#a-reference-to-a-track), with one step more at its end: where none of its steps finds
+#### Which file is opened
+
+It is [the one rule for a reference](tracks.md#a-reference-to-a-track), with one step more at its end: where none of its steps finds
 a file, the one at the source's path is taken, whatever its length and its audio. A track is refused there, and a sample plays and says so.
 
 | What is opened | |
@@ -48,7 +63,9 @@ a file, the one at the source's path is taken, whatever its length and its audio
 
 In each case the place keeps what it holds. A player or a desktop changes nothing in it by itself, or that would stand against a person's own change made elsewhere. A person who puts the file in again makes the reference new.
 
-## Where it is kept
+## Behaviour
+
+### Where it is kept
 
 | | |
 |---|---|
@@ -65,7 +82,7 @@ In each case the place keeps what it holds. A player or a desktop changes nothin
 **A change to a sampler that a deck has**, by whoever made it, is the deck's at once. Another file is read for that place, and what sounds goes on as it was. Another start, end, cue point or way of playing is for the next press. One that is
 deleted stays on the deck, in memory, until the deck is given another.
 
-## A tied profile
+### A tied profile
 
 The set is the desktop's, with a copy on the drive, by [the rule for its lists](profiles.md#a-tied-profile). A desktop keeps a set for each profile that it has, with that profile's lists.
 
@@ -86,7 +103,7 @@ The set is the desktop's, with a copy on the drive, by [the rule for its lists](
 
 A desktop keeps with the uid of each sampler that was deleted the revision of that, as many as [it does for a list](profiles.md#an-edit). A sampler deleted on the player with the desktop away is one of those last taken that the set no longer has, and so is owed. It comes with [the lists' own steps](profiles.md#in-steps): 2 for a drive alone, 3 for the tie, and 4 for the desktop's edits of a drive in the player.
 
-## What names one
+### What names one
 
 | | |
 |---|---|
@@ -96,7 +113,7 @@ A desktop keeps with the uid of each sampler that was deleted the revision of th
 | A deck | has the one that a person chose for it or that a track brought, or none. Which each deck had is kept in the profile's `place.conf`, where it is of that profile, and put back at a start of the machine. It is the player's, and does not cross to a desktop with the place. Another profile that is chosen changes neither deck's |
 | Sent to a drive | with a track that names it goes the sampler, and its files, or the track loads there without. Where the drive has that uid its own stands. Where its set is full the sampler is not sent, and that is said. Which files a person is asked for is the application's |
 
-## In memory
+### In memory
 
 A deck's sampler is a holder in [the track cache](track-cache.md), as a deck is.
 
@@ -112,15 +129,18 @@ A deck's sampler is a holder in [the track cache](track-cache.md), as a deck is.
 | Always fits | needs 1 to 3 take 22 min 31 s [at their most](track-cache.md#what-is-read-first), and 64 MiB a deck 8 min 27 s: 30 min 58 s of the 33 min 49 s. That is checked when the program is built |
 | Entries | 22 more than the 12 for tracks: eight places and three old files a deck. All 34 are alike, so a file that is a track's and then only a sample's keeps the one it has |
 
-## Open
+## Limits and budgets
 
-| | Whose |
-|---|---|
-| Whether a sampler may have more than eight places, and whether 32 MiB, about two minutes of sound, is enough for it | the owner |
-| How one is made, named, deleted, chosen for a deck and given to a track | the interface |
-| Whether 32 MiB and two sounds at once hold | measured on the unit |
+| Limit | Value | Kind |
+|---|---|---|
+| a sampler's name, a place's title | 128 bytes each | a choice |
+| places | 8 | the definition's |
+| a set | 64 samplers and 64 KiB of paths, about 240 KiB in all | first values |
+| a deck's sampler in memory | 32 MiB, and 64 MiB with old files still in use | first values, not measured |
 
-## Tests, written first
+## How it is checked
+
+By tests, written first:
 
 1. a set's file against vectors made apart from the Zig code: empty, full, one file in two places, tied with something sent, a field added at the end; cut at each length, and each byte changed: refused, or the set; one of a later form, and a change asked for: not written over
 2. each value at its ends and past them: refused. A cue point that a trim leaves outside, and the trim moved back
@@ -131,3 +151,11 @@ A deck's sampler is a holder in [the track cache](track-cache.md), as a deck is.
 7. the cache: a sampler's files never given up for a track, read after both decks' needs 1 to 3; its drive pulled before it was whole; both decks given another full sampler while two sounds of each old one play; one changed to a second and a third while a full-sized sound of each plays; the same with a sample of the first held still on the record; every entry in use and a track loaded
 8. a place changed, and the sampler deleted, while a deck has it and while it sounds
 9. a drive pulled before a change is written: put back, the same in the other socket, and with the player switched off meanwhile
+
+## Open
+
+| Open | Decides it |
+|---|---|
+| Whether a sampler may have more than eight places, and whether 32 MiB, about two minutes of sound, is enough for it | the owner |
+| How one is made, named, deleted, chosen for a deck and given to a track | the interface |
+| Whether 32 MiB and two sounds at once hold | measured on the unit |

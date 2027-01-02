@@ -1,5 +1,5 @@
 //! A track's marks: its stored points and its beat grid as one value, what a deck holds of
-//! its track beside the audio. docs/spec/deck.md, A track's marks.
+//! its track beside the audio. docs/spec/marks.md.
 //!
 //! Made from what a file's tags hold (Serato's markers and its beat grid, `serato.zig`'s
 //! values), in the file's own frames; then the same marks in another rate's frames, which

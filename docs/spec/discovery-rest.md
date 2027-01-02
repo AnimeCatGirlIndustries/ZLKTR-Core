@@ -54,5 +54,6 @@ Bonjour; and a full cache beside other traffic on the player's processor.
 
 | Open | Settled by |
 |---|---|
+| What to do where a network passes no multicast. There is no other way of finding a machine, and neither program takes an address typed by hand: one that did would need the machine's uid beside it | the owner |
 | Whether all of it is wanted. Both programs send the four records together, so each finds the other without it | both programs' lines of work, with [O35](../open.md) |
 | IPv6, and networks with a router between | none asked for |

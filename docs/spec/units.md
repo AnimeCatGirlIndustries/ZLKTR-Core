@@ -75,7 +75,8 @@ is `constants.device.uid_context`.
 
 ## Behaviour
 
-Every function is exact in integers and rounds to the nearest. None takes or gives a float, and a
+Every function is exact in integers and rounds to the nearest: a half up in `framesAt`, and away from 0 in
+`divNearest`, which the others divide by. None takes or gives a float, and a
 result too large for its type is the largest.
 
 ## Limits and budgets

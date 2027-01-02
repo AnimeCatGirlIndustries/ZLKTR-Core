@@ -10,7 +10,7 @@ out. The tree it serves is its caller's, reached through a `Host`, a type chosen
 
 | Definition | Here |
 |---|---|
-| spec:link/who-talks#proved-first "A connection gives nothing until" | an attach names an auth fid whose response checked, or is refused `not_paired` |
+| spec:link/who-talks#proved-first "A connection gives nothing until" | an attach names an auth fid whose response checked and whose confirmation was read, or is refused `not_paired` |
 | spec:link/pairing#no-key-no-entry "A machine with no key and no code is refused" | the same |
 | spec:link/who-talks#refusal-is-a-word "What is refused is refused with a word" | each refusal is a [`Refusal`](../../src/refusal.zig) |
 
@@ -37,7 +37,7 @@ finished by `complete` with a `Done` of its kind. A `Node` is the host's own val
 | `attach(aname, peer, token)` | the root for that name: the machine's tree, or a library's directory. `peer` is the client's uid, whether a code or a key proved it, and the connection's `binding` |
 | `walk(root, from, names, qids, token)` | how many names were walked, their qids and the last node. Failing at the first name is a refusal, and later gives the names before. `..` at `root` stays there. No names is a second fid for the same file |
 | `stat(node, text, token)` | a stat, its strings in `text` |
-| `open(node, mode, token)` | the qid, and the value the fid holds from then on: an open may have one of its own, as a stream's reader or a snapshot |
+| `open(node, mode, token)` | the qid, the `iounit`, and the value the fid holds from then on: an open may have one of its own, as a stream's reader or a snapshot |
 | `create(dir, name, perm, mode, token)` | the new file, open |
 | `read(node, offset, into, token)` | bytes put in `into`, which lies in the answer |
 | `write(node, offset, bytes, token)` | how many were taken. A later answer is how a sender is paced |
@@ -69,7 +69,7 @@ finished by `complete` with a `Done` of its kind. A `Node` is the host's own val
 | `out_of_memory` | a new fid with the table full |
 | `busy` | a request with every pending place taken, before the host is asked, or a second pairing at once |
 | `malformed` | a stat that does not fit, a `uname` that is no uid, a pairing's record of another length or kind, which costs no try |
-| `not_paired` | an attach with no proof, a wrong code, a key not held, and a client in this machine's own name |
+| `not_paired` | an attach with no proof, or before the confirmation was read; a wrong code; a key not held; a second response after one was accepted; a stat of the auth fid, or a change to it; and a client in this machine's own name |
 | `read_failed` | a `Tauth` while the random source gives zeros: not `busy`, so nobody tries for ever |
 
 The connection is dropped for bytes that are no message, for an answer sent by the client, and for a tag
@@ -79,15 +79,21 @@ the answer still to come.
 ### The proof
 
 - The auth fid's read gives the challenge, and the confirmation once a response has checked. Too short a
-  count is `malformed`. It cannot be removed.
+  count is `malformed`. A remove of it is refused `read_only` and lets it go, as any remove does, and nothing
+  can then be proved or attached by it.
+- **No attach is taken before the confirmation was read.** The server seals from its read on, so a client
+  that attached without it would have a session in the clear.
 - The code is judged against the copy that the offer was made on, and the host puts what that came to on
   its own code, under whatever guards it. So the three tries hold over any number of connections, and a
   code used up, cancelled, replaced or run out between the offer and the response pairs nothing.
 - The keys outlive the auth fid, and go with the connection or with its version.
 
-### A version asked again
+### The version
 
-Each pending request is given up and each fid let go, and then it is answered.
+A version that begins `9P2000` is answered `9P2000`, with the lesser message size. Any other, or a size below
+the least, is answered `unknown`, and nothing more is taken until one is agreed.
+
+Asked again: Each pending request is given up and each fid let go, and then it is answered.
 [Once sealed](link.md#the-seal) it ends the connection.
 
 ### Lifetimes

@@ -24,8 +24,8 @@ None: what a person notices of it is in the definitions of what it reads for, an
   one drive slows a read for the other, and an urgent one holds back what is less urgent on either.
 - The order is by need, as [the track cache](track-cache.md#what-is-read-first) gives it.
 - A write stands after the frames that a playing deck is about to reach and a place just jumped to, and before the cue
-  points' ranges, the neighbours' and the rest of a track. Without that, a time when no load reads the drive does not come
-  while a track fills and its neighbours are read.
+  points' ranges, the neighbours' and the rest of a track. It is not left until nothing reads
+  the drive: while a track fills and its neighbours are read, that time does not come.
 - Once a write has waited its longest, it is next after an urgent read.
 - A write is made in parts no longer than a read's, so an urgent read waits for one part at the most. Its syncs are counted
   apart from its parts: a save is one sync, and the sync is the costly step.

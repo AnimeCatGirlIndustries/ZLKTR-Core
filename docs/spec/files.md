@@ -26,6 +26,7 @@ know which of them it is on. A folder's names in order are [listing.md](listing.
 | `Volume` | where files are: an index into its performer's table |
 | `File` | a file held open: a place in a table and the count it was opened under, so one closed since, its place given to another, is known |
 | `Path`, `root` | names with `/` between them, ended by a zero; the root is the empty one |
+| `isName(text)`, `wellFormed(path)` | whether a text is one name of a path, and whether a path is one that is asked of a volume |
 | `Access` | `read`; `write_new`, made or emptied; `write`, a file there already, written where it is; `directory`, held to sync its names; `device`, a block device's node read as its bytes |
 | `Op` | `open`, `read`, `list`, `write`, `sync`, `close`, `remove` |
 | `Done` | `opened` with the file's length and stamp, `read`, `listed`, `wrote`, `ok`, or `failed` and a `Fault` |
