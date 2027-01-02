@@ -5,8 +5,8 @@
 //! It lays nothing out: a glyph is where the list's placed glyphs put it, and a waveform's
 //! rows are wave.zig's. It draws over what the picture holds and clears nothing first. Pure:
 //! no allocation, no I/O, no float, and nothing of what it is given is kept after it
-//! returns. Its work is bounded by the commands' areas on the picture. No real-time turn
-//! calls it.
+//! returns. Its work is bounded by the commands' areas on the picture and, for a whole
+//! track's row, the columns the row shows. No real-time turn calls it.
 //! docs/spec/draw.md.
 const std = @import("std");
 const cmd = @import("cmd.zig");
@@ -523,6 +523,8 @@ test "a glyph wholly off the picture draws nothing, at the far ends of what a pl
         .{ .dx = 0, .dy = 0, .glyph = 'a' },
         .{ .dx = 32_767, .dy = 32_767, .glyph = 'a' },
         .{ .dx = -32_768, .dy = -32_768, .glyph = 'a' },
+        .{ .dx = -32_768, .dy = 0, .glyph = 'a' },
+        .{ .dx = 0, .dy = -32_768, .glyph = 'a' },
     };
     const g = 0x102030;
     try expectPicture(2, &all(4, g), &.{
@@ -535,6 +537,10 @@ test "a glyph wholly off the picture draws nothing, at the far ends of what a pl
         // each way, and from -65,536, which ends at -65,534
         glyphs(32_767, 32_767, 1, 1, white, cmd.whole),
         glyphs(-32_768, -32_768, 2, 1, white, cmd.whole),
+        // the same on one axis alone, the other on the picture: a sum kept in 16 bits would
+        // come round to 0 and put the glyph on the picture's corner
+        glyphs(-32_768, 0, 3, 1, white, cmd.whole),
+        glyphs(0, -32_768, 4, 1, white, cmd.whole),
     }, &placed, &.{}, &all(4, g));
 }
 

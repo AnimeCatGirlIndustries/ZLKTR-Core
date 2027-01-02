@@ -77,7 +77,7 @@ It lays nothing out. A glyph is where the list's placed glyphs put it, as
 It draws over what the picture holds and clears nothing first. A frame
 `scene.screen.build` builds begins with the ground over the whole layout, so a
 picture of the layout's size holds nothing of an older frame after it: a test
-of the scene holds that for every screen it builds (`src/scene/screen.zig`), and a
+of the scene holds that for a frame of each kind (`src/scene/screen.zig`), and a
 caller with two pictures needs no clear of its own.
 
 What a pixel is, for a command that reaches it:
@@ -89,15 +89,16 @@ What a pixel is, for a command that reaches it:
 | The share of `wave_whole` and `wave_up` | `look.cover * cover / 255`, rounded down, where `wave.lit` says the row lights the pixel (`wave.wholeRow`, `wave.windowRow`, `wave.look`, called and never restated); a pixel a row does not light is not touched |
 | The pixel then | each of red, green and blue is `(s * a + d * (255 - a) + 127) / 255`, `s` the ink's and `d` what was there, its top byte not read. So 255 replaces it. A pixel written has its top byte 0; a share of 0 writes nothing and leaves the whole pixel, its top byte with it |
 | Off the picture | a command is drawn where it lies on the picture and nowhere else |
-| An ink the palette lacks, a source the frame lacks or one not of the command's kind, a glyph past the list's or the face's, a glyph whose rectangle is not within the page, a page that is not `width * height` long | the caller's error, asserted by every painter: the scene builds a list and its sources together and never makes such a command, and a face is made with its page |
+| An ink the palette lacks, a source the frame lacks or one not of the command's kind, a glyph past the list's or the face's, a glyph whose rectangle is not within the page, a page that is not `width * height` long | the caller's error. The reference asserts each, and every painter is to: the scene builds a list and its sources together and never makes such a command, and a face is made with its page |
 
 Where zlktr-xz's painter draws otherwise today, read at its `display/xdj_xz/Painter.zig`.
 Each is closed with the standing case below, by that painter:
 
 | The controller's painter today | The reference | Closed by |
 |---|---|---|
-| draws nothing for a source the frame lacks, and nothing for one of the other kind | the caller's error | an assert there |
-| draws nothing for a source at or past its own `wave_sources` (4) | draws any source the frame has | an assert on each command there: today the count of a frame's sources is asserted against `display.Limits`, and a command's own source is not |
+| draws nothing for a source the frame lacks, or one at or past its own `wave_sources` (4), and nothing for one of the other kind | the caller's error | an assert on each command there: today the count of a frame's sources is asserted against `display.Limits`, and a command's own source is not |
+| asserts nothing of a glyph whose rectangle is not within the page, which it draws from what is beside the page in its atlas; of a page longer than `width * height`; or of an ink the palette lacks on a command that draws nothing | the caller's errors | an assert of each there |
+| keeps one picture of a source's rows a frame, so two commands of one source that differ in their strip's size or place both show the last one's rows | each command its own rows | one command a source, as a limit of a display's that the scene keeps to, and an assert there. The scene draws each source once |
 | a strip wider than 256 or taller than 512 is drawn as one of that size, its rows those of the smaller height | a strip of any size, each row its own | a strip's greatest size as a limit in `display.Limits`, and an assert there. The scene's strips are within 256 by 512 at today's layout |
 
 Its work is bounded by the commands' areas on the picture, and for a whole
