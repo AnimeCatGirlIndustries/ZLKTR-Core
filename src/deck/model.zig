@@ -597,6 +597,10 @@ pub const Refused = enum {
     /// A SEARCH key on an empty deck; a tap or a scan's start on a scrubbing deck or while
     /// the jog moves a loop's end; a tap where the loop the deck plays would leave the track.
     search,
+    /// TRACK SEARCH back on an empty deck, a scrubbing one or one whose loop's end the jog
+    /// moves, and at the track's start, where the track before would be next: a deck has
+    /// no list.
+    track_back,
     /// A jump to a place of the track that can no longer be read.
     unreadable,
 };
@@ -1301,6 +1305,7 @@ pub fn Of(comptime d: Description) type {
                         const tapped = hold.on and hold.flag and @as(u32, msOf(wake_ns) -% hold.since()) < d.search.hold_ms;
                         return if (tapped) searchTap(to, marks, jog_, way) else .{ .deck = to };
                     },
+                    .track_back => return trackBack(to, jog_),
                     .loop_store => return loopStore(to, marks),
                     .loop_call => |way| return loopCall(to, marks, jog_, way),
                     .loop_delete => return loopDelete(to, marks),
@@ -1557,7 +1562,7 @@ pub fn Of(comptime d: Description) type {
             jump: ?sinc.Loop,
             /// Slip's return: the place underneath.
             slip,
-            /// A scan's skip: a place sought by ear, as the scan's start is. The loop the
+            /// A scan's skip, and the track's start: a place sought, as the scan's start is. The loop the
             /// deck plays is left, still set, and slip ends where the deck is put.
             scan,
             /// The platter's own place: a held record at rest, and a scrub's counts.
@@ -2175,6 +2180,23 @@ pub fn Of(comptime d: Description) type {
             };
             const cut = move(playing, &to.holds, &to.platter, jog_, .{ .jump = with }, place);
             return .{ .deck = to, .cut = if (playing.transport == .playing) cut else null };
+        }
+
+        /// TRACK SEARCH back (docs/spec/deck-search.md, "The track's start"): a deck further into
+        /// its track than `search.track_start_ms` is put on the first frame, and plays on or
+        /// stands there as it did, at once. A new place, as a scan's skip is.
+        fn trackBack(deck: Deck, jog_: *const Tracker) Taken {
+            const refused: Taken = .{ .deck = deck, .refused = .track_back };
+            var to = deck;
+            const playing = switch (to.track) {
+                .empty => return refused,
+                .loaded => |*p| p,
+            };
+            if (deck.platter == .scrub or playing.adjusting != null) return refused;
+            if (playing.at.frame <= @as(u64, d.search.track_start_ms) * d.rate / 1000) return refused;
+            const sounding = playing.transport == .playing;
+            const cut = move(playing, &to.holds, &to.platter, jog_, .scan, .{ .frame = 0 });
+            return .{ .deck = to, .cut = if (sounding) cut else null };
         }
 
         /// A SEARCH key held its time begins a scan (docs/spec/deck-search.md):
@@ -7917,6 +7939,40 @@ test "PLAY in a scan cuts nothing, with no brake or start time: the scan is hear
     const started = play(stopped.deck);
     try testing.expectEqual(@as(?Cut, null), started.cut);
     try testing.expectEqual(Transport.playing, started.deck.track.loaded.transport);
+}
+
+test "TRACK SEARCH back puts a deck further in than two seconds on its track's start, playing on or stopped as it was; the loop it plays is left and its slip over; nearer the start, empty, or moved through its track it is refused" {
+    const near = description.search.track_start_ms * rate / 1000;
+    var playing = play(trackOf(2_000_000)).deck;
+    playing.track.loaded.at = .{ .frame = near + 1, .part = 77 };
+    playing.track.loaded.cue = 500_000;
+    playing.track.loaded.loop = .{ .looping = .{ .in = near, .out = near + 4_000 } };
+    playing.holds.begin(.loop, .down);
+    playing.track.loaded.slip = .{ .frame = 300_000 };
+    const back = command_(playing, .track_back);
+    try testing.expectEqual(@as(?Cut, .jump), back.cut);
+    const there = back.deck.track.loaded;
+    try testing.expectEqual(Position{ .frame = 0 }, there.at);
+    try testing.expectEqual(Transport.playing, there.transport);
+    try testing.expectEqual(@as(u32, 500_000), there.cue);
+    try testing.expectEqual(Loop{ .set = .{ .in = near, .out = near + 4_000 } }, there.loop);
+    try testing.expect(there.slip == null and !back.deck.holds.away());
+
+    var stopped = trackOf(2_000_000);
+    stopped.track.loaded.at = .{ .frame = 900_000 };
+    const stood = command_(stopped, .track_back);
+    try testing.expectEqual(@as(?Cut, null), stood.cut);
+    try testing.expectEqual(Position{ .frame = 0 }, stood.deck.track.loaded.at);
+    try testing.expectEqual(Transport.stopped, stood.deck.track.loaded.transport);
+
+    stopped.track.loaded.at = .{ .frame = near };
+    playing.track.loaded.at = .{ .frame = 900_000 };
+    playing.platter = .{ .scrub = .{ .last = 0 } };
+    for ([_]D.Deck{ stopped, playing, .{} }) |deck| {
+        const refused = command_(deck, .track_back);
+        try testing.expectEqual(@as(?Refused, .track_back), refused.refused);
+        try testing.expectEqualDeep(deck, refused.deck);
+    }
 }
 
 test "a key down scans nothing before its time, and a deck moved through its track refuses a scan" {

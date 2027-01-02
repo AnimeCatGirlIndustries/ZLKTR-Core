@@ -27,4 +27,7 @@ pub const Numbers = struct {
     scan_most_ms: u32 = 17_900,
     jog_most_ppm: u32 = 2_300_000,
     jog_least_ppm: u32 = 50_000,
+    /// TRACK SEARCH back puts a deck that is further than this into its track, in ms, on the
+    /// track's start.
+    track_start_ms: u32 = 2_000,
 };

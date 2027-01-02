@@ -156,6 +156,9 @@ pub fn Of(comptime Loaded: type) type {
             /// JOG MODE pressed: the jog's top stops the record, or no longer does
             /// (docs/spec/jog.md, "All rim").
             jog_mode,
+            /// TRACK SEARCH back pressed: to the track's start, from further in than
+            /// `control.search.Numbers.track_start_ms` (docs/spec/deck-search.md).
+            track_back,
         };
     };
 }
@@ -166,7 +169,7 @@ const Lane = @import("heard.zig").Lane;
 
 test "the cases and the fields a recorded trace names keep their names and their order" {
     const S = Of(Lane);
-    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "pad", "pad_up", "pad_mode", "four_beat", "loop_store", "loop_call", "loop_delete", "shift", "slide", "brake_ms", "start_ms", "lift_ms", "slip", "quantize", "released", "loop_in_up", "loop_out_up", "four_beat_up", "tempo_range", "tempo_range_kept", "reverse", "reverse_up", "search", "search_up", "jog_mode" }, std.meta.fieldNames(S.Command));
+    try testing.expectEqualSlices([]const u8, &.{ "load", "unload", "tempo_reset", "loop_in", "loop_out", "reloop", "pad", "pad_up", "pad_mode", "four_beat", "loop_store", "loop_call", "loop_delete", "shift", "slide", "brake_ms", "start_ms", "lift_ms", "slip", "quantize", "released", "loop_in_up", "loop_out_up", "four_beat_up", "tempo_range", "tempo_range_kept", "reverse", "reverse_up", "search", "search_up", "jog_mode", "track_back" }, std.meta.fieldNames(S.Command));
     try testing.expectEqualSlices([]const u8, &.{ "none", "in", "out" }, std.meta.fieldNames(Adjust));
     try testing.expectEqualSlices([]const u8, &.{ "play", "cue", "cue_up" }, std.meta.fieldNames(Pressed));
 }

@@ -1,9 +1,9 @@
 # A deck's search
 
 Status: Built.
-Source: `src/deck/model.zig` (`scanBegin`, `scanLeaves`, `searchTap`, `skipBy`, `searchEnds`, and the skip in `step`), `src/control/search.zig`.
+Source: `src/deck/model.zig` (`scanBegin`, `scanLeaves`, `searchTap`, `trackBack`, `skipBy`, `searchEnds`, and the skip in `step`), `src/control/search.zig`.
 
-A tap, a far tap, and a search kept up. The deck holds the keys and times them. Every number is
+A tap, a far tap, a search kept up, and back to the track's start. The deck holds the keys and times them. Every number is
 `control.search.Numbers`, one definition for every program.
 
 ## Implements
@@ -25,6 +25,7 @@ A tap, a far tap, and a search kept up. The deck holds the keys and times them. 
 | spec:deck/search#jog-after | `searchEnds` |
 | spec:deck/search#play-meanwhile | `pressPlay`, which says no cut in one |
 | spec:deck/search#at-the-end, spec:deck/search#at-the-start | the skip in `step` |
+| spec:deck/track-search#to-the-start, spec:deck/track-search#start-keeps, spec:deck/track-search#start-refused | `trackBack` ([the track's start](#the-tracks-start)) |
 | spec:deck/search#let-go | `search_up` ends the hold and does nothing else |
 | spec:deck/search#empty-or-moved, spec:deck/search#while-adjusting | `Refused.search` |
 
@@ -72,6 +73,13 @@ the platter then is.
 A loop made while the deck searches lasts until the next skip, so LOOP IN or LOOP OUT kept up on it takes the jog for no
 end of it.
 
+### The track's start
+
+`track_back` puts a deck that is more than `track_start_ms` into its track on the first frame, by the move's row `scan`.
+It plays on from there, or stands there, as it did; one in reverse is at its end. Nearer the start the track before
+would be next. A deck has no list, so it is refused there, and on an empty deck, in a move through the track, and while
+the jog has a loop's end.
+
 ## Limits and budgets
 
 A press and a let-go that are taken in one turn are a tap. The time is a difference in 14 bits of ms, so a key down
@@ -86,6 +94,7 @@ every turn's wake.
 | `src/deck/model.zig`: from "a SEARCH key tapped on a playing deck" to "a paused step leaves the loop by the end the deck's direction wraps at" | a tap |
 | the same: from "a SEARCH key held its time scans a playing deck" to "a scan has the motor at its step at once" | a search kept up |
 | the same: "in a search the jog picks the way and the length of a skip" and "a search has the jog" | the jog's part |
+| the same: "TRACK SEARCH back puts a deck" | the track's start |
 
 ## Open
 
