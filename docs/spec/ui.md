@@ -9,8 +9,8 @@ asked for, `load`, `eject`, `cancel`, `part` and `row`. ZLKTR-XZ's controls step
 The rest is **proposed**, in [the plan](../ui-plan.md)'s order, and each section says which
 of it is built: the other inputs and actions, a desktop's keys and its cursor, the lanes' zoom, the distance a
 pointing device rolls for a step as a setting, the text field and the on-screen keyboard,
-the settings and the store in the model, the menu made from the settings table, the model's
-publication, the effects `deck`, `set`, `pair`, `search`, `profile`, `view`, `standby`,
+the settings and the store in the model, a question, pages that are not files, the menu made from the settings table, the model's
+publication, the effects `deck`, `set`, `pair`, `answered`, `cell`, `details`, `search`, `profile`, `view`, `standby`,
 `selected` and `tick_at`, the refusal shown on a deck's panel, and the C declarations. Of the
 owner's open decisions, 11 (the rest of the keys) and 18 (a refused press shown) change this document
 ([the plan](../ui-plan.md#decisions-for-the-owner)).
@@ -110,14 +110,15 @@ A built input's bytes, each integer in the machine's byte order, signed where it
 | | 14 | 1 | 1 down, 0 up |
 | | 15 | 1 | 1 for a repeat |
 
-Three inputs are too large for a ring and never cross one. The caller reads each from the
+Four inputs are too large for a ring and never cross one. The caller reads each from the
 value its holder publishes, when that value's generation moved, and hands it to the step
-borrowed for the call. `listing` and `pairing` are built; `store` is proposed:
+borrowed for the call. `listing` and `pairing` are built; `question` and `store` are proposed:
 
 | Input | Carries | Published by |
 |---|---|---|
 | `listing` | a page's generation, count, whether it can be chosen from, and what it offers: which rows open or eject, a bit a row, and whether there is a page above, before and after; never its rows. Handed in by `ui.listed` | the listing's holder |
 | `pairing` | the pairing's standing: whether a code stands, and when the last one ended (`ui.paired`) | the network's holder |
+| `question` | the question that stands ([below](#a-question-proposed)): its number, when it came, whether its act can be done now, and when it ended by itself, if it did. Never its words | the asker |
 | `store` | the settings store's state and, when a chosen drive brought a file, its values and its generation ([settings-store.md](settings-store.md)) | the store's keeper |
 
 Built of the rules below: the step binds keys, a control and a key are one action, and motion
@@ -169,7 +170,8 @@ One vocabulary for what a control asks, in two groups.
 | `profile` | asks for the profile of that number: in essence a drive, with its own prepare playlist, selected playlist, place in the folders and view. The number is its socket's (proposed). Nothing is built for it |
 | `profile_next` | asks for the next profile there is, by number, round (proposed) |
 | `increase`, `decrease` | change the selected row's value a step; nothing on a target with no value |
-| `source_first`, `source_second`, `source_network`, `details`, `prepare_add`, `prepare_show`, `time_mode` | named for the controls that will ask them. What each does is not stated yet |
+| `details` | asks for the chosen row's own page, where [it has one](#pages-that-are-not-files-proposed) (proposed) |
+| `source_first`, `source_second`, `source_network`, `prepare_add`, `prepare_show`, `time_mode` | named for the controls that will ask them. What each does is not stated yet |
 | `keyboard` | puts the on-screen keyboard up or down for the focused text field, whatever its setting |
 
 The keys, one table in Core. Built for a controller's keyboard, but for `search`, the
@@ -241,6 +243,7 @@ Proposed:
 | `scale_said` | when the lanes' size was last asked to change, for the time its words show ([below](#the-lanes-zoom-proposed)). The size itself is in `settings` |
 | `text` | the text field in use: which, its bytes (at most `constants.ui.text_most`, proposed 64), its length and the caret |
 | `keyboard` | whether the on-screen keyboard is up, and its page (letters, figures) |
+| `question` | the question as the asker last said it, whether it was answered and how, and which of its two buttons the selection is on, with its mark |
 | `devices` | whether a keyboard is present |
 | `settings` | the settings in force, `Settings.Values`, and the generation of the chosen drive they were last read from. Proposed: the chosen drive's values beside them, which the menu shows and a save writes, as [a row may wait](settings-store.md#the-chosen-drive) |
 | `store` | the store's state, for the menu's header |
@@ -316,6 +319,57 @@ something (its build, its addresses), as data.
 A change is in the model's `settings` in the same step and leaves as a `set` effect when
 the row is a deck's or a device's to act on ([settings-store.md](settings-store.md)).
 
+### A question (proposed)
+
+A box with two buttons, CANCEL and the act, put up before something that cannot be undone.
+Its look, its words and who asks are the design's (`docs/design/screens/question.md` of the
+umbrella project); what an input does to it is here. A program has one **asker**, which holds
+the question for everything in it that asks: it publishes one at a time, the next when the
+last was answered or has said why it ended, and gives no number twice while the program runs.
+The box's targets are one kind, `question`: 0 CANCEL, 1 the act, 2 the rest of the box, which
+takes a press and does nothing.
+
+| Rule | |
+|---|---|
+| It stands | from a number that is not the last one's until it is answered, until the asker says that it ended, or until the asker says none. No time answers it. The time it came is taken with its number, and a later word of the same number changes only whether its act can be done and whether it ended. A new number while one stands takes its place, and the one before has no answer |
+| A touch while it is up | on the box, as its targets say; on a deck's block or its panel, as ever. Anywhere else it does nothing: what is beneath is half covered |
+| What else is taken while it stands | `activate`, `back`, `standby`, and a move between its two buttons: `go_left`, `go_right`, a sideways roll, `next` and a wheel, held at the two, and `object_next` and `object_previous`, round. Every other action of the interface's does nothing and leaves nothing, and the secondary button's hold is not spent. A deck's own controls are no action of the interface's |
+| CANCEL | takes a press whenever it can be touched or has the mark. `back` is CANCEL. `standby` is CANCEL, and then standby, whether or not the target then refuses it |
+| The act | takes a press, a finger's and the selection's alike, when the asker says it can be done, no deck's panel is in sight, and the box has been in sight with no panel over it for `constants.ui.question_guard_ms` (proposed 400). That is worked out at a time from when the question came and from the panels' own times (`ui.questionTakes`), and nothing of it is kept. The step asks it at a press, and the caller gives the scene what it says at a frame's time, so the act looks as it takes |
+| The answer | an `answered` effect with the question's number, 32 bits, and yes or no, one a question: the box goes in that step |
+| An answer not carried | given back by the caller through `ui.unanswered`, with its number and the time. The question stands again as if it came at that time, where it is the last one the asker said and has not ended; otherwise nothing |
+| Whose yes it is | the asker acts on a yes only while the number is its own present question's, and checks again what the question was about |
+| It ended by itself | the box says why for `constants.ui.question_said_ms` (proposed 3,000): one that stood, and one answered yes, whose act then did not happen. One answered no says nothing more. While it says why, a touch is as while it stands, its two buttons gone; `standby` is standby; every other action does nothing, and the selection stands nowhere, so a push meant for a button that has gone reaches nothing beneath |
+| The selection | the box has its own, on CANCEL when it comes, with no mark: the first move or push shows it there. The place of the view's is left as it is but by a press on a deck's block or panel, which puts it there as ever, so it is where it was when the box has gone. Its mark is gone as with [the pairing box](#targets-and-the-selection) |
+| Over what | the menu, the browser and the pairing box, which is not drawn under it, has no target while it is up and whose times run on. A deck's panel lies over it |
+| Its words | carry the question's number, and the scene is given the box only while that is the model's |
+
+### Pages that are not files (proposed)
+
+A browser's page may be a list of something else: a drive's state and what can be done with
+it, the applications on the network, the digits two people compare. What the page says for
+the model, beside what it says today:
+
+| Fact | Is |
+|---|---|
+| Whether its rows are files | on a page whose rows are not, `load_first` and `load_second` do nothing |
+| The row it is met at | the first, unless it says another. `ui.listed` then takes the scene, for the rows it has in sight |
+| The generation its rows came afresh at | its own, where no earlier page's rows are in it. Where the model's page is of that generation or a later one, this is the same page **read again**: the row chosen stays chosen, by its number, and the scroll and the mark stay. Else it is met afresh. So its holder keeps each row's place while the page is up: a new row goes at the end, and one that went stays, says so and takes nothing. A page that cannot keep them, and one whose rows a press must not carry over to, as from a row that says it waits to the digits two people compare, says its own generation. One that is not ready, or has fewer rows than the last, is met afresh whatever it says |
+| Which rows have a page of their own | a bit a row, for `details` |
+| Which cells each row has at its right | at most three, each a bit a row, in place of the one EJECT: USE, MORE and EJECT. Each is a kind of target of its own, as `browser_row_end` is, so that its number stays the row's from the top. A word there that takes no press is no cell |
+
+A page read again ends the wait for what was asked, as any page does, and its holder does an
+asking that names any generation from the one its rows came afresh at: a press that crossed
+it is not lost. An asking of a row that names a generation from before the page that answered
+that row's last asking is the same asking, made again by a hand that had not seen the answer:
+the holder does it once. A row whose press puts up
+a question, or does something, is answered with its page read again, so that the row is the
+selection when the question has gone.
+
+A turn of a control moves by rows alone. A way sideways goes along a row's cells and back, and
+`object_next` goes through them after their row. A way up or down from a cell goes to the next
+row: to the same cell where that row has it, else to the row.
+
 ### Text and the on-screen keyboard (proposed)
 
 A text field is a target. With it focused, a `text` input goes in at the caret, and
@@ -350,13 +404,15 @@ proposed.
 | `deck` | a deck's ring: a control, a load, a row, and `part` in place of the caller's carrying |
 | `set` | the target: a device row to act on (a brightness, the pointer's speed) |
 | `row` | the caller: a row of the menu pressed, by its tab and its number in the tab, while the menu's content is the target's. What the row does is its holder's |
-| a page asked for (`up`, `previous`, `next`, `refresh`, `enter`), `load`, `eject`, `search` | the listing's holder. Each names the page's generation and the row, so a page gone since names no other file. After a page is asked for nothing more is asked or chosen until a page of another generation comes, or `ui.refused` says that the asking could not be taken. The holder answers every page asked for with a new generation, also where it finds nothing to do, but for one that names an older generation than its own: that is already answered, and it does nothing with it. `ui.refused` is the caller's, for a ring that was full. The browser put up again starts at the page's first row and may ask, whatever was left unanswered. `search` carries the field's text at `enter`; a query as it is typed is not sent |
+| a page asked for (`up`, `previous`, `next`, `refresh`, `enter`), `load`, `eject`, `search` | the listing's holder. Each names the page's generation and the row, so a page gone since names no other file. After a page is asked for nothing more is asked or chosen until a page of another generation comes, or `ui.refused` says that the asking could not be taken. The holder answers every page asked for with a new generation, also where it finds nothing to do, but for one that names an older generation than its own, or, proposed, than the one its page's [rows came afresh at](#pages-that-are-not-files-proposed): that is already answered, and it does nothing with it. `ui.refused` is the caller's, for a ring that was full. The browser put up again starts at the page's first row, or, proposed, at the one the page is met at, and may ask, whatever was left unanswered. `search` carries the field's text at `enter`; a query as it is typed is not sent |
 | `pair`, `cancel` (the code that stands) | the network's holder |
+| `answered` | the asker: the question's number, and yes or no (proposed) |
+| `cell`, `details` | the listing's holder: a cell of a row pressed, by its number, and a row's own page asked for. Each names the page's generation and the row, and waits for its answer as a page asked for does, by `ui.refused` too. With `cell` the EJECT at a row's right leaves it, and `eject` goes (proposed) |
 | `standby` | the target |
 | `view` | a desktop's program: a view its own controls show, asked for by a key |
 | `selected` | a desktop's program: the target the selection was moved to by an input that is not the cursor's own |
 | `profile` | the settings' keeper: a profile's number. Reserved with its action |
-| `tick_at` | the caller: when the model next needs the time (a deck's panel becoming whole or beginning to go, the pairing box's end). Said by every step beside its effects, in place of the last one said. The frames between, while a panel grows or goes, are the drawing's. None, and the caller needs no timer |
+| `tick_at` | the caller: when the model next needs the time (a deck's panel becoming whole or beginning to go, the pairing box's end, the end of what a question says when it ended). Said by every step beside its effects, in place of the last one said. The frames between, while a panel grows or goes, are the drawing's. None, and the caller needs no timer |
 
 Proposed: the settings store's keeper is sent no value: it reads the published model's `settings`
 and writes them by its own rule. The model counts its settings' changes apart from its own
@@ -368,7 +424,7 @@ saved, and looks again at its own next deadline.
 The caller is the thread that runs the step: a controller's controls thread, a desktop's
 owner task. Proposed: on a desktop every effect but `set` and `standby` is carried out
 inside the library; no effect crosses the bridge to be routed back. An effect that cannot be carried
-out (a ring full) comes back through `ui.refused` when it is a page asked for. A load, an eject, a cancel or a deck's that met a full ring is counted by the caller and the press is lost: nothing in the model shows it as done, so the model never shows what was not
+out (a ring full) comes back through `ui.refused` when it is a page asked for, and, proposed, through `ui.unanswered` when it is an answer. A load, an eject, a cancel or a deck's that met a full ring is counted by the caller and the press is lost: nothing in the model shows it as done, so the model never shows what was not
 done. A code whose cancel was lost stands, its box up, and CANCEL can be pressed again.
 
 ## Shown
@@ -407,7 +463,7 @@ the rule its caller keeps, by Core's constant: ZLKTR-XZ's controls thread keeps 
 | A pointing device | its node is read whenever it has events, so the kernel's queue does not fill. Motion is summed by the caller and sent as one `motion` no more often than once in `constants.ui.motion_ms` (16, provisional: a panel refresh), and a caller sends no motion whose sum is nothing; a button or the wheel is sent at once, after the motion summed before it. So a device's 1,000 reports a second of motion alone are at most 63 `motion` steps a second; a button's change or a notch is a step more, and sends the sum before it as a `motion` however soon after the last |
 | Other sources | read to a stated most of events a wake |
 | Publication | once a wake, only when the model changed |
-| A frame | built when the display's frame event comes and what would be drawn differs from the last frame: the model's generation moved, how far a deck's panel has grown or whether the pairing box is up differs at the frame's time, the code that stands or the whole seconds or tries it has left differ, a deck's view differs or the deck is moving, a waveform changed, or a blink's edge is due. Otherwise nothing is built or painted |
+| A frame | built when the display's frame event comes and what would be drawn differs from the last frame: the model's generation moved, how far a deck's panel has grown or whether the pairing box is up differs at the frame's time, the code that stands or the whole seconds or tries it has left differ, whether a question is up, or whether its act takes a press, differs at the frame's time (proposed), a deck's view differs or the deck is moving, a waveform changed, or a blink's edge is due. Otherwise nothing is built or painted |
 | Overload | an input ring full: the source's levels are sent afresh when there is room, and the loss counted. Never a block |
 | Atomics | none of its own: the model crosses in `rt.Published`, whose generation is 32 bits ([realtime.md](realtime.md)) |
 
@@ -442,6 +498,8 @@ Proposed:
 |---|---|
 | each proposed input's row above as a case of `step` | Core's tests, a host and the 32-bit target |
 | each C declaration matches its type | compile time |
+| two pushes one after the other on a question that has just come are a CANCEL; a press on the act inside the guard, or with a deck's panel in sight, is nothing, by a finger and by the selection; a question that ended is never answered; one is answered once; every action that is not its own leaves the model and the effects as they were, and so does a touch beside the box; a push after it ended by itself reaches nothing beneath; an answer given back puts up its own question alone, its guard anew; the row beneath is the selection again after it | Core's tests |
+| a page read again keeps its row and its mark, also where one between was not seen, and ends the wait for what was asked; one met afresh loses the mark; no cell of one row is pressed by a mark put on another's | Core's tests |
 | the same inputs give the same model on a controller and a desktop | one recorded sequence replayed by both programs' tests |
 | the frame for a model is the same list every time | the scene's tests |
 | a key, a pointing device's motion and a click through the controls thread to a picture | the controller's display area on the emulator, with an emulated keyboard and pointer |

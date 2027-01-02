@@ -63,6 +63,7 @@ The model's parts, in the scene's own types or this library's:
 | A menu, `menu.Shown` | the tabs' names, the tab shown, its scroll and its rows, each a label, a value or none for a heading, dim or not, touched or not |
 | A browser page | this library's `browser.Page` ([browser.md](browser.md#a-row-and-a-page)) |
 | The pairing, `pairing.Pairing` | core's `ninep.pairs` view, and the last desktop's name, a `discovery.Name` |
+| The question, proposed | its words (what will be done, at most five lines of what that means, the act's word), or what it says when it ended by itself; and whether the act takes a press at the frame's time, as `ui.questionTakes` gives it, without which its word is `dim`. In the pairing box's place and at its size, and never drawn with it, so a frame's most takes the larger of the two ([ui.md](ui.md#a-question-proposed)) |
 | The selection, `ui.Target` | the target its mark is on, as `ui.focused` gives it; none while no mark shows |
 
 Of this library the scene takes `control.vinyl`, `Refusal`, `browser` (a page, its rows, a

@@ -123,6 +123,8 @@ touches to them ([spec/ui.md](spec/ui.md)). Left:
 | Core: the C declarations of `ui.Model`, `ui.Input` and `ui.Effect`; the scene's moments as `MonoNs`; the pairing's said time, the blink and the overlay's times in `constants.ui` | U15, T7, K1 | Core's tests, host and 32-bit |
 | ZLKTR-XZ: a deck's controls' actions made by the map, which is then the only file with bytes | I6 | the far area |
 | The controls thread as values with one turn each; the model published on change, status apart | U6, U7, U16, N7 | the display area |
+| Core: [a question](spec/ui.md#a-question-proposed), its box and its two targets, with its first asker | | Core's tests; a picture of each state |
+| Core: a page's facts for [pages that are not files](spec/ui.md#pages-that-are-not-files-proposed), and a row's three cells, with the first such page | | Core's tests; the drive area |
 | The browser's page read by the display alone, and its summary by the controls thread | U5 | the drive area |
 | Core and ZLKTR-XZ, if 18 is answered as recommended: `deck_refused`, the refusal and its reason on the deck's panel, from the deck's count by reason | U17's showing | Core's tests; the display area |
 
