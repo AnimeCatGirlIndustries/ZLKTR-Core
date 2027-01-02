@@ -28,7 +28,7 @@
 -- Per connection, not stored here (schema.md, Threads and files):
 --   a drive:  journal_mode=PERSIST, synchronous=FULL, fullfsync=ON, journal_size_limit,
 --             foreign_keys=ON
---   local:    journal_mode=WAL, synchronous=NORMAL, foreign_keys=ON
+--   a computer's own library: the same
 -- No transaction writes more than transaction_rows (tables.md, Numbers) rows, and each is whole
 -- on its own: what a row names is committed in the same transaction or an earlier one.
 

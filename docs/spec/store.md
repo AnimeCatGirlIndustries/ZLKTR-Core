@@ -152,14 +152,14 @@ Measured: an Arrow file of 62 such columns and 43,669 made-up tracks is 16.9 MiB
 
 ## The track store beside SQLite
 
-Desktop writes both, and recovery where it scans a drive, by the same rules; "Desktop" below is whichever of them holds the library. Nothing here is built or measured except where it says so.
+Desktop writes both, and recovery where it scans a drive, by the same rules; "Desktop" below is whichever of them holds the library. The pending edits, the writing and the naming are [built](schema.md#the-trial); the rest is not, and nothing is measured except where it says so.
 
 | | |
 |---|---|
 | An edit, and what a scan finds | committed to SQLite at once, in a table of pending edits: a row a changed track, whole, with the change's number, so a crash of the program loses none, and on a drive neither does a pull. Desktop reads them over the store. A deck does not: it reads a track in one place and sees an edit when the store is next written |
 | When the store is written | a constant time after the last edit, no later than a longer one after the first, and before Desktop lets a drive go, for counts that moved as well. A drive ejected from elsewhere, or pulled, loses nothing, but a deck shows the older store until the next writing. 17 MB is nothing on a Mac's disk; on a stick it is to be measured, and both times follow from that |
 | How | a new file, its generation in its name and greater than that of any store there, named or not. It is written and synced, then its directory. One transaction names it, with its length and hash, and deletes the pending edits up to the number the writing began with; one made since stays. When that commit is on the disk the file before is removed |
-| "On the disk" | on macOS `F_FULLFSYNC`, for the files and for SQLite. A drive's connection asks for it (`fullfsync=ON` with `synchronous=FULL`). The local library is `synchronous=NORMAL`, whose commit may be lost with the power, so the commit that names a store is made at `FULL` with the same call, and so are its checkpoints, or a later one could lose it. An edit made there just before a power cut may still be lost. macOS answers the call on an exFAT disk image; no stick is tried |
+| "On the disk" | on macOS `F_FULLFSYNC`, for the files and for SQLite. Every library's connection asks for it (`fullfsync=ON` with `synchronous=FULL`), a computer's own too. macOS answers the call on an exFAT disk image; no stick is tried |
 | Tracks added and removed | an added track is in the store, or a pending row, before a playlist, point or play names it; a removed one leaves playlists and points first, and its plays stay. These go in batches under the [cap on a transaction](tables.md), each whole on its own. The pending edits are deleted by one statement, and sync does not ask for them once a store holds them, so the cap does not hold for them. Which side changed a track is then to be told from the store: a `rev` for each track in it, not yet specified |
 | What a pull leaves | the store that is named, whole, and perhaps one file no row names. Desktop removes such a file at its next open for writing; a deck ignores it |
 | The named store is absent, or not of the length its row says | the library is refused by name and the drive is browsed by folder. A deck checks the length and that the file opens, not the hash, which would read the whole file; Desktop checks the hash |
@@ -188,7 +188,7 @@ Desktop writes both, and recovery where it scans a drive, by the same rules; "De
 | Gap |
 |---|
 | Nothing is built or measured on the unit: the open's cost, a page's reads on a stick and over 9P |
-| No program writes one. Its place, its name and the row that names it come with the database. So do the songs, the plays, the ratings and what a person changed |
+| No program writes one yet. Its place, its name and the row that names it are [the trial library's](schema.md#the-trial). To come are the songs, the plays, and what a person changed, ratings among it |
 | Going down an order, the tracks with none come first |
 | Text columns hold what the tags gave; a column repeated across tracks (an artist, a genre) is stored once a track. Arrow's dictionary would shrink it and is left out for a deck's sake |
 | Whether the orders belong in the store or beside it: they are made again from the columns, and a store rewritten for one rating rewrites every one |

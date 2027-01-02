@@ -92,7 +92,8 @@ A page is **built** or **proposed**. Those marked below are proposed, and no pro
 | [plays.md](spec/plays.md) | what counts as a play, and its report |
 | [library.md](spec/library.md), [scan.md](spec/scan.md) | the library, and the scan that fills it (proposed) |
 | [drive-copy.md](spec/drive-copy.md), [drive-library.md](spec/drive-library.md) | files copied to a drive, and a library made on one (proposed) |
-| [tables.md](spec/tables.md), [schema.md](spec/schema.md), [schema.sql](spec/schema.sql) | the library's tables and its database (proposed) |
+| [schema.md](spec/schema.md) | the library's database: a trial of it and the files beside it are built |
+| [tables.md](spec/tables.md), [schema.sql](spec/schema.sql) | its tables (proposed) |
 | [store.md](spec/store.md) | the library's tracks as one file, a column a field: its form and its first columns are built |
 | [track-cache.md](spec/track-cache.md), [track-needs.md](spec/track-needs.md) | the tracks in memory; which part is read next and which let go (proposed) |
 | [web-module.md](spec/web-module.md) | the library in a web page (proposed) |

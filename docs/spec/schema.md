@@ -1,11 +1,49 @@
 # The schema module: what the deck holds it to
 
-**Proposed, and not built.** A first module that made, opened and checked a library's file was
-taken out with SQLite, as no program used it; what it taught is in [Learnt](#learnt). Which tables
+**Built: a [trial](#the-trial)**, which has only what a scan and a track's pictures need. The rest is proposed. A first module that made, opened and checked a library's file was
+taken out with SQLite, as no program used it; what it taught is in [Learnt](#learnt). Which other tables
 there are waits for [the library's questions](library.md#questions-for-the-owner). The tables are [tables.md](tables.md) and [schema.sql](schema.sql). These are the
 constraints the database module gave on 2026-11-21, agreed with Library/Disk; the API is written to
 them. The disk thread made every call on the deck then; [now](#the-thread-that-calls-it) a thread of
 the library's own is to.
+
+## The trial
+
+The module `zlktr_library` ([`src/library.zig`](../../src/library.zig)), with SQLite built from [its source](../../third_party/sqlite/README.md). No program uses it yet.
+
+Until the owner has approved the [tables](tables.md#to-settle-before-the-tables-are-fixed) a library made is a trial. Its version, from 1,000,001 on, says so. When its form changes it is made again from the files and never carried over. It has no points, grids of a person's, lists, songs or counts.
+
+| The database, `library.db` | |
+|---|---|
+| `library`, one row | the library's uid; the [store](store.md#the-columns-built) in use by its number, with its length and hash; the number of the [small waveforms' file](waveform-sizes.md#the-small-ones-together) |
+| `root` | a folder whose files are in the library: its uid, its path on the computer, the name it is served under. Number 0 is the drive that the library is on |
+| `file` | what a scan asks of a file that it meets, in one read: its length, its time, the number of what read it, its audio's key, its track |
+| `pending` | a track that changed since the store was written: the track whole, as the store's row is to be, or that it is gone. Its number is never given twice |
+
+Every library is opened with one set of [settings](#threads-and-files), a computer's own too, and a commit is on the disk when it is back. So no row is lost to a power cut, and a place in a file that was let go by one commit can be written over after it.
+
+| Beside it, in the same folder | |
+|---|---|
+| `tracks-<n>.arrow` | the store, `n` its generation |
+| `pack-<nnnn>.zpk` | the [packs](pack.md), from 0001 |
+| `waveforms-<n>.small` | the small waveforms |
+| `writer.lock` | empty. The program that writes holds an exclusive lock on it, which the system lets go when that program ends. A second writer is refused, `Held` |
+
+`Keeper` writes them, on its program's one writing thread:
+
+| | |
+|---|---|
+| `open` | gives the keeper and the library's `Rows`: the store read whole, its length and hash held to the row that names it, with each change in its place. A file of these names that nothing names is removed |
+| `Rows` | a copy, which any thread may read: the tracks in the order of their uids. 43,669 tracks are the store's own bytes and a record each |
+| `keep(row, pictures)` | writes a track's entries and its small waveform, syncs them, and only then names them in one commit. An error leaves the library and the row as they were |
+| `settle(articles)` | the store written anew with every change, [as its page has it](store.md#the-track-store-beside-sqlite), and the files that are then named by nothing removed. Nothing where no track changed |
+| `readSmall`, `readEntry` | one of them, or null where the place has not that sound's |
+| Written over | only what neither the store in use nor a change names: a small waveform's place, and a pack behind its last entry. Room between entries is not won back; a pack is removed when nothing names it |
+| Two tracks of one audio | share their pictures: whoever takes in the second gives its row the places of the first |
+| A store that is not there, or not as it was written | `StoreDamaged`, and one of another form `AnotherForm`: the database is removed, and a new one made, whose first `open` removes the rest |
+| A track that no store can have | a text that is not UTF-8, or a path that is not well formed: refused as it comes in, `InvalidRow`, so that it does not stop the others |
+
+Tested with the files refused at every write in turn: each track has its old pictures or its new ones, and the next opening goes on. A pull is not tried, nor a stick, nor the unit.
 
 ## Two modules
 
@@ -55,10 +93,9 @@ thread and to its terms on drives and writes:
 
 | Rule | |
 |---|---|
-| A **connection** is used from one thread at a time; the module itself holds no global state, so a process may hold several connections on several threads | the deck's SQLite is built single-threaded and it has one; the desktop's is thread-safe, with a writer and readers on the local library and a drive beside it |
+| A **connection** is used from one thread at a time; the module itself holds no global state, so a process may hold several connections on several threads | the deck's SQLite is built single-threaded and it has one; the desktop's has one thread that writes its library and hands copies of the rows to the others |
 | Open takes a path and opens exactly that file: no temporary files, never memory-mapped on the deck, an optional VFS name passed through | a page fault after a pulled stick is `SIGBUS`; the VFS name lets the deck later route I/O through its ring with no change of API |
-| A drive's connection settings are set by open, by one function both programs use: `journal_mode=PERSIST`, a journal size limit, `synchronous=FULL`, `fullfsync=ON`, `foreign_keys=ON`; the cache size and the file's growth step are the caller's | one way to open a drive |
-| A local library has its own open, beside the drive's: `WAL`, `synchronous=NORMAL`, `foreign_keys=ON` | one way to open each kind of library; a caller sets none of these itself |
+| A connection's settings are set by open, by one function for every program, a drive's library and a computer's own alike: `journal_mode=PERSIST`, a journal size limit, `synchronous=FULL`, `fullfsync=ON`, `foreign_keys=ON`; the cache size and the file's growth step are the caller's | one way to open one; a caller sets none of these itself |
 | Open checks `application_id` and `user_version` and refuses an unknown version by name (`unknown_schema`) | the deck never migrates |
 | On the deck, open never writes, except the rollback of a hot journal, which SQLite forces. That is reported as its own outcome; on a read-only stick it is a refusal | |
 | One database file a library, `.zlktr/library.db` on a drive | Drive layout ([drive.md](drive.md)): what can be made again from the audio lies in [packs](pack.md), and the [store](store.md) says where in them |
@@ -87,7 +124,7 @@ Agreed between the desktop and the database module, 2026-11-21.
 |---|---|
 | One amalgamation version for every program | 3.54.1 |
 | Identical in every program: the options that change what SQL means or what a file holds | double-quoted strings off, `LIKE` not matching blobs, the foreign-key default, large files (the deck is 32-bit and a file may be several GiB), the greatest page size |
-| Each program's own: options that change neither | threading, the allocator, temporary storage, WAL in or out (a drive is never WAL; the deck refuses a WAL-mode file by name), memory mapping, extensions, shared cache, automatic start, memory statistics |
+| Each program's own: options that change neither | threading, the allocator, temporary storage, WAL in or out (no library is in it; the deck refuses a WAL-mode file by name), memory mapping, extensions, shared cache, automatic start, memory statistics |
 | Incremental blob I/O compiled in | assets read at an offset |
 | One set of declarations for SQLite, here | no program keeps a second copy |
 
@@ -101,7 +138,7 @@ drive's file.
 | No object of an optional module: no FTS5, JSON, R-tree or other virtual table, and no trigger | a program built without the module could not open the file. A desktop's full-text index lives in a file of its own |
 | No `ANALYZE`: no `sqlite_stat` tables | a plan must not depend on statistics one program wrote. A query that needs steering says `INDEXED BY` in the shared text |
 | One function of `library` creates a library's file and fixes its page size, UTF-8, `auto_vacuum`, `application_id` and `user_version` | one way to make one, the deck's and the desktop's alike |
-| One function of `library` opens a drive, whoever writes, the desktop included: `PERSIST` with its size limit, `synchronous=FULL`, `fullfsync=ON` (on macOS a plain fsync leaves the bytes in the drive's own cache; with SQLite's own VFS it changes nothing elsewhere), `foreign_keys=ON`, the same growth step | one way to open one. It must handle the rollback of a hot journal at mount, which is a write; on a read-only stick that is a refusal by name |
+| One function of `library` opens a library, whoever writes, the desktop included: `PERSIST` with its size limit, `synchronous=FULL`, `fullfsync=ON` (on macOS a plain fsync leaves the bytes in the drive's own cache; with SQLite's own VFS it changes nothing elsewhere), `foreign_keys=ON`, the same growth step | one way to open one. It must handle the rollback of a hot journal at mount, which is a write; on a read-only stick that is a refusal by name |
 
 ## Sorting text: a sort key
 

@@ -214,7 +214,7 @@ pub const Coverage = struct {
 | Settings | a file in the drive's one dot folder, which the library is in too; kept over a restart, saved as each is changed, and changed when the chosen drive is ([settings-store.md](settings-store.md#the-chosen-drive); 2026-12-24). Today `deck.conf` at the root. Proposed name: `.zlktr/settings.conf`. Not asked: settings with no drive in, and whether a controller makes the folder on a drive nobody prepared ([settings-store.md](settings-store.md#open)) |
 | Next and previous track | from the view the track was loaded from, in its order. A playlist may wrap at its end |
 | Prepare playlists | one a drive: SHIFT + USB 1 shows the one of the drive in USB 1, SHIFT + USB 2 the other's. Adding goes to the chosen drive's, either deck plays from either, and it is kept on the drive when the player is switched off (relayed, 2027-01-02) |
-| A drive and a desktop | may be tied into one profile, the desktop its primary. A drive put in only asks, and a person clicks Enable in the application every time. Lists are changed from both sides, and an entry is a reference to a track ([tied-profile.md](tied-profile.md#interfaces), [track-reference.md](track-reference.md); relayed, 2027-01-02) |
+| A drive and a desktop | may be tied into one profile, the desktop its primary. A drive put in only asks, and a person clicks Enable in the application every time. Lists are changed from both sides, and an entry is a reference to a track ([profiles.md](profiles.md#interfaces), [tied-profile.md](tied-profile.md#interfaces), [track-reference.md](track-reference.md); relayed, 2027-01-02) |
 | Two libraries kept alike | "simple dumb syncing" for now, taken up later |
 
 Open too, for when their part comes: whether a rating is written to a file, and
