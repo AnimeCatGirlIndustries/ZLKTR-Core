@@ -19,25 +19,26 @@ TEXTS = ["title", "artist", "album", "genre", "label", "remixer", "comment", "ye
 
 
 def row(uid, root, path, file_bytes, stamp, audio, title="", artist="", album="", genre="",
-        tempo=NONE, small=NONE, whole=NONE, rows=NONE, refusal=NONE):
-    key, rate, frames, skip = audio or (NONE,) * 4
+        tempo=NONE, small=NONE, whole=NONE, rows=NONE, refusal=NONE, rating=NONE):
+    key, rate, frames, skip, format, bits = audio or (NONE,) * 6
     place = lambda at: NONE if at is NONE else at[0] * 2**32 + at[1]
     return {
         "uid": uid, "root": root, "path": path, "file_bytes": file_bytes, "stamp": stamp, "refusal": refusal,
         "audio_key": key, "rate_hz": rate, "frames": frames, "skip": skip,
+        "format": format, "bits": bits,
         **{name: NONE for name in TEXTS},
         "title": title or NONE, "artist": artist or NONE, "album": album or NONE, "genre": genre or NONE,
-        "tempo_micro_bpm": tempo, "small": small, "whole": place(whole), "rows": place(rows),
+        "tempo_micro_bpm": tempo, "rating": rating, "small": small, "whole": place(whole), "rows": place(rows),
     }
 
 
-TWO = (0xFFFF000000000001, 44100, 13230000, 1105)
+TWO = (0xFFFF000000000001, 44100, 13230000, 1105, "mp3", NONE)
 ROWS = [
-    row(3, 0, b"B/two.mp3", 9000000, 1700000000, TWO, "two", "ann", "first", "", 128000000, 0, (1, 0), (1, 4096)),
+    row(3, 0, b"B/two.mp3", 9000000, 1700000000, TWO, "two", "ann", "first", "", 128000000, 0, (1, 0), (1, 4096), rating=5),
     row(5, 0, b"B/two.mp3", 9000000, 1700000000, TWO, "two (mine)", "ann", "first", "house", 64000000),
     row(0x10, 2, b"a.wav", 100, 0, NONE, refusal="empty"),
-    row(2**63, 0, b"a.wav", 2**33, 2**32 - 1, (7, 96000, 2**33, 0), "one", "bea", "", "house", 174500000, 54612, (9999, 2**30 - 4096)),
-    row(2**64 - 1, 0, b"H\xffuse/\xe9\x9f\xb3.flac", 5, 1, (2**64 - 1, 48000, 0, 0), "音楽", "", "second", ""),
+    row(2**63, 0, b"a.wav", 2**33, 2**32 - 1, (7, 96000, 2**33, 0, "wav", 16), "one", "bea", "", "house", 174500000, 54612, (9999, 2**30 - 4096), rating=1),
+    row(2**64 - 1, 0, b"H\xffuse/\xe9\x9f\xb3.flac", 5, 1, (2**64 - 1, 48000, 0, 0, "flac", 24), "音楽", "", "second", ""),
 ]
 
 

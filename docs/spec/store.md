@@ -73,8 +73,8 @@ The form `zlktr tracks, trial 1`: what [the scan](scan.md) finds of a file, and 
 | `uid` | the track's. **The rows are in its order**, so a track is found by it with no list beside |
 | `root`, `path`, `file_bytes`, `stamp` | its file: the folder's number in the database, 0 for the drive that the library is on; [the path from there](#a-path); the length; the [time](files.md) it was last written |
 | `refusal` | the [word](model.md) for why no deck plays it, absent for one that plays |
-| `audio_key`, `rate_hz`, `frames`, `skip` | its audio. All four are absent where the file's header is refused. The keys are of [rule](audio-key.md) 1: another rule is another form |
-| `title`, `artist`, `album`, `genre`, `label`, `remixer`, `comment`, `year`, `key`, `producer`, `tempo_micro_bpm` | [what its tags say](tags.md#a-tracks-text), absent for none |
+| `audio_key`, `rate_hz`, `frames`, `skip`, `format`, `bits` | its audio. All are absent where the file's header is refused. `format` is a word: `wav`, `aiff`, `flac` or `mp3`. `bits` are of a sample as the file holds it, absent for an MP3. The keys are of [rule](audio-key.md) 1: another rule is another form |
+| `title`, `artist`, `album`, `genre`, `label`, `remixer`, `comment`, `year`, `key`, `producer`, `tempo_micro_bpm`, `rating` | [what its tags say](tags.md#a-tracks-text), absent for none. A rating is 1 to 5 stars. One that a person gives is [to come](#the-columns-to-come) |
 | `small` | its place among the [small waveforms](waveform-sizes.md#the-small-ones-together), absent for none |
 | `whole`, `rows` | its [entries](pack.md): the pack's number × 2³² and the entry's first byte. The length is in the entry's own head, which is read first anyway. Absent for none |
 
