@@ -1,7 +1,8 @@
 # Direction, search, resident tracks and the prepare playlists (proposed)
 
 Steps 1 and 2 of [the order of work](#the-order-of-work) are built, and of steps 3
-to 5 and 9 what their rows there say; nothing else here is. [The deck's contract](deck.md) stays authoritative
+to 5 and 9 what their rows there say, and how a deck is heard
+([below](#what-a-deck-says-and-whose-files)); nothing else here is. [The deck's contract](deck.md) stays authoritative
 until a step lands and moves its section there. Decided points are marked
 decided; the rest is proposed. The behaviour is this project's own. Where a figure is
 marked "first value", it starts from what analysis of the stock host
@@ -393,19 +394,13 @@ a connection for each request. A list made on the desktop needs none of this.
 
 ## What a deck says, and whose files
 
-Proposed, with the interface's plan ([ui-plan.md](../ui-plan.md)) and the
-controller's surface contract (ZLKTR-XZ's `docs/components/deck/spec/surface.md`).
-
-| | |
-|---|---|
-| The ring | one a deck, written by the deck's thread, read by the controls thread: the mirror of the ring a deck is sent on. 32 elements |
-| An element | Core's, beside what a deck is sent (`Notice`): the turn's time and one of QUANTIZE as the deck took it, its tempo range, its lights with the time they change, its phase, an event it refused and why |
-| Full | the deck drops, counts and marks the loss; the controls thread then reads the deck's report, where every level stands whole |
-| The report | read once a wake. The ring is transitions with their times, the report the levels; neither needs the other to be right |
+Built: what a deck says reaches the controls thread by the deck's published values. The
+controls thread reads the deck's report, the levels whole, at each tick, and its track's
+points when they change. A deck has no ring up to the controls.
 
 | Whose | In the XZ's controls thread and step |
 |---|---|
-| The deck's | the deck's controls' half of the step and its holds, the map's rows that name a deck's keys, the jog's view until it is Core's, the lights' rule, a deck's messages |
+| The deck's | the deck's controls' half of the step and its holds, the map's rows that name a deck's keys, the jog's view until it is Core's, the lights' rule, a deck's report |
 | The interface's | the links' readers and the decoder's mechanism, the touch and input nodes, the thread's wait and timer, the machine, the jogs' output's sender, the interface's model and its step, the lights' value in the thread |
 
 Each reviews the other's change to a file both use before it lands.

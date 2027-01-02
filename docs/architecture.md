@@ -38,8 +38,9 @@ uses an atomic wider than 32 bits, and every change is built and tested as the d
 [src/rt/](../src/rt/), specified in [spec/realtime.md](spec/realtime.md).
 
 The deck plays audio, so some of its threads must never wait. There are two ways one
-thread hands another something here, and no third: a message goes through a **ring**,
-and state is a **published value**. There is no lock.
+thread hands another something here: a message goes through a **ring**, and state is a
+**published value**. What is said once in a thread's life may be one word of flags that are
+only ever set ([spec/realtime.md](spec/realtime.md)). There is no lock.
 
 Every operation on either takes a fixed number of steps, takes no memory, makes no
 system call, never waits and never retries. Each value holds its own storage. It is

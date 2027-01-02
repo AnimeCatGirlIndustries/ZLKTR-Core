@@ -2,8 +2,15 @@
 
 [`src/rt.zig`](../../src/rt.zig), [`src/rt/`](../../src/rt). The two ways one thread gives
 another something without either waiting. A message goes through a **ring**; state is a
-**published value**. There is no third way: no lock, no condition, no shared structure a
-caller guards itself.
+**published value**. There is no lock, no condition and no shared structure a caller guards
+itself.
+
+One thing is neither and is allowed beside them: what is said once in a thread's life. A
+consumer may keep it as one word of flags that are only ever set (the controller's `Told`:
+begin the stream; fade and end). The teller sets a flag and the thread reads the word once
+a turn. A full ring cannot lose it, saying it twice is saying it once, and when two flags
+are read in one turn the reader decides which wins. It suits nothing that is told a second
+time: that is a message, and goes through a ring.
 
 ## What every operation here keeps
 

@@ -10,7 +10,8 @@ of it is built: the other inputs and actions, the hotkeys, the focus, the cursor
 pointer, the text field and the on-screen keyboard, the settings and the store in the
 model, the menu made from the settings table, the model's publication, the effects `deck`,
 `set`, `pair`, `search` and `standby`, the refusal shown on a deck's panel, and the C
-declarations. Of the owner's open decisions, 11 (the hotkeys) changes this document
+declarations. Of the owner's open decisions, 11 (the hotkeys) and 18 (a refused press
+shown) change this document
 ([the plan](../ui-plan.md#decisions-for-the-owner)).
 
 One model of everything on a screen that is not a
@@ -73,7 +74,7 @@ proposed.
 | `place` | a pointer at a place in the view | a target whose window system owns the cursor; it sends this and never `motion` |
 | `touch` | a place on the panel and a phase: `press`, the place a finger settled on, which acts; `move`, any other report of a finger that is down, which keeps up the panel it is on and acts on nothing | a touch panel, after its own settling |
 | `device` | a kind (`keyboard`, `pointer`), present or gone | the target's device watch |
-| `row` | a row a deck changed itself, with its deck and value (QUANTIZE, TEMPO RANGE) | that deck's messages to its controls |
+| `row` | a row a deck changed itself, with its deck and value (QUANTIZE, TEMPO RANGE) | the caller, from that deck's report as it reads it |
 | `adjusted` | a deck whose brake, start or lift its own control changed: its panel opens or stays up (`ui.adjusted`) | the caller, from that control |
 | `deck_refused` | a press a deck's state refused, with the deck and the deck's reason ([deck.md](deck.md)), which the model shows on that deck's panel for `constants.ui.refusal_ms` (proposed 1,000) | the caller |
 | `tick` | the time | the caller, only while the model says something is due |

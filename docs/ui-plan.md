@@ -9,7 +9,8 @@ what [the audit](ui-audit.md) found to the contracts in [spec/ui.md](spec/ui.md)
 no feature and leave one holder of each state, so that settings, a keyboard and a pointer
 are built once, on Core. Its three seams are in, the step and out.
 
-Steps 1 and 3 and the lights' part of step 6 wait on no decision. Step 2's keeper and the
+Steps 1 and 3 and the lights' part of step 6 wait on no decision, but for step 3's row on a
+refused press (18). Step 2's keeper and the
 rows it adds wait on decisions 2 to 7, 14 and 15, its brightness rows also on 16; step 4 on
 11; step 6's levels on 16.
 
@@ -30,6 +31,7 @@ different answer changes the rows named.
 | 14 | A controller writing to a drive nobody prepared | at the first change made while it is primary it makes `.zlktr/` and `settings.conf` there, and nothing else | a controller saves only to a drive a desktop prepared | "The files" |
 | 15 | A settings file with a mistake in it. **Landed for a wrong line**, which costs itself alone and is kept as a comment by the next save. Proposed with it: the menu says how many and the first | a file too long is never written over: the settings in force stay and nothing is saved to that drive until the file is put right | a file too long replaced at the next change | the primary's table |
 | 16 | How far brightness reaches | the panel continuously, by a slider on the settings screen, over the widest range the backlight trial shows the part to accept, each jog display in five, the keys' and pads' lights in two. Twelve key lights are wired on or off and cannot dim | a third lights level if a sitting shows every controller has one | "The rows added" |
+| 18 | A press a deck's state refuses | shown on that deck's panel for `constants.ui.refusal_ms`, with the deck's reason, as [spec/ui.md](spec/ui.md) proposes (`deck_refused`) | counted by reason and not shown | U17; step 3's row |
 
 Settled, kept for the rows that cite them by number:
 
@@ -58,6 +60,7 @@ Settled, kept for the rows that cite them by number:
 | 9 | A save beside two playing decks is unmeasured | decision 4's numbers | the unit |
 | 10 | A written frame that replaces one still waiting conflicts with the node's rule that each written frame goes out once in order, which a paced send of artwork relies on | the lights' and the jog's face's "last written stands" | a write that says which it is: the kernel's task `mculink.write-replace`, with the deck's work |
 | 11 | Twelve key lights cannot dim as wired | nothing; a limit | none |
+| 12 | A deck's lights on the controls (G2) follow its report as the controls thread reads it at its tick, every 10 ms, and are written then: a change shorter than a tick is not shown, and one is shown a tick late, or two when the read meets the deck's write. So the tick stays for as long as the thread runs (L5) | nothing; a limit | none planned: a deck that woke the controls thread at a change would |
 
 The kernel's two changes this plan waits on (the lights' level, a write that replaces) are specified, not built, in the kernel's link specification's "Changes proposed to the driver, and who agrees".
 
@@ -104,7 +107,7 @@ Core, then ZLKTR-XZ.
 | Core: `tab`, `applies`, `Values.changed`; the names and waits in `constants`; the rows added | S11, S13 | the table's tests |
 | Core: the menu's tabs and rows from the table | U1 | Core's tests |
 | ZLKTR-XZ: `Values` held once by the step; the frames and the screen read it; `Preferences`, the row enums and the hand-written words removed | S6, T1, T2 | the step's and the screen's tests |
-| Core and ZLKTR-XZ, the deck's work: one ring a deck up to the controls, carrying a row the deck took, its lights with their time, its phase and an event refused; the two-tick mirror and the sticky byte removed | U11, U17, G2, L12, B6 | the deck's tests |
+| ZLKTR-XZ, the deck's work: a refused press counted by its reason in the deck's report | U17 | the deck's tests |
 | Core: the keeper, with the primary rule, the store's state and the new waits; the file in the dot folder; the store's state in the menu's header as the menu is today | S1 to S5, S12, D13 | the keeper's tests; the drive area |
 
 ### 3. The model in Core
@@ -120,7 +123,7 @@ touches to them ([spec/ui.md](spec/ui.md)). Left:
 | ZLKTR-XZ: a deck's controls' actions made by the map, which is then the only file with bytes | I6 | the far area |
 | The controls thread as values with one turn each; the model published on change, status apart | U6, U7, U16, N7 | the display area |
 | The browser's page read by the display alone, and its summary by the controls thread | U5 | the drive area |
-| The tick replaced by a timer to the next thing due | L5 | wakes a second on INFO |
+| Core and ZLKTR-XZ, if 18 is answered as recommended: `deck_refused`, the refusal and its reason on the deck's panel, from the deck's count by reason | U17's showing | Core's tests; the display area |
 
 ### 4. A keyboard and a pointer
 
@@ -179,7 +182,6 @@ ZLKTR-Desktop, after step 3.
 |---|---|
 | R10, B5: one view of a deck for a display | the deck's plan |
 | T5: one text type, in the controller's browser path | the deck's plan |
-| R8: Core's one reader of a published value in the disk thread's keeper | the deck's plan |
 | L13, X7: the links' pacing | the kernel's task `mculink.gated-pace` |
 | R12: a wake from dark | the standby design |
 | B9: four plans over the same files | decision 12 |
@@ -190,7 +192,7 @@ ZLKTR-Desktop, after step 3.
 | Work | Owns | This plan asks of it |
 |---|---|---|
 | The surface (this plan) | the links' readers and the decoder's mechanism, the input devices, the controls thread's wait and timer, the machine, the jogs' output's sender, `ui.Model` and its step, the lights' value | a review by the deck's work of each change to a file both use |
-| The deck | the deck's model and its controls' meaning, the deck's thread, the deck's controls' half of the step and its holds, the map's rows that name a deck's keys, the jog's view, the lights' rule, the deck's messages up | the ring up to the controls; a review of steps 1 and 2 before they land; the controls' vocabulary in Core |
+| The deck | the deck's model and its controls' meaning, the deck's thread, the deck's controls' half of the step and its holds, the map's rows that name a deck's keys, the jog's view, the lights' rule, the deck's report | a refused press counted by its reason; a review of steps 1 and 2 before they land; the controls' vocabulary in Core |
 | The library | the listing, its rows, the drive's layout and `drive.conf`, the database | the layout version; Core's names as `text.Text`; the search |
 | The kernel | the driver, the board tree, the links' specification and their pacing | the light level; a write that replaces |
 | The loader and standby | the loader's display, the standby design | the sitting for the lights; a wake's design |
@@ -199,4 +201,4 @@ ZLKTR-Desktop, after step 3.
 ## Done when
 
 The audit's verdict table reads "met" in every row, by a test or a recorded measurement
-named beside it.
+named beside it, the limits in the gaps above apart (11, 12).
