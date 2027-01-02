@@ -158,12 +158,14 @@ const cases = [_]Case{
         .figures = "1,204 OF 4,096 FILES, 3 COULD NOT BE READ",
         .said = &.{"NOTHING NEW FOR 12 S"},
         .is = .stoppable,
+        .takes = true,
     }, .mark = .{ .kind = .progress, .index = @backingInt(Scene.targets.ProgressPart.stop) } },
     .{ .name = "progress-stopping", .alone = true, .progress = .{ .heading = "INITIALISE THE DRIVE IN USB 2", .keep = "KEEP THE UNIT ON AND THE DRIVE IN", .step = "STEP 3 OF 3  READS THE FILES", .bar = .{ .done = 1_204, .of = 4_096 }, .figures = "1,204 OF 4,096 FILES", .is = .stopping } },
     .{ .name = "progress-ended", .alone = true, .progress = .{
         .heading = "UPDATE",
         .said = &.{ "STOPPED. THE UNIT WAS CHANGED", "THE STICK WAS PULLED", "START THE UPDATE AGAIN HERE. IT GOES ON FROM WHAT THE UNIT HOLDS", "UNTIL IT IS DONE THE UNIT MAY START THIS MENU AND NOT THE PLAYER" },
         .is = .ended,
+        .takes = true,
     } },
     .{ .name = "dark", .dark = true },
 };

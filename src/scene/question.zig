@@ -16,7 +16,8 @@ pub fn Of(comptime N: type) type {
         const whole = draw.cmd.whole;
 
         /// The characters a line of the box has room for, the most lines that say what the act
-        /// means, and the characters of the act's word.
+        /// means, and the characters of the act's word. `Words.fit` counts bytes of UTF-8: a
+        /// character past ASCII takes more than one, so what it passes has room.
         pub const line_chars = 56;
         pub const means_most = 5;
         pub const act_chars = 18;

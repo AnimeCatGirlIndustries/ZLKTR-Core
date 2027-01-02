@@ -18,7 +18,8 @@ pub fn Of(comptime N: type) type {
 
         const inner = targets.progress_bar;
         /// The characters a line has room for; of them `draw.text.run_most` may be other than
-        /// spaces, which draw nothing.
+        /// spaces, which draw nothing. `Shown.fit` counts bytes of UTF-8: a character past
+        /// ASCII takes more than one, so what it passes has room.
         pub const line_chars = inner.w / face.advance;
         /// The most lines of what is waited for, or of how it ended.
         pub const said_most = 4;
@@ -37,6 +38,8 @@ pub fn Of(comptime N: type) type {
             said: []const []const u8 = &.{},
             /// How the interface's model has it, which says the button (`ui.Model.progress`).
             is: Progress,
+            /// The button takes a press at the frame's time (`ui.progressTakes`).
+            takes: bool = false,
 
             /// How much is done, of how much. With none to do there is no bar.
             pub const Bar = struct { done: u64, of: u64 };
@@ -90,9 +93,9 @@ pub fn Of(comptime N: type) type {
             for (shown.said, 0..) |said, n| line(list, layout.progress_said_top + @as(u16, @intCast(n)) * layout.menu_row, said, palette.label);
             switch (shown.is) {
                 .none, .runs => {},
-                .stoppable => button(list, .stop, stop),
+                .stoppable => button(list, .stop, stop, shown.takes),
                 .stopping => cell.centred(list, cell.rect(targets.progressBox(.stop)), stopping, palette.dim),
-                .ended => button(list, .leave, leave),
+                .ended => button(list, .leave, leave, shown.takes),
             }
         }
 
@@ -100,10 +103,10 @@ pub fn Of(comptime N: type) type {
             list.text(&face.face, inner.x, lineTop(top), bytes, inner.w, ink, whole);
         }
 
-        fn button(list: *List, part: targets.ProgressPart, word: []const u8) void {
+        fn button(list: *List, part: targets.ProgressPart, word: []const u8, takes: bool) void {
             const r = cell.rect(targets.progressBox(part));
             list.fill(r, palette.cell, whole);
-            cell.centred(list, r, word, palette.label);
+            cell.centred(list, r, word, if (takes) palette.label else palette.dim);
         }
 
         const testing = std.testing;
@@ -126,6 +129,7 @@ pub fn Of(comptime N: type) type {
                 .figures = "1,024 OF 4,096 FILES",
                 .said = &.{ "NOTHING NEW FOR 12 S", "A SECOND" },
                 .is = .stoppable,
+                .takes = true,
             });
             const got = list.items();
             try testing.expectEqual(@as(usize, 11), got.len);
@@ -146,7 +150,7 @@ pub fn Of(comptime N: type) type {
             try expectSaid(&list, 10, "STOP", palette.label);
         }
 
-        test "the button is what the progress has: none at work, STOPPING dim with no ground, the way out at the near end" {
+        test "the button is what the progress has: none at work, STOPPING dim with no ground, the way out at the near end, dim while it takes no press" {
             var list: List = .empty;
             build(&list, .{ .heading = "A", .is = .runs });
             try testing.expectEqual(@as(usize, 2), list.items().len);
@@ -155,9 +159,12 @@ pub fn Of(comptime N: type) type {
             try testing.expectEqual(@as(usize, 3), list.items().len);
             try expectSaid(&list, 2, "STOPPING", palette.dim);
             list.reset();
-            build(&list, .{ .heading = "A", .is = .ended });
-            try testing.expectEqual(draw.Rect{ .x = 128, .y = 432, .w = 160, .h = 40 }, list.items()[2].rect);
-            try expectSaid(&list, 3, "BACKTOTHEMENU", palette.label);
+            for ([_]bool{ true, false }, [_]draw.Ink{ palette.label, palette.dim }) |takes, ink| {
+                list.reset();
+                build(&list, .{ .heading = "A", .is = .ended, .takes = takes });
+                try testing.expectEqual(draw.Rect{ .x = 128, .y = 432, .w = 160, .h = 40 }, list.items()[2].rect);
+                try expectSaid(&list, 3, "BACKTOTHEMENU", ink);
+            }
         }
 
         test "the bar is full only when all is done, is empty for too little to see, holds the largest counts, and is not there with nothing to do" {
