@@ -65,7 +65,7 @@ source or a byte of it between calls.
 | `NotMp3` | `not_mp3` (44) | no Layer III frame after an ID3v2 tag or none, or one alone and no tag in it. |
 | `Incomplete` | `incomplete` | a WAV or an AIFF with no format or no audio chunk among the chunks looked at; a FLAC that does not say its length. A WAV or an AIFF that holds less audio than it states is read all the same, so that a library can list it; `form_file.refusalOf` says `incomplete` for it, and a program asks that before it plays or converts a file. The desktop and the deck's loader do |
 | `UnsupportedEncoding` | `unsupported_encoding` | not integer PCM: compressed, floating point |
-| `UnsupportedChannels` | `unsupported_channels` | a WAV, an AIFF or a FLAC that is not stereo. An MP3 of one channel plays, the same on both |
+| `UnsupportedChannels` | `unsupported_channels` | a WAV, an AIFF or a FLAC that is not stereo. An MP3 of one channel plays, the same on both channels |
 | `UnsupportedDepth` | `unsupported_depth` | not 16 or 24 bits a sample |
 | `UnsupportedRate` | `unsupported_rate` | an AIFF's rate that is no whole number of frames a second. Which rates load is never judged here: the caller asks of the rate a header gives |
 | `UnsupportedBlock` | `unsupported_block` | a FLAC whose frames hold more than `constants.audio.flac_max_block` samples, or fewer than 16 |
@@ -192,5 +192,5 @@ The load window as a source (`src/deck/disk/Loader.zig`), every call, and which 
 
 | | |
 |---|---|
-| What is refused | mono but in an MP3, 8 and 32 bits, floating point, compressed AIFF-C: what no deck plays. Whether the desktop lists such files in a library is its own choice |
+| What is refused | mono in any file but an MP3, 8 and 32 bits, floating point, compressed AIFF-C: what no deck plays. Whether the desktop lists such files in a library is its own choice |
 | Real files | none here; `zlktr-xz`'s `tests/encoded/` checks against reference encoders' files, and stays there |
