@@ -36,11 +36,99 @@ pub const Given = struct {
 /// the frame's waveforms. An ink the palette lacks, a source the frame lacks or is not of
 /// the command's kind, and a run past `placed` are the caller's error, asserted.
 pub fn paint(picture: Picture, given: Given, commands: []const Cmd, placed: []const text.Placed, sources: []const wave.Source) void {
-    _ = picture;
-    _ = given;
-    _ = commands;
-    _ = placed;
-    _ = sources;
+    std.debug.assert(picture.pixels.len == @as(usize, picture.w) * picture.h);
+    for (commands) |c| {
+        const ink = given.palette[c.ink];
+        const on = Area.of(c.rect, picture);
+        switch (c.op) {
+            .fill => {
+                var y = on.y0;
+                while (y < on.y1) : (y += 1) {
+                    var x = on.x0;
+                    while (x < on.x1) : (x += 1) lay(picture, x, y, ink, c.cover);
+                }
+            },
+            .glyphs => {
+                const run = c.run();
+                for (placed[run.first..][0..run.count]) |p| glyph(picture, given, c, p, ink);
+            },
+            .wave_whole, .wave_up => {
+                const source = sources[c.source];
+                var y = on.y0;
+                while (y < on.y1) : (y += 1) {
+                    // the strip's own pixel row, whatever of the strip is off the picture
+                    const k: u16 = @intCast(y - c.rect.y);
+                    const look = wave.look(switch (c.op) {
+                        .wave_whole => wave.wholeRow(k, c.rect.h, source.whole),
+                        .wave_up => wave.windowRow(c.place(), k, source.window),
+                        else => unreachable,
+                    }, c.rect.w);
+                    const share = part(look.cover, c.cover);
+                    var x = on.x0;
+                    while (x < on.x1) : (x += 1) {
+                        if (wave.lit(@intCast(x - c.rect.x), c.rect.w, look.reach)) lay(picture, x, y, ink, share);
+                    }
+                }
+            },
+        }
+    }
+}
+
+/// The part of a rectangle that is on a picture: from `x0`, `y0` up to and not `x1`, `y1`,
+/// in the picture's pixels. Nothing of it when the first is not before the second.
+const Area = struct {
+    x0: i32,
+    y0: i32,
+    x1: i32,
+    y1: i32,
+
+    fn of(rect: cmd.Rect, picture: Picture) Area {
+        return .{
+            .x0 = @max(0, @as(i32, rect.x)),
+            .y0 = @max(0, @as(i32, rect.y)),
+            .x1 = @min(@as(i32, picture.w), @as(i32, rect.x) + rect.w),
+            .y1 = @min(@as(i32, picture.h), @as(i32, rect.y) + rect.h),
+        };
+    }
+};
+
+/// One placed glyph of a run: its rectangle of the page, a pixel of the page a pixel of the
+/// picture, each at its coverage under the command's cover.
+fn glyph(picture: Picture, given: Given, c: Cmd, p: text.Placed, ink: units.Colour) void {
+    const g = given.face.glyphs[p.glyph];
+    const left = @as(i32, c.rect.x) + p.dx;
+    const top = @as(i32, c.rect.y) + p.dy;
+    var y = @max(0, top);
+    while (y < @min(@as(i32, picture.h), top + g.h)) : (y += 1) {
+        const page_y: usize = @as(usize, g.y) + @as(usize, @intCast(y - top));
+        var x = @max(0, left);
+        while (x < @min(@as(i32, picture.w), left + g.w)) : (x += 1) {
+            const page_x: usize = @as(usize, g.x) + @as(usize, @intCast(x - left));
+            lay(picture, x, y, ink, part(given.page.coverage[page_y * given.page.width + page_x], c.cover));
+        }
+    }
+}
+
+/// A part `of` a cover: `of * cover / 255`, rounded down.
+fn part(of: u8, cover: u8) u8 {
+    return @intCast(@as(u32, of) * cover / 255);
+}
+
+/// The ink over the picture's pixel at `x`, `y`, which is on it, at the share `a`: each of
+/// red, green and blue `(s * a + d * (255 - a) + 127) / 255`. A share of 0 leaves the pixel.
+fn lay(picture: Picture, x: i32, y: i32, ink: units.Colour, a: u8) void {
+    if (a == 0) return;
+    const pixel = &picture.pixels[@as(usize, @intCast(y)) * picture.w + @as(usize, @intCast(x))];
+    const was = units.Colour.from(pixel.*);
+    pixel.* = units.Colour.rgb(
+        over(ink.red(), was.red(), a),
+        over(ink.green(), was.green(), a),
+        over(ink.blue(), was.blue(), a),
+    ).value();
+}
+
+fn over(s: u8, d: u8, a: u8) u8 {
+    return @intCast((@as(u32, s) * a + @as(u32, d) * (255 - @as(u32, a)) + 127) / 255);
 }
 
 // ---------------------------------------------------------------------------------------

@@ -9,12 +9,13 @@ draws it. Neither knows the other. The deck's screen is drawn this way. Proposed
 
 | File | Holds |
 |---|---|
-| `src/draw.zig` | the map: `cmd`, `list`, `display`, `pace`, `text`, `wave`, and the names `Cmd`, `Face`, `Ink`, `List`, `Op`, `Rect` |
+| `src/draw.zig` | the map: `cmd`, `list`, `display`, `pace`, `reference`, `text`, `wave`, and the names `Cmd`, `Face`, `Ink`, `List`, `Op`, `Rect` |
 | `draw/cmd.zig` | a command: a fill, a run of glyphs, a whole track's waveform, a scrolling window's; in an ink (`Ink`, a palette's index) at a cover (0 to 255, `whole`) over a rectangle |
 | `draw/list.zig` | `List(spec)`: a frame's commands and placed glyphs in a store of a fixed size; what did not fit is counted (`dropped`), never written past |
 | `draw/text.zig` | `Face` (glyphs by code point, U+0000 to U+00FF, each a rectangle of the face's page with its place against the pen and its advance), `Page` (a face's bitmap of coverage), `place` and `measure`: a run of UTF-8 as placed glyphs |
 | `draw/wave.zig` | a waveform's arithmetic: a whole track's columns at a strip's height, a scrolling window's row at a pixel row and how many of a strip's are shown as not read (`unread`), a row's look at a width; sources (`Whole`, `Window`) borrowed for a frame |
 | `draw/pace.zig` | when a frame is drawn: the next when the last was shown, a period with none shown counted late, `lost` after a run of them |
+| `draw/reference.zig` | `Picture`, `Given` and `paint`: what a list looks like, as pixels ([the reference painter](#the-reference-painter)) |
 | `draw/display.zig` | what a display is: its `Limits` (commands, glyphs, waveform sources a frame) and `Shown` (a frame's refresh count and time), checked of a display type at compile time (`check`) |
 
 | Caller | For |
@@ -52,17 +53,17 @@ Integers throughout: a place is in pixels (`i16`, `u16`) or in 256ths of a wavef
 (`wave.one`); no `f32`. A command names an ink, a palette's index; the palette and its colours
 are the caller's.
 
-## Proposed: the reference painter
+## The reference painter
 
-Nothing of this section is built. It adds `draw/reference.zig` and changes no
-command, list, face or source.
+Built: `draw/reference.zig`, with its vectors. Nothing calls it yet: each
+caller, and the standing case that holds a controller's painter to it, is
+proposed where it is named below.
 
-`cmd.zig` and `wave.zig` say what a command draws. Nothing in Core says what a
-pixel then is: the blend is stated today in zlktr-xz's picture tests, as the
-emulator's model of the unit's 3D core gives it. The reference painter is
-that statement in Core, as code: **it is the definition of what a list looks
-like, and every display is held to it.** It is not a display and has none of
-a display's calls.
+`cmd.zig` and `wave.zig` say what a command draws. The reference painter says
+what a pixel then is, as code: **it is the definition of what a list looks
+like, and every display is held to it.** Its blend is the one the emulator's
+model of the unit's 3D core gives. It is not a display and has none of a
+display's calls.
 
 | | |
 |---|---|
@@ -88,7 +89,7 @@ What a pixel is, for a command that reaches it:
 | The share of `wave_whole` and `wave_up` | `look.cover * cover / 255`, rounded down, where `wave.lit` says the row lights the pixel (`wave.wholeRow`, `wave.windowRow`, `wave.look`, called and never restated); a pixel a row does not light is not touched |
 | The pixel then | each of red, green and blue is `(s * a + d * (255 - a) + 127) / 255`, `s` the ink's and `d` what was there. So a share of 0 leaves the pixel and 255 replaces it |
 | Off the picture | a command is drawn where it lies on the picture and nowhere else |
-| An ink the palette lacks, a source the frame lacks, a glyph past the list's | the caller's error, asserted: a list and what it is drawn with are one build's |
+| An ink the palette lacks, a source the frame lacks or one not of the command's kind, a glyph past the list's or the face's | the caller's error, asserted: a list and what it is drawn with are one build's |
 
 Its work is bounded by the commands' areas on the picture, and for a whole
 track's row by the columns the row shows. No real-time turn calls it. What a
@@ -102,8 +103,8 @@ description of the rules:
 
 | Painter | Is | Held equal by |
 |---|---|---|
-| The reference | the rules above | its own vectors here: each rule with pixels worked by hand, the cases zlktr-xz's picture tests work by formula today among them |
-| A controller's, on its own graphics (zlktr-xz's `display/xdj_xz`) | the same picture by that machine's means | a standing case of the emulator's display area (the umbrella's `tools/test machine display`): for every picture case, the panel's whole picture read from the machine equals `paint`, every pixel. The expected picture is `paint` of a list the case builds itself from the model it states (`scene.screen.build`), never of a list read back from the program under test, so a case still holds that what the program was told is what the panel shows |
+| The reference | the rules above | its own vectors, `draw/reference.zig`'s tests: each rule with every expected pixel written out and worked by hand, none made by a call of the painter, of `text.place` or of another painter; the cases zlktr-xz's picture tests work by formula among them |
+| A controller's, on its own graphics (zlktr-xz's `display/xdj_xz`) | the same picture by that machine's means | proposed: a standing case of the emulator's display area (the umbrella's `tools/test machine display`): for every picture case, the panel's whole picture read from the machine equals `paint`, every pixel. The expected picture is `paint` of a list the case builds itself from the model it states (`scene.screen.build`), never of a list read back from the program under test, so a case still holds that what the program was told is what the panel shows |
 | The emulator's model of that machine's graphics | what links the two to the hardware: fitted to the unit on probe cases | the emulator's own tests. Where the unit is found to round otherwise, the model, the rules above and the vectors change in one change |
 | A controller's program with no graphics core to drive (zlktr-xz's maintenance program) | not a painter: it calls `paint` into its own memory, once a picture, and copies that to the panel | nothing to hold: it is the reference |
 | A desktop's window, its deck view alone | agreed by the desktop, on the conditions under Callers: not a painter; it calls `paint` into pictures of its own. The rest of the window is the system's controls | nothing to hold: it is the reference |
@@ -170,6 +171,7 @@ and the draw thread.
 - a list's store and what it drops;
 - text placed against a face (UTF-8, the box, controls, the cut);
 - the waveform's arithmetic;
+- the reference painter's vectors: each rule of a pixel, worked by hand;
 - the pace's turns.
 
 Then the deck's 32-bit tests in the ARMv7 container. `zlktr-xz`'s display area on
