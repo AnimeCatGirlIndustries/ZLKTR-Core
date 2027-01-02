@@ -21,4 +21,10 @@ pub const Numbers = struct {
     scan_heard_ms: u32 = 133,
     scan_forward_ms: u32 = 6_570,
     scan_back_ms: u32 = 7_030,
+    /// The jog turned while a key is held: a skip is longer the faster it turns, from those
+    /// above to this at `jog_most_ppm` of the record's speed, about 135 times that speed. A
+    /// jog slower than `jog_least_ppm` is at rest.
+    scan_most_ms: u32 = 17_900,
+    jog_most_ppm: u32 = 2_300_000,
+    jog_least_ppm: u32 = 50_000,
 };

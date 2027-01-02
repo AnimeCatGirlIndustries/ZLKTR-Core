@@ -90,6 +90,7 @@ A program's block is `step`; then the sound made round the deck's loop from `ste
 | `shift`, `pads`, `quantize`, `slip`, `instant`, `rim` | the modifier down; the pads' mode; and the four that are on or off, the last whether the jog is [all rim](jog.md#all-rim) | keeps them |
 | `reverse` | the direction is reverse | makes it forward; an unload keeps it |
 | `holds` | what is kept up ([below](#what-is-kept-up)) | ends every one |
+| `searched` | the jog while a search has it, and null else ([deck-search.md](deck-search.md#the-jogs-part)) | null: a load ends every hold |
 | `platter` | what the platter is doing ([jog.md](jog.md#the-states)) | the platter's own `loaded` |
 | `track` | `empty`, or `loaded` with a `Playing` | made anew |
 
@@ -209,7 +210,7 @@ and not for a hand that goes on pushing the record against it. A deck in a rev s
 
 | Limit | Is | Held by |
 |---|---|---|
-| A `Deck` | 272 bytes at the most, and 272 at the XDJ-XZ's numbers in 64 bits and in 32: a deck's thread reads all of it each block | an assertion in `Of`, for every description |
+| A `Deck` | 280 bytes at the most, and 280 at the XDJ-XZ's numbers in 64 bits and in 32: a deck's thread reads all of it each block | an assertion in `Of`, for every description |
 | A hold | 16 bits; all of them 20 bytes | the test of the holds |
 | A `Command` | 12 bytes with a load named in 32 bits, and to be at most 16 | the program that has the ring, since the size is its `Loaded`'s |
 | A track | under 2^31 frames. A longer one fails an assertion | the program's load, which refuses it |

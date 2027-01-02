@@ -751,9 +751,10 @@ fn cues(event: D.Event) bool {
     };
 }
 
-/// Whether a deck's loop and its keys give the jog a loop's end to move.
+/// Whether a deck's loop and its keys give the jog a loop's end to move: not in a search,
+/// which has the jog itself.
 fn adjusts(deck: D.Deck) bool {
-    return deck.track.loaded.loop == .looping and deck.holds.adjust() != .none;
+    return !deck.holds.scanning() and deck.track.loaded.loop == .looping and deck.holds.adjust() != .none;
 }
 
 /// Where the loop a deck plays round starts, null for a deck that plays none.
@@ -822,12 +823,15 @@ fn mistaken(was: D.Deck, idle: *const D.Next, now_ns: u64, touch: bool, marks: *
     if (event == .wake) for (timed ++ [_]model.Holds.Slot{.loop_out}) |slot| {
         if (!was.holds.of(slot).flag and !std.meta.eql(was.holds.of(slot), n.deck.holds.of(slot))) return "a key that waits for nothing is as it was after a wake";
     };
+    if ((n.deck.searched != null) != n.deck.holds.scanning()) return "the jog is a search's exactly while a key searches";
+    if (n.deck.searched != null and n.deck.platter != .free) return "the platter has nothing of the jog in a search";
     if (n.deck.track == .empty) return null;
     const now = n.deck.track.loaded;
     if ((now.adjusting != null) != adjusts(n.deck)) return "a loop's end is moved exactly while its key is down and the loop plays";
     if (was.track == .empty) return null;
     const before = was.track.loaded;
     if (before.adjusting != null and now.adjusting == null and now.of == before.of and (touch and !n.deck.rim) != (n.deck.platter == .held)) return "the jog, done with a loop's end, is the hand's that is on it";
+    if (was.searched != null and n.deck.searched == null and now.of == before.of and (touch and !n.deck.rim) != (n.deck.platter == .held)) return "the jog, done with a search, is the hand's that is on it";
     if (now.cue != before.cue and now.of == before.of and !cues(event)) return "the cue point is moved only by CUE, a pad or a stored loop";
     const moved = !std.meta.eql(now.at, before.at) or now.of != before.of;
     if (moved and n.cut == null and (before.transport == .playing or !moves(was, event))) return "a playing deck is moved by an event only by a cut that is said, and a stopped one only by an event that may";
