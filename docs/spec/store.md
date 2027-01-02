@@ -61,7 +61,7 @@ Steps 1 to 3 are three reads, done once, at open. Step 4 is every read after.
 | `numbers(T, source, column, from, out)` | a run of a column in one read. What they say is the file's word: one that is a row's is held to `rows` before it is used as one |
 | `scratch` | the caller's, `constants.arrow.metadata_bytes`, 32 KiB. Not kept. 96 columns are the most, and that their names fit it is seen to as a table is compiled |
 | Refused | `AnotherForm`: a whole Arrow file that is not of this profile or this form, or lacks a column. `Malformed`: no Arrow file, one cut short, or one whose parts do not hold together: a buffer or a text past the batch's body, off its 8 bytes or too short for the rows, a column of another count of rows, absent values with no word of which. `ReadFailed`: the reader's. `TooLong`: of `text`, more than `out` holds; of `measure`, more than 2²⁴ rows or 2 GiB in a column's texts |
-| Passed over | `ARROW1` at the file's front, the schema as a message, the length before the batch's message, the stream's end, and whether a text is UTF-8. None of them has a part in where a value lies |
+| Passed over | `ARROW1` at the file's front, the schema as a message, the length before the batch's message, the stream's end, whether a text is UTF-8, the count of absent values where there is a word of which, and whether the batch begins on 8 bytes. None of them has a part in where a value lies. Nor is it seen whether the rows and the lists of keys are in order: in a damaged file that decides what is found, and no more |
 
 Nothing allocates, nothing reads outside the file, and no loop runs on a count that the file states past 96, of columns or of the schema's pairs.
 
@@ -75,7 +75,7 @@ The form `zlktr tracks, trial 1`: what [the scan](scan.md) finds of a file, and 
 | `root`, `path`, `file_bytes`, `stamp` | its file: the folder's number in the database, 0 for the drive that the library is on; [the path from there](#a-path); the length; the [time](files.md) it was last written |
 | `refusal` | the [word](model.md) for why no deck plays it, absent for one that plays |
 | `audio_key`, `rate_hz`, `frames`, `skip`, `format`, `bits` | its audio. All are absent where the file's header is refused. `format` is a word: `wav`, `aiff`, `flac` or `mp3`. `bits` are of a sample as the file holds it, absent for an MP3. The keys are of [rule](audio-key.md) 1: another rule is another form |
-| `title`, `artist`, `album`, `genre`, `label`, `remixer`, `comment`, `year`, `key`, `producer`, `tempo_micro_bpm`, `rating` | [what its tags say](tags.md#a-tracks-text), absent for none. A rating is 1 to 5 stars. One that a person gives is [to come](#the-columns-to-come) |
+| `title`, `artist`, `album`, `genre`, `label`, `remixer`, `comment`, `year`, `key`, `producer`, `tempo_micro_bpm`, `rating` | [what its tags say](tags.md#a-tracks-text), absent for none. A rating is 1 to 5 stars; a damaged file may give any byte. One that a person gives is [to come](#the-columns-to-come) |
 | `small` | its place among the [small waveforms](waveform-sizes.md#the-small-ones-together), absent for none |
 | `whole`, `rows` | its [entries](pack.md): the pack's number × 2³² and the entry's first byte. The length is in the entry's own head, which is read first anyway. Absent for none |
 
@@ -99,16 +99,16 @@ A file of one audio with two tracks has two rows, and is found as two.
 
 **How one is found.** Uids and hashes lie evenly, so the first read, 512 keys in 4 KiB, is made where the wanted one is to be expected. Where it is not there, two more are made so, and then the rest is halved: a store whose keys lie unevenly, or that is damaged, costs at most three reads and the halvings, 15 in a library of 16 million.
 
-Tracks with no audio share the greatest key, which makes the audio's list uneven. With 43,669 made-up tracks, searched once each in a test:
+Tracks with no audio share the greatest key, which makes the audio's list uneven. With 43,669 made-up tracks, 40 libraries made for each share, and every seventh audio searched. In brackets the least and the most of the 40:
 
 | Tracks with no audio | The first read found it | Reads of a search, the mean |
 |---|---|---|
-| none | always | 1.00 |
-| 1 in 100 | 37 in 100 | 1.63 |
-| 1 in 20 | 8 in 100 | 2.06 |
-| 1 in 5 | 2 in 100 | 2.71 |
+| none | nearly always | 1.00 |
+| 1 in 100 | 56 in 100 (12 to 87) | 1.44 (1.13 to 1.88) |
+| 1 in 20 | 12 in 100 (7 to 19) | 2.02 (1.95 to 2.07) |
+| 1 in 5 | 3 in 100 (2 to 4) | 2.69 (2.63 to 2.72) |
 
-A uid is then found. An audio's row is one or two reads more, and a path's four or five, as its folder and its bytes are compared.
+A uid is then found. An audio's row is one or two reads more, and a path's three and one for each 256 bytes of it, as its folder and its bytes are compared.
 
 ### A path
 

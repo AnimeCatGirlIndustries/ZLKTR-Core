@@ -8,7 +8,9 @@ const arrow = @import("arrow.zig");
 const all_constants = @import("constants.zig");
 const constants = all_constants.store;
 const ids = @import("ids.zig");
+const Container = @import("import.zig").Container;
 const pack = @import("pack.zig");
+const Refusal = @import("refusal.zig").Refusal;
 const sortkey = @import("sortkey.zig");
 const tags = @import("tags.zig");
 const units = @import("units.zig");
@@ -117,8 +119,7 @@ pub const Audio = struct {
     rate_hz: u32,
     frames: u64,
     skip: u32,
-    /// What holds it: `wav`, `aiff`, `flac` or `mp3`.
-    format: []const u8,
+    format: Container,
     /// Of a sample, as the file holds it. Null for an MP3, whose samples its decoder makes.
     bits: ?u8,
 };
@@ -131,13 +132,13 @@ pub const Row = struct {
     path: []const u8,
     file_bytes: u64,
     stamp: u32,
-    /// `Refusal.word`, null for one that plays.
-    refusal: ?[]const u8 = null,
+    /// Null for one that plays.
+    refusal: ?Refusal = null,
     audio: ?Audio,
     /// UTF-8; empty for none.
     texts: std.enums.EnumArray(tags.Field, []const u8) = .initFill(""),
     tempo: ?units.MicroBpm = null,
-    /// The tags', 1 to 5.
+    /// The tags', 1 to 5, and null for none: `Facts.rating` gives a 0 for that.
     rating: ?u8 = null,
     small: ?u32 = null,
     whole: ?PackPlace = null,
@@ -188,6 +189,7 @@ pub fn write(
         const n: u32 = @intCast(i);
         std.debug.assert(i == 0 or rows[i - 1].uid.value() < row.uid.value());
         std.debug.assert(row.path.len != 0 and wellFormed(row.path));
+        if (row.rating) |stars| std.debug.assert(stars >= 1 and stars <= 5);
         for (row.texts.values) |text| if (!std.unicode.utf8ValidateSlice(text)) return error.InvalidUtf8;
         w.path = .{ .key = pathHash(row.root, row.path), .row = n };
         w.audio = if (row.audio) |audio| .{ .key = audio.key.value(), .row = n } else .{ .key = std.math.maxInt(u64), .row = no_row };
@@ -308,8 +310,8 @@ const Values = struct {
         const row = &self.rows[n];
         switch (column) {
             .path => return row.path,
-            .refusal => return row.refusal,
-            .format => return if (row.audio) |audio| audio.format else null,
+            .refusal => return if (row.refusal) |is| is.word() else null,
+            .format => return if (row.audio) |audio| @tagName(audio.format) else null,
             else => for (std.enums.values(tags.Field)) |field| if (Column.of(field) == column) {
                 const is = row.texts.get(field);
                 return if (is.len == 0) null else is;
@@ -512,11 +514,11 @@ fn textsOf(title: []const u8, artist: []const u8, album: []const u8, genre: []co
 
 /// The rows that tools/store_vectors.py has too.
 const few = [_]Row{
-    .{ .uid = .from(3), .root = 0, .path = "B/two.mp3", .file_bytes = 9_000_000, .stamp = 1_700_000_000, .audio = .{ .key = .from(0xFFFF_0000_0000_0001), .rate_hz = 44_100, .frames = 13_230_000, .skip = 1105, .format = "mp3", .bits = null }, .rating = 5, .texts = textsOf("two", "ann", "first", ""), .tempo = 128_000_000, .small = 0, .whole = .{ .pack = 1, .at = 0 }, .rows = .{ .pack = 1, .at = 4096 } },
-    .{ .uid = .from(5), .root = 0, .path = "B/two.mp3", .file_bytes = 9_000_000, .stamp = 1_700_000_000, .audio = .{ .key = .from(0xFFFF_0000_0000_0001), .rate_hz = 44_100, .frames = 13_230_000, .skip = 1105, .format = "mp3", .bits = null }, .texts = textsOf("two (mine)", "ann", "first", "house"), .tempo = 64_000_000 },
-    .{ .uid = .from(0x10), .root = 2, .path = "a.wav", .file_bytes = 100, .stamp = 0, .refusal = "empty", .audio = null },
-    .{ .uid = .from(0x8000_0000_0000_0000), .root = 0, .path = "a.wav", .file_bytes = 1 << 33, .stamp = std.math.maxInt(u32), .audio = .{ .key = .from(7), .rate_hz = 96_000, .frames = 1 << 33, .skip = 0, .format = "wav", .bits = 16 }, .rating = 1, .texts = textsOf("one", "bea", "", "house"), .tempo = 174_500_000, .small = 54_612, .whole = .{ .pack = 9999, .at = (1 << 30) - 4096 } },
-    .{ .uid = .from(std.math.maxInt(u64)), .root = 0, .path = "H\xffuse/\u{97f3}.flac", .file_bytes = 5, .stamp = 1, .audio = .{ .key = .from(std.math.maxInt(u64)), .rate_hz = 48_000, .frames = 0, .skip = 0, .format = "flac", .bits = 24 }, .texts = textsOf("\u{97f3}\u{697d}", "", "second", "") },
+    .{ .uid = .from(3), .root = 0, .path = "B/two.mp3", .file_bytes = 9_000_000, .stamp = 1_700_000_000, .audio = .{ .key = .from(0xFFFF_0000_0000_0001), .rate_hz = 44_100, .frames = 13_230_000, .skip = 1105, .format = .mp3, .bits = null }, .rating = 5, .texts = textsOf("two", "ann", "first", ""), .tempo = 128_000_000, .small = 0, .whole = .{ .pack = 1, .at = 0 }, .rows = .{ .pack = 1, .at = 4096 } },
+    .{ .uid = .from(5), .root = 0, .path = "B/two.mp3", .file_bytes = 9_000_000, .stamp = 1_700_000_000, .audio = .{ .key = .from(0xFFFF_0000_0000_0001), .rate_hz = 44_100, .frames = 13_230_000, .skip = 1105, .format = .mp3, .bits = null }, .texts = textsOf("two (mine)", "ann", "first", "house"), .tempo = 64_000_000 },
+    .{ .uid = .from(0x10), .root = 2, .path = "a.wav", .file_bytes = 100, .stamp = 0, .refusal = .empty, .audio = null },
+    .{ .uid = .from(0x8000_0000_0000_0000), .root = 0, .path = "a.wav", .file_bytes = 1 << 33, .stamp = std.math.maxInt(u32), .audio = .{ .key = .from(7), .rate_hz = 96_000, .frames = 1 << 33, .skip = 0, .format = .wav, .bits = 16 }, .rating = 1, .texts = textsOf("one", "bea", "", "house"), .tempo = 174_500_000, .small = 54_612, .whole = .{ .pack = 9999, .at = (1 << 30) - 4096 } },
+    .{ .uid = .from(std.math.maxInt(u64)), .root = 0, .path = "H\xffuse/\u{97f3}.flac", .file_bytes = 5, .stamp = 1, .audio = .{ .key = .from(std.math.maxInt(u64)), .rate_hz = 48_000, .frames = 0, .skip = 0, .format = .flac, .bits = 24 }, .texts = textsOf("\u{97f3}\u{697d}", "", "second", "") },
 };
 
 test "each row is read back, and found by its uid, its path and its audio" {
@@ -550,7 +552,7 @@ test "each row is read back, and found by its uid, its path and its audio" {
         };
         try testing.expectEqual(audio.key.value(), try store.table.number(&source, .audio_key, n));
         try testing.expectEqual(if (audio.bits) |is| @as(u64, is) else null, try store.table.number(&source, .bits, n));
-        try testing.expectEqualStrings(audio.format, (try store.table.text(&source, .format, n, &room)).?);
+        try testing.expectEqualStrings(@tagName(audio.format), (try store.table.text(&source, .format, n, &room)).?);
         var by_audio = try store.byAudio(&source, audio.key);
         found = false;
         while (try by_audio.next(&store, &source)) |is| found = found or is == n;
@@ -625,7 +627,7 @@ test "an order is read by its places, and a row that the store has not is refuse
 
 test "a path of one hash and other bytes is passed over, and no more than matches_most are gone through" {
     var rows: [constants.matches_most + 6]Row = undefined;
-    for (&rows, 1..) |*row, uid| row.* = .{ .uid = .from(uid), .root = 0, .path = "one.wav", .file_bytes = 1, .stamp = 1, .audio = .{ .key = .from(9), .rate_hz = 44_100, .frames = 1, .skip = 0, .format = "wav", .bits = 16 } };
+    for (&rows, 1..) |*row, uid| row.* = .{ .uid = .from(uid), .root = 0, .path = "one.wav", .file_bytes = 1, .stamp = 1, .audio = .{ .key = .from(9), .rate_hz = 44_100, .frames = 1, .skip = 0, .format = .wav, .bits = 16 } };
     var out = try written(&rows);
     defer out.list.deinit(testing.allocator);
     var source: Memory = .{ .bytes = out.list.items };
@@ -645,7 +647,7 @@ test "a path of one hash and other bytes is passed over, and no more than matche
 test "the first of many rows with one key is found, where the read that meets them has nothing else" {
     const rows = try testing.allocator.alloc(Row, 1400);
     defer testing.allocator.free(rows);
-    for (rows, 0..) |*row, n| row.* = .{ .uid = .from(n), .root = 0, .path = "one.wav", .file_bytes = 1, .stamp = 1, .audio = .{ .key = .from(if (n < 300) 1 else if (n < 1200) 1 << 63 else std.math.maxInt(u64)), .rate_hz = 44_100, .frames = 1, .skip = 0, .format = "wav", .bits = 16 } };
+    for (rows, 0..) |*row, n| row.* = .{ .uid = .from(n), .root = 0, .path = "one.wav", .file_bytes = 1, .stamp = 1, .audio = .{ .key = .from(if (n < 300) 1 else if (n < 1200) 1 << 63 else std.math.maxInt(u64)), .rate_hz = 44_100, .frames = 1, .skip = 0, .format = .wav, .bits = 16 } };
     var out = try written(rows);
     defer out.list.deinit(testing.allocator);
     var source: Memory = .{ .bytes = out.list.items };
@@ -670,7 +672,7 @@ test "a row is found in a few reads, and in no more than the halvings where the 
         .file_bytes = n,
         .stamp = 1,
         // one in twenty has none, and those share the greatest key
-        .audio = if (n % 20 == 0) null else .{ .key = .from(std.hash.int(@as(u64, n))), .rate_hz = 44_100, .frames = n, .skip = 0, .format = "flac", .bits = 16 },
+        .audio = if (n % 20 == 0) null else .{ .key = .from(std.hash.int(@as(u64, n))), .rate_hz = 44_100, .frames = n, .skip = 0, .format = .flac, .bits = 16 },
     };
     var out = try written(rows);
     defer out.list.deinit(testing.allocator);

@@ -934,6 +934,7 @@ const Change = enum {
     big_endian,
     dictionaries,
     columns,
+    pairs,
     column_twice,
     a_dictionarys_column,
     a_nested_column,
@@ -953,6 +954,7 @@ const Change = enum {
     nodes_rows,
     absent_with_no_word,
     values_short,
+    offsets_short,
     present_short,
     present_where_none_is_absent,
     a_buffer_off_its_boundary,
@@ -960,7 +962,7 @@ const Change = enum {
 
     fn wanted(self: Change) anyerror {
         return switch (self) {
-            .footer_longer_than_the_room, .version, .big_endian, .dictionaries, .columns, .a_dictionarys_column, .a_nested_column, .text_for_bytes, .two_batches, .head_longer_than_the_room, .heads_version, .rows, .present_where_none_is_absent => error.AnotherForm,
+            .footer_longer_than_the_room, .version, .big_endian, .dictionaries, .columns, .pairs, .a_dictionarys_column, .a_nested_column, .text_for_bytes, .two_batches, .head_longer_than_the_room, .heads_version, .rows, .present_where_none_is_absent => error.AnotherForm,
             else => error.Malformed,
         };
     }
@@ -992,6 +994,11 @@ const Change = enum {
             .big_endian => try in.give(f, schema, 0, 1),
             .dictionaries => in.set(u32, in.footer_at + (try f.child(footer, 2)).?, 1),
             .columns => in.set(u32, in.footer_at + columns.at - 4, constants.columns_most + 1),
+            .pairs => {
+                // the columns' own list, which has room behind it, taken for the pairs
+                try in.give(f, schema, 2, 1);
+                in.set(u32, in.footer_at + columns.at - 4, constants.columns_most + 1);
+            },
             .column_twice => in.bytes[in.footer_at + (try f.child(try column(f, columns, .large), 0)).? + 4 ..][0..5].* = "small".*,
             .a_dictionarys_column => try in.give(f, try column(f, columns, .middle), 4, 0),
             .a_nested_column => in.set(u32, in.footer_at + (try f.child(try column(f, columns, .middle), 5)).?, 1),
@@ -1019,6 +1026,8 @@ const Change = enum {
             .nodes_rows => in.set(u64, node + 16 * 2, 8),
             .absent_with_no_word => in.set(u64, node + 16 * 2 + 8, 1),
             .values_short => in.set(u64, spans + 16 * 1 + 8, 71),
+            // a title's, whose rows are nine
+            .offsets_short => in.set(u64, spans + 16 * 9 + 8, 9 * 4),
             .present_short => in.set(u64, spans + 16 * 2 + 8, 1),
             .present_where_none_is_absent => in.set(u64, spans + 16 * 0 + 8, 8),
             .a_buffer_off_its_boundary => in.set(u64, spans + 16 * 1, 4),
@@ -1068,6 +1077,22 @@ const Long = struct {
         return self.bytes;
     }
 };
+
+test "a file that is cut while it is open gives no value that was not read" {
+    var out = try written(9);
+    defer out.list.deinit(testing.allocator);
+    var source: Memory = .{ .bytes = out.list.items };
+    const scratch = try testing.allocator.create([constants.metadata_bytes]u8);
+    defer testing.allocator.destroy(scratch);
+    const table = try Samples.open(&source, .{ .offset = 0, .len = out.list.items.len }, sample_form, scratch);
+    source.bytes = out.list.items[0..@intCast(table.places.get(.uid).values + 3 * 8 + 1)];
+    try testing.expect(try table.number(&source, .uid, 2) != null);
+    try testing.expectError(error.Malformed, table.number(&source, .uid, 3));
+    var run: [4]u64 = undefined;
+    try testing.expectError(error.Malformed, table.numbers(u64, &source, .uid, 0, &run));
+    var room: [64]u8 = undefined;
+    try testing.expectError(error.Malformed, table.text(&source, .path, 0, &room));
+}
 
 test "too much is refused before a byte is written, a text longer than what is gathered is written whole, and one longer than its room is said" {
     try testing.expectError(error.TooLong, Samples.measure(SampleRows{}, constants.rows_most + 1));
