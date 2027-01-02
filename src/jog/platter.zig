@@ -144,8 +144,10 @@ pub const Seen = struct {
     wake: MonoNs,
     /// SHIFT held.
     shift: bool,
-    /// The track's length in frames: 0 when the deck is empty.
-    frames: u32 = 0,
+    /// The first and the last place the deck can be put on, in 2^-32 of a frame: its track's
+    /// ends, or those of what there is of it. Both 0 when the deck is empty.
+    low: i64 = 0,
+    high: i64 = 0,
 
     fn running(seen: Seen) bool {
         return seen.motor != 0;
@@ -448,7 +450,7 @@ pub fn Of(comptime jog: tracker.Jog, comptime rate: u32) type {
                         // the platter is, never short of it or past it, so that a hold the next
                         // counts begin anchors where the last one left the track (at rest the
                         // deck's block puts it on its place: the deck's block)
-                        const place = std.math.clamp(held.anchor_frame + framesOfPlace(held.follow - held.anchor_count), 0, @as(i64, seen.frames) << 32);
+                        const place = std.math.clamp(held.anchor_frame + framesOfPlace(held.follow - held.anchor_count), seen.low, seen.high);
                         if (seen.wake.since(since) >= release and @abs(place - seen.at) <= settled) {
                             const noted: ?Noted = if (held.off == null) .hold_unconfirmed else null;
                             // still: on a running motor (a hold by motion) the record returns to

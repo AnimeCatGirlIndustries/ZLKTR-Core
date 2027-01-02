@@ -70,7 +70,7 @@ a program refuses a track longer than that at its load.
 
 | Budget | Now | Held by |
 |---|---|---|
-| `Deck` | at most 264 bytes: read whole every block. 264 at `zlktr-xz`'s numbers, on the host: 24 of them are a jump that waits for its beat (quantize), 24 what there is of a track that can no longer be read, 16 slip's place and what holds the deck away (slip), and 8 its direction, a level of one byte, and the SEARCH keys' two holds, carried to the deck's alignment | a compile-time assertion in `Of`, so it holds for every description |
+| `Deck` | at most 264 bytes: read whole every block. 264 at `zlktr-xz`'s numbers, on the host and on the deck's 32-bit build: 24 of them are a jump that waits for its beat (quantize), 24 what there is of a track that can no longer be read, 16 slip's place and what holds the deck away (slip), and 8 its direction, a level of one byte, and the SEARCH keys' two holds, carried to the deck's alignment | a compile-time assertion in `Of`, so it holds for every description |
 | `Command` | 12 bytes at `zlktr-xz`'s load, at most 16 | the assertion and the test, in `zlktr-xz` beside its ring: the size is its `Loaded`'s to give |
 | A track's length | below 2^31 frames: a place is held to the track as a signed 64-bit number of 2^-32 of a frame (`within`), and a longer track fails its assertion | the program's load, which refuses a track far shorter (`zlktr-xz`: an hour) |
 | A turn's arithmetic | 64-bit steps, and 128-bit products where the tracker and the grid need them: their cost on the unit's processor is `zlktr-xz`'s to measure ([jog.md](jog.md), Open) | `zlktr-xz`'s `src/measure/turn.zig` |
@@ -83,7 +83,7 @@ a program refuses a track longer than that at its load.
 | | |
 |---|---|
 | What a deck is sent, and its audio | `sent`: a load holds the program's track's name, and the names and order a recorded trace reads; `sinc.resample`: a deck's block begins on the nearest whole frame and plays the track's frames, and holds each step and is the walk from where it begins |
-| A deck as it is heard | [`deck/heard.zig`](../../src/deck/heard.zig): key and hand events go in, each at its time, and the block's samples come out, over a track whose every sample names its frame. The cases say what is heard. A long run sends a deck events of every kind in any order, from a seed, and holds it after each event and each block to what is true of every deck: it is in its track, a key let go holds nothing, slip ends on the place the deck keeps underneath, a playing deck is moved by an event only by a cut that is said and a deck heard by a block likewise, a stopped deck only by an event that may move one, a refused event changes nothing but its own key and, where a block has begun or left a loop, what any event then settles, the jog done with a loop's end is the hand's that is on it, the cue point is moved by an event only by CUE, a pad or a stored loop, a key that waits its time is as it was after a wake before it (4 BEAT's while the loop it made is played), a sample is of the place it was made at, and a playing deck reads only what there is of a track that can no longer be read. That the place underneath is the right one is the cases' to say |
+| A deck as it is heard | [`deck/heard.zig`](../../src/deck/heard.zig): key and hand events go in, each at its time, and the block's samples come out, over a track whose every sample names its frame. The cases say what is heard. A long run sends a deck events of every kind in any order, from a seed, and holds it after each event and each block to what is true of every deck: it is in its track, a key let go holds nothing, slip ends on the place the deck keeps underneath, a playing deck is moved by an event only by a cut that is said and a deck heard by a block likewise, a stopped deck only by an event that may move one, a refused event changes nothing but its own key and, where a block has begun or left a loop, what any event then settles, the jog done with a loop's end is the hand's that is on it, the cue point is moved by an event only by CUE, a pad or a stored loop, a key that waits its time is as it was after a wake before it (4 BEAT's while the loop it made is played), a sample is of the place it was made at, and a playing deck's every place is in what there is of a track that can no longer be read, and no end but its track's stops it. That the place underneath is the right one is the cases' to say |
 
 In `zlktr-xz`: its pure tests, among them that a playing deck's block is its track's frames
 as they are and that a deck whose lane was unloaded plays silence, counted; the unit's
@@ -364,30 +364,40 @@ A loop a number of beats long, from where the deck is, looping at once.
 
 ### A track that can no longer be read
 
-Built: `Event.remains`, `Remains` and `remainsLoop` in [`deck/model.zig`](../../src/deck/model.zig),
-with a test a row. No program sends the event yet.
+Built: `Event.remains`, `Remains`, `outgrown` and `keptThere` in [`deck/model.zig`](../../src/deck/model.zig),
+with its cases there and in `deck/heard.zig`. No program sends the event yet.
 
 A drive is pulled, or a file can no longer be read, in the middle of a set. What is in memory
-still plays. So that a playing deck is never silent, it makes a loop by itself when it comes
-to the end of that.
+still plays. So that a deck's motor never plays it into silence, it makes a loop by itself when
+it comes to the end of that.
 
-A program sends `remains` once no more of the track will come: the frames that are there
-without a gap, those round the deck or the nearest to it. A track that is there whole needs none, and audio that is only
-late is no cause. Sent with null, the track can be read again. A load clears it.
+A program sends `remains` once no more of the track will come: the runs of frames that are
+there (`There`), each without a gap. Of a long track these are the one round the deck and those
+round its cue point, hot cues and loops. They are kept with the track's marks; the deck has the
+one it is in, or the nearest, and that is "what there is" below. A track that is there whole needs none, and audio that is only
+late is no cause. Sent with null, the track can be read again; runs that are none of the
+track's are left out, and with no other nothing changes. A load clears it. At an end that is not the track's own the program
+leaves out as many frames as the resampler's filter reaches, 64 at the most (`kernel.reach_max`):
+a block between two frames, or at another speed, reads that far past its last place.
 
 | | |
 |---|---|
-| Made | in the block that would reach the end of what there is, the way the deck is heard: its motor, a rev slip, a scan or a hand. Until then the deck plays all it has, and its loop keys do as ever |
+| Made | in the block that would reach the end of what there is the way the motor goes, whatever moves the deck: the motor, a scan, a hand that pushes it on. Until then the deck plays all it has, and its loop keys do as ever |
 | The loop | the last four beats there, up to the last frame, on a beat or not: a length of whole beats keeps the deck on the beat. Two beats, one or a half where there is no room for four, the longest that fits; all there is where that is less. With no beat's length, 2 s |
 | In reverse | the first beats there, from the first frame |
+| The other end | a hand that pulls the record back to it, or a rev slip, rests there, silent, as at the track's own start, up to a block before it. Let go, the deck plays on from there, and slip puts it where it would have been. No loop is made |
 | An end that is the track's own | makes none: the deck plays to it and is stopped there |
-| A loop the deck plays, whole inside | plays on. One that would take the deck outside gives way, at its own end or at the end of what there is |
+| A loop the deck plays, whole inside | plays on. One that would take the deck outside is left where it would go round, still set, and the deck plays on to the end of what there is |
 | LOOP EXIT | leaves the loop. The deck plays to the end of what there is and round again |
-| A pad, RELOOP, CALL or a tap of SEARCH to a place that is not there | refused, counted (`unreadable`), at once or with a beat to wait for; the deck is as it was. SEARCH's key is up all the same |
-| A deck found outside what there is, as by slip's end, or PLAY on a deck that stood there | put in the loop, whole lengths of it on or back, so on the beat it was on: a cut, said as `reloop` |
+| A pad, CUE, RELOOP, CALL or a tap of SEARCH to another run | goes there, and what there is is that run from then. With QUANTIZE on it is at once: no block goes on from one run to another |
+| A pad, RELOOP, CALL or a tap of SEARCH to a place in none | refused, counted (`unreadable`), at once or with a beat to wait for, and of a stopped deck that stands on that place already; the deck is as it was. SEARCH's key is up all the same |
+| A jump that waits for its beat | made first where its beat is there, and at once where it is not. One to a place that is not in the deck's run ends when the program says so |
+| SEARCH held | the scan keeps to what there is, and is over at either end of it: the deck plays on from there |
+| A deck found outside, as by PLAY on one that stood there | put inside by whole lengths of the beats at that end, a cut, said as `reloop`. So it is on the beat it was on where that is a whole number of beats and the tempo does not change between. Past the end the motor goes to, it is in the loop; before the other, it plays on from there |
+| Slip's place underneath | goes round the loop too, once it is at the end of what there is |
 | A stopped deck | makes none. CUE goes to its point, there or not |
 | A grid that comes late (`Event.marks`) | makes the loops its own beats, if none is made yet |
-| Kept | nowhere: it is the deck's loop as any other, lit as one, and no point of the track is changed |
+| Kept | nowhere: it is the deck's loop, lit as one, and no point of the track is changed. SLIP does not hold the deck away by it |
 
 ### One stream of events
 

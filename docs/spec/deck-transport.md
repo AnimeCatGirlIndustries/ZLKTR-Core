@@ -122,7 +122,7 @@ beside the deck is one function, `sinc.position.round`. The rows built, as the m
 | `hot_cue`: a pad, at once | the point | left when the point is outside it | ended unless SLIP is on | ended | yes | `hot_cue` |
 | `hot_cue_waited`: a pad's jump made on its beat | the point | left when the point is outside it | ended unless a hot cue's pad holds it | ended | yes | `hot_cue` |
 | `reloop`: at once or on its beat | stays | the loop set, played | stays | ended | yes | `reloop` |
-| `seam`: a deck at or past the end of a loop made or resized; SHIFT and IN | stays | stays | stays | stays | yes | `reloop` |
+| `seam`: a deck at or past the end of a loop made or resized; SHIFT and IN; a playing deck outside what there is of a track that can no longer be read | stays | stays | stays | stays | yes | `reloop` |
 | `end_moved`: a loop's end moved by the jog before the deck | stays | stays | stays | stays | no: the jog is the loop's | `reloop` |
 | `loop_call`: CALL | the loop's start | the loop called, played | ended | ended | yes | `cue` |
 | `jump`: a jump of beats; a SEARCH key's tap and the large jump | stays | moves with it | stays: the deck moves, the place underneath does not | ended | yes | `jump` |

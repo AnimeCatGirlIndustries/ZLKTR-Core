@@ -89,6 +89,8 @@ const file_marks: model.Marks = .{ .grid = .{ .grid = grid.Anchors.of(&.{0}, &.{
 const Player = struct {
     deck: D.Deck = .{},
     marks: model.TrackMarks = .{},
+    /// What the program last said there is of the track.
+    there: model.There = .{},
     jog: D.Tracker = .{},
     now: u64 = 0,
     /// The hand: on the record or off it, and the speed the platter turns at, in thousandths
@@ -610,6 +612,11 @@ fn misheard(t: *const Turn, names: *const [block]f32) ?[]const u8 {
     // a platter at rest puts the deck on its place, silently
     if (moved and t.stepped.taken == null and !t.stepped.jumped and (t.walked.first != 0 or t.walked.last != 0)) return "a deck heard is moved only by a cut that is said";
     if (t.stepped.taken == .slip and (was.slip == null or !std.meta.eql(now.at, was.slip.?))) return "slip ends on the place underneath";
+    // a deck that would stop is at an end of its track, and never at one of what there is of it
+    if (was.transport == .playing and t.after.deck.track.loaded.transport == .stopped) {
+        const at = t.after.deck.track.loaded.at.frame;
+        if (now.remains) |there| if (at < there.in or at > there.out or (at != 0 and at + 1 < now.frames)) return "a playing deck is stopped by no end but its track's";
+    }
     const walked = t.walked.walked;
     const seam = walked.spans.after.count != 0;
     const near = walked.stretch.below + walked.stretch.above;
@@ -618,9 +625,7 @@ fn misheard(t: *const Turn, names: *const [block]f32) ?[]const u8 {
         if (n >= walked.made) return "past the track's end is silence";
         if (!(name > -1 and name < @as(f32, @floatFromInt(now.frames)) + 1)) return "a sample heard is of the track";
         const place = Position.of(t.places[n]);
-        // but in a block that turns round inside it
-        const turns = (t.stepped.from > 0 and t.stepped.asked < 0) or (t.stepped.from < 0 and t.stepped.asked > 0);
-        if (now.remains) |there| if (now.transport == .playing and !turns and (place.frame < there.in or place.frame >= there.out)) return "a playing deck reads only what there is of a track that can no longer be read";
+        if (now.remains) |there| if (now.transport == .playing and (place.frame < there.in or place.frame >= there.out)) return "a playing deck reads only what there is of a track that can no longer be read";
         // across a loop's seam and at the track's ends the kernel has frames of elsewhere, or none
         if (seam or place.frame < near or place.frame + near >= now.frames) continue;
         const at = @as(f64, @floatFromInt(place.fixed())) / @as(f64, @floatFromInt(unit));
@@ -655,9 +660,19 @@ fn anything(p: *Player, r: std.Random) D.Event {
             else => r.intRangeAtMost(i32, -9_000, 9_000),
         },
         4 => if (r.uintLessThan(u8, 4) != 0) return .{ .marks = &file_marks } else {
-            // no more of the track to come, of a part of it round anywhere, or all of it again
-            const in = r.uintLessThan(u32, track_frames);
-            return .{ .remains = if (r.uintLessThan(u8, 4) == 0) null else .{ .in = in, .out = in + r.intRangeAtMost(u32, 1, track_frames) } };
+            // no more of the track to come, of some parts of it round anywhere or from its first
+            // frame or to its last, or all of it again
+            const frames = switch (p.deck.track) {
+                .empty => track_frames,
+                .loaded => |now| now.frames,
+            };
+            if (r.uintLessThan(u8, 4) == 0) return .{ .remains = null };
+            p.there = .{ .count = r.intRangeAtMost(u8, 1, 3) };
+            for (p.there.runs[0..p.there.count]) |*stretch| {
+                const in = if (r.boolean()) 0 else r.uintLessThan(u32, frames);
+                stretch.* = .{ .in = in, .out = if (r.uintLessThan(u8, 3) == 0) frames else in + r.intRangeAtMost(u32, 1, track_frames) };
+            }
+            return .{ .remains = &p.there };
         },
         // replies of the jog's that never came, or its link lost
         5 => if (r.boolean()) {
