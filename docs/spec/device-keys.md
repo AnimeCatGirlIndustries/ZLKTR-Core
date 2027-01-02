@@ -90,7 +90,7 @@ How it looks, that it takes no focus and that no key enables by default are Desk
 ### What a grant opens
 
 The attach is the usual one, with an empty `aname`, and the tree the usual tree
-([tree.md](tree.md#the-tree)) with everything else left out of it.
+([tree-rest.md](tree-rest.md#interfaces)) with everything else left out of it.
 
 | Of a desktop's tree | To a player, over a tied drive's grant |
 |---|---|
@@ -107,7 +107,7 @@ The attach is the usual one, with an empty `aname`, and the tree the usual tree
 
 | | |
 |---|---|
-| An `aname` | the library's own uid is taken as [tree.md](tree.md#the-tree) has it; any other is refused `no_such_library` |
+| An `aname` | the library's own uid is taken as [tree-rest.md](tree-rest.md#interfaces) has it; any other is refused `no_such_library` |
 | The library is no longer served | the attach is refused `no_such_library` |
 | A play | is reported as over any session, and is counted once by its uid ([plays.md](plays.md)) |
 | A player with no tied drive | may ask for a desktop's library alone, by a key made for that run of the program and never stored. Both persons compare the digits each time. It opens the same, but for the prepare playlists and `tie` |
@@ -125,7 +125,7 @@ The attach is the usual one, with an empty `aname`, and the tree the usual tree
 
 ### The code goes
 
-Pairing by a typed code ([ninep.md](ninep.md#pairing)) is built, and is proposed to go when this is. With a click
+Pairing by a typed code ([pairing.md](pairing.md)) is built, and is proposed to go when this is. With a click
 for each connection it would be a second way in, which opens more and is not asked for. What it does for a player
 with no tied drive, for a desktop that opens a player, and between two players is the request above with a key of
 one run. It goes in the change that brings the request, so that there is never a build with neither. What is lost:
@@ -211,7 +211,7 @@ invalidating ends both.
 
 ### The exchange
 
-On the auth file, as a pairing and a resume are ([ninep.md](ninep.md#pairing)). The one that asks is the client.
+On the auth file, as a pairing and a resume are ([pairing.md](pairing.md)). The one that asks is the client.
 
 | Step | Bytes |
 |---|---|

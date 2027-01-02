@@ -215,7 +215,7 @@ machine that has it open may ask, and every one is told that a list moved.
 
 | | |
 |---|---|
-| Asked and answered | by a file of the Request kind beside the list ([tree.md](tree.md#three-kinds-of-file)) |
+| Asked and answered | by a file of the Request kind beside the list ([tree-rest.md](tree-rest.md#three-kinds-of-file)) |
 | Refused | a move or an addition after an entry that is gone; a list over its most |
 | Told | by an event. Until `events` is built, a `stat` about once a second while the list is on a screen |
 | No link | the list is shown as last read, dated, and is not changed |
@@ -238,7 +238,7 @@ machine that has it open may ask, and every one is told that a list moved.
 | File | Is | Written |
 |---|---|---|
 | `.zlktr/access.key` | the key and the tie ([device-keys.md](device-keys.md#the-file)) | by the player, when a person ties or unties the drive |
-| `.zlktr/prepare.list` | the prepare playlist as it is now, and the uids and place ids of its entries as last taken. Also the uid and the new ids of what was sent and not answered; a removal that was sent is not in it, and is owed again. At most 249,096 bytes for 500 entries (`list.file.bytes_most`): 64 KiB of paths, the drive's own copies' among them, 335 bytes an entry, 16 an entry of the last taken and 16 of the edit that was sent. One [record](wire.md), then the XxHash64 of its bytes, so that a file cut short or changed is refused | soon after each change |
+| `.zlktr/prepare.list` | the prepare playlist as it is now, and the uids and place ids of its entries as last taken. Also the uid and the new ids of what was sent and not answered; a removal that was sent is not in it, and is owed again. At most 249,096 bytes for 500 entries (`list.file.bytes_most`): 64 KiB of paths, the drive's own copies' among them, 335 bytes an entry, 16 an entry of the last taken and 16 of the edit that was sent. One [record](records.md), then the XxHash64 of its bytes, so that a file cut short or changed is refused | soon after each change |
 | `.zlktr/place.conf` | the selected playlist, by its uid; the folder, by its drive or library and its path; the chosen row of each, by uid or name; the browser's section; the songs [opened or closed](tracks.md#what-is-kept), 32 at most; [the sampler](samplers.md#what-names-one) each deck had | when the profile is left: another chosen, an eject, a standby, a stop. And after 60 s with no further move, a first value |
 | `.zlktr/samplers.list` | the profile's [samplers](samplers.md#where-it-is-kept), all of them | soon after each change |
 

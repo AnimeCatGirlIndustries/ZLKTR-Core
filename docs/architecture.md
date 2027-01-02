@@ -106,7 +106,7 @@ on one core. The cost of the two fences on the Cortex-A9 is not measured.
 ## 9P between devices: `ninep`
 
 [src/ninep/](../src/ninep/), specified in [spec/ninep.md](spec/ninep.md) with the rules
-in [spec/wire.md](spec/wire.md). Devices share files and commands over
+in [spec/records.md](spec/records.md). Devices share files and commands over
 9P2000, Plan 9's file protocol, on TCP. The layers, from the bottom:
 
 | Layer | File | Does |
@@ -123,7 +123,7 @@ The codec is checked against messages recorded from plan9port's own `9p` client
 
 ### The client and its connection machine
 
-[spec/ninep.md, The client machine](spec/ninep.md#the-client-machine).
+[spec/ninep.md, The client machine](spec/ninep-client.md).
 
 The client machine (`client.zig`) is one connection of a 9P client after the session is
 set up. The program hands it requests as values: open a path, read, read once, stat,
@@ -154,8 +154,8 @@ later, with the token the machine gave it, so a slow read never blocks other req
 
 ### The link and its seal
 
-[spec/ninep.md, The link](spec/ninep.md#the-link) and
-[The seal](spec/ninep.md#the-seal).
+[spec/ninep.md, The link](spec/link.md) and
+[The seal](spec/link.md#the-seal).
 
 Every program used to keep the same glue around the machines: gathering bytes into whole
 messages, holding a message until it was sent, keeping a waiting request's buffers. The
@@ -194,12 +194,12 @@ own buffers.
 (22.5 MB/s), measured on the XDJ-XZ. Zig's ChaCha20-Poly1305 does not use the processor's
 NEON unit. Sealed sessions have run between two desktop programs over loopback, and with
 the deck's threads in the emulator. Check the consumer plans for physical pairing and recovery coverage. The readings are in
-[ninep-plan.md, Readings](ninep-plan.md#readings).
+[reference/connection-timings.md](reference/connection-timings.md).
 
 ## Pairing
 
-[spec/ninep.md, Pairing](spec/ninep.md#pairing); the design and its reasons are in
-[ninep-plan.md](ninep-plan.md#the-handshake-and-keying).
+[spec/ninep.md, Pairing](spec/pairing.md); the design and its reasons are in
+[pairing.md](spec/pairing.md#the-keys).
 
 A device that serves files shows a six-digit code on its screen when a person asks it to.
 The person types the code on the device that wants access. The code lasts a minute and

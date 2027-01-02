@@ -1,9 +1,7 @@
 # The track cache (proposed)
 
-Nothing here is built. As it lands it replaces [deck-transport.md](deck-transport.md)'s "The
-residents" and the order of reads in its "The shuttle", and zlktr-xz's lanes and shares (its
-arena.md and files.md). The shuttle's writes, its measurements and its one owner for both jacks
-stay as they are there. When two files hold one audio, which drive a file is on and how much of it is here are in
+Nothing here is built. As it lands it replaces zlktr-xz's lanes and shares (its arena.md and files.md).
+Who reads and writes a link, and in what order a write stands, is [the shuttle](shuttle.md). When two files hold one audio, which drive a file is on and how much of it is here are in
 [library.md](library.md), and what a track is in [tracks.md](tracks.md). Two tracks may be on one audio, so what is
 kept here by the audio is only what follows from the audio.
 
@@ -182,8 +180,7 @@ The arena stays 512 MiB: 21,845 pages of 93 ms, 33 min 49 s of audio.
 These are the times of audio alone. The rows and the spectrograms lie in the same pages: at their most they take about 12 s from one track, 6 s from each of two, and
 22 s from each of two one-hour tracks, and the neighbours' rows besides. With the spectrograms at 50 steps a second that is 19, 9 and 33 s.
 
-An hour takes 908 MiB and the controller has 1 GB in all, so deck-transport.md's "a track of an
-hour and more is whole in memory" goes.
+An hour takes 908 MiB and the player has 1 GB in all, so a track of an hour is never whole in memory.
 
 There are 34 entries, a first value: tracks hold 8 at most and [samplers](samplers.md#in-memory) 22, so 4 or more can be warm. An entry's
 tables are about half a MiB, 17 MiB in all.
@@ -269,7 +266,7 @@ arena full, and the cost of a turn of the disk thread.
 4. R1 to R4 are in the rule and its tests from step 2. Until TRACK SEARCH walks a list (library.md,
    section 4) the only list is the folder a track was loaded from: R2 to R4 work by it, and there
    are no neighbours.
-5. A deck's changes kept with its track: step 6 of deck-transport.md, in Core's deck model.
+5. A deck's changes kept with its track: the event `switched` of [deck-rest.md](deck-rest.md#interfaces), in the deck's model.
 
 ## For the owner
 

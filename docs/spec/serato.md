@@ -5,7 +5,7 @@ Source: `src/serato.zig`.
 
 The two objects that Serato writes into a file's tags, decoded into Serato's own values.
 [tags.md](tags.md) finds their bytes in a file, and `model.marks` turns the values into a track's
-marks ([deck.md](deck.md#a-tracks-marks)).
+marks ([marks.md](marks.md)).
 
 ## Implements
 

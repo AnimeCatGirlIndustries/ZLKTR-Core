@@ -276,7 +276,7 @@ Nothing is built. What is to hold it:
 | A file too long is never written over, and nothing is saved to that drive until it is put right | the owner |
 | The mixer's seven kept on the player while the mixer is locked, and that a profile's come in force while a microphone is open | the owner |
 | What a save costs beside two playing decks. Two drives read at once on the XDJ-XZ each ran at 73% of one alone, as both share one link, and no write was made. What a read waits for behind a sync is not measured, and nine may be too many | the unit: saves at these waits while both decks play from the two drives |
-| A save's place among a drive's transfers is the shuttle's ([deck-transport.md](deck-transport.md#the-shuttle)), which is not built. Until it is, a save waits while a load reads that drive | the shuttle |
+| A save's place among a drive's transfers is the shuttle's ([shuttle.md](shuttle.md)), which is not built. Until it is, a save waits while a load reads that drive | the shuttle |
 | How loud the click of a mixer's row is. Should the master attenuator's be too loud, the decks' own sound can be drawn down and up round the step, by some 40 to 50 ms, worked out and not measured. A microphone hears it in any case | a recording of the output over a change of each row, with a steady tone |
 | The levels of `lights.brightness` and `jog.brightness` are known from the controllers' analysis, and have not been looked at on the unit. The decks' controller's is fixed in the driver | a look at the unit, and the driver. An option is added if every controller shows a third level |
 | How a slider, a stepped row, and a row that waits look in the menu | the design's [menu](../../../docs/design/screens/menu.md) |

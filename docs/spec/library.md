@@ -169,10 +169,10 @@ pub const Coverage = struct {
 
 | Part | Stands |
 |---|---|
-| A list | a folder, a library's view, an album, a playlist or a prepare playlist, with the sort and search that made it. It answers the entry before and after, the end, or that the list is gone ([deck-transport.md](deck-transport.md#the-prepare-playlists)) |
+| A list | a folder, a library's view, an album, a playlist or a prepare playlist, with the sort and search that made it. It answers the entry before and after, the end, or that the list is gone ([prepare-playlists.md](prepare-playlists.md)) |
 | A deck follows one | the list its track was loaded from. TRACK SEARCH back and forward walk it |
 | Leaving a list | proposed: the deck loads a track from another list, and browsing elsewhere is not leaving (question 2) |
-| A prepare playlist | one a drive, kept on it ([profiles.md](profiles.md)). Proposed as a value, with its capacity and how a desktop reads a deck's ([deck-transport.md](deck-transport.md#a-prepare-playlist-as-a-value)). Questions 11 and 12 are open |
+| A prepare playlist | one a drive, kept on it ([profiles.md](profiles.md)). Proposed as a value, with its capacity and how a desktop reads a deck's ([list.md](list.md)). Questions 11 and 12 are open |
 | A list that is changed | from the deck or the desktop, each change one [edit](profiles.md#an-edit), and [what it does](profiles.md#a-list-that-changes-under-a-deck-or-a-screen) to a deck that follows the list |
 | To write | rows, and the screen |
 
@@ -188,7 +188,7 @@ pub const Coverage = struct {
 | The cue point, hot cues, loops and stored cue points, and a track's start and end | [points.md](points.md) | the owner, on what is open there, and the tables |
 | A grid that a deck changes | [section 6](#what-is-found-in-a-tracks-audio) has what is kept. Today a load clears it | the tables |
 | Plays, and what a deck writes to a drive | [plays.md](plays.md), [the drive's log](drive.md#the-drives-log-proposed) | the log's approval |
-| AAC | [convert.md](convert.md#aac-converted-by-the-desktop-proposed) | the owner: when |
+| AAC | [aac.md](aac.md) | the owner: when |
 | The drive's folder, and adding a track | [drive.md](drive.md) | the tables |
 | Browsing a library on the deck | [browser.md](browser.md) for folders | the tables |
 | Two libraries kept alike | section 7 | later |
@@ -266,7 +266,7 @@ So two tracks with one audio share what was found, and what a person set on one 
 
 Both entries say the rate and the `skip` that their frames are counted under, and those are the source file's own: two files of one audio may have two `skip`s. What is found in
 [a converted copy](#what-changes-elsewhere), which has its source's key and another rate, is put in its source's frames before it is kept. Whoever uses an entry on a file adds the entry's `skip` less the
-file's, and goes from rate to rate as `Marks.at` does for a point ([deck.md](deck.md#a-tracks-marks)).
+file's, and goes from rate to rate as `Marks.at` does for a point ([marks.md](marks.md)).
 
 **The beats in use** are the first of these that has beats:
 
@@ -409,6 +409,6 @@ The rest of the library waits for these:
 | 12 | Does a deck play from it as soon as it holds a track, or only when chosen? | as soon as it holds one |
 
 5, 7, 8, 9, 10 and 13 are [answered](#the-owners-answers). Two
-smaller ones are in [deck-transport.md](deck-transport.md#the-prepare-playlists): whether a played entry leaves a
+smaller ones are in [prepare-playlists.md](prepare-playlists.md): whether a played entry leaves a
 prepare playlist, and whether playing on, at a track's end,
 skips one whose file is missing.

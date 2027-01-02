@@ -69,7 +69,7 @@ The model's parts, in the scene's own types or this library's:
 | A lane's sight, `decks.rows_behind` and `decks.rows_ahead` | the detail rows a lane shows before and after the playhead's own, at the most, from the layout and `lane_group`, the rows of one of its pixel rows (2, so 10 ms): what a window of rows must hold round the playhead ([waveform.md](waveform.md)) |
 | The overlay's, `overlay.PanelView` | core's `control.vinyl`, and two moments, `units.MonoNs` |
 | A menu, `menu.Shown` | the tabs' names, the tab shown, its scroll and its rows, each a label, a value or none for a heading, dim or not, touched or not |
-| A browser page | this library's `browser.Page` ([browser.md](browser.md#a-row-and-a-page)) |
+| A browser page | this library's `browser.Page` ([browser.md](browser.md#interfaces)) |
 | The pairing, `pairing.Pairing` | core's `ninep.pairs` view, and the last desktop's name, a `discovery.Name` |
 | The question, `question.Shown` | its words (`Words`: what will be done and at most five lines of what that means, 56 bytes of UTF-8 each, the act's word, 18, and what it says when it ended by itself, 56: none is cut, and `Words.fit` is for its asker's test); whether it has ended by itself; and whether the act takes a press at the frame's time, as `ui.questionTakes` gives it, without which its word is `dim`. In the pairing box's place and at its size, and never drawn with it, so a frame's most takes the larger of the two ([ui.md](ui.md#a-question)) |
 | A progress, `progress.Shown` | its lines (what was begun, that the unit stays on, the step, the figures, and at most four of what is waited for or how it ended), each 68 bytes of UTF-8 of which 64 may be other than a space, none cut (`Shown.fit`, for its caller's test); how much is done of how much, 64 bits each, drawn rounded down and not at all of nothing; and its state, which says the button, and whether that takes a press at the frame's time, without which its word is `dim` ([ui.md](ui.md#a-progress)). Nothing is drawn over it |
@@ -151,7 +151,7 @@ are on the panel is judged on the unit.
 
 `threads/screen_model.zig` (what the program's state says: a deck's view from its report and
 lane, the menu's words), `disk/browser.zig` (the navigator, whose view hands out the
-[page](browser.md#a-row-and-a-page) the scene draws), `control/menu.zig` (the menu's
+[page](browser.md#interfaces) the scene draws), `control/menu.zig` (the menu's
 tabs and rows and what a touch acts on), the draw thread, the display, `config.zig`'s values
 (given as `Layout`) and the board.
 

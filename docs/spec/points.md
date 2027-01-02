@@ -1,7 +1,7 @@
 # A track's points, as the library keeps them
 
 **Nothing of it is built.** Today a load puts the points of the file's tags on the deck, and what a pad sets lasts until the next load
-([deck.md](deck.md#a-tracks-marks)). Decided (relayed, 2027-01-02): an edit screen orders and swaps hot cues, and sets start and stop
+([marks.md](marks.md)). Decided (relayed, 2027-01-02): an edit screen orders and swaps hot cues, and sets start and stop
 points and loops to the single sample; a track stores cue points as it does loops; a track on both decks has one set of hot cues, loops and stored cue points, where each deck is told of a change by a flag and the change itself; and no
 point is written into a music file. The rest is proposed. The screen is the umbrella's `docs/design/screens/edit.md`.
 

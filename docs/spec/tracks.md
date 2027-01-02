@@ -209,7 +209,7 @@ finds "Northern Lights", and "prince kiss" finds Kiss by Prince.
 | The folder is gone, and followed by none | its list goes with it, unless a person changed anything of it: then it stays as an ordinary one, with the tracks that are still known |
 | A filter view | is a rule and has no entries to change |
 
-A track number and a disc number are [not read from tags today](tags.md#gaps), and are needed for this.
+A track number and a disc number are [not read from tags today](tags.md#open), and are needed for this.
 
 ### How a list plays
 
@@ -221,7 +221,7 @@ what is heard of a track that plays.
 | Auto play | the next track begins at the end of this one |
 | Time mode | time played, or time left |
 | Cue mode | the cue point at the track's start, or where its sound begins |
-| Wrap | [TRACK SEARCH](deck-transport.md#track-search) at the list's end goes to its other end |
+| Wrap | [TRACK SEARCH](deck-rest.md#another-track) at the list's end goes to its other end |
 
 | For one deck, the first that applies | |
 |---|---|

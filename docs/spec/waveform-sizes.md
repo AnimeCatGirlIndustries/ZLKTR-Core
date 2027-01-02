@@ -69,7 +69,7 @@ A page of the browser shows tracks from anywhere in a library. With each picture
 | All of them, in one read | 0.4 s, once after the drive is put in, at 19.5 MiB/s with nothing else reading it | 3.5 s at 2.5 MB/s |
 | In memory | 8.0 MiB for all; 4,224 bytes for 22 rows | 4,224 bytes for 22 rows |
 
-Worked out from [the readings](library.md#8-measured) and the link's ([ninep-plan.md](../ninep-plan.md)). None of it was timed with these files.
+Worked out from [the readings](library.md#8-measured) and the link's ([connection-timings.md](../reference/connection-timings.md)). None of it was timed with these files.
 
 So a library's lie together in a file of their own, a drive's and a desktop's alike:
 

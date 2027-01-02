@@ -28,7 +28,7 @@ name on a drive. The values are not repeated here: the file is the one place.
 | `waveform` | a column's bytes, the overview's columns | the deck's library plan; Display/GPU |
 | `audio_form` | a file in a deck's page form: its rate, the two chunks' names, layouts and fixed sizes, the most bytes of tags before the audio, the converter's version | [audio-form.md](audio-form.md) |
 | `audio_key` | the window, the windows, the seed | [audio-key.md](audio-key.md) |
-| `device` | a controller's uid: its context string, an Ethernet address's length | [units.md](units.md#a-controllers-uid) |
+| `device` | a controller's uid: its context string, an Ethernet address's length | [units.md](units.md#a-players-uid) |
 | `browser` | the bytes kept of a row's name, a page's most rows | [browser.md](browser.md) |
 | `sort_key` | a key's length, the tables' bound | [sort-key.md](sort-key.md) |
 | `drive` | the names of what a drive holds. Provisional | [drive.md](drive.md) |

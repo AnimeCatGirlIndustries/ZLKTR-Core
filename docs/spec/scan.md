@@ -44,7 +44,7 @@ are. Fewer are read: it costs 2 s. This is known before any file is opened, as t
 
 | | Step | Opens |
 |---|---|---|
-| 1 | **Walk** every folder of the root, taking each audio file's name, length and time ([which names](import.md#reading-a-file)). Names that begin with a dot, links and folders of another volume are passed over | folders |
+| 1 | **Walk** every folder of the root, taking each audio file's name, length and time ([which names](import.md#interfaces)). Names that begin with a dot, links and folders of another volume are passed over | folders |
 | 2 | **Compare** with the rows. What is left is files that are new, files that changed, and rows whose file is [gone](#a-file-that-is-gone) | nothing |
 | 3 | **Pair** what moved without being changed: a row whose file is gone and a new file, when both have one name, length and time, no other of either has them, and the time is not the first that exFAT has, which a device with no clock gives to all it writes | nothing |
 | 4 | **Read** each file that is left: its header, its tags, and three pieces of its audio for the [audio key](audio-key.md). One whose audio is that of another row that is gone or changed waits for step 5, and nothing of it is written yet. So does one at a known path that has other audio than its row, or none. Every other is settled at once | those |

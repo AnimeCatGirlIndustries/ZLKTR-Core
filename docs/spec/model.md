@@ -52,7 +52,7 @@ places:
 | From | To | Where |
 |---|---|---|
 | a kernel's error | a file op's `Fault` | `xz:files/Files.zig`, `fault`: Linux's numbers are the deck's |
-| a far end's `Refusal` | a `Fault` | [`files.peer.faultOf`](ninep.md#a-session-as-a-volume) |
+| a far end's `Refusal` | a `Fault` | [`files.peer.faultOf`](peer-files.md) |
 | an audio header's error | a `Refusal` | `audio.refusal`. The deck's loader says `incomplete` itself for a header longer than its load window |
 | a page form's mark that is not right | `unsupported_encoding` or `incomplete` | `xz:disk/Loader.zig`, `formOf` |
 | a `Fault` in a load | `open_failed` or `read_failed` | `xz:disk/Loader.zig`: the word is the step that failed, which a `Fault` alone does not know. The log has the `Fault` |
@@ -149,7 +149,7 @@ beats' frames (each the first frame that has reached its beat) can end a frame f
 `loopOf` reckons from the start's own beat. `beatsOf(exp) ?Beats` is two to the power `exp`
 beats, for `constants.grid.loop_min_exp` to `loop_max_exp`: a 64th of a beat, the least a
 whole count of micro-beats gives, to 65,536 beats. A deck reads a loop's length this way and
-keeps none ([deck.md](deck.md#beat-loops)).
+keeps none ([deck-loops.md](deck-loops.md)).
 
 **A beat's frame.** `Grid.beatNear(frame, length) ?Frames` is the frame of the grid's beat
 nearest a frame, where a point set on the beat is put; `Grid.beatFrom(frame, length) ?Frames`
@@ -183,7 +183,7 @@ none for any other), in the deck's 32-bit build as well.
 `Marks`, what a deck holds of its track beside the audio; made from Serato's markers and
 beat grid (`pointsOf`, `gridOf`), read from a file's tags in one call (`read`) and
 converted to another rate's frames (`Marks.at`). Its rules are
-[deck.md](deck.md#a-tracks-marks)'s.
+[marks.md](marks.md)'s.
 
 **A point kept out of a fill.** `Points.fill(from, keep)` takes each point not defined here
 that `from` defines and that is not one of `keep` (a bit a point, `Points.bit`). A deck

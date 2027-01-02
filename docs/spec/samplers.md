@@ -52,7 +52,7 @@ In each case the place keeps what it holds. A player or a desktop changes nothin
 
 | | |
 |---|---|
-| One file | `.zlktr/samplers.list` on the profile's drive has the set, as [`prepare.list`](profiles.md#what-is-on-the-drive) has its list: one [record](wire.md) with the form's number first, then the XxHash64 of its bytes. It is written whole, so a pull leaves the set as before the change or as after |
+| One file | `.zlktr/samplers.list` on the profile's drive has the set, as [`prepare.list`](profiles.md#what-is-on-the-drive) has its list: one [record](records.md) with the form's number first, then the XxHash64 of its bytes. It is written whole, so a pull leaves the set as before the change or as after |
 | What it has | a [revision](profiles.md#a-tied-profile) for the set; each sampler; and on a tied drive the revision last taken, and for each sampler the ids last taken and those sent and not answered, with the revision that a make was sent with |
 | The most | 64 samplers and 64 KiB of paths, first values: about 240 KiB in all. What would go past either is refused |
 | A file that cannot be read | no samplers are shown, and that is said. One of a form that is not known is never written over, and every change is refused. One that is damaged is left until a person makes a sampler, or the desktop's set is taken |

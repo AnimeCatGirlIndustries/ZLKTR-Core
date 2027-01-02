@@ -28,7 +28,7 @@ with itself. Changes cross between libraries [by their `rev`](library.md#7-two-l
 
 A library on another device is read through that device's tree ([tree.md](tree.md)): for
 browsing, its whole `library.db` is read as a file and opened read-only
-([wire.md](wire.md#records)); what is written to it crosses as records.
+([records.md](records.md)); what is written to it crosses as records.
 
 `LibraryKind.remote` retains its reserved number. A `file` row is a description and never a promise of
 bytes, on every kind ([below](#a-library-with-no-audio)).
@@ -96,7 +96,7 @@ ahead in fixed steps (`SQLITE_FCNTL_CHUNK_SIZE`) with free pages kept inside it.
 | `row_waveform` | the browser's waveform of a row, 256 columns | a column is [model.md](model.md#waveforms)'s |
 | `list`, `list_track` | the side bar's tree; a playlist's tracks | `kind` is folder, playlist or filter. A filter view is a `list` with an expression, and its matches as last worked out in `list_track` |
 | `tag`, `track_tag` | a DJ's own label on tracks | the desktop's proposal, not approved policy (O8). Two names equal under the fold's tables alone (case, accents, width: step 2 of [sort-key.md](sort-key.md#the-fold-in-order), no article dropped and no number rewritten) are one tag: the writer refuses the second. "The Warmup" and "Warmup", "Set 01" and "Set 1", are two tags. Two libraries' such names are joined, not refused |
-| `device` | a controller or computer this library has met | a controller's uid is derived from its factory values ([units.md](units.md#a-controllers-uid)); no address or serial is stored |
+| `device` | a controller or computer this library has met | a controller's uid is derived from its factory values ([units.md](units.md#a-players-uid)); no address or serial is stored |
 | `session` | one sitting at the decks | |
 | `play` | a track played in a session, and how | |
 | `note` | a note on a track, session, play or list | |

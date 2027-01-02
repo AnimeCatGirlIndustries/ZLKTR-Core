@@ -94,4 +94,4 @@ and out of order. `peer.zig` runs a session against a server of values.
 
 | Open | Settled by |
 |---|---|
-| exFAT keeps a time to 10 ms, which `Opened` does not carry | the first program that has to tell two files of one length written in one second ([deck-transport.md](deck-transport.md)) |
+| exFAT keeps a time to 10 ms, which `Opened` does not carry | the first program that has to tell two files of one length written in one second ([the track cache](track-cache.md#the-key)) |

@@ -1,73 +1,123 @@
 # zlktr-core: documentation
 
-Start with the [development guide](plan.md). The pure module owns portable state and real-time primitives. MP3 decoding lives in a separate module that links C.
+Core is what a player's program and a desktop's share: portable state and rules with no I/O, in one module, and MP3
+decoding in another that links C. What the application means by a word and how it behaves is defined in the umbrella's
+[docs/specs](../../docs/specs/README.md); the pages here say how Core does it.
 
 | You want | Go to |
 |---|---|
-| How the pieces fit, and how the main mechanisms work | [architecture.md](architecture.md) |
-| What belongs here, the rules the code is held to, the layout, the builds | [design.md](design.md) |
-| Consumer constraints | [requirements.md](requirements.md) |
-| Unresolved format decisions | [open.md](open.md) |
-| The order of work, and what is built | [plan.md](plan.md) |
-| The review of the data model, its state machines and its effects, here and in the deck | [review.md](review.md) |
-| Where a number is declared, and which numbers may be | [spec/constants.md](spec/constants.md) |
-| Frames, time, musical time, tempo, colour, identities | [spec/units.md](spec/units.md) |
-| Waveforms, a track's grid and points, refusals | [spec/model.md](spec/model.md) |
-| Time signatures, clocks and the board they are shared on, who is master, and the audio clock against the processor's | [spec/timing.md](spec/timing.md) |
-| What identifies a file's audio | [spec/audio-key.md](spec/audio-key.md) |
-| A pack: an entry's bytes, its check and its place, for what can be made again from a track's sound | [spec/pack.md](spec/pack.md) |
-| An audio file's tags: where they are, Serato's objects in them | [spec/tags.md](spec/tags.md) |
-| A file's facts read for a list, and a scan that is held in memory | [spec/import.md](spec/import.md) |
-| Serato's beat grid and cues and loops, decoded | [spec/serato.md](spec/serato.md) |
-| A deck's model: its state, what it is sent, an event applied, a block's step and what a block leaves; its cues and its loops, the plan across the projects (proposed) | [spec/deck.md](spec/deck.md) |
-| Reverse, rev slip, instant start, search, track search, the tracks in memory and the prepare playlists (proposed) | [spec/deck-transport.md](spec/deck-transport.md) |
-| The library, the one place for it: when two files hold the same audio, which drive it is, how much of it is here, what the owner has answered, the open questions and the order of work (proposed) | [spec/library.md](spec/library.md) |
-| Files, tracks, songs and lists: what each is, how a list plays, a reference to a track, a drive with no library (proposed) | [spec/tracks.md](spec/tracks.md) |
-| The scan: what is compared and opened, what moved or is gone, files copied to a drive, a library made on one (proposed) | [spec/scan.md](spec/scan.md) |
-| The track cache: one entry a track, who holds it, what is read first and when it is released (proposed) | [spec/track-cache.md](spec/track-cache.md) |
-| A track's points as the library keeps them: a place that comes back to the single sample, the file's and a person's, the order of hot cues, stored cue points, a start and an end (proposed) | [spec/points.md](spec/points.md) |
-| Samplers as a profile keeps them: a bank of eight places, each an audio file with how it is played, what names one, and what it takes of memory (proposed) | [spec/samplers.md](spec/samplers.md) |
-| The sizes of a track's waveform: which are kept, which each place draws, and where they lie (proposed) | [spec/waveform-sizes.md](spec/waveform-sizes.md) |
-| A track's spectrogram: what it holds, how it is packed, and when it is made (proposed) | [spec/spectrogram.md](spec/spectrogram.md) |
-| Audio served already in a deck's page form: the form, what a deck and a desktop do with it (the desktop's serving and a deck's byte path built) | [spec/audio-form.md](spec/audio-form.md) |
-| A drive's `deck.conf`: the form of a configuration file | [spec/config-file.md](spec/config-file.md) |
-| The ring and the published value; lifetimes; what a hot path may call | [spec/realtime.md](spec/realtime.md) |
-| What a device says of itself to another: decks, clocks, channels | [spec/device-state.md](spec/device-state.md) |
-| Records, 9P and the device tree: the rules | [spec/wire.md](spec/wire.md) |
-| The tree a device serves: its files, `ctl`, `events`, `query`, sending files | [spec/tree.md](spec/tree.md) |
-| The 9P2000 codec, pairing and the two connection machines: what they promise | [spec/ninep.md](spec/ninep.md) |
-| A device's `ctl` commands parsed and written: `played` | [spec/ctl.md](spec/ctl.md) |
-| What counts as a play, its report to the device that holds the file, and what that device keeps | [spec/plays.md](spec/plays.md) |
-| 9P between the programs: the client's design, its steps and what is measured | [ninep-plan.md](ninep-plan.md) |
-| Finding a 9P peer: multicast discovery, service announcements and remaining work | [spec/discovery.md](spec/discovery.md), [plan.md](plan.md#discovery-and-multicast) |
-| The shared mDNS codec: records, classes, sections, bounds and caller-owned storage | [spec/mdns.md](spec/mdns.md) |
-| The library database's tables, and what they mean (proposed) | [spec/tables.md](spec/tables.md), [spec/schema.sql](spec/schema.sql) |
-| The database module: what the deck holds its API to (proposed) | [spec/schema.md](spec/schema.md) |
-| How text is folded to a key that sorts | [spec/sort-key.md](spec/sort-key.md) |
-| The settings a DJ chooses, one table for every program | [spec/settings.md](spec/settings.md) |
-| Where settings live: the file in a drive's dot folder, a player's own file, the chosen drive, applying and saving (proposed) | [spec/settings-store.md](spec/settings-store.md) |
-| The interface's state and its inputs, built for the menu, the browser, the decks' panels, the pairing box, a question's box, a tool's progress, the selection and a keyboard's keys; the on-screen keyboard (proposed) | [spec/ui.md](spec/ui.md) |
-| The audit of the interface, settings, drawing, links and lights across the projects, and the order of work from it (proposed) | [ui-audit.md](ui-audit.md), [ui-plan.md](ui-plan.md) |
-| What is ours on a drive; a track's artwork for a jog | [spec/drive.md](spec/drive.md) |
-| Text held in a value; a browser's row and page and a socket's drive in words | [spec/browser.md](spec/browser.md) |
-| The track store: a library's tracks as an Arrow file, a column a field. Its form and its first columns are built | [spec/store.md](spec/store.md) |
-| Profiles: a drive, alone or tied to a desktop; its lists, how they are changed from both sides and kept alike (proposed) | [spec/profiles.md](spec/profiles.md) |
-| Proposed device keys, a drive's access key, and visit records | [spec/device-keys.md](spec/device-keys.md) |
+| How the parts fit | [architecture.md](architecture.md) |
+| What belongs here, the rules the code is held to, the source's layout, the builds | [design.md](design.md) |
+| What the programs that use it need of it | [requirements.md](requirements.md) |
+| What is built and what is next | [plan.md](plan.md), and for the interface [ui-plan.md](ui-plan.md) with [its audit](ui-audit.md) |
+| What is not decided | [open.md](open.md) |
+| How the data model can fail | [review.md](review.md) |
+
+A page is **built** or **proposed**. Those marked below are proposed, and no program has them yet.
+
+## Values every part uses
+
+| Page | Is about |
+|---|---|
+| [constants.md](spec/constants.md) | where a number is declared, and which may be |
+| [units.md](spec/units.md) | frames, time, musical time, tempo, colour, identities |
+| [model.md](spec/model.md) | waveforms, a track's grid and points, refusals |
+| [timing.md](spec/timing.md) | time signatures, clocks, the audio's clock against the processor's, and who is master |
+| [text.md](spec/text.md) | text held in a value |
+| [sort-key.md](spec/sort-key.md) | text folded to a key that sorts |
+| [realtime.md](spec/realtime.md) | the ring and the published value, lifetimes, what a hot path may call |
+
+## A deck
+
+| Page | Is about |
+|---|---|
+| [deck.md](spec/deck.md) | the model: its state, what it is sent, the move, what is kept up, a track's end |
+| [deck-step.md](spec/deck-step.md) | a block's step: the motor, direction, instant start |
+| [deck-tempo.md](spec/deck-tempo.md) | the tempo, its range and its reset |
+| [deck-points.md](spec/deck-points.md) | the cue point, hot cues, the pads, quantize |
+| [deck-loops.md](spec/deck-loops.md) | loops, stored loops, a jump of beats |
+| [deck-slip.md](spec/deck-slip.md) | slip and a rev slip |
+| [deck-search.md](spec/deck-search.md) | search |
+| [deck-emergency-loop.md](spec/deck-emergency-loop.md) | a track that can no longer be read |
+| [deck-lights.md](spec/deck-lights.md) | what is shown of a deck, and its lights |
+| [deck-rest.md](spec/deck-rest.md) | another track, a strip touched, key lock and more (proposed) |
+| [marks.md](spec/marks.md) | a track's points and grid on a deck |
+| [jog.md](spec/jog.md) | the jog: its tracker and its platter |
+| [control.md](spec/control.md) | what a deck's controls mean |
+| [sinc.md](spec/sinc.md) | a deck's sound at any speed |
+
+## Audio files and what is made from them
+
+| Page | Is about |
+|---|---|
+| [audio.md](spec/audio.md) | a file's container read: which audio it has and where |
+| [decoders.md](spec/decoders.md) | its audio decoded |
+| [aac.md](spec/aac.md) | AAC (proposed) |
+| [audio-key.md](spec/audio-key.md) | what identifies a file's audio |
+| [tags.md](spec/tags.md), [serato.md](spec/serato.md) | a file's tags, and Serato's objects in them |
+| [import.md](spec/import.md) | a file's facts, for a list |
+| [convert.md](spec/convert.md), [audio-form.md](spec/audio-form.md) | a file converted for a player, and the form it has |
+| [waveform.md](spec/waveform.md), [waveform-sizes.md](spec/waveform-sizes.md) | a waveform's making, and its sizes |
+| [spectrogram.md](spec/spectrogram.md) | a track's spectrogram (proposed) |
+| [pack.md](spec/pack.md) | the file that keeps what was made from a track's sound |
+| [reference/serato-library.md](reference/serato-library.md) | the library that Serato keeps on a drive |
+
+## Files, tracks and lists
+
+| Page | Is about |
+|---|---|
+| [files.md](spec/files.md) | a file's path, its operations and its answers |
+| [listing.md](spec/listing.md), [folder-order.md](spec/folder-order.md) | a folder's names, and the order a player's folder is to have (proposed) |
+| [browser.md](spec/browser.md) | a browser's page |
+| [drive.md](spec/drive.md) | what is kept on a drive |
+| [list.md](spec/list.md) | a list of tracks, as a value |
+| [prepare-playlists.md](spec/prepare-playlists.md) | the list a deck follows, and the prepare playlists (proposed) |
+| [profiles.md](spec/profiles.md) | a drive, alone or tied to a desktop, and its lists. The list and its edits are built |
+| [tracks.md](spec/tracks.md) | files, tracks, songs, lists and a reference to a track. The reference is built |
+| [points.md](spec/points.md), [samplers.md](spec/samplers.md) | a track's points as the library keeps them, and samplers (proposed) |
+| [plays.md](spec/plays.md) | what counts as a play, and its report |
+| [library.md](spec/library.md), [scan.md](spec/scan.md) | the library, and the scan that fills it (proposed) |
+| [tables.md](spec/tables.md), [schema.md](spec/schema.md), [schema.sql](spec/schema.sql) | the library's tables and its database (proposed) |
+| [store.md](spec/store.md) | the library's tracks as one file, a column a field: its form and its first columns are built |
+| [track-cache.md](spec/track-cache.md), [shuttle.md](spec/shuttle.md) | the tracks in memory, and one order for a link's reads and writes (proposed) |
+
+## Between machines
+
+| Page | Is about |
+|---|---|
+| [discovery.md](spec/discovery.md), [mdns.md](spec/mdns.md) | machines found on a network, and the codec for it |
+| [discovery-rest.md](spec/discovery-rest.md) | what of discovery is not built (proposed) |
+| [ninep.md](spec/ninep.md) | 9P's messages |
+| [opening.md](spec/opening.md), [pairing.md](spec/pairing.md) | a connection's opening, and two machines paired |
+| [link.md](spec/link.md) | a connection and its seal |
+| [ninep-client.md](spec/ninep-client.md), [ninep-server.md](spec/ninep-server.md) | its two ends |
+| [reach.md](spec/reach.md), [peer-files.md](spec/peer-files.md) | a machine reached, and its files as a volume's |
+| [records.md](spec/records.md) | a value as bytes |
+| [tree.md](spec/tree.md), [tree-rest.md](spec/tree-rest.md) | the files a machine serves, and those still to serve (proposed) |
+| [ctl.md](spec/ctl.md) | commands sent to a machine |
+| [device-state.md](spec/device-state.md) | what a machine says of itself (proposed) |
+| [device-keys.md](spec/device-keys.md), [venue-key.md](spec/venue-key.md) | keys for machines, drives and venues (proposed) |
+| [reference/connection-timings.md](reference/connection-timings.md) | what a connection was measured to take |
+
+## Settings and the screen
+
+| Page | Is about |
+|---|---|
+| [settings.md](spec/settings.md) | the settings' table |
+| [config-file.md](spec/config-file.md) | a configuration file, read and written |
+| [settings-store.md](spec/settings-store.md) | where settings are kept, and which are in force |
+| [ui.md](spec/ui.md) | the interface's model |
+| [scene.md](spec/scene.md), [draw.md](spec/draw.md) | what is on a screen, and the drawing of it |
 
 ## Words
 
+The application's words are the [glossary](../../docs/specs/glossary.md)'s. These are this code's:
+
 | Word | Means |
 |---|---|
-| Consumer | a program that imports this library: the deck program or desktop |
-| Device | in the code and on the wire, a controller or a computer taking part. In the browser and in [profiles](spec/profiles.md), a drive or a shared library |
-| Library | a set of audio files and the one database describing them: a drive, or a computer's own |
-| Item | what a deck loads: a stem set (a plain file is a set of one) or a deck program |
-| Format fact | a number true of what is stored or sent, the same on every device |
-| Machine fact | a number true of one device: its decks, lanes, rate, queues |
-| Hot path | code that runs once an audio block or once a frame, and everything it calls |
-| View | a value whose slices are borrowed from someone else's memory |
-| Provisional | written to a decision that is still open; [open.md](open.md) names it |
-
-## Rules for these documents
-
-Write each contract once and link to it. Keep open questions beside the contract.
+| A consumer | a program that imports this library |
+| A format fact | a number that is true of what is stored or sent, and the same on every machine |
+| A machine fact | a number that is true of one machine: its decks, its rate, its queues |
+| A hot path | code that runs once an audio block or once a frame, and everything it calls |
+| A view | a value whose slices are borrowed from someone else's memory |
+| Provisional | written to a decision that is open |

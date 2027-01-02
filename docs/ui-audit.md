@@ -13,7 +13,7 @@ is built only where its row says so.
 
 Sources at Core 5acd608, ZLKTR-XZ d0b7fb9, ZLKTR-Desktop 29d4d1d, the kernel project at
 e4635dd (its link specification, driver and board tree) and the emulator at e999a34; the
-library's spec (`spec/library.md`, proposed) and the deck's transport (`spec/deck-transport.md`, proposed), both Core's;
+library's spec (`spec/library.md`, proposed) and the deck's transport (proposed), both Core's;
 and ZLKTR-XZ's foundation plan. The controllers' behaviour is stated from the analysis of their firmware, as ZLKTR-XZ's
 `links.md` and the kernel project's link specification record it. Every finding was read
 at those commits, and its lines are theirs. Nothing was built or run for it, on a host,
