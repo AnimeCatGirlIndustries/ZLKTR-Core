@@ -103,7 +103,7 @@ Steps 1 to 3 add no feature. They leave one holder of each state, so that settin
 computer's clock ([the emulator's](../../docs/development/emulator.md)).
 
 Every row was read in the source of the deck program at 536d8fad, the desktop at 4d5075e1 and Core at 6a6e4e6d, and not seen in a run. What the steps wait for of the owner is open in [settings-store.md](spec/settings-store.md#open) (steps 2 and 6) and
-[ui-rest.md](spec/ui-rest.md#open) (the keys, a refused press). Steps 1 and 3 wait for none of it but for a refused press.
+[ui-rest.md](spec/ui-rest.md#open) (the keys). Steps 1 and 3 wait for none of it.
 
 ### Step 0: looked at on the unit
 
@@ -119,7 +119,7 @@ firmware and have not been looked at. With it, a press of USB STOP and TRACK MAR
 | The jog's frames in a tick, the blinks of PLAY, CUE and LOOP IN, the jog's counts and limits (`config.zig`), and the defaults of `jog.display` and `mixer.*` (Core's `settings.zig`) are argued from another program | argued from the hardware, seen on the unit, or said to be choices | the docs check |
 | A reply's sequence is followed by its reader and again by Core's tracker; a record's length is checked twice | the reader says a gap with the record. One check | the links' tests |
 | Three lists of effects (the step's, the machine's, a volume's) are added to unchecked: one more than a list holds ends the program | a bound checked when compiled, for each input | the step's tests |
-| A load, an eject or a network request refused by a full ring is counted and lost. A browse is told. So will an eject be that is asked for by a key kept up | each refusal is an input | the step's tests |
+| A load, an eject or a network request refused by a full ring is counted and lost. A browse is told. So is an eject asked for by a key kept up | each refusal is an input | the step's tests |
 | Stacks and `io_uring` rings are there and not locked, as memory is locked once before any thread | each stack locked after it is touched | a start's tests |
 | The rings' sizes and waits of the decks', the starting and the drawing threads are outside `config.zig`; `prove_within_ms` restates Core's `code_life_ns` | in the one place, and derived | none |
 | A watch timer of 32.5 ms finds, some 31 times a second, that frames were shown | judged at the main beat from the count of frames | the display area |
@@ -156,7 +156,7 @@ Built: one model, its inputs, its effects and its step for the menu, the browser
 | No program asks [a question](spec/question.md) | the player's first | its tests; the display area |
 | A row is a folder, a file, a drive or a desktop | [pages that are not files](spec/ui-rest.md#pages-that-are-not-files), and a row's three cells, with the first such page | Core's tests; the drive area |
 | Two threads copy the browser's page, and one needs its summary alone | the disk thread publishes the summary beside it | the drive area |
-| A refused press is not shown | `deck_refused` on that deck's panel, if [decided so](spec/ui-rest.md#open) | Core's tests; the display area |
+| A refused press is not shown | a short word on that deck, by [`deck_refused`](spec/ui-rest.md#inputs) | Core's tests; the display area |
 
 ### Step 4: a pointer and a keyboard
 
@@ -188,7 +188,7 @@ The kernel, the emulator, Core and `zlktr-xz`. The kernel's part is one landing 
 | MIDI, REKORDBOX, TAG LIST and INFO are dark, as no definition gives them a meaning | their meanings. The twelve key lights cannot dim as they are wired | |
 | The mixer's and the jog's frames have fields sent as they were recorded | each field that the firmware reads from a setting or a stated default, the rest zero | the links' tests |
 | Each jog is sent four frames a tick, 400 a second, whatever its deck does. By the firmware's analysis no microcontroller has a limit of time on its host, a jog drops a frame whose sequence is the last one's, and the driver repeats the frame that stands | a frame when its view changed or a part is owed. The rate while playing by a look at the display | frames a second before and after; the unit |
-| The power microcontroller, which reads the decks' controls too, is `erp` in every identifier. The prose of the kernel, the emulator and the loader calls it the power controller, and so does the name of the kernel's `power-controller.md` | the power microcontroller, [the glossary's](../../docs/specs/glossary.md) word, described once as the decks' and the power's | the docs check |
+| The erp microcontroller is `erp` in every identifier. The prose of the kernel, the emulator and the loader calls it the power controller, and so does the name of the kernel's `power-controller.md` | the erp microcontroller, [the glossary's](../../docs/specs/glossary.md) word | the docs check |
 | `OutputsState`, `os/power.zig`, `erp_second_key_byte`, `jog_mode`; the emulator's `mcu-panel` | the mute's release, `os/reboot.zig`, `standby_key_byte`, `vinyl_key`; `mcu-panel-update`, as the kernel has it | compiling |
 
 ### Step 7: a frame when something changed
@@ -218,10 +218,10 @@ The kernel, the emulator, Core and `zlktr-xz`. The kernel's part is one landing 
 |---|---|
 | The player's screen and the jog's display each make their own view of a deck, at two times: one view | the deck's |
 | A path in the browser, an interface's name and the supervisor's texts are bare arrays and lengths, where `text.Text` is the type | the deck's, for the path; nobody's for the rest |
-| The mixer's and the jogs' transfers run without a pause, 2,231 and 1,548 to 1,672 a second, and the power microcontroller is polled every 2 ms as another program did | the kernel's task `mculink.gated-pace`: the microcontrollers' own ticks, and what a key's delay may be |
+| The mixer's and the jogs' transfers run without a pause, 2,231 and 1,548 to 1,672 a second, and the erp microcontroller is polled every 2 ms as another program did | the kernel's task `mculink.gated-pace`: the microcontrollers' own ticks, and what a key's delay may be |
 | A frame that replaces one still waiting, where the node sends every frame in order | the kernel's task `mculink.write-replace`, with the deck's work |
 | A wake from a dark screen | the standby design |
-| The two seconds of a USB STOP key run on when the power microcontroller stops, or is reset, with the key down and its bus still at work: a failed reply is only counted, and the program is told nothing. So a drive can be let go by a key that nobody holds | the kernel's next key: its driver is to say `not_answering` after 25 failed replies running, which will end the two seconds as the deck program stands. Then a case of the far area, and `links.md` of `zlktr-xz`, "One read: a record" |
+| The two seconds of a USB STOP key run on when the erp microcontroller stops, or is reset, with the key down and its bus still at work: a failed reply is only counted, and the program is told nothing. So a drive can be let go by a key that nobody holds | the kernel's next key: its driver is to say `not_answering` after 25 failed replies running, which will end the two seconds as the deck program stands. Then a case of the far area, and `links.md` of `zlktr-xz`, "One read: a record" |
 | `.zlktr`, its database, its `incoming/`, `drive.conf` and the drive's log: [a proposed layout](spec/drive.md), which no program makes, and only the store's, the packs' and a list's forms in code | the library's |
 | A save's place among a drive's transfers | [the shuttle](spec/shuttle.md) |
 | The emulator's jog and the harness that runs the microcontroller's own routines, in `xz-emu`, agree on a reply. Sensing and the display are not compared, and which of the two the deck's tests take is not said | the emulator's |

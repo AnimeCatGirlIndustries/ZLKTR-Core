@@ -274,7 +274,7 @@ Nothing is built. What is to hold it:
 | The chosen drive pulled, the settings in force stay, with another drive in or none. The other way is that the other drive's file applies | the owner |
 | The waits, 1 s after the last change and 5 s after the first. No person is ever asked whether to save. Writing at each change would be twenty saves for one turn of a control | the owner |
 | Brightness and the pointer's speed go with the DJ's drive, and are not kept for one player | the owner |
-| How far brightness reaches: the panel continuously, the jogs' displays in five levels, the lights in two | the owner, after the trial on the unit that gives the lowest value that reads, the curve and the default |
+| Decided: the display, the jogs' displays and the lights each have a brightness, set in the menu. Open are the display's lowest value that reads, its curve and its default | a trial on the unit, and the owner |
 | A player makes `.zlktr/` on a drive that nobody prepared, at the first change made while it is chosen. The other way is that a player saves only to a drive that a desktop prepared | the owner |
 | A file too long is never written over, and nothing is saved to that drive until it is put right. The other way is that it is replaced at the next change | the owner |
 | The mixer's seven kept on the player while the mixer is locked, and that a profile's come in force while a microphone is open | the owner |

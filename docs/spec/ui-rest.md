@@ -21,7 +21,7 @@ What is designed for [the interface's state](ui.md) and not built. Each part joi
 | `place` | a pointer at a place in the view | a program whose window system owns the cursor. It sends this and never `motion` |
 | `device`, a keyboard | present or gone | the program's watch of its devices |
 | `row` | a row that a deck changed itself, with its deck and value (QUANTIZE, TEMPO RANGE) | the caller, from that deck's report as it reads it |
-| `deck_refused` | a press that a deck's state refused, with the deck and [its reason](deck.md), which the model shows on that deck's panel for `ui.refusal_ms` (1,000, a first value) | the caller |
+| `deck_refused` | a press that a deck's state refused, with the deck and [its reason](deck.md), which is shown as a short word on that deck, drawn as [the design](../../../docs/design/elements.md#a-banner) has it, for `ui.refusal_ms` (1,000, a first value) | the caller |
 | `tick` at a time | at or after the time that `tick_at` says, and none while it says none | the caller |
 | `store`, handed in by name | the settings store's state and, when a chosen drive brought a file, its values and its generation ([settings-store.md](settings-store.md)) | the store's keeper |
 
@@ -241,7 +241,6 @@ By tests, written first:
 | Open | Decides it |
 |---|---|
 | The keys of [the table above](#keys) and of [the one built](ui.md#keys), but for those of the views, the objects, `back`, `home`, a player's `search`, `profile` and `profile_next`, which are decided: they are first values, and a key outside the tables does nothing, whatever a keyboard has. The other way is the owner's own rows | the owner |
-| A press that a deck's state refuses, shown on that deck's panel with the reason, for `ui.refusal_ms`. The other way is that it is counted by its reason and not shown | the owner |
 | The names of a deck's controls are a player's map of its bytes today. A key for one waits for them in this library | the deck's plan |
 | No text field exists yet. The first is the library's search. Until then the field and the keyboard are checked by Core's tests and by a picture of a field made for the test | the prepared drive, in the library's order of work ([library.md](library.md#9-order-of-work)) |
 | One keyboard layout: which characters a key makes is the program's, and a player has only a US layout until a setting names another | a row, when a second layout is wanted |
