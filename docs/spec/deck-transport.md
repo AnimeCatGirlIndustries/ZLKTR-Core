@@ -30,7 +30,7 @@ Decided. `SHIFT` is the deck's own, as it holds it.
 | Key | Does |
 |---|---|
 | REV | [Reverse](#reverse), latched: a press turns it on, the next off |
-| SHIFT + REV; REV with SLIP on | [Rev slip](#rev-slip): heard the other way while REV is held |
+| SHIFT + REV; REV with SLIP on, on a deck that plays forward | [Rev slip](#rev-slip): heard the other way while REV is held |
 | SLIP | Slip, latched, as built ([deck.md](deck.md), "Slip") |
 | SHIFT + SLIP | [Instant start](#instant-start), latched |
 | SEARCH back, forward | [Search](#search): a tap jumps, a hold scans |
@@ -68,10 +68,11 @@ than 8 s.
 
 Decided, and built in Core's model: while REV is held the deck is heard the
 other way from where it was, and the place underneath runs on as slip's
-does. At the release the deck is at the place underneath. With SHIFT it is
-so whatever the SLIP level; without, on a deck that plays forward with SLIP
-on. It is a hold of its own, and no count of beats or time bounds it. Its rules are in [deck.md](deck.md),
-"Rev slip"; zlktr-xz sends the key.
+does. At the release the deck is at the place underneath, unless something
+else of slip still holds it away. With SHIFT it is so whatever the SLIP
+level; without, on a deck that plays forward with SLIP on. It is a hold of
+its own, and no count of beats or time bounds it. Its rules are in
+[deck.md](deck.md), "Rev slip"; zlktr-xz sends the key.
 
 ## Instant start
 

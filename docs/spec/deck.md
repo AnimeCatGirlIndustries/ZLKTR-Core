@@ -160,6 +160,7 @@ the deck's and are not in it, having none yet.
 | `range` | the tempo's range: its place in `control.tempo.ranges_ppm`, the settings row's value |
 | `slip_on`, `instant`, `quantize`, `shift`, `pads` | the deck's levels and what its pads do. SHIFT is read by a program's trace of the deck's state |
 | `reverse` | the deck's direction: true in reverse. A rev slip does not change it |
+| `rev_slip` | a rev slip is held ([Rev slip](#rev-slip)): for REV's light, its first reader, which is not built |
 
 An empty deck's view is its levels and its tempo, and nothing of a track. The view is 60
 bytes at zlktr-xz's numbers.
@@ -605,6 +606,7 @@ had it played on, on the beat it would have been on.
 | A loop | the deck begins to loop, playing, with SLIP on: OUT, a loop of beats, 4 BEAT, IN held, RELOOP into the loop set, at once or on its beat | the deck no longer loops, however it left: RELOOP/EXIT, the loop's own length asked again, a hot cue outside it |
 | A hot cue's pad | pressed for a point set, on a playing deck with SLIP on: the deck goes to the point as without slip, at once or on its beat, and plays on from it | that pad let go; a jump still waiting for its beat is not made |
 | A SLIP LOOP pad: a length as a BEAT LOOP pad's | pressed on a playing deck, whatever SLIP is: a loop of that many beats from where the deck is, as a BEAT LOOP pad makes it, and never the loop left because its length is asked again | that pad let go: the deck leaves the loop, which stays set. A pad pressed while another holds has the hold, and only its own let-go ends it |
+| REV | pressed on a playing deck, with SHIFT, or with SLIP on and the direction forward: [Rev slip](#rev-slip) | REV let go |
 
 - **The place underneath** (`Playing.slip`) is where the deck was when the first of them
   began. Each block it goes on by the motor's step, the mean of the block's first and

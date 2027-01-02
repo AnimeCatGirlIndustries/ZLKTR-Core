@@ -611,7 +611,8 @@ pub fn Of(comptime d: Description) type {
             slip_on: bool = false,
             /// The deck's direction is reverse.
             reverse: bool = false,
-            /// A rev slip is held: a playing deck is heard the other way from its direction.
+            /// A rev slip is held: a playing deck is heard the other way from its motor, unless a
+            /// hand or a scan has it.
             rev_slip: bool = false,
             /// Instant start is on.
             instant: bool = false,
@@ -6430,6 +6431,31 @@ test "REV with SLIP on turns the direction of a deck in reverse, one that does n
     // with SHIFT it is rev slip on a deck in reverse too
     const held = revSlipDown(back).deck;
     try testing.expect(held.reverse and held.holds.on(.rev_slip));
+}
+
+test "REV with SLIP on goes by the deck's direction while its motor still turns to it: in reverse it turns forward, forward it is rev slip, the direction forward at the let-go" {
+    var deck = told(play(longTrack()).deck, .slip);
+    deck.track.loaded.at = .{ .frame = 8000 };
+    _ = renderBlocks(&deck, 1);
+    deck.times = .{ .start_ms = 50, .brake_ms = 50, .lift_ms = deck.times.lift_ms };
+    // the direction reverse, the motor forward still
+    deck.reverse = true;
+    _ = renderBlocks(&deck, 1);
+    try testing.expect(deck.track.loaded.motor > 0);
+    const forward = told(deck, .reverse);
+    try testing.expect(!forward.reverse and !forward.holds.on(.rev_slip));
+    // the direction forward, the motor going back still
+    _ = renderBlocks(&deck, 60);
+    try testing.expectEqual(-unit, deck.track.loaded.motor);
+    deck.reverse = false;
+    _ = renderBlocks(&deck, 1);
+    try testing.expect(deck.track.loaded.motor < 0);
+    deck = told(deck, .reverse);
+    try testing.expect(!deck.reverse and deck.holds.on(.rev_slip));
+    deck = revSlipUp(deck).deck;
+    _ = renderBlocks(&deck, 60);
+    try testing.expect(!deck.reverse);
+    try testing.expectEqual(unit, deck.track.loaded.motor);
 }
 
 test "rev slip is refused on a deck that does not play, one a key sounds from a point, and an empty one; REV alone with SHIFT up is the direction; released ends a rev slip" {
