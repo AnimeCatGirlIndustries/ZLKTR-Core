@@ -29,7 +29,7 @@ drive holds. This one is a secret on the drive, and whoever holds the drive, or 
 
 | | A drive that is not tied | A tied drive |
 |---|---|---|
-| Who begins | a person on the player picks the desktop from those [found](discovery.md). Putting the drive in sends nothing | the player, when the drive's profile is chosen and its desktop is on the network |
+| Who begins | a person on the player picks the desktop from those [found](discovery.md). While that page is up its rows keep their places: a new one comes at the end, and one that is gone stays, says so and takes nothing, so a press never lands on another than the one it was aimed at. Putting the drive in sends nothing | the player, when the drive's profile is chosen and its desktop is on the network |
 | The key | is made in the player, if the drive has none, and written to it before anything is sent. Until [the drive can take it](profiles.md#what-is-on-the-drive) the player says that it waits for the drive, and leaving that page drops the request with nothing sent. A drive that cannot be written cannot be tied, and the player says so | is on the drive |
 | Both screens show | six digits, the same on both | no digits: each end checks the other's signature |
 | The person at the desktop | compares the digits and clicks Enable, for a new profile or for any it has. Beside one that has a drive it says that the old drive stops | clicks Enable, one click |

@@ -308,9 +308,8 @@ files.md. Still to change:
 - A file in the form already, put among a library's own files, is served as it is, so its
   mark is of the source it was first made of. Agreed with the library, for its scan: the row
   made of such a file takes the rate and the frames from the mark, so that row and mark are
-  equal as a deck requires, and everything else from the file as it lies; the audio key is
-  of its own `data`, unless whoever made the file from a known source wrote the row, whose
-  key is then the source's. Whoever plays such a row by its WAV header, the desktop's own
+  equal as a deck requires (an MP3's frames are [what one frame of it says](library.md#1-when-two-files-hold-the-same-audio), and are not asked to be), and the audio key is its source's, once the mark carries it
+  ([a converted file](scan.md#a-converted-file)). Whoever plays such a row by its WAV header, the desktop's own
   player included, maps positions between the row's rate and 44,100 Hz.
 - What a mark's version is compared with, agreed by the library and the deck: with no row's version and no qid's, for any file. A row's
   version is compared with the qid's; a mark, whole, with the mark of the pages already held. Row

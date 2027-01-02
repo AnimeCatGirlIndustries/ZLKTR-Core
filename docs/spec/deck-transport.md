@@ -329,7 +329,7 @@ converts ahead for it is handed; not where it is stored.
 | `uid` | the list's own, 64 random bits. Two copies of a drive have the same list, each with changes of its own ([profiles.md](profiles.md#a-tied-profile)) |
 | `revision` | a count and 64 random bits, another after every change to the list. Compared for "the same or not" |
 | `entries` | in play order, at most 500, whose paths together are at most 64 KiB, whichever fills first: about 130 bytes an entry on average, for its path and that of the drive's own copy where it has one. Both a choice, not a measurement, and to be named in the constants. An add that does not fit is refused whole, so half an album is never added |
-| An entry | its uid, its place's id, a title and an artist to show, and the drive's own copy where it names one ([an entry](profiles.md#an-entry)); and its source: volume, path, length, version, and for a track that has a row in its library also the row's uid and, where the row has one, its audio key with its count of frames ([audio-key.md](audio-key.md)). For a file a desktop serves, the volume is the device's uid and the library's in its tree, and the path is the one under that library's `audio/`, its root's name first (`<root>/<path>`, [tree.md](tree.md)), as `played` has them ([ctl.md](ctl.md)). The library's uid is kept with it, so moving a folder does not make it another volume |
+| An entry | its uid, its place's id, a title and an artist to show, and [a reference to a track](tracks.md#a-reference-to-a-track), with the drive's own copy where it names one. For a file a desktop serves, the source is the desktop's library by its uid, and the path is the one under that library's `audio/`, its root's name first (`<root>/<path>`, [tree.md](tree.md)), as `played` has them ([ctl.md](ctl.md)). Moving a folder does not make it another library |
 
 | Question | Answer |
 |---|---|
@@ -346,23 +346,15 @@ converts ahead for it is handed; not where it is stored.
 
 #### Which file an entry means
 
-A path is not what a file is: a root's name freed may be given to another, and
-a play count or a tag written into a file moves its version though the track
-is the same.
+[A reference to a track](tracks.md#a-reference-to-a-track) says which, and what each part of it is for. For an entry with no track's uid, as
+every one is until a library is stored:
 
-| An entry | Is found by |
+| | |
 |---|---|
-| With a row's uid | the uid. Where the library holds no such row, the audio key with its count of frames, if exactly one track there has them. Else the entry is missing. Never by its path, which is only where the file was last: the library's holder gives the path of now. Another version is no change |
-| Without one, served by a desktop | its path, and played only at the version it was added with. Another version is said to be changed |
-| Without one, on a drive | its path and length. Another version alone refuses nothing, since two systems may read one file's time differently ([an entry](profiles.md#an-entry)). Another length is said to be changed |
-| Added without a row, its library having one later | as it was added. The holder may give it the row's uid only while the file has the entry's version: a source replaced, so the revision moves |
+| Served by a desktop, or on a drive | its path and length. Another version alone refuses nothing. Another length is said to be changed |
+| The library has the track later | the holder may give the entry its uid, while the file has the entry's length. The source is then replaced, so the revision moves |
 
-The uid alone is not enough past a sync: where two libraries scanned the same
-audio, the receiver's track takes the sender's uid ([library.md](library.md#7-two-libraries-kept-alike)). An MP3
-has no audio key until its rule is decided, so after such a sync its entry is
-missing, and never another track. Rows need the stored library, which is not
-built: until then every entry is one without a row, and one kept past a
-restart is changed by any tag written into its file, on a drive by one that moves its length.
+So such an entry is changed by a tag that moves the file's length.
 
 #### A deck's list, read by a desktop
 
@@ -373,7 +365,7 @@ of the deck's tree ([tree.md](tree.md#three-kinds-of-file)), under the drive's `
 | | |
 |---|---|
 | Served by | the deck's network thread, from a copy the list's holder publishes: no request reaches the thread that changes the list, or the disk thread |
-| One revision | an open keeps the copy it began with to its clunk, however many reads it takes. The memory for that is set aside at the start, one copy a connection: a second list opened before the first is clunked is refused as busy. A copy at the capacity above is about 215 KiB, worked out: 64 of paths, and 310 bytes an entry: its uid and its place's id 16, the device's and the library's uid 16, length, version and the path's length 14, the row's uid, the key and the frames 24, the own copy's length, version and the path's length 14, the title and the artist with their lengths 226. The layout is not fixed |
+| One revision | an open keeps the copy it began with to its clunk, however many reads it takes. The memory for that is set aside at the start, one copy a connection: a second list opened before the first is clunked is refused as busy. A copy at the capacity above is about 218 KiB, worked out: 64 of paths, and 315 bytes an entry: its uid and its place's id 16, the device's and the library's uid 16, length, version and the path's length 14, the track's uid, the key and its rule's number, the frames and the rate 29, the own copy's length, version and the path's length 14, the title and the artist with their lengths 226. The layout is not fixed |
 | That it moved | the file's qid version moves with the revision, so a `stat` says it without a read. Once the tree has `events`, an event says it and nothing is polled |
 | A lost connection | mended by reading again: nothing is owed, resent or put in order |
 | Changed by the desktop | by asking the deck ([an edit](profiles.md#asking-the-holder)) |

@@ -101,8 +101,8 @@ turns the name into the root's uid as it takes a path, and a store keeps the roo
 below it, as a `file` row does ([tables.md](tables.md)).
 
 Who holds a path of another device's keeps it with the file's version. For a file without a row in the
-library, one found there at another version is said to be changed, never taken for the one that was
-meant. A track with a row is known by its row, not by its path: what writes a tag into its file, a
+library, one found there at another length is said to be changed, never taken for the one that was
+meant ([which file an entry means](deck-transport.md#which-file-an-entry-means)). A track with a row is known by its row, not by its path: what writes a tag into its file, a
 play count among them, moves the version and leaves it the same track. Proposed, with the rows.
 
 ### `ctl`
@@ -115,7 +115,7 @@ One command a line; the write succeeds or fails with the refusal's word.
 | `unload <deck>` | takes the item off |
 | `preview <deck> <library> <track> <frame>` | plays it on the deck's utility lane; refused `heard` on a deck that is heard |
 | `eject <library>` | asked of a library: its decks unloaded, writes flushed, unmounted; succeeds when it may be pulled |
-| `scan <library>` | a job: walk the roots, index what is new, find what is gone ([import.md](import.md#what-a-scan-found)) |
+| `scan <library>` | a job of a desktop's: [the scan](scan.md). A running player scans nothing and refuses it |
 | `commit <library> <name> <hash>` | a file in `incoming/` is whole: verified, synced, moved into place (below). The one way to commit |
 | `cancel <job>` | |
 | `clock <ms>` | the wall time now, from a device that has a clock: the deck has none, and dates its running session from this |
@@ -140,15 +140,15 @@ One request a conversation, as a line of text; the answer is records.
 
 | Request | Answer |
 |---|---|
-| `rows list=<uid> sort=<column> [desc] [hide=played,variations,explicit] [after=<cursor>] [limit=<n>] [q=<prefix>]` | a screen of `Listing`s, the last key examined and whether the range ended. Keyset, as the database is read; no offsets, no totals |
-| `track <uid>` | the `Track`, its stems and files, points, tags, notes, and the tracks of its variation group |
+| `rows list=<uid> sort=<column> [desc] [hide=played,explicit,not_clean,live,not_live] [after=<cursor>] [limit=<n>] [q=<text>]` | a screen of `Listing`s, the last key examined and whether the range ended. Keyset, as the database is read; no offsets, no totals |
+| `track <uid>` | the `Track`, its stems and files, points, tags, notes, and the other tracks of its song |
 | `lists` | the tree: folders, playlists, filter views |
 | `waveforms <uid>...` | the row waveform of each |
 | `sessions [after=<cursor>]` | sessions, newest first |
 | `plays session=<uid>` or `plays track=<uid>` | plays in order, each with its timing |
 
-`hide` is what the DJ has switched off ([tables.md](tables.md#hiding)); `q` is a prefix folded
-by the sort key ([sort-key.md](sort-key.md)). On a deck a query is one request to the library's
+`hide` is what the DJ has switched off ([tables.md](tables.md#hiding)); `q` is a text typed, found as
+[a search on the deck](tracks.md#what-is-typed) finds it. One that is not valid UTF-8, or is longer than the 64 bytes held there, is refused. On a deck a query is one request to the library's
 thread, bounded as every query there is; one that would starve a playing deck fails `busy`.
 
 ## The fixed places, defined once

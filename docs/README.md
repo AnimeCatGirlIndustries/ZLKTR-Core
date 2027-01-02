@@ -15,11 +15,13 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | Waveforms, a track's grid and points, refusals | [spec/model.md](spec/model.md) |
 | What identifies a file's audio | [spec/audio-key.md](spec/audio-key.md) |
 | An audio file's tags: where they are, Serato's objects in them | [spec/tags.md](spec/tags.md) |
-| A file's facts read for a list, and what a scan found | [spec/import.md](spec/import.md) |
+| A file's facts read for a list, and a scan that is held in memory | [spec/import.md](spec/import.md) |
 | Serato's beat grid and cues and loops, decoded | [spec/serato.md](spec/serato.md) |
 | A deck's model: its state, what it is sent, an event applied, a block's step and what a block leaves; its cues and its loops, the plan across the projects (proposed) | [spec/deck.md](spec/deck.md) |
 | Reverse, censor, instant start, search, track search, the tracks in memory and the prepare playlists (proposed) | [spec/deck-transport.md](spec/deck-transport.md) |
-| The library, the one place for it: what makes two files one track, which drive it is, how much of it is here, lists, what the owner has answered, the open questions and the order of work (proposed) | [spec/library.md](spec/library.md) |
+| The library, the one place for it: when two files hold the same audio, which drive it is, how much of it is here, what the owner has answered, the open questions and the order of work (proposed) | [spec/library.md](spec/library.md) |
+| Files, tracks, songs and lists: what each is, how a list plays, a reference to a track, a drive with no library (proposed) | [spec/tracks.md](spec/tracks.md) |
+| The scan: what is compared and opened, what moved or is gone, files copied to a drive, a library made on one (proposed) | [spec/scan.md](spec/scan.md) |
 | The track cache: one entry a track, who holds it, what is read first and when it is released (proposed) | [spec/track-cache.md](spec/track-cache.md) |
 | Audio served already in a deck's page form: the form, what a deck and a desktop do with it (the desktop's serving and a deck's byte path built) | [spec/audio-form.md](spec/audio-form.md) |
 | A drive's `deck.conf`: the form of a configuration file | [spec/config-file.md](spec/config-file.md) |

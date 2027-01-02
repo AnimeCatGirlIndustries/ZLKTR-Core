@@ -16,7 +16,7 @@ recommended answer.
 | On a drive | `.zlktr/settings.conf` on the [chosen drive](#the-chosen-drive). No settings file at a drive's root and none on a controller's own storage |
 | Applied at once | a change is in force in the step that takes its input, with no prompt, confirmation or save action |
 | Saved without asking | a change is written to the chosen drive after `constants.settings.save_after_ms` with no further change, and without that wait at an eject, a stop or a standby |
-| The drive's word | the chosen drive's file, or the defaults where it has none, replaces the settings, whatever was changed before. The one exception is that drive's own return after a pull, [below](#the-chosen-drive). After an eject its return is a new choice |
+| The drive's word | the chosen drive's file, or the defaults where it has none, replaces the settings, whatever was changed before. The one exception is that drive's own return, after a pull or an eject, [below](#the-chosen-drive) |
 | Never unasked | a drive is written only after a change made while it is chosen. Being chosen writes nothing |
 | With no drive | the settings in force are kept in memory and changes apply; a start with no drive is the defaults |
 
@@ -75,13 +75,18 @@ carry the generation they were last read under, and the keeper writes only value
 present generation, so a change made before a drive was chosen is never taken for one
 made after.
 
+**The program started again alone is not a start.** The chosen profile, the values in force and those that wait are kept in a file that ends with the
+power, under `/run` on the player. The keeper writes it whole when the choice or a value in force changes, and the next program
+reads it before it looks at a drive. So a program that ends in the middle of a set comes back with the same profile, and keeps a change that is not yet
+on its drive, a row that waits and a drive that was pulled. With that file gone or unreadable it is a start. Where the file lies is the consumer's.
+
 There are two sets of values: the chosen drive's, which the menu shows and a save writes, and those in force. They
 differ only while a row waits.
 
 | A row, when another drive is chosen | Comes in force |
 |---|---|
 | `mixer.*` | when no deck plays, or when a person presses the waiting row in the menu, whose first press puts it in force and steps nothing. They change what the room hears: from -12 dB to 0 is a jump of 12 |
-| `tempo.range`, `vinyl.*` | deck by deck, when that deck does not play: over a load too, before the new track plays. TEMPO RANGE pressed meanwhile wins. What a save writes is the value that waits |
+| `tempo.range`, `vinyl.*`, and [auto play](tracks.md#how-a-list-plays) once it is a setting | deck by deck, when that deck does not play: over a load too, before the new track plays. TEMPO RANGE pressed meanwhile wins, and a press on the waiting row in the menu puts it in force too. Until then what a save writes is the value that waits |
 | every other | at once |
 
 A deck plays while its stream runs and its transport is playing or its `step` is not 0: a hand that turns a paused deck
@@ -96,7 +101,7 @@ that is no deck: a microphone hears them change.
 | a drive is chosen, with no file | the defaults | untouched until the next change, which writes every setting that differs from its default |
 | another is chosen | as above | the old one's owed save is begun at once, as at an eject, and the new one's file is read when that save has ended or failed |
 | the chosen drive leaves, another in or none | kept | nothing is saved until it is back or another is chosen |
-| it is back after a pull | the file's over the defaults, and over those each row that was changed by hand since the last save | such a row is a change like any other and is saved |
+| it is back, after a pull or an eject | the file's over the defaults, and over those each row that was changed by hand since the last save | such a row is a change like any other and is saved |
 | a change | the row's new value, in the same step | saved by the rule below |
 | a file with wrong lines | every right line's value over the defaults, as any file's; the count of wrong lines, and the first of them by number and reason, in the store's state | untouched until the next change. The save then keeps each wrong line as a comment where it stood ([config-file.md](config-file.md)), so what a DJ meant is still there to put right |
 | a file too long | kept; `too_long` in the store's state | never written while that file stands: the store is `failed` until the drive leaves or the file is put right |

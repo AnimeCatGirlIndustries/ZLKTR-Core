@@ -1,9 +1,9 @@
 # The library database: its tables
 
-**Proposed, and not built.** It waits for the owner's answers to
-[the library's questions](library.md#questions-for-the-owner), 9 above all. Two newer proposals
-change parts of it: [import.md](import.md#with-a-store), what a scan keeps, and
-[store.md](store.md), the tracks as a file of columns.
+**Proposed, and not built.** Three newer documents change parts of it, and it follows them where they
+differ: [tracks.md](tracks.md), what a library is made of; [scan.md](scan.md), what a scan keeps; and
+[store.md](store.md), the tracks as a file of columns. What they ask of the tables is
+[below](#to-settle-before-the-tables-are-fixed), and none of it is in [schema.sql](schema.sql) yet.
 
 The definition is [schema.sql](schema.sql), version 1. This says what the tables mean and why they
 have this shape. The module that is to create, open and query the file, and what the deck holds it
@@ -75,8 +75,7 @@ writing a stick allows ([schema.md](schema.md#what-the-decks-stick-costs)):
 A counted play writes its `play` row alone. A track's `play_count`, `last_played_rev` and
 `last_played_ms` are worked out from `play` in a lull or by the desktop (agreed by the
 desktop and the database module, 2026-11-22). Everything else (tracks added, lists,
-tags, filters worked out, rotation, a scan) is written by the desktop, or by the deck only
-when nothing plays. A list changed on a deck ([profiles.md](profiles.md)) is the exception proposed: its `list`
+tags, filters worked out, rotation, a scan) is written by the desktop, or what a scan finds by recovery. A list changed on a deck ([profiles.md](profiles.md)) is the exception proposed: its `list`
 and `list_track` rows are written by [that rule](profiles.md#what-is-on-the-drive), while a set plays too.
 
 A transaction made while playing overwrites blocks already allocated: the file is grown
@@ -125,8 +124,7 @@ holds a uid itself: `note.target`, since a note may arrive before what it is on.
 
 That a stem set's stems are one length is the writer's rule and not a `CHECK`; the deck
 refuses a set that breaks it. A track that two libraries scanned independently has two
-`uid`s and one `audio_key`: sync joins them on stem 0's key and the copy adopts the source's
-`uid` ([library.md](library.md#7-two-libraries-kept-alike)).
+`uid`s and one `audio_key`, and [one rule](tracks.md#the-same-file-met-in-a-second-place) says when they become one.
 
 ## Stored numbers
 
@@ -146,7 +144,10 @@ given another meaning.
 | `NoteTarget` | track 0, session 1, play 2, list 3 |
 | `DeviceKind` | as [`model.device`](../../src/model/device.zig) has it, the one enum of these in code |
 | `Content` | unknown 0, clean 1, explicit 2 |
-| `VariationKind` | original 0, remix 1, edit 2, instrumental 3, acapella 4, stems 5, other 6. The order is the rank's |
+| `TrackField`, a bit each in `edited` | title 0, artist 1, album 2, genre 3, label 4, remixer 5, comment 6, year 7, tempo 8, key 9, gain 10, colour 11, rating 12, explicit 13, version 14, artwork 15, producer 16, live 17, song 18. **Proposed** |
+| `Live` | unknown 0, no 1, yes 2. **Proposed** |
+| `Origin` | a file's tags 0, a person 1. **Proposed** |
+| `FileForm` | as it was made 0, a deck's page form 1. **Proposed** |
 | `Rotation` | cold 0, one to three 1 to 3 |
 | `OnAirBasis` | none 0, fader_up 1, direct 2 (no mixer between the deck and the outputs: a deck that plays is heard). Stored beside `heard_ms`, so that a fuller basis later does not change what an old play meant |
 | `KeyAlgorithm` | ed25519 1. A library with no key stores neither it nor a key |
@@ -179,7 +180,7 @@ or a removed stem crosses as a delete. A list has changed since a peer's rev whe
 | Each transaction is whole on its own | what a row names (file before track, track before point and track_file, list before list_track) is committed in the same transaction or an earlier one, so a reader stopping between any two sees nothing dangling |
 | Its writer is one `rev_writer` row | not a column on every row |
 
-## Tracks, variations, ratings, rotation
+## Tracks, ratings, rotation
 
 | Column | Holds |
 |---|---|
@@ -190,26 +191,10 @@ or a removed stem crosses as a delete. A list has changed since a peer's rev whe
 | `quality` | how good the audio's encoding is (`File.quality`, from stem 0's `file` row at scan; the formula is [below](#numbers)) |
 | `title_key`, `artist_key`, `album_key`, `genre_key` | the sort keys of the four sorted text columns, written with the text ([schema.md](schema.md#sorting-text-a-sort-key)) |
 
-### Variations
+### Songs
 
-a variation is another form of one piece: a remix, a set
-with stems, a clean or an explicit version, an instrumental, the same recording in a better
-or worse encoding. Each is a track of its own, with its own files, points, rating and plays.
-The forms of one piece share a `variation_group`; there is no parent.
-
-| Column | Holds |
-|---|---|
-| `variation_group` | the group's uid; NULL for a track with no variations |
-| `variation_kind` | `VariationKind`. Clean and explicit are not kinds: they are `content` |
-| `variation_label` | what the DJ calls it: "Club Mix", "Radio Edit" |
-| `variation_rank` | its place in its group, 0 first: the member a row stands for when variations are hidden |
-| `variation_pinned` | the DJ chose this member to lead |
-
-**The poorly encoded copy never leads.** The desktop writes the rank whenever a group or a
-file in it changes: a pinned member; then by kind, in the enum's order; then by `quality`,
-best first; then the older `added_ms`. Grouping is the DJ's act, on the desktop, which may
-propose groups and never groups by itself. What hiding selects is
-[below](#hiding).
+The forms of one piece are tracks of one [song](tracks.md#songs), which is for finding. No track leads it: a
+song's tracks are shown with the best `quality` first, then the older.
 
 ### Hiding
 
@@ -221,9 +206,10 @@ table](settings.md) has no such row yet, and no kind that holds a set.
 | Case | Hides | Predicate |
 |---|---|---|
 | `played` | tracks with a counted play in the running session | on the deck, a set held in memory for the session |
-| `variations` | every member of a variation group but the best-ranked one still showing | `variation_rank = 0` |
-| `explicit` | tracks marked explicit: "clean only" | `content <> explicit` |
-| `variations` and `explicit` | a group whose best member is explicit shows its best clean one | not explicit, and no member of its group that is not explicit has a lower rank: one short range of `track_variation` a row |
+| `explicit` | tracks marked explicit | `content <> explicit` |
+| `not_clean` | all but those marked clean: "clean only" | `content = clean` |
+| `live` | tracks marked live | `live <> yes` |
+| `not_live` | all but those marked live: "live only" | `live = yes` |
 
 ### Rotation
 
@@ -273,11 +259,11 @@ view holds an expression ([below](#the-filter-grammar)) and shows what matches.
 insert, so a move writes one row; a list is renumbered only when a gap runs out, in one
 transaction.
 
-Proposed with [profiles](profiles.md#an-edit), and to settle with question 9:
+Proposed with [profiles](profiles.md#an-edit), and to settle with [the rest](#to-settle-before-the-tables-are-fixed):
 
 | | |
 |---|---|
-| An entry | needs a uid of its own, and an id for its place. A list needs one for its name and one for its place. None is in [schema.sql](schema.sql) |
+| An entry | needs a uid of its own, an id for its place, and the whole of [a reference to a track](tracks.md#a-reference-to-a-track). A list needs an id for its name and one for its place. None is in [schema.sql](schema.sql) |
 | `position` | is where the entry stands in this library and no more. The place's id says whether two sides mean the same move |
 | A file on another drive | may be named by an entry, and has no row of `track` in this library, which `list_track.track` requires |
 | A removed row | stays, marked `deleted`, among the last 65,536 removed from its list ([an edit](profiles.md#an-edit)): what an edit that comes late needs |
@@ -287,7 +273,7 @@ The desktop evaluates a filter live. For a drive it works the matches out when i
 drive and stores them as `list_track` rows, with the library's `rev` in
 `list.materialised_rev`: the deck shows a filter view as a playlist and evaluates nothing
 while decks play, and says so when `materialised_rev` is behind. Text search on the deck is
-by prefix along a sort key's index, for which no function is written ([schema.md](schema.md#sorting-text-a-sort-key)).
+by the beginnings of words, in the store's texts ([tracks.md](tracks.md#what-is-typed)).
 
 ### The filter grammar
 
@@ -297,7 +283,7 @@ parser, in Core; not written.
 ```
 filter  = term { ("and" | "or") term }
 term    = ["not"] ( field op value | field value ".." value | "tag" ":" name | "in" ":" list-name | "(" filter ")" )
-field   = title | artist | album | genre | label | bpm | key | rating | year | added | plays | last_played | rotation | kind
+field   = title | artist | album | genre | label | bpm | key | rating | year | added | plays | last_played | rotation | version | live | explicit
 op      = "=" | "!=" | "<" | "<=" | ">" | ">=" | "~"          # "~" is contains
 ```
 
@@ -320,23 +306,33 @@ as rows ([above](#lists-and-filter-views)).
 | Indexes on `track` | twelve | **to measure** |
 
 The plans were checked by a test when the schema was written: a screen along each of the ten sorts,
-either way, from a cursor, with tombstones, explicit tracks and all but the first variation
+either way, from a cursor, with tombstones and explicit tracks
 hidden, searches its index and neither scans nor builds a temporary B-tree; and "what changed
-since" searches the `rev` index of each table that has one. The sort indexes hold `deleted`,
-`content` and `variation_rank` after `(column, id)`, so a hidden row is passed over in
+since" searches the `rev` index of each table that has one. The sort indexes hold `deleted`
+and `content` after `(column, id)`, so a hidden row is passed over in
 the index without its table page. A screen from a cursor is two ranges, each one descent: the
 rest of the cursor's value (`column = ? AND id > ?`), then the values after it (`column > ?`).
 A single row-value range `(column, id) > (?, ?)` also plans as a search, but SQLite seeks it
 by the column alone and passes over every row of the cursor's value first, which for a
 rating is thousands of index entries.
 
-## To settle with question 9
+## To settle before the tables are fixed
 
 What reading [schema.sql](schema.sql) against a library of 43,669 made-up tracks showed. None is in it yet.
 
 | | Proposed |
 |---|---|
-| The first version | `meta`, `library` (its own row), `root`, `file`, `track`, `track_file`, `point`, `grid`, `list`, `list_track`, `device`, `session`, `play`, `rev_writer`, `asset`. Tags, notes, filter views and the peers' rows are added later. `track`'s variation columns stay, as the sort indexes cover `variation_rank` |
+| The first version | `meta`, `library` (its own row), `root`, `file`, `song`, `point`, `grid`, `list`, `list_track`, `device`, `session`, `play`, `rev_writer`, and what lies [beside the store](store.md#the-track-store-beside-sqlite). Tags, notes, filter views and the peers' rows are added later: decided |
+| `track` | with the [store](store.md), its columns and not a table. To those it has: `file`, the row it refers to, which it must have; its audio (key, frames, rate), kept while the file is gone; `facts`, those its texts are from, never sent; `told` and `added`, [what its file's tags told of plays](tracks.md#songs); `skip`, the samples left out that its points are counted from; `song`, `song_uid`, and for the list of tracks `song_place` and the order `by_song` ([what the store gives](tracks.md#what-the-store-gives-for-it)); `version`, the words; `live`; `edited`, one bit a field. The `variation_*` columns go |
+| The audio keys' rule | its [number](audio-key.md), 1, in `meta` and in the store from the first. A library of another number has its keys made again before any is compared |
+| A computer's own | which files it is [putting on which drive](scan.md#files-the-application-copies-to-a-drive) until their rows are there, and which drives are [of its library](tracks.md#the-same-file-met-in-a-second-place): tied, or by a person's word. Never sent |
+| Stored numbers | the fields' bits in `edited`, `origin` (a file's tags, a person), `form` (as it was made, a deck's page form), and `refusal`, whose numbers are only sent today. **The owner's approval is needed, with the schema's** |
+| `song` | `uid`, a title and an artist to show, whether a person made it, `deleted`, `rev` |
+| `file` | a row stays while a track refers to it, and says that it is `gone`. It gets `reader`, `refusal`, `form`, `facts`; `own`, [its own track](scan.md#a-files-own-track); `told` and `file_plays`, the count its tag has and how many counted plays are in it; `skip`, [an MP3's samples left out](library.md#1-when-two-files-hold-the-same-audio); `checked`, the last [full check](scan.md#a-full-check) that opened it; and `left_out`, for one a person took out of the library. From `container` on its columns are null where the header is refused. `analysis` and `artwork` leave it. Found by its path, by its audio, and the gone ones by theirs. **One row a path holds only among rows that are not gone**: another song put at a path has a row beside that of the one that went, and two names swapped twice leave more. An index over `gone = 0`, in place of `UNIQUE (root, path)` |
+| `track_file` | goes, as a track refers to one file. A stem set (O3) brings it back in its own form |
+| `point`, `grid` | `origin`, with no default, so that no writer leaves it out |
+| `list` | what it is called; `folder`, the root and the path it stands for; whether its entries are worked out from it, which ends when a person changes them; whether a person deleted it, which keeps its row; and a column for each way [a list plays](tracks.md#how-a-list-plays), null where it sets none |
+| `root.volume` | the volume's id; null for a drive's own root; `''` for a volume that has none, so that `UNIQUE (volume, path)` still holds |
 | The version | in two parts: a reader opens its own major at any minor, and a minor only adds. With one number, every change would make a prepared drive one with no library on each deck not yet updated |
 | `row_waveform` | goes: 57 MiB. A row's 256 columns are made from the overview's 1,024 |
 | `asset` | one row for a track's detail, not one a chunk, and its pack by number: 135,374 rows and 10 MiB, for 1,620,120 and 149. The database is then 50.4 MiB, not 246.3 |
@@ -346,22 +342,19 @@ What reading [schema.sql](schema.sql) against a library of 43,669 made-up tracks
 | Peers | a table of their own: in `library`, `rev` means two things |
 | `file.path` | a BLOB, if [O26](../open.md)'s test shows names that are not UTF-8. Held to `constants.files.path_bytes` by its writer, and refused past it |
 | `track.key`, `track.kind` | none, and one case, until O7 and O3 are answered |
-| The twelve indexes | 9 MiB at least, and a write's cost with them on the unit is not measured. Each kept or cut by that |
-| A deck's scan that makes a library | left out of the first version, which needs the owner's word, as [the answer](library.md#the-owners-answers) was yes. A desktop makes them |
+| The sorts' indexes | with the store they go. Without it, 9 MiB at least, and a write's cost with them on the unit is not measured. Each kept or cut by that |
 
 ## Gaps
 
 | Gap |
 |---|
 | Not measured on the unit: the time to open it, a batched write's cost with twelve indexes on `track`, and hidden rows skipped along a sort's index |
-| Search by text beyond a prefix: FTS5 is the desktop's, in a file of its own ([schema.md](schema.md#what-a-drives-file-may-hold)); the deck searches by prefix |
+| Search by text beyond a prefix: FTS5 is the desktop's, in a file of its own ([schema.md](schema.md#what-a-drives-file-may-hold)); the deck finds words by their beginnings |
 | The filter grammar's bounds: the longest expression, the deepest tree, and whether `~` can run along an index, which it cannot on a deck |
 | `AssetKind`'s cases and numbers, which the `asset` table's `kind` holds, come with the packs' code. An entry whose bytes do not pass its own check is absent |
 | `file` and `tag` have a `rev` and no index on it, so "what changed since" in them is a scan; `library`'s `rev` means something else |
 | A row whose sorted column is NULL (no tempo, key, added time or play) is in no range of `column > ?`: the browser's statements must read those rows in a range of their own (`column IS NULL AND id > ?`), first or last |
-| What a scan needs of `file`, `track`, `track_file`, `point` and `root` is proposed in [import.md](import.md#the-tables), with one new table, and two more beside a store of columns: a file gone has no row, a track keeps its audio's key, and what a person set is told from what a file said. With it a transaction's order is track before file or beside it, `region_offset` and `region_bytes` of a converted file are not what its key was made of, and `quality` is not taken from one. Not in [schema.sql](schema.sql) until it is agreed |
 | Artwork: the jog's form is [drive.md](drive.md#a-tracks-artwork-for-a-decks-jog); larger art for the desktop is not placed |
-| How the desktop proposes variation groups, and whether a file's tags say clean or explicit |
 | The signing key's cap of 64 bytes holds Ed25519 and nothing post-quantum; a larger algorithm is a schema version. A stick cannot show that its key was invalidated, so a deck with no network honours it until a desktop rewrites the stick |
 | What a library's key signs, and whether a peer's `library` row keeps the peer's key |
 | A key column holds a 64-byte cut of the fold; the writer must fill it, and a file written by a program that does not leaves rows that sort first |

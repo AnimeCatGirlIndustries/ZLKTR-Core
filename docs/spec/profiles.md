@@ -21,7 +21,7 @@ deck, Desktop and the interface agree to it.
 | A profile | is in essence a drive, chosen by command and a number. It has its settings, a prepare playlist, the selected playlist, the place in its folders, and the browser's view and layout |
 | The prepare playlist | one a drive. SHIFT + USB 1 shows the one of the drive in USB 1, SHIFT + USB 2 the other's. Adding goes to the chosen profile's, either deck plays from either, and it is kept when the player is switched off |
 | Lists | are changed from both sides, and the other side shows it, for anything that opens as a device |
-| An entry | is a reference to a file: one the desktop serves, or one on any drive in the player |
+| An entry | is a reference to a track, by the file it was found in: one the desktop serves, or one on any drive in the player |
 | A tie | joins a drive and a desktop into one profile. The desktop is primary, and the drive is synchronised from it |
 | The key | is on the drive and not in the player, is a key pair, and is invalidated if the drive is lost or stolen. An invalidated one is not even asked about |
 | A drive that is put in | only starts the handshake. The person clicks Enable in the application, every time: after each pull and each restart, on any player |
@@ -47,17 +47,18 @@ deck has loaded, plays or follows, and not where a play is counted.
 
 ### Which is chosen
 
-Remembered while the program runs, by the drive's [identity](library.md#2-which-drive-it-is) and not
+Remembered while the machine runs, by the drive's [identity](library.md#2-which-drive-it-is) and not
 by its number.
 
 | Case | |
 |---|---|
-| A start | the lowest number with a present drive |
+| The machine's start | the lowest number with a present drive. Nothing is remembered over a power-off or a restart of the machine |
+| The program started again alone | is no start: the profile that was chosen still is ([settings-store.md](settings-store.md#the-chosen-drive)). A prepare playlist whose last changes are not on its drive is kept in the same place, so an addition made while the drive was out is not lost. A drive with no identity is not known again |
 | A number with no present drive | nothing changes, and the screen says so |
-| The chosen drive is pulled | its settings stay in force, and no other takes over. Put back in either socket, it is the chosen one. Its prepare playlist stays in memory and can be added to. Once it is back, what was changed since the last write goes on top of the list it has, by [the rule for a tied profile](#a-tied-profile), and is written |
-| It is ejected | its settings stay in force, and nothing is chosen. A drive already in the other socket is not taken by itself |
-| A drive arrives | is chosen when nothing is: after a start with no drive, or an eject. After a pull the pulled one still is |
-| A drive with no identity (a volume serial of 0, no uid) | is chosen anew by its number |
+| The chosen drive is pulled | its settings stay in force, and no other takes over, neither one that is in the player nor one put in after it. Put back in either socket, it is the chosen one. Its prepare playlist stays in memory and can be added to. Once it is back, what was changed since the last write goes on top of the list it has, by [the rule for a tied profile](#a-tied-profile), and is written |
+| It is ejected | the same, but that nothing can be added to its prepare playlist until it is back: the screen says so |
+| A drive arrives | is chosen only where no drive has been since the machine's start. So swapping drives changes nothing until a person chooses |
+| A drive with no identity (a volume serial of 0, no uid) | is not known again when it is put back: a person chooses it by its number |
 | Two drives of one identity | are kept apart by their sockets |
 | The drive is read-only | it can be chosen. What is changed is not kept |
 | A setting is not yet saved when another is chosen | its save to the old drive is begun at once, and the new drive's file is read when that has ended or failed |
@@ -107,7 +108,7 @@ a copy that lay in a drawer for a year is still known, and its old list brings n
 |---|---|
 | The prepare playlist, the place | the desktop has none for this drive, so the drive's become its own |
 | A playlist that both have, by its uid, and that differs | the desktop's stands, and the drive's is kept beside it under the drive's name and a uid of its own. All others are added |
-| An entry for a file on the drive | goes on naming it |
+| An entry for a track on the drive | goes on naming it |
 | The profile | is a new one, or one the desktop has whose drive is gone: the person says which at Enable. With one it has, the lists are joined as [above](#a-tied-profile), and nothing is removed |
 | A drive tied to another desktop | a person is asked on the player. With no answer nothing changes |
 
@@ -116,7 +117,7 @@ a copy that lay in a drawer for a year is still known, and its old list brings n
 | | |
 |---|---|
 | The prepare playlist, the selected playlist, the place | both ways, and compared whole at each link |
-| The other playlists | the same, once a library has tables ([question 9](library.md#questions-for-the-owner)) |
+| The other playlists | the same, once a library has [tables](tables.md#to-settle-before-the-tables-are-fixed) |
 | The tracks' rows | from the desktop, with the library |
 | Plays | to the desktop ([plays.md](plays.md)) |
 | Audio files | never. The desktop shows which listed tracks are on no drive, and a person copies what they want to play without it |
@@ -135,31 +136,21 @@ a copy that lay in a drawer for a year is still known, and its old list brings n
 
 For the interface the holder of the profile publishes its number, whether it is tied, the desktop's name, whether
 that is linked, lost and being resumed, waiting for Enable (at a first tie with its digits), waiting for a person
-here, away or refusing, and whether changes wait for the drive.
+here, away or refusing, and whether changes wait for the drive. Also how the last tie that was asked for ended (refused, too many
+asking, the link lost, a no at the player, out of time), until another is asked for, the drive is linked, or it leaves.
 
 ## An entry
 
 | | |
 |---|---|
-| Is | a uid, 64 random bits drawn by whoever adds it; its place's id; the file it names, with its length and version; a title and an artist to show, at most 128 and 96 bytes |
-| Names | a file on a drive, by the drive and the path; or one that a desktop serves, by its library and `<root>/<path>`. [Which file that is](deck-transport.md#which-file-an-entry-means) later is one rule |
-| May name beside it | the drive's own copy of a served file, by its path, length and version on the drive. The desktop writes it with the drive in the Mac, when a person has put the file there or it has matched the two. So a track added on the desktop while the drive is in a player names the served file alone until then |
-| Is refused | when the file is neither on a drive in the player nor served by the desktop. A desktop takes one on a drive that it cannot see unchecked |
-| Whose file has gone | stays, and is shown as missing |
+| Is | a uid, 64 random bits drawn by whoever adds it; its place's id; [a reference to a track](tracks.md#a-reference-to-a-track); a title and an artist to show, at most 128 and 96 bytes |
+| Names | a track on a drive, or one that a desktop serves, whose path is then `<root>/<path>` under its library's `audio/` |
+| May name beside it | the drive's own copy of a served file, by its path, length and stamp on the drive. The desktop writes it with the drive in the Mac, when a person has put the file there or it has matched the two. So a track added on the desktop while the drive is in a player names the served file alone until then |
+| Is refused | when its file is neither on a drive in the player nor served by the desktop. A desktop takes one on a drive that it cannot see unchecked |
+| Whose track or file has gone | stays, and is shown as missing |
 
-A load opens the first of these:
-
-1. the named file, on a drive in the player
-2. the drive's own copy, at the same path and length. A version that differs alone does not refuse it, and the
-   desktop matches the two again when it next has the drive
-3. with the library, a file of the same audio on a drive in the player. An MP3 has no
-   [audio key](audio-key.md) yet, and Desktop has none for any file
-4. the named file from the desktop
-
-A version is the file's time in whole seconds, and two systems read it here. exFAT keeps local time with an
-optional offset from UTC, so where the offset is left out the two may differ by hours. This is not tried: it
-wants one drive written on the Mac and read on the player. What the rule lets through is a file changed in place
-at the same length, such as edited tags.
+Which file a load opens is [one rule](tracks.md#a-reference-to-a-track), and another stamp alone refuses none: what that lets
+through is a file changed in place at the same length, such as edited tags.
 
 It is chosen when the track is read ahead, and not at the press: an audio key is checked by at most three
 reads of 64 KiB. It is fixed when the load begins. A link that drops during a long track does not go over to
@@ -223,8 +214,8 @@ machine that has it open may ask, and every one is told that a list moved.
 | File | Is | Written |
 |---|---|---|
 | `.zlktr/access.key` | the key and the tie ([device-keys.md](device-keys.md#the-file)) | by the player, when a person ties or unties the drive |
-| `.zlktr/prepare.list` | the prepare playlist as it is now, and the uids, place ids and order of its entries as last taken. Also the uid and the new ids of what was sent and not answered. At most about 231 KiB for 500 entries: 64 KiB of paths, the drive's own copies' among them, [310 bytes an entry](deck-transport.md#a-prepare-playlist-as-a-value), 16 an entry of the last taken and 16 of the edit that was sent (worked out) | soon after each change |
-| `.zlktr/place.conf` | the selected playlist, by its uid; the folder, by its drive or library and its path; the chosen row of each, by uid or name; the browser's section | when the profile is left: another chosen, an eject, a standby, a stop. And after 60 s with no further move, a first value |
+| `.zlktr/prepare.list` | the prepare playlist as it is now, and the uids, place ids and order of its entries as last taken. Also the uid and the new ids of what was sent and not answered. At most about 233 KiB for 500 entries: 64 KiB of paths, the drive's own copies' among them, [315 bytes an entry](deck-transport.md#a-prepare-playlist-as-a-value), 16 an entry of the last taken and 16 of the edit that was sent (worked out) | soon after each change |
+| `.zlktr/place.conf` | the selected playlist, by its uid; the folder, by its drive or library and its path; the chosen row of each, by uid or name; the browser's section; the songs [opened or closed](tracks.md#what-is-kept), 32 at most | when the profile is left: another chosen, an eject, a standby, a stop. And after 60 s with no further move, a first value |
 
 Each is written whole ([drive.md](drive.md#what-a-drive-holds)), so a pull leaves an older state and never a
 mix, and an older state is safe: what the desktop has taken is taken once. A desktop has taken an edit when it
@@ -238,7 +229,7 @@ has saved it. It saves first, and then the drive gets its new copy.
 | Until then | which may be minutes, the screen says that the change is not on the drive yet. An eject waits for it, or asks. With no answer nothing changes |
 | Browsing alone | never makes `.zlktr/`. An addition to the prepare playlist does |
 | What was kept is gone, or on a device that is not there | the nearest folder above that is there; no playlist selected; the first row |
-| The browser's view and layout | have nothing to keep today. Each choice is a [setting](settings.md) when it is built |
+| The browser's view and layout | each choice is a [setting](settings.md) when it is built. The songs a person [opened or closed](tracks.md#what-is-kept) are in `place.conf` |
 | A search | is not kept |
 | A browser that is closed | stays closed when a profile is chosen |
 
@@ -270,11 +261,11 @@ player may be a guest's. The rest of this section is proposed. How the page look
 | | |
 |---|---|
 | Before it | the desktop is told that a socket has another drive, and nothing of it: not its name, nor what is on it |
-| The yes | is one touch on the player, on that drive's own page: show it to that desktop. It is off each time a drive is put in. The desktop cannot raise a question on the player's screen, so a DJ is never asked in the middle of a set |
+| The yes | is one act on the player, on that drive's own page: show it to that desktop. It is off each time a drive is put in. The desktop cannot raise a question on the player's screen, so a DJ is never asked in the middle of a set |
 | It covers | that one drive, for that one desktop, for as long as its grant: its folders and files, its lists and edits of them, its settings to look at, its database by `query`. Never `access.key`, and no other drive |
 | It ends | when that drive is pulled or ejected, the grant that the desktop came in by ends, the player restarts, or a person takes it back. It is written nowhere, so each of these asks anew. A network lost and resumed within the grant's limit keeps it |
 | While it stands | the drive's row on the player says that it is open, and to which desktop |
-| Taken back | on the same page, by one touch. It ends at once: a read under way is refused, and so is all that follows, the connection itself staying. What was read is the desktop's already, and an edit that was made stays |
+| Taken back | on the same page, by one act. It ends at once: a read under way is refused, and so is all that follows, the connection itself staying. What was read is the desktop's already, and an edit that was made stays |
 | A desktop with no tied drive in the player | asks first, while a person there [has the page for it open](device-keys.md#what-a-grant-opens), and then each drive needs a yes |
 | Two copies of its own drive | are both its own, and neither needs one |
 

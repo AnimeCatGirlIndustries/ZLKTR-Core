@@ -12,10 +12,10 @@ decisions below determine what can be built next.
 | O26 | NFC paths versus bytes returned by exFAT | A round trip through the target filesystem |
 | O28 | Preemption during publication | ARM scheduling checks under load |
 | O35 | [Discovery](spec/discovery.md) on both consumers | Late peers, replacement and expiry tests |
-| O43 | Can a deck hold a peer's database in memory? | Its size: 50.4 MiB for 43,669 tracks as [proposed](spec/tables.md#to-settle-with-question-9), copied whole in over 4 s at the wired port's 12.5 MB/s, worked out, and begun again at each commit. Reading a [store](spec/store.md) by ranges needs no copy |
-| O47 | Track catalogue, pack placement and SQLite boundaries | [Question 9](spec/library.md#questions-for-the-owner) |
+| O43 | Can a deck hold a peer's database in memory? | Its size: 50.4 MiB for 43,669 tracks as [proposed](spec/tables.md#to-settle-before-the-tables-are-fixed), copied whole in over 4 s at the wired port's 12.5 MB/s, worked out, and begun again at each commit. Reading a [store](spec/store.md) by ranges needs no copy |
+| O47 | Track catalogue, pack placement and SQLite boundaries | [The tables](spec/tables.md#to-settle-before-the-tables-are-fixed), agreed after [tracks](spec/tracks.md) and [the scan](spec/scan.md) |
 | O48 | [Profiles](spec/profiles.md) and [a drive's access key](spec/device-keys.md#a-drives-access-key), agreed by Desktop, the deck and the interface; how long an Enable lasts, and the typed code's removal, are working choices | The review of the handshake by itself, then [the steps](spec/profiles.md#in-steps) |
-| Audio | Exact MP3 audio region | Stable [audio keys](spec/audio-key.md) |
+| Audio | The bytes an MP3's [audio key](spec/audio-key.md) is made of, built with vectors. And whether the same three tags are left off a FLAC's end: today one put there makes another key and a longer file, so its track is parted from its cues, though only a tag changed. Leaving them off costs nothing until a key is stored. An MP3's Lyrics3 tag is the same question | They are fixed when the first library stores a key, with [the tables' stored numbers](spec/tables.md#to-settle-before-the-tables-are-fixed) |
 | Deck | Reverse motion and loop-start handling | [Deck behavior](spec/deck.md) and physical checks |
 | Interface | Where the row `pointer.speed` is kept ([the interface's plan](ui-plan.md#decisions-for-the-owner), decision 7); the counts of a pointing device's motion that move the selection a place and the least time between two motions a caller sends for motion alone, first values | The pointer's speed as a setting; `constants.ui`'s two provisional values, settled on the unit: by the owner's hand, and for the time between motions by its counters with the ball rolling |
 

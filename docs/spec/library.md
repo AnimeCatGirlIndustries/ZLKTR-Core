@@ -1,48 +1,79 @@
 # The library (proposed)
 
-What a track is, which drive it is on, how much of it is here, and the list it came from. This is
-the one place for the library as it is to be: what the owner has answered, what is asked, and the
-order of work. Sections 1 to 3 are specified in full, as [the track cache](track-cache.md) needs
-them. Section 4 is an outline, 5 says where the rest stands, and 6 and 7 hold what was agreed of
-parts that come later. How tracks are stored waits for question 9 and is proposed apart, in
-[tables.md](tables.md), [schema.md](schema.md) and [store.md](store.md).
+The one place for the library as it is to be: what the owner has answered, what is asked, and the
+order of work. What a library is made of is [tracks.md](tracks.md), and how it learns what is on a
+disk [scan.md](scan.md). Here are the parts that [the track cache](track-cache.md) needs, in full:
+when two files hold the same audio, which drive a file is on, and how much of it is here. Section 4
+is an outline, 5 says where the rest stands, and 6 and 7 hold what was agreed of parts that come
+later. How tracks are stored is proposed in [tables.md](tables.md), [schema.md](schema.md) and
+[store.md](store.md).
 
-Of sections 1 to 4, only the audio key is built, for WAV, AIFF and FLAC.
+Of sections 1 to 4, only the audio key and the region it is made of are built.
 
-## 1. What makes two files one track
+## 1. When two files hold the same audio
 
 Two files are one **media** when all of these are equal:
 
 | Part | Is |
 |---|---|
 | Audio key | XxHash64 over the length of the file's audio and three pieces of it, 64 KiB each, from its start, middle and end ([audio-key.md](audio-key.md)) |
-| Frames | how many the audio has, at its own rate |
+| Frames | how many the audio has, at its own rate. Not of an MP3, [whose count is what one frame in it says](#1-when-two-files-hold-the-same-audio) |
 | Rate | in hertz. Two WAVs can hold the same bytes and say another rate |
 
-An MP3 that does not say its length is counted only as it is read whole. Until then its key and rate
-decide: the same bytes have the same frames.
-
 So a file moved, renamed, retagged or copied is the same media. The same song as an MP3 and as a
-FLAC is two.
+FLAC is two. A media is not a track: [several tracks](tracks.md#the-audio-and-the-track-on-it) may be on
+one, each with its own cues.
 
 **The audio** is the bytes between a file's tags:
 
 | File | From | To |
 |---|---|---|
 | WAV, AIFF, FLAC | as [audio-key.md](audio-key.md) has it, built | |
-| MP3, new | the first frame, the encoder's own frame included | the file's end, less the tags there |
+| MP3 | the first frame of audio, behind the encoder's own frame | the file's end, less the tags there |
 
 An MP3's end is found by at most three short reads. From the file's end, each of these is taken
 off once if it is there: an ID3v1 tag (the last 128 bytes, beginning `TAG`); an APE tag (its
-32-byte footer, beginning `APETAGEX`, gives its size); an ID3v2 tag with a footer (`3DI`). Each
-is looked for at the end the one before left. A size that would reach before the first frame is
-not a tag, and those bytes stay.
+32-byte footer, beginning `APETAGEX`, gives its size, and by a flag that a header of 32 bytes more stands before it); an ID3v2 tag with a footer (`3DI`). Each
+is looked for at the end the one before left. A size that would leave no audio is
+not a tag, and those bytes stay. A tag of another kind there, Lyrics3 among them, counts as audio, and so does one that stands in another order than this.
+
+**The encoder's frame** (`Xing`, `Info` or `VBRI`) is the first frame of most MP3s and holds no sound: counts, and how many samples to leave out at either end. It is no part of
+the key, as programs that write a tag write it anew. Measured on 12 generated files, by lame and by ffmpeg, at constant and variable rates: with it in the region, ffmpeg writing a title changed the
+region of 3 files of 4; without it none, nor did adding or removing that frame. Leaving it out costs no read.
+
+What it says of the length is then no part of the audio either. In those files one sound had 882,000, 883,055 or 883,584 frames by what the encoder's frame said. So:
+
+| An MP3's | |
+|---|---|
+| frames | are never compared. Its key and its rate are its media |
+| samples left out at its start (`skip`) | may change with the encoder's frame, mostly by 576, 13 ms, and two files of one audio may have two. The file's row keeps its own |
+| a track's points, loops and grid | are counted from the start of the track under one `skip`, which **the track keeps and is sent with them**. They are never rewritten. Whoever uses them on a file adds the track's `skip` less the file's: at a load of any file of the audio, after the track went to another file, on a drive whose copy has the old frame, and on a converted copy, whose mark has the `skip` of the source it was cut from |
+| a point set while a file is open | is stored the other way: with the file's `skip` added and the track's taken off. So a cue set on an older copy lies right on every other. The same is done with a point from a file's tags. What is stored is signed and may be below 0; only what is used on a file is held inside it |
+| one that falls outside the file | a cue, or an end of a loop, is put at the file's first or last frame, and a loop with no length left is not used. An anchor of the grid is never moved: one before the start gives way to the first beat of its stretch that is at 0 or later, or goes where the stretch has none; one past the end goes, and the tempo that led to it runs on |
+| copies with two `skip`s, or two counts of frames | are one audio to a library, and two entries to the [track cache](track-cache.md#the-key), which holds samples |
+
+### What a program may do to a file
+
+| Done to an MP3 | Its key | Its track |
+|---|---|---|
+| A tag written, changed or removed, at either end, of the kinds and in the order [above](#1-when-two-files-hold-the-same-audio) | stands | the same |
+| One of another kind at the end, or in another order | changes | the same, by the rule for a file changed in place, where its length in bytes is as before; else a new one |
+| The encoder's frame written anew, added or removed | stands | the same, its points used as above |
+| Padding, zeros or the rest of an old tag before the first frame | stands, as the region begins at the frame | the same |
+| A second ID3v2 tag at the start | stands. Up to four in all are passed over ([audio.md](audio.md)) | the same. Texts are read from the first |
+| A tag in the middle, as where two files were joined | is audio, and stands: a program that writes tags does not touch it | the same |
+| Its loudness changed by a gain tool, which writes into every frame | changes. To leave the gain out, each piece would be taken apart frame by frame | the same, by [the scan's rule for a file changed in place](scan.md#which-file-is-which): its audio is as long as before and its tags say the same. That such tools keep the length follows from how they work, and no such tool was run |
+| The same, and moved before the next scan | changes | a new one. The old one stays as missing if anything of a person's is on it |
+| Cut short, or joined to another | changes, as the region's length is in it | a new one: cues past its end would be wrong |
+| Encoded again | changes | a new one, but where it comes out as long in bytes, under the same `skip` and the same tags: then the same, and its points lie right. Encoding at one constant rate does: an MP3 encoded again at 192 kbit/s, by lame and by ffmpeg, was as long to the byte |
+
+A WAV's and an AIFF's audio lies in a chunk of its own, so no tag changes their keys. A FLAC's tags stand before its audio. One put behind it changes its key, as its region runs to the file's end ([audio-key.md](audio-key.md)).
 
 **What it costs.** At most three reads of 64 KiB, an MP3's short ones before them, and no
 decoding. On a stick about 70 to 100 ms, and up to 190 for an MP3, worked out from the unit's
 measured reads. The cache seldom waits for it ([track-cache.md](track-cache.md#the-key)).
 
-**Two hashes, two jobs.** The audio key says which track a file is. `content_hash`, XxHash64 over
+**Two hashes, two jobs.** The audio key says which audio a file holds. `content_hash`, XxHash64 over
 the whole file, says that a copy arrived whole, and is made when a file is sent. Neither is
 against forgery.
 
@@ -60,17 +91,14 @@ This is one rule for every document, and some say otherwise today. They change a
 
 | | Says today | Becomes |
 |---|---|---|
-| [import.md](import.md), [deck-transport.md](deck-transport.md) | one track by the audio key and the frames | the rate as well |
-| [import.md](import.md#a-file-in-the-page-form) | a converted file's source is a row of `converted`; with no row the file is its own track | the mark names the source, and the table goes |
-| [audio-form.md](audio-form.md) | a mark of 40 bytes in a head of 84, the first sample within 65,636 bytes; two rows with two keys | 48 bytes in a head of 92, the first sample within 65,644; one track. Today's reader takes a longer mark for no mark at all, so every reader and writer of the form changes at once. A mark that differs drops the pages held and loads again; it is to drop them only where the source's key, rate or frames or the converter's version differ |
+| [audio-form.md](audio-form.md) | a mark of 40 bytes in a head of 84, the first sample within 65,636 bytes; two rows with two keys | 48 bytes in a head of 92, the first sample within 65,644; one track. Today's reader takes a longer mark for no mark at all, so every reader and writer of the form changes at once. A mark that differs drops the pages held and loads again; it is to drop them only where the source's key, rate, `skip` or frames or the converter's version differ. It gets the source's `skip` with its key |
 | [drive.md](drive.md) | a note of a file being added holds a page-form file's first 84 bytes | 92 |
-| [audio-key.md](audio-key.md), [audio.md](audio.md) | an MP3's region is not defined | as above, if question 5 is yes |
 
 ## 2. Which drive it is
 
 | Identity | From | On |
 |---|---|---|
-| Drive uid | `.zlktr/drive.conf`, 64 random bits a desktop draws when it prepares the drive | a prepared drive |
+| Drive uid | `.zlktr/drive.conf`, 64 random bits drawn by what makes the drive a library, a desktop or recovery | a prepared drive |
 | Volume id | the exFAT volume's serial number (4 bytes at byte 100 of its first sector) and its length in sectors (8 bytes at byte 72) | every drive |
 | A desktop's library uid | its name under `lib/` in the desktop's tree ([tree.md](tree.md)) | a desktop, in place of both |
 
@@ -151,15 +179,16 @@ pub const Coverage = struct {
 
 | Part | Where | Waits for |
 |---|---|---|
-| Files and tracks, what a scan does | [import.md](import.md), written in full | questions 5, 7 and 8 |
-| How the track list is stored | [store.md](store.md) | 9 |
-| Tables, and what the first library holds | [tables.md](tables.md#to-settle-with-question-9) | 9 |
-| Waveforms, grids and artwork kept on a drive | section 6 | 9, and the owner's word on section 6 |
+| Files, tracks, songs and lists | [tracks.md](tracks.md), written in full | |
+| What a scan does, and a library made on a drive | [scan.md](scan.md), written in full | |
+| How the track list is stored | [store.md](store.md) | |
+| Tables, and what the first library holds | [tables.md](tables.md#to-settle-before-the-tables-are-fixed) | the two above, agreed |
+| Waveforms, grids and artwork kept on a drive | section 6 | the owner's word on section 6 |
 | Cue points, loops and grids a deck changes | no spec: today a load clears them | to write |
 | Plays, and what a deck writes to a drive | [plays.md](plays.md), [the drive's log](drive.md#the-drives-log-proposed) | the log's approval |
 | AAC | [convert.md](convert.md#aac-converted-by-the-desktop-proposed) | the owner: when |
-| The drive's folder, and adding a track | [drive.md](drive.md) | to finish after 9 |
-| Browsing a library on the deck | [browser.md](browser.md) for folders | to write after 9 |
+| The drive's folder, and adding a track | [drive.md](drive.md) | the tables |
+| Browsing a library on the deck | [browser.md](browser.md) for folders | the tables |
 | Two libraries kept alike | section 7 | later |
 
 ### The owner's answers
@@ -170,23 +199,27 @@ pub const Coverage = struct {
 | A count in a file's tags | "play should be synced to the file, and seeded on import. We are going to set up a conversion tool, but that should use seratos values for instance." |
 | Who writes into an audio file | "for now we should just have each device manage the library they are working with. If the controller has a 9p drive mounted and playing files, the play count should be updated." |
 | A rating in a file's tags | "0/null is unrated. 57 one star, 114 two, etc. The ranges sound correct as well." Built ([tags.md](tags.md)) |
-| The track list as columns | "yes, I was also thinking a columnar data store a la polars. Then the playlists just have the references to the tracks. The library data like playlists, history, filters, etc could be in sqlite. Then stream of whatever the columnar store is for the track itself." (relayed, 2026-12-03). What it holds is question 9 |
+| The track list as columns | "yes, I was also thinking a columnar data store a la polars. Then the playlists just have the references to the tracks. The library data like playlists, history, filters, etc could be in sqlite. Then stream of whatever the columnar store is for the track itself." (relayed, 2026-12-03). Beside SQLite, and tags, notes and filter views after the first version: yes (relayed, 2027-01-02) |
+| Tracks, files and songs | a track refers to a file, and must; it has its own cues and loops. Every file in the library has at least one. A song may refer to many tracks: album, EP, club, live. Plays are counted for each and summed for the song. Albums, EPs and playlists are one kind of list, of tracks and never of songs, may set how they play, and may be made from a folder. Songs are to aid in searching. Live and explicit are each a filter ([tracks.md](tracks.md#what-is-decided); relayed, 2027-01-02) |
+| A file whose tags change | the same track: yes (relayed, 2027-01-02). An MP3 is known by its audio for that (relayed). Which of its bytes are its audio is [the rule here](#1-when-two-files-hold-the-same-audio), chosen from measurements and not asked |
+| A track whose files are all gone | goes only when nothing of theirs is on it (relayed, 2027-01-02) |
+| A scan | "ideally you check a last modified against the db"; "this can also be done on the application, and if you copy files correctly, should be fairly transparent" ([scan.md](scan.md); relayed, 2027-01-02) |
 | Its format | "we can use a vanilla arrow file in our container format" ([store.md](store.md)) |
 | One database file a library | and what can be made again from the audio, the beat grid among it, in a container format of our own. Assets are a table that points to a file, which the [store](store.md) would change. All of it under `.zlktr` (2026-11-29) |
-| A library made on a deck | a deck's scan may make one on a stick that has none: yes, at the version the deck knows (relayed, 2026-11-22) |
+| A library made on the player | "this should be done from recovery", as is a format (relayed, 2027-01-02). It takes the place of an answer of 2026-11-22, by which a deck's own scan could make one. The running player never scans: a new file is browsed in its folder and played, and joins the library at a scan in recovery or in the application (relayed, 2027-01-02) |
+| The list of all tracks | "every version but a top results, filtered however, grouped by song in an accordion with a single, top or full view, along when there is only a single result. These should have clear visual indicators and easy to change state, this state should also persist, have defaults, and clear" ([tracks.md](tracks.md#songs-in-the-list-of-tracks); relayed, 2027-01-02) |
 | The deck's library | "the library thread should certainly be it's own thing" ([schema.md](schema.md#the-thread-that-calls-it)) |
 | Settings | a file in the drive's one dot folder, which the library is in too; kept over a restart, saved as each is changed, and changed when the chosen drive is ([settings-store.md](settings-store.md#the-chosen-drive); 2026-12-24). Today `deck.conf` at the root. Proposed name: `.zlktr/settings.conf`. Not asked: settings with no drive in, and whether a controller makes the folder on a drive nobody prepared ([ui-plan.md](../ui-plan.md), 3 and 14) |
 | Next and previous track | from the view the track was loaded from, in its order. A playlist may wrap at its end |
 | Prepare playlists | one a drive: SHIFT + USB 1 shows the one of the drive in USB 1, SHIFT + USB 2 the other's. Adding goes to the chosen drive's, either deck plays from either, and it is kept on the drive when the player is switched off (relayed, 2027-01-02) |
-| A drive and a desktop | may be tied into one profile, the desktop its primary. A drive put in only asks, and a person clicks Enable in the application every time. Lists are changed from both sides, and an entry is a reference to a file ([profiles.md](profiles.md#what-is-decided); relayed, 2027-01-02) |
+| A drive and a desktop | may be tied into one profile, the desktop its primary. A drive put in only asks, and a person clicks Enable in the application every time. Lists are changed from both sides, and an entry is a reference to a track ([profiles.md](profiles.md#what-is-decided); relayed, 2027-01-02) |
 | Two libraries kept alike | "simple dumb syncing" for now, taken up later |
 
 Open too, for when their part comes: whether a rating is written to a file, and
 into which field a count is, where the file holds Serato's and no standard one (proposed: the field
-that is there); which count wins where a file's and the library's differ (proposed: the higher);
+that is there);
 whether the "meta file" the owner spoke of is the store and the database together and not a new file
-(taken so, to confirm); whether the first version leaves out a library made on a deck (proposed: yes,
-a desktop makes them, which changes the answer above for a time); whether a drive prepared for
+(taken so, to confirm); whether a drive prepared for
 another program is read (proposed: no, a collection reaches a drive through Desktop's import).
 
 ## 6. What is kept beside the database
@@ -218,12 +251,12 @@ Later, and not designed in full. What the tables are to allow, and what is propo
 |---|---|
 | What changed | each library counts its changes, and every row has the count of its last. What a peer lacks is then one range of an index. Never a clock: a deck has none |
 | A row deleted | stays, marked, until every known peer has it |
-| The same track in both | by `uid` if it was copied from one to the other. Else by section 1's media, and the receiver takes the sender's `uid` |
+| The same track in both | by `uid`. A track with none of a person's things on it, whose audio the other side has, becomes the other's by [the rule for a file met in a second place](tracks.md#the-same-file-met-in-a-second-place) |
 | Plays | both sides' are kept, each once by its `uid`, so counts add up |
 | A tied drive's lists | as [profiles.md](profiles.md#a-tied-profile) has it: the desktop is the primary. A copy is kept aside only at a first tie |
 | Anything else | changed on one side: that side's. On both: this computer's, the drive's kept aside and shown. Not agreed by the owner |
-| A value a person set | wins over one a file gave, on either side. A point a person cleared is kept as long as its track, or the file's next reading brings it back ([import.md](import.md#what-is-a-persons)) |
-| What a file told of plays (`file_plays`) | where the other side has those as plays, neither adding nor the higher is right. Open |
+| A value a person set | wins over one a file gave, on either side. A point a person cleared is kept as long as its track, or the file's next reading brings it back ([scan.md](scan.md#what-is-a-persons)) |
+| What a file told of plays (`told`, `added`) | what is new of it is worked out again by the side that takes it, against what that library has for the audio ([plays](tracks.md#songs)). Where the other side has those plays as rows that come later, they are counted twice. Open |
 | A list changed on both sides, the drive not tied | both are kept, the other as a copy named for its drive |
 | A row whose track the other side has not | the sender sends the track with it, or is asked for it |
 | A track deleted here | whether it goes from a drive, and its file with it, is open |
@@ -237,18 +270,19 @@ Later, and not designed in full. What the tables are to allow, and what is propo
 |---|---|
 | A flash drive alone reads 19.5 MiB/s on a jack and 19.3 behind a hub; two at once 14.2 each, as both jacks share one 480 Mbit/s port. 4 KiB at a new place takes 20 to 30 ms | the unit, 2026-12-24, `dd`, the deck running with no track playing |
 | A database opens in 17.9 ms cold. 12 rows take 28.7 ms cold and 0.31 warm. Eight plays commit in near 200 ms, at worst 2 s. The drive stalls 1 to 6 s every 25 to 30 commits. A directory is read in near 65 ms | the unit, 2026-11-22, one exFAT drive, 43,669 made-up tracks, an earlier schema |
-| The database is 246.3 MiB as [schema.sql](schema.sql) has it, and 50.4 with what [tables.md](tables.md#to-settle-with-question-9) proposes. The tracks as an Arrow file are 16.9 | a host, 2026-11-30, the same count of made-up tracks with short texts |
+| The database is 246.3 MiB as [schema.sql](schema.sql) has it, and 50.4 with what [tables.md](tables.md#to-settle-before-the-tables-are-fixed) proposes. The tracks as an Arrow file are 16.9 | a host, 2026-11-30, the same count of made-up tracks with short texts |
 | 64 rows along a sort: 128 us, at worst 237 | an M1, 2026-12-03, the file cached |
 
 ## 9. Order of work
 
 | | Work | Done when |
 |---|---|---|
-| 1 | [The track cache](track-cache.md), and sections 1 to 3, after questions 1 to 6 | the tests below |
+| 1 | [The track cache](track-cache.md), and sections 1 to 3, after questions 1 to 4 and 6 | the tests below |
 | 2 | A path's bytes carried between macOS and the deck's exFAT ([O26](../open.md)) | the same bytes come back |
-| 3 | The store, after questions 7 to 9 and the log's approval. Its reader before its writer | Desktop writes a library that opens again, and the deck's 32-bit build reads it |
-| 4 | A prepared drive: Desktop writes `.zlktr`, and the deck browses and loads by it, and finds the texts that begin with what was typed ([schema.md](schema.md)) | on the unit: open within 36 ms cold, 12 rows within 58 ms cold and 0.62 warm, and no playing deck runs out while the log is written. The limits are twice the readings above. A text typed finds what test 9 says |
-| 5 | A deck browses another device's library | a play heard for 30 s is counted once across a retry and a restart of the link |
+| 3 | Tracks, songs and lists as values, and the scan's rule ([tracks.md](tracks.md), [scan.md](scan.md)), pure | their tests |
+| 4 | The store, after the log's approval. Its reader before its writer | Desktop writes a library that opens again, and the deck's 32-bit build reads it |
+| 5 | A prepared drive: Desktop writes `.zlktr`, and the deck browses and loads by it, and finds [the tracks by the beginnings of words](tracks.md#what-is-typed) | on the unit: open within 36 ms cold, 12 rows within 58 ms cold and 0.62 warm, and no playing deck runs out while the log is written. The limits are twice the readings above. A text typed finds what test 9 says |
+| 6 | A deck browses another device's library | a play heard for 30 s is counted once across a retry and a restart of the link |
 
 ## Tests, written first
 
@@ -262,14 +296,14 @@ Core, pure, all over made files:
 6. a file at the old path with another key fills nothing; one at another path with the key does
 7. `Coverage` against a plain list of pages, through any order of sets and clears; an hour; the last page
 8. after a turn of the cache, what it has published is exactly the pages that can be read; each of the four states
-9. a text typed finds every row that begins with it as [schema.md](schema.md#sorting-text-a-sort-key)'s rules for a typed prefix have it, and no other, in the sort's order, against a plain walk of the rows by the same rules: "80" finds "808 State"; "the be" finds The Beatles and "the" alone does not; a text that folds to the empty text finds the untitled, and "!!!", which does not, finds "!!!"; one cut at 64 bytes; one that no row begins with. Where the store keeps keys, which question 9 settles, a fold of another version refuses the search by name and the list still reads sorted
+9. a text typed finds every track where each word of it begins a word of the title, the artist or the album ([tracks.md](tracks.md#what-is-typed)), and no other, in the sort's order, against a plain walk of the rows by the same rule: "80" finds "808 State"; "beat" and "the beat" find The Beatles; "lights" finds "Northern Lights" and "ights" does not; a word behind a bracket or a dash; "dont" finds "Don't", and "brien" does not find "O'Brien"; accents and width; one that no word begins with
 
 zlktr-xz, with made drives: a stick pulled half way through a load and put back is filled, each
 frame right; put in the other socket; a copy on another stick; a changed file left alone (`drive`).
 
 ## Questions for the owner
 
-The cache waits for 1 to 6:
+The cache waits for 1 to 4 and 6:
 
 | | Question | Proposed |
 |---|---|---|
@@ -277,21 +311,16 @@ The cache waits for 1 to 6:
 | 2 | Is a playlist or album "left" when the deck loads from another one, or when you browse away? | when the deck loads from another |
 | 3 | The same track on two sticks, or on a stick and a desktop: one track in memory, filled from either? | yes, for the same file. A desktop's converted copy stays apart until a test shows its frames line up |
 | 4 | Playing into a part that is not here: silence with the track running on, or stop? | silence, running on, the gap shown |
-| 5 | An MP3 stays the same track when its tags change? | yes |
 | 6 | A whole stick copied to another has the same identity. May Desktop give the copy a new one when it sees both? | yes, after asking |
 
 The rest of the library waits for these:
 
 | | Question | Proposed |
 |---|---|---|
-| 7 | Two copies of a track in one library: one row? | yes |
-| 8 | A track whose files are all gone, with nothing of yours on it: forget it? | yes |
-| 9 | The track list as an Arrow file beside SQLite, and tags, notes and filter views after the first version? | yes to both |
 | 11 | At a prepare playlist's end: back to the list before it? | yes |
 | 12 | Does a deck play from it as soon as it holds a track, or only when chosen? | as soon as it holds one |
 
-[import.md](import.md) calls question 5 its 54, question 8 its 55, and question 9 its 28 and 29,
-and says what changes there if the answer is another. 10 and 13 are [answered](#the-owners-answers). Two
+5, 7, 8, 9, 10 and 13 are [answered](#the-owners-answers). Two
 smaller ones are in [deck-transport.md](deck-transport.md#the-prepare-playlists): whether a played entry leaves a
 prepare playlist, and whether playing on, at a track's end,
 skips one whose file is missing.

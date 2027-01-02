@@ -3,19 +3,19 @@
 Nothing here is built. As it lands it replaces [deck-transport.md](deck-transport.md)'s "The
 residents" and the order of reads in its "The shuttle", and zlktr-xz's lanes and shares (its
 arena.md and files.md). The shuttle's writes, its measurements and its one owner for both jacks
-stay as they are there. What a track is, which drive it is on and how much of it is here are in
-[library.md](library.md).
+stay as they are there. When two files hold one audio, which drive a file is on and how much of it is here are in
+[library.md](library.md), and what a track is in [tracks.md](tracks.md). Two tracks may be on one audio, so what is
+kept here by the audio is only what follows from the audio.
 
-Settled by the owner on 2027-01-01: one cache for tracks of every length, keyed by the track;
+Settled by the owner on 2027-01-01: one cache for tracks of every length, keyed by the track's audio;
 release by rules, not only when room is needed; a pulled stick's track plays on and is filled when
 the stick comes back; a long track is a window, with its cue points and loops outside it.
 
 An hour stays the longest track a deck takes, as today.
 
-Still the owner's to answer, and written here as proposed ([questions 1 to
+Still the owner's to answer, and written here as proposed ([questions 1 to 4 and
 6](library.md#questions-for-the-owner)): time mode (need 5), when a list is left (R3), one track
-from two sticks (the key), silence in a part not here, an MP3 whose tags change, and a stick
-copied whole.
+from two sticks (the key), silence in a part not here, and a stick copied whole.
 
 ## Why
 
@@ -26,9 +26,10 @@ track loaded again is read again; and a long track has a way of its own.
 ## The design
 
 1. **One entry a track.** An entry is one media's audio in memory, read from one form of its file
-   ([below](#the-key)), with what is made once from it: its overview, picture, stored points and
+   ([below](#the-key)), with what is made once from it: its overview, its analysed
    grid, where its decoding can resume, and its [coverage](library.md#3-how-much-of-it-is-here).
-   It names no deck.
+   It names no deck and no track: stored points, a grid that a person set and the picture are
+   the track's, and a deck takes them from the track it loads.
 2. **Holders.** A deck holds the track it plays and, while it loads another, that one too. It
    lets the old one go only when its own report names the new load, so the old track is never
    taken from under it. It also holds the tracks before and after in the list it follows. Any
@@ -41,7 +42,7 @@ track loaded again is read again; and a long track has a way of its own.
 
 ## The key
 
-An entry's key is its [media](library.md#1-what-makes-two-files-one-track) and the file's
+An entry's key is its [media](library.md#1-when-two-files-hold-the-same-audio), an MP3's frames and the samples left out at its start (`skip`), and the file's
 **form**: as it is, or converted by a desktop, and then by which version of the converter, since
 another version makes other bytes. The same file on two sticks is one entry, and so is one a
 desktop serves as it is. A file and its converted copy are one media and two entries: an entry
@@ -52,7 +53,7 @@ skipped at the start, the same rate conversion, the same length.
 An entry also keeps the files it is known to be in, up to 4: drive or desktop, path, length and
 time. That holds while the drive or desktop stays. After it has been away, a file's key is checked
 once more before the file is used. Of a converted file its mark is checked, for the source's key,
-rate and frames and the converter's version; the rest of the mark may differ, as it does when only
+rate, `skip` and frames and the converter's version; the rest of the mark may differ, as it does when only
 the tags were written, and the file is read by the places its own mark gives.
 
 What is asked at a load, the first that answers:
@@ -73,7 +74,7 @@ check another file against.
 
 | The entry's | Each deck's own |
 |---|---|
-| pages, coverage, overview, picture, the file's stored points and grid | position, tempo, cue, loop, points set or cleared, play count, the close-up waveform |
+| pages, coverage, overview, the analysed grid | the track it loaded, with that track's stored points, grid and picture; position, tempo, cue, loop, points set or cleared, play count, the close-up waveform |
 
 A point set on one deck does not show on the other. A load clears what the deck changed, as
 today. Later (step 5 below) a deck's changes stay with its track while the track is in memory:
@@ -253,4 +254,4 @@ arena full, and the cost of a turn of the disk thread.
 
 ## For the owner
 
-What is still open is in [library.md](library.md#questions-for-the-owner), questions 1 to 6.
+What is still open is in [library.md](library.md#questions-for-the-owner), questions 1 to 4 and 6.

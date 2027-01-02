@@ -1,4 +1,6 @@
 -- The library database, version 1: PROPOSED, not agreed and not built (tables.md says why).
+-- It does not yet follow tracks.md, scan.md and store.md: what they change of it is in tables.md,
+-- "To settle before the tables are fixed", and is written here once that is agreed.
 -- Described in tables.md; this file is the definition.
 -- One file a library (a drive's .zlktr/library.db, or the local library's), same schema
 -- on the deck and on the desktop, created by the schema module's one function (schema.md).

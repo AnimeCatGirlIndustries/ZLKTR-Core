@@ -14,8 +14,8 @@ the library's own is to.
 | `library` | create a library's file at the schema version this build knows; open one, check its identity and version; the fixed set of prepared statements; a write batch | the deck, the desktop |
 | `library_admin` | migration, `VACUUM`, index builds after creation, filter evaluation, rotation, text search | the desktop only |
 
-Creating is in `library` because a scan on the deck may create a library on a stick that
-has none ([the owner's answers](library.md#the-owners-answers); the first version may leave it out). It creates at the one
+Creating is in `library` because recovery makes a library on a drive that
+has none ([scan.md](scan.md#a-library-made-on-a-drive)). The running player makes none. It creates at the one
 version the build knows and never migrates: a file at another version is refused as
 `unknown_schema`.
 
@@ -72,8 +72,8 @@ thread and to its terms on drives and writes:
 | Keyset only: from a key, along the sort's index, with a limit. No offset, no sort without an index | |
 | A screen from a cursor `(value, id)` is two ranges, each one descent: `column = ? AND id > ?`, then `column > ?` | one row-value range, `(column, id) > (?, ?)`, is sought by the column alone and passes over every row of the cursor's value; for a rating that is thousands of index entries. Rows whose column is NULL need a range of their own ([tables.md](tables.md#gaps)) |
 | A screen that comes back short returns the last key **examined**, not the last returned, and whether the range ended | the caller resumes where the examination stopped |
-| What a screen holds is a `Listing`: the track and what is worked out as it is read | played this session, how many variations and notes, whether it has a row waveform |
-| The capped copy of a `Listing` is a type of its own, made here from a table of caps the caller gives at compile time: fixed arrays of bytes, a length and a cut flag a text, and no slice | a deck's screen is published to another thread, and a slice into SQLite's memory dies at the next step. The caps are the deck's, a machine fact: proposed by the deck at title 128, artist 96, album 96, remixer 64, label 64, genre 32, variation label 32 bytes; a comment is not read for a screen |
+| What a screen holds is a `Listing`: the track and what is worked out as it is read | played this session, how many tracks its song has, how many notes, whether it has a row waveform |
+| The capped copy of a `Listing` is a type of its own, made here from a table of caps the caller gives at compile time: fixed arrays of bytes, a length and a cut flag a text, and no slice | a deck's screen is published to another thread, and a slice into SQLite's memory dies at the next step. The caps are the deck's, a machine fact: proposed by the deck at title 128, artist 96, album 96, remixer 64, label 64, genre 32, version 32 bytes; a comment is not read for a screen |
 | A statement fills the capped copy straight from its columns | no view is made first, and nothing is copied twice |
 | `EXPLAIN QUERY PLAN` for every statement is a test, failing on a scan or a temporary B-tree | |
 | A fixed set of statements, prepared at open and finalized at close. No SQL text from a caller at run time | |
@@ -114,18 +114,14 @@ or safely write those indexes.
 | Each sorted text column has a key column beside it: `title_key`, `artist_key`, `album_key`, `genre_key` | filled by whoever writes the row |
 | One function here makes a key from text; its version is a value in `meta` | the fold: case, accents, width, numbers, leading articles |
 | Each key is indexed `(key, id)`, binary, and **replaces** the `NOCASE` index; the text columns lose `COLLATE NOCASE` and their indexes | the keyset cursor is `(key, id)`; any tool reads and writes the index |
-| A prefix search folds what was typed by the same steps, in a function of its own (below) | |
-| A deck whose fold version differs from the file's refuses prefix search by name; sorting still works | the keys are in the file; only folding new text needs the matching function |
 | A change of the fold means the desktop rewrites the keys. The deck never does | |
 
 The fold is this library's to specify, with test vectors, small enough for the deck
-([sort-key.md](sort-key.md)). It is built with no version, no list of the DJ's own articles and
-no prefix search. They are for stored keys, are proposed here, and come with them. The desktop reviews it from the DJ's side, the deck's
+([sort-key.md](sort-key.md)). It is built with no version and no list of the DJ's own articles. They are for stored keys, are proposed here, and come with them. The [store](store.md#the-columns) keeps no keys, and a deck searches [the texts](tracks.md#what-is-typed). The desktop reviews it from the DJ's side, the deck's
 database position for the deck's cost.
 
 **The articles travel with the keys.** The list of them is in the file's `meta`, beside the fold's
-version: it made the keys, so it goes where they go, and a deck folds a typed prefix as the writer
-folded the text. It is one text, its articles separated by spaces ("the die der les"), each folded
+version: it made the keys, so it goes where they go. It is one text, its articles separated by spaces ("the die der les"), each folded
 as a text is (steps 2 to 4), so one with a period or an apostrophe loses it. At most 16 articles and
 256 bytes of text in all, to be read into a fixed field at open; a file with more is refused by name,
 as an unknown version of the fold is. Two drives made with different lists order differently. When
@@ -135,21 +131,6 @@ never does.
 **Stored text is always valid.** A row with no key would fall out of every sorted view, so the writer
 repairs a text before it stores it: each byte that is not UTF-8 becomes U+FFFD.
 
-**A typed prefix is folded by a function of its own.** A number's key begins with its length, so a
-typed "80" must find "808 State", whose key begins `3808`, not `280`.
-
-| Rule | |
-|---|---|
-| Typed text that ends in *d* digits, leading zeros dropped | a range of keys for each length from *d* to nine: at most nine ranges. Any other typed text is one range |
-| A range | its first key and the first key past it, both bytes: the prefix's successor, carried past trailing `FF` bytes. A prefix of nothing but `FF` has none |
-| The ranges | are disjoint and in the order of their length byte, so a screen is their rows one after another. A caller reads each along the index and may stop at a screenful |
-| Where a search goes on from | the range, the key and the id |
-| Typed text whose key reaches 64 bytes | is cut as a title's is, and is one range of exactly those bytes, even where the cut falls inside a number |
-| An article at its front | is dropped as in a title, only when a space and more text follow: "the be" finds The Beatles under B; "the" alone is `the` |
-| Typed text that folds to the empty text | is one range from `FF` with no upper bound: the untitled |
-| What a search finds | only texts that **begin** with what was typed: "reaper" does not find "(Don't Fear) The Reaper". The desktop has its own full-text index; a deck's screen must not promise more |
-| Typed text that ends in zeros alone ("0", "00") | gives a range for each length from one, though no number of more than one digit begins with 0: eight of them find nothing |
-
 What the deck can carry, from the database module:
 
 | Limit | |
@@ -158,9 +139,7 @@ What the deck can carry, from the database module:
 | Work | constant a code point: a table lookup, never a search. No allocation; output into the caller's buffer |
 | Outside the tables | a code point folds to itself, so CJK needs no table |
 | A key | at most 64 bytes, cut at a code point's boundary. Titles alike in their first 64 folded bytes sort by id |
-| A typed prefix | folded by the same steps and cut at the same length |
-| Input | any valid UTF-8, not only what a deck's keyboard makes: a query also arrives from another device. Invalid UTF-8 is refused, never guessed at |
-| Another fold version | prefix search refused by name |
+| Input | any valid UTF-8. Invalid UTF-8 is refused, never guessed at |
 | Vectors, at least | a title cut inside a character at 64 bytes; a fullwidth digit; a leading article as a sort tag and as text; a combining accent against a precomposed one |
 
 ## What the deck's stick costs
@@ -177,7 +156,7 @@ Measured on the unit by the database module; they bound what a write batch may b
 
 Decided in the deck, and binding on how the deck calls this module, not on its API: a stick is
 written only while every loaded lane holds enough audio resident ahead, so the
-worst write and a page fit inside what is guaranteed ahead (the deck's `spec/storage.md`); a scan pauses while the stick's lanes play unless asked again. Agreed
+worst write and a page fit inside what is guaranteed ahead (the deck's `spec/storage.md`). Agreed
 by the desktop (2026-11-22), as the database position proposed: on a drive a counted play
 writes its `play` row alone, and a track's `play_count` and `last_played_rev` are worked
 out from `play` in a lull or by the desktop.

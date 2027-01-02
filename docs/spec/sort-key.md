@@ -153,7 +153,7 @@ and the Python tool: all 2,304 agree.
 | Gap |
 |---|
 | `007` and `7` have one key. Accepted by the desktop |
-| No function folds a typed prefix, and the articles are not a DJ's to choose. Both are proposed, with stored keys, in [schema.md](schema.md#sorting-text-a-sort-key) |
+| The articles are not a DJ's to choose. That is proposed, with stored keys, in [schema.md](schema.md#sorting-text-a-sort-key) |
 | Kanji with no sort tag order by code point, which is no order a reader of Japanese or Chinese expects. Only a sort tag fixes it |
 | Letters with no canonical decomposition and no named case keep their shape (þ, ð, ħ, ŋ, ſ, ĳ, ǆ); compatibility decompositions are used only for the full-width and half-width forms. Greek Extended, the Latin letters beyond U+1EFF (U+2Cxx, U+A7xx) and Cyrillic Supplement are not tabulated |
 | Invisible format characters (a byte order mark, a zero-width space, a soft hyphen) are themselves, not dropped: a title that begins with one sorts after Latin. The scanner should not store them |
