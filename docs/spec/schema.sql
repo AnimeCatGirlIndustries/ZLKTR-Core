@@ -176,7 +176,7 @@ CREATE TABLE track_file (
 CREATE INDEX track_file_file ON track_file (file);
 CREATE INDEX track_file_rev  ON track_file (rev);
 
--- A defined point of a track: the cue, a hot cue, a loop. At most 26 a track. Across
+-- A defined point of a track: the cue, a hot cue, a loop. At most 17 a track. Across
 -- libraries a point is (its track's uid, kind, slot): a cleared slot is a tombstone of it.
 CREATE TABLE point (
     track       INTEGER NOT NULL REFERENCES track (id) ON DELETE CASCADE,

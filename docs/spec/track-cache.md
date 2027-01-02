@@ -74,9 +74,9 @@ check another file against.
 
 | The entry's | Each deck's own |
 |---|---|
-| pages, coverage, overview, detail rows, spectrogram, the analysed grid | the track it loaded, with that track's stored points, grid and picture; position, tempo, cue, loop, points set or cleared, play count, the place in the rows |
+| pages, coverage, overview, detail rows, spectrogram, the analysed grid | the track it loaded, with that track's grid and picture; position, tempo, cue point, loop, play count, the place in the rows |
 
-A point set on one deck does not show on the other (decided otherwise, and not built: [one set a track](points.md#on-the-decks)). A load clears what the deck changed, as
+The track's points are one set for both decks, which the player's program has ([points.md](points.md#on-the-decks)). Today each deck has its own, and a point set on one does not show on the other. A load clears what the deck changed, as
 today. Later (step 5 below) a deck's changes stay with its track while the track is in memory:
 loaded again, its position starts over and the changes stay. They are lost when the track
 leaves memory, until the library writes them.
@@ -106,7 +106,7 @@ well as between them.
 | | Need | Length |
 |---|---|---|
 | 1 | Where a deck is heard: the playhead, the way it is going, and with slip the place underneath. Then the start of a track being loaded. A playing deck before a stopped one, then the one with less in memory ahead of it | 2 s each |
-| 2 | What a deck can jump to on the track it plays or loads: the cue point, hot cues, the loop it is in, stored loops and [stored cue points](points.md#stored-cue-points), wherever they lie. Each deck's own | 30 s from the cue; 15 s around each of at most 8 hot cues and that loop; 5 s from each of at most 8 stored loops and 8 stored cue points. To those two only CALL goes, and it stops the deck there, so what follows is read before PLAY. A pad that played a stored loop at once would need 15 s for it. Today a stored loop has 15 s |
+| 2 | What a deck can jump to on the track it plays or loads: the cue point, hot cues, the loop it has, set or played, stored loops and [stored cue points](points.md#stored-cue-points), wherever they lie. Each deck's own | 30 s from the cue; 15 s around each of at most 8 hot cues and that loop; 5 s at each of at most 8 stored loops and 8 stored cue points, half a second of it before the start, for a hand that pulls back. To those two only CALL goes, and it stops the deck there, so those 5 s are heard while what follows is read. A pad that played a stored loop at once would need 15 s for it. Today a stored loop has 15 s |
 | 3 | The tracks before and after: start, cue point, hot cues, stored loops and stored cue points, in that order | 5 s each, 60 s a track at most |
 | 3a | [The samplers](samplers.md#in-memory) of both decks: each file whole | 32 MiB a deck, and as much again while an old one is in use |
 | 4 | Of the track a deck plays: a minute behind the playhead, or a quarter of its deck's share where that is less, then ahead, nearest first. In reverse, ahead is backwards | to its end |
@@ -127,8 +127,8 @@ well as between them.
   no point yet, so decoding begins again from the last point there is and makes that page again.
   The overview and the waveform's rows are built in order, so their half-made state stays with the
   entry. This is new: today a page is read again only once the pass is complete.
-- Needs 1 to 3 always fit, with both decks loading and every point set: 20 min 5 s of the 33 min
-  49 s at most, and 21 min 55 s with the rows of every entry held and two spectrograms, 22 min 17 s with those at [50 steps a second](spectrogram.md). That is checked when the program is built. So they are never given up.
+- Needs 1 to 3 always fit, with both decks loading and every point set: 20 min 19 s of the 33 min
+  49 s at most, and 22 min 9 s with the rows of every entry held and two spectrograms, 22 min 31 s with those at [50 steps a second](spectrogram.md). That is checked when the program is built. So they are never given up.
 - Need 3a is never given up either, while a deck has the sampler. At their most, with old files in use, both decks' take 8 min 27 s, and fit beside needs 1 to 3.
 - Needs 1 to 3 are met as soon as they change. The window of need 4 is moved two minutes at a
   time, as now, or by half of it where it is shorter than four, so a file is not opened again for every page.
@@ -176,8 +176,8 @@ The arena stays 512 MiB: 21,845 pages of 93 ms, 33 min 49 s of audio.
 | One track alone | whole to 33 min 49 s |
 | Two different tracks | whole to 16 min 54 s each |
 | Two different tracks, each with a track before and after | whole to 14 min 54 s each, and less while one is loading |
-| Two one-hour tracks, each with a track before and after, every point set | 10 min 8 s each, and every cue, point and loop |
-| One one-hour track on both decks, the same, each deck with points of its own | 20 min 17 s shared between the two playheads, and every cue, point and loop of both |
+| Two one-hour tracks, each with a track before and after, every point set | 10 min 48 s each, and every cue, point and loop |
+| One one-hour track on both decks, the same, with one set of points and each deck its own cue point and loop | 24 min 58 s shared between the two playheads, and every cue, point and loop of both |
 
 These are the times of audio alone. The rows and the spectrograms lie in the same pages: at their most they take about 12 s from one track, 6 s from each of two, and
 22 s from each of two one-hour tracks, and the neighbours' rows besides. With the spectrograms at 50 steps a second that is 19, 9 and 33 s.
@@ -246,7 +246,7 @@ zlktr-xz:
 18. a track on both decks: the bytes read are one file's, the second deck ready with no read of audio, each deck heard right at its own place (`drive`)
 19. the second deck loads while the first is still loading: ready together, and the one nearest the edge is read for first (`drive`)
 20. the same track loaded again on its own deck starts over (`deck`)
-21. one deck's points, loops and plays are not the other's (`deck`)
+21. one deck's cue point, the loop it has and its plays are not the other's; its hot cues, stored loops and stored cue points are (`deck`)
 22. a stick pulled half way through a load, with the track on both decks: both play on, partial; put back, it is filled if its key was made and left partial if not, every frame is right and the overview is the one an unbroken load makes, for each kind of file (`drive`)
 23. the long track's tests of today, on one deck and on two (`stream`, `stream_desktop`)
 24. a page given up under a read is silence and never another track's audio (arena, pure)

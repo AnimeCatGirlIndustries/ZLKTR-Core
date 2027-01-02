@@ -45,14 +45,14 @@ The drawing side does this, and nothing of it is kept.
 | Place | Pixels along it | Spans | In sight | Draws |
 |---|---|---|---|---|
 | A deck's lane | 480 | 38, 19, 9.6, 4.8, 2.4 or 1.2 s: [the dial's](ui.md#the-lanes-zoom-proposed) 80 to 2.5 ms a pixel | 2 | the rows, or the spectrogram |
-| The edit screen's view, its two wide sizes | 800 | 40 and 10 ms a pixel | 1 | the rows, or the spectrogram |
+| The edit screen's view, its two wide sizes | 800 | 40 and 10 ms a pixel | 1 | the rows. Never the spectrogram |
 | The same, its closer sizes | 800 | 2.5 ms a pixel, to single samples | 1 | the audio in memory, as points are set by what is seen there. Where that is not there the rows, wider. Never the spectrogram |
 | A deck's strip | 408 | the track | 2 | the whole track |
 | The edit screen's strip | 784 | the track | 1 | the whole track |
 | The browser, the chosen track | 544 | the track | 1 | the whole track, read from its entry when it is chosen |
 | A row of the browser, or of a prepare playlist | 96 | the track | 11, and 11 more as it scrolls | the small one |
 | A jog's display | 600 | the track | 2 | the whole track's peaks |
-| A sample on the edit screen | 800, and its strip 784 | as the edit screen's | 1 | the same, of the sample's own file, but never the spectrogram: [none is made](samplers.md#in-memory) |
+| A sample on the edit screen | 800, and its strip 784 | as the edit screen's | 1 | the same, of the sample's own file. No spectrogram [is made of it](samplers.md#in-memory) |
 | A desktop's lanes, and its editor | 1,800 to 5,120 | as the lane's and the edit screen's, in ms a pixel | 2 | the same |
 | A desktop's strip | 1,800 to 5,120 | the track | 2 | the rows' peaks, each with the value of the whole track's column that its first frame lies in |
 | A row of a desktop's list | 192 | the track | about 40 | the small one, each column on two pixels |
@@ -98,16 +98,16 @@ The rows, the lane's spectrograms and the samplers lie in the 512 MiB that the t
 
 | | |
 |---|---|
-| The sound that [needs 1 to 3](track-cache.md#what-is-read-first) ask | 20 min 5 s: both decks loading a second track, each with a track before and after, and every point set |
+| The sound that [needs 1 to 3](track-cache.md#what-is-read-first) ask | 20 min 19 s, with a page more for each stretch, as one begins inside a page: both decks loading a second track, each with a track before and after, and every point set |
 | The rows | of those eight tracks, each an hour long: 88 s |
 | The spectrograms | two, each of an hour: 22 s at 25 steps a second, 44 s at 50 |
 | [Samplers](samplers.md#in-memory) | 64 MiB for each deck, a full one and old files still in use: 8 min 27 s |
 
-and leaves of it 3 min 27 s with the spectrogram at 25 steps a second, and 3 min 5 s at 50. Which of the two is open until it is timed on the unit.
+and leaves of it 3 min 13 s with the spectrogram at 25 steps a second, and 2 min 51 s at 50. Which of the two is open until it is timed on the unit.
 
 | | |
 |---|---|
-| What gives way | none of the above, ever. What is left is for the rest of the tracks that play, [needs 4 to 6](track-cache.md#what-is-read-first), and that gives way first, the farthest from a playhead before the nearest. In this worst case, at 50 steps, each playhead has 92 s: 23 behind it and 69 ahead, beside the 2 s of need 1, and the rest is read as it is played |
+| What gives way | none of the above, ever. What is left is for the rest of the tracks that play, [needs 4 to 6](track-cache.md#what-is-read-first), and that gives way first, the farthest from a playhead before the nearest. In this worst case, at 50 steps, each playhead has 85 s: 21 behind it and 64 ahead, beside the 2 s of need 1, and the rest is read as it is played |
 | Checked | as a sum of the constants, when the program is built. A change that takes more than there is does not build. So what is left cannot be used up unseen |
 | The browser's small waveforms | are not in it. They have 20 MiB of their own, 10 a drive, as the store's texts have theirs |
 | A drive in both sockets | each has its own 10 |
@@ -119,7 +119,7 @@ and leaves of it 3 min 27 s with the spectrogram at 25 steps a second, and 3 min
 |---|---|
 | Whether the two closest sizes of the lane are sharp enough at 200 rows a second | the owner, at the unit. In drawings the second closest was as the audio itself gives it, and the closest about 7 pixels of 256 off |
 | The bands, and the weight in the spectral value | measured on music, in [waveform.md](waveform.md#open) |
-| By which control the spectrogram is chosen, for the lane and the edit screen, and where the choice is kept | the interface and the design. A [setting](settings.md) is proposed |
+| By which control the spectrogram is chosen for the lane, and where the choice is kept | the interface and the design. A [setting](settings.md) is proposed |
 | What is free in the player's memory, for the 20 MiB | read on the unit |
 | What the bands and the value cost on the player | timed on the unit |
 

@@ -109,7 +109,7 @@ A deck's sampler is a holder in [the track cache](track-cache.md), as a deck is.
 | Given up | never while the deck has the sampler, a pull of its drive included. What was not read before a pull is not ready |
 | A deck is given another | the old one's files that are not in use go at once. One that sounds over the track stays until its own sound ends, two at the most, as a deck sounds two. One on the record stays until it is taken off, heard or not, as a hand may hold it still |
 | The most of a deck | 64 MiB, old files included. A file of the new sampler that does not fit beside them waits, and is read when an old one goes. Until then its place is not ready. No sound is cut for it |
-| Always fits | needs 1 to 3 take 22 min 17 s [at their most](track-cache.md#what-is-read-first), and 64 MiB a deck 8 min 27 s: 30 min 44 s of the 33 min 49 s. That is checked when the program is built |
+| Always fits | needs 1 to 3 take 22 min 31 s [at their most](track-cache.md#what-is-read-first), and 64 MiB a deck 8 min 27 s: 30 min 58 s of the 33 min 49 s. That is checked when the program is built |
 | Entries | 22 more than the 12 for tracks: eight places and three old files a deck. All 34 are alike, so a file that is a track's and then only a sample's keeps the one it has |
 
 ## Open
