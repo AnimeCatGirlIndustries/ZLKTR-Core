@@ -27,12 +27,14 @@ const Case = struct {
 const second = layout.rate;
 /// The made-up track: three minutes at 128 beats a minute, its first beat a quarter second in.
 const track_frames: Frames = 180 * second;
-const beat = second * 60 / 128;
+const beats_a_minute = 128;
+const beat = second * 60 / beats_a_minute;
 const first_beat = second / 4;
-const grid: core.model.grid.Grid = .{ .grid = core.model.grid.Anchors.of(&.{first_beat}, &.{0}, core.units.beatFramesFromMicroBpm(second, 128_000_000), 0) catch unreachable };
+const grid: core.model.grid.Grid = .{ .grid = core.model.grid.Anchors.of(&.{first_beat}, &.{0}, core.units.beatFramesFromMicroBpm(second, beats_a_minute * 1_000_000), 0) catch unreachable };
 
+/// Where beat `n` is: the grid's own whole frame, since a beat is no whole number of them.
 fn onBeat(n: Frames) Frames {
-    return first_beat + n * beat;
+    return first_beat + n * (second * 60) / beats_a_minute;
 }
 
 /// When every frame is lit, and what came before it.
@@ -82,17 +84,24 @@ const tabs = [_][]const u8{ "DECK", "MIXER", "SYSTEM", "INFO", "NETWORK" };
 const mixer_rows = [_]Scene.menu.Row{
     .{ .label = "OUTPUT" },
     .{ .label = "LIMITER", .value = "ON", .touch = true },
-    .{ .label = "MASTER", .value = "0 DB", .touch = true },
-    .{ .label = "NOT HAD", .value = "-", .dim = true },
+    .{ .label = "MASTER", .value = "0DB", .touch = true },
+    .{ .label = "NOT HAD", .value = "--", .dim = true },
 };
 
-const folder_rows = [_]core.browser.Row{
+/// A folder's first page: as many rows as a page holds.
+const folder_rows = named_rows ++ more_rows;
+const named_rows = [_]core.browser.Row{
     .{ .name = .cut("A FOLDER"), .what = .folder },
     .{ .name = .cut("ANOTHER FOLDER"), .what = .folder },
     .{ .name = .cut("first track.wav"), .what = .file },
     .{ .name = .cut("second track.flac"), .what = .file },
     .{ .name = .cut("a track whose name is longer than the room a row of the browser has for it.mp3"), .what = .file },
     .{ .name = .cut("third track.wav"), .what = .file },
+};
+const more_rows = blk: {
+    var rows: [core.constants.browser.rows_most - named_rows.len]core.browser.Row = undefined;
+    for (&rows, named_rows.len + 1..) |*row, n| row.* = .{ .name = .cut(std.fmt.comptimePrint("track {d}.wav", .{n})), .what = .file };
+    break :blk rows;
 };
 const device_rows = [_]core.browser.Row{
     .{ .name = .cut("USB 1"), .what = .{ .drive = .present } },
@@ -111,27 +120,35 @@ const cases = [_]Case{
     .{ .name = "panel-locked", .decks = both, .panels = .{ .{}, .{ .vinyl = .{ .locked = true }, .overlay = whole_panel } } },
     .{ .name = "menu", .decks = both, .menu = .{ .tabs = &tabs, .tab = 1, .rows = &mixer_rows } },
     .{ .name = "browser-devices", .decks = both, .browser = .{ .selection = .{}, .page = &.{ .rows = &device_rows } } },
-    .{ .name = "browser-folder", .decks = both, .browser = .{ .selection = .{ .selected = 2 }, .page = &.{ .path = "USB 1 / MUSIC", .up = true, .after = true, .rows = &folder_rows, .stands = .{ .first = 0, .total = 120 } } } },
-    .{ .name = "browser-empty", .decks = both, .browser = .{ .selection = .{}, .page = &.{ .path = "USB 1 / NOTHING", .up = true } } },
-    .{ .name = "browser-reading", .decks = both, .browser = .{ .selection = .{}, .page = &.{ .state = .reading, .path = "USB 1 / MUSIC" } } },
+    .{ .name = "browser-folder", .decks = both, .browser = .{ .selection = .{ .selected = 2 }, .page = &.{ .path = "USB 1/MUSIC", .up = true, .after = true, .rows = &folder_rows, .stands = .{ .first = 0, .total = 120 } } } },
+    .{ .name = "browser-empty", .decks = both, .browser = .{ .selection = .{}, .page = &.{ .path = "USB 1/NOTHING", .up = true } } },
+    .{ .name = "browser-reading", .decks = both, .browser = .{ .selection = .{}, .page = &.{ .state = .reading, .path = "USB 1/MUSIC", .up = true } } },
     .{ .name = "pairing", .decks = both, .pairing = .{ .code = .{ 1, 2, 3, 4, 5, 6 }, .until_ns = lit_ns + 30 * std.time.ns_per_s, .tries = 3 } },
     .{ .name = "pairing-ended", .decks = both, .pairing = .{ .ended = .expired, .ended_ns = lit_ns } },
     .{ .name = "dark", .dark = true },
 };
 
 /// A made-up track's waveform: a hit on each beat that dies away, a lighter one between two,
-/// and every 32 beats a stretch with no low sound. `covers` frames from `from`.
+/// and in each 128 beats the last 32 with no low sound. `covers` frames from `from`.
 fn sound(from: Frames, covers: Frames) draw.wave.Column {
     if (from + covers <= first_beat) return .{ .peak = 0, .low = 0, .mid = 0, .high = 0 };
     const at = from -| first_beat;
-    // the frame of a beat this stretch is loudest at: its own start, or 0 where a beat begins in it
-    const in_beat = if (at % beat + covers > beat) 0 else at % beat;
-    const in_half = if (at % (beat / 2) + covers > beat / 2) 0 else at % (beat / 2);
-    const quiet = at / beat / 32 % 4 == 3;
+    const n = at * beats_a_minute / (second * 60);
+    const in_beat = sinceHit(at, covers, beats_a_minute);
+    const in_half = sinceHit(at, covers, 2 * beats_a_minute);
+    const quiet = n / 32 % 4 == 3;
     const low: Frames = if (quiet) 0 else 255 - @min(255, in_beat * 400 / beat);
     const high: Frames = 200 - @min(200, in_half * 900 / beat);
-    const mid: Frames = 60 + at / beat % 8 * 12;
+    const mid: Frames = 60 + n % 8 * 12;
     return .{ .peak = @intCast(@max(low * 15 / 16, high * 5 / 8, mid)), .low = @intCast(low), .mid = @intCast(mid), .high = @intCast(high) };
+}
+
+/// How long before `at` the last of `a_minute` even hits was, or none where one falls in the
+/// `covers` frames from it: a stretch is as loud as its loudest frame.
+fn sinceHit(at: Frames, covers: Frames, a_minute: Frames) Frames {
+    const n = at * a_minute / (second * 60);
+    const next = (n + 1) * (second * 60) / a_minute;
+    return if (at + covers > next) 0 else at - n * (second * 60) / a_minute;
 }
 
 const overview_columns = core.constants.waveform.overview_columns;
@@ -279,4 +296,28 @@ test "every case is drawn, and no two are one picture or one file" {
             try std.testing.expect(!std.mem.eql(u8, case.name, before.name));
         }
     }
+}
+
+test "a deck's two waveforms are in its picture" {
+    const gpa = std.testing.allocator;
+    const track = try gpa.create(Track);
+    defer gpa.destroy(track);
+    const size = layout.panel_width * layout.panel_height;
+    const pixels = try gpa.alloc(u32, 2 * size);
+    defer gpa.free(pixels);
+    const shown: Picture = .{ .w = layout.panel_width, .h = layout.panel_height, .pixels = pixels[0..size] };
+    const without: Picture = .{ .w = layout.panel_width, .h = layout.panel_height, .pixels = pixels[size..] };
+    const case = for (cases) |case| {
+        if (std.mem.eql(u8, case.name, "decks")) break case;
+    } else unreachable;
+    track.make();
+    paint(shown, case, track);
+    // the strip's columns gone, then the lane's rows: each changes the picture
+    @memset(&track.overview, .{ .peak = 0, .low = 0, .mid = 0, .high = 0 });
+    paint(without, case, track);
+    try std.testing.expect(!std.mem.eql(u32, shown.pixels, without.pixels));
+    track.make();
+    @memset(&track.made, 0);
+    paint(without, case, track);
+    try std.testing.expect(!std.mem.eql(u32, shown.pixels, without.pixels));
 }

@@ -2,8 +2,8 @@
 //!
 //!   zig build test    the tests on this host
 //!   zig build check   the library and its tests compiled for every target in `targets`
-//!   zig build pictures   a PNG of each screen to zig-out/pictures, for looking at the design
 //!   zig build         both: a change that breaks the deck's build fails here
+//!   zig build pictures   a PNG of each screen to zig-out/pictures, for looking at the design
 const std = @import("std");
 
 /// The image the deck's tests run in, by its digest: Alpine 3.21 for ARMv7 itself, not the
@@ -74,10 +74,13 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{.{ .name = "zlktr_core", .module = core }},
     });
-    const draw_pictures = b.addRunArtifact(b.addExecutable(.{ .name = "pictures", .root_module = pictures }));
+    const pictures_exe = b.addExecutable(.{ .name = "pictures", .root_module = pictures });
+    const draw_pictures = b.addRunArtifact(pictures_exe);
     const pictures_dir = draw_pictures.addOutputDirectoryArg("pictures");
     b.step("pictures", "Draw a picture of each screen to zig-out/pictures").dependOn(&b.addInstallDirectory(.{ .source_dir = pictures_dir, .install_dir = .prefix, .install_subdir = "pictures" }).step);
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = pictures })).step);
+    // no test reaches its `main`, which is compiled only for the program itself
+    test_step.dependOn(&pictures_exe.step);
 
     const check = b.step("check", "Compile the library and its tests for every target");
     for (targets) |t| {

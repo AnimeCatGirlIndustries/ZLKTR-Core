@@ -102,10 +102,11 @@ the design on a host: `src/pictures.zig`, a program of its own and no part of th
 
 | Rule | |
 |---|---|
-| A case is a name and what `screen.build` is given | in one table, compiled. A screen or a state of one is added as a row. There is no file to read a model from, so nothing parses one |
+| A case is a name and what `screen.build` is given | in one table, compiled. A screen or a state of one is added as a row. Two things given are the same for all: no pointer, and a frame with every blink lit. A picture of either otherwise is a field added to the case. There is no file to read a model from, so nothing parses one |
 | Drawn by the definition | the list is painted by [draw.md](draw.md)'s reference painter, with the built-in palette, face and page, at the layout the scene's tests are made at |
-| What is made up | the track: its name, grid and waveform are worked out from formulas. Nothing is taken from a drive, a library or a unit, and no time is read, so a build gives the same pictures each time |
+| What is made up | all a case says: the rows, the names, the code, and the track, whose grid and waveform are worked out from formulas. Nothing is taken from a drive, a library or a unit, and no time is read, so a build gives the same pictures each time |
 | A PNG | red, green and blue a byte each, its rows stored and not packed: 1.2 MB for an 800 by 480 picture |
+| The directory | a picture there of a case since renamed or removed stays until it is deleted by hand |
 | Never in Git | a picture is an answer to a build. No test compares one with a file |
 
 It says what a screen looks like by the rules. How colours, sharpness and a finger's reach
