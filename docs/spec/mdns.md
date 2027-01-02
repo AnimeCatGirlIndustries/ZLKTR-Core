@@ -1,122 +1,76 @@
-# The mDNS codec
+# The multicast DNS codec
 
-`core.mdns`, implemented by [`src/mdns.zig`](../../src/mdns.zig). The shared
-service profile and completion requirements are [discovery.md](discovery.md);
-implementation status and consumer adoption are in
-[plan.md](../plan.md#discovery-and-multicast). The wire references are
-[RFC 6762](https://www.rfc-editor.org/rfc/rfc6762.html) and
-[RFC 6763](https://www.rfc-editor.org/rfc/rfc6763.html).
+Status: Built.
+Source: `src/mdns.zig`.
 
-## Values and lifetime
+DNS messages as multicast DNS has them
+([RFC 6762](https://www.rfc-editor.org/rfc/rfc6762.html),
+[RFC 6763](https://www.rfc-editor.org/rfc/rfc6763.html)), read into values and written from them.
+What is done with them is [discovery.md](discovery.md)'s.
 
-| Value | Contract |
+## Implements
+
+| Definition | Here |
 |---|---|
-| `Name` | An owned uncompressed DNS name, including the final root byte. `len` is `u16` so the maximum mDNS name fits. `of` validates labels; `eql` compares without ASCII case. `wire` and `first` borrow the value |
-| `Txt` | Owned length-prefixed strings within the profile's copied-text bound. `of` builds them; `get` validates the entire payload before returning the first case-insensitive key's value. A bare key has an empty value. Returned slices borrow the `Txt` |
-| `Question` | Owned name, type, base `class` and `unicast` (QU). `isInternet()` accepts IN or the ANY question class |
-| `Record` | Owned name, type, class, `section`, `flush`, TTL and tagged `data`. The default class is IN and default section is answer, preserving existing constructors |
-| `Data` | Internet A (`[4]u8`), PTR, SRV or TXT; `txt_oversized` for structurally valid text beyond the copy bound; `other` for an unknown type or foreign class. Inspect this tag before reading the payload, even when `Record.type` is TXT |
-| `Section` | Answer, authority or additional, preserved separately. Query answer records are known answers, and query authority records may be probe data; neither is a response-cache update |
+| spec:link/discovery#keys-passed-over "Keys are the same in capitals" | `Txt.get`, which reads the whole text before it gives a key's value |
+| spec:link/discovery#whole-or-none "From any other, nothing is learned" | a message that fails anywhere shows nothing of itself |
 
-Decoded values retain no pointers into the datagram. The caller may overwrite
-the input immediately after a successful decode. A slice of a decoded message
-is valid until that message storage is changed; copy a value to keep it.
+## Interfaces
 
-For the supported conventional record types, `class` excludes the cache-flush
-bit. A foreign class is retained but its RDATA is opaque. For unknown types the
-entire class field is retained and `flush` is false: an OPT record's size field,
-for example, must not be interpreted as a cache-flush flag. `isInternet()` does
-not imply the data tag is understood or usable.
-
-The limits, the group with its port and time to live, and the bit constants are in
-`constants.mdns`. The codec names the ones its callers size a buffer or make a message by:
-`name_most`, `label_most`, `txt_most`, `datagram_most`, `class_in`, `class_any`, `top_bit`
-and `response_flags`. The TXT copy
-and receive-buffer bounds are implementation limits, not general DNS limits.
-
-## Decoding
-
-`Message(.{ .questions = Q, .records = R })` owns fixed tables. Place it in the
-network thread's storage and call `message.decodeInto(datagram)`. The input
-must not overlap that storage. `Message.decode(datagram)` remains a convenience
-wrapper returning the whole value; it can create large stack copies and is not
-the network-thread entry point.
-
-Either capacity may be zero. A message with entries in an absent table fails
-with `TooMany`; an empty table needs no placeholder slot. With both capacities
-zero, only a header with no questions or records can decode successfully.
-
-| Result | Meaning |
+| Value | |
 |---|---|
-| Success | Exactly one complete DNS payload was decoded; `questionSlice()` and `recordSlice()` borrow the populated tables |
-| `Malformed` | Truncated or inconsistent fields, malformed TXT, invalid names/RDATA (an A's other than 4 bytes) or trailing bytes |
-| `BadPointer` | Invalid backward compression reference or traversal limit reached |
-| `TooMany` | Datagram or caller's question/record capacity exceeded |
-| `Unsupported` | Nonzero OPCODE or RCODE; an mDNS caller drops this packet |
+| `Name` | a DNS name, uncompressed, with its last zero. `of` checks the labels; `eql` is without regard to case |
+| `Txt` | strings, each after its length, at most `txt_most` bytes. `of` builds them. A key with no `=` has an empty value |
+| `Question` | a name, a type, a class, and whether one machine alone is to be answered |
+| `Record` | a name, a type, a class, its `section`, whether it replaces others, its life and its `data` |
+| `Data` | an A, PTR, SRV or TXT; `txt_oversized`, well formed and longer than is kept; `other`, of an unknown type or a class that is not the Internet's. It is looked at before the data is read |
+| `Section` | answer, authority or additional. A question's answers are what its asker knows, and its authority records a probe: neither is an answer |
 
-Every error clears the header and both visible counts, including when a later
-record fails after earlier records decoded. Contents beyond those zero counts
-are unspecified. Apply nothing to a cache until the complete call succeeds.
-This is single-threaded scratch storage, not atomic publication to another thread.
-
-The decoder checks the entire TXT string structure even when its payload will
-be skipped as oversized. It does not lose unrelated usable records merely
-because a valid TXT is too large to copy. Unknown types and foreign classes
-have their declared RDATA bounds checked, but their opaque layouts are not
-interpreted. Profile validation of UID, kind, display text, endpoint and TXT
-version remains the consumer's responsibility.
-
-`id` and all received header flags are retained after validation. `isResponse()`
-exposes QR. TC stays in `flags`, where no program reads it; it does not permit a
-physically truncated UDP payload to decode. The caller supplies source/destination/interface metadata and rejects socket
-truncation before decoding. No source trust, cache, timer or socket is hidden in
-the codec.
-
-Name decompression writes directly into the caller's record or question, follows
-backward pointers outside an RDATA field only after a complete pointer, and
-bounds both expanded name length and pointer work. Runtime work is bounded by
-the configured tables and the datagram/name limits. Resource measurements belong
-in the work plan; they are not an audio-thread timing guarantee.
-
-## Encoding
-
-`Writer(N).init(buffer, id, flags)` borrows a caller's output buffer and holds
-at most `N` remembered name suffixes. Write all questions first, then records in
-answer/authority/additional order. `record` uses `Record.section`; it writes the
-corresponding count into the header at `finish()`.
-
-Only understood Internet records can be encoded. Inconsistent type/data tags,
-invalid owned names or TXT, cache-flush in a query, and backwards section order
-are errors. `txt_oversized` and `other` have no retained payload to re-encode.
-Compression uses earlier suffixes and safely emits uncompressed labels when its
-table is full. `Writer(0)` retains no suffixes and writes uncompressed names.
-
-A failed `question` or `record` restores the visible length and compression
-table, leaving all previous successful entries intact. Bytes beyond the
-restored length are unspecified. `finish` returns a slice of the output buffer,
-valid until it is changed. The caller chooses the destination and the appropriate
-multicast or legacy-unicast header/record policy; the codec does not infer it.
-
-## Checks
-
-The original six XZ/python-zeroconf vectors are preserved byte for byte in
-[`src/testdata/mdns.txt`](../../src/testdata/mdns.txt). Generate them with
-[`tools/mdns_vectors.py`](../../tools/mdns_vectors.py), pinned to python-zeroconf
-0.136.0. Additional vectors cover sections/QU/TC, large and malformed TXT,
-foreign classes, OPT and maximum-length names. The generator explicitly labels
-the edge cases assembled independently with Python's DNS field layout.
-
-Tests exercise those vectors, atomic failure visibility, owned-memory lifetime,
-writer rollback and ordering, every truncation of the reference response, and
-every one-byte mutation of the reference query and response. They do not use
-live multicast, captured identities or the sibling projects to run.
-
-## Gaps
-
-| Gap | Owner |
+| Call | |
 |---|---|
-| Per-record cache, split response assembly, expiry and withdrawal | The shared discovery work, MC2; this codec preserves the information it needs |
-| Probing, conflict handling, suppression, jitter and QU/legacy destination rules | MC3, with platform receive metadata from MC5 |
-| Only the profile's Internet A, PTR, SRV and TXT payloads are interpreted | Another record type needs explicit support before consumers use it |
-| Oversized TXT is observable but not retained | A service needing more text requires an agreed capacity/API change; a skipped record cannot be treated as empty TXT |
-| Decode and writer helpers are bounded, but complete network-turn costs remain unmeasured | XZ and desktop; no physical readiness claim follows from codec tests |
+| `Message(.{ .questions, .records })` | fixed tables, placed in the thread's storage |
+| `decodeInto(datagram)` | one whole message. `questionSlice` and `recordSlice` are then its tables. `decode`, which gives the value back, makes large copies on the stack: it is not for a network thread |
+| `Writer(N).init(buffer, id, flags)` | writes a message, remembering `N` names to compress by; 0 compresses none. Questions first, then records in their sections' order, then `finish` |
+
+Nothing decoded points into the datagram, and the datagram does not lie in the message's storage.
+
+## Behaviour
+
+| A message is refused | For |
+|---|---|
+| `Malformed` | fields cut short or that do not agree, a bad TXT, name or address, bytes left over |
+| `BadPointer` | a compressed name that points forward, or round |
+| `TooMany` | more bytes, questions or records than there is room for |
+| `Unsupported` | an operation or an answer's code other than 0, which multicast DNS says to drop |
+
+- Any refusal empties the header and both counts, though earlier records were read. What lies beyond
+  the counts is not to be used.
+- A TXT too long to keep is checked whole and passed over, so that another program's does not cost a
+  usable service in the same message.
+- Of an unknown type the whole class field is kept, and no mark is read from it: in an OPT record it is
+  a size.
+- A failed `question` or `record` puts the writer back where it was, its names too. A type that is not
+  its data's, a mark to replace in a question and a section out of order are refused.
+- The mark that says a message was cut is given in `flags`, and no program reads it.
+
+Where a message came from, its interface and whether the socket cut it are the program's to check.
+
+## Limits and budgets
+
+`constants.mdns` has the sizes, the group, its port and its time to live. Those of a TXT and of a
+datagram, 255 and 9,000 bytes, are what is kept here, and not DNS's own. The work is bounded by the
+tables, by the datagram and by a name's length, and so is the following of pointers. What it costs on
+the unit is not measured.
+
+## How it is checked
+
+[`src/testdata/mdns.txt`](../../src/testdata/mdns.txt), by
+[`tools/mdns_vectors.py`](../../tools/mdns_vectors.py) from python-zeroconf 0.136.0, and, labelled so,
+from Python's own layout of the fields. The tests beside the code also cut an answer at every byte and
+change every byte of a question and an answer once.
+
+## Open
+
+| Open | Settled by |
+|---|---|
+| Data of other types is not read, and a TXT too long is known and not kept | a service that needs them |

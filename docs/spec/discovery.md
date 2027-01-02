@@ -1,317 +1,81 @@
-# Discovery and multicast announcements
+# Discovery
 
-Draft 1, 2026-11-25, for [O35](../open.md). This is the shared profile for a
-deck finding a desktop and a desktop finding a deck. The existing record names
-and pairing roles are preserved; the completion requirements below are the
-target contract, not a claim of current support. Implementation state, evidence
-and owners are in [the work plan](../plan.md#discovery-and-multicast).
+Status: Built.
+Source: `src/discovery.zig`.
 
-## Scope
+One machine's side of [discovery](../../../docs/specs/link/discovery.md) on one network interface: the
+same value in a player's program and in a desktop's. It is given the time, the interface's address and
+each datagram received, and gives back the datagrams to send. The records are [mdns.md](mdns.md)'s.
 
-| Topic | Contract |
+## Implements
+
+| Definition | Here |
 |---|---|
-| Discovery | A device browses and advertises `constants.ninep.service`, `_zlktr._tcp`, in `local.` using mDNS and DNS-SD. Automatic discovery is the normal deck flow |
-| Supported network | IPv4 on an explicitly selected local interface, its address from DHCP or link-local. Multiple interfaces are separate discovery scopes |
-| Network path | Direct LAN communication between devices. No tunnels, VPN routing, SSH port forwarding or tunnel-based diagnostic workarounds; this also applies to tests and troubleshooting |
-| Multicast | UDP group `224.0.0.251`, port `5353` (`constants.mdns.group`, `port`), outgoing TTL 255. The platform owns joining, leaving and selecting the sending interface |
-| Broadcast | In this profile, announcements of a service to the multicast group. There is no additional subnet-broadcast packet or private UDP discovery protocol |
-| Application traffic | Files, commands, state and `events` use the device's TCP/9P connection. Multicast carries no audio, library contents, commands, pairing code or session key |
-| Endpoint | Resolve the SRV target to a usable unicast address on the discovery interface, from its A records; use its nonzero SRV port. Never derive the TCP port from UDP 5353 or the sender's source port |
-| Listener | Advertise an address only after the TCP listener is ready and reachable at it on the advertised interface. A loopback-only listener is not advertised on a physical interface |
-| Port defaults | Every device serves on 5640 (`constants.ninep.port`) unless it is configured otherwise. The advertised value is authoritative; the default is never a client-side assumption |
-| Manual address | Neither program takes one. One would name the device's uid beside the address, since an opening is always told who must answer ([ninep.md](ninep.md#the-opening)) |
-| Outside this revision | IPv6, which neither program uses; routed or wide-area discovery, relaying multicast, and application-data multicast. These need their own scope and tests before being added |
+| spec:link/discovery#says-twice "A machine announces itself twice, a second apart" | `addressIs`, then `send` |
+| spec:link/discovery#says-when-asked "Asked for the service, for its entry or for its host, it announces itself" | the same four records in one datagram, whichever it was asked for. A question for an IPv6 address alone is not answered |
+| spec:link/discovery#asks "when it joins a network, a second later, and once a minute" | the period is `Shape.browse_every_s`, the program's |
+| spec:link/discovery#whole-or-none "A machine is known from one message that holds all four records, each right" | `heard`. The address is taken only of the host that the SRV names, never from a label or from the sender |
+| spec:link/discovery#runs-out "when the shorter of its PTR's and its SRV's life is out, and at once at its goodbye" | `Peer.until_ns`; `due` says when, and `expire` lets go |
+| spec:link/discovery#eight-kept "A ninth takes the place of the one that would be forgotten soonest" | the count is `Shape.peers`. The table knows no connection: a program that must not lose a connected machine keeps it apart, as both do |
+| spec:link/discovery#keys-passed-over "Of one given twice the first stands" | `mdns.Txt.get` |
 
-The mDNS mechanisms are defined by
-[RFC 6762](https://www.rfc-editor.org/rfc/rfc6762.html); the service-record structure
-and TXT conventions by [RFC 6763](https://www.rfc-editor.org/rfc/rfc6763.html).
-The project-specific profile below supplements those documents.
+No two machines of one network share a name, since each has its uid in it: so nothing is asked for
+before a name is used ([RFC 6762, 8.1](https://www.rfc-editor.org/rfc/rfc6762.html#section-8.1)).
 
-## The service records
+## Interfaces
 
-| Record | Owner | Data | Advertised TTL, seconds | Cache flush |
-|---|---|---|---|---|
-| PTR | `_zlktr._tcp.local.` | Service instance name | 4500 | No |
-| SRV | Instance | Priority 0, weight 0, actual TCP port, host target | 120 | Yes |
-| TXT | Instance | The fields below | 4500 | Yes |
-| A | Host target | An IPv4 address reachable on this interface | 120 | Yes |
-
-A host announces an A record under its host target for the address it is reachable at on
-that interface, and none for an address it has only on another.
-
-The initial instance label is `<name>-<uid>`; host labels are `deck-<uid>` and
-`desktop-<uid>`. Names may change to resolve a DNS conflict without changing the
-device UID. A browser follows the record references and never extracts identity
-from a label or assumes that the SRV target uses either prefix.
-
-| TXT key | Value |
+| Call | Does |
 |---|---|
-| `uid` | Exactly 16 hexadecimal digits for `ids.Uid`; writers use lowercase, readers accept either case. The same UID is used for discovery, serving and outgoing pairing during that device identity's lifetime |
-| `kind` | `deck` or `desktop`. These are discovery strings, not the numeric stored `DeviceKind`. An unknown kind may be shown, but is not automatically selected as a desktop |
-| `name` | 1 to 32 bytes of valid UTF-8, without ASCII control characters or DEL. Display text only; never an identity, path or command |
+| `init(announced)` | this machine: its uid, its kind, its name, the start of its host's name and its TCP port, all copied. `BadName` for a name `nameOk` refuses, a host's name with no start or too long, and a port of 0 |
+| `addressIs(address, now)` | the interface's address now, null for none. Another one is announced and keeps the machines heard. With none they are let go, nothing is sent, and the next address begins it all again. Both programs give none before another, since the link may have changed with it |
+| `due()` | what is next, and when: an answer, an announcement, a question or a machine that runs out. So one wait covers all, and a program that delays its answers delays those alone |
+| `send(now, out)` | the datagram due, for the group; asked again until null |
+| `heard(bytes, now)` | one datagram. One that is not well formed changes nothing |
+| `expire(now)`, `changed()`, `peer(uid)`, `table()` | the machines heard. One heard again with nothing new but its life is no change |
+| `announcement(out, goodbye)` | this machine's records; with `goodbye` each has a life of 0 |
 
-Writers emit each required key once. Readers compare keys without ASCII case,
-take the first occurrence of a duplicate, ignore unknown keys and validate each
-required value. A missing or malformed required field leaves the instance
-unusable. Oversized text is rejected, not truncated into a different identity or
-broken UTF-8. Our TXT record is at most 255 bytes in total.
-
-The advertised UID is public. The device's raw hardware identity, code and key
-are never TXT fields. Changing a human-readable name does not change which key
-belongs to a peer. A desktop process restart may create a new UID and loses its
-memory-only pairing keys; no persistence is introduced by discovery.
-
-Versioning proposal for review: emit `txtvers=1` first, and interpret its absence
-as this same three-field profile for existing peers. Unknown explicit versions
-would be unusable. This proposal does not add a field to either implementation
-yet. The 9P dialect is negotiated through 9P; a TXT hint must not override it.
-
-## Sending and receiving
-
-Our small startup announcement includes the PTR, SRV, TXT and the host's address
-records together. During the transition, the XZ browser depends on this bundle;
-keep the independent desktop packet/XZ decoder compatibility test. This is a sender compatibility rule,
-not a restriction on valid DNS-SD responses. A completed browser must assemble
-records received separately, in any order and in the appropriate DNS sections.
-It must resolve missing records rather than wait indefinitely for a complete
-bundle. Standards-compliant suppression can also produce a partial answer.
-
-The platform supplies the source and destination endpoint, receiving interface
-and available IP metadata with each datagram. Preserve DNS section, class and
-question flags through decoding so the discovery machine can distinguish a
-query's known answers, probe authority records and an authoritative response.
-Unsupported classes or message forms must not become peer records.
-
-Required mDNS mechanisms, by reference:
-
-| Mechanism | Reference and required result |
+| Record | Replaces what a listener has kept |
 |---|---|
-| Startup and conflict handling | [Sections 8–9](https://www.rfc-editor.org/rfc/rfc6762.html#section-8): probe unless uniqueness is otherwise established; resolve conflicts; announce at least twice, a second apart. This profile proposes probing rather than relying on the UID suffix alone |
-| Queries and responses | [Sections 5–7](https://www.rfc-editor.org/rfc/rfc6762.html#section-5): browse backoff, refresh, randomized responses, known-answer and duplicate suppression, and the multicast rate limits, including their exceptions |
-| Unicast | [Sections 5.4 and 6](https://www.rfc-editor.org/rfc/rfc6762.html#section-5.4): distinguish QU requests and legacy queries; preserve their destination, transaction and reply rules |
-| Withdrawal and replacement | [Section 10](https://www.rfc-editor.org/rfc/rfc6762.html#section-10): goodbye and cache-flush grace periods, including the one-second rescue window |
-| Platform coexistence | [Sections 11, 14–15](https://www.rfc-editor.org/rfc/rfc6762.html#section-11): source checks, interface scopes and coexistence with the system responder |
+| PTR | no: other machines have theirs under the same name |
+| SRV, TXT, A | yes, each marked so (the cache-flush bit) |
 
-There is no periodic unsolicited presence broadcast. Browsing and refreshing
-records discover missed announcements. A platform may use its system mDNS
-service instead of raw sockets if it meets this same profile and the peer tests.
+The program has the socket and its join, the choice of the interface and its address, the check that a
+datagram came by that interface and, where it can be told, with a time to live of 255, the sending, the
+wait after a send or a join that failed, and what is published of the machines heard. It takes the
+port from the announcement, never from `constants.ninep.port`, UDP's or the sender's.
 
-## Cache, interfaces and connection lifetime
+## Behaviour
 
-A cache entry is a record on an interface: owner, type, class, data and its
-own expiration. A resolved endpoint depends on a live matching PTR, SRV and TXT
-chain and a live A record for the address used. Expiry or withdrawal of
-any dependency makes that candidate unavailable. A PTR-only goodbye can withdraw
-a known instance without repeating its SRV, TXT and address records. Refreshing
-one record does not extend the other records.
+A machine heard is a candidate and no proof. The opening is given the uid it means to reach, and
+refuses another before it sends any proof ([ninep.md](ninep.md#the-opening)). So a record that lies
+can open nothing, and neither a machine that runs out nor a goodbye is a reason to close a connection
+or to forget a key.
 
-Keep candidates from different interfaces separate even when they claim the
-same UID. Discovery alone cannot decide that two claims are the same trusted
-peer. A selected candidate includes its UID, address, port, interface and a
-generation; a change invalidates a pending selection before connection. A
-conflicting claim must not replace a verified connection or overwrite its key.
+Published machines wake nobody ([the published value](realtime.md#the-published-value)): a program
+that waits for one to connect to wakes that work itself, and times its own trying again.
 
-On loss of an interface, stop advertising there, invalidate its discovery
-candidates and leave the group. On address change or rejoin, rebuild the
-interface's registration and browse state. Announce only the new reachable
-endpoint, with the standards' conflict and cache-replacement rules. On orderly
-stop, send a best-effort goodbye while the interface and socket still exist.
-An abrupt loss relies on expiry and connection failure instead.
+## Limits and budgets
 
-Discovery expiration is not key revocation and is not, by itself, a reason to
-close an authenticated TCP connection. Connection failure and deadlines drive
-the existing peer-volume removal behavior. Reconnection selects a current
-candidate and proves the retained key again. A refresh, goodbye or spoofed TXT
-record cannot grant access or initiate code pairing without the person's action.
-
-Expose discovery failure separately from an empty peer list: no interface,
-join or send failure, permission denial, name conflict and capacity exhaustion
-must remain distinguishable in diagnostics. Do not silently fall back to IP
-broadcast when multicast fails. Retry scheduling is bounded and owned by the
-program; failure must not spin the network thread or interfere with audio.
-
-## Pairing and trust
-
-The deck shows the code; the desktop connects to the deck and completes CPace.
-The deck then connects to the desktop and resumes with the key both retained in
-memory. The full role contract is
-[How a deck meets a desktop](../ninep-plan.md#how-a-deck-meets-a-desktop).
-
-A discovery record supplies a candidate, not proof. The opening is given the
-selected candidate's UID, and refuses another device before it sends any proof
-([ninep.md](ninep.md#the-opening)). For resume, use only the retained key indexed
-by that expected peer. A mismatch ends the attempt; it must not relabel the peer
-or re-key it.
-
-This check complements pairing and the message seal ([ninep.md](ninep.md#the-seal)) and
-replaces neither. Discovery cannot make an unsealed 9P session safe.
-
-## The machine
-
-[`src/discovery.zig`](../../src/discovery.zig): one device's side of
-discovery on one interface, the same value on the deck and on the desktop.
-
-It is given the time, the interface's address and each datagram received, and gives back
-the datagrams to send. No I/O, no clock, no random source, no allocation: the platform owns
-the socket, its join, the interface and when each call is made.
-
-```zig
-pub const Kind = enum { desktop, deck, other };
-
-/// The longest name kept or announced: the profile's.
-pub const name_most = 32;
-/// A device's name, held in a value.
-pub const Name = text.Text(name_most);
-
-/// What this device says of itself. `name` and `host_prefix` are copied at `init`.
-pub const Announced = struct {
-    uid: ids.Uid,
-    kind: Kind,                // `deck` or `desktop`: TXT's kind
-    name: []const u8,          // 1 to 32 bytes, as `nameOk` has it
-    host_prefix: []const u8,   // the host label is `<prefix>-<uid>`: `deck`, `desktop`
-    port: u16,                 // the TCP listener's, never 0
-};
-
-/// A device heard. A value: nothing in it is borrowed.
-pub const Peer = struct {
-    uid: ids.Uid,
-    kind: Kind,
-    name: Name,
-    address: [4]u8,            // the first its records give
-    port: u16,
-    until_ns: u64,             // when its records run out, on the caller's clock
-};
-
-pub const Shape = struct {
-    peers: u8,                 // devices kept
-    browse_every_s: u32,       // the gap between questions, after the first two
-    questions: u8 = 8,         // of one datagram decoded
-    records: u8 = 16,
-};
-
-/// What is next to be done, and when: a datagram to send, or peers to let go.
-pub const Due = struct {
-    at_ns: u64,                // on the caller's clock; 0 for now
-    what: enum { answer, announcement, question, expiry },
-};
-
-pub fn Discovery(comptime shape: Shape) type {
-    return struct {
-        pub fn init(announced: Announced) error{BadName}!Self;
-        /// The interface's address now, null for none. A change is announced again and keeps
-        /// the peers; when the address is lost every peer is let go, the browse begins again at
-        /// the next one, and nothing is sent until then. A caller that knows the link itself
-        /// changed gives null first.
-        pub fn addressIs(self: *Self, address: ?[4]u8, now_ns: u64) void;
-        /// What is next and when, if anything: one wait covers sends and expiries.
-        pub fn due(self: *const Self) ?Due;
-        /// The datagram due now, written into `out`; the caller sends it to the group, and
-        /// asks again until null.
-        pub fn send(self: *Self, now_ns: u64, out: []u8) ?[]const u8;
-        /// This device's records, for the stop: with `goodbye`, every TTL 0.
-        pub fn announcement(self: *const Self, out: []u8, goodbye: bool) mdns.Error![]const u8;
-        /// A datagram from the group, which the platform has already held to the interface
-        /// and, where it can, to a TTL of 255. Read during the call.
-        pub fn heard(self: *Self, bytes: []const u8, now_ns: u64) void;
-        /// Peers whose records ran out are let go.
-        pub fn expire(self: *Self, now_ns: u64) void;
-        pub fn peer(self: *const Self, uid: ids.Uid) ?Peer;
-        pub fn table(self: *const Self) []const ?Peer;
-        /// Whether the peers changed since this was last asked.
-        pub fn changed(self: *Self) bool;
-    };
-}
-
-/// Whether text may be a device's name: 1 to 32 bytes of UTF-8 with no control character.
-pub fn nameOk(name: []const u8) bool;
-```
-
-| Rule of [design.md](../design.md#rules) | How it is met |
+| | |
 |---|---|
-| No I/O, no clock, no random source | bytes and times are handed in; a question is answered at the next `send`, and `due` says an answer is what waits, so a caller that delays its replies, as the standard asks, delays that one and nothing else |
-| No allocation | the peers' table and the storage a datagram is decoded into are in the value, sized by `Shape`; `out` is the caller's |
-| Bounded work a call | `heard`: one decode of at most `mdns.datagram_most` bytes into the placed storage, then each record against each (`records` squared); every other call a scan of one table |
-| Lifetimes | `bytes` and `out` are used during the call; `Announced`'s text is copied at `init`; a `Peer` is a value. The value holds no pointer into itself and may be moved |
-| A machine's numbers | the table's size and the browse period come in `Shape`; the group, the port and the TTLs are format facts in `constants.mdns` |
-| The deck's processor | no atomics, no `usize` on the wire, nothing large on the stack: the decode storage is in the value |
+| `heard` | one decode of at most `mdns.datagram_most` bytes, then each record against each: 16 by default |
+| Every other call | one pass over the table |
+| Memory | the table and the room a datagram is decoded into are in the value, sized by `Shape`. `out` is the caller's: 512 bytes hold any datagram of these |
+| A name | `name_most`, 32 bytes |
 
-| What it does | |
+No I/O, no clock, no random source, no allocation, no atomics. The value has no pointer into itself and
+may be moved.
+
+## How it is checked
+
+The tests beside the code, and [`src/testdata/discovery.txt`](../../src/testdata/discovery.txt), made
+by `tools/discovery_vectors.py` apart from it, with documentation addresses alone: a desktop's
+announcement with no name compressed, one with IPv6 addresses beside its own, one with an IPv6 address
+alone, its goodbye, a uid of fifteen digits, and the service's question.
+
+## Open
+
+| Open | Settled by |
 |---|---|
-| A change of address | The same address again, as when a lease is renewed, is no change. Another address keeps the peers; the address lost lets them go. Both programs give none before another address, since the link may have changed with it, so in both a change lets the peers go |
-| The announcement | the PTR, SRV, TXT and A, in one datagram. A question for the host's A is answered with the same |
-| A peer | is kept from one datagram that gives the PTR, SRV and TXT and an A for the SRV's target. Heard again with nothing new but its expiry, it is no change |
-| TXT | is read as the profile says: keys without regard to ASCII case, the first of a duplicate, a `uid` of exactly 16 hexadecimal digits, a `name` that `nameOk` takes. An SRV port of 0 is no endpoint |
-| An AAAA, or any record of a type not read | is passed over, and the datagram's others are used. A question for an AAAA alone is not answered |
-| The session key | is the program's, kept beside the peer and never in it |
-
-A peer is known from one datagram that holds its whole chain, as both programs send it. Records
-arriving apart, a cache a record, probing and conflicts, known-answer suppression and the unicast
-replies of [Sending and receiving](#sending-and-receiving) are still the profile's target and are
-not built.
-
-What stays in each program: the socket and its join; the interface's choice and its address; the
-check of a datagram's interface and TTL before `heard`; sending what `send` gives; the wait after a
-failed send or join; and what is published of the peers. On the deck that is `threads/Net.zig`,
-`net/multicast.zig` and `os.net`; on the desktop `Discovery.zig`'s loop and `platforms/`.
-
-How it is checked: the host tests beside the code, and vectors made apart from it
-(`tools/discovery_vectors.py`, `src/testdata/discovery.txt`, documentation addresses only): a
-desktop's announcement with no name compressed, one with AAAA records beside its A, one with an AAAA
-alone, which is no peer, its goodbye, a `uid` of fifteen digits, and the service's question.
-
-## Ownership and bounds
-
-| Owner | Responsibility |
-|---|---|
-| Core | This profile, protocol constants, pure DNS codec, shared synthetic vectors; a cache/responder interface only after both consumers review it |
-| XZ | Network-thread integration, bounded scheduling and publication, interface changes, pairing/UI and peer selection; switch and 32-bit measurements |
-| Desktop | Listener/advertisement identity, native multicast or system-service integration, permissions, address changes, reciprocal pairing and independent interoperability checks |
-| Platform adapters | Sockets, memberships, receive metadata, interface events, clocks, randomness and sending; none of these enter core |
-
-The shared extraction must keep buffers and capacities caller-owned, expose
-overflow or rejection, and bound decoding, compression traversal and work per
-turn. An overfull table must not evict a live connection or its pairing key.
-Cache capacity is a machine choice, not a new wire limit. The codec API is
-[mdns.md](mdns.md)'s, with format and representation constants in
-`src/constants.zig`. Cache and responder interfaces still need joint review.
-
-Publishing candidates or changed pairing eligibility must schedule the
-consumer's connection work even when that consumer is otherwise idle.
-Publication alone is not notification: core's
-[published values](realtime.md#the-published-value) make no system calls.
-The consumer also schedules its reconnect deadlines without relying on a
-user action or unrelated disk work to wake it.
-
-Receive datagram, question, record and TXT limits need explicit tests and
-diagnostics. An unrelated large TXT record must not discard a small usable
-service in the same response. A truncated UDP datagram or structurally malformed
-DNS message must not partially update the peer cache. Count the codec's stack
-copies as well as its placed buffers before accepting it on the deck.
-
-## Acceptance
-
-| Check | Evidence required |
-|---|---|
-| Pure interoperability | Existing synthetic vectors preserved; independently produced split and reordered records; record-by-record TTLs, PTR-only goodbye, rescue, cache flush, missing records, duplicate keys, malformed compression/classes/flags and capacity limits |
-| Scheduling | Caller-supplied time/randomness tests for probing/conflicts, simultaneous startup, browse backoff, suppression, QU/legacy replies, failed sends and bounded retry; no packet storm after loss or rejoin |
-| Desktop socket path | Native announcement, query/reply and withdrawal observed by an independent mDNS implementation; coexistence with Bonjour, clean stop with an idle TCP connection, interface loss/rejoin and permission failure |
-| XZ network path | Loopback and two-machine emulator-wire checks distinguished from host discovery; physical multicast through the unit's switch measured separately on wired and Wi-Fi paths |
-| User flow | Automatic discovery, deck code entered on desktop, reverse resume, browse, selected-file LOAD, disconnect and reconnect; reject wrong UID/key and preserve a live session when only discovery expires |
-| Resource cost | Full cache, unrelated multicast traffic and repeated queries cannot overrun the deck's stack or turn budget; measured bounds recorded by the owner |
-
-Use synthetic identities in committed vectors and messages. Physical captures,
-addresses and raw logs are never committed, and no document points at where they are
-kept; the work plan states each reading outright: its numbers and results, the builds, the
-date and who took it. Loopback success does not establish the physical path.
-
-## Gaps
-
-| Gap | Owner / next decision |
-|---|---|
-| A full table gives way at the place whose records run out first, whatever is connected | The table knows no connection: a program that must not lose a connected peer keeps it apart, as both do today |
-| O35 still needs the shared profile reviewed against both consumers | Core with XZ and desktop; the three existing TXT fields remain compatible |
-| TXT versioning and the interface scope need explicit agreement | Core with both consumers; `txtvers` remains a proposal |
-| Full cache and network-turn resource costs remain unmeasured | XZ with desktop; codec layout and adoption checks are recorded in [the work plan](../plan.md#discovery-and-multicast), not a complete stack or timing bound |
-| Cache, responder and platform completion work remains | The owned work list and current source findings are in [the work plan](../plan.md#discovery-and-multicast) |
-| Physical recovery and edge-case coverage beyond the main discovery-to-LOAD/audio path remains | XZ with desktop; in-flight selection/replacement, pagination boundaries, offline cached playback, link/address changes, withdrawal/reconnect and wired/Wi-Fi coverage; evidence is in [the work plan](../plan.md#discovery-and-multicast) |
-| A future application broadcast has no protocol here | If required, specify payloads, ordering/loss, rate, authorization and group keying separately; do not reuse discovery packets |
+| What of the standard is not done | [proposed](discovery-rest.md) |
+| What a full table and a network full of other programs' messages cost a player's network thread | a measurement on the unit |
