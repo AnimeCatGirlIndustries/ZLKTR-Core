@@ -292,6 +292,9 @@ pub fn Server(comptime Host: type, comptime capacity: Capacity) type {
             const client = Uid.parse(m.uname) orelse return self.refuse(area, tag, .malformed);
             if (self.find(m.afid) != null) return self.refuse(area, tag, .fid_in_use);
             if (self.auth.stage != .none) return self.refuse(area, tag, .busy);
+            // a connection is sealed by its first proof: a second one's keys would be in no use,
+            // and their binding not this connection's
+            if (self.sealed) return self.refuse(area, tag, .busy);
             const free = self.freeFid() orelse return self.refuse(area, tag, .out_of_memory);
             const outside = host.pairing(client);
             // a client in this device's own name is no peer: no key or code of this
@@ -953,6 +956,23 @@ test "an attach before the confirmation is read is refused: its session would no
     _ = (try rig.ask(5, .{ .tread = .{ .fid = 9, .offset = 0, .count = 100 } })).rread;
     try testing.expect(rig.server.sealing() != null);
     _ = (try rig.ask(6, attach)).rattach;
+}
+
+test "a version asked again after the confirmation's read wants a proof of its own" {
+    var rig: Rig = .{};
+    try rig.attached();
+    _ = (try rig.ask(p.no_tag, .{ .tversion = .{ .msize = big, .version = "9P2000" } })).rversion;
+    try testing.expect(rig.server.sealing() == null);
+    try rig.refusedWith(6, .{ .tattach = .{ .fid = 0, .afid = 9, .uname = client_uname, .aname = "" } }, "not_paired");
+}
+
+test "a sealed connection takes no second proof: its binding would not be of the keys in use" {
+    var rig: Rig = .{};
+    try rig.attached();
+    const keys = rig.server.sealing().?;
+    _ = (try rig.ask(6, .{ .tclunk = .{ .fid = 9 } })).rclunk;
+    try rig.refusedWith(7, .{ .tauth = .{ .afid = 9, .uname = client_uname, .aname = "" } }, "busy");
+    try testing.expectEqual(keys, rig.server.sealing().?);
 }
 
 test "a Tauth in the server's own name is refused before a challenge is offered" {
