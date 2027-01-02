@@ -194,7 +194,7 @@ The other lights:
 | Light | Shows |
 |---|---|
 | RELOOP | lit while a loop is set; blinks with LOOP IN while the loop is played round; dark with no loop, one only started, no track, or a track loading |
-| REV | lit while the deck's direction is reverse; a rev slip does not change it |
+| REV | lit while the deck's direction is reverse; a rev slip does not change it today, and lights it once its light is built |
 | SLIP | lit while the deck's SLIP is on. Instant start turns the light over for `instant_for_ms` every `instant_every_ms`, from when it was turned on: a short dark in a lit light, a short light in a dark one |
 | HOT CUE, BEAT LOOP, SLIP LOOP, BEAT JUMP | white, orange, blue, red; the chosen pad mode's lit, the others dim |
 | the pads, in HOT CUE | white where the hot cue is set in the track held, dark where it is not, through a load of the next too; white until a point has a colour (Open) |
