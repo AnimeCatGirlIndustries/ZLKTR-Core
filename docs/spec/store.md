@@ -80,7 +80,7 @@ The fields
 |---|---|
 | A track's fields, and of the file it plays from | `uid`, `audio_key`, `path`, the text fields and `producer`, tempo, key, rating, the counts, the flags; and what [the model](tables.md#to-settle-before-the-tables-are-fixed) adds: the song, the version, `live`, `edited`, `song_uid`, `song_place` and the track's `skip`, and a copy of its file's root, length, time, frames, rate, `skip`, `form` and `refusal`. Beside the columns, the number of the [audio keys' rule](audio-key.md) |
 | `deleted`, `content`, `live` | a byte a track: read whole into memory by a browser (44 KB each at the sized library) and judged as a page is walked, in place of the indexes that covered them |
-| The assets' places | for each of a track's overview, detail, spectrogram and grid: a pack, an offset, a length. The `asset` table goes |
+| The assets' places | for each of a track's overview, detail, spectrogram, transients and grid found: a pack, an offset, a length. The `asset` table goes |
 | The orders | one column a sort, and one by song: the tracks' numbers in that order. A typed text is looked for in [the texts themselves](tracks.md#what-is-typed); no sort key is stored |
 
 Measured: an Arrow file of 62 such columns and 43,669 made-up tracks is 16.9 MiB, against

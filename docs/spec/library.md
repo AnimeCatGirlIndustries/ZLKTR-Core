@@ -48,7 +48,7 @@ What it says of the length is then no part of the audio either. In those files o
 |---|---|
 | frames | are never compared. Its key and its rate are its media |
 | samples left out at its start (`skip`) | may change with the encoder's frame, mostly by 576, 13 ms, and two files of one audio may have two. The file's row keeps its own |
-| a track's points, loops and grid | are counted from the start of the track under one `skip`, which **the track keeps and is sent with them**. They are never rewritten. Whoever uses them on a file adds the track's `skip` less the file's: at a load of any file of the audio, after the track went to another file, on a drive whose copy has the old frame, and on a converted copy, whose mark has the `skip` of the source it was cut from |
+| a track's points, loops, grid and [sections](#what-is-found-in-a-tracks-audio) | are counted from the start of the track under one `skip`, which **the track keeps and is sent with them**. They are never rewritten. Whoever uses them on a file adds the track's `skip` less the file's: at a load of any file of the audio, after the track went to another file, on a drive whose copy has the old frame, and on a converted copy, whose mark has the `skip` of the source it was cut from |
 | a point set while a file is open | is stored the other way: with the file's `skip` added and the track's taken off. So a cue set on an older copy lies right on every other. The same is done with a point from a file's tags. What is stored is signed and may be below 0; only what is used on a file is held inside it |
 | one that falls outside the file | a cue, or an end of a loop, is put at the file's first or last frame, and a loop with no length left is not used. An anchor of the grid is never moved: one before the start gives way to the first beat of its stretch that is at 0 or later, or goes where the stretch has none; one past the end goes, and the tempo that led to it runs on |
 | copies with two `skip`s, or two counts of frames | are one audio to a library, and two entries to the [track cache](track-cache.md#the-key), which holds samples |
@@ -225,10 +225,10 @@ another program is read (proposed: no, a collection reaches a drive through Desk
 
 ## 6. What is kept beside the database
 
-Decided: a track's [spectrogram](spectrogram.md) is kept on the drive, as its other data is, and made once, by the application or the player. **The rest is proposed; the owner has not been asked.**
+Decided: a track's [spectrogram](spectrogram.md) is kept on the drive, as its other data is, and made once, by the application or the player. Decided too: [what a track is analysed for](#what-is-found-in-a-tracks-audio), and that a person's correction stands. **The rest is proposed; the owner has not been asked.**
 
 What can be made again from a track's audio: its overview,
-its detail waveform, its spectrogram, the analysed grid, the jog's artwork, an MP3's sample index. The form was worked
+its detail waveform, its spectrogram, its transients and the grid found in it, the jog's artwork, an MP3's sample index. The form was worked
 out with the deck and Desktop, and is specified byte by byte when it is built. For the owner to say:
 whether a grid that a person edited is a row of the database, where the owner's words put the grid in
 the container; packs of bounded size; who tidies them; and whether a deck keeps what else it makes.
@@ -244,7 +244,86 @@ the container; packs of bounded size; who tidies them; and whether a deck keeps 
 | No waveform for a row is kept | it is made from the overview |
 | Desktop makes packs, tidies and deletes them. A deck adds to space already grown, and may grow a pack while no load reads the drive. With no room it writes nothing | tidying rewrites up to a pack |
 | What a deck makes of a waveform as it loads is its peaks alone, marked so, in rows of its engine's rate, 441 frames. Desktop puts a full one in its place | the deck makes no bands |
-| First figures | 1 GiB a pack, grown 16 MiB at a time, 2,048 pairs at most in a sample index. About 12.2 GiB in all for 43,669 tracks, 5.6 of it spectrograms, or 17.2 with those at 50 steps a second. An overview with its header is 4,132 bytes, so it takes two blocks |
+| First figures | 1 GiB a pack, grown 16 MiB at a time, 2,048 pairs at most in a sample index. About 14.0 GiB in all for 43,669 tracks, 5.6 of it spectrograms and at most 1.8 [transients](#what-is-found-in-a-tracks-audio), or 19.0 with the spectrograms at 50 steps a second. An overview with its header is 4,132 bytes, so it takes two blocks |
+
+### What is found in a track's audio
+
+Decided (relayed, 2027-01-02): a track is analysed for its transients and its beats, a best guess of where a bar begins is given
+wherever it has beats, and what a person corrects is kept over it. A track whose signature nothing says is in 4/4. The rest is proposed, and agreed with
+whoever defines the timing (the umbrella's `docs/development/timing-plan.md`), which has the method, its comparison with grids known to be right, and the form of a grid.
+Here is what is kept, where, and when it is made.
+
+| | Belongs to | Kept |
+|---|---|---|
+| The transients found: a frame and a strength each, 5 bytes, 25 for each second of the track at most, a first value | the audio: its key, its rule and its rate | an entry of their own in a pack. Never in a player's memory, as nothing there reads them. They go to a drive all the same: a person may correct a grid at a computer that has the drive and not the file's first library |
+| The grid found: its beats, its sections, and how sure it is | the audio | an entry of its own. Where no beat was found it says so, so that it is not looked for again |
+| The grid in a file's tags, or a tempo alone | the track | a row, from the file ([tables.md](tables.md#to-settle-before-the-tables-are-fixed)) |
+| A grid a person made or moved | the track | a row, by a person |
+| A section a person set: where a bar begins, and the signature from there | the track | a row each, by a person |
+
+So two tracks with one audio share what was found, and what a person set on one is not on the other. Nothing found is ever written over a row.
+
+Both entries say the rate and the `skip` that their frames are counted under, and those are the source file's own: two files of one audio may have two `skip`s. What is found in
+[a converted copy](#what-changes-elsewhere), which has its source's key and another rate, is put in its source's frames before it is kept. Whoever uses an entry on a file adds the entry's `skip` less the
+file's, and goes from rate to rate as `Marks.at` does for a point ([deck.md](deck.md#a-tracks-marks)).
+
+**The beats in use** are the first of these that has beats:
+
+| | |
+|---|---|
+| 1 | a person's grid |
+| 2 | the grid in the file's tags |
+| 3 | the grid found |
+
+A tempo alone, as a tempo tag gives, has no beats, so it gives way to a grid found, and the tempo shown is then the grid's. Where no beat was found it is used: there is a tempo, and no beat has a place.
+
+**The bars in use** are the sections of the first of these that has any, over those beats:
+
+| | |
+|---|---|
+| 1 | a person's sections, and with them those that the grid in use states |
+| 2 | the found ones that a person's grid took with it; else those of the grid found, where the two grids agree. None of either once a person has cleared any section |
+| 3 | one from beat 0 as the grid numbers it, in 4/4 |
+
+| Case | |
+|---|---|
+| A section that the grid in use only took, as no source stated it | is none of these: a grid whose file says nothing of bars has the ones found |
+| Two grids agree | when each beat of the one is within an eighth of a beat of one of the other's, one for one and both ways, from the later of their first anchors to the track's end: a first value, which the comparison is to test. So a grid at half or double does not |
+| A person's sections and stated ones | lie together in order, and where two begin at one beat the person's is used |
+| A person's sections over found ones | the found ones are not used at all |
+| Before the first section | the first is carried back to the track's start, its signature with it. So the one put right at the 33rd beat is right from the start, and a 3/4 set in the middle of a track that states nothing is 3/4 from the start, which is right for a track in 3/4 throughout. Of a track that does change there, a person sets 4/4 near the start and 3/4 at the change |
+| Where a person's section begins | at the beat nearest its frame, and of two as near the earlier. Of two of a person's that come to one beat, as in a grid at half the tempo, the one whose frame is nearer, then the later |
+| More than the 16 a grid holds | a person's stay and the stated ones go, the last first. A person's 17th is refused when it is set, and so is a 17th clearing. Where two libraries together give more, the first 16 in the track are used |
+| A person moves the grid | theirs begins as a copy of the one in use, with every section it states, and the found ones where there were any for it by the second row above, whether or not a person's section or a clearing hides them. Each keeps its word, stated or found, and goes with the beats. What hides one moves with it, and still hides it. The person's sections, and their clearings, move by the same frames in the same change, and the grid's row keeps the sum of its moves |
+| SNAP GRID | moves the grid so that the beat nearest the cue point is on it, and sets a section there, in one change |
+| A person's grid is taken back | the file's, or the found one, is in use again, and the person's sections and clearings go back by the sum of its moves in the same change, those set since a move too. There is no choice of no grid |
+| A person's section, or a clearing, is taken back | what lies under it is used again |
+| A person clears a stated section | a row says so at its frame. No section stated at the beat nearest it is used, whatever is read later, and no found one takes its place |
+| A person clears a found one | the same row, and no found one is used for the track any more: a later analysis may name the same bars from another beat. What is left is the person's and the stated ones, else 4/4 from beat 0 |
+| A person moves a section that is stated or was found | it is cleared and one of their own set, in one change. Taken back, both go |
+| The track has no beats | the sections are kept and not used. There is no grid to move, by SNAP GRID or otherwise: refused |
+| A person says where a bar begins on a track with a tempo alone | that makes a person's grid: one anchor there, at the tempo then shown, which it keeps whatever the file's tags say later, and a section there, in one change. It stands over what an analysis finds later. Taken back, both go, and the beats in use are again the first of the list above: a grid found since, else the tempo alone. With no tempo either it is refused |
+| The file's sound was changed in place, and it is [the same track](scan.md#which-file-is-which) | the entries are another audio's, and are made. The rows stay |
+
+**When it is made:** in one pass over the file, by the application, after [the scan](scan.md) has given the file its row, and never in the scan, which decodes nothing. So a collection
+is listed, and plays, before it is analysed.
+
+| | |
+|---|---|
+| The pass | decodes the file once, at its own rate, and makes the overview, the detail waveform, the spectrogram, the transients and the grid of it: those that are missing, and that [can be made](spectrogram.md) at its rate and its length. Transients and a grid can at any |
+| Which files | the application's own folders, and a drive [tied to this desktop](scan.md#who-scans). Any other drive only when a person asks. Where the computer has the audio's entries already they are copied, and not made again |
+| A file with no row, as on a drive with no library | may be analysed when a person loads it. What is found is kept until the program ends |
+| A file that cannot be decoded to its end | is not tried again until it, or what reads it, has changed: its row keeps the number of the reader that failed (`unread`) |
+| Which is next | one that a person loads or puts on a prepare playlist, then the rest in the order they came in, a first choice |
+| The transforms | the grid's method begins from [the spectrogram's](spectrogram.md), one each 10 ms, before the greatest of them is taken for a step, and places each transient in the samples. It may take others of its own, and does not wait for a spectrogram |
+| Each entry | has its form's number, and that of the method that made it. A newer method makes that entry again and no other. One from a newer program is left as it is, and used where its form can be read |
+| A pass cut short | keeps the entries that were whole. The next makes the others |
+| An entry that comes while its track is loaded | the old one is used until the new one's row is committed. What the new one changes is the plan's: the marks, and nothing that is heard |
+| To a drive | each entry goes with the track's others ([scan.md](scan.md#files-the-application-copies-to-a-drive)) |
+| While a file is converted for a player | the same samples could be analysed, and the result sent with them. Later |
+| On the player | a track with none of these has its waveform made as it loads, and its spectrogram [once it is whole in memory](spectrogram.md). It has no grid found until the time that takes is measured there |
+
+About 1.8 GiB of transients at the most, 5 bytes each, for 43,669 tracks of six minutes, and 171 MiB of grids, a block of 4 KiB each, worked out.
 
 ## 7. Two libraries kept alike
 
@@ -273,7 +352,7 @@ Later, and not designed in full. What the tables are to allow, and what is propo
 |---|---|
 | A flash drive alone reads 19.5 MiB/s on a jack and 19.3 behind a hub; two at once 14.2 each, as both jacks share one 480 Mbit/s port. 4 KiB at a new place takes 20 to 30 ms | the unit, 2026-12-24, `dd`, the deck running with no track playing |
 | A database opens in 17.9 ms cold. 12 rows take 28.7 ms cold and 0.31 warm. Eight plays commit in near 200 ms, at worst 2 s. The drive stalls 1 to 6 s every 25 to 30 commits. A directory is read in near 65 ms | the unit, 2026-11-22, one exFAT drive, 43,669 made-up tracks, an earlier schema |
-| The database is 246.3 MiB as [schema.sql](schema.sql) has it, and 50.4 with what [tables.md](tables.md#to-settle-before-the-tables-are-fixed) proposes, to which the spectrograms' rows add 3.2, worked out. The tracks as an Arrow file are 16.9 | a host, 2026-11-30, the same count of made-up tracks with short texts |
+| The database is 246.3 MiB as [schema.sql](schema.sql) has it, and 50.4 with what [tables.md](tables.md#to-settle-before-the-tables-are-fixed) proposes, to which the spectrograms' rows add 3.2 and the transients' as much, worked out. The tracks as an Arrow file are 16.9 | a host, 2026-11-30, the same count of made-up tracks with short texts |
 | 64 rows along a sort: 128 us, at worst 237 | an M1, 2026-12-03, the file cached |
 
 ## 9. Order of work
@@ -300,6 +379,11 @@ Core, pure, all over made files:
 7. `Coverage` against a plain list of pages, through any order of sets and clears; an hour; the last page
 8. after a turn of the cache, what it has published is exactly the pages that can be read; each of the four states
 9. a text typed finds every track where each word of it begins a word of the title, the artist or the album ([tracks.md](tracks.md#what-is-typed)), and no other, in the sort's order, against a plain walk of the rows by the same rule: "80" finds "808 State"; "beat" and "the beat" find The Beatles; "lights" finds "Northern Lights" and "ights" does not; a word behind a bracket or a dash; "dont" finds "Don't", and "brien" does not find "O'Brien"; accents and width; one that no word begins with
+10. which beats and which bars are in use, against [the two lists and the cases under them](#what-is-found-in-a-tracks-audio): a person's, the file's and the found there and absent,
+    the file's a tempo alone, agreeing and not. Then: a 3/4 set in the middle, alone and with 4/4 set before it; a grid moved a little after a person's section was laid over a found one; one moved by more than half a
+    beat and taken back, with a section and a clearing set before the move and after; the beat on the cue after SNAP GRID; a section taken back; a stated one cleared, and the file read again; a found one cleared, and
+    found again a bar later; every stated one cleared beside a grid found; a stated one cleared, the grid then moved, and the clearing taken back, and the same with a person's section on its beat;
+    a bar's beginning said on a tempo alone, before and after beats are found, and taken back; two sections on one beat; 17 of them; no beats. Two tracks of one audio where a person set a section on one. An entry used on a file with another `skip`, and on a converted copy at another rate
 
 zlktr-xz, with made drives: a stick pulled half way through a load and put back is filled, each
 frame right; put in the other socket; a copy on another stick; a changed file left alone (`drive`).

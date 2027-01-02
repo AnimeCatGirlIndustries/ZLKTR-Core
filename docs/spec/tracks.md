@@ -7,7 +7,7 @@ learns what is on a disk is [scan.md](scan.md); the tables and the store follow 
 | Word | Means |
 |---|---|
 | File | one audio file, at a path in a library's folder or on a drive |
-| Track | what a deck loads and a list names. It refers to one file, and has its own cues, loops, grid, rating and plays |
+| Track | what a deck loads and a list names. It refers to one file, and has its own cues, loops, grid and bars, rating and plays |
 | Song | the tracks that are forms of one piece: the album's version, the EP's, a club mix, a live one. It is for finding, and is never loaded or put in a list |
 | List | tracks in an order: an album, an EP, a playlist. They are one thing under several names |
 | Version | the words that tell a song's tracks apart: "Club Mix", "Live", "EP version" |
@@ -40,7 +40,7 @@ audio may have several tracks, and nothing that finds a file by its audio may ta
 |---|---|---|
 | Known by | its folder or drive and its path | a uid, 64 random bits, the same in every library it is copied to |
 | One audio in two files | two files | two tracks, each with its own cues, under one song |
-| One file, two tracks | | a person makes the second. It begins with a copy of the first's texts, cues, loops and grid, and from then on each goes its own way |
+| One file, two tracks | | a person makes the second. It begins with a copy of the first's texts, cues, loops, grid and sections, and from then on each goes its own way |
 | Moved or renamed | its path changes | nothing changes |
 | Retagged | its texts are read again | the file's [own track](scan.md#a-files-own-track) takes the new texts, but for [what a person set](scan.md#what-is-a-persons) |
 | Other audio put at its path | another file | its file is gone ([scan.md](scan.md#a-file-that-is-gone)) |
@@ -276,7 +276,7 @@ reference: two entries that open one file share it, and what is kept of a file a
 
 | | |
 |---|---|
-| Its cues, loops and grid | are the track's, by `track`, from the library that answered in step 1, else from the profile's, moved by [the track's `skip` less the opened file's](library.md#1-when-two-files-hold-the-same-audio). With no library that knows it: those in the tags of the file that was opened |
+| Its cues, loops and grid | are the track's, by `track`, from the library that answered in step 1, else from the profile's, moved by [the track's `skip` less the opened file's](library.md#1-when-two-files-hold-the-same-audio). With no library that knows it: those in the tags of the file that was opened. Which beats and which bars that gives, with what was found in the audio of the file that was opened, is [the library's rule](library.md#what-is-found-in-a-tracks-audio) |
 | Its plays | are counted for `track`, in one library: that of the drive the file was opened from, if it has the track; else the one the file is served from, if it has; else the profile's. With none that has it, nowhere |
 | The library knows the track, and its file is gone | steps 3 and 4 still find the sound |
 | No `track` in the entry | the track is the file's: [below](#a-drive-with-no-library) |

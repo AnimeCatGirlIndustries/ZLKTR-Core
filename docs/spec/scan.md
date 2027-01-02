@@ -142,7 +142,7 @@ To remove those as well is a second act, with a yes of its own.
 | | Is theirs |
 |---|---|
 | A text, the version, live, explicit, a rating, a colour | when a person set it, to nothing as well. One bit a field (`edited`). A file read again changes only the others |
-| A cue, a loop, the grid | when a person set, moved, named or cleared it (`origin`). One they cleared stays cleared. A file read again replaces its own and leaves theirs |
+| A cue, a loop, the grid, [where a bar begins](library.md#what-is-found-in-a-tracks-audio) | when a person set, moved, named or cleared it (`origin`). One they cleared stays cleared; a grid is made, moved or taken back, and never cleared. A file read again replaces its own and leaves theirs |
 | A play | always. A count that a file told is not |
 | A place in a list | in a list whose entries a person made or changed, and in a prepare playlist that the library's holder has. Not in one [worked out from a folder](tracks.md#lists), nor in a filter view |
 | The song | when a person put the track there |
@@ -209,7 +209,7 @@ The application knows the track already, so the drive needs no scan: the file go
 | | Past the cache on macOS: the pages are let go by `msync` with `MS_INVALIDATE` over a mapping of the file, and then read with `F_NOCACHE`. `F_NOCACHE` alone gave the old bytes (measured on an exFAT disk image, 2027-01-02; no stick is tried). A stick may still answer from a memory of its own |
 | 4 | The file's length and time are asked of the drive. They go into the row, whatever the source's were |
 | 5 | The note is removed and its folder synced |
-| 6 | The rows, for a few files at once: the file, its tracks with their uids, cues, grid and version, the song, and the entries of the lists that were asked for |
+| 6 | The rows, for a few files at once: the file, its tracks with their uids, cues, grid, sections and version, the song, and the entries of the lists that were asked for |
 
 | Pulled | On the drive | Then |
 |---|---|---|
