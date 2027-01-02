@@ -1,0 +1,282 @@
+//! A picture of each screen: `zig build pictures` builds every case below with the scene, at
+//! the layout its tests are made at, draws it by the reference painter and writes it as a PNG
+//! to zig-out/pictures. A program of the host's, for looking at the design; no display and no
+//! machine is asked. docs/spec/scene.md, Pictures.
+const std = @import("std");
+const core = @import("zlktr_core");
+
+const draw = core.draw;
+const Scene = core.scene.TestScene;
+const layout = Scene.layout;
+const screen = Scene.screen;
+const Frames = u32;
+
+/// What one picture is of: what `screen.build` is given.
+const Case = struct {
+    /// The file's name, without its end.
+    name: []const u8,
+    decks: [2]Scene.decks.DeckView = .{ .{}, .{} },
+    menu: ?Scene.menu.Shown = null,
+    browser: ?Scene.browser.Shown = null,
+    pairing: ?Scene.pairing.Pairing = null,
+    panels: [2]Scene.overlay.PanelView = .{ .{}, .{} },
+    /// The ground alone.
+    dark: bool = false,
+};
+
+const second = layout.rate;
+/// The made-up track: three minutes at 128 beats a minute, its first beat a quarter second in.
+const track_frames: Frames = 180 * second;
+const beat = second * 60 / 128;
+const first_beat = second / 4;
+const grid: core.model.grid.Grid = .{ .grid = core.model.grid.Anchors.of(&.{first_beat}, &.{0}, core.units.beatFramesFromMicroBpm(second, 128_000_000), 0) catch unreachable };
+
+fn onBeat(n: Frames) Frames {
+    return first_beat + n * beat;
+}
+
+/// When every frame is lit, and what came before it.
+const lit_ns = 100 * std.time.ns_per_s;
+const frame: screen.Frame = .{ .lit_ns = lit_ns, .refresh = 0 };
+const whole_panel = (Scene.overlay_times.Times{}).adjust(lit_ns - Scene.overlay_times.pop_ns);
+
+const playing: Scene.decks.DeckView = .{
+    .name = "FIRST TRACK",
+    .playing = true,
+    .tempo_ppm = 12_500,
+    .overview = true,
+    .detail = true,
+    .at = onBeat(130) + beat / 3,
+    .frames = track_frames,
+    .cue = onBeat(128),
+    .grid = &grid,
+    .pads = .hot_cue,
+    .quantize = true,
+};
+const paused: Scene.decks.DeckView = .{
+    .name = "SECOND TRACK WITH A NAME TOO LONG FOR ITS ROOM",
+    .tempo_ppm = -31_000,
+    .overview = true,
+    .detail = true,
+    .at = onBeat(32),
+    .frames = track_frames,
+    .cue = onBeat(32),
+    .grid = &grid,
+    .slip = true,
+};
+
+fn with(deck: Scene.decks.DeckView, change: anytype) Scene.decks.DeckView {
+    var it = deck;
+    for (std.meta.fieldNames(@TypeOf(change))) |name| @field(it, name) = @field(change, name);
+    return it;
+}
+
+const marked = with(playing, .{
+    .loop = @as(@FieldType(Scene.decks.DeckView, "loop"), .{ .state = .looping, .in = onBeat(128), .out = onBeat(132) }),
+    .loop_beats = @as(?i8, 2),
+    .hot = [_]?Frames{ onBeat(127), onBeat(131), null, onBeat(200), null, null, null, null },
+    .pads = @as(?@typeInfo(@FieldType(Scene.decks.DeckView, "pads")).optional.child, .beat_loop),
+});
+
+const tabs = [_][]const u8{ "DECK", "MIXER", "SYSTEM", "INFO", "NETWORK" };
+const mixer_rows = [_]Scene.menu.Row{
+    .{ .label = "OUTPUT" },
+    .{ .label = "LIMITER", .value = "ON", .touch = true },
+    .{ .label = "MASTER", .value = "0 DB", .touch = true },
+    .{ .label = "NOT HAD", .value = "-", .dim = true },
+};
+
+const folder_rows = [_]core.browser.Row{
+    .{ .name = .cut("A FOLDER"), .what = .folder },
+    .{ .name = .cut("ANOTHER FOLDER"), .what = .folder },
+    .{ .name = .cut("first track.wav"), .what = .file },
+    .{ .name = .cut("second track.flac"), .what = .file },
+    .{ .name = .cut("a track whose name is longer than the room a row of the browser has for it.mp3"), .what = .file },
+    .{ .name = .cut("third track.wav"), .what = .file },
+};
+const device_rows = [_]core.browser.Row{
+    .{ .name = .cut("USB 1"), .what = .{ .drive = .present } },
+    .{ .name = .cut("USB 2"), .what = .{ .drive = .absent } },
+    .{ .name = .cut("DESKTOP"), .what = .{ .desktop = true } },
+};
+
+const both: [2]Scene.decks.DeckView = .{ playing, paused };
+
+const cases = [_]Case{
+    .{ .name = "decks-empty" },
+    .{ .name = "decks", .decks = both },
+    .{ .name = "decks-loop-and-hot-cues", .decks = .{ marked, paused } },
+    .{ .name = "decks-loading-and-refused", .decks = .{ with(playing, .{ .next = @as(Scene.decks.Next, .{ .loading = "third track.wav" }) }), .{ .next = .{ .refused = .no_stick } } } },
+    .{ .name = "panel", .decks = both, .panels = .{ .{ .overlay = whole_panel }, .{} } },
+    .{ .name = "panel-locked", .decks = both, .panels = .{ .{}, .{ .vinyl = .{ .locked = true }, .overlay = whole_panel } } },
+    .{ .name = "menu", .decks = both, .menu = .{ .tabs = &tabs, .tab = 1, .rows = &mixer_rows } },
+    .{ .name = "browser-devices", .decks = both, .browser = .{ .selection = .{}, .page = &.{ .rows = &device_rows } } },
+    .{ .name = "browser-folder", .decks = both, .browser = .{ .selection = .{ .selected = 2 }, .page = &.{ .path = "USB 1 / MUSIC", .up = true, .after = true, .rows = &folder_rows, .stands = .{ .first = 0, .total = 120 } } } },
+    .{ .name = "browser-empty", .decks = both, .browser = .{ .selection = .{}, .page = &.{ .path = "USB 1 / NOTHING", .up = true } } },
+    .{ .name = "browser-reading", .decks = both, .browser = .{ .selection = .{}, .page = &.{ .state = .reading, .path = "USB 1 / MUSIC" } } },
+    .{ .name = "pairing", .decks = both, .pairing = .{ .code = .{ 1, 2, 3, 4, 5, 6 }, .until_ns = lit_ns + 30 * std.time.ns_per_s, .tries = 3 } },
+    .{ .name = "pairing-ended", .decks = both, .pairing = .{ .ended = .expired, .ended_ns = lit_ns } },
+    .{ .name = "dark", .dark = true },
+};
+
+/// A made-up track's waveform: a hit on each beat that dies away, a lighter one between two,
+/// and every 32 beats a stretch with no low sound. `covers` frames from `from`.
+fn sound(from: Frames, covers: Frames) draw.wave.Column {
+    if (from + covers <= first_beat) return .{ .peak = 0, .low = 0, .mid = 0, .high = 0 };
+    const at = from -| first_beat;
+    // the frame of a beat this stretch is loudest at: its own start, or 0 where a beat begins in it
+    const in_beat = if (at % beat + covers > beat) 0 else at % beat;
+    const in_half = if (at % (beat / 2) + covers > beat / 2) 0 else at % (beat / 2);
+    const quiet = at / beat / 32 % 4 == 3;
+    const low: Frames = if (quiet) 0 else 255 - @min(255, in_beat * 400 / beat);
+    const high: Frames = 200 - @min(200, in_half * 900 / beat);
+    const mid: Frames = 60 + at / beat % 8 * 12;
+    return .{ .peak = @intCast(@max(low * 15 / 16, high * 5 / 8, mid)), .low = @intCast(low), .mid = @intCast(mid), .high = @intCast(high) };
+}
+
+const overview_columns = core.constants.waveform.overview_columns;
+const row_frames = second / core.constants.waveform.detail_rows_per_second;
+const track_rows = track_frames / row_frames;
+
+/// The track's waveforms, each row and column of them made.
+const Track = struct {
+    overview: [overview_columns]draw.wave.Column,
+    rows: [track_rows]draw.wave.Column,
+    made: [std.math.divCeil(usize, track_rows, @bitSizeOf(usize)) catch unreachable]usize,
+
+    fn make(track: *Track) void {
+        for (&track.overview, 0..) |*column, i| {
+            const from: u64 = @as(u64, i) * track_frames / overview_columns;
+            column.* = sound(@intCast(from), track_frames / overview_columns);
+        }
+        for (&track.rows, 0..) |*row, i| row.* = sound(@intCast(i * row_frames), row_frames);
+        @memset(&track.made, std.math.maxInt(usize));
+    }
+
+    /// The frame's waveforms by their numbers: each deck has this track.
+    fn sources(track: *const Track) [Scene.decks.sources]draw.wave.Source {
+        var all: [Scene.decks.sources]draw.wave.Source = undefined;
+        for (std.enums.values(layout.Deck)) |deck| {
+            all[Scene.decks.overviewSource(deck)] = .{ .whole = .{ .filled = overview_columns, .columns = &track.overview } };
+            all[Scene.decks.scrollSource(deck)] = .{ .window = .{ .key = 0, .first = 0, .columns = &track.rows, .made = &track.made } };
+        }
+        return all;
+    }
+};
+
+const Picture = draw.reference.Picture;
+
+/// A case as pixels, over whatever `picture` held.
+fn paint(picture: Picture, case: Case, track: *const Track) void {
+    var list: screen.List = .empty;
+    if (case.dark) screen.ground(&list) else screen.build(&list, &case.decks, case.menu, case.browser, if (case.pairing) |*p| p else null, &case.panels, null, frame);
+    std.debug.assert(list.dropped == 0);
+    draw.reference.paint(picture, .{ .face = &Scene.face.face, .page = Scene.face.page, .palette = &Scene.palette.built_in }, list.items(), list.placed(), &track.sources());
+}
+
+/// A picture as a PNG: red, green and blue a byte each, its rows stored and not packed, so
+/// the writer is this and no more.
+fn png(out: *std.Io.Writer, picture: Picture) std.Io.Writer.Error!void {
+    try out.writeAll("\x89PNG\r\n\x1a\n");
+    var head: [13]u8 = undefined;
+    std.mem.writeInt(u32, head[0..4], picture.w, .big);
+    std.mem.writeInt(u32, head[4..8], picture.h, .big);
+    head[8..13].* = .{ 8, 2, 0, 0, 0 };
+    var chunk: Chunk = try .begin(out, "IHDR", head.len);
+    try chunk.add(&head);
+    try chunk.end();
+
+    // a row is its filter's number, none, and its pixels; each is a stored block of its own
+    const row_bytes: u16 = 1 + 3 * picture.w;
+    chunk = try .begin(out, "IDAT", 2 + @as(u32, picture.h) * (5 + @as(u32, row_bytes)) + 4);
+    try chunk.add(&.{ 0x78, 0x01 });
+    var sum: std.hash.Adler32 = .{};
+    for (0..picture.h) |y| {
+        var block: [5]u8 = undefined;
+        block[0] = @intFromBool(y + 1 == picture.h);
+        std.mem.writeInt(u16, block[1..3], row_bytes, .little);
+        std.mem.writeInt(u16, block[3..5], ~row_bytes, .little);
+        try chunk.add(&block);
+        try chunk.add(&.{0});
+        sum.update(&.{0});
+        for (picture.pixels[y * picture.w ..][0..picture.w]) |pixel| {
+            const rgb: [3]u8 = .{ @truncate(pixel >> 16), @truncate(pixel >> 8), @truncate(pixel) };
+            try chunk.add(&rgb);
+            sum.update(&rgb);
+        }
+    }
+    var end: [4]u8 = undefined;
+    std.mem.writeInt(u32, &end, sum.adler, .big);
+    try chunk.add(&end);
+    try chunk.end();
+    chunk = try .begin(out, "IEND", 0);
+    try chunk.end();
+}
+
+const Chunk = struct {
+    out: *std.Io.Writer,
+    crc: std.hash.Crc32,
+
+    fn begin(out: *std.Io.Writer, kind: *const [4]u8, length: u32) !Chunk {
+        try out.writeInt(u32, length, .big);
+        var chunk: Chunk = .{ .out = out, .crc = .init() };
+        try chunk.add(kind);
+        return chunk;
+    }
+
+    fn add(chunk: *Chunk, bytes: []const u8) !void {
+        chunk.crc.update(bytes);
+        try chunk.out.writeAll(bytes);
+    }
+
+    fn end(chunk: *Chunk) !void {
+        try chunk.out.writeInt(u32, chunk.crc.final(), .big);
+    }
+};
+
+/// Writes every case's picture into the directory named, which is made if it is not there.
+pub fn main(init: std.process.Init) !void {
+    const arena = init.arena.allocator();
+    const args = try init.minimal.args.toSlice(arena);
+    var into = try std.Io.Dir.cwd().createDirPathOpen(init.io, args[1], .{});
+    defer into.close(init.io);
+    const track = try arena.create(Track);
+    track.make();
+    const picture: Picture = .{ .w = layout.panel_width, .h = layout.panel_height, .pixels = try arena.alloc(u32, layout.panel_width * layout.panel_height) };
+    for (cases) |case| {
+        paint(picture, case, track);
+        var bytes: std.Io.Writer.Allocating = .init(arena);
+        try png(&bytes.writer, picture);
+        try into.writeFile(init.io, .{ .sub_path = try std.fmt.allocPrint(arena, "{s}.png", .{case.name}), .data = bytes.written() });
+    }
+}
+
+test "a picture as a PNG: its header, each row a stored block, and the sums over them" {
+    // made by Python's struct and zlib, whose own reader gives the rows back
+    const expected = "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000001e494441547801000700f8ff00123456ff0080010700f8ff00000000010203151a0222fed2ce770000000049454e44ae426082";
+    var bytes: [expected.len / 2]u8 = undefined;
+    // the top byte of a pixel is no part of it
+    var pixels = [_]u32{ 0xAA123456, 0x00FF0080, 0x00000000, 0x00010203 };
+    var out: [bytes.len]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&out);
+    try png(&writer, .{ .w = 2, .h = 2, .pixels = &pixels });
+    try std.testing.expectEqualSlices(u8, try std.fmt.hexToBytes(&bytes, expected), writer.buffered());
+}
+
+test "every case is drawn, and no two are one picture or one file" {
+    const gpa = std.testing.allocator;
+    const track = try gpa.create(Track);
+    defer gpa.destroy(track);
+    track.make();
+    const pixels = try gpa.alloc(u32, layout.panel_width * layout.panel_height);
+    defer gpa.free(pixels);
+    var seen: [cases.len]u64 = undefined;
+    for (cases, &seen, 0..) |case, *hash, i| {
+        paint(.{ .w = layout.panel_width, .h = layout.panel_height, .pixels = pixels }, case, track);
+        hash.* = std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(pixels));
+        for (cases[0..i], seen[0..i]) |before, other| {
+            try std.testing.expect(hash.* != other);
+            try std.testing.expect(!std.mem.eql(u8, case.name, before.name));
+        }
+    }
+}

@@ -56,6 +56,7 @@ You need Zig 0.17.1. Nothing else is fetched.
 zig build test      # the tests on this machine
 zig build check     # the library and its tests compiled for every target
 zig build           # both
+zig build pictures  # a picture of each screen, to zig-out/pictures
 zig fmt --check src build.zig
 ```
 

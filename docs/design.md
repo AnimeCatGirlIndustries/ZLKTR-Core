@@ -187,6 +187,7 @@ number that is one machine's (it reaches this library as a compile-time paramete
 | Step | Does |
 |---|---|
 | `zig build test` | the tests on this host |
+| `zig build pictures` | a PNG of each screen to `zig-out/pictures` ([scene.md](spec/scene.md#pictures)) |
 | `zig build test-deck-container` | the deck's 32-bit tests run in an ARMv7 container (Docker), the image named by its digest |
 | `zig build deck-tests` | the deck's 32-bit test binaries, `core-test` and `mp3-test`, into `zig-out/deck`, to run on the unit or in an ARMv7 container |
 | `zig build check` | the library, and its tests, compiled for every target: the deck (`arm-linux-musleabihf`, Cortex-A9, ReleaseSafe), freestanding ARM (ReleaseSmall), WebAssembly (`wasm32-wasi`, ReleaseSmall, so that its tests compile too), macOS arm64 and x86_64, Linux x86_64, Windows x86_64 |

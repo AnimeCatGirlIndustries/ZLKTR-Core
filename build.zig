@@ -2,6 +2,7 @@
 //!
 //!   zig build test    the tests on this host
 //!   zig build check   the library and its tests compiled for every target in `targets`
+//!   zig build pictures   a PNG of each screen to zig-out/pictures, for looking at the design
 //!   zig build         both: a change that breaks the deck's build fails here
 const std = @import("std");
 
@@ -65,6 +66,18 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run the tests on this host");
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = core })).step);
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = mp3 })).step);
+
+    // A picture of each screen, by the reference painter, for the host's eyes alone.
+    const pictures = b.createModule(.{
+        .root_source_file = b.path("src/pictures.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zlktr_core", .module = core }},
+    });
+    const draw_pictures = b.addRunArtifact(b.addExecutable(.{ .name = "pictures", .root_module = pictures }));
+    const pictures_dir = draw_pictures.addOutputDirectoryArg("pictures");
+    b.step("pictures", "Draw a picture of each screen to zig-out/pictures").dependOn(&b.addInstallDirectory(.{ .source_dir = pictures_dir, .install_dir = .prefix, .install_subdir = "pictures" }).step);
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = pictures })).step);
 
     const check = b.step("check", "Compile the library and its tests for every target");
     for (targets) |t| {

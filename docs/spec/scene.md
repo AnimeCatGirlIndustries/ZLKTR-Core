@@ -95,6 +95,22 @@ with the files.
 - What the menu's rows say and what a touch on a row means stay the program's: the scene
   draws rows of text and gives places.
 
+## Pictures
+
+`zig build pictures` draws a picture of each screen to `zig-out/pictures`, for looking at
+the design on a host: `src/pictures.zig`, a program of its own and no part of the library.
+
+| Rule | |
+|---|---|
+| A case is a name and what `screen.build` is given | in one table, compiled. A screen or a state of one is added as a row. There is no file to read a model from, so nothing parses one |
+| Drawn by the definition | the list is painted by [draw.md](draw.md)'s reference painter, with the built-in palette, face and page, at the layout the scene's tests are made at |
+| What is made up | the track: its name, grid and waveform are worked out from formulas. Nothing is taken from a drive, a library or a unit, and no time is read, so a build gives the same pictures each time |
+| A PNG | red, green and blue a byte each, its rows stored and not packed: 1.2 MB for an 800 by 480 picture |
+| Never in Git | a picture is an answer to a build. No test compares one with a file |
+
+It says what a screen looks like by the rules. How colours, sharpness and a finger's reach
+are on the panel is judged on the unit.
+
 ## What stays in zlktr-xz
 
 `threads/screen_model.zig` (what the program's state says: a deck's view from its report and
@@ -107,6 +123,7 @@ tabs and rows and what a touch acts on), the draw thread, the display, `config.z
 
 The scene's own tests (each part's frame, its largest fitting its
 list, targets and hit-testing, the face's glyphs and page, the times), at `zlktr-xz`'s layout
-given as a test's `Layout`. Then the deck's 32-bit tests in the ARMv7 container.
+given as a test's `Layout`. Every picture is drawn by a test, with no command or glyph
+dropped. Then the deck's 32-bit tests in the ARMv7 container.
 `zlktr-xz`'s display area runs on the emulator: the pictures of the whole program, the touch
 through the controls thread to a picture, and the display's rate.

@@ -56,7 +56,7 @@ are the caller's.
 ## The reference painter
 
 Built: `draw/reference.zig`, with its vectors. Nothing calls it yet: every
-caller under [Callers](#callers-proposed) is proposed, and so is the standing
+caller under [Callers](#callers) but the first is proposed, and so is the standing
 case that holds a controller's painter to it.
 
 `cmd.zig` and `wave.zig` say what a command draws. The reference painter says
@@ -128,13 +128,13 @@ The pixels zlktr-xz's picture cases name by hand are removed only once the
 reference's vectors here hold each of them, in one series of changes, so no
 rule is unheld in between.
 
-### Callers (proposed)
+### Callers
 
-None is built.
+The first is built. The others are proposed.
 
 | Caller | For |
 |---|---|
-| A picture tool, a build step here | the scene at a layout, with a palette, a page and a model from a small text file, to a PNG: a picture of every screen and state for the design's documents and the manual. Its own contract is [scene.md](scene.md)'s, written with it |
+| The pictures, a build step here | each screen and state of it as a PNG, for looking at the design ([scene.md](scene.md#pictures)) |
 | zlktr-xz's picture tests | the expected picture |
 | zlktr-xz's maintenance program | every picture it shows: the recovery kernel has the panel and no graphics core |
 | A desktop's deck view | the frame it shows, on the conditions below |
