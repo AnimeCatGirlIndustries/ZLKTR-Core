@@ -957,10 +957,11 @@ pub fn Of(comptime d: Description) type {
         /// The loop a deck makes at an end of what there is of a track with no beat's length.
         const remains_frames: u32 = 2 * d.rate;
 
-        /// The deck to keep when a press would take it, at once or on a beat to come, to a place
-        /// of its track that can no longer be read, or sound it from one; null when the press
-        /// stands. A key let go and the hand are never refused: a deck they leave at such a place
-        /// is put in what there is by its next block (`putInside`).
+        /// The deck to keep when a press would take it to a place of its track that can no longer
+        /// be read, or sound it from one; null when the press stands. One that would wait for its
+        /// beat was made at once before this (`waitsElsewhere`). A key let go and the hand are
+        /// never refused: a deck they leave at such a place is put in what there is by its next
+        /// block (`putInside`).
         fn astray(deck: Deck, out: *const Taken, event: Event, there: *const There) ?Deck {
             const was = if (deck.track == .loaded) &deck.track.loaded else return null;
             const now = if (out.deck.track == .loaded) &out.deck.track.loaded else return null;
@@ -979,8 +980,7 @@ pub fn Of(comptime d: Description) type {
             const loops = now.loop.played() != null and !std.meta.eql(was.loop, now.loop);
             const sounds = was.transport != .playing and now.transport == .playing;
             const goes = loops or sounds or !std.meta.eql(was.at, now.at);
-            const waits = if (now.waiting) |wait| !std.meta.eql(was.waiting, now.waiting) and there.at(wait.to) == null else false;
-            return if (waits or (goes and there.at(now.at.frame) == null)) kept else null;
+            return if (goes and there.at(now.at.frame) == null) kept else null;
         }
 
         /// The run of what there is that a deck is in, as it is said or as the deck comes to
@@ -8145,6 +8145,30 @@ test "a deck outside what there is with a loop played out there leaves the loop,
         try testing.expectEqual(if (n == 0) Cut.reloop else null, r.taken);
         deck = r.deck;
     }
+}
+
+test "a deck outside what there is with a loop played inside it is put in that loop, by whole lengths of it, from either side" {
+    const marks = marksAt(256);
+    const loop: Loop = .{ .looping = .{ .in = 2000, .out = 2256 } };
+    for ([_][2]u32{ .{ 5000, 2184 }, .{ 500, 2036 } }) |case| {
+        var deck = remaining(playingFrom(1500), &marks, 1000, 3000);
+        deck.track.loaded.loop = loop;
+        deck.track.loaded.at = .{ .frame = case[0] };
+        const r = render(deck, &idle, deck_limits, 0);
+        try testing.expectEqual(@as(?Cut, .reloop), r.taken);
+        try testing.expectEqual(case[1], r.first.?);
+        try testing.expectEqual(loop, r.deck.track.loaded.loop);
+    }
+}
+
+test "SLIP does not hold a deck away by the loop it is put in from outside what there is" {
+    const marks = marksAt(256);
+    var deck = remaining(playingFrom(1500), &marks, 1000, 3000);
+    deck.slip = true;
+    deck.track.loaded.at = .{ .frame = 5000 };
+    deck = render(deck, &idle, deck_limits, 0).deck;
+    try testing.expectEqual(Loop{ .looping = .{ .in = 1976, .out = 3000 } }, deck.track.loaded.loop);
+    try testing.expectEqual(@as(?Position, null), deck.track.loaded.slip);
 }
 
 test "a hand let go at the end of what there is, its record pulled far past it, is off the deck once the platter is still" {
