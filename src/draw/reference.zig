@@ -146,6 +146,9 @@ const red = 3;
 const amber = 4;
 const least = 5;
 const ground = 6;
+const leaf = 7;
+const cyan = 8;
+const dark = 9;
 const inks = [_]Colour{
     Colour.rgb(0x00, 0x00, 0x00),
     Colour.rgb(0xFF, 0xFF, 0xFF),
@@ -154,24 +157,29 @@ const inks = [_]Colour{
     Colour.rgb(0xFF, 0x80, 0x00),
     Colour.rgb(0x01, 0x01, 0x01),
     Colour.rgb(0x10, 0x20, 0x30),
+    Colour.rgb(0x43, 0xA0, 0x47),
+    Colour.rgb(0x00, 0xAC, 0xC1),
+    Colour.rgb(0x10, 0x10, 0x10),
 };
 
-/// A page four pixels by two, and a face of two glyphs of it, each two by two: `a` the left
-/// half and `b` the right.
-const coverage = [8]u8{
+/// A page four pixels by three, and a face of three glyphs of it, each two by two: `a` the
+/// top left, `b` the top right, and `c` the middle of the lower two rows.
+const coverage = [12]u8{
     255, 128, 0,   1,
     64,  255, 255, 0,
+    32,  200, 16,  240,
 };
 const face: text.Face = made: {
     var f: text.Face = .{ .ascent = 2, .descent = 0, .box = '#', .glyphs = @splat(.none) };
     f.glyphs['a'] = .{ .x = 0, .y = 0, .w = 2, .h = 2, .left = 0, .top = 2, .advance = 3 };
     f.glyphs['b'] = .{ .x = 2, .y = 0, .w = 2, .h = 2, .left = 0, .top = 2, .advance = 3 };
+    f.glyphs['c'] = .{ .x = 1, .y = 1, .w = 2, .h = 2, .left = 0, .top = 2, .advance = 3 };
     f.glyphs['#'] = .{ .x = 0, .y = 0, .w = 2, .h = 2, .left = 0, .top = 2, .advance = 3 };
     break :made f;
 };
 const sample: Given = .{
     .face = &face,
-    .page = .{ .width = 4, .height = 2, .coverage = &coverage },
+    .page = .{ .width = 4, .height = 3, .coverage = &coverage },
     .palette = &inks,
 };
 
@@ -244,7 +252,7 @@ test "a command is drawn where it lies on the picture and nowhere else" {
     try expectPicture(3, &all(6, 0), &.{fill(-1, -1, 2, 2, white, cmd.whole)}, &.{}, &.{}, &.{ w, 0, 0, 0, 0, 0 });
     // past the bottom right: the picture's last pixel alone
     try expectPicture(3, &all(6, 0), &.{fill(2, 1, 10, 10, white, cmd.whole)}, &.{}, &.{}, &.{ 0, 0, 0, 0, 0, w });
-    // wholly off it: beside it, above it, and ending at its edge
+    // wholly off it: beside it, below it, and ending at its edge
     try expectPicture(3, &all(6, 0), &.{ fill(3, 0, 1, 1, white, cmd.whole), fill(0, 2, 3, 1, white, cmd.whole), fill(-5, -5, 5, 5, white, cmd.whole) }, &.{}, &.{}, &all(6, 0));
     // at the far ends of what a rectangle can say: from 32,767 on, nothing; from -32,768
     // for 65,535, which ends at 32,767, all of it
@@ -414,4 +422,203 @@ test "a frame of every kind of command, each over what the last left" {
         0xA68C72, 0xA68C72, 0xFF0000, 0xA61C12,
         0x889098, 0x889098, 0x4C1824, 0xFF0000,
     });
+}
+
+test "a share of 0 leaves the whole pixel, its top byte with it: a fill at no cover, a glyph's pixel of no coverage" {
+    try expectPicture(1, &.{0xFF102030}, &.{fill(0, 0, 1, 1, amber, 0)}, &.{}, &.{}, &.{0xFF102030});
+    // `b`, white at the whole cover, over pixels whose top byte is AA: coverage 0 leaves
+    // them; 1 is 01 01 01 and 255 is white, each with its top byte 0
+    const b = [_]text.Placed{.{ .dx = 0, .dy = 0, .glyph = 'b' }};
+    try expectPicture(2, &all(4, 0xAA000000), &.{glyphs(0, 0, 0, 1, white, cmd.whole)}, &b, &.{}, &.{
+        0xAA000000, 0x00010101,
+        0x00FFFFFF, 0xAA000000,
+    });
+}
+
+test "a rectangle of no width or no height draws nothing" {
+    const columns = [_]wave.Column{column(255, 255)};
+    const sources = [_]wave.Source{.{ .whole = .{ .filled = 1, .columns = &columns } }};
+    try expectPicture(2, &all(4, 0), &.{
+        fill(0, 0, 0, 2, white, cmd.whole),
+        fill(0, 0, 2, 0, white, cmd.whole),
+        .{ .op = .wave_whole, .ink = white, .cover = cmd.whole, .source = 0, .rect = .{ .x = 0, .y = 0, .w = 0, .h = 2 }, .arg = 0 },
+        .{ .op = .wave_whole, .ink = white, .cover = cmd.whole, .source = 0, .rect = .{ .x = 0, .y = 0, .w = 2, .h = 0 }, .arg = 0 },
+    }, &.{}, &sources, &all(4, 0));
+}
+
+test "a fill off two edges at once, and the blends of the inks a screen lays over one another" {
+    // off the left and the bottom together: the first pixel of the second row alone
+    try expectPicture(2, &all(4, 0), &.{fill(-1, 1, 2, 5, white, cmd.whole)}, &.{}, &.{}, &.{ 0, 0, 0xFFFFFF, 0 });
+    // 00 AC C1 at 32 over 90 90 90:
+    //   red   (  0 * 32 + 144 * 223 + 127) / 255 = 32,239 / 255 = 126 = 0x7E
+    //   green (172 * 32 + 144 * 223 + 127) / 255 = 37,743 / 255 = 148 = 0x94
+    //   blue  (193 * 32 + 144 * 223 + 127) / 255 = 38,415 / 255 = 150 = 0x96
+    try expectPicture(1, &.{0x909090}, &.{fill(0, 0, 1, 1, cyan, 32)}, &.{}, &.{}, &.{0x7E9496});
+    // 00 AC C1 at 128 over 43 A0 47:
+    //   red   (  0 * 128 +  67 * 127 + 127) / 255 =  8,636 / 255 =  33 = 0x21
+    //   green (172 * 128 + 160 * 127 + 127) / 255 = 42,463 / 255 = 166 = 0xA6
+    //   blue  (193 * 128 +  71 * 127 + 127) / 255 = 33,848 / 255 = 132 = 0x84
+    try expectPicture(1, &.{0x43A047}, &.{fill(0, 0, 1, 1, cyan, 128)}, &.{}, &.{}, &.{0x21A684});
+    // 10 10 10 at 176 over 2C 2C 2C: (16 * 176 + 44 * 79 + 127) / 255 = 6,419 / 255 = 25 = 0x19;
+    // over 3C 3C 3C: (16 * 176 + 60 * 79 + 127) / 255 = 7,683 / 255 = 30 = 0x1E
+    try expectPicture(2, &.{ 0x2C2C2C, 0x3C3C3C }, &.{fill(0, 0, 2, 1, dark, 176)}, &.{}, &.{}, &.{ 0x191919, 0x1E1E1E });
+}
+
+test "a glyph's share is rounded down before the blend" {
+    // `a` at a cover of 129, white over black:
+    //   255 * 129 / 255 = 129 -> (255 * 129 + 127) / 255 = 129 = 0x81
+    //   128 * 129 / 255 = 64.75 -> 64 -> 0x40 (the nearest, 65, would be 0x41)
+    //    64 * 129 / 255 = 32.4 -> 32 -> 0x20
+    const a = [_]text.Placed{.{ .dx = 0, .dy = 0, .glyph = 'a' }};
+    try expectPicture(2, &all(4, 0), &.{glyphs(0, 0, 0, 1, white, 129)}, &a, &.{}, &.{
+        0x818181, 0x404040,
+        0x202020, 0x818181,
+    });
+}
+
+test "a glyph is read from its own rectangle of the page, wherever in the page that is" {
+    // `c` is the page's two middle columns of its lower two rows: 255 255 over 200 16
+    const c = [_]text.Placed{.{ .dx = 0, .dy = 0, .glyph = 'c' }};
+    try expectPicture(2, &all(4, 0), &.{glyphs(0, 0, 0, 1, white, cmd.whole)}, &c, &.{}, &.{
+        0xFFFFFF, 0xFFFFFF,
+        0xC8C8C8, 0x101010,
+    });
+}
+
+test "a run is not clipped by its command's rectangle: a glyph placed outside it is drawn where it is on the picture" {
+    // the run's line is from 1, 1; `a` is placed one up and one left of it, at the
+    // picture's first pixel, wholly or partly outside the line
+    const placed = [_]text.Placed{.{ .dx = -1, .dy = -1, .glyph = 'a' }};
+    try expectPicture(3, &all(9, 0), &.{glyphs(1, 1, 0, 1, white, cmd.whole)}, &placed, &.{}, &.{
+        0xFFFFFF, 0x808080, 0,
+        0x404040, 0xFFFFFF, 0,
+        0,        0,        0,
+    });
+}
+
+test "a glyph off the right or the bottom of the picture: its pixels on the picture alone, none carried into another row" {
+    const a = [_]text.Placed{.{ .dx = 0, .dy = 0, .glyph = 'a' }};
+    // at the last column: its left column alone, 255 over 64
+    try expectPicture(2, &all(4, 0), &.{glyphs(1, 0, 0, 1, white, cmd.whole)}, &a, &.{}, &.{
+        0, 0xFFFFFF,
+        0, 0x404040,
+    });
+    // at the last row: its top row alone, 255 and 128
+    try expectPicture(2, &all(4, 0), &.{glyphs(0, 1, 0, 1, white, cmd.whole)}, &a, &.{}, &.{
+        0,        0,
+        0xFFFFFF, 0x808080,
+    });
+    // at the last pixel: its first pixel alone
+    try expectPicture(2, &all(4, 0), &.{glyphs(1, 1, 0, 1, white, cmd.whole)}, &a, &.{}, &.{
+        0, 0,
+        0, 0xFFFFFF,
+    });
+}
+
+test "glyphs of one run that overlap are each laid over the last" {
+    // `a` twice at one place, on a picture of its top row: 255 is white both times; 128
+    // is 80, then white at 128 over it: (255 * 128 + 128 * 127 + 127) / 255 = 49,023 / 255 = 192 = 0xC0
+    const twice = [_]text.Placed{ .{ .dx = 0, .dy = 0, .glyph = 'a' }, .{ .dx = 0, .dy = 0, .glyph = 'a' } };
+    try expectPicture(2, &all(2, 0), &.{glyphs(0, 0, 0, 2, white, cmd.whole)}, &twice, &.{}, &.{ 0xFFFFFF, 0xC0C0C0 });
+}
+
+test "a waveform's share is the row's cover under the command's, rounded down" {
+    // one row of a peak of 255 and no high band, two wide: both pixels, a cover of 160.
+    // At a cover of 129: 160 * 129 / 255 = 80.94 -> 80 -> (255 * 80 + 127) / 255 = 80 = 0x50
+    // (the nearest, 81, would be 0x51)
+    const columns = [_]wave.Column{column(255, 0)};
+    const sources = [_]wave.Source{.{ .whole = .{ .filled = 1, .columns = &columns } }};
+    const strip: Cmd = .{ .op = .wave_whole, .ink = white, .cover = 129, .source = 0, .rect = .{ .x = 0, .y = 0, .w = 2, .h = 1 }, .arg = 0 };
+    try expectPicture(2, &all(2, 0), &.{strip}, &.{}, &sources, &.{ 0x505050, 0x505050 });
+}
+
+test "a row's look: silence is nothing, a peak part way reaches part way, an odd width's last pixel is out, the high band is the cover" {
+    // one column a row, each row one pixel tall, white over black at the whole cover
+    const whole_of = struct {
+        fn strip(w: u16) Cmd {
+            return .{ .op = .wave_whole, .ink = white, .cover = cmd.whole, .source = 0, .rect = .{ .x = 0, .y = 0, .w = w, .h = 1 }, .arg = 0 };
+        }
+    };
+    // silence: a read row with a peak of 0 touches nothing
+    const silent = [_]wave.Column{column(0, 255)};
+    try expectPicture(4, &all(4, 0x102030), &.{whole_of.strip(4)}, &.{}, &.{.{ .whole = .{ .filled = 1, .columns = &silent } }}, &all(4, 0x102030));
+    // a peak of 128 across 20: (128 * 10 + 254) / 255 = 6.02 -> 6 each way of the middle,
+    // pixels 4 to 15, at 160 = 0xA0
+    const part_way = [_]wave.Column{column(128, 0)};
+    const a = 0xA0A0A0;
+    try expectPicture(20, &all(20, 0), &.{whole_of.strip(20)}, &.{}, &.{.{ .whole = .{ .filled = 1, .columns = &part_way } }}, &.{
+        0, 0, 0, 0, a, a, a, a, a, a, a, a, a, a, a, a, 0, 0, 0, 0,
+    });
+    // five wide: two halves of two, and the fifth pixel outside them
+    const full = [_]wave.Column{column(255, 255)};
+    const w = 0xFFFFFF;
+    try expectPicture(5, &all(5, 0), &.{whole_of.strip(5)}, &.{}, &.{.{ .whole = .{ .filled = 1, .columns = &full } }}, &.{ w, w, w, w, 0 });
+    // a high band of 128: 160 + 128 * 95 / 255 = 160 + 47.7 -> 207 = 0xCF
+    const some_high = [_]wave.Column{column(255, 128)};
+    try expectPicture(2, &all(2, 0), &.{whole_of.strip(2)}, &.{}, &.{.{ .whole = .{ .filled = 1, .columns = &some_high } }}, &.{ 0xCFCFCF, 0xCFCFCF });
+}
+
+test "a pixel row of a whole track that shows several columns is the greatest of each of their fields" {
+    // two columns in one row four wide: the peak of one, 200, and the high band of the
+    // other, 200. It reaches (200 * 2 + 254) / 255 = 2.56 -> 2, the whole width, at
+    // 160 + 200 * 95 / 255 = 160 + 74.5 -> 234 = 0xEA. The first column alone would reach 1
+    const columns = [_]wave.Column{ column(10, 200), column(200, 10) };
+    const sources = [_]wave.Source{.{ .whole = .{ .filled = 2, .columns = &columns } }};
+    const strip: Cmd = .{ .op = .wave_whole, .ink = white, .cover = cmd.whole, .source = 0, .rect = .{ .x = 0, .y = 0, .w = 4, .h = 1 }, .arg = 0 };
+    try expectPicture(4, &all(4, 0), &.{strip}, &.{}, &sources, &all(4, 0xEAEAEA));
+}
+
+test "a whole track's strip that runs off the bottom is still the strip's height tall" {
+    // three columns down a strip three tall, on a picture one tall: its row is the strip's
+    // first of three, the quiet first column alone (a peak of 1: both pixels, at 160), not
+    // all three columns in one row
+    const columns = [_]wave.Column{ column(1, 0), column(255, 255), column(255, 255) };
+    const sources = [_]wave.Source{.{ .whole = .{ .filled = 3, .columns = &columns } }};
+    const strip: Cmd = .{ .op = .wave_whole, .ink = white, .cover = cmd.whole, .source = 0, .rect = .{ .x = 0, .y = 0, .w = 2, .h = 3 }, .arg = 0 };
+    try expectPicture(2, &all(2, 0), &.{strip}, &.{}, &sources, &.{ 0xA0A0A0, 0xA0A0A0 });
+}
+
+test "a waveform in a coloured ink: the band of a row not read, over a ground" {
+    // 43 A0 47 as the band, 48, over 10 10 10:
+    //   red   ( 67 * 48 + 16 * 207 + 127) / 255 =  6,655 / 255 = 26 = 0x1A
+    //   green (160 * 48 + 16 * 207 + 127) / 255 = 11,119 / 255 = 43 = 0x2B
+    //   blue  ( 71 * 48 + 16 * 207 + 127) / 255 =  6,847 / 255 = 26 = 0x1A
+    const columns = [_]wave.Column{column(255, 255)};
+    const sources = [_]wave.Source{.{ .whole = .{ .filled = 0, .columns = &columns } }};
+    const strip: Cmd = .{ .op = .wave_whole, .ink = leaf, .cover = cmd.whole, .source = 0, .rect = .{ .x = 0, .y = 0, .w = 2, .h = 1 }, .arg = 0 };
+    try expectPicture(2, &all(2, 0x101010), &.{strip}, &.{}, &sources, &.{ 0x1A2B1A, 0x1A2B1A });
+}
+
+test "a scrolling strip partly off the picture, at a part of its cover, its place part way into a row: the strip's own rows and pixels" {
+    // a strip four by four from -1, -1 on a picture three by three: the picture's pixel
+    // x, y is the strip's x + 1 of its row y + 1. The place at the strip's top edge is a
+    // quarter of a row past the foot of row 3 (3 * 256 + 64), so its row k shows
+    // floor((832 - 256 * k - 128) / 256): rows 2, 1, 0 and then before the track.
+    //   picture row 0  strip row 1  track row 1: a peak of 255, the whole width, at 160
+    //   picture row 1  strip row 2  track row 0: a peak of 1, the strip's two middle
+    //                               pixels, which are the picture's first two, at 160
+    //   picture row 2  strip row 3  before the track: nothing
+    // white at 129 over black: 160 * 129 / 255 = 80.94 -> 80 = 0x50
+    const columns = [_]wave.Column{ column(1, 0), column(255, 0), column(255, 255) };
+    const made = [_]usize{0b111};
+    const sources = [_]wave.Source{.{ .window = .{ .key = 3, .first = 0, .columns = &columns, .made = &made } }};
+    var strip: Cmd = .{ .op = .wave_up, .ink = white, .cover = 129, .source = 0, .rect = .{ .x = -1, .y = -1, .w = 4, .h = 4 }, .arg = 3 * wave.one + 64 };
+    const p = 0x505050;
+    try expectPicture(3, &all(9, 0), &.{strip}, &.{}, &sources, &.{
+        p, p, p,
+        p, p, 0,
+        0, 0, 0,
+    });
+    // a place before the track's start: every row of the strip is before it
+    strip.arg = @bitCast(@as(i32, -192));
+    try expectPicture(3, &all(9, 0x102030), &.{strip}, &.{}, &sources, &all(9, 0x102030));
+}
+
+test "silence in a scrolling strip touches nothing" {
+    // one row of the window, made, with a peak of 0, at the strip's only pixel row
+    const columns = [_]wave.Column{column(0, 0)};
+    const made = [_]usize{0b1};
+    const sources = [_]wave.Source{.{ .window = .{ .key = 4, .first = 0, .columns = &columns, .made = &made } }};
+    const strip: Cmd = .{ .op = .wave_up, .ink = white, .cover = cmd.whole, .source = 0, .rect = .{ .x = 0, .y = 0, .w = 2, .h = 1 }, .arg = wave.one };
+    try expectPicture(2, &all(2, 0x102030), &.{strip}, &.{}, &sources, &all(2, 0x102030));
 }

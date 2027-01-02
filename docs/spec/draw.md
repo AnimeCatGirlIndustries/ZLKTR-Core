@@ -85,11 +85,11 @@ What a pixel is, for a command that reaches it:
 | Rule | |
 |---|---|
 | The share `a` of a `fill` | the command's cover |
-| The share of `glyphs` | `c * cover / 255`, rounded down, `c` the page's coverage at the glyph's own pixel there: one pixel of the page a pixel of the picture, none between |
+| The share of `glyphs` | `c * cover / 255`, rounded down, `c` the page's coverage at the glyph's own pixel there: one pixel of the page a pixel of the picture, none between. The command's rectangle is the run's line and clips nothing: a glyph placed outside it is drawn where it is on the picture |
 | The share of `wave_whole` and `wave_up` | `look.cover * cover / 255`, rounded down, where `wave.lit` says the row lights the pixel (`wave.wholeRow`, `wave.windowRow`, `wave.look`, called and never restated); a pixel a row does not light is not touched |
-| The pixel then | each of red, green and blue is `(s * a + d * (255 - a) + 127) / 255`, `s` the ink's and `d` what was there. So a share of 0 leaves the pixel and 255 replaces it |
+| The pixel then | each of red, green and blue is `(s * a + d * (255 - a) + 127) / 255`, `s` the ink's and `d` what was there, its top byte not read. So 255 replaces it. A pixel written has its top byte 0; a share of 0 writes nothing and leaves the whole pixel, its top byte with it |
 | Off the picture | a command is drawn where it lies on the picture and nowhere else |
-| An ink the palette lacks, a source the frame lacks or one not of the command's kind, a glyph past the list's or the face's | the caller's error, asserted: a list and what it is drawn with are one build's |
+| An ink the palette lacks, a source the frame lacks or one not of the command's kind, a glyph past the list's or the face's | the caller's error, asserted by every painter: the scene builds a list and its sources together and never makes such a command. Proposed with the standing case below: the controller's painter, which draws nothing for a source the frame lacks or of the other kind today, asserts it too |
 
 Its work is bounded by the commands' areas on the picture, and for a whole
 track's row by the columns the row shows. No real-time turn calls it. What a
@@ -104,7 +104,7 @@ description of the rules:
 | Painter | Is | Held equal by |
 |---|---|---|
 | The reference | the rules above | its own vectors, `draw/reference.zig`'s tests: each rule with every expected pixel written out and worked by hand, none made by a call of the painter, of `text.place` or of another painter; the cases zlktr-xz's picture tests work by formula among them |
-| A controller's, on its own graphics (zlktr-xz's `display/xdj_xz`) | the same picture by that machine's means | proposed: a standing case of the emulator's display area (the umbrella's `tools/test machine display`): for every picture case, the panel's whole picture read from the machine equals `paint`, every pixel. The expected picture is `paint` of a list the case builds itself from the model it states (`scene.screen.build`), never of a list read back from the program under test, so a case still holds that what the program was told is what the panel shows |
+| A controller's, on its own graphics (zlktr-xz's `display/xdj_xz`) | the same picture by that machine's means | proposed: a standing case of the emulator's display area (the umbrella's `tools/test machine display`): for every picture case, the panel's whole picture read from the machine equals `paint` in red, green and blue, every pixel. The top byte is not compared: the emulator's model writes its blend's alpha there. The expected picture is `paint` of a list the case builds itself from the model it states (`scene.screen.build`), never of a list read back from the program under test, so a case still holds that what the program was told is what the panel shows |
 | The emulator's model of that machine's graphics | what links the two to the hardware: fitted to the unit on probe cases | the emulator's own tests. Where the unit is found to round otherwise, the model, the rules above and the vectors change in one change |
 | A controller's program with no graphics core to drive (zlktr-xz's maintenance program) | not a painter: it calls `paint` into its own memory, once a picture, and copies that to the panel | nothing to hold: it is the reference |
 | A desktop's window, its deck view alone | agreed by the desktop, on the conditions under Callers: not a painter; it calls `paint` into pictures of its own. The rest of the window is the system's controls | nothing to hold: it is the reference |
@@ -145,7 +145,7 @@ measured on a Mac yet:
 
 | Open | Closes it |
 |---|---|
-| The share's rounding is the emulator's model's (`unorm8` of the shaded alpha in its 3D core, then its blend): read from its source, not yet from the unit for a glyph's part cover | a probe case on the unit with a page of known coverage, when a smoothed face is built |
+| The share's rounding, for a glyph's part cover and a waveform's, is the emulator's model's (`unorm8` of the shaded alpha in its 3D core, then its blend): read from its source, not from the unit. The emulator's own tests hold the blend exactly and no part share's rounding, and its probe cases agree with the unit to within 2 a channel | a probe case on the unit with a page of known coverage and a waveform at a part cover |
 | A window at twice a panel's density: each pixel shown as four, or the scene at a layout and a page twice the size | the desktop's first window from the scene |
 | What `paint` costs for the largest frame at 800 by 480, on a desktop and on the unit's processor | measured with the first caller on each: the maintenance program's first picture on the unit; a frame drawn only on a change ([ui-plan.md](../ui-plan.md), step 7) bounds how often elsewhere |
 | The one call that builds and paints for a desktop, and whether "A frame" still needs a list's byte form | [ui.md](ui.md#shown), by the interface: the desktop needs none |
