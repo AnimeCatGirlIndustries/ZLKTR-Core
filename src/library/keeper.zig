@@ -202,7 +202,6 @@ pub const Keeper = struct {
     /// are, all null for a sound that there are none of. A place may have lost what it had: what
     /// reads as null is to be made again. Inside the library's `begin` and `commit`.
     pub fn put(self: *Keeper, row: *const store.Row, reader: u32) Error!Places {
-        defer self.library.letGo();
         const places: Places = if (row.audio) |audio| try self.placesOf(audio.key) else .{};
         var as = row.*;
         places.into(&as);
@@ -2095,7 +2094,7 @@ test "every track of a sound in the store gets its pictures, however many of it 
     for (rows.list, 0..) |*row, n| try testing.expectEqual(n >= many - 4, row.small != null);
 }
 
-test "after each thing that is asked of a keeper another program can write" {
+test "after each thing that is asked of a keeper another program can write, one that is refused too" {
     var held: Held = undefined;
     try held.make();
     defer held.end();
@@ -2109,19 +2108,62 @@ test "after each thing that is asked of a keeper another program can write" {
     const other = try connection.open(try held.path(&buffer), .{}, .{ .cache_kib = 256, .chunk_bytes = 0 });
     defer other.close();
     const writes = "UPDATE library SET turn = turn + 1";
-    try sqlite.exec(other.db, writes);
-    try testing.expectError(error.Gone, keeper.keep(.from(5), made.pictures(&row)));
-    try sqlite.exec(other.db, writes);
     try held.keep(&keeper, &row, made.pictures(&row));
     try sqlite.exec(other.db, writes);
+    // the first of its changes has all its pictures, so the rest are not asked for
+    var bad = trackOf(2, "b.mp3");
+    bad.audio = row.audio;
+    try held.put(bad);
+    bad.texts.set(.title, "\xff");
     try held.library.begin();
-    row.texts.set(.title, "\xff");
-    try testing.expectError(error.InvalidRow, keeper.put(&row, 1));
+    try testing.expectError(error.InvalidRow, keeper.put(&bad, 1));
     try held.library.commit();
     try sqlite.exec(other.db, writes);
     try keeper.settle(.none);
     try sqlite.exec(other.db, writes);
-    var rows = try keeper.rows(testing.allocator);
-    defer rows.deinit(testing.allocator);
+
+    // the store's two tracks of the sound have another now
+    const sound = row.audio.?.key;
+    for ([_]store.Row{ trackOf(1, "a.mp3"), trackOf(2, "b.mp3") }) |now| {
+        var with = now;
+        with.audio.?.key = .from(5);
+        try held.put(with);
+    }
+    try testing.expectError(error.Gone, keeper.keep(sound, made.pictures(&row)));
     try sqlite.exec(other.db, writes);
+
+    // memory that ends anywhere in the reading of them
+    var n: usize = 0;
+    while (true) : (n += 1) {
+        var little: testing.FailingAllocator = .init(testing.allocator, .{ .fail_index = n });
+        var rows = keeper.rows(little.allocator()) catch |e| {
+            try testing.expectEqual(error.OutOfMemory, e);
+            try sqlite.exec(other.db, writes);
+            continue;
+        };
+        rows.deinit(little.allocator());
+        break;
+    }
+    try testing.expect(n > 2);
+    try sqlite.exec(other.db, writes);
+}
+
+test "a small waveform that is a library's first picture, and its only one, is there after the power went" {
+    var held: Held = undefined;
+    try held.makeInMemory();
+    defer held.end();
+    var row = trackOf(1, "a.mp3");
+    try held.put(row);
+    const made: Made = .of(10);
+    {
+        var keeper, var rows = try Keeper.openWith(testing.allocator, Disk.io(held.tmp.dir), Disk.sync, held.tmp.dir, &held.library);
+        defer rows.deinit(testing.allocator);
+        defer keeper.close();
+        try held.keep(&keeper, &row, .{ .small = &made.small });
+    }
+    try held.afterPowerLoss(.nothing);
+    var keeper, var rows = try held.open();
+    defer rows.deinit(testing.allocator);
+    defer keeper.close();
+    try testing.expectEqual(made.small, (try keeper.readSmall(rows.list[0].small.?, row.audio.?.key)).?);
 }
