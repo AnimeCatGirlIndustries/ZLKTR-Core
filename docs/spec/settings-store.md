@@ -13,13 +13,13 @@ recommended answer.
 
 | Rule | |
 |---|---|
-| One store | the settings in force are one `Settings.Values`, and the chosen drive's another where a row waits ([below](#the-chosen-drive)), both with one writer, the program's interface ([ui.md](ui.md)). Every other holder reads it or is sent a row as a message |
-| On a drive | `.zlktr/settings.conf` on the [chosen drive](#the-chosen-drive). No settings file at a drive's root, and on a player's own storage only [the player's own settings](#the-players-own-settings) |
+| One store | the settings in force are one `Settings.Values`, and the chosen drive's another, where a row waits or was left out ([below](#the-chosen-drive)), both with one writer, the program's interface ([ui.md](ui.md)). Every other holder reads it or is sent a row as a message |
+| On a drive | `.zlktr/settings.conf` on the [chosen drive](#the-chosen-drive). No settings file at a drive's root, and on a player's own storage only [the player's own settings](#the-players-own-settings), among them a locked mixer's |
 | Applied at once | a change is in force in the step that takes its input, with no prompt, confirmation or save action |
-| Saved without asking | a change is written to the chosen drive after `constants.settings.save_after_ms` with no further change, and without that wait at an eject, a stop or a standby |
+| Saved without asking | a change is written to the chosen drive, but for a mixer row while [the mixer is locked](#the-mixers-rows), after `constants.settings.save_after_ms` with no further change, and without that wait at an eject, a stop or a standby |
 | The drive's word | the chosen drive's file, or the defaults where it has none, replaces the settings, whatever was changed before. The one exception is that drive's own return, after a pull or an eject, [below](#the-chosen-drive) |
 | Never unasked | a drive is written only after a change made while it is chosen. Being chosen writes nothing |
-| With no drive | the settings in force are kept in memory and changes apply; a start with no drive is the defaults |
+| With no drive | the settings in force are kept in memory and changes apply; a start with no drive is the defaults, and a locked mixer's rows as they were locked |
 | A player's own rows | are outside every rule above: they are a `Values` of their own with the same writer, which no drive's file replaces, and a change of one is no change to save to a drive. Their rules are [below](#the-players-own-settings) |
 
 ## What this replaces
@@ -62,8 +62,9 @@ later one.
 ## The player's own settings
 
 A few settings are a player's and not a DJ's: they say what the machine does before any profile is
-chosen, so no drive can carry them. They are rows of the one table, marked as the player's
-(`Row.owner`), and every other row is the drive's.
+chosen, or whichever is, so no drive can carry them. They are rows of the one table, marked as the player's
+(`Row.owner`). The mixer's seven are both's: the drive's, and kept by the player too for when its mixer is
+locked (proposed). Every other row is the drive's.
 
 | Row | Kind | Default | Is |
 |---|---|---|---|
@@ -73,7 +74,7 @@ chosen, so no drive can carry them. They are rows of the one table, marked as th
 | Rule | |
 |---|---|
 | The file | `system.conf`, in [config-file.md](config-file.md)'s form, on the player's own writable storage. Its folder is the consumer's. A desktop has no such file, and its table none of these rows |
-| What each file may hold | `system.conf` the player's rows alone, and with them, while `mixer.lock` is on, the mixer's seven (proposed); a drive's `settings.conf` every other. A line in the wrong one is `unknown_setting` there |
+| What each file may hold | `system.conf` the player's rows and the mixer's seven (proposed), which are read there always and used only while `mixer.lock` is on; a drive's `settings.conf` every row but the player's. A line in the wrong one is `unknown_setting` there |
 | Read | once, at the program's start, before a drive is looked at |
 | In force | `start.socket` at the next start of the machine: a change chooses no profile. `mixer.lock` at once |
 | Written | only when a person changes a value, never at a start. At once, whole: a second file in the same folder, synced, renamed over the first, and the folder synced. The write is a worker's, and no thread that serves the surface or a deck waits for it. The worker reads the published model and is woken as the keeper is ([Saving](#saving)) |
@@ -107,16 +108,24 @@ carry the generation they were last read under, and the keeper writes only value
 present generation, so a change made before a drive was chosen is never taken for one
 made after.
 
-**The program started again alone is not a start.** The chosen profile, the values in force but for the mixer's, and those that wait are kept in a file that ends with the
-power, under `/run` on the player. The keeper writes it whole when the choice, a value in force or what is in a socket changes, and the next program
+**The program started again alone is not a start.** The chosen profile, the chosen drive's values with which of them are not yet saved,
+and the values in force but for the mixer's are kept in a file that ends with the power, under `/run` on the player. The keeper writes it whole when the choice, a value in force or what is in a socket changes, and the next program
 reads it before it looks at a drive. It has the socket the chosen drive was last in too, and the identity of the drive in each other socket, so that the next profile is counted from the
 right place and a copy of the chosen drive in another socket is not taken for its return. So a program that ends in the middle of a set comes back with the same profile, and keeps a change that is not yet
 on its drive, a row that waits and a drive that was pulled. With that file gone or unreadable it is a start. Where the file lies is the consumer's.
 
-The mixer's rows in force are not in that file, for the mixer may keep what it was last given: on the XDJ-XZ they are read from the
-last frame its driver holds, so what the next program takes as in force is what the room hears, after a crash too, and a program started again alone
-puts none of the chosen drive's in force over them. Where the driver holds none they are the defaults until the chosen drive is read, but for the master attenuator, which stays as it stands and is shown
-as left. A frame that leaves the attenuator as it stands says nothing of it, and it is shown as left then too.
+The mixer's rows in force are not in that file, for the mixer may keep what it was last given. On the XDJ-XZ they are
+read from the last frame its driver holds. So what the next program takes as in force is what the room hears, after a
+crash too, and none of the chosen drive's comes in force over it. Where the driver holds no frame:
+
+| `mixer.lock` | The mixer's rows in force |
+|---|---|
+| on | those in `system.conf` |
+| off | the defaults until the chosen drive is read, and then its own |
+
+In both the master attenuator stays as it stands and is shown as left. A frame that leaves the attenuator as it stands says
+nothing of it, and it is shown as left then too. Whether the mixer is locked is what `system.conf` says. Where the seven
+there differ from the frame's, as after a write that failed, the frame's stay in force, and the next write has those.
 
 There are two sets of values: the chosen drive's, which a save writes, and those in force. They differ while a deck's
 row waits, and where the chosen drive's mixer rows [were not taken](#the-mixers-rows). The menu shows the chosen
@@ -128,8 +137,9 @@ drive's, but of the mixer's rows those in force, which are what is heard.
 | `tempo.range`, `vinyl.*`, and [auto play](tracks.md#how-a-list-plays) once it is a setting | deck by deck, when that deck does [not play](#when-a-deck-plays): over a load too, before the new track plays. TEMPO RANGE pressed meanwhile wins, and a press on the waiting row in the menu puts it in force too. Until then what a save writes is the value that waits |
 | every other | at once |
 
-A row changed by hand goes to both sets at once. Another drive chosen meanwhile replaces the first set.
-The chosen drive pulled or ejected meanwhile, its values still come in force. That settings wait is shown as the
+A row changed by hand goes to both sets at once, but for a mixer row while the mixer is locked, which goes to those in
+force alone. Another drive chosen meanwhile replaces the first set. The chosen drive pulled or ejected meanwhile, its rows
+that wait still come in force. That settings wait is shown as the
 umbrella's `docs/design/screens/menu.md` has it; how each waiting row shows it is not designed.
 
 ### When a deck plays
@@ -143,34 +153,43 @@ A deck plays while its stream runs and its transport is playing or its `step` is
 | a deck starting | yes, from the press |
 | a deck running down after a stop | yes, until its `step` is 0 |
 | a deck whose channel's fader is down | yes: the mixer's faders are not asked |
+| no deck, a microphone or a line input sounding | no: a profile's levels then step, and are heard (proposed) |
 
 ### The mixer's rows
 
 Decided: a profile does not change the mixer while a deck plays; with none playing it does at once, unless the mixer is
-locked; and a row changed by hand acts at once, always. The rest of this part is **proposed**.
+locked; and a row changed by hand acts at once, always. What the table and the rest of this part say beyond that is
+**proposed**.
+
+**When it is asked.** Whether a deck plays and whether the mixer is locked are asked in the step that would put the seven
+in force, which is when the chosen drive's file has been read, not when the person pressed. So a deck started between the
+two keeps its mixer, and one that has stopped by then gets the profile's.
 
 | What happens | With `mixer.lock` off | With it on |
 |---|---|---|
 | a person chooses a profile, no deck playing | its seven rows come in force | none does |
 | a person chooses a profile, a deck [playing](#when-a-deck-plays) | none does | none does |
+| a person chooses a profile whose file is too long or cannot be read | none does | none does |
 | a drive put in is taken because none was chosen | as a person's choice: by whether a deck plays | none does |
 | the chosen drive is back after a pull or an eject | none does: nobody asked for a change | none does |
 | the machine's start | the chosen drive's seven, or the defaults | the seven in `system.conf` |
+| the program started again alone | as they were, by [its own rule](#the-chosen-drive) | as they were, by the same |
 | a row changed by hand | in force, and the chosen drive's | in force, and written to `system.conf`. The chosen drive's file keeps what its DJ set |
-| the lock is put on | | the seven in force are written to `system.conf` with it. What is heard does not change |
-| the lock is let go | the mixer stays as it is until a profile is chosen. From then a row changed by hand is the chosen drive's again. The seven go from `system.conf` at that write | |
+| the lock is put on, also while a deck plays | | the seven in force are written to `system.conf` with it. What is heard does not change. While the attenuator is shown as left it has no value to keep, and the press is refused with that as its reason |
+| the lock is let go | the mixer stays as it is until a profile is chosen with no deck playing. From then a row changed by hand is the chosen drive's again. The seven stay in `system.conf`, unused, until the lock is next put on | |
 
 **Rows that were left out do not wait.** When the music stops the mixer stays as it is. They come in force at the next choice of
 a profile with no deck playing and the lock off, and choosing the profile that is chosen already is such a choice.
 
 **A save never takes the mixer's other rows with it.** What a save writes is the chosen drive's set, not what is in force. So where
-the seven were left out, a row changed by hand is put in both sets and the other six stay in the drive's file as its DJ set them.
+the seven were left out and the mixer is not locked, a row changed by hand is put in both sets and the other six stay in the
+drive's file as its DJ set them.
 
 **What is shown is what the mixer has now**, on the menu's MIXER tab and wherever the mixer is drawn. The model says of each of the
 seven whether it differs from the chosen drive's, and that the mixer is locked: how each is marked is the design's.
 
-**A level changed by hand steps.** A profile cannot step a level that a deck is sounding, so a hand's change is the one that
-can be heard as a click, and it is not ramped:
+**A level that changes steps.** A profile cannot step a level that a deck is sounding; a hand can, and either can with a
+microphone or a line input sounding. It is not ramped, and may be heard as a click:
 
 | Row | Changes a level |
 |---|---|
@@ -181,6 +200,10 @@ can be heard as a click, and it is not ramped:
 | `mixer.master_eq` | at the booth, while a master EQ knob is off its centre |
 | `mixer.peak_limiter` | while the master is loud enough for it to act |
 
+### What each event does
+
+To every row of the chosen drive's, the mixer's among them:
+
 | Event | The chosen drive's values | The drive |
 |---|---|---|
 | a start, a chosen drive with a file | the file's over the defaults | untouched |
@@ -188,8 +211,8 @@ can be heard as a click, and it is not ramped:
 | a drive is chosen, with no file | the defaults | untouched until the next change, which writes every setting that differs from its default |
 | another is chosen | as above | the old one's owed save is begun at once, as at an eject, and the new one's file is read when that save has ended or failed |
 | the chosen drive leaves, another in or none | kept | nothing is saved until it is back or another is chosen |
-| it is back, after a pull or an eject | the file's over the defaults, and over those each row that was changed by hand since the last save | such a row is a change like any other and is saved |
-| a change | the row's new value, in the same step | saved by the rule below |
+| it is back, after a pull or an eject | the file's over the defaults, and over those each row that was changed by hand since the last save, which a mixer row changed while the mixer was locked is not | such a row is a change like any other and is saved |
+| a change, but of a mixer row while the mixer is locked | the row's new value, in the same step | saved by the rule below |
 | a file with wrong lines | every right line's value over the defaults, as any file's; the count of wrong lines, and the first of them by number and reason, in the store's state | untouched until the next change. The save then keeps each wrong line as a comment where it stood ([config-file.md](config-file.md)), so what a DJ meant is still there to put right |
 | a file too long | kept; `too_long` in the store's state | never written while that file stands: the store is `failed` until the drive leaves or the file is put right |
 | a file that cannot be read (a fault of the drive) | kept | never written; `failed`, `unreadable` |
@@ -238,7 +261,7 @@ is on the screen and not only in a log.
 
 | Change | Why |
 |---|---|
-| `Row.owner`: `drive`, the default, or `player`. `Settings` is taken for one owner at a time, its rows alone in its `Values` and its file, and for the player's with the count of drive sockets, 1 or more, as the decks' count is given | a player's own settings are rows like any other, in one table. `scope` stays what it is, how many values a row has: a player's row has one |
+| `Row.owner`: `drive`, the default, `player`, or `both` for the mixer's seven. `Settings` is taken for a drive or for the player, its rows and those that are both's in its `Values` and its file, and for the player's with the count of drive sockets, 1 or more, as the decks' count is given | a player's own settings are rows like any other, in one table. `scope` stays what it is, how many values a row has: a player's row has one |
 | `Row.applies`: the device kinds a row means something to | one table for every program; a program reads, keeps and writes every row, and acts on those that apply to it |
 | `Row.tab`: the menu tab a row is under, none for a setting turned where it is seen, and the table's order its order | the menu is made from the table ([ui.md](ui.md#the-menu)) |
 | `Values.changed(a, b)`: the rows that differ | a holder is sent the rows that moved and no others |
@@ -269,9 +292,9 @@ and `links.md`.
 
 | Check | Where |
 |---|---|
-| the events' table above and the profile's rule for the choice, each row a case, with two drives arriving in either order and leaving in either order; each row that waits, through a handover in which one deck or the other always plays; the mixer's seven through each row of their own table; the other six unchanged in the drive's file after one is changed by hand where the seven were left out | the keeper's tests, a host |
+| the events' table above and the profile's rule for the choice, each row a case, with two drives arriving in either order and leaving in either order; each row that waits, through a handover in which one deck or the other always plays; the mixer's seven through each row of their own table, with a deck started and one stopped between the choice and the read, the lock put on and let go while a deck plays, and the program started again alone with and without a frame, locked and not; the other six unchanged in the drive's file after one is changed by hand where the seven were left out | the keeper's tests, a host |
 | a change is in force in the same step and written once after the wait; twenty changes are one write; a change made before a drive was chosen is not written as one made after | the keeper's tests |
-| `system.conf` missing, unreadable, too long, with a wrong line, on storage that is not there: the values given and what is written; a start writes nothing; a change writes once, and a power cut at each step of it leaves the old file or the new; a second change during a write; a stop during a write; a write that fails, then a change, then a stop; a second file left by a power cut | the consumer's tests, with a folder of files |
+| `system.conf` missing, unreadable, too long, with a wrong line, with the mixer's seven and the lock on and off, on storage that is not there: the values given and what is written; a start writes nothing; a change writes once, and a power cut at each step of it leaves the old file or the new; a second change during a write; a stop during a write; a write that fails, then a change, then a stop; a second file left by a power cut | the consumer's tests, with a folder of files |
 | a start with a drive in each socket, in one and in none, at each value of `start.socket`, each drive mounted before the other and after the wait; a drive chosen leaves `start.socket` as it was, and a change of it owes no save to a drive | the keeper's tests |
 | a file too long or unreadable is never written, nor a drive after a sync that failed | the keeper's tests |
 | a wrong line costs itself alone and is named; a save keeps a person's lines and comments in place | the codec's vectors, landed ([config-file.md](config-file.md)) |

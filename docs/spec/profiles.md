@@ -81,7 +81,7 @@ Which keys they are is decided, and [ui.md](ui.md#actions) binds them. What the 
 
 | Case | |
 |---|---|
-| The chosen one again, its drive present | its file is not read again, and a row that waits goes on waiting. Mixer settings that were left out come in force by the rule below |
+| The chosen one again, its drive present | its file is not read again, and a row that waits goes on waiting. Mixer settings that were left out come in force by [their rule](settings-store.md#the-mixers-rows) |
 | The next, with no other present drive | nothing changes, and the screen says so |
 | Who works it out | the settings' keeper, which knows what is in each socket. It is asked for a number or for the next, and it answers, also where nothing changed |
 | A question is on the screen | no key chooses, as what it would change may be covered |
@@ -89,12 +89,9 @@ Which keys they are is decided, and [ui.md](ui.md#actions) binds them. What the 
 | During a start, before the start has chosen | the person's choice stands, and the start makes none |
 | While a deck plays | it is chosen at once. The mixer's settings are left as they are, and those that wait do so |
 
-Which settings then come in force, and when, is [settings-store.md](settings-store.md)'s. While a deck
-plays the mixer's are left as they are, and with none playing they come at once, unless [the mixer is
-locked](settings-store.md#the-mixers-rows); one changed by hand comes at once always (decided). Those left
-out do not come by themselves when the music stops, but at the next choice with no deck playing and the
-mixer not locked (proposed). Those of a deck's own that change what is heard wait until that deck does not
-play, or the DJ presses the waiting row.
+Which settings then come in force, and when, is [settings-store.md](settings-store.md#the-chosen-drive)'s:
+the mixer's at once or not at all, [by whether a deck plays and unless the mixer is
+locked](settings-store.md#the-mixers-rows), a deck's own by that deck, and every other at once.
 
 ## A tied profile
 
