@@ -35,8 +35,8 @@ bytes, on every kind ([below](#a-library-with-no-audio)).
 
 ### A library with no audio
 
-The server holds a library of kind `remote`: its rows and its files' checksums, and no
-file. So nothing in the model may assume that a library's audio can be read where its
+The server keeps a library as sealed objects that it cannot read, and no audio file. A library fetched
+from it, kind `remote`, has rows and checksums alone. So nothing in the model may assume that a library's audio can be read where its
 rows are:
 
 | Rule | |
@@ -134,7 +134,7 @@ given another meaning.
 
 | Enum | Cases |
 |---|---|
-| `LibraryKind` | local 0, drive 1, remote 2 (a server's: rows and checksums, no audio) |
+| `LibraryKind` | local 0, drive 1, remote 2 (fetched from the server: rows and checksums, no audio) |
 | `ItemKind` (provisional) | stem_set 0, deck_program 1 |
 | `Container` | wav 0, aiff 1, flac 2, mp3 3, m4a 4 |
 | `Encoding` | pcm 0, flac 1, mp3 2, aac 3, alac 4 |
