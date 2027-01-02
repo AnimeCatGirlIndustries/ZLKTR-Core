@@ -66,7 +66,7 @@ A load's `no_stick` comes of no error: its drive or its desktop is not there.
 
 [`model/waveform.zig`](../../src/model/waveform.zig). One column format for every
 waveform: `Column`, four bytes in a file and in memory alike: `peak` (the largest
-absolute sample) and `low`, `mid`, `high` (band energies), each 0 to 255.
+absolute sample) and `low`, `mid`, `high` (the same in [each band](waveform.md#the-bands)), each 0 to 255.
 
 | Waveform | Columns | Is |
 |---|---|---|
@@ -201,5 +201,4 @@ file: [device-state.md](device-state.md#devices-and-libraries).
 
 | Gap |
 |---|
-| The waveform's band edges are the analysis's and are not fixed |
 | A file whose rate is not a multiple of 100 has no whole number of frames a detail row; `detailRowFrames` gives null for it. The deck refuses such rates today |

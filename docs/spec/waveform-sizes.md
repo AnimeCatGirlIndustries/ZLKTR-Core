@@ -24,10 +24,10 @@ Each has its form's number, and the rows' rate is one constant. So a later rate 
 | Row `n` begins | at the frame nearest to `n` × the file's rate / 200, a half going up, and ends where the next begins. At 44,100 Hz a row is 220 or 221 frames. It is always worked out from the track's start and never added up, so an hour does not drift, and a file of any rate has rows |
 | Column `c` of 1,024 | is the frames from `c` × the track's / 1,024, rounded down, to the next one's, as [built](waveform.md). Of the small one the same with 96 |
 | The peak | the greatest sample, as [built](waveform.md) |
-| The bands, and how a frequency's power is weighed for the spectral value | [waveform.md](waveform.md#open)'s, which has neither yet |
-| The spectral value | the mean place of the column's weighed power on a log scale of pitch: 1 + 254 × log2(`f` / 40) / log2(400), `f` the pitch in Hz at that place, to the nearest and held to 1 to 255. So 40 Hz is 1 and 16 kHz 255 |
+| The bands | [waveform.md](waveform.md#the-bands)'s |
+| The spectral value | [waveform.md](waveform.md#the-spectral-value-proposed)'s: where the column's sound lies between 40 Hz, which is 1, and 16 kHz, 255 |
 | A value of 0 | there is none: the column has no power, or no frame, and its peak is then 0; or its weighed power comes to none, as of sound too faint or that never swings; or its sound was read by a player alone. One with a peak and no value is drawn in the plain ink, so it is told from sound that is all low |
-| Two parts put together | while they are made by two sums, in whole numbers: the weighed power, and that times its place. So the value of the whole does not depend on how it was cut or in what order it was read. The small one is made in the pass from these, and not from the 1,024 |
+| The small one's values | are made in the pass from [the same sums](waveform.md#the-spectral-value-proposed), and not from the 1,024's |
 
 ### Drawn at another size
 
@@ -118,7 +118,6 @@ and leaves of it 3 min 13 s with the spectrogram at 25 steps a second, and 2 min
 | | Closes it |
 |---|---|
 | Whether the two closest sizes of the lane are sharp enough at 200 rows a second | the owner, at the unit. In drawings the second closest was as the audio itself gives it, and the closest about 7 pixels of 256 off |
-| The bands, and the weight in the spectral value | measured on music, in [waveform.md](waveform.md#open) |
 | What is free in the player's memory, for the 20 MiB | read on the unit |
 | What the bands and the value cost on the player | timed on the unit |
 

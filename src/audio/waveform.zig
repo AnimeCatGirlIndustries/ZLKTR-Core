@@ -4,11 +4,13 @@
 //! run of a track's frames, of `chunk_frames` each but for the last, named by its number
 //! from the track's start. docs/spec/waveform.md.
 //!
-//! A column is `model.waveform.Column`: its `peak` is made here; its three bands are 0, as
-//! the model says where no analysis has run.
+//! A column is `model.waveform.Column`. Its peak is made from the frames as they are, and its
+//! three bands from the frames split (`bands.zig`), which takes a track in order: `Rows` has
+//! them. The overview, and a window of rows, whose chunks come in any order, are peaks alone.
 const std = @import("std");
 const model = @import("../model.zig");
 const units = @import("../units.zig");
+const Parts = @import("bands.zig").Parts;
 
 pub const Column = model.waveform.Column;
 
@@ -24,6 +26,57 @@ pub fn level(frames: []const [2]f32) u8 {
     if (scaled > 0) return @intFromFloat(scaled);
     return 0;
 }
+
+/// A whole track's rows being made, peaks and bands, in order from its start, a run of any
+/// length at a time. Where a row begins is `model.waveform.rowFrame`'s.
+pub const Rows = struct {
+    rate_hz: u32,
+    per_second: u32,
+    /// The track's next frame, the row it is in, and the frame that row ends before.
+    at: units.Frames = 0,
+    number: u32 = 0,
+    end: units.Frames,
+    /// The row being made, as far as it is.
+    row: Column = silent,
+
+    /// A track of `rate_hz`, in `per_second` rows a second, no more of them than its rate.
+    pub fn begin(rate_hz: u32, per_second: u32) Rows {
+        std.debug.assert(per_second != 0 and per_second <= rate_hz);
+        return .{ .rate_hz = rate_hz, .per_second = per_second, .end = model.waveform.rowFrame(1, rate_hz, per_second) };
+    }
+
+    /// The most rows that a run of `frames` frames finishes: the room `take` is to be given.
+    pub fn most(rate_hz: u32, per_second: u32, frames: usize) usize {
+        return @intCast(@as(u64, frames) * per_second / rate_hz + 2);
+    }
+
+    /// The track's next frames, and the same split: the rows they finish into `out`, and how
+    /// many. The track's last run finishes its last row, whole or not.
+    pub fn take(self: *Rows, frames: []const [2]f32, parts: Parts, last: bool, out: []Column) u32 {
+        var finished: u32 = 0;
+        var at: usize = 0;
+        while (at < frames.len) {
+            const to = at + @as(usize, @intCast(@min(self.end - self.at, frames.len - at)));
+            const part = parts.of(at, to);
+            self.row = .{
+                .peak = @max(self.row.peak, level(frames[at..to])),
+                .low = @max(self.row.low, level(part.low)),
+                .mid = @max(self.row.mid, level(part.mid)),
+                .high = @max(self.row.high, level(part.high)),
+            };
+            self.at += to - at;
+            at = to;
+            if (self.at == self.end or (last and at == frames.len)) {
+                out[finished] = self.row;
+                finished += 1;
+                self.row = silent;
+                self.number += 1;
+                self.end = model.waveform.rowFrame(self.number + 1, self.rate_hz, self.per_second);
+            }
+        }
+        return finished;
+    }
+};
 
 /// The overview being made: `columns` columns over the whole track, from chunks of
 /// `chunk_frames` frames, of which it keeps a bit for each of the first `max_chunks`.

@@ -131,6 +131,10 @@ pub const waveform = struct {
     /// Rows of the detail waveform in a second of the track's own audio: a row is the
     /// file's rate over this, in frames. Time, not frames: 441 at 44,100 Hz, 480 at 48,000.
     pub const detail_rows_per_second = 100;
+    /// Where a column's low band ends and its mid begins, and its mid ends and its high
+    /// begins, Hz. Kept columns are by these: another pair is another form of them.
+    pub const low_edge_hz = 300;
+    pub const high_edge_hz = 2_800;
 };
 
 /// A track in a deck's page form, as a file (audio/form.zig). docs/spec/audio-form.md.
