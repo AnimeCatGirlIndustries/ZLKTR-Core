@@ -1003,7 +1003,12 @@ const Change = enum {
             },
             .head_short => in.set(u32, block + 8, prefix_bytes - 1),
             .head_past_the_body => in.set(u64, block, in.footer_at + 1),
-            .body_past_the_footer => in.set(u64, block + 16, try f.at(u64, block - in.footer_at + 16) + 9),
+            .body_past_the_footer => {
+                // both of the two that say it
+                const body = try f.at(u64, block - in.footer_at + 16) + 9;
+                in.set(u64, block + 16, body);
+                in.set(u64, heads + (try b.slot(head, 3)).?, body);
+            },
             .prefix => in.bytes[in.batch_at + 3] = 0,
             .heads_version => in.set(u16, heads + (try b.slot(head, 0)).?, 3),
             .heads_header => in.set(u8, heads + (try b.slot(head, 1)).?, header_schema),

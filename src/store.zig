@@ -652,6 +652,8 @@ test "the first of many rows with one key is found, where the read that meets th
     const store = try opened(&source);
     for ([_]struct { u64, ?u32 }{ .{ 0, null }, .{ 1, 0 }, .{ 2, null }, .{ 1 << 63, 300 }, .{ (1 << 63) + 1, null }, .{ std.math.maxInt(u64) - 1, null }, .{ std.math.maxInt(u64), 1200 } }) |is|
         try testing.expectEqual(is[1], try store.firstOf(&source, .audio_sorted, is[0]));
+    // past every uid, as far as there can be one
+    try testing.expectEqual(null, try store.byUid(&source, .from(std.math.maxInt(u64))));
 }
 
 test "a row is found in a few reads, and in no more than the halvings where the keys lie unevenly" {
@@ -694,6 +696,7 @@ test "a row is found in a few reads, and in no more than the halvings where the 
             source.reads = 0;
             try testing.expectEqual(n, try same.next(&store, &source));
             try testing.expectEqual(2, source.reads);
+            try testing.expectEqual(null, try same.next(&store, &source));
         }
         try testing.expectEqual(null, try store.byUid(&source, .from(rows[n].uid.value() + 1)));
     }
