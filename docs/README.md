@@ -50,7 +50,7 @@ Start with the [development guide](plan.md). The pure module owns portable state
 | The audit of the interface, settings, drawing, links and lights across the projects, and the order of work from it (proposed) | [ui-audit.md](ui-audit.md), [ui-plan.md](ui-plan.md) |
 | What is ours on a drive; a track's artwork for a jog | [spec/drive.md](spec/drive.md) |
 | Text held in a value; a browser's row and page and a socket's drive in words | [spec/browser.md](spec/browser.md) |
-| The track store: a library's tracks as an Arrow file, a column a field (proposed) | [spec/store.md](spec/store.md) |
+| The track store: a library's tracks as an Arrow file, a column a field. Its form and its first columns are built | [spec/store.md](spec/store.md) |
 | Profiles: a drive, alone or tied to a desktop; its lists, how they are changed from both sides and kept alike (proposed) | [spec/profiles.md](spec/profiles.md) |
 | Proposed device keys, a drive's access key, and visit records | [spec/device-keys.md](spec/device-keys.md) |
 

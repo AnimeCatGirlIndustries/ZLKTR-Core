@@ -8,7 +8,7 @@ decisions below determine what can be built next.
 | O3 and O3b | Which deck kinds are portable, and is the stem count a format limit? | Freezing stored kinds and the device-state union |
 | O7 | Musical key values and ordering | Persisting interoperable key numbers |
 | O8 | Tags, merge precedence, conflict handling and undated sessions | Final schema and sync behavior |
-| O26 | NFC paths versus bytes returned by exFAT | A round trip through the target filesystem |
+| O26 | Does the player's kernel list and open an exFAT name as the drive has it? What a Mac does is [tried](spec/store.md#a-path) | The disk image with such names, mounted by the player's kernel in the emulator |
 | O28 | Preemption during publication | ARM scheduling checks under load |
 | O35 | [Discovery](spec/discovery.md) on both consumers | Late peers, replacement and expiry tests |
 | O43 | Can a deck hold a peer's database in memory? | Its size: 56.8 MiB for 43,669 tracks as [proposed](spec/tables.md#to-settle-before-the-tables-are-fixed), copied whole in over 4 s at the wired port's 12.5 MB/s, worked out, and begun again at each commit. Reading a [store](spec/store.md) by ranges needs no copy |

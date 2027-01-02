@@ -1,6 +1,9 @@
 # The track store: a library's tracks as an Arrow file
 
-**Proposed.** Decided: an Arrow file beside SQLite. Its form, its columns and its place are not.
+**Built, and read by no program yet:** the file's form in [`src/arrow.zig`](../../src/arrow.zig), and its [first columns](#the-columns-built) in [`src/store.zig`](../../src/store.zig). Decided: an Arrow file beside SQLite. The rest is proposed.
+
+Until the owner has approved the [tables](tables.md#to-settle-before-the-tables-are-fixed) a store is a **trial**: its form's name says so, a program reads only the form that it was built with, and where
+the form is another the store is made again from the files. None is ever carried over.
 
 It takes the place of the `track`, `track_file` and `asset` tables of [tables.md](tables.md) and of
 their indexes. `file` stays a table, the desktop's, as it holds what a scan knows, files of no
@@ -22,58 +25,97 @@ tempo together. A track is its row's number, and its `uid` is a column.
 
 ## The profile
 
-Arrow's file form as Arrow defines it, and of it only what follows. A writer here writes
-exactly this; a reader here reads this and refuses anything else by name
-(`unsupported_store`, a refusal to add), never guessing.
+Arrow's file form as its own format documents define it, and of it only what follows. A writer here writes
+exactly this. A reader here refuses anything else, and never guesses.
 
 | | |
 |---|---|
 | Little endian, metadata version 5 | as every Arrow writer in use writes |
 | One schema, no dictionaries | a text is its own bytes |
-| One record batch, or a few, each whole | a reader takes a row to its batch by the batches' lengths. One is what a writer here writes |
-| Not compressed | a compressed body is refused: a deck has no memory to inflate a column |
-| Columns | whole numbers, unsigned, of 8, 16, 32 and 64 bits; text (`Utf8`, 32-bit offsets); nothing nested |
-| A value that may be absent | a validity bit a row, Arrow's way; a column with none absent has no such buffer |
+| The form's name | in the schema's metadata, under the key `zlktr`. It says what the columns mean. Another name, or none, is refused |
+| One record batch | so a track is its row's number |
+| Not compressed | a deck has no memory to inflate a column |
+| Columns | whole numbers, unsigned, of 8, 16, 32 and 64 bits; text (`Utf8`) and bytes (`Binary`), both with 32-bit offsets; nothing nested |
+| A value that may be absent | a validity bit a row, Arrow's way. A column with none absent has no such buffer |
 | Buffers on 8-byte boundaries | Arrow's rule |
+| What a writer here writes, in order | `ARROW1` and two zero bytes; the schema as a message; the batch's message and its body, each column's buffers in the schema's order; the stream's end, `FFFFFFFF` and a zero length; the footer; its length; `ARROW1`. So the file, from its ninth byte on, is an Arrow stream too |
 
 ## How it is read
 
-Checked by reading a file pyarrow 26.0.1 wrote, by hand and with no Arrow library, value for
-value; Polars 2.2.0 reads the same file whole, and cut from inside a larger file.
-
 | Step | Reads | Gives |
 |---|---|---|
-| 1. The tail | the file's last 10 bytes: the footer's length (`i32`) and `ARROW1` | where the footer lies. The file also begins `ARROW1` and two zero bytes |
-| 2. The footer | a FlatBuffers table: the schema (each field's name, type and whether it may be absent) and a block a record batch (its offset, its metadata's length, its body's length) | the columns by name, and where each batch is |
-| 3. A batch's message | at the block's offset: `FFFFFFFF`, a length, then a FlatBuffers table: the rows, and for every column in the schema's order its buffers, each an offset into the body and a length. A number has two (validity, values), a text three (validity, offsets, bytes) | where every column's bytes lie in the file: the block's offset, its metadata's length, the buffer's offset |
+| 1. The tail | the file's last 10 bytes: the footer's length (`i32`) and `ARROW1` | where the footer lies |
+| 2. The footer | a FlatBuffers table: the schema (each field's name, type and whether it may be absent) and a block for the batch (its offset, its metadata's length, its body's length) | the columns by name, and where the batch is |
+| 3. The batch's message | at the block's offset: `FFFFFFFF`, a length, then a FlatBuffers table: the rows, and for every column in the schema's order its buffers, each an offset into the body and a length. A number has two (validity, values), a text three (validity, offsets, bytes) | where every column's bytes lie |
 | 4. A value | `values + row * width`; for a text, the two 32-bit offsets at `offsets + row * 4`, then the bytes between | |
 
-Steps 1 to 3 are done once, at open, and cost what the metadata weighs: for 62 columns the
-footer is 3,240 bytes and a batch's message 3,176 (pyarrow, the sized library's shape). Step
-4 is every read after.
+Steps 1 to 3 are three reads, done once, at open. Step 4 is every read after.
 
-## The reader
+`arrow.Table(Columns)`, of an enum whose cases are the columns:
 
-In `zlktr_core`, pure: no SQLite, no allocation, bytes through the caller's `readAt`.
-
-```zig
-pub fn open(source: anytype, file: Span, scratch: []u8, out: *Store) Error!void
-```
-
-| Topic | |
+| | |
 |---|---|
-| `file` | where the Arrow file's bytes are: a whole file, or an entry's body inside a pack |
-| `scratch` | the caller's, for the footer and a batch's message while they are parsed; at least `constants.store.metadata_bytes`. Not kept |
-| `Store` | placed: for each column this build knows, by name, where its buffers lie; the rows. Fixed size, no slice into `scratch`. A column the build does not know is passed over; one it needs and does not find is `unsupported_store` |
-| `number(source, column, row) Error!?u64` | one read of the column's width; null where the row's validity bit says absent (one more read, or none when the column has no absent value) |
-| `text(source, column, row, out) Error!Cut` | one read of two offsets, one of the bytes into the caller's `out`, cut at a code point's boundary and said to be, as [tags.md](tags.md#a-tracks-text)'s texts are |
-| `numbers(source, column, from, out)` | a run of a column in one read: a page of an order, a screen's tempos |
-| Bounds | at open, the metadata's bytes and `constants.store.max_columns`; after, one or two reads a value. Nothing loops on a count the file states past those |
-| Errors | `ReadFailed`, the reader's; `unsupported_store`; `malformed`, a table or an offset that does not hold together, an offset outside the file |
+| `measure(values, rows)`, `write(sink, values, sizes, form, scratch)` | counts, then the whole file in order through `sink.writeAll`. `values` is asked for each value twice or more, and gives the same each time |
+| `open(source, file, form, scratch)` | the three steps, through `source.readAt`. `file` is where the Arrow file's bytes are: a whole file, or a part of one. What comes back is of a fixed size and holds no slice. A column that the enum has not is passed over |
+| `number`, `textAt`, `text` | one value: one read, one more where its column has any absent, and for `text` one for the bytes |
+| `numbers(T, source, column, from, out)` | a run of a column in one read |
+| `scratch` | the caller's, `constants.arrow.metadata_bytes`, 32 KiB. Not kept. 96 columns with long names fit it, which is the most |
+| Refused | `AnotherForm`: a whole Arrow file that is not of this profile or this form, or lacks a column. `Malformed`: no Arrow file, one cut short, or one whose parts do not hold together. `ReadFailed`: the reader's |
 
-## The columns
+Nothing allocates, nothing reads outside the file, and no loop runs on a count that the file states past 96 columns.
 
-The fields
+## The columns, built
+
+The form `zlktr tracks, trial 1`: what [the scan](scan.md) finds of a file, and where its pictures lie.
+
+| Columns | |
+|---|---|
+| `uid` | the track's. **The rows are in its order**, so a track is found by it with no list beside |
+| `root`, `path`, `file_bytes`, `stamp` | its file: the folder's number in the database, 0 for the drive that the library is on; [the path from there](#a-path); the length; the [time](files.md) it was last written |
+| `refusal` | the [word](model.md) for why no deck plays it, absent for one that plays |
+| `audio_key`, `rate_hz`, `frames`, `skip` | its audio. All four are absent where the file's header is refused. The keys are of [rule](audio-key.md) 1: another rule is another form |
+| `title`, `artist`, `album`, `genre`, `label`, `remixer`, `comment`, `year`, `key`, `producer`, `tempo_micro_bpm` | [what its tags say](tags.md#a-tracks-text), absent for none |
+| `small` | its place among the [small waveforms](waveform-sizes.md#the-small-ones-together), absent for none |
+| `whole`, `rows` | its [entries](pack.md): the pack's number × 2³² and the entry's first byte. The length is in the entry's own head, which is read first anyway. Absent for none |
+
+What lies in the same rows and is not of them:
+
+| Columns | |
+|---|---|
+| `path_hash` and `path_row` | every track's hash of its file's place, rising, and beside each its row. The hash is XxHash64, seed 0, of `root` in 4 bytes and then the path |
+| `audio_sorted` and `audio_row` | every audio key, rising, and beside each its row. The tracks with no audio come last, with no row |
+| `by_title`, `by_artist`, `by_album`, `by_genre`, `by_tempo`, `by_path` | the rows in that order, a text by its [sort key](sort-key.md). Rows alike in it go by a second: the artist for a title and a genre, the title for an artist, an album and a tempo, the path for a folder. Then by their uids. A track with none comes last |
+
+A file of one audio with two tracks has two rows, and is found as two.
+
+| `store` | |
+|---|---|
+| `write(sink, rows, work, articles, scratch)` | the whole file from rows in the order of their uids. `work` is the caller's, a `Work` a row, 320 bytes. A text that is not UTF-8 is refused before a byte is written |
+| `Store.open` | |
+| `byUid`, `byPath`, `byAudio` | the row, or the rows one after the other, 64 at the most. A path is compared whole, so one that shares its hash is passed over |
+| `entry(source, column, row)` | where the entry lies, or `Malformed` for a place that no pack has |
+
+**How one is found.** Uids and hashes lie evenly, so the first read, 512 keys in 4 KiB, is made where the wanted one is to be expected. At 20,000 tracks it was the only one in more than nine
+of ten searches, in a test. Where it is not, two more are made so, and then the rest is halved: a store whose keys lie unevenly, or that is damaged, costs at most three reads and the halvings, 15 in a library of 16 million.
+
+### A path
+
+A track's path is kept **as the file system that holds the file has it**, from its folder, its names separated by `/`. A player opens the file by those bytes.
+
+| | |
+|---|---|
+| A Mac does not say them | it lists the names of an exFAT drive decomposed: `é` as `e` and an accent. On the drive they are composed, as it composes them when it writes. Linux's driver changes no name by its source, so it lists and opens what is on the drive, and nothing else. That is not tried on the unit ([O26](../open.md)) |
+| So for a drive | a program on a Mac composes each name that was listed before it keeps or compares it. A character that is listed composed is kept as it is, and not put through NFC: U+212B, the Angstrom sign, stays on the drive as it is, and NFC would make another of it |
+| Tried | on exFAT disk images with macOS 26.6.2, 2027-01-02: 2,072 characters that have a decomposed form, each in a name, made, listed, and read from the image. All were on it as they were given. 981 were listed decomposed, and composing gives back all of those but 97; the other 1,091 were listed as they were given |
+| The 97 | characters that Unicode takes for another's double, or never composes: some of Devanagari's among them, and the Greek question mark. What is on the drive cannot be told from what a Mac lists. The player finds no file at such a path, and says so |
+| A name put on a drive by another system decomposed | the same |
+| On a computer's own disk | as its system lists it, and no player opens it there |
+
+Not built: the function that composes. It comes with the program that writes a library onto a drive.
+
+## The columns to come
+
+Proposed, beside [those that are built](#the-columns-built). The fields
 [tables.md](tables.md) gives a file and a track, and three kinds that are new.
 
 | Columns | Are |
@@ -123,17 +165,19 @@ Desktop writes both, and recovery where it scans a drive, by the same rules; "De
 
 | | |
 |---|---|
-| Vectors | small Arrow files as hex with what each column holds, made by `tools/store_vectors.py` with pyarrow (`uv run --with pyarrow`), apart from the Zig: a second implementation, and the reference one |
-| Refusals | a file compressed, one with a dictionary, one big endian, one nested, one cut short at each step, each with the word it gives |
-| The other way | a store this library writes, opened by pyarrow and by Polars in the same tool |
-| The deck's 32-bit build | the reader's tests in the ARMv7 container |
+| Another writer's files | [`src/testdata/arrow.txt`](../../src/testdata/arrow.txt), made with pyarrow by `tools/arrow_vectors.py make`: read value for value, by itself and from inside another file. Its fields in another order and with one more, too |
+| Refusals | of the same: another form or none, a column missing or of another type, signed numbers, a dictionary, a nested column, two batches, a compressed body |
+| The other way | the files that this writer makes, and a whole store, are shown to pyarrow with its full validation, and to Polars: `tools/arrow_vectors.py check` and `tools/store_vectors.py`, which has the rows, the hashes and the orders worked out apart from the Zig code |
+| Damage | a file cut short at every length, and with every byte changed: refused, or read with other values, and never past its end |
+| The store | each row found by its uid, its path and its audio; what is not there; a file with two tracks; paths that share a hash; more than 64 of one audio; keys that lie unevenly; none at all |
 
 ## Gaps
 
 | Gap |
 |---|
 | Nothing is built or measured on the unit: the open's cost, a page's reads on a stick and over 9P |
-| A writer here: its order of buffers, its padding, and whether it writes the stream's end marker and the schema message before the batch as pyarrow does, are to state from Arrow's format document, not from one file's reading |
+| No program writes one. Its place, its name and the row that names it come with the database. So do the songs, the plays, the ratings and what a person changed |
+| Going down an order, the tracks with none come first |
 | Text columns hold what the tags gave; a column repeated across tracks (an artist, a genre) is stored once a track. Arrow's dictionary would shrink it and is left out for a deck's sake |
 | Whether the orders belong in the store or beside it: they are made again from the columns, and a store rewritten for one rating rewrites ten orders |
 | Arrow's 32-bit text offsets cap a text column at 2 GiB: far past any library |

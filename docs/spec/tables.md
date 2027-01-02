@@ -89,7 +89,7 @@ ahead in fixed steps (`SQLITE_FCNTL_CHUNK_SIZE`) with free pages kept inside it.
 | `meta` | one value | the scanner's version; the sort key's fold version and articles ([schema.md](schema.md#sorting-text-a-sort-key)) |
 | `library` | this library (`is_self`), and each library it has synced with | a peer's row holds how far each side has the other's changes. The self row carries the library's public signing key (`sign_alg`, `sign_key`): written by the desktop that prepares the drive, never by the deck, read at mount, replaced or cleared at any time ([device-keys.md](device-keys.md#a-librarys-key)). A key the deck cannot use (too long, an algorithm it does not know) comes back from the open as no usable key, with its reason; a library with no usable key plays and browses, and what needs the key is refused by name |
 | `root` | a place this library's files are | `host_ref` is what the host needs to reopen the folder (a security-scoped bookmark on macOS) and never leaves the computer |
-| `file` | one audio file | its `path` is bytes, as the file system gave them ([open.md](../open.md), O26). `region_offset` and `region_bytes` are its audio region, what its audio key was made of ([audio-key.md](audio-key.md)), so a load needs no parse of the container to find it; `artwork` names the jog's artwork by its asset's `content_hash` ([drive.md](drive.md#a-tracks-artwork-for-a-decks-jog)) |
+| `file` | one audio file | its `path` is bytes, as [the file system that holds it has them](store.md#a-path). `region_offset` and `region_bytes` are its audio region, what its audio key was made of ([audio-key.md](audio-key.md)), so a load needs no parse of the container to find it; `artwork` names the jog's artwork by its asset's `content_hash` ([drive.md](drive.md#a-tracks-artwork-for-a-decks-jog)) |
 | `track` | what a deck loads and a row shows | `kind`: stem set or deck program (provisional, O3) |
 | `track_file` | stem *n* of a track | a plain file is stem 0 alone; a stem set has up to 8 (provisional, O3) |
 | `point` | the cue, a hot cue, a loop | at most 17: the cue, 8 hot cues and 8 loops. To be changed by [points.md](points.md#the-row): the file's and a person's in a row each, so that `origin` is of the key and a cleared point is a row in use, a place that has a part of a frame, a start and an end, and eight stored cue points. Its colour is `swatch`, an index into the palette (0 to 15, the role `swatch_<n>`), as chosen here, or `colour`, the exact one that another program gave it, or neither. Today across libraries a point is (its track's `uid`, `kind`, `slot`), and a cleared slot is that key's tombstone |
@@ -342,7 +342,7 @@ What reading [schema.sql](schema.sql) against a library of 43,669 made-up tracks
 | `file.content_hash` | INTEGER, as `asset`'s is |
 | `play_count`, `last_played_*`, `rotation` | written with no new `rev` and never sent: worked out, they would make every track played look changed |
 | Peers | a table of their own: in `library`, `rev` means two things |
-| `file.path` | a BLOB, if [O26](../open.md)'s test shows names that are not UTF-8. Held to `constants.files.path_bytes` by its writer, and refused past it |
+| `file.path` | a BLOB, as the store's is bytes. Held to `constants.files.path_bytes` by its writer, and refused past it |
 | `track.key`, `track.kind` | none, and one case, until O7 and O3 are answered |
 | The sorts' indexes | with the store they go. Without it, 9 MiB at least, and a write's cost with them on the unit is not measured. Each kept or cut by that |
 

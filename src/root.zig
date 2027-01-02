@@ -12,6 +12,7 @@
 //!   audio_key   what identifies a file's audio
 //!   arrow       a table of columns as an Arrow file, written whole and read a value at a time
 //!   pack        what can be made again from a track's sound, as a file's entries with their checks
+//!   store       a library's tracks as an Arrow file, and a track found in it
 //!   tags        where an audio file's tags are and what they hold
 //!   audio       an audio file's header, where its audio lies, its embedded picture
 //!   serato      Serato's beat grid and its cues and loops, in Serato's own values
@@ -50,6 +51,7 @@ pub const model = @import("model.zig");
 pub const audio_key = @import("audio_key.zig");
 pub const arrow = @import("arrow.zig");
 pub const pack = @import("pack.zig");
+pub const store = @import("store.zig");
 pub const tags = @import("tags.zig");
 pub const audio = @import("audio.zig");
 pub const serato = @import("serato.zig");
@@ -89,6 +91,7 @@ test {
     _ = audio_key;
     _ = arrow;
     _ = pack;
+    _ = store;
     _ = tags;
     _ = audio;
     _ = serato;

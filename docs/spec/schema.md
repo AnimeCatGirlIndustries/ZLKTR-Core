@@ -117,7 +117,7 @@ or safely write those indexes.
 | A change of the fold means the desktop rewrites the keys. The deck never does | |
 
 The fold is this library's to specify, with test vectors, small enough for the deck
-([sort-key.md](sort-key.md)). It is built with no version and no list of the DJ's own articles. They are for stored keys, are proposed here, and come with them. The [store](store.md#the-columns) keeps no keys, and a deck searches [the texts](tracks.md#what-is-typed). The desktop reviews it from the DJ's side, the deck's
+([sort-key.md](sort-key.md)). It is built with no version and no list of the DJ's own articles. They are for stored keys, are proposed here, and come with them. The [store](store.md#the-columns-built) keeps no keys, and a deck searches [the texts](tracks.md#what-is-typed). The desktop reviews it from the DJ's side, the deck's
 database position for the deck's cost.
 
 **The articles travel with the keys.** The list of them is in the file's `meta`, beside the fold's

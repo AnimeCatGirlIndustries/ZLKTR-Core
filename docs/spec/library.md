@@ -361,7 +361,7 @@ Later, and not designed in full. What the tables are to allow, and what is propo
 | | Work | Done when |
 |---|---|---|
 | 1 | [The track cache](track-cache.md), and sections 1 to 3, after questions 1 to 4 and 6 | the tests below |
-| 2 | A path's bytes carried between macOS and the deck's exFAT ([O26](../open.md)) | the same bytes come back |
+| 2 | A path's bytes carried between macOS and the deck's exFAT ([O26](../open.md)) | the deck lists what the Mac composed. That a Mac lists names decomposed, and composes them as it writes, is [known](store.md#a-path) |
 | 3 | Tracks, songs and lists as values, and the scan's rule ([tracks.md](tracks.md), [scan.md](scan.md)), pure | their tests |
 | 4 | The store, after the log's approval. Its reader before its writer | Desktop writes a library that opens again, and the deck's 32-bit build reads it |
 | 5 | A prepared drive: Desktop writes `.zlktr`, and the deck browses and loads by it, and finds [the tracks by the beginnings of words](tracks.md#what-is-typed) | on the unit: open within 36 ms cold, 12 rows within 58 ms cold and 0.62 warm, and no playing deck runs out while the log is written. The limits are twice the readings above. A text typed finds what test 9 says |

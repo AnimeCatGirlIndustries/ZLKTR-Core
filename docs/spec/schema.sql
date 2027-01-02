@@ -81,7 +81,7 @@ CREATE TABLE file (
     id            INTEGER PRIMARY KEY,
     audio_key     INTEGER NOT NULL,  -- identity of the audio, whatever the file is called (audio-key.md)
     root          INTEGER NOT NULL REFERENCES root (id),
-    path          TEXT    NOT NULL,  -- relative to its root, '/' separated; bytes as the file system gave them (open.md, O26)
+    path          TEXT    NOT NULL,  -- relative to its root, '/' separated; bytes as the file system that holds it has them (store.md, A path)
     size_bytes    INTEGER NOT NULL,
     mtime_ms      INTEGER NOT NULL,
     content_hash  BLOB,              -- of the whole file; set when a transfer or a verify computed it

@@ -200,6 +200,18 @@ pub const arrow = struct {
     pub const rows_most = 1 << 24;
 };
 
+/// A library's tracks as one Arrow file (store.zig). docs/spec/store.md.
+pub const store = struct {
+    /// What its columns are and mean. Another form is never read, and a store is made anew.
+    pub const form = "zlktr tracks, trial 1";
+    /// The sorted keys read at a time as one is looked for: 4 KiB of them.
+    pub const keys_read = 512;
+    /// The most rows that a search goes through which have the key that is looked for.
+    pub const matches_most = 64;
+    /// The greatest number of a pack.
+    pub const packs_most = 9999;
+};
+
 /// A pack of what can be made again from a track's sound (pack.zig). docs/spec/pack.md.
 pub const pack = struct {
     /// What an entry begins with, and the layout of its head written here.
