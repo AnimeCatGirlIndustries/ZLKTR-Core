@@ -18,7 +18,7 @@ libraries that scanned the same file independently.
 |---|---|
 | The audio region | the file's bytes as they lie in it, never decoded audio. Found by whoever parsed the container, and given as an offset and a length |
 | A WAV's, an AIFF's | the samples' bytes that are **present**: where the file is shorter than its chunk states, the length is what is there. A WAV's are its `data` chunk's body. An AIFF's begin after `SSND`'s `offset` and `blockSize` fields and the `offset` bytes they pass over, and run to the chunk's end; those eight bytes and the passed-over bytes are not in the region (core's session, 2026-11-29, closing what the text left open; no vector changed). A file cut short and the same file whole are two keys |
-| A FLAC's | from its first frame to the end of the file. A retag moves the region and never changes it, as a FLAC's tags stand before its audio. One that a program puts behind it, an ID3v1 mostly, is in the region and makes another key |
+| A FLAC's | from its first frame to the file's end less the tags there, by an MP3's rule. Its own tags stand before its audio, so a retag moves the region and never changes it, and a tag that a program puts behind it, an ID3v1 mostly, is not in it |
 | An MP3's | from its first frame of audio, behind the encoder's own frame, to the file's end less the tags there: [the rule, and what changes a key](library.md#1-when-two-files-hold-the-same-audio) |
 | Hash | XxHash64, seed 0 |
 | Fed, in order | the region's length as a `u64`, little endian; then the windows, in file order |

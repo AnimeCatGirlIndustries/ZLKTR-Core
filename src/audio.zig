@@ -10,6 +10,7 @@
 //!   aiff     a FORM/AIFF or AIFF-C file's header
 //!   flac     a FLAC's header, and the walk over its metadata blocks
 //!   mp3      an MP3's header: its length and delay, from the encoder's tag or its frames counted
+//!   tail     the tags behind an MP3's or a FLAC's audio, and so where that ends
 //!   picture  the JPEG embedded in any of them, found as the file is read
 //!   waveform the overview and a window of detail rows, made from the frames a chunk at a time
 //!   convert  a file's frames at a player's rate, a chunk at a time through the resampler
@@ -26,6 +27,7 @@ pub const wav = @import("audio/wav.zig");
 pub const aiff = @import("audio/aiff.zig");
 pub const flac = @import("audio/flac.zig");
 pub const mp3 = @import("audio/mp3.zig");
+pub const tail = @import("audio/tail.zig");
 pub const picture = @import("audio/picture.zig");
 pub const waveform = @import("audio/waveform.zig");
 pub const convert = @import("audio/convert.zig");

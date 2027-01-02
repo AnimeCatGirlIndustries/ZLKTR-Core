@@ -38,7 +38,7 @@ src/
   audio_key.zig      what identifies a file's audio
   tags.zig           where an audio file's tags are and what they hold
   audio.zig          the index of audio/
-  audio/             a file's header: header.zig, pcm.zig, chunks.zig, wav.zig, aiff.zig, flac.zig, mp3.zig, picture.zig;
+  audio/             a file's header: header.zig, pcm.zig, chunks.zig, wav.zig, aiff.zig, flac.zig, mp3.zig, tail.zig, picture.zig;
                      its samples: sample.zig, decoding.zig, convert.zig, waveform.zig;
                      the form a file is served in: form.zig, form_tags.zig, converting.zig,
                      form_file.zig

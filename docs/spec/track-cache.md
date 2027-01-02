@@ -63,7 +63,7 @@ What is asked at a load, the first that answers:
 | 1 | is this file, unchanged, one an entry is known to be in, its drive or desktop not away since? | no audio: a `stat`, a new file operation. On a desktop an open can convert the whole file; a `stat` does not |
 | 2 | does the library's row for this file, unchanged, name the key? | no audio |
 | 3 | does a converted file's mark name its source's key? | its first 92 bytes ([the mark](library.md#what-changes-elsewhere)) |
-| 4 | has any entry audio of this length in bytes, at this rate? If not, it is a new track: the load begins at once | its header, and for an MP3 up to three short reads at its end |
+| 4 | has any entry audio of this length in bytes, at this rate? If not, it is a new track: the load begins at once | its header, and for an MP3 or a FLAC up to three short reads at its end |
 | 5 | one has: the key is made now and compared, and that entry's too if it is not made yet; one with no key whose source has gone is taken for another track | three pieces of 64 KiB, about 70 to 100 ms on a stick, worked out |
 
 A new track's key is made as soon as the first 2 s from its start are in memory, before the rest

@@ -28,10 +28,11 @@ one, each with its own cues.
 
 | File | From | To |
 |---|---|---|
-| WAV, AIFF, FLAC | as [audio-key.md](audio-key.md) has it, built | |
+| WAV, AIFF | as [audio-key.md](audio-key.md) has it, built | |
+| FLAC | the first frame | the file's end, less the tags there |
 | MP3 | the first frame of audio, behind the encoder's own frame | the file's end, less the tags there |
 
-An MP3's end is found by at most three short reads. From the file's end, each of these is taken
+An MP3's and a FLAC's end is found by at most three short reads. From the file's end, each of these is taken
 off once if it is there: an ID3v1 tag (the last 128 bytes, beginning `TAG`); an APE tag (its
 32-byte footer, beginning `APETAGEX`, gives its size, and by a flag that a header of 32 bytes more stands before it); an ID3v2 tag with a footer (`3DI`). Each
 is looked for at the end the one before left. A size that would leave no audio is
@@ -67,10 +68,10 @@ What it says of the length is then no part of the audio either. In those files o
 | Cut short, or joined to another | changes, as the region's length is in it | a new one: cues past its end would be wrong |
 | Encoded again | changes | a new one, but where it comes out as long in bytes, under the same `skip` and the same tags: then the same, and its points lie right. Encoding at one constant rate does: an MP3 encoded again at 192 kbit/s, by lame and by ffmpeg, was as long to the byte |
 
-A WAV's and an AIFF's audio lies in a chunk of its own, so no tag changes their keys. A FLAC's tags stand before its audio. One put behind it changes its key, as its region runs to the file's end ([audio-key.md](audio-key.md)).
+A WAV's and an AIFF's audio lies in a chunk of its own, so no tag changes their keys. A FLAC's tags stand before its audio, and one of the three above put behind it is no part of it.
 
-**What it costs.** At most three reads of 64 KiB, an MP3's short ones before them, and no
-decoding. On a stick about 70 to 100 ms, and up to 190 for an MP3, worked out from the unit's
+**What it costs.** At most three reads of 64 KiB, an MP3's and a FLAC's short ones before them, and no
+decoding. On a stick about 70 to 100 ms, and up to 190 for an MP3 or a FLAC, worked out from the unit's
 measured reads. The cache seldom waits for it ([track-cache.md](track-cache.md#the-key)).
 
 **Two hashes, two jobs.** The audio key says which audio a file holds. `content_hash`, XxHash64 over
@@ -201,7 +202,7 @@ pub const Coverage = struct {
 | A rating in a file's tags | "0/null is unrated. 57 one star, 114 two, etc. The ranges sound correct as well." Built ([tags.md](tags.md)) |
 | The track list as columns | "yes, I was also thinking a columnar data store a la polars. Then the playlists just have the references to the tracks. The library data like playlists, history, filters, etc could be in sqlite. Then stream of whatever the columnar store is for the track itself." (relayed, 2026-12-03). Beside SQLite, and tags, notes and filter views after the first version: yes (relayed, 2027-01-02) |
 | Tracks, files and songs | a track refers to a file, and must; it has its own cues and loops. Every file in the library has at least one. A song may refer to many tracks: album, EP, club, live. Plays are counted for each and summed for the song. Albums, EPs and playlists are one kind of list, of tracks and never of songs, may set how they play, and may be made from a folder. Songs are to aid in searching. Live and explicit are each a filter ([tracks.md](tracks.md#what-is-decided); relayed, 2027-01-02) |
-| A file whose tags change | the same track: yes (relayed, 2027-01-02). An MP3 is known by its audio for that (relayed). Which of its bytes are its audio is [the rule here](#1-when-two-files-hold-the-same-audio), chosen from measurements and not asked |
+| A file whose tags change | the same track: yes (relayed, 2027-01-02). An MP3 is known by its audio for that (relayed). Which of its bytes are its audio is [the rule here](#1-when-two-files-hold-the-same-audio), chosen from measurements and not asked. A tag that a program puts behind a FLAC is no part of its audio either, so that it stays the same track: yes (relayed, 2027-01-02) |
 | A track whose files are all gone | goes only when nothing of theirs is on it (relayed, 2027-01-02) |
 | A scan | "ideally you check a last modified against the db"; "this can also be done on the application, and if you copy files correctly, should be fairly transparent" ([scan.md](scan.md); relayed, 2027-01-02) |
 | Its format | "we can use a vanilla arrow file in our container format" ([store.md](store.md)) |
@@ -289,7 +290,7 @@ Later, and not designed in full. What the tables are to allow, and what is propo
 Core, pure, all over made files:
 
 1. a file retagged at either end, renamed or copied is one media, for each kind of file
-2. an MP3's audio with each tag at its end, each pair, all three, and a false size; vectors by a second program
+2. an MP3's and a FLAC's audio with each tag at its end, each pair, all three, and a false size; vectors by a second program
 3. two WAVs of the same bytes and another rate are two media; an MP3 that does not say its length is the same one before and after it is counted
 4. a converted file is its source's media
 5. each row of the drive table, from made first sectors and `drive.conf`s

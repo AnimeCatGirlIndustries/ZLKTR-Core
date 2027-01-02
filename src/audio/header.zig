@@ -8,6 +8,7 @@ const wav = @import("wav.zig");
 const aiff = @import("aiff.zig");
 const flac = @import("flac.zig");
 const mp3 = @import("mp3.zig");
+const tail = @import("tail.zig");
 
 /// What a file's header says: its samples as they lie (a WAV's, an AIFF's), where a run of
 /// frames is found by arithmetic; or a FLAC's or an MP3's, which are decoded in order. A
@@ -48,14 +49,13 @@ pub const Header = union(enum) {
     }
 
     /// The audio key's region (docs/spec/audio-key.md) in a file of `file_bytes`: a WAV's
-    /// or an AIFF's audio bytes that are present; a FLAC's from its first frame to the
-    /// file's end; an MP3's from its first frame of audio to the tags at its end, which are looked
-    /// for through `source` (`readAt`, as `parse`'s) in at most three short reads.
+    /// or an AIFF's audio bytes that are present; a FLAC's or an MP3's from its first frame of
+    /// audio to the tags at the file's end, which are looked for through `source` (`readAt`, as
+    /// `parse`'s) in at most three short reads.
     pub fn region(header: Header, source: anytype, file_bytes: u64) error{ReadFailed}!Span {
         const offset, const len = switch (header) {
             .pcm => |info| .{ info.audio_offset, @min(info.audio_bytes, file_bytes -| info.audio_offset) },
-            .flac => |info| .{ info.audio_offset, file_bytes -| info.audio_offset },
-            .mp3 => |info| .{ info.audio_offset, try mp3.endOf(source, info.audio_offset, file_bytes) -| info.audio_offset },
+            inline .flac, .mp3 => |info| .{ info.audio_offset, try tail.endOf(source, info.audio_offset, file_bytes) -| info.audio_offset },
         };
         return .{ .offset = offset, .len = len };
     }
@@ -145,8 +145,7 @@ test "the accessors read each kind alike" {
     try testing.expectEqual(@as(?u8, null), m.bits());
 }
 
-test "a region is the audio's present bytes: a WAV whole and cut short, a FLAC to the file's end" {
-    // neither needs a byte of the file
+test "a WAV's region is the audio's present bytes, whole and cut short, and needs no byte of the file" {
     var none: u32 = 0;
     const unread: Failing = .{ .left = &none };
     const p: Header = .{ .pcm = .{ .audio_offset = 44, .audio_bytes = 4001, .frames = 1000, .rate = 44_100, .depth = .s16, .order = .little } };
@@ -155,8 +154,6 @@ test "a region is the audio's present bytes: a WAV whole and cut short, a FLAC t
     // a file cut short of what its chunk says is keyed by what it holds
     try testing.expectEqual(Span{ .offset = 44, .len = 1000 }, try p.region(unread, 44 + 1000));
     try testing.expectEqual(Span{ .offset = 44, .len = 0 }, try p.region(unread, 10));
-    const f: Header = .{ .flac = .{ .audio_offset = 8292, .frames = 1, .rate = 44_100, .depth = .s16, .min_block = 4096, .max_block = 4096 } };
-    try testing.expectEqual(Span{ .offset = 8292, .len = 100_000 }, try f.region(unread, 8292 + 100_000));
 }
 
 /// A file in memory whose reads are counted.
@@ -182,7 +179,7 @@ const Failing = struct {
     }
 };
 
-test "the region vectors: an MP3's audio is the same bytes whatever tags stand before and after it" {
+test "the region vectors: an MP3's or a FLAC's audio is the same bytes whatever tags stand before and after it" {
     var lines = std.mem.tokenizeScalar(u8, @embedFile("testdata/regions.txt"), '\n');
     var count: usize = 0;
     var file: [4096]u8 = undefined;
@@ -208,7 +205,30 @@ test "the region vectors: an MP3's audio is the same bytes whatever tags stand b
         }
         count += 1;
     }
-    try testing.expectEqual(@as(usize, 52), count);
+    try testing.expectEqual(@as(usize, 77), count);
+}
+
+test "a tag put behind a FLAC leaves its audio key as it was" {
+    const audio_key = @import("../audio_key.zig");
+    var info: [34]u8 = @splat(0);
+    // 4,096 frames a block; 44,100 Hz, two channels, 16 bits, 1,000 frames
+    info[0] = 0x10;
+    info[2] = 0x10;
+    std.mem.writeInt(u64, info[10..18], 44_100 << 44 | 1 << 41 | 15 << 36 | 1000, .big);
+    const head = "fLaC\x80\x00\x00\x22";
+    const sound: [300]u8 = @splat(7);
+    const text: [125]u8 = @splat('t');
+    var file: [head.len + info.len + sound.len + 128]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&file);
+    try w.print("{s}{s}{s}TAG{s}", .{ head, &info, &sound, &text });
+    var scratch: [audio_key.window_bytes]u8 = undefined;
+    var keys: [2]@import("../ids.zig").AudioKey = undefined;
+    for (&keys, [_][]const u8{ file[0 .. file.len - 128], &file }) |*key, bytes| {
+        const source: Bytes = .{ .bytes = bytes };
+        const header = try parse(source, bytes.len);
+        key.* = try audio_key.compute(source, try header.region(source, bytes.len), &scratch);
+    }
+    try testing.expectEqual(keys[0], keys[1]);
 }
 
 /// A header written as the vectors write it.

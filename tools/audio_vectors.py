@@ -327,7 +327,7 @@ def ape(body: bytes, header: bool) -> bytes:
 
 
 def regions() -> list[tuple[str, bytes, int, int]]:
-    """An MP3's audio is the same bytes whatever tags stand before and after it."""
+    """An MP3's and a FLAC's audio is the same bytes whatever tags stand before and after it."""
     v = []
     frames = b"".join(frame_header() + bytes([7 * i & 0xFF]) * (frame_facts()[2] - 4) for i in range(3))
     audio = frames
@@ -343,6 +343,12 @@ def regions() -> list[tuple[str, bytes, int, int]]:
     for front, f in fronts.items():
         for back, b in backs.items():
             v.append((f"{front}{back}", f + says + audio + b, len(f) + len(says), len(audio)))
+    sound = b"\xff\xf8" + bytes(7 * i & 0xFF for i in range(700))
+    for front, f in {"": b"", "id3_": fronts["id3_"]}.items():
+        head = f + b"fLaC" + block(0, streaminfo(), last=True)
+        for back, b in backs.items():
+            v.append((f"flac_{front}{back}", head + sound + b, len(head), len(sound)))
+    v.append(("flac_id3_v1_twice", head + sound + v1 + v1, len(head), len(sound) + 128))
     v.append(("no_encoder_frame", audio, 0, len(audio)))
     v.append(("no_encoder_frame_v1", audio + v1, 0, len(audio)))
     for name, other in {"another_count": xing_frame(4), "a_delay": xing_frame(3, b"Info", 15, (576, 1000)), "another_bit_rate": xing_frame(3, kbps_index=11)}.items():
@@ -508,7 +514,7 @@ def main() -> None:
         for name, b, expected in headers():
             f.write(f"{name} {b.hex()} {expected}\n")
     with open(os.path.join(out, "regions.txt"), "w") as f:
-        f.write("# An MP3 and where its audio lies: the region its audio key is made of. docs/spec/library.md, 1.\n")
+        f.write("# An MP3 or a FLAC and where its audio lies: the region its audio key is made of. docs/spec/library.md, 1.\n")
         f.write("# Made by tools/audio_vectors.py, from that text and apart from the Zig code; every byte made up.\n")
         f.write("# name file(hex) offset length\n")
         for name, b, offset, length in regions():
