@@ -1,5 +1,4 @@
-//! Where a deck is in a list that changes under it. docs/spec/profiles.md, "A list that
-//! changes under a deck or a screen".
+//! Where a deck is in a list that changes under it. docs/spec/list-place.md.
 const std = @import("std");
 const Uid = @import("../ids.zig").Uid;
 const value = @import("value.zig");

@@ -166,7 +166,7 @@ At most `ui.effects_most` an input. No input makes more: one that did stops at t
 | `back` | [kept up](#holds) for `constants.ui.back_hold_ms` after a press that asked for the folder above, the browser's first page, the sources. At the press, one step back, the first of these that applies: a pairing code that stands given up, as its CANCEL does; the panel the selection is on put away; in the browser the folder above, and on its first page the browser closed as its CLOSE does; the menu closed. Nothing while the pairing box says why a code ended, which goes by itself. Before all of these: a question's CANCEL, and the way out of a progress that has ended |
 | `home` | the decks, whatever is over them; with the decks alone, nothing. In [a program with no decks](#a-program-with-no-decks) the menu, whatever is over it |
 | `eject_first`, `eject_second` | [kept up](#holds) for `constants.ui.eject_hold_ms`, the first or the second source's drive is let go, as the browser's EJECT does, whatever is in sight: under a box and a progress too, since it acts on nothing that they cover. A press that is shorter does nothing |
-| `source_first`, `source_second` | the browser put up on the first or the second source, at its first level, or at the sources where that one is not there; with the browser up already, the same. Nothing while a page is awaited, under a question and a progress, and with no decks |
+| `source_first`, `source_second` | the browser put up on the first or the second source, at its first level, or at the sources where that one is not there; with the browser up already, the same. Nothing while a browser that is up awaits a page, under a question and a progress, and with no decks |
 
 ### Keys
 
@@ -203,7 +203,7 @@ Of `eject_first`, `eject_second` and `back`, whose press acts too.
 | A page awaited | a hold whose act is to ask for a page waits for the one that its press asked for, and then acts. It is given up where the control comes up before that page is there, however long it was down, where its browser has gone or is covered by its time, or where that page is the first |
 | A coming up told late | acts all the same, where its own time is the hold's or more after the going down |
 | A keyboard's key | is told going down and up, and its coming up ends the hold of the action that it asks, whatever modifiers are held by then |
-| A level is no press | a control found down at a link's first reply, or the first after a gap, begins no hold. `ui.unheld` ends one that was begun, with no act however long it was, since what the control did in the gap is not known. So it does for each of a source's controls when the source goes silent. Nothing else in the model moves with it |
+| A level is no press | a control found down at a link's first reply, or the first after a gap, begins no hold. `ui.unheld` ends one that was begun, with no act however long it was, since what the control did in the gap is not known. The caller says so for each of a source's controls when the source goes silent. Nothing else in the model moves with it |
 
 ### A page of the browser
 
@@ -264,5 +264,5 @@ reports a millisecond apart through to what the step is given.
 | Open | Decides it |
 |---|---|
 | The rows of the keys but for those of the views, the objects, `back` and `home` are first values, and so are a Mac's ([ui-rest.md](ui-rest.md#keys)) | the owner ([the plan](../ui-plan.md#decisions-for-the-owner), decision 11) |
-| A source that goes silent ends a hold with no act, where a deck's control is taken as [kept up until it is read again](../../../docs/specs/conventions.md). The definitions do not say the first yet | that rule, with the controls that have such a hold |
+| A source that goes silent ends a hold with no act, where a deck's control is taken as [kept up until it is read again](../../../docs/specs/conventions.md) (spec:conventions#let-go-missed). The definitions do not say the first yet | that rule, with the controls that have such a hold |
 | A number from outside the library has no checked way in: an input whose tag is out of range, or a page of more than `browser.rows_most` rows, is a caller's fault | a checked entry from bytes, with the first caller that is not Zig |

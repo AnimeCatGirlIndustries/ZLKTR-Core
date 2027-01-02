@@ -77,7 +77,7 @@ A counted play writes its `play` row alone. A track's `play_count`, `last_played
 `last_played_ms` are worked out from `play` in a lull or by the desktop (agreed by the
 desktop and the database module, 2026-11-22). Everything else (tracks added, lists,
 tags, filters worked out, rotation, a scan) is written by the desktop, or what a scan finds by recovery. A list changed on a deck ([profiles.md](profiles.md)) is the exception proposed: its `list`
-and `list_track` rows are written by [that rule](profiles.md#what-is-on-the-drive), while a set plays too.
+and `list_track` rows are written by [that rule](profile-files.md), while a set plays too.
 
 A transaction made while playing overwrites blocks already allocated: the file is grown
 ahead in fixed steps (`SQLITE_FCNTL_CHUNK_SIZE`) with free pages kept inside it.
@@ -194,7 +194,7 @@ or a removed stem crosses as a delete. A list has changed since a peer's rev whe
 
 ### Songs
 
-The forms of one piece are tracks of one [song](tracks.md#songs), which is for finding. No track leads it: a
+The forms of one piece are tracks of one [song](songs.md), which is for finding. No track leads it: a
 song's tracks are shown with the best `quality` first, then the older.
 
 ### Hiding
@@ -260,21 +260,21 @@ view holds an expression ([below](#the-filter-grammar)) and shows what matches.
 insert, so a move writes one row; a list is renumbered only when a gap runs out, in one
 transaction.
 
-Proposed with [profiles](profiles.md#an-edit), and to settle with [the rest](#to-settle-before-the-tables-are-fixed):
+Proposed with [profiles](list-edit.md), and to settle with [the rest](#to-settle-before-the-tables-are-fixed):
 
 | | |
 |---|---|
-| An entry | needs a uid of its own, an id for its place, and the whole of [a reference to a track](tracks.md#a-reference-to-a-track). A list needs an id for its name and one for its place. None is in [schema.sql](schema.sql) |
+| An entry | needs a uid of its own, an id for its place, and the whole of [a reference to a track](track-reference.md). A list needs an id for its name and one for its place. None is in [schema.sql](schema.sql) |
 | `position` | is where the entry stands in this library and no more. The place's id says whether two sides mean the same move |
 | A file on another drive | may be named by an entry, and has no row of `track` in this library, which `list_track.track` requires |
-| A removed row | stays, marked `deleted`, among the last 65,536 removed from its list ([an edit](profiles.md#an-edit)): what an edit that comes late needs |
+| A removed row | stays, marked `deleted`, among the last 65,536 removed from its list ([an edit](list-edit.md)): what an edit that comes late needs |
 | A prepare playlist | is a file of its own on the drive and no row, so a drive with no library has one |
 
 The desktop evaluates a filter live. For a drive it works the matches out when it writes the
 drive and stores them as `list_track` rows, with the library's `rev` in
 `list.materialised_rev`: the deck shows a filter view as a playlist and evaluates nothing
 while decks play, and says so when `materialised_rev` is behind. Text search on the deck is
-by the beginnings of words, in the store's texts ([tracks.md](tracks.md#what-is-typed)).
+by the beginnings of words, in the store's texts ([track-list.md](track-list.md#what-is-typed)).
 
 ### The filter grammar
 
@@ -324,15 +324,15 @@ What reading [schema.sql](schema.sql) against a library of 43,669 made-up tracks
 | | Proposed |
 |---|---|
 | The first version | `meta`, `library` (its own row), `root`, `file`, `song`, `point`, `grid`, `list`, `list_track`, `device`, `session`, `play`, `rev_writer`, and what lies [beside the store](store.md#the-track-store-beside-sqlite). Tags, notes, filter views and the peers' rows are added later: decided. `grid_section` is in it too, proposed |
-| `track` | with the [store](store.md), its columns and not a table. To those it has: `file`, the row it refers to, which it must have; its audio (key, frames, rate), kept while the file is gone; `facts`, those its texts are from, never sent; `told` and `added`, [what its file's tags told of plays](tracks.md#songs); `skip`, the samples left out that its points are counted from; `song`, `song_uid`, and for the list of tracks `song_place` and the order `by_song` ([what the store gives](tracks.md#what-the-store-gives-for-it)); `version`, the words; `live`; `sampler`, the uid of [the one it names](samplers.md#what-names-one), null for none; `edited`, one bit a field. The `variation_*` columns go |
+| `track` | with the [store](store.md), its columns and not a table. To those it has: `file`, the row it refers to, which it must have; its audio (key, frames, rate), kept while the file is gone; `facts`, those its texts are from, never sent; `told` and `added`, [what its file's tags told of plays](songs.md); `skip`, the samples left out that its points are counted from; `song`, `song_uid`, and for the list of tracks `song_place` and the order `by_song` ([what the store gives](track-list.md#what-the-store-gives-for-it)); `version`, the words; `live`; `sampler`, the uid of [the one it names](samplers.md#what-names-one), null for none; `edited`, one bit a field. The `variation_*` columns go |
 | The audio keys' rule | its [number](audio-key.md), 1, in `meta` and in the store from the first. A library of another number has its keys made again before any is compared |
-| A computer's own | which files it is [putting on which drive](scan.md#files-the-application-copies-to-a-drive) until their rows are there, and which drives are [of its library](tracks.md#the-same-file-met-in-a-second-place): tied, or by a person's word. Never sent |
+| A computer's own | which files it is [putting on which drive](drive-copy.md) until their rows are there, and which drives are [of its library](tracks.md#the-same-file-met-in-a-second-place): tied, or by a person's word. Never sent |
 | Stored numbers | the fields' bits in `edited`, `origin` (a file's tags, a person), `form` (as it was made, a deck's page form), and `refusal`, whose numbers are only sent today. **The owner's approval is needed, with the schema's** |
 | `song` | `uid`, a title and an artist to show, whether a person made it, `deleted`, `rev` |
 | `file` | a row stays while a track refers to it, and says that it is `gone`. It gets `reader`, `refusal`, `form`, `facts`; `own`, [its own track](scan.md#a-files-own-track); `told` and `file_plays`, the count its tag has and how many counted plays are in it; `skip`, [an MP3's samples left out](library.md#1-when-two-files-hold-the-same-audio); `checked`, the last [full check](scan.md#a-full-check) that opened it; `unread`, the number of the reader that could not decode it to its end; and `left_out`, for one a person took out of the library. From `container` on its columns are null where the header is refused. `analysis` and `artwork` leave it. Found by its path, by its audio, and the gone ones by theirs. **One row a path holds only among rows that are not gone**: another song put at a path has a row beside that of the one that went, and two names swapped twice leave more. An index over `gone = 0`, in place of `UNIQUE (root, path)` |
 | `track_file` | goes, as a track refers to one file. A stem set (O3) brings it back in its own form |
 | `point`, `grid` | `origin`, with no default, so that no writer leaves it out. A `point` has the other changes of [points.md](points.md#the-row) too |
-| `list` | what it is called; `folder`, the root and the path it stands for; whether its entries are worked out from it, which ends when a person changes them; whether a person deleted it, which keeps its row; and a column for each way [a list plays](tracks.md#how-a-list-plays), null where it sets none |
+| `list` | what it is called; `folder`, the root and the path it stands for; whether its entries are worked out from it, which ends when a person changes them; whether a person deleted it, which keeps its row; and a column for each way [a list plays](lists.md#how-a-list-plays), null where it sets none |
 | `root.volume` | the volume's id; null for a drive's own root; `''` for a volume that has none, so that `UNIQUE (volume, path)` still holds |
 | The version | in two parts: a reader opens its own major at any minor, and a minor only adds. With one number, every change would make a prepared drive one with no library on each deck not yet updated |
 | `row_waveform` | goes: 57 MiB. The browser's waveforms are [a file of their own](waveform-sizes.md#the-small-ones-together), 8.3 MiB |

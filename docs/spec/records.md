@@ -5,7 +5,7 @@ Source: `src/record.zig`, `src/model/device.zig`.
 
 What a value or an answer in a machine's tree holds, and what crosses between two libraries: a model's
 type in a fixed layout. Built on it are a machine's own record, here, and a list's file
-([profiles.md](profiles.md)).
+([list-file.md](list-file.md)).
 
 ## Implements
 

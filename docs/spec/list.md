@@ -3,8 +3,8 @@
 Status: Built.
 Source: `src/list/value.zig`.
 
-A list as a value: what anything that shows a prepare playlist, plays from it or converts ahead for it is handed. What changes one,
-and how two machines' copies are brought together, is [profiles.md](profiles.md#an-edit)'s. No program uses it yet.
+A list as a value: what anything that shows a prepare playlist, plays from it or converts ahead for it is handed. What changes one
+is [list-edit.md](list-edit.md)'s, and how two machines' copies are brought together is [list-tie.md](list-tie.md)'s. No program uses it yet.
 
 ## Implements
 
@@ -15,7 +15,7 @@ None: a [prepare playlist](../../../docs/specs/glossary.md#the-library) has no d
 | Part | Is |
 |---|---|
 | `List` | its `uid`, its `revision`, and its entries in play order. Under 300 KiB, in memory its owner has set aside, and not on a stack. One thread changes it |
-| `Entry` | its uid, the id of its place, a title and an artist to show when nothing of it can be opened, and [a reference to a track](tracks.md#a-reference-to-a-track) |
+| `Entry` | its uid, the id of its place, a title and an artist to show when nothing of it can be opened, and [a reference to a track](track-reference.md) |
 | `Revision` | a count and 64 random bits, compared for the same or not |
 
 | Call | Does |
@@ -25,7 +25,7 @@ None: a [prepare playlist](../../../docs/specs/glossary.md#the-library) has no d
 | `at(i)` | the entry at a place in play order, a view until the list is next changed |
 | `uidAt(i)`, `placeAt(i)`, `find(uid)` | an entry's ids, and where an entry stands |
 | `fits(entries, path_bytes)` | whether so many more go in |
-| `insert(i, entry)`, `remove(i)`, `move(from, behind, place)` | the parts of [an edit](profiles.md#an-edit), for `edit.apply` alone. They do not move the revision |
+| `insert(i, entry)`, `remove(i)`, `move(from, behind, place)` | the parts of [an edit](list-edit.md), for `edit.apply` alone. They do not move the revision |
 | `Entry.valid()` | whether a list can hold it: text within its room and whole, and a valid reference |
 
 ## Behaviour

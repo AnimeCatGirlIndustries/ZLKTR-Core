@@ -173,7 +173,7 @@ pub const Coverage = struct {
 | A deck follows one | the list its track was loaded from. TRACK SEARCH back and forward walk it |
 | Leaving a list | proposed: the deck loads a track from another list, and browsing elsewhere is not leaving (question 2) |
 | A prepare playlist | one a drive, kept on it ([profiles.md](profiles.md)). Proposed as a value, with its capacity and how a desktop reads a deck's ([list.md](list.md)). Questions 11 and 12 are open |
-| A list that is changed | from the deck or the desktop, each change one [edit](profiles.md#an-edit), and [what it does](profiles.md#a-list-that-changes-under-a-deck-or-a-screen) to a deck that follows the list |
+| A list that is changed | from the deck or the desktop, each change one [edit](list-edit.md), and [what it does](list-place.md) to a deck that follows the list |
 | To write | rows, and the screen |
 
 ## 5. The rest of the library (outline)
@@ -202,19 +202,19 @@ pub const Coverage = struct {
 | Who writes into an audio file | "for now we should just have each device manage the library they are working with. If the controller has a 9p drive mounted and playing files, the play count should be updated." |
 | A rating in a file's tags | "0/null is unrated. 57 one star, 114 two, etc. The ranges sound correct as well." Built ([tags.md](tags.md)) |
 | The track list as columns | "yes, I was also thinking a columnar data store a la polars. Then the playlists just have the references to the tracks. The library data like playlists, history, filters, etc could be in sqlite. Then stream of whatever the columnar store is for the track itself." (relayed, 2026-12-03). Beside SQLite, and tags, notes and filter views after the first version: yes (relayed, 2027-01-02) |
-| Tracks, files and songs | a track refers to a file, and must; it has its own cues and loops. Every file in the library has at least one. A song may refer to many tracks: album, EP, club, live. Plays are counted for each and summed for the song. Albums, EPs and playlists are one kind of list, of tracks and never of songs, may set how they play, and may be made from a folder. Songs are to aid in searching. Live and explicit are each a filter ([tracks.md](tracks.md#what-is-decided); relayed, 2027-01-02) |
+| Tracks, files and songs | a track refers to a file, and must; it has its own cues and loops. Every file in the library has at least one. A song may refer to many tracks: album, EP, club, live. Plays are counted for each and summed for the song. Albums, EPs and playlists are one kind of list, of tracks and never of songs, may set how they play, and may be made from a folder. Songs are to aid in searching. Live and explicit are each a filter ([tracks.md](tracks.md#interfaces); relayed, 2027-01-02) |
 | A file whose tags change | the same track: yes (relayed, 2027-01-02). An MP3 is known by its audio for that (relayed). Which of its bytes are its audio is [the rule here](#1-when-two-files-hold-the-same-audio), chosen from measurements and not asked. A tag that a program puts behind a FLAC is no part of its audio either, so that it stays the same track: yes (relayed, 2027-01-02) |
 | A track whose files are all gone | goes only when nothing of theirs is on it (relayed, 2027-01-02) |
 | A scan | "ideally you check a last modified against the db"; "this can also be done on the application, and if you copy files correctly, should be fairly transparent" ([scan.md](scan.md); relayed, 2027-01-02) |
 | Its format | "we can use a vanilla arrow file in our container format" ([store.md](store.md)) |
 | One database file a library | and what can be made again from the audio, the beat grid among it, in a container format of our own. Assets are a table that points to a file, which the [store](store.md) would change. All of it under `.zlktr` (2026-11-29) |
 | A library made on the player | "this should be done from recovery", as is a format (relayed, 2027-01-02). It takes the place of an answer of 2026-11-22, by which a deck's own scan could make one. The running player never scans: a new file is browsed in its folder and played, and joins the library at a scan in recovery or in the application (relayed, 2027-01-02) |
-| The list of all tracks | "every version but a top results, filtered however, grouped by song in an accordion with a single, top or full view, along when there is only a single result. These should have clear visual indicators and easy to change state, this state should also persist, have defaults, and clear" ([tracks.md](tracks.md#songs-in-the-list-of-tracks); relayed, 2027-01-02) |
+| The list of all tracks | "every version but a top results, filtered however, grouped by song in an accordion with a single, top or full view, along when there is only a single result. These should have clear visual indicators and easy to change state, this state should also persist, have defaults, and clear" ([track-list.md](track-list.md); relayed, 2027-01-02) |
 | The deck's library | "the library thread should certainly be it's own thing" ([schema.md](schema.md#the-thread-that-calls-it)) |
 | Settings | a file in the drive's one dot folder, which the library is in too; kept over a restart, saved as each is changed, and changed when the chosen drive is ([settings-store.md](settings-store.md#the-chosen-drive); 2026-12-24). Today `deck.conf` at the root. Proposed name: `.zlktr/settings.conf`. Not asked: settings with no drive in, and whether a controller makes the folder on a drive nobody prepared ([ui-plan.md](../ui-plan.md), 3 and 14) |
 | Next and previous track | from the view the track was loaded from, in its order. A playlist may wrap at its end |
 | Prepare playlists | one a drive: SHIFT + USB 1 shows the one of the drive in USB 1, SHIFT + USB 2 the other's. Adding goes to the chosen drive's, either deck plays from either, and it is kept on the drive when the player is switched off (relayed, 2027-01-02) |
-| A drive and a desktop | may be tied into one profile, the desktop its primary. A drive put in only asks, and a person clicks Enable in the application every time. Lists are changed from both sides, and an entry is a reference to a track ([profiles.md](profiles.md#what-is-decided); relayed, 2027-01-02) |
+| A drive and a desktop | may be tied into one profile, the desktop its primary. A drive put in only asks, and a person clicks Enable in the application every time. Lists are changed from both sides, and an entry is a reference to a track ([profiles.md](profiles.md#interfaces); relayed, 2027-01-02) |
 | Two libraries kept alike | "simple dumb syncing" for now, taken up later |
 
 Open too, for when their part comes: whether a rating is written to a file, and
@@ -320,7 +320,7 @@ is listed, and plays, before it is analysed.
 | Each entry | has its form's number, and that of the method that made it. A newer method makes that entry again and no other. One from a newer program is left as it is, and used where its form can be read |
 | A pass cut short | keeps the entries that were whole. The next makes the others |
 | An entry that comes while its track is loaded | the old one is used until the new one's row is committed. What the new one changes is the plan's: the marks, and nothing that is heard |
-| To a drive | each entry goes with the track's others ([scan.md](scan.md#files-the-application-copies-to-a-drive)) |
+| To a drive | each entry goes with the track's others ([drive-copy.md](drive-copy.md)) |
 | While a file is converted for a player | the same samples could be analysed, and the result sent with them. Later |
 | On the player | a track with none of these has its waveform made as it loads, and its spectrogram [once it is whole in memory](spectrogram.md). It has no grid found until the time that takes is measured there |
 
@@ -336,10 +336,10 @@ Later, and not designed in full. What the tables are to allow, and what is propo
 | A row deleted | stays, marked, until every known peer has it |
 | The same track in both | by `uid`. A track with none of a person's things on it, whose audio the other side has, becomes the other's by [the rule for a file met in a second place](tracks.md#the-same-file-met-in-a-second-place) |
 | Plays | both sides' are kept, each once by its `uid`, so counts add up |
-| A tied drive's lists | as [profiles.md](profiles.md#a-tied-profile) has it: the desktop is the primary. A copy is kept aside only at a first tie |
+| A tied drive's lists | as [tied-profile.md](tied-profile.md) has it: the desktop is the primary. A copy is kept aside only at a first tie |
 | Anything else | changed on one side: that side's. On both: this computer's, the drive's kept aside and shown. Not agreed by the owner |
 | A value a person set | wins over one a file gave, on either side. A point a person cleared is kept as long as its track, or the file's next reading brings it back ([scan.md](scan.md#what-is-a-persons)) |
-| What a file told of plays (`told`, `added`) | what is new of it is worked out again by the side that takes it, against what that library has for the audio ([plays](tracks.md#songs)). Where the other side has those plays as rows that come later, they are counted twice. Open |
+| What a file told of plays (`told`, `added`) | what is new of it is worked out again by the side that takes it, against what that library has for the audio ([plays](songs.md)). Where the other side has those plays as rows that come later, they are counted twice. Open |
 | A list changed on both sides, the drive not tied | both are kept, the other as a copy named for its drive |
 | A row whose track the other side has not | the sender sends the track with it, or is asked for it |
 | A track deleted here | whether it goes from a drive, and its file with it, is open |
@@ -364,7 +364,7 @@ Later, and not designed in full. What the tables are to allow, and what is propo
 | 2 | A path's bytes carried between macOS and the deck's exFAT ([O26](../open.md)) | the deck lists what the Mac composed. That a Mac lists names decomposed, and composes them as it writes, is [known](store.md#a-path) |
 | 3 | Tracks, songs and lists as values, and the scan's rule ([tracks.md](tracks.md), [scan.md](scan.md)), pure | their tests |
 | 4 | The store, after the log's approval. Its reader before its writer | Desktop writes a library that opens again, and the deck's 32-bit build reads it |
-| 5 | A prepared drive: Desktop writes `.zlktr`, and the deck browses and loads by it, and finds [the tracks by the beginnings of words](tracks.md#what-is-typed) | on the unit: open within 36 ms cold, 12 rows within 58 ms cold and 0.62 warm, and no playing deck runs out while the log is written. The limits are twice the readings above. A text typed finds what test 9 says |
+| 5 | A prepared drive: Desktop writes `.zlktr`, and the deck browses and loads by it, and finds [the tracks by the beginnings of words](track-list.md#what-is-typed) | on the unit: open within 36 ms cold, 12 rows within 58 ms cold and 0.62 warm, and no playing deck runs out while the log is written. The limits are twice the readings above. A text typed finds what test 9 says |
 | 6 | A deck browses another device's library | a play heard for 30 s is counted once across a retry and a restart of the link |
 
 ## Tests, written first
@@ -379,7 +379,7 @@ Core, pure, all over made files:
 6. a file at the old path with another key fills nothing; one at another path with the key does
 7. `Coverage` against a plain list of pages, through any order of sets and clears; an hour; the last page
 8. after a turn of the cache, what it has published is exactly the pages that can be read; each of the four states
-9. a text typed finds every track where each word of it begins a word of the title, the artist or the album ([tracks.md](tracks.md#what-is-typed)), and no other, in the sort's order, against a plain walk of the rows by the same rule: "80" finds "808 State"; "beat" and "the beat" find The Beatles; "lights" finds "Northern Lights" and "ights" does not; a word behind a bracket or a dash; "dont" finds "Don't", and "brien" does not find "O'Brien"; accents and width; one that no word begins with
+9. a text typed finds every track where each word of it begins a word of the title, the artist or the album ([track-list.md](track-list.md#what-is-typed)), and no other, in the sort's order, against a plain walk of the rows by the same rule: "80" finds "808 State"; "beat" and "the beat" find The Beatles; "lights" finds "Northern Lights" and "ights" does not; a word behind a bracket or a dash; "dont" finds "Don't", and "brien" does not find "O'Brien"; accents and width; one that no word begins with
 10. which beats and which bars are in use, against [the two lists and the cases under them](#what-is-found-in-a-tracks-audio): a person's, the file's and the found there and absent,
     the file's a tempo alone, agreeing and not. Then: a 3/4 set in the middle, alone and with 4/4 set before it; a grid moved a little after a person's section was laid over a found one; one moved by more than half a
     beat and taken back, with a section and a clearing set before the move and after; the beat on the cue after SNAP GRID; a section taken back; a stated one cleared, and the file read again; a found one cleared, and

@@ -1,6 +1,6 @@
 //! A list of tracks as a value: what a prepare playlist is, how it is changed, and how the
 //! changes of two machines come together. Nothing here reads a file, a clock or random bits:
-//! the caller hands them over. docs/spec/profiles.md, docs/spec/tracks.md.
+//! the caller hands them over. docs/spec/list.md.
 //!
 //! This file is the map and nothing else.
 //!

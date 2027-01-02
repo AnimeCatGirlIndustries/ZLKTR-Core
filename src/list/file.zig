@@ -1,5 +1,5 @@
 //! A list, and its tie to a primary where it has one, as the bytes of one file: a drive's
-//! `.zlktr/prepare.list`. docs/spec/profiles.md, "What is on the drive".
+//! `.zlktr/prepare.list`. docs/spec/list-file.md.
 //!
 //! One record (record.zig) and then the XxHash64 of its bytes, so that a file cut short or
 //! changed anywhere is refused and never read as another list. Written and read whole.

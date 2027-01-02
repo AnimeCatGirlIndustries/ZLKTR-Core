@@ -99,12 +99,12 @@ one's place. A player never replaces one of a form newer than its own.
 
 | | |
 |---|---|
-| Whose | the track's [entry](track-cache.md#the-design), one for both decks. At most two entries have one: a deck that loads another track begins its spectrogram when it is on it |
+| Whose | the track's [entry](track-cache.md#behaviour), one for both decks. At most two entries have one: a deck that loads another track begins its spectrogram when it is on it |
 | Where | in the arena's pages, packed, for the whole track. No block crosses a page's end; what is left of the page stays empty |
 | How many pages | 12 blocks a page at the least: 10 for five minutes, 118 for an hour (20 and 235). By the measured size about 5 and 57 (9 and 107) |
 | The blocks' places | not in the pages, which twelve plain blocks fill: in two fixed tables of 1,407 (2,813), an hour's, 8 bytes each: the page, the byte in it and the block's length, 0 for one that is not known. 22.5 KB (45) |
 | Kept | once held it stays as long as the track is on a deck, and need 6 is not read back into its pages. Two of an hour are 236 pages, 22 s of audio (470, 44 s), counted when the program is built, beside the rows. A neighbour has none until it is loaded |
-| Taken from | the free pages, then a warm track's, then what is further behind a playhead ([needs 7 and 6](track-cache.md#what-is-read-first)): of the deck that is over its half first, then of its own track, and never of the other deck's while that one is within its half. It ranks between needs 5 and 6, so no other audio and no row is given up for it |
+| Taken from | the free pages, then a warm track's, then what is further behind a playhead ([needs 7 and 6](track-needs.md#what-is-read-first)): of the deck that is over its half first, then of its own track, and never of the other deck's while that one is within its half. It ranks between needs 5 and 6, so no other audio and no row is given up for it |
 | Of a track on a deck, its own or the other's | only audio that no step still to be made of that track's own spectrogram reads: a page whose last frame is more than half a transform, 1,024 frames, before the first step not yet made. A track whose drive or desktop has gone gives none, as it could not be read again. One too long to have a spectrogram made, its drive still there, gives any of its need 6 |
 | With none to take | the track has no spectrogram, or only the steps made so far. It is gone on with when a page comes free, when its deck has moved on and left some behind it, or when the other deck's track has had its own made, never by a timer |
 | Unpacked | the blocks in sight alone, by the drawing side, in a fixed store of its own, for both decks at the widest zoom: at 80 ms a pixel no lane on a screen of 480 shows more than 38.4 s, which is at most 16 blocks (31), so 32 of 4 KiB (62) |

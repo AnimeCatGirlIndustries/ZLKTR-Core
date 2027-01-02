@@ -1,5 +1,5 @@
 //! One change to a list, and the one rule for making it: what comes twice, or late, does no
-//! harm. docs/spec/profiles.md, "An edit".
+//! harm. docs/spec/list-edit.md.
 const std = @import("std");
 const constants = @import("../constants.zig").list;
 const Uid = @import("../ids.zig").Uid;

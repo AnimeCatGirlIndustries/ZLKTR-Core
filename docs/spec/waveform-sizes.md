@@ -113,7 +113,7 @@ The rows, the lane's spectrograms and the samplers lie in the 512 MiB that the t
 
 | | |
 |---|---|
-| The sound that [needs 1 to 3](track-cache.md#what-is-read-first) ask | 20 min 19 s, with a page more for each stretch, as one begins inside a page: both decks loading a second track, each with a track before and after, and every point set |
+| The sound that [needs 1 to 3](track-needs.md#what-is-read-first) ask | 20 min 19 s, with a page more for each stretch, as one begins inside a page: both decks loading a second track, each with a track before and after, and every point set |
 | The rows | of those eight tracks, each an hour long: 88 s |
 | The spectrograms | two, each of an hour: 22 s at 25 steps a second, 44 s at 50 |
 | [Samplers](samplers.md#in-memory) | 64 MiB for each deck, a full one and old files still in use: 8 min 27 s |
@@ -122,7 +122,7 @@ and leaves of it 3 min 13 s with the spectrogram at 25 steps a second, and 2 min
 
 | | |
 |---|---|
-| What gives way | none of the above, ever. What is left is for the rest of the tracks that play, [needs 4 to 6](track-cache.md#what-is-read-first), and that gives way first, the farthest from a playhead before the nearest. In this worst case, at 50 steps, each playhead has 85 s: 21 behind it and 64 ahead, beside the 2 s of need 1, and the rest is read as it is played |
+| What gives way | none of the above, ever. What is left is for the rest of the tracks that play, [needs 4 to 6](track-needs.md#what-is-read-first), and that gives way first, the farthest from a playhead before the nearest. In this worst case, at 50 steps, each playhead has 85 s: 21 behind it and 64 ahead, beside the 2 s of need 1, and the rest is read as it is played |
 | Checked | as a sum of the constants, when the program is built. A change that takes more than there is does not build. So what is left cannot be used up unseen |
 | The browser's small waveforms | are not in it. They have 20 MiB of their own, 10 a drive, as the store's texts have theirs |
 | A drive in both sockets | each has its own 10 |

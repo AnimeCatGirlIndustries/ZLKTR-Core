@@ -135,7 +135,7 @@ Proposed, beside [those that are built](#the-columns-built). The fields
 | A track's fields, and of the file it plays from | the counts, the flags; what a person changed of the built ones; and what [the model](tables.md#to-settle-before-the-tables-are-fixed) adds: the song, the version, `live`, `edited`, `song_uid`, `song_place`, the `skip` that the track's points are counted under, by another name than the file's, and its file's `form` |
 | `deleted`, `content`, `live` | a byte a track: read whole into memory by a browser (44 KB each at the sized library) and judged as a page is walked, in place of the indexes that covered them |
 | The assets' places | for each of a track's spectrogram, its transients and the grid found: a pack and the entry's first byte, as the built ones. The `asset` table goes |
-| More orders | a column for each other sort, and one by song: the tracks' numbers in that order. A typed text is looked for in [the texts themselves](tracks.md#what-is-typed); no sort key is stored |
+| More orders | a column for each other sort, and one by song: the tracks' numbers in that order. A typed text is looked for in [the texts themselves](track-list.md#what-is-typed); no sort key is stored |
 
 Measured: an Arrow file of 62 such columns and 43,669 made-up tracks is 16.9 MiB, against
 50.5 MiB as rows of SQLite. Made by pyarrow with made-up values, on a host, 2026-11-30.
@@ -148,7 +148,7 @@ Measured: an Arrow file of 62 such columns and 43,669 made-up tracks is 16.9 MiB
 | Named by | one row of the database: the file's name, length and hash |
 | Replaced | the new store written as a new file and synced, its directory with it, then the row that names it committed, then the old file removed: the order, and what a pull leaves, are [below](#the-track-store-beside-sqlite) |
 | Written whole | a store is never changed in place. An edit between two writings is a row of the database that its writer alone reads over the store; a deck sees it at the next writing |
-| By whom | the desktop, or [recovery](scan.md#a-library-made-on-a-drive) when it makes a library or brings one up to date. A running player never. What a deck adds is proposed to go to [the drive's log](drive.md#the-drives-log-proposed) |
+| By whom | the desktop, or [recovery](drive-library.md) when it makes a library or brings one up to date. A running player never. What a deck adds is proposed to go to [the drive's log](drive.md#the-drives-log-proposed) |
 
 ## The track store beside SQLite
 
@@ -168,9 +168,9 @@ Desktop writes both, and recovery where it scans a drive, by the same rules; "De
 | A file moved | changes its row of `file`, and makes a pending row of each of its tracks, as the store has a copy of the path. Until the store is written a deck that looks at the old path finds nothing there, and says that the track's file is missing. So whoever moved it writes the store before the drive is let go |
 | A first scan | is all pending rows, and the store is written once, at the scan's end. So a scan that is stopped goes on from the rows. Their room is that of the store and about as much again, until they are deleted |
 | Counts | the plays and each track's count are SQLite's, kept in one transaction. The store's column is a copy from its last writing, which a deck shows and sorts by. A play forces no writing at once |
-| A page on a deck | the columns a list shows, those that hide a row, the uids, the audio keys, [the songs' places](tracks.md#what-the-store-gives-for-it) and the order in use are read whole into memory once after the mount, by the shuttle behind its urgent reads and in pieces. Pages are then memory. Another sort reads its order, about 175 KB; a column not held is read at the page |
+| A page on a deck | the columns a list shows, those that hide a row, the uids, the audio keys, [the songs' places](track-list.md#what-the-store-gives-for-it) and the order in use are read whole into memory once after the mount, by the shuttle behind its urgent reads and in pieces. Pages are then memory. Another sort reads its order, about 175 KB; a column not held is read at the page |
 | Why | worked out, not measured: a text is two reads and a sort scatters its rows, so 12 rows of two texts read cold are up to 48 reads, 1.0 to 1.4 s at the 20 to 30 ms of the [readings](library.md#8-measured). The limit proposed is 58 ms |
-| Its memory | its own, for each drive, fixed at compile time and never taken from where tracks are loaded. 8 MiB a drive proposed, 16 MiB with two; what the unit has free with the deck running is not yet read. For 43,669 tracks with texts of 25 bytes, the length in the made-up rows, it comes to about 5.9 MB with the albums' names, which [a search](tracks.md#what-is-typed) reads, and the tempo and length that the list shows at first: 0.3 s at 19.5 MiB/s on an idle drive. With the audio keys in memory a file is found by its audio in one pass over 350 KB. Real texts are longer. A library that does not fit is paged from the drive, slower, and the deck says so |
+| Its memory | its own, for each drive, fixed at compile time and never taken from where tracks are loaded. 8 MiB a drive proposed, 16 MiB with two; what the unit has free with the deck running is not yet read. For 43,669 tracks with texts of 25 bytes, the length in the made-up rows, it comes to about 5.9 MB with the albums' names, which [a search](track-list.md#what-is-typed) reads, and the tempo and length that the list shows at first: 0.3 s at 19.5 MiB/s on an idle drive. With the audio keys in memory a file is found by its audio in one pass over 350 KB. Real texts are longer. A library that does not fit is paged from the drive, slower, and the deck says so |
 | Before the form is fixed | a page read cold and the columns read whole, timed in the deck's program on the unit |
 
 ## How it is checked

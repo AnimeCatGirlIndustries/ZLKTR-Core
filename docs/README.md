@@ -73,16 +73,22 @@ A page is **built** or **proposed**. Those marked below are proposed, and no pro
 | [listing.md](spec/listing.md), [folder-order.md](spec/folder-order.md) | a folder's names, and the order a player's folder is to have (proposed) |
 | [browser.md](spec/browser.md) | a browser's page |
 | [drive.md](spec/drive.md) | what is kept on a drive |
-| [list.md](spec/list.md) | a list of tracks, as a value |
+| [list.md](spec/list.md), [list-edit.md](spec/list-edit.md) | a list of tracks as a value, and a change to it |
+| [list-tie.md](spec/list-tie.md), [list-file.md](spec/list-file.md), [list-place.md](spec/list-place.md) | a list that two machines change, a list as a file, and a deck's place in one |
 | [prepare-playlists.md](spec/prepare-playlists.md) | the list a deck follows, and the prepare playlists (proposed) |
-| [profiles.md](spec/profiles.md) | a drive, alone or tied to a desktop, and its lists. The list and its edits are built |
-| [tracks.md](spec/tracks.md) | files, tracks, songs, lists and a reference to a track. The reference is built |
+| [profiles.md](spec/profiles.md), [tied-profile.md](spec/tied-profile.md) | a drive, alone or tied to a desktop, and which is chosen (proposed) |
+| [profile-files.md](spec/profile-files.md), [drives-served.md](spec/drives-served.md) | what a profile keeps on its drive; drives and lists on another machine (proposed) |
+| [tracks.md](spec/tracks.md), [songs.md](spec/songs.md) | files and tracks, and the tracks that are one piece (proposed) |
+| [lists.md](spec/lists.md), [track-list.md](spec/track-list.md) | albums and playlists, and the list of all tracks (proposed) |
+| [track-reference.md](spec/track-reference.md), [track-open.md](spec/track-open.md) | what names a track to another machine; which file it opens (proposed) |
 | [points.md](spec/points.md), [samplers.md](spec/samplers.md) | a track's points as the library keeps them, and samplers (proposed) |
 | [plays.md](spec/plays.md) | what counts as a play, and its report |
 | [library.md](spec/library.md), [scan.md](spec/scan.md) | the library, and the scan that fills it (proposed) |
+| [drive-copy.md](spec/drive-copy.md), [drive-library.md](spec/drive-library.md) | files copied to a drive, and a library made on one (proposed) |
 | [tables.md](spec/tables.md), [schema.md](spec/schema.md), [schema.sql](spec/schema.sql) | the library's tables and its database (proposed) |
 | [store.md](spec/store.md) | the library's tracks as one file, a column a field: its form and its first columns are built |
-| [track-cache.md](spec/track-cache.md), [shuttle.md](spec/shuttle.md) | the tracks in memory, and one order for a link's reads and writes (proposed) |
+| [track-cache.md](spec/track-cache.md), [track-needs.md](spec/track-needs.md) | the tracks in memory; which part is read next and which let go (proposed) |
+| [shuttle.md](spec/shuttle.md) | one order for a link's reads and writes (proposed) |
 
 ## Between machines
 
@@ -99,7 +105,9 @@ A page is **built** or **proposed**. Those marked below are proposed, and no pro
 | [tree.md](spec/tree.md), [tree-rest.md](spec/tree-rest.md) | the files a machine serves, and those still to serve (proposed) |
 | [ctl.md](spec/ctl.md) | commands sent to a machine |
 | [device-state.md](spec/device-state.md) | what a machine says of itself (proposed) |
-| [device-keys.md](spec/device-keys.md), [venue-key.md](spec/venue-key.md) | keys for machines, drives and venues (proposed) |
+| [device-keys.md](spec/device-keys.md), [access-key-file.md](spec/access-key-file.md) | the keys on a drive, and its access key as a file (proposed) |
+| [enable.md](spec/enable.md), [access-key-exchange.md](spec/access-key-exchange.md), [grant.md](spec/grant.md) | a request to enable a drive, its bytes, and what it opens (proposed) |
+| [venue-key.md](spec/venue-key.md), [venue-visit.md](spec/venue-visit.md) | a venue's key, and a visit there (proposed) |
 | [reference/connection-timings.md](reference/connection-timings.md) | what a connection was measured to take |
 
 ## Settings and the screen

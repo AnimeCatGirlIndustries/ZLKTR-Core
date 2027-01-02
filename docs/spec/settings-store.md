@@ -141,7 +141,7 @@ from what the mixer was last given, the mixer's stay in force, and the next writ
 | Row | In force |
 |---|---|
 | `mixer.*`, the seven together | at once, where no deck [plays](#when-a-deck-plays) and the lock is off. Else none does, and none waits |
-| `tempo.range`, `vinyl.*`, and [auto play](tracks.md#how-a-list-plays) once it is a setting | deck by deck, when that deck does not play: over a load too, before the new track plays. TEMPO RANGE pressed meanwhile wins, and a press on the waiting row in the menu puts it in force. Until then a save writes the value that waits |
+| `tempo.range`, `vinyl.*`, and [auto play](lists.md#how-a-list-plays) once it is a setting | deck by deck, when that deck does not play: over a load too, before the new track plays. TEMPO RANGE pressed meanwhile wins, and a press on the waiting row in the menu puts it in force. Until then a save writes the value that waits |
 | every other | at once |
 
 A row changed by hand goes to both sets of values at once, but for a mixer's row while the mixer is locked,

@@ -182,7 +182,7 @@ the model, beside what it says today:
 | Fact | Is |
 |---|---|
 | Whether its rows are files | on a page whose rows are not, `load_first` and `load_second` do nothing |
-| The row it is met at | the first, unless it says another. The browser put up again starts at that row too. `ui.listed` then takes the scene, for the rows it has in sight |
+| The row it is met at | the first, unless it says another. `ui.listed` then takes the scene, for the rows it has in sight. The browser put up again starts at that row too |
 | The generation its rows came afresh at | its own, where no earlier page's rows are in it. Where the model's page is of that generation or a later one, this is the same page **read again**: the row chosen stays chosen, by its number, and the scroll and the mark stay. Else it is met afresh. So its holder keeps each row's place while the page is up: a new row goes at the end, and one that went stays, says so and takes nothing. A page that cannot keep them, and one whose rows a press must not carry over to, as from a row that says it waits to the digits two people compare, says its own generation. One that is not ready, or has fewer rows than the last, is met afresh whatever it says |
 | Which rows have a page of their own | a bit a row, for `details` |
 | Which cells each row has at its right | at most three, each a bit a row, in place of the one EJECT: USE, MORE and EJECT. Each is a kind of target of its own, as `browser_row_end` is, so that its number stays the row's from the top. A word there that takes no press is no cell |

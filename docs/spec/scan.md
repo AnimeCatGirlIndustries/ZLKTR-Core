@@ -1,25 +1,48 @@
-# The scan: how a library learns what is on a disk
+# A scan that stores what it finds
 
-**Nothing of it is built but [reading one file](import.md).** One rule in Core for everyone who scans: the
-application over its own folders, the application over a drive in the Mac, and recovery over a drive in the
-player. What the rows mean is [tracks.md](tracks.md).
+Status: Proposed.
+Source: none yet.
 
-Decided: a scan compares each file's last modified time with the database and opens what is new or changed. It can be
-done in the application too, and a file that the application copied to a drive needs none. Making a library and
-formatting, on the player, are done in recovery, and the running player never scans. The rest is proposed.
+How a library learns what is on a disk. One rule in Core for everyone who scans: the
+desktop over its own folders, the desktop over a drive in the Mac, and recovery over a drive in the
+player. What the rows mean is [tracks.md](tracks.md), and what is read of one file, which is built, is [import.md](import.md).
 
-## Who scans
+Two of its rules are decided, and the rest is a proposal. A scan compares each file's last modified time with the library's database and opens what is new or
+changed. And the running player never scans.
+
+| Page | Has |
+|---|---|
+| This one | what is opened, which file is which, and what is let go |
+| [drive-copy.md](drive-copy.md) | files that the desktop copies to a drive, which need no scan |
+| [drive-library.md](drive-library.md) | a library made on a drive |
+
+## Implements
+
+| Definition | Here |
+|---|---|
+| spec:library/scan#never-on-a-player, spec:library/scan#by-itself | [who scans](#who-scans) |
+| spec:library/scan#known, spec:library/scan#not-seen | [what is compared](#what-is-compared) |
+| spec:library/scan#passed-over, spec:library/scan#refused-listed, spec:library/scan#bad-tags | [the steps](#the-scan-in-order), and [a file's own track](#a-files-own-track) |
+| spec:library/scan#gone, spec:library/scan#stopped-keeps, spec:library/scan#away-keeps, spec:library/scan#unread-keeps | [a file that is gone](#a-file-that-is-gone) |
+| spec:library/scan#folder-removed | the same, where it is to change: a track with anything of a person's stays, its file missing |
+| spec:library/scan#read-all | [a full check](#a-full-check) |
+
+## Interfaces
+
+### Who scans
 
 | | Scans | When |
 |---|---|---|
-| The application | its folders | when one is added, at a start, when a disk comes back, and on asking |
+| The desktop | its folders | when one is added, at a start, when a disk comes back, and on asking |
 | | a drive in the Mac that has a library of ours | when it is put in, if it is tied to this desktop; any other when a person asks |
-| Recovery | the drive a person chose | on [that row of its menu](#a-library-made-on-a-drive), and after a format that they asked for there |
+| Recovery | the drive a person chose | on [that row of its menu](drive-library.md), and after a format that they asked for there |
 | The running player | nothing, ever | it browses by folder, and plays, what a scan has not seen |
 
 One program holds a drive at a time, so two never scan it at once.
 
-## What is compared
+## Behaviour
+
+### What is compared
 
 A file is **unchanged** when its path, its length and its last modified time are those of its row, and the row was made by
 the present reader (`file.reader`, a number raised when Core reads a file otherwise than before). It is not opened.
@@ -32,7 +55,7 @@ differs. A file changed with both kept is not seen, and only a [full check](#a-f
 | The row holds | what the disk gives back once the file is finished, in milliseconds, never what was asked to be set |
 | On a computer's own disk | compared as it is |
 | On a drive | compared in steps of 10 ms, rounded down, as exFAT keeps it. The Mac rounds so (measured on a disk image, 2027-01-02), and the player's kernel by its source |
-| Between the Mac and the player | the same moment. Each writes the offset from UTC that exFAT has room for, marked valid, and each reads it. By the kernel's source and the measurement on the Mac; one stick written on one and read on the other is not tried |
+| Between the Mac and the player | the same moment. Each writes the offset from UTC that exFAT has room for, marked valid, and each reads it. By the kernel's source and the measurement on the Mac; one drive written on one and read on the other is not tried |
 | Written by a program that leaves the offset out | the Mac takes the time for its own local time and the player for UTC, so the two differ by whole quarters of an hour, and by another number after the clocks change. The player's half is by its kernel's source; the Mac's is taken so and not tried |
 | Before 1980 | exFAT has no such time. The row holds what the disk gives |
 
@@ -40,7 +63,7 @@ differs. A file changed with both kept is not seen, and only a [full check](#a-f
 same number of whole quarters of an hour, at most 26 hours (the most that two zones differ by), those files are unchanged, and their rows stay as they
 are. Fewer are read: it costs 2 s. This is known before any file is opened, as the walk comes first.
 
-## The scan, in order
+### The scan, in order
 
 | | Step | Opens |
 |---|---|---|
@@ -63,7 +86,7 @@ The count of files to open is known when step 4 begins. Before that, a scan can 
 ### A file's own track
 
 A file has one track that is its **own**, named in its row: the one a scan made for it, or the one that moved with it. It takes what
-the file's tags say, its cues and its count of plays, and stands for the file in [its folder's list](tracks.md#lists). Any other track on the
+the file's tags say, its cues and its count of plays, and stands for the file in [its folder's list](lists.md). Any other track on the
 file was made by a person, or came to it when [its own file went](#a-file-that-is-gone), and takes nothing from the tags.
 
 | A file is read | Its own track |
@@ -126,15 +149,15 @@ away, none was left out past the most a scan holds, and nothing has paired with 
 
 | | |
 |---|---|
-| Nothing on a track is a person's | the track goes, and the row with the last of them. Another library that has a file for it keeps it: what was let go here is no deletion by a person, and is not sent as one. Plays that it had from its file's tag and that another file of the audio tells too [pass to that one's track](tracks.md#songs) |
+| Nothing on a track is a person's | the track goes, and the row with the last of them. Another library that has a file for it keeps it: what was let go here is no deletion by a person, and is not sent as one. Plays that it had from its file's tag and that another file of the audio tells too [pass to that one's track](songs.md) |
 | Something is, and the library has another file of the same audio, not one left out | the track refers to that file from now on. Of several, the one that [the rule above](#which-file-is-which) puts first. Where that file's own track has nothing of a person's, it goes, and the one that came is the file's own, with its texts as they were. Else both are on the file. So a person who deletes a spare copy loses no cue, and a file that was moved while its disk was away has its track again |
 | Something is, and there is none | the track stays, its file shown as missing. It can be found by hand, comes back when its audio does, and goes when a person removes it |
 
-Until then all of them stay as missing. One file that can never be read keeps them so, which the application says by the file's name. Before a prepared drive's tracks go, its
+Until then all of them stay as missing. One file that can never be read keeps them so, which the desktop says by the file's name. Before a prepared drive's tracks go, its
 [log](drive.md#the-drives-log-proposed) is read to its end and folded in, as a play in it keeps its track. A log that cannot be lets nothing go.
 
 **A folder that a person takes out of the library** makes its files gone, and the same rule holds: tracks with nothing of theirs go,
-and the others stay as missing and come back when their audio does, under a folder added later too. The folder's own row stays as long as a file's does. The application says first how many of each there are.
+and the others stay as missing and come back when their audio does, under a folder added later too. The folder's own row stays as long as a file's does. The desktop says first how many of each there are.
 To remove those as well is a second act, with a yes of its own.
 
 ### What is a person's
@@ -145,7 +168,7 @@ To remove those as well is a second act, with a yes of its own.
 | A cue, a loop, the grid, [where a bar begins](library.md#what-is-found-in-a-tracks-audio) | when a person set, moved, named or cleared it (`origin`). One they cleared stays cleared. The cue point that a deck left is theirs, but does not count where a rule here or in [tracks.md](tracks.md#the-same-file-met-in-a-second-place) asks whether a track has anything of a person's ([points.md](points.md#on-the-decks)); a grid is made, moved or taken back, and never cleared. A file read again replaces its own and leaves theirs |
 | [The sampler](samplers.md#what-names-one) it names | always: no file says one |
 | A play | always. A count that a file told is not |
-| A place in a list | in a list whose entries a person made or changed, and in a prepare playlist that the library's holder has. Not in one [worked out from a folder](tracks.md#lists), nor in a filter view |
+| A place in a list | in a list whose entries a person made or changed, and in a prepare playlist that the library's holder has. Not in one [worked out from a folder](lists.md), nor in a filter view |
 | The song | when a person put the track there |
 | A note, a tag of their own | always, when the library has them |
 
@@ -170,16 +193,29 @@ keeps its count and its rating too. `quality` is never taken from it: the encodi
 row has the length and time of the converted file, and the source's rate and frames as its mark gives them, so that the row and the mark are equal, as a deck asks. A row's
 version is compared with the file's stamp, and a mark only with another mark, whole.
 
-## A full check
+### A full check
 
-A person asks for it, in the application or in recovery. Every file is opened as if it were new, its audio key made again and compared, so it trusts no time
+A person asks for it, in the desktop or in recovery. Every file is opened as if it were new, its audio key made again and compared, so it trusts no time
 and no length, and takes as long as a first scan. It changes nothing of a person's. A file whose audio turns out to be another than its row's is settled as a changed one. It does not read the whole audio: damage between the three
 pieces is not seen.
 
 One that is stopped goes on where it was: the library's `meta` has the check's number, and each file's row the number of the check that last
 opened it, written with no new `rev`. The next full check goes on with that number until it has ended, and a check after that begins a new one.
 
-## How long
+### Files copied by another program
+
+Finder, or anything else. They have no rows. Until the next scan the player shows them [in their folders](tracks.md#a-drive-with-no-library) and plays
+them, and they are in none of the library's lists. A file copied over another of the same name is seen by its length or its time.
+Many such programs leave a file beginning `._` beside each, which is passed over.
+
+## Limits and budgets
+
+| Limit | Value | Kind |
+|---|---|---|
+| files that a scan holds | 200,000 | a first value |
+| a transaction | 32 files, or 5 s of reading | a first value |
+| files with one shift of their times that are not read | 8 at the least | a first value |
+| a shift | at most 26 hours, in quarters of an hour | follows from the time zones there are |
 
 For a flash drive in the player. **Worked out, none of it measured as a scan**, from [the readings](library.md#8-measured): 65 ms to read a folder,
 20 to 30 ms to reach a place, 19.5 MiB a second.
@@ -196,82 +232,12 @@ For a flash drive in the player. **Worked out, none of it measured as a scan**, 
 Eight files a folder is a guess at how music is kept, and the time for an unchanged drive goes with the folders and not with the
 files. One folder of some thousand files is slower than this by an amount not known.
 
-Measured, on a computer and not on a drive: the application's scan over 50,000 small made files on an external disk took 10 s at first and 0.1 s
-with nothing changed, without audio keys (`zlktr-desktop`, `docs/spec/library.md`).
+Measured, on a computer and not on a drive: the desktop's scan over 50,000 small made files on an external disk took 10 s at first and 0.1 s
+with nothing changed, without audio keys (`zlktr-desktop`, `docs/contracts/folders-and-scan.md`).
 
-## Files the application copies to a drive
+## How it is checked
 
-The application knows the track already, so the drive needs no scan: the file goes over with its time, and the rows are written with it.
-
-| | Step |
-|---|---|
-| 1 | The note, the folders and the bytes, as [a file added to a drive](drive.md#a-tracks-file-added-to-a-drive-proposed) has it |
-| 2 | After the last byte the source's time is set, and then the last sync. Only the bytes and the time are written, no extended attributes, which macOS would put in a second file |
-| 3 | It is checked: the source's length and time are asked again, and must be those of its row when it was opened and now. They are not: the copy is removed by its note, the source is scanned, and the copy made again. Then the copy: its length, and its audio key from three reads that pass over the system's cache. It differs: the file is removed by its note, and the person told. Comparing every byte is a choice, and takes as long again as the copy |
-| | Past the cache on macOS: the pages are let go by `msync` with `MS_INVALIDATE` over a mapping of the file, and then read with `F_NOCACHE`. `F_NOCACHE` alone gave the old bytes (measured on an exFAT disk image, 2027-01-02; no stick is tried). A stick may still answer from a memory of its own |
-| 4 | The file's length and time are asked of the drive. They go into the row, whatever the source's were |
-| 5 | The note is removed and its folder synced |
-| 6 | The rows, for a few files at once: the file, its tracks with their uids, cues, grid, sections and version, the song, and the entries of the lists that were asked for |
-
-| Pulled | On the drive | Then |
-|---|---|---|
-| before 5 | a note, and a file that may be unfinished | the file is removed by [the note's rule](drive.md#a-tracks-file-added-to-a-drive-proposed). It has no row |
-| between 5 and 6 | whole files with no row | the next scan finds them as new. The application that sent them gives them [the tracks they were copied from](tracks.md#the-same-file-met-in-a-second-place). In recovery they get tracks of their own, until that application has the drive again |
-| after 6 | the files and their rows | they are unchanged at the next scan |
-
-So no row is ever without its file. Until step 6 is done the application keeps, in [its own library](tables.md#to-settle-before-the-tables-are-fixed), which files it is putting on which drive. When the drive is back it writes the
-rows of those that arrived whole, known by their paths, lengths and audio, before it scans.
-
-**Taking a file off a drive** leaves a note first too, one that says it is a removal. The drive's log is folded in, then the rows go, then the file, then the note.
-Whoever next holds the library to write it, which a running player never does, finds the note and does what is left, in the same order. The player leaves the note and the file alone. So no file that was taken off comes back as new.
-
-| Where the drive already has that audio | |
-|---|---|
-| in the form that is to be sent | nothing is copied. The tracks sent refer to that file. Its own track goes as it would for [one that comes back](#a-file-that-is-gone) |
-| as it is, and a converted copy is sent | the tracks refer to the converted one from then on. The file they leave gets a track of its own, under the same song, as any copy has |
-
-A converted copy has its own length and its source's time.
-
-### Files copied by another program
-
-Finder, or anything else. They have no rows. Until the next scan the player shows them [in their folders](tracks.md#a-drive-with-no-library) and plays
-them, and they are in none of the library's lists. A file copied over another of the same name is seen by its length or its time.
-Many such programs leave a file beginning `._` beside each, which is passed over.
-
-## A library made on a drive
-
-Decided: on the player this is done in recovery. It is a row of the maintenance menu, and follows a format by itself. In the
-application it is done with the drive in the Mac. The drive's files are kept. The menu, its question and the format are
-`zlktr-xz`'s and `zlktr-tools`'.
-
-| | |
-|---|---|
-| **Mark**, seconds | `.zlktr/` is made, and [`drive.conf`](drive.md#what-a-drive-holds) written whole: the drive's uid, the layout's version and what made it. One that is there and can be read stays as it is. One of a newer layout is refused |
-| **Fill** | the scan above, into an empty library. At its end the [track store](store.md) is written and named and the drive's [log](drive.md#the-drives-log-proposed) made, and only then does the drive have a library to show. So plays are kept on a drive that no computer has seen |
-| Stopped, pulled, or the power lost | the rows that were committed stand. The player browses the drive by folder, and says that its library is not finished. The same row, or the application, goes on from there |
-| On a drive whose library is whole | brings it up to date: the log folded in, the scan, as ever, and a new store |
-| On an empty drive | takes seconds |
-
-What a program that does it is held to, by recovery:
-
-| | |
-|---|---|
-| Given | the socket, and `--expect` with the identity of the drive that the person said yes to, as `zlktr-xz`'s maintenance spec has it. Another drive, or the same one put in again since, is refused. Mark and fill are given one identity, and after a format the one that its last line names, so mark changes nothing that the identity is made of |
-| A full check | is asked for by `--full` |
-| For | a drive that is exFAT. Any other is offered a format instead |
-| Refuses, with nothing changed | a system that is not recovery, by `recovery` on the kernel's command line; the unit's lock held by another; a drive that is mounted already; one that takes no writes |
-| Holds | the unit's lock while it runs |
-| Mounts | the drive itself, from the socket, under `/run/stick/`, after it has worked out the identity. It lets go at its end and when it is stopped, and the supervisor of what is left |
-| Says | the files found, with no total, while it walks; then files done of files, and how many could not be read. In a file that takes long, how much of it is read. A line at most four times a second and at least every 5 s, made by the work and not by a timer, and the same to `/run/zlktr-tools.progress`. A single read that hangs says nothing, and the menu stops a program whose line has not changed for 5 minutes |
-| A read that fails | ends that file: none is asked for twice in a row, as one on a failing stick can take about 3 minutes (worked out) |
-| Told to stop | ends after the read it is at, with what is committed whole |
-| Ends with | 0 done, 1 refused with nothing changed, 2 stopped or failed on the way. A reason has at most 56 characters |
-
-What SQLite and the store's writer add to recovery's image is not measured. The images are 3.9 MB today (`xz-uboot`, `docs/architecture.md`) in slots of 10 MiB.
-
-## Tests, written first
-
-Over made files, a made tree in memory and a database in memory. None reads a person's collection.
+Over made files, a made tree in memory and a database in memory. None reads a person's collection. The tests are written first:
 
 | | |
 |---|---|
@@ -283,9 +249,15 @@ Over made files, a made tree in memory and a database in memory. None reads a pe
 | Gone | "a file is gone only when its folder was read to its end", the scan stopped after each read in turn; "a root away, an empty mount point, a folder that fails: nothing is gone"; "a volume pulled after any listing, and put back before the next: nothing is gone" |
 | Let go | "a track with nothing of a person's goes, with each other thing it stays", one test a kind; "a deleted copy's cues go on with the file that is left"; "nothing goes while a root is away, after one file that failed, or past the most a scan holds"; "a folder taken out and its files added under another keeps every cue"; "a file moved off a disk that was away has one track when it is back"; "a log that is not folded in lets nothing go" |
 | Stopped | "stopped after any read or write, the next scan ends as one never stopped", over a tree where files moved, were renamed and were swapped |
-| Copied | "pulled after any step there is no row without its file"; "a file copied with its rows is unchanged at the next scan, on the Mac's rule and on the player's"; "one pulled before its rows becomes the tracks it came from"; "a source changed while it is copied is not taken"; "a file taken off, pulled after any step, is off" |
-| A library made | "stopped after any write and begun again, the library is the same"; "a whole library is only brought up to date"; "a second drive in the socket is refused" |
 | All of it | "whatever is done to a tree, every track is where a plain model says": changed at random and scanned, with scans stopped, roots away and folders failing, the seed printed |
 
-On the unit, with the owner's leave for the drive: one drive written by the Mac and read by the player, and the other way, each file's
+On the player, one drive written by the Mac and read by the player, and the other way, each file's
 time the same; the first scan and the second of 4,000 made files, timed.
+
+## Open
+
+| Open | Decides it |
+|---|---|
+| How long it takes on a drive: every figure above is worked out | the first scan of a made drive in the player |
+| Whether one drive's times are the same read on the Mac and on the player | one drive written on each and read on the other |
+| The first values | the same |

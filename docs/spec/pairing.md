@@ -108,7 +108,7 @@ its initiator and its confirmation in both directions.
 ### The kinds
 
 2, 4, 5 and 7 are in use. 6 is kept for [a venue's key](venue-key.md), and 8 to 11 for
-[a drive's](device-keys.md#the-exchange); a server answers each of these `malformed`.
+[a drive's](access-key-exchange.md); a server answers each of these `malformed`.
 
 ### What another on the network can do
 

@@ -1,6 +1,6 @@
 //! A list that two machines change: what it had when it was last taken from its primary, so
 //! that what was changed here since is known, put on top of the primary's, and sent to it.
-//! docs/spec/profiles.md, "A tied profile".
+//! docs/spec/list-tie.md.
 const std = @import("std");
 const Uid = @import("../ids.zig").Uid;
 const value = @import("value.zig");

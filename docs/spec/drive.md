@@ -13,12 +13,12 @@ rest. The consumer owns mounting and filesystem operations.
 | `.zlktr/library.db-journal` | SQLite's rollback journal, kept and reused (`PERSIST`), never deleted, so a write creates no file ([schema.md](schema.md#what-a-drives-file-may-hold)) | SQLite |
 | `.zlktr/pack-<nnnn>.zpk` | what can be made again from the audio: waveforms, spectrograms, sample indexes, the jog's artwork, the transients and the grid found. A few packs of bounded size, in [entries](pack.md) that the track store names by pack, offset and length. The bytes are built, and no program writes one yet. **Proposed**: [what they keep to](library.md#6-what-is-kept-beside-the-database) | the desktop; the deck as it fills what is missing, into space already grown |
 | `.zlktr/waveforms-<n>.small` | **proposed**: every track's small waveform, for the browser's rows ([waveform-sizes.md](waveform-sizes.md#the-small-ones-together)) | the desktop |
-| `.zlktr/drive.conf` | proposed, not built: text, as a [configuration file](config-file.md) is: the drive's uid, the layout's version, and the name and build of what prepared it. A folder without it is not a library. With a newer layout the library is refused and the drive browsed by folder | the desktop, or recovery on the player, when it [makes the drive a library](scan.md#a-library-made-on-a-drive) |
+| `.zlktr/drive.conf` | proposed, not built: text, as a [configuration file](config-file.md) is: the drive's uid, the layout's version, and the name and build of what prepared it. A folder without it is not a library. With a newer layout the library is refused and the drive browsed by folder | the desktop, or recovery on the player, when it [makes the drive a library](drive-library.md) |
 | `.zlktr/settings.conf` | decided, not built: `deck.conf`, moved into the folder. The name is proposed | the deck and the desktop. Whether a deck makes the folder on a drive nobody prepared is open ([ui-plan.md](../ui-plan.md), 14) |
 | `.zlktr/`'s track store | proposed: [store.md](store.md) | the desktop, or recovery where it scans the drive |
 | `.zlktr/`'s log | proposed: [below](#the-drives-log-proposed) | the desktop, or recovery where it makes the library, makes it; the deck adds to it |
 | `.zlktr/access.key` | proposed, not built: the drive's key, by which it asks one desktop for its library and this drive's profile there ([device-keys.md](device-keys.md#a-drives-access-key)) | the deck, when a person ties the drive or unties it there |
-| `.zlktr/prepare.list` | its layout is built (`list.file`), no program writes it yet: the drive's prepare playlist ([profiles.md](profiles.md#what-is-on-the-drive)) | the drive's holder, whole |
+| `.zlktr/prepare.list` | its layout is built (`list.file`), no program writes it yet: the drive's prepare playlist ([profile-files.md](profile-files.md)) | the drive's holder, whole |
 | `.zlktr/place.conf` | proposed, not built: where the browser was left, and the selected playlist (the same) | the drive's holder, whole |
 | `.zlktr/samplers.list` | proposed, not built: the samplers of the drive's profile ([samplers.md](samplers.md#where-it-is-kept)) | the drive's holder, whole |
 | `.zlktr/incoming/` | a file being sent, before its `commit`; removed at the next mount if left there ([tree-rest.md](tree-rest.md#files-sent-to-a-library)). It is flat (no directories) and holds at most one file a connection, so the removal is one directory read and a bounded number of unlinks: the deck never walks a drive unasked, and a walk costs about 65 ms a directory on the unit (measured) | the holder, for a sender |
@@ -114,11 +114,11 @@ pull can also leave two files of one name. So nothing of ours is renamed on a dr
 | 2 | A note is written whole into `.zlktr/incoming/`, by the rule above: the path the file is to have, the size it is to have and its first 84 bytes (a page-form file's head and mark, known before it is written), under a name of 16 hex digits |
 | 3 | The path's directories are made where they are missing |
 | 4 | The file is written at its own path, front to back, in pieces (`form_file.Writing` gives them so), and synced after the first piece, so that what is there after a later pull is known for ours; at the end its last modified time set to its source's, synced and closed, and its directory synced |
-| 5 | The note is removed and `incoming/` synced. The file is then the drive's. Only now does a row of the library name it ([scan.md](scan.md#files-the-application-copies-to-a-drive)) |
+| 5 | The note is removed and `incoming/` synced. The file is then the drive's. Only now does a row of the library name it ([drive-copy.md](drive-copy.md)) |
 
 | After a pull, or a write that failed | |
 |---|---|
-| A note of a removal is there | it says so, and has the path, the size and the first bytes too. Whoever next holds the library to write it finishes it, never a running player: the rows, then the file, if it is still the one the note means, then the note ([taking a file off](scan.md#files-the-application-copies-to-a-drive)) |
+| A note of a removal is there | it says so, and has the path, the size and the first bytes too. Whoever next holds the library to write it finishes it, never a running player: the rows, then the file, if it is still the one the note means, then the note ([taking a file off](drive-copy.md)) |
 | A note is there | whoever writes to the drive next, before it adds anything, looks at the note's path. A file there that is empty, or is no larger than the noted size and begins with the noted bytes, is removed; any other is another program's, put there since, and stays. The note is then removed. A path the rule for one refuses (`files.op.wellFormed`), or one that names a directory, removes nothing but the note |
 | The file is whole and its note was not yet removed | it is removed too and is made again. Rare, and simpler than proving that it is whole |
 | A program that knows nothing of notes, or a drive that is read-only | may show the unfinished file. A deck refuses one in the page form by its size against its mark ([audio-form.md](audio-form.md)); another kind is refused where its header counts more audio than there is |
@@ -148,7 +148,7 @@ Open:
 
 It waits for the owner's word. What a deck adds to a drive that has a library: plays. Cues
 would be a further kind ([points.md](points.md#when-it-is-written)), and [the sampler a track names](samplers.md#what-names-one) another. A prepare playlist has [its own
-file](profiles.md#what-is-on-the-drive). It is not called a journal, which is the name of SQLite's own file in the same folder.
+file](profile-files.md). It is not called a journal, which is the name of SQLite's own file in the same folder.
 
 It changes how an answer of the owner's is carried out, and needs the owner's word: [as
 answered](library.md#the-owners-answers), a controller updates the count of what it plays, and the
@@ -172,7 +172,7 @@ play, and nothing tells the desktop when the play ends. So the tag is written la
 
 | | |
 |---|---|
-| Desktop, below | is whichever program holds the library to write it: Desktop, or recovery when it [makes a library or brings one up to date](scan.md#a-library-made-on-a-drive) |
+| Desktop, below | is whichever program holds the library to write it: Desktop, or recovery when it [makes a library or brings one up to date](drive-library.md) |
 | The file | made by Desktop with the library, at its full size, with a number new each time in its name and its header, and named by a row of the database with its number and length. It is written in place, so the row holds no hash. A deck never makes it or grows it, so an append changes no directory entry and takes no space. A drive with no library has none |
 | Its size | 16 MiB proposed: 4,096 appends, about 2,000 plays if none are gathered. It is what a drive holds between two visits to Desktop |
 | An append | begins at the next 4 KiB block after the last good entry, so bytes already synced are not written again; one sync. Entries that wait are gathered into it. The shuttle writes it, after its urgent reads, and only while every playing track that is still being read has more audio in memory than the longest stall allowed for. Entries that wait are lost if the power goes |

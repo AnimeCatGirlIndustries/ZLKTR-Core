@@ -1,5 +1,5 @@
 //! What names a track to another machine: the track where a library knows it, and always the
-//! file it was found in. docs/spec/tracks.md, "A reference to a track".
+//! file it was found in. docs/spec/track-reference.md.
 const std = @import("std");
 const ids = @import("../ids.zig");
 const op = @import("../files/op.zig");

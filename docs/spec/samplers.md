@@ -36,7 +36,7 @@ The name and each place, an empty one too, have an id: 64 random bits, drawn ane
 
 | | |
 |---|---|
-| The file | [a reference](tracks.md#a-reference-to-a-track), as a list's entry has. Its audio's key and rate are always in it. Points that the file's own track has are not used |
+| The file | [a reference](track-reference.md), as a list's entry has. Its audio's key and rate are always in it. Points that the file's own track has are not used |
 | Frames | how long the file is, at the deck's rate, so that the sampler's size is known with the file's drive out. A file is read whole when it is put in, as an MP3's length is not known before |
 | A title | 128 bytes, to show when the file cannot be opened |
 | `start`, `end` | [places](points.md#a-place) in the file, the end after the start by a frame of the deck at least. None means the file's own |
@@ -52,7 +52,7 @@ not one of these) is refused when it is set.
 
 #### Which file is opened
 
-It is [the one rule for a reference](tracks.md#a-reference-to-a-track), with one step more at its end: where none of its steps finds
+It is [the one rule for a reference](track-open.md), with one step more at its end: where none of its steps finds
 a file, the one at the source's path is taken, whatever its length and its audio. A track is refused there, and a sample plays and says so.
 
 | What is opened | |
@@ -69,12 +69,12 @@ In each case the place keeps what it holds. A player or a desktop changes nothin
 
 | | |
 |---|---|
-| One file | `.zlktr/samplers.list` on the profile's drive has the set, as [`prepare.list`](profiles.md#what-is-on-the-drive) has its list: one [record](records.md) with the form's number first, then the XxHash64 of its bytes. It is written whole, so a pull leaves the set as before the change or as after |
-| What it has | a [revision](profiles.md#a-tied-profile) for the set; each sampler; and on a tied drive the revision last taken, and for each sampler the ids last taken and those sent and not answered, with the revision that a make was sent with |
+| One file | `.zlktr/samplers.list` on the profile's drive has the set, as [`prepare.list`](profile-files.md) has its list: one [record](records.md) with the form's number first, then the XxHash64 of its bytes. It is written whole, so a pull leaves the set as before the change or as after |
+| What it has | a [revision](list.md#behaviour) for the set; each sampler; and on a tied drive the revision last taken, and for each sampler the ids last taken and those sent and not answered, with the revision that a make was sent with |
 | The most | 64 samplers and 64 KiB of paths, first values: about 240 KiB in all. What would go past either is refused |
 | A file that cannot be read | no samplers are shown, and that is said. One of a form that is not known is never written over, and every change is refused. One that is damaged is left until a person makes a sampler, or the desktop's set is taken |
 | A drive with no library | has samplers all the same, as it has a prepare playlist |
-| Written when | as [a profile's other files](profiles.md#what-is-on-the-drive): soon after a change, when the drive can take it. An eject waits |
+| Written when | as [a profile's other files](profile-files.md): soon after a change, when the drive can take it. An eject waits |
 | A drive pulled before a change is written | as [its prepare playlist](profiles.md#which-is-chosen): the set stays in memory and can be changed, and what was changed goes on top of the set the drive has when it is back, and is written. So for a drive that is not the chosen one too, for as long as it has something to be written. It is lost when the player is switched off |
 | A drive that cannot be written | a change is refused, and that is said. The samplers play |
 | Files elsewhere | a place may name a file on any drive in the player, or one that a desktop serves. It is ready while that is there, or is in memory already |
@@ -84,7 +84,7 @@ deleted stays on the deck, in memory, until the deck is given another.
 
 ### A tied profile
 
-The set is the desktop's, with a copy on the drive, by [the rule for its lists](profiles.md#a-tied-profile). A desktop keeps a set for each profile that it has, with that profile's lists.
+The set is the desktop's, with a copy on the drive, by [the rule for its lists](tied-profile.md). A desktop keeps a set for each profile that it has, with that profile's lists.
 
 | Edit | Comes twice, or late |
 |---|---|
@@ -101,7 +101,7 @@ The set is the desktop's, with a copy on the drive, by [the rule for its lists](
 | so that there are more than the most | the samplers made here that do not fit are refused, and a place whose path does not fit. They leave the player's set, and the player says how many |
 | so that one sampler is more than a deck can hold | all its places are kept. A deck reads them in their order, and one that does not fit is not ready |
 
-A desktop keeps with the uid of each sampler that was deleted the revision of that, as many as [it does for a list](profiles.md#an-edit). A sampler deleted on the player with the desktop away is one of those last taken that the set no longer has, and so is owed. It comes with [the lists' own steps](profiles.md#in-steps): 2 for a drive alone, 3 for the tie, and 4 for the desktop's edits of a drive in the player.
+A desktop keeps with the uid of each sampler that was deleted the revision of that, as many as [it does for a list](tied-profile.md#limits-and-budgets). A sampler deleted on the player with the desktop away is one of those last taken that the set no longer has, and so is owed. It comes with [the lists' own steps](../plan.md#profiles): 1 for a drive alone, 2 for the tie, and 3 for the desktop's edits of a drive in the player.
 
 ### What names one
 
@@ -126,7 +126,7 @@ A deck's sampler is a holder in [the track cache](track-cache.md), as a deck is.
 | Given up | never while the deck has the sampler, a pull of its drive included. What was not read before a pull is not ready |
 | A deck is given another | the old one's files that are not in use go at once. One that sounds over the track stays until its own sound ends, two at the most, as a deck sounds two. One on the record stays until it is taken off, heard or not, as a hand may hold it still |
 | The most of a deck | 64 MiB, old files included. A file of the new sampler that does not fit beside them waits, and is read when an old one goes. Until then its place is not ready. No sound is cut for it |
-| Always fits | needs 1 to 3 take 22 min 31 s [at their most](track-cache.md#what-is-read-first), and 64 MiB a deck 8 min 27 s: 30 min 58 s of the 33 min 49 s. That is checked when the program is built |
+| Always fits | needs 1 to 3 take 22 min 31 s [at their most](track-needs.md#what-is-read-first), and 64 MiB a deck 8 min 27 s: 30 min 58 s of the 33 min 49 s. That is checked when the program is built |
 | Entries | 22 more than the 12 for tracks: eight places and three old files a deck. All 34 are alike, so a file that is a track's and then only a sample's keeps the one it has |
 
 ## Limits and budgets

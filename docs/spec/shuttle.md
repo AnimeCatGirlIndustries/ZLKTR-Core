@@ -4,7 +4,7 @@ Status: Proposed.
 Source: none yet.
 
 How a player's reads and writes of its drives and of the network are put in one order. Which frames are wanted, and how
-soon, is [the track cache](track-cache.md#what-is-read-first)'s.
+soon, is [the track cache](track-needs.md#what-is-read-first)'s.
 
 ## Implements
 
@@ -22,7 +22,7 @@ None: what a person notices of it is in the definitions of what it reads for, an
 
 - Reads are put in order for each link, and not for each drive. Where both sockets are behind one hub, a read for
   one drive slows a read for the other, and an urgent one holds back what is less urgent on either.
-- The order is by need, as [the track cache](track-cache.md#what-is-read-first) gives it.
+- The order is by need, as [the track cache](track-needs.md#what-is-read-first) gives it.
 - A write stands after the frames that a playing deck is about to reach and a place just jumped to, and before the cue
   points' ranges, the neighbours' and the rest of a track. It is not left until nothing reads
   the drive: while a track fills and its neighbours are read, that time does not come.

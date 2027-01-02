@@ -83,5 +83,5 @@ which no test has. The two programs are run against each other by the umbrella's
 
 | Open | Settled by |
 |---|---|
-| A tree with more than one library: a place would say which it is in, and `qid`, `step` and the root with it | [a player's drives served](profiles.md#the-players-drives-seen-from-the-desktop) |
+| A tree with more than one library: a place would say which it is in, and `qid`, `step` and the root with it | [a player's drives served](drives-served.md#the-players-drives-seen-from-the-desktop) |
 | A test that a file's number has its top bit set | the next change to a program's tree |

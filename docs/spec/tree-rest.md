@@ -26,8 +26,8 @@ None. The definitions are to be written with it
     store                bytes      the tracks' store that the database names now (store.md)
     waveforms.small      bytes      the browser's waveforms that go with it (waveform-sizes.md)
     query                a request  rows, a track, lists, sessions, plays
-    lists/<list>         a value    a list whole, with its revision (profiles.md)
-    lists/edit           a request  an edit of one, and its answer (profiles.md)
+    lists/<list>         a value    a list whole, with its revision (list.md)
+    lists/edit           a request  an edit of one, and its answer (list-edit.md)
     incoming/<name>      bytes      files on their way to this library
 ```
 
@@ -56,7 +56,7 @@ To join [`played`](ctl.md):
 | `commit <library> <name> <hash>` | a file in `incoming/` is whole. Given on the connection that wrote it |
 | `cancel <job>` | |
 | `clock <ms>` | the time of day, from a machine that has a clock: the player dates its session from it |
-| `end` | the player ends [the grant](device-keys.md#what-a-grant-opens) that this session is by |
+| `end` | the player ends [the grant](grant.md) that this session is by |
 
 None plays, cues or moves a deck: transport stays in the DJ's hands at the unit.
 
@@ -73,7 +73,7 @@ A line of text, answered by records.
 | `plays session=<uid>`, `plays track=<uid>` | plays in order, each with its timing |
 
 `hide` is what the DJ [has switched off](tables.md#hiding), and `q` is found as
-[a search on the deck](tracks.md#what-is-typed) finds it. One not UTF-8, or over 64 bytes, is refused.
+[a search on the deck](track-list.md#what-is-typed) finds it. One not UTF-8, or over 64 bytes, is refused.
 
 ## Behaviour
 
