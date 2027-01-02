@@ -29,6 +29,7 @@ pub const max_frame_samples = 1152;
 /// An MP3's facts, from its header. A value.
 pub const Info = struct {
     /// Where the first frame of audio begins: after the encoder's tag's, where there is one.
+    /// The audio key's region begins here, as retagging writes that frame anew.
     audio_offset: u64,
     /// The track's samples, each channel: what was encoded, no more.
     frames: u64,
@@ -102,8 +103,14 @@ pub fn start(source: anytype) Error!Start {
     if (try source.readAt(0, &tag) != tag.len) return error.NotMp3;
     const tagged = std.mem.eql(u8, tag[0..3], "ID3");
     var at: u64 = if (tagged) tags.pastTag(&tag) orelse return error.NotMp3 else 0;
-    if (try headerAt(source, at)) |header| if (try startAt(source, at, header)) |found| return found;
-    if (!tagged) return error.NotMp3;
+    for (1..constants.audio.mp3_front_tags + 1) |passed| {
+        if (try headerAt(source, at)) |header| if (try startAt(source, at, header)) |found| return found;
+        if (!tagged) return error.NotMp3;
+        // a program that did not see the tag there was put its own before it
+        if (passed == constants.audio.mp3_front_tags) break;
+        if (try source.readAt(at, &tag) != tag.len) break;
+        at += tags.pastTag(&tag) orelse break;
+    }
     // some taggers leave zeros, or the end of a longer tag, behind theirs
     const end = at + constants.audio.mp3_looked_over;
     const header = try look(source, &at, end, null) orelse return error.NotMp3;
@@ -275,6 +282,63 @@ pub const Counting = struct {
     }
 };
 
+/// Where a file's audio ends, its first frame of audio being at `first`: the file's end less the tags
+/// there. An ID3v1 tag, an APE tag and an ID3v2 tag with a footer are each taken off once, in
+/// that order, where one lies at the end the one before left. A length that would leave no
+/// audio is no tag's. At most three short reads.
+pub fn endOf(source: anytype, first: u64, file_bytes: u64) error{ReadFailed}!u64 {
+    var end = file_bytes;
+    for ([_]Tail{ .id3v1, .ape, .id3v2 }) |tail| {
+        var b: [32]u8 = undefined;
+        const mark = b[0..tail.markBytes()];
+        if (end -| first < mark.len) continue;
+        // an ID3v1 tag's mark is its first bytes, the others' their last
+        const at = if (tail == .id3v1) end -| id3v1_bytes else end - mark.len;
+        if (try source.readAt(at, mark) != mark.len) return error.ReadFailed;
+        const bytes = tail.bytes(mark) orelse continue;
+        if (bytes < end - first) end -= bytes;
+    }
+    return end;
+}
+
+const id3v1_bytes = 128;
+
+/// A tag at a file's end.
+const Tail = enum {
+    id3v1,
+    ape,
+    id3v2,
+
+    /// How many of its bytes say that it is there and how long it is.
+    fn markBytes(tail: Tail) usize {
+        return switch (tail) {
+            .id3v1 => 3,
+            .ape => 32,
+            .id3v2 => 10,
+        };
+    }
+
+    /// The whole tag's length, or null when `b` is not its mark.
+    fn bytes(tail: Tail, b: []const u8) ?u64 {
+        switch (tail) {
+            .id3v1 => return if (std.mem.eql(u8, b, "TAG")) id3v1_bytes else null,
+            .ape => {
+                if (!std.mem.eql(u8, b[0..8], "APETAGEX")) return null;
+                // the items and this footer; a flag says that a header stands before them
+                const size = std.mem.readInt(u32, b[12..16], .little);
+                if (size < b.len) return null;
+                const headed = std.mem.readInt(u32, b[20..24], .little) >> 31 == 1;
+                return @as(u64, size) + (if (headed) b.len else 0);
+            },
+            .id3v2 => {
+                if (!std.mem.eql(u8, b[0..3], "3DI")) return null;
+                // what lies between its head and this footer, ten bytes each
+                return 10 + @as(u64, tags.syncsafe(b[6..10]) orelse return null) + 10;
+            },
+        }
+    }
+};
+
 /// Read the whole header through `source` (`readAt(offset, buffer) error{ReadFailed}!usize`):
 /// the reads of its start (docs/spec/audio.md, "Limits and budgets"), and for a file whose tag
 /// does not say its length, one a frame to its end.
@@ -384,6 +448,26 @@ test "a first frame with no other after it, or one of another rate, is no MP3" {
     // frames further on are looked for behind an ID3v2 tag alone
     try framesOf(&file, &.{ 9, 9, 9 });
     try testing.expectError(error.NotMp3, parse(Bytes{ .bytes = file.items }));
+}
+
+test "tags one behind the other at the start are passed over, so many and no more" {
+    var file: std.ArrayList(u8) = .empty;
+    defer file.deinit(testing.allocator);
+    // each longer than what is looked over for a first frame behind the last
+    const body = constants.audio.mp3_looked_over;
+    const tag = "ID3\x04\x00\x00" ++ [_]u8{ 0, body >> 14, body >> 7 & 0x7F, body & 0x7F };
+    for (0..constants.audio.mp3_front_tags) |_| {
+        try file.appendSlice(testing.allocator, tag);
+        try file.appendNTimes(testing.allocator, 0x55, body);
+    }
+    const at = file.items.len;
+    try framesOf(&file, &.{ 9, 9 });
+    try testing.expectEqual(counted(at, 2), try parse(Bytes{ .bytes = file.items }));
+    var more: std.ArrayList(u8) = .empty;
+    defer more.deinit(testing.allocator);
+    try more.appendSlice(testing.allocator, file.items[0 .. tag.len + body]);
+    try more.appendSlice(testing.allocator, file.items);
+    try testing.expectError(error.NotMp3, parse(Bytes{ .bytes = more.items }));
 }
 
 test "a tag that does not count its frames is a frame of no audio: the Fraunhofer encoder's, and a Xing tag with no frames, its delay and padding still taken" {

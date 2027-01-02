@@ -4,7 +4,7 @@ place, and what a reader gives.
 
     uv run --no-project python tools/audio_vectors.py src/audio/testdata
 
-Writes headers.txt and pictures.txt there. Every byte is made up: no file from a real
+Writes headers.txt, regions.txt and pictures.txt there. Every byte is made up: no file from a real
 program, no captured sample. A file's audio is absent or a few made-up bytes, since no
 reader here reads it. What each line holds is said in its file's header.
 """
@@ -311,6 +311,61 @@ def headers() -> list[tuple[str, bytes, str]]:
     return v
 
 
+# ---- regions.txt
+
+
+def ape(body: bytes, header: bool) -> bytes:
+    """An APE tag: its footer says the items and itself, and by a flag that a header of 32
+    bytes more stands before them."""
+    size = len(body) + 32
+    flags = (1 << 31) if header else 0
+
+    def end(is_header: bool) -> bytes:
+        return b"APETAGEX" + struct.pack("<IIII", 2000, size, 1, flags | ((1 << 29) if is_header else 0)) + bytes(8)
+
+    return (end(True) if header else b"") + body + end(False)
+
+
+def regions() -> list[tuple[str, bytes, int, int]]:
+    """An MP3's audio is the same bytes whatever tags stand before and after it."""
+    v = []
+    frames = b"".join(frame_header() + bytes([7 * i & 0xFF]) * (frame_facts()[2] - 4) for i in range(3))
+    audio = frames
+    # the encoder's frame is none of it: whoever writes a tag writes that frame anew
+    says = xing_frame(3)
+    v1 = b"TAG" + b"t" * 125
+    apes = {"ape": ape(b"item" * 5, True), "ape_no_header": ape(b"item" * 5, False)}
+    v2 = id3v2(4, b"", footer=True)
+    fronts = {"": b"", "id3_": id3v2(3, id3_frame(3, b"TIT2", b"\x00a title")), "id3_zeros_": id3v2(3, b"") + bytes(700)}
+    backs = {"bare": b"", "v1": v1, "v2": v2, "v2_v1": v2 + v1}
+    for name, a in apes.items():
+        backs |= {name: a, name + "_v1": a + v1, "v2_" + name: v2 + a, "v2_" + name + "_v1": v2 + a + v1}
+    for front, f in fronts.items():
+        for back, b in backs.items():
+            v.append((f"{front}{back}", f + says + audio + b, len(f) + len(says), len(audio)))
+    v.append(("no_encoder_frame", audio, 0, len(audio)))
+    v.append(("no_encoder_frame_v1", audio + v1, 0, len(audio)))
+    for name, other in {"another_count": xing_frame(4), "a_delay": xing_frame(3, b"Info", 15, (576, 1000)), "another_bit_rate": xing_frame(3, kbps_index=11)}.items():
+        v.append((f"encoder_frame_with_{name}", other + audio, len(other), len(audio)))
+    two = id3v2(4, b"") + id3v2(3, id3_frame(3, b"TIT2", b"\x00a title"))
+    v.append(("two_id3_in_front", two + says + audio, len(two) + len(says), len(audio)))
+    v.append(("two_id3_in_front_no_encoder_frame", two + audio, len(two), len(audio)))
+    # each is taken off once, and only at the end the one before it left
+    v.append(("v1_twice", audio + v1 + v1, 0, len(audio) + 128))
+    v.append(("ape_after_v1", audio + v1 + apes["ape"], 0, len(audio) + 128))
+    v.append(("v2_after_ape", audio + apes["ape"] + v2, 0, len(audio) + len(apes["ape"])))
+    # a length that would leave no audio, or that is none, is no tag's
+    whole = len(audio) + 32
+    far = b"APETAGEX" + struct.pack("<IIII", 2000, whole + 1, 1, 0) + bytes(8)
+    v.append(("ape_past_the_first_frame", audio + far, 0, whole))
+    v.append(("ape_of_all_there_is", audio + b"APETAGEX" + struct.pack("<IIII", 2000, whole, 1, 0) + bytes(8), 0, whole))
+    v.append(("ape_shorter_than_its_footer", audio + b"APETAGEX" + struct.pack("<IIII", 2000, 31, 1, 0) + bytes(8), 0, whole))
+    v.append(("ape_header_past_the_first_frame", audio + b"APETAGEX" + struct.pack("<IIII", 2000, whole, 1, 1 << 31) + bytes(8), 0, whole))
+    v.append(("v2_past_the_first_frame", audio + b"3DI\x04\x00\x10" + syncsafe(len(audio)), 0, len(audio) + 10))
+    v.append(("v2_length_not_syncsafe", audio + b"3DI\x04\x00\x10\x00\x00\x00\x80", 0, len(audio) + 10))
+    return v
+
+
 # ---- pictures.txt
 
 
@@ -452,6 +507,12 @@ def main() -> None:
         f.write("#   mp3:offset=,frames=,rate=,skip=\n")
         for name, b, expected in headers():
             f.write(f"{name} {b.hex()} {expected}\n")
+    with open(os.path.join(out, "regions.txt"), "w") as f:
+        f.write("# An MP3 and where its audio lies: the region its audio key is made of. docs/spec/library.md, 1.\n")
+        f.write("# Made by tools/audio_vectors.py, from that text and apart from the Zig code; every byte made up.\n")
+        f.write("# name file(hex) offset length\n")
+        for name, b, offset, length in regions():
+            f.write(f"{name} {b.hex()} {offset} {length}\n")
     with open(os.path.join(out, "pictures.txt"), "w") as f:
         f.write("# A file and the JPEG embedded in it. docs/spec/audio.md.\n")
         f.write("# Made by tools/audio_vectors.py, from that text and apart from the Zig code; every byte made up.\n")

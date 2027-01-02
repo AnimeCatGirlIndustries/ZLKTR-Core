@@ -30,6 +30,9 @@ pub const audio = struct {
     /// Bytes after an MP3's tag its first frame is looked for in: some taggers leave
     /// zeros, or the end of a longer tag, behind theirs. A choice: room for both, and a bound.
     pub const mp3_looked_over = 64 * 1024;
+    /// The most ID3v2 tags one behind the other at an MP3's start that are passed over. A choice: a
+    /// second is seen, more are not expected, and the walk is to have a bound.
+    pub const mp3_front_tags = 4;
     /// Bits in a sample as a word: what a deck's page holds, what a deck's card takes, and
     /// what a file converted for a deck is written at. Full scale is 2^(bits - 1)
     /// (audio/sample.zig).

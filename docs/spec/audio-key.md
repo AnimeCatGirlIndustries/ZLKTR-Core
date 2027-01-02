@@ -4,6 +4,10 @@
 which checked the vectors below with a second implementation written from this text alone.
 Once a drive is written with it, it does not change.
 
+**Its rule is number 1**: the regions, the windows and the hash below. The number is stored wherever keys are: once in a library's database, once in its
+[store](store.md#the-columns), and in each [reference to a track](tracks.md#a-reference-to-a-track). Keys of two rules are never compared. A later rule gets the next number, and every key is then made again.
+No program stores a key yet.
+
 ## What it is
 
 A 64-bit name for a file's audio, whatever the file is called and wherever it lies. It
@@ -14,8 +18,8 @@ libraries that scanned the same file independently.
 |---|---|
 | The audio region | the file's bytes as they lie in it, never decoded audio. Found by whoever parsed the container, and given as an offset and a length |
 | A WAV's, an AIFF's | the samples' bytes that are **present**: where the file is shorter than its chunk states, the length is what is there. A WAV's are its `data` chunk's body. An AIFF's begin after `SSND`'s `offset` and `blockSize` fields and the `offset` bytes they pass over, and run to the chunk's end; those eight bytes and the passed-over bytes are not in the region (core's session, 2026-11-29, closing what the text left open; no vector changed). A file cut short and the same file whole are two keys |
-| A FLAC's | from its first frame to the end of the file. A retag moves the region and never changes it |
-| An MP3's | between its leading and trailing tags; not yet defined exactly (Gaps) |
+| A FLAC's | from its first frame to the end of the file. A retag moves the region and never changes it, as a FLAC's tags stand before its audio. One that a program puts behind it, an ID3v1 mostly, is in the region and makes another key |
+| An MP3's | from its first frame of audio, behind the encoder's own frame, to the file's end less the tags there: [the rule, and what changes a key](library.md#1-when-two-files-hold-the-same-audio) |
 | Hash | XxHash64, seed 0 |
 | Fed, in order | the region's length as a `u64`, little endian; then the windows, in file order |
 | A window | 64 KiB |
@@ -70,5 +74,4 @@ for (bytes) |*b| { x ^= x << 13; x ^= x >> 17; x ^= x << 5; b.* = @truncate(x >>
 | Gap |
 |---|
 | Not checked against real files on the unit's stick. That bears only on where each container's region begins, which is the header readers' |
-| A WAV's, an AIFF's and a FLAC's region is `audio.Header.region` ([audio.md](audio.md)), from the header readers. An MP3's (ID3v2 before, ID3v1 and APE after, a Xing frame) is not defined, and `region` gives none for one; a definition is proposed in audio.md's Open, for the owner |
 | Two files whose audio differs only outside the three windows have one key. Accepted: a key is an identity for matching, checked with the length, not a checksum; a transfer is verified by a hash of the whole file |

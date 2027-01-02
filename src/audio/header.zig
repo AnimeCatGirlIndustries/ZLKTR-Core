@@ -49,13 +49,15 @@ pub const Header = union(enum) {
 
     /// The audio key's region (docs/spec/audio-key.md) in a file of `file_bytes`: a WAV's
     /// or an AIFF's audio bytes that are present; a FLAC's from its first frame to the
-    /// file's end. None for an MP3: its region is not defined yet.
-    pub fn region(header: Header, file_bytes: u64) ?Span {
-        return switch (header) {
-            .pcm => |info| .{ .offset = info.audio_offset, .len = @min(info.audio_bytes, file_bytes -| info.audio_offset) },
-            .flac => |info| .{ .offset = info.audio_offset, .len = file_bytes -| info.audio_offset },
-            .mp3 => null,
+    /// file's end; an MP3's from its first frame of audio to the tags at its end, which are looked
+    /// for through `source` (`readAt`, as `parse`'s) in at most three short reads.
+    pub fn region(header: Header, source: anytype, file_bytes: u64) error{ReadFailed}!Span {
+        const offset, const len = switch (header) {
+            .pcm => |info| .{ info.audio_offset, @min(info.audio_bytes, file_bytes -| info.audio_offset) },
+            .flac => |info| .{ info.audio_offset, file_bytes -| info.audio_offset },
+            .mp3 => |info| .{ info.audio_offset, try mp3.endOf(source, info.audio_offset, file_bytes) -| info.audio_offset },
         };
+        return .{ .offset = offset, .len = len };
     }
 };
 
@@ -141,18 +143,72 @@ test "the accessors read each kind alike" {
     try testing.expectEqual(@as(u64, 44), p.audioOffset());
     const m: Header = .{ .mp3 = .{ .audio_offset = 417, .frames = 1, .rate = 44_100, .skip = 529 } };
     try testing.expectEqual(@as(?u8, null), m.bits());
-    try testing.expectEqual(@as(?Span, null), m.region(1 << 20));
 }
 
 test "a region is the audio's present bytes: a WAV whole and cut short, a FLAC to the file's end" {
+    // neither needs a byte of the file
+    var none: u32 = 0;
+    const unread: Failing = .{ .left = &none };
     const p: Header = .{ .pcm = .{ .audio_offset = 44, .audio_bytes = 4001, .frames = 1000, .rate = 44_100, .depth = .s16, .order = .little } };
     // the chunk's odd byte past the last frame is in it; what follows the chunk is not
-    try testing.expectEqual(Span{ .offset = 44, .len = 4001 }, p.region(44 + 4002 + 100).?);
+    try testing.expectEqual(Span{ .offset = 44, .len = 4001 }, try p.region(unread, 44 + 4002 + 100));
     // a file cut short of what its chunk says is keyed by what it holds
-    try testing.expectEqual(Span{ .offset = 44, .len = 1000 }, p.region(44 + 1000).?);
-    try testing.expectEqual(Span{ .offset = 44, .len = 0 }, p.region(10).?);
+    try testing.expectEqual(Span{ .offset = 44, .len = 1000 }, try p.region(unread, 44 + 1000));
+    try testing.expectEqual(Span{ .offset = 44, .len = 0 }, try p.region(unread, 10));
     const f: Header = .{ .flac = .{ .audio_offset = 8292, .frames = 1, .rate = 44_100, .depth = .s16, .min_block = 4096, .max_block = 4096 } };
-    try testing.expectEqual(Span{ .offset = 8292, .len = 100_000 }, f.region(8292 + 100_000).?);
+    try testing.expectEqual(Span{ .offset = 8292, .len = 100_000 }, try f.region(unread, 8292 + 100_000));
+}
+
+/// A file in memory whose reads are counted.
+const Counted = struct {
+    bytes: []const u8,
+    reads: *u32,
+
+    pub fn readAt(self: Counted, offset: u64, buffer: []u8) error{ReadFailed}!usize {
+        self.reads.* += 1;
+        return (Bytes{ .bytes = self.bytes }).readAt(offset, buffer);
+    }
+};
+
+/// A file in memory that answers `left` reads and no more.
+const Failing = struct {
+    bytes: []const u8 = "",
+    left: *u32,
+
+    pub fn readAt(self: Failing, offset: u64, buffer: []u8) error{ReadFailed}!usize {
+        if (self.left.* == 0) return error.ReadFailed;
+        self.left.* -= 1;
+        return (Bytes{ .bytes = self.bytes }).readAt(offset, buffer);
+    }
+};
+
+test "the region vectors: an MP3's audio is the same bytes whatever tags stand before and after it" {
+    var lines = std.mem.tokenizeScalar(u8, @embedFile("testdata/regions.txt"), '\n');
+    var count: usize = 0;
+    var file: [4096]u8 = undefined;
+    while (lines.next()) |line| {
+        if (line[0] == '#') continue;
+        var fields = std.mem.tokenizeScalar(u8, line, ' ');
+        const name = fields.next().?;
+        const bytes = try std.fmt.hexToBytes(&file, fields.next().?);
+        const expected: Span = .{ .offset = try std.fmt.parseInt(u64, fields.next().?, 10), .len = try std.fmt.parseInt(u64, fields.next().?, 10) };
+        var reads: u32 = 0;
+        const source: Counted = .{ .bytes = bytes, .reads = &reads };
+        const header = try parse(source, bytes.len);
+        reads = 0;
+        testing.expectEqual(expected, try header.region(source, bytes.len)) catch |e| {
+            std.debug.print("vector {s}\n", .{name});
+            return e;
+        };
+        try testing.expect(reads <= 3);
+        // whichever read is not answered, there is no region, and never another
+        for (0..reads) |answered| {
+            var left: u32 = @intCast(answered);
+            try testing.expectError(error.ReadFailed, header.region(Failing{ .bytes = bytes, .left = &left }, bytes.len));
+        }
+        count += 1;
+    }
+    try testing.expectEqual(@as(usize, 52), count);
 }
 
 /// A header written as the vectors write it.
@@ -165,15 +221,6 @@ fn written(header: Header, out: []u8) ![]const u8 {
 }
 
 test "a header's reads are as many as docs/spec/audio.md says" {
-    const Counted = struct {
-        bytes: []const u8,
-        reads: *u32,
-
-        pub fn readAt(self: @This(), offset: u64, buffer: []u8) error{ReadFailed}!usize {
-            self.reads.* += 1;
-            return (Bytes{ .bytes = self.bytes }).readAt(offset, buffer);
-        }
-    };
     const id3 = "ID3\x04\x00\x00\x00\x00\x00\x05hello";
     const frame = "\xFF\xFB\x90\x00" ++ @as([413]u8, @splat(0));
     const xing = "\xFF\xFB\x90\x00" ++ @as([32]u8, @splat(0)) ++ "Xing\x00\x00\x00\x01\x00\x00\x00\x14" ++ @as([369]u8, @splat(0));
@@ -185,7 +232,8 @@ test "a header's reads are as many as docs/spec/audio.md says" {
         .{ frame ++ frame, 7 },
         .{ id3 ++ xing ++ frame, 6 },
         .{ id3 ++ frame ++ frame, 8 },
-        .{ id3 ++ gap ++ xing ++ frame, 10 },
+        .{ id3 ++ gap ++ xing ++ frame, 11 },
+        .{ id3 ++ id3 ++ xing ++ frame, 8 },
     }) |case| {
         var reads: u32 = 0;
         _ = try start(Counted{ .bytes = case[0], .reads = &reads }, case[0].len);
