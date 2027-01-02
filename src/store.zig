@@ -82,7 +82,7 @@ pub const Column = enum {
         };
     }
 
-    fn of(field: tags.Field) Column {
+    pub fn of(field: tags.Field) Column {
         return switch (field) {
             inline else => |is| @field(Column, @tagName(is)),
         };
@@ -96,12 +96,14 @@ pub const PackPlace = struct {
     pack: u16,
     at: u32,
 
-    fn value(self: PackPlace) u64 {
+    /// As a store and a library's database keep it.
+    pub fn value(self: PackPlace) u64 {
         std.debug.assert(good(self.pack, self.at));
         return @as(u64, self.pack) << 32 | self.at;
     }
 
-    fn from(stored: u64) ?PackPlace {
+    /// Null for a place that no pack has.
+    pub fn from(stored: u64) ?PackPlace {
         const at: u32 = @truncate(stored);
         if (!good(stored >> 32, at)) return null;
         return .{ .pack = @intCast(stored >> 32), .at = at };

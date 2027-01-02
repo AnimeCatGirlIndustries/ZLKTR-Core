@@ -220,6 +220,23 @@ pub const arrow = struct {
     pub const rows_most = 1 << 24;
 };
 
+/// The library's database. docs/spec/schema.md, "The trial".
+pub const schema = struct {
+    /// SQLite's `application_id`: "ZLKT".
+    pub const application_id = 0x5A4C4B54;
+    /// SQLite's `user_version`. A trial's are from 1,000,001 on, so that no library whose
+    /// tables were approved is ever taken for one.
+    pub const version = 1_000_001;
+    pub const page_bytes = 4096;
+    /// None: a drive's free pages stay inside its file.
+    pub const auto_vacuum = 0;
+    /// The rollback journal a connection keeps, in bytes (`journal_size_limit`). A guess.
+    pub const journal_limit_bytes = 4 * 1024 * 1024;
+    /// The bytes in which a store is written, and the seed of the XxHash64 of its file.
+    pub const write_bytes = 1024 * 1024;
+    pub const store_seed = 0;
+};
+
 /// A library's tracks as one Arrow file (store.zig). docs/spec/store.md.
 pub const store = struct {
     /// What its columns are and mean. Another form is never read, and a store is made anew.
@@ -244,6 +261,18 @@ pub const pack = struct {
     /// A pack's most bytes, and the step by which its file grows. First values.
     pub const pack_bytes = 1024 * 1024 * 1024;
     pub const grow_bytes = 16 * 1024 * 1024;
+    /// XxHash64's seed.
+    pub const seed = 0;
+};
+
+/// The small waveforms of a library in one file (small.zig). docs/spec/waveform-sizes.md.
+pub const small = struct {
+    pub const mark = "zlks".*;
+    pub const form = 1;
+    /// The step by which the file grows, in bytes.
+    pub const grow_bytes = 1024 * 1024;
+    /// A track's number in the file is below it: a library's most tracks.
+    pub const places_most = arrow.rows_most;
     /// XxHash64's seed.
     pub const seed = 0;
 };
