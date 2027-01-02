@@ -33,12 +33,13 @@ decide, are in [the plan](../ui-plan.md).
 | `search` | the browser with its search field selected. Nothing until the library's search exists |
 | `profile` | asks for the profile of that number: in essence a drive, with its own prepare playlist, selected playlist, place in the folders and view. The number is its socket's |
 | `profile_next` | asks for the next profile there is, by number, round: [which that is](profiles.md#the-keys) |
-| `increase`, `decrease` | change the selected row's value a step; nothing on a place with no value |
+| `increase`, `decrease` | change the selected row's value a step; nothing on a place with no value. A held key's repeats ask them again, as they do a move |
 | `details` | asks for the chosen row's own page, where [it has one](#pages-that-are-not-files) |
 | `waveform` | with the decks alone, the lanes' waveform or their spectrogram, whichever they do not show: [what a lane shows](#what-a-lane-shows). Nothing with anything over the decks |
 | `keyboard` | puts the on-screen keyboard up or down for the focused text field, whatever its setting |
 | `standby` | what [standby](../../../docs/specs/system/standby.md) is asked by |
-| `source_network`, `prepare_add`, `prepare_show`, `time_mode`, `pair` | named for the controls that will ask them. What each does is the design's [table of controls](../../../docs/design/interaction.md) |
+| `source_network`, `prepare_add`, `prepare_show`, `time_mode` | named for the controls that will ask them. What each does is the design's [table of controls](../../../docs/design/interaction.md) |
+| `pair` | a code asked for, as the menu's PAIR does. What will ask it is not stated |
 | a deck's controls ([control.md](control.md)): a deck, a control, its level or value | leave the step as a `deck` effect for that deck's ring, in order with the rest. A key that is a repeat is dropped where it asks a deck's action, as the deck owns its holds |
 
 ### Keys
@@ -108,7 +109,7 @@ A player's screen is drawn from the model today. To come:
 
 | Across a boundary | |
 |---|---|
-| A frame | one call builds the draw list from the published model and the decks' views into the caller's buffer, at most `ui.frame_most_bytes`, and returns without waiting. The list has a stated byte form. A slice is borrowed only inside that call. How a desktop asks for less is [open](draw-reference.md#open) |
+| A frame | one call builds the draw list from the published model and the decks' views into the caller's buffer, at most `ui.frame_most_bytes`, which is the draw list's bound, and returns without waiting. The list has a stated byte form. A slice is borrowed only inside that call. How a desktop asks for less is [open](draw-reference.md#open) |
 | A list's rows | copied out as a window: the first row, a count, rows of a fixed size, the page's generation. On a player the display reads them in place |
 | A system's control | holds no interface state: what it shows is the model's, and what a hand does to it is an input |
 
@@ -181,7 +182,7 @@ the model, beside what it says today:
 | Fact | Is |
 |---|---|
 | Whether its rows are files | on a page whose rows are not, `load_first` and `load_second` do nothing |
-| The row it is met at | the first, unless it says another. `ui.listed` then takes the scene, for the rows it has in sight |
+| The row it is met at | the first, unless it says another. The browser put up again starts at that row too. `ui.listed` then takes the scene, for the rows it has in sight |
 | The generation its rows came afresh at | its own, where no earlier page's rows are in it. Where the model's page is of that generation or a later one, this is the same page **read again**: the row chosen stays chosen, by its number, and the scroll and the mark stay. Else it is met afresh. So its holder keeps each row's place while the page is up: a new row goes at the end, and one that went stays, says so and takes nothing. A page that cannot keep them, and one whose rows a press must not carry over to, as from a row that says it waits to the digits two people compare, says its own generation. One that is not ready, or has fewer rows than the last, is met afresh whatever it says |
 | Which rows have a page of their own | a bit a row, for `details` |
 | Which cells each row has at its right | at most three, each a bit a row, in place of the one EJECT: USE, MORE and EJECT. Each is a kind of target of its own, as `browser_row_end` is, so that its number stays the row's from the top. A word there that takes no press is no cell |
@@ -216,8 +217,6 @@ source. It is not a panel and never holds the focus.
 
 In every mode `back` takes it down with the field still focused, the `keyboard` action and
 a mark at the field's end put it up or down, and the field losing the focus takes it down.
-
-So an asking that names any generation from the one that its page's rows came afresh at is done by the holder, and the browser put up again starts at the row that its page is met at.
 
 ## Limits and budgets
 

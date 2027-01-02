@@ -4,11 +4,15 @@ Status: Built.
 Source: `src/ui/model.zig` (`progressed`, `progressTakes`), `src/ui/target.zig` (`Showing.Progress`), `src/scene/progress.zig`.
 
 A tool's progress, in the menu's place. What it shows is [the design's](../../../docs/design/screens/progress.md), and every word but its button's the caller's. A player has none: the
-maintenance program is what it is for.
+maintenance program is what it is for, and does not show one yet.
 
 ## Implements
 
-None.
+| Definition | Here |
+|---|---|
+| spec:library/views-and-selection#behind-a-box, spec:library/views-and-selection#in-a-box | it covers all else, and has the one button |
+| spec:library/views-and-selection#back-one | `back` does nothing to one that runs, and leaves one that has ended |
+| spec:library/views-and-selection#moved-by-else | no mark as it comes, and none after each change |
 
 ## Interfaces
 
@@ -22,7 +26,9 @@ The model knows no tool, only which button there is. The caller says that by `ui
 | `stopping` | none: its word in the button's place takes nothing |
 | `ended` | BACK TO THE MENU, which leaves the effect `read`, as `back` does |
 
-`ui.progressTakes(changed, at)` says whether its button takes a press at a time. The caller gives the scene what it says at a frame's, so the button looks as it takes.
+`Model.progress` is what the caller last said, `progress_at` when that last changed, and `progress_marked` whether the mark shows on its button.
+
+`ui.progressTakes(changed, at)` says whether its button takes a press at a time, from `progress_at`. The caller gives the scene what it says at a frame's, so the button looks as it takes.
 
 ## Behaviour
 

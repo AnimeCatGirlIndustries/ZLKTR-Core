@@ -3,8 +3,8 @@
 Status: Built.
 Source: `src/ui.zig`, `src/ui/`.
 
-One model of everything on a screen that is not a deck's own state, one function that changes it, and what it leaves to be done. Every program
-runs the same model with the same inputs, and supplies its devices and its display. What a person can do with it is in
+One model of everything on a screen that is not a deck's own state, one function that changes it, and what it leaves to be done. It is made for every
+program alike, each of which supplies its devices and its display. ZLKTR-XZ's is the one that runs it today. What a person can do with it is in
 [views and the selection](../../../docs/specs/library/views-and-selection.md).
 
 | Page | Has |
@@ -23,7 +23,7 @@ runs the same model with the same inputs, and supplies its devices and its displ
 | spec:library/views-and-selection#ring-of-views, spec:library/views-and-selection#page-moves, spec:library/views-and-selection#back-one, spec:library/views-and-selection#back-on-decks | [the actions](#actions) |
 | spec:library/views-and-selection#repeats | [the keys](#keys) |
 | spec:library/views-and-selection#menu-is-home | [a program with no decks](#a-program-with-no-decks) |
-| spec:conventions#let-go-missed | a source that goes silent: [holds](#holds) |
+| spec:conventions#down-at-first-is-no-press "A control found already down when it is first read is not a press" | [holds](#holds) |
 
 ## Interfaces
 
@@ -45,7 +45,7 @@ What the caller hands in by name, since it is too large for a ring, or is a valu
 
 | Call | Tells the model |
 |---|---|
-| `listed` | a page of the browser: its generation, its count, whether it can be chosen from, which rows open or eject, a bit a row, and whether there is a page above, before and after. Never its rows |
+| `listed` | a page of the browser: its generation, its count, whether it can be chosen from, whether it is inside a source, which rows open or eject, a bit a row, and whether there is a page above, before and after. Never its rows |
 | `refused` | that a page which was asked for could not be asked |
 | `browsed` | that a row of the menu put up the browser |
 | `paired` | whether a pairing code stands, and when the last one ended |
@@ -115,7 +115,8 @@ An input is `ui.input_bytes` long, every byte of it written, so that it crosses 
 | `ejecting` | each source's [hold](#holds) for its eject: when its control went down, and 0 while none is running |
 | `leaving` | the [hold](#holds) of `back`: when it went down and asked for the folder above, and 0 while none is running |
 | `no_decks` | the program has [no decks](#a-program-with-no-decks), which it says once, before the first input |
-| `question`, `progress` | [question.md](question.md), [progress.md](progress.md) |
+| `question` | [question.md](question.md) |
+| `progress`, `progress_at`, `progress_marked` | [progress.md](progress.md#interfaces) |
 | `focus` | [the selection](selection.md#interfaces) |
 
 ### Effects
@@ -143,7 +144,7 @@ At most `ui.effects_most` an input. No input makes more: one that did stops at t
 | Fed by messages | something that happened reaches the step as an input, in the order it happened. Something that stands is read from the value its one holder publishes, when that value's generation moved, and handed in by its call. Nothing else is looked at |
 | Says, never does | the step reads no clock, device or file. What must be done leaves as effects |
 | Shown from the model | a screen, a light and the selection's mark are functions of the model and of what the decks publish. No display keeps interface state |
-| Fixed | a model, an input and an effect are `extern` structs of fixed size, each tag an integer of stated width, with no pointer and no padding. One crosses a thread through [a published value](realtime.md) or a ring as it is |
+| Fixed | a model, an input and an effect are `extern` structs of fixed size, each tag an integer of stated width, with no pointer and no padding, and an optional value is the value and a flag beside it. One crosses a thread through [a published value](realtime.md) or a ring as it is |
 | One clock | every time in the model is one that a caller gave, all on the caller's monotonic clock. So a test gives the times it likes, and none waits |
 | A control and a key are one action | the step turns a bound key into the action that a control sends, and handles both in one place. A program sends which key it was, and knows no binding |
 | Motion never reaches a deck | it moves the selection and nothing else. What a press means for a deck leaves as that deck's effect |
@@ -162,9 +163,9 @@ At most `ui.effects_most` an input. No input makes more: one that did stops at t
 | `section_next`, `section_previous` | move to the next section of the view that is up, or the one before, as the secondary button does |
 | `view_next`, `view_previous` | put up the next of the three views, the browser, the decks and the menu, a ring in that order, left to right. Under the pairing box these, `home`, `menu`, `browser`, `source_first` and `source_second` change the view beneath it |
 | `page_next`, `page_previous` | in the browser the folder's next page or its last, asked of its holder, and nothing under the pairing box; in the menu the selection moved by as many rows as are in sight; nothing with the decks alone |
-| `back` | [kept down](#holds) for `constants.ui.back_hold_ms` after a press that asked for the folder above, the browser's first page, the sources. At the press, one step back, the first of these that applies: a pairing code that stands given up, as its CANCEL does; the panel the selection is on put away; in the browser the folder above, and on its first page the browser closed as its CLOSE does; the menu closed. Nothing while the pairing box says why a code ended, which goes by itself. Before all of these: a question's CANCEL, and the way out of a progress that has ended |
+| `back` | [kept up](#holds) for `constants.ui.back_hold_ms` after a press that asked for the folder above, the browser's first page, the sources. At the press, one step back, the first of these that applies: a pairing code that stands given up, as its CANCEL does; the panel the selection is on put away; in the browser the folder above, and on its first page the browser closed as its CLOSE does; the menu closed. Nothing while the pairing box says why a code ended, which goes by itself. Before all of these: a question's CANCEL, and the way out of a progress that has ended |
 | `home` | the decks, whatever is over them; with the decks alone, nothing. In [a program with no decks](#a-program-with-no-decks) the menu, whatever is over it |
-| `eject_first`, `eject_second` | [kept down](#holds) for `constants.ui.eject_hold_ms`, the first or the second source's drive is let go, as the browser's EJECT does, whatever is in sight: under a box and a progress too, since it acts on nothing that they cover. A press that is shorter does nothing |
+| `eject_first`, `eject_second` | [kept up](#holds) for `constants.ui.eject_hold_ms`, the first or the second source's drive is let go, as the browser's EJECT does, whatever is in sight: under a box and a progress too, since it acts on nothing that they cover. A press that is shorter does nothing |
 | `source_first`, `source_second` | the browser put up on the first or the second source, at its first level, or at the sources where that one is not there; with the browser up already, the same. Nothing while a page is awaited, under a question and a progress, and with no decks |
 
 ### Keys
@@ -238,8 +239,8 @@ sources and the two keys of the views do nothing, and no place is a deck's. A br
 | a menu's tabs | 8 (`ui.menu_tabs_most`) | a choice |
 | effects an input | 16 (`ui.effects_most`) | a choice |
 | between two motions sent for motion alone | 16 ms (`ui.motion_ms`), a panel's refresh | a first value |
-| a source's eject is kept up | 2 s (`ui.eject_hold_ms`) | a choice |
-| `back` is kept down for the first page | 1 s (`ui.back_hold_ms`) | a first value |
+| a source's eject is kept up | 2 s (`ui.eject_hold_ms`) | the manual's |
+| `back` is kept up for the first page | 1 s (`ui.back_hold_ms`) | a first value |
 | a step | constant work, no memory taken | |
 
 ## How it is checked
@@ -250,8 +251,9 @@ Core's tests, on a host and for a 32-bit target:
 - each input is the bytes its table states, and each action and key its number (`src/ui/input.zig`)
 - each key of the table leaves what its action leaves, and a key outside it, or with another modifier, nothing; a repeat moves and does nothing else
 - with no decks nothing closes the menu, and no place is a deck's
-- a source's eject kept down leaves its effect once, at its time and not before, whatever is in sight; let go sooner it leaves none, and told late it still acts
-- `back` kept down asks for the first page once, after the folder above has come
+- a source's eject kept up leaves its effect once, at its time and not before, whatever is in sight; let go sooner it leaves none, and told late it still acts
+- `back` kept up asks for the first page once, after the folder above has come
+- a tick leaves the mark and a roll begun as they were
 - when it is compiled: the sizes, each field's offset, and no byte of padding
 
 On a player, zlktr-xz's tests of its controls thread and its areas in the emulator: the controls through the step to what its screen is told, and a pointing device's
@@ -261,5 +263,6 @@ reports a millisecond apart through to what the step is given.
 
 | Open | Decides it |
 |---|---|
-| The keys that no rule names, and those of a Mac ([ui-rest.md](ui-rest.md#keys)) | the owner |
+| The rows of the keys but for those of the views, the objects, `back` and `home` are first values, and so are a Mac's ([ui-rest.md](ui-rest.md#keys)) | the owner ([the plan](../ui-plan.md#decisions-for-the-owner), decision 11) |
+| A source that goes silent ends a hold with no act, where a deck's control is taken as [kept up until it is read again](../../../docs/specs/conventions.md). The definitions do not say the first yet | that rule, with the controls that have such a hold |
 | A number from outside the library has no checked way in: an input whose tag is out of range, or a page of more than `browser.rows_most` rows, is a caller's fault | a checked entry from bytes, with the first caller that is not Zig |

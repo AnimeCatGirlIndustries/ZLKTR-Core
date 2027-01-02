@@ -25,7 +25,7 @@ One thing on the screen is selected, and a press acts on it, whichever device mo
 | `scene.targets.at` | the target at a place, from a `Showing`, by the boxes the scene draws. What is drawn last is found first: a progress, a deck's panel, a question's box, the pairing box, then the browser or the menu |
 | `scene.targets.boxOf` | a target's box |
 | `Model.focus` | the target an input last put the selection on, whether an input showed its mark, the counts of a pointing device's motion that have not yet made a step, and the secondary button held |
-| `ui.focused(model, at)` | the target that the mark is on at a time, or none. A player gives it the time it publishes at |
+| `ui.focused(S, model, at)` | the target that the mark is on at a time, or none. A player gives it the time it publishes at |
 
 | Way in | Becomes |
 |---|---|
@@ -36,13 +36,13 @@ One thing on the screen is selected, and a press acts on it, whichever device mo
 
 ### Where it stands
 
-It is found from `focus` and from what is over the decks, each time it is asked for. So nothing has to be told when a panel, a page or a box comes or goes.
+It is found from `focus` and from what is over the decks, each time it is asked for. So what goes by time alone, a panel or a box that said why it ended, moves it with no input.
 
 | With | It is on |
 |---|---|
 | the menu | a row of its tab, any of them, also one that only says something; nowhere on a tab with no rows |
 | the browser | its chosen row, that row's right end where it ejects a stick, or a button. Nowhere on a page with no row to choose: one asked for, being read, not read, or empty. A page that is met at its first row has it on that row, whatever part of the last page's row it was on |
-| the decks alone | a deck's block, or a part of its panel while the panel is whole. The block again when the panel goes |
+| the decks alone | a deck's block, or a part of its panel while the panel is whole. The block again when the panel goes. A deck that is moved to is met at its block, or at the first part of its panel while that is whole |
 | a pairing code that stands | the box's CANCEL. Nowhere while the box says why a code ended |
 | [a question](question.md) | one of its two buttons, and nowhere while it says why it ended |
 | [a progress](progress.md) | the button there is, or nowhere |
@@ -58,7 +58,7 @@ Under a box the place in the view beneath is kept, and is where it stands when t
 | `next` and a wheel | along the list it is in, by the value or the notches, held at its ends. From a button of the browser along its page, staying on the button where the page has no row to choose. With the decks alone nothing is moved, no mark is shown and no panel is kept up |
 | a motion | `motion_step` counts along an axis are one place that way, and clear what the other axis had, so a roll that drifts does not wander. At most `motion_steps_most` places an input; what a longer motion has beyond them is dropped. Any input but a motion and a tick clears both axes, so a roll goes on from wherever a key, a turn or a touch put the selection |
 | the secondary button | between the sections of the view that is up. Clicked, to the next; held, a sideways roll of `motion_step` counts goes to the one on that side, once a hold, and letting go is then no click. Under a box or a progress nothing moves, and a press that began there is spent: it moves nothing after that has gone. The middle button does nothing |
-| a touch's press | there, where the view that is up has that target: on a row of the menu, on a deck's block or a part with the decks alone, and on the chosen row for a press anywhere on the browser. Any other press leaves it where it was |
+| a touch's press | there, where the view that is up has that target: on a row of the menu, on a deck's block or a part with the decks alone, and on the chosen row for a press anywhere on the browser. A press on a tab puts it on that tab's first row, and CLOSE on the first place of the view that it shows. Any other press leaves it where it was |
 
 From nowhere on a browser's page, a move puts it on the first button, and `object_previous` on the last.
 
@@ -83,7 +83,7 @@ It shows where a turn in the menu or the browser, a push, a key that moves, a ro
 | Limit | Value | Kind |
 |---|---|---|
 | counts of motion for a place | 24 (`ui.motion_step`) | a first value |
-| places a motion | 8 (`ui.motion_steps_most`) | a first value |
+| places a motion | 8 (`ui.motion_steps_most`) | a choice |
 | a move | looks at a panel's nine parts at the most | follows |
 
 ## How it is checked
@@ -91,7 +91,7 @@ It shows where a turn in the menu or the browser, a push, a key that moves, a ro
 Core's tests, in `src/ui/model.zig`:
 
 - the selection pressed leaves what a touch's press on that target leaves, the same model but for the selection and the same effects, but for the browser's chosen row
-- the first turn, push, roll or click after a touch, or after something else moved the selection, shows the mark and does nothing else, but to another of the menu's tabs
+- the first turn in the menu or the browser, push, roll or click after a touch, or after something else moved the selection, shows the mark and does nothing else, but to another of the menu's tabs
 - a roll down a panel stays in its column from wherever the selection was put, and what a roll had begun is gone after any other input but a tick
 - a walk by objects, on and back, goes through every place of each view once and round, both decks' panels whole among them
 

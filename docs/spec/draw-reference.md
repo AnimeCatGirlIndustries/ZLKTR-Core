@@ -54,7 +54,7 @@ it.
 
 - The tests in `src/draw/reference.zig`: each rule, with every expected pixel written out and worked by hand, none made by a call of the painter,
   of `text.place` or of another painter. But for a ring: eight of its pixels are, its cover is held by [its own vectors](draw.md#how-it-is-checked), and that it
-  is in the middle of a wide or a tall rectangle is judged against the painter's picture of the square alone.
+  is in the middle of a wide or a tall rectangle and is cut at the picture's edge is judged against the painter's picture of the whole square alone.
 
 ## Open
 
