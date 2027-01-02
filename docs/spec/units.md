@@ -65,10 +65,9 @@ Vectors: `src/testdata/tempo.txt`, made by `tools/tempo_vectors.py` with exact f
 
 Nothing that plays or syncs goes through `MicroBpm`.
 
-Proposed: a clock on a device's monotonic clock has its own tempo type, nanoseconds a
-beat, and a measured frame length that relates it to `BeatFrames`; both come with that
-work. The fit that measures an audio clock keeps its float inside its own thread, and a
-clock's tempo is never made from a `MicroBpm`.
+A machine's own clocks are on its audio clock, so their tempo is a `BeatFrames`, and the
+line that takes a time to a frame is measured ([timing.md](timing.md)). A clock's tempo is
+never made from a `MicroBpm`.
 
 **To change** (decided 2026-11-22): `BeatFrames` becomes a type of its own, since it is
 a `u64` in 32.32 and a count of frames passed for it is wrong by a factor of 2^32;

@@ -31,6 +31,7 @@
 //!   scene       the screen as data: a frame's draw list from a model of plain fields
 //!   jog         a turntable's platter read from a jog, and the platter's state machine
 //!   deck        a deck's model: its state, what it is sent, an event applied, a block's step
+//!   timing      musical time: a time signature, a clock as a value, and the audio clock against the processor's
 //!   sortkey     text folded so that bytes order it
 //!   import      a music file's facts, read for a list of tracks
 //!   control     what a deck's controls mean: catch-up, a key held, a tempo slider, vinyl times
@@ -67,6 +68,7 @@ pub const draw = @import("draw.zig");
 pub const scene = @import("scene.zig");
 pub const jog = @import("jog.zig");
 pub const deck = @import("deck.zig");
+pub const timing = @import("timing.zig");
 pub const sortkey = @import("sortkey.zig");
 pub const control = @import("control.zig");
 pub const ui = @import("ui.zig");
@@ -103,6 +105,7 @@ test {
     _ = scene;
     _ = jog;
     _ = deck;
+    _ = timing;
     _ = sortkey;
     _ = control;
     _ = ui;

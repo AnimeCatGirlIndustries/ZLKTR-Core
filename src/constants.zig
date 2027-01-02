@@ -113,6 +113,15 @@ pub const tempo = struct {
     pub const max_bpm = 999;
 };
 
+/// A time signature, as a grid's section stores it.
+pub const signature = struct {
+    /// The most units in a bar, and the shortest note a unit is.
+    pub const max_count = 32;
+    pub const max_unit = 32;
+    /// The most groups a bar is felt in.
+    pub const max_groups = 8;
+};
+
 /// Waveforms, as the analysis file stores them.
 pub const waveform = struct {
     /// Bytes in one column: a peak and three band levels.

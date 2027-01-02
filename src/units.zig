@@ -25,6 +25,13 @@ pub fn framesAt(frames: Frames, from_hz: u32, to_hz: u32) Frames {
     return std.math.lossyCast(Frames, (2 * num + from_hz) / (2 * @as(u128, from_hz)));
 }
 
+/// `num / den` to the nearest whole number, a half away from 0: the same size for a number
+/// and its negative. `den` is above 0.
+pub fn divNearest(num: i128, den: i128) i128 {
+    const half = @divTrunc(den, 2);
+    return if (num >= 0) @divTrunc(num + half, den) else -@divTrunc(-num + half, den);
+}
+
 // ---------------------------------------------------------------------------------------
 // Bytes
 

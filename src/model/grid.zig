@@ -93,21 +93,14 @@ pub const Anchors = struct {
         const s = self.byFrame(frame);
         const t = self.byBeat(self.beatAt(frame) +| by);
         const from = self.segment(s);
-        const landed: i128 = if (s == t) @as(i128, frame) + divNearest(@as(i128, by) * from.den, from.num) else across: {
+        const landed: i128 = if (s == t) @as(i128, frame) + units.divNearest(@as(i128, by) * from.den, from.num) else across: {
             const to = self.segment(t);
             const fine = 16;
-            const part = divNearest(((@as(i128, frame) - from.frame) * from.num) << fine, from.den);
+            const part = units.divNearest(((@as(i128, frame) - from.frame) * from.num) << fine, from.den);
             const on = ((@as(i128, from.beats()) - to.beats() + by) << fine) + part;
-            break :across to.frame + divNearest(on * to.den, to.num << fine);
+            break :across to.frame + units.divNearest(on * to.den, to.num << fine);
         };
         return if (landed < 0) null else std.math.lossyCast(Frames, landed);
-    }
-
-    /// `num / den` to the nearest whole number, a half away from 0: the same size for a
-    /// number and its negative. `den` is above 0.
-    fn divNearest(num: i128, den: i128) i128 {
-        const half = @divTrunc(den, 2);
-        return if (num >= 0) @divTrunc(num + half, den) else -@divTrunc(-num + half, den);
     }
 
     /// The tempo in force at a frame.
