@@ -61,7 +61,7 @@ thread and to its terms on drives and writes:
 | A local library has its own open, beside the drive's: `WAL`, `synchronous=NORMAL`, `foreign_keys=ON` | one way to open each kind of library; a caller sets none of these itself |
 | Open checks `application_id` and `user_version` and refuses an unknown version by name (`unknown_schema`) | the deck never migrates |
 | On the deck, open never writes, except the rollback of a hot journal, which SQLite forces. That is reported as its own outcome; on a read-only stick it is a refusal | |
-| One database file a library, `.zlktr/library.db` on a drive | Drive layout ([drive.md](drive.md); the container's form is [open.md](../open.md), O10): what can be made again from the audio lies in a container of our own, which the `asset` table points into |
+| One database file a library, `.zlktr/library.db` on a drive | Drive layout ([drive.md](drive.md)): what can be made again from the audio lies in [packs](pack.md), and the [store](store.md) says where in them |
 
 ## Bounded work
 

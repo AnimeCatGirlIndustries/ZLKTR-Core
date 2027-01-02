@@ -323,11 +323,11 @@ CREATE INDEX note_rev    ON note (rev);
 CREATE TABLE rev_writer (rev INTEGER PRIMARY KEY, device INTEGER NOT NULL);
 
 -- Where an asset's bytes are. What can be made again from the audio (analysis, the beat
--- grid, waveforms, the jog's artwork) lies in files under .zlktr in a container of our own,
--- whose form is proposed in library.md, 6; a row points at one entry, whole.
+-- grid, waveforms, the jog's artwork) lies in packs under .zlktr (pack.md); a row points at
+-- one entry, whole. Goes, with the store (tables.md, "To settle").
 CREATE TABLE asset (
     id            INTEGER PRIMARY KEY,
-    kind          INTEGER NOT NULL,  -- AssetKind: the grid, the jog's artwork and the rest; its cases come with the container
+    kind          INTEGER NOT NULL,  -- pack.Kind
     audio_key     INTEGER NOT NULL,  -- the audio it belongs to (audio-key.md)
     part          INTEGER NOT NULL DEFAULT 0 CHECK (part >= 0), -- a detail waveform's chunk number; 0 for every other kind
     path          TEXT    NOT NULL,  -- the file it lies in, relative to .zlktr, '/' separated

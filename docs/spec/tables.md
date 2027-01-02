@@ -18,7 +18,7 @@ deck makes while a set plays.
 | Term | Is |
 |---|---|
 | Library | one set of audio files and the one database that describes them: a **drive** (a stick or disk, carried between computers and decks) or the **local** library of one computer |
-| A drive's database | `.zlktr/library.db` on the drive, beside what else is ours there ([drive.md](drive.md)). One root: the drive. It is the library's one database: what can be made again from the audio lies in a container of our own under `.zlktr`, which the `asset` table points into (O10) |
+| A drive's database | `.zlktr/library.db` on the drive, beside what else is ours there ([drive.md](drive.md)). One root: the drive. It is the library's one database: what can be made again from the audio lies in [packs](pack.md) under `.zlktr`, and the [store](store.md) says where in them |
 | The local database | in the application's data directory (macOS: `~/Library/Application Support/zlktr/library.db`). Several roots: the folders the DJ added, on any volume |
 | Same schema | both are this schema at the same `user_version`. The desktop opens a drive's file with the deck's rules, not its own |
 
@@ -353,7 +353,6 @@ What reading [schema.sql](schema.sql) against a library of 43,669 made-up tracks
 | Not measured on the unit: the time to open it, a batched write's cost with twelve indexes on `track`, and hidden rows skipped along a sort's index |
 | Search by text beyond a prefix: FTS5 is the desktop's, in a file of its own ([schema.md](schema.md#what-a-drives-file-may-hold)); the deck finds words by their beginnings |
 | The filter grammar's bounds: the longest expression, the deepest tree, and whether `~` can run along an index, which it cannot on a deck |
-| `AssetKind`'s cases and numbers, which the `asset` table's `kind` holds, come with the packs' code. An entry whose bytes do not pass its own check is absent |
 | `file` and `tag` have a `rev` and no index on it, so "what changed since" in them is a scan; `library`'s `rev` means something else |
 | A row whose sorted column is NULL (no tempo, key, added time or play) is in no range of `column > ?`: the browser's statements must read those rows in a range of their own (`column IS NULL AND id > ?`), first or last |
 | Artwork: the jog's form is [drive.md](drive.md#a-tracks-artwork-for-a-decks-jog); larger art for the desktop is not placed |

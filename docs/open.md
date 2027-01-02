@@ -8,7 +8,6 @@ decisions below determine what can be built next.
 | O3 and O3b | Which deck kinds are portable, and is the stem count a format limit? | Freezing stored kinds and the device-state union |
 | O7 | Musical key values and ordering | Persisting interoperable key numbers |
 | O8 | Tags, merge precedence, conflict handling and undated sessions | Final schema and sync behavior |
-| O10 | The form of the container for what can be made again from the audio | [What is kept beside the database](spec/library.md#6-what-is-kept-beside-the-database) and the `asset` table |
 | O26 | NFC paths versus bytes returned by exFAT | A round trip through the target filesystem |
 | O28 | Preemption during publication | ARM scheduling checks under load |
 | O35 | [Discovery](spec/discovery.md) on both consumers | Late peers, replacement and expiry tests |

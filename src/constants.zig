@@ -167,6 +167,22 @@ pub const audio_key = struct {
     pub const seed = 0;
 };
 
+/// A pack of what can be made again from a track's sound (pack.zig). docs/spec/pack.md.
+pub const pack = struct {
+    /// What an entry begins with, and the layout of its head written here.
+    pub const mark = "zlkp".*;
+    pub const layout = 1;
+    /// An entry begins on one, and each of its body has a hash, in bytes.
+    pub const block_bytes = 4096;
+    /// The most bytes of an entry's body.
+    pub const body_bytes_most = 8 * 1024 * 1024;
+    /// A pack's most bytes, and the step by which its file grows. First values.
+    pub const pack_bytes = 1024 * 1024 * 1024;
+    pub const grow_bytes = 16 * 1024 * 1024;
+    /// XxHash64's seed.
+    pub const seed = 0;
+};
+
 /// A controller's identity. docs/spec/units.md, A controller's uid.
 pub const device = struct {
     /// What a controller's uid is hashed under, before its factory values.
