@@ -17,7 +17,8 @@ library's spec (`spec/library.md`, proposed) and the deck's transport (`spec/dec
 and ZLKTR-XZ's foundation plan. The controllers' behaviour is stated from the analysis of their firmware, as ZLKTR-XZ's
 `links.md` and the kernel project's link specification record it. Every finding was read
 at those commits, and its lines are theirs. Nothing was built or run for it, on a host,
-the emulator or the unit: every figure below is from the sources, a specification or a
+the emulator or the unit, but for the pointer's row of the verdict, which names its run:
+every figure below is from the sources, a specification or a
 recorded measurement named with its date, and each finding that needs a run names it. The
 lights' rows (G) were read again at ZLKTR-XZ 3a0b462 and Core b9af917, which send the
 erp controller's lights and the twelve lines, and stand as they are there; the rows on a
@@ -29,7 +30,9 @@ row on one writer, U10, L5 and G2 at ZLKTR-XZ 0676819, by declaration too. U17 a
 worded from that commit, and their lines are the first reading's. N1 is
 read at the same ZLKTR-XZ, the kernel project's e4635dd, the emulator's e999a34, the
 loader project's a3e406a, ZLKTR-Services 0bbb884 and Core's documents as they stand beside
-this one. Two
+this one. The verdict's rows on one definition and on a keyboard and pointer, I1, I4, I5,
+I9, R9, L9 and B7 are read at ZLKTR-XZ 9d6f20b and Core 7b07797, and their lines are those
+commits'. Two
 readings of the unit are used, both of 2026-12-24 on kernel key 5673a1b1 with the deck
 program idle: its list of input devices, and one run of raw sequential reads from two
 drives.
@@ -41,12 +44,12 @@ day, M days, L a week or more or several projects.
 
 | Wanted | Today |
 |---|---|
-| One definition of the interface for every target | Core holds drawing, hit-testing and the interface's model of the menu's tab and scroll, the browser's choice, the decks' panels, the pairing box and a pointing device's cursor (`ui`), which ZLKTR-XZ's step calls for all but the cursor. The menu's content, what its rows do and every word shown are ZLKTR-XZ's; the desktop has its own state and text commands and uses none of Core's scene, draw or settings table. Its kept file is read with Core's line reader |
+| One definition of the interface for every target | Core holds drawing, hit-testing and the interface's model of the menu's tab and scroll, the browser's choice, the decks' panels, the pairing box and a pointing device's cursor (`ui`), which ZLKTR-XZ's step calls. The menu's content, what its rows do and every word shown are ZLKTR-XZ's; the desktop has its own state and text commands and uses none of Core's scene, draw or settings table. Its kept file is read with Core's line reader |
 | One writer of each state, fed by messages | Sound at the centre: one pure `step` writes the controls' state, but for a tempo range owed to a deck, which two functions beside it write when the thread says what became of an event. Around it the same facts are held again: a mixer setting in four places, "dark" in eight places |
 | No heap, no lock, bounded work | Met. No allocator, mutex or condition variable in the deck program; rings and published values throughout. Three effects lists are unchecked, each a safety panic if passed; stacks and io_uring rings are present but not locked |
 | A frame on the display's event | Met: each frame is drawn on the page-flip event, and a dark panel's thread waits on its wake counter alone. Beside the event runs a 32.5 ms watch timer; while lit the stop is a flag looked at once a turn, and every refresh repaints an unchanged screen |
 | Controllers read, almost never written | Met for the two controllers read by event. Not for the jogs: each is written up to 400 frames a second whatever its deck does. A 10 ms tick runs for ever and polls two link states by system call each time |
-| Keyboard and pointer | Core holds the pointer's model, its cursor and the cursor's drawing (`ui`, `scene/cursor.zig`). The kernel makes input nodes for both; no program reads them, and no focus or text entry exists |
+| Keyboard and pointer | A pointing device moves a cursor, its first button a touch where the cursor is and its wheel a list's scroll: the deck program's controls thread finds each device by the kernel's word and reads it, and Core holds the pointer's model, its cursor and the cursor's drawing (`ui`, `scene/cursor.zig`). Run on the emulator by ZLKTR-XZ's far area (`tests/machine/far/controls_test.zig`) at 9d6f20b, on the kernel's key 01f713c15a6d and the emulator at e999a34; the unit's keyboard with its pointer is the check left. The kernel makes a keyboard's input nodes; no program reads them, and no focus or text entry exists |
 | Settings in the dot folder, applied and saved at once, following the primary drive | `deck.conf` at the drive's root, written 5 s after a change. Which of two drives wins can depend on mount order, and a drive inserted after any settings change is not applied and is then overwritten |
 | The library's database and meta information in the dot folder | A proposed layout ([spec/drive.md](spec/drive.md)); no program makes the folder or writes anything in it |
 | Lights and brightness as a subsystem | Begun: one lights module holds each deck's rule, the levels and the stop's dark, and is the one writer of the jogs' lights, each deck's block of the erp controller's state and the twelve LEDs. A light no spec gives a meaning is dark. The backlight is the draw thread's, out or at one default; the levels are constants no setting reaches |
@@ -56,12 +59,11 @@ day, M days, L a week or more or several projects.
 
 | # | Where | Finding | Remedy | Size | Step |
 |---|---|---|---|---|---|
-| I1 | `xz/src/deck/links/TouchDevice.zig:24-29`, `xz/src/os/input.zig:15-28`, `xz/src/deck/links/touch.zig:55-77` | The only input device read is the touch panel, by exact name; keys, relative axes and buttons are decoded nowhere. Read on the unit: a keyboard with a pointer made four input nodes (a keyboard; system control; consumer control; a pointer with three buttons, X, Y and a wheel) with no reader | A device reader for keyboards and pointers, found by capability | M | 4 |
-| I2 | `xz/src/deck/threads/Disk.zig:242, 726-738`; `xz/src/deck/threads/Controls.zig:667-672`; `xz/src/deck/config.zig:389`; `xz/src/os/input.zig:8, 16` | Hotplug is heard by the disk thread only, filtered to block devices; the touch device is found by a 1 s scan of up to 32 sysfs entries on the controls thread | The controls thread hears input uevents on a socket of its own; one scan at start | M | 4 |
-| I4 | `xz/src/deck/links/touch.zig:20-28, 65-75` | `SYN_DROPPED` is unhandled; for a keyboard that is a stuck key | The shared reader re-reads the device's levels | S | 4 |
-| I5 | `xz/src/deck/threads/Controls.zig:531-538`; `xz/src/deck/links/touch.zig:12-14, 31-34` | A touch report is stamped by the program's clock when it is read, not by the event's own time | The event's own time, on the monotonic clock | S | 1 |
+| I1 | `xz/src/deck/threads/Controls.zig:774-779`; `xz/src/os/input.zig:86-99, 107-109`; `xz/src/deck/links/TouchDevice.zig:24-29` | The input devices the deck program's controls thread reads are the touch panel, by exact name, and pointing devices, by their relative X and Y; a keyboard's keys are decoded nowhere. Read on the unit: a keyboard with a pointer made four input nodes (a keyboard; system control; consumer control; a pointer with three buttons, X, Y and a wheel), and the three that are not the pointer have no reader | A reader for keyboards, found by capability as a pointing device is | M | 4 |
+| I4 | `xz/src/deck/links/touch.zig:39-60` | `SYN_DROPPED` is unhandled in the touch's decoder: a lift the kernel dropped leaves the touch held. A pointing device's reader reads its buttons' levels afresh after one | The touch's decoder passes over the report a loss cut, and the touch's level is read afresh | S | 4 |
+| I5 | `xz/src/deck/threads/Controls.zig:726-736`; `xz/src/deck/links/touch.zig:15-19` | A touch report is stamped by the program's clock when it is read, not by the event's own time. A pointing device's report carries the kernel's stamp | The event's own time, on the monotonic clock | S | 1 |
 | I6 | `xz/src/deck/control/step.zig` (`Input.control`) | A deck's controls reach the step as the XDJ-XZ's byte map (`control_map.Change`); the interface's are `ui.Input`'s actions | The map makes a deck's actions too, and stays the only file with bytes | L | 3 |
-| I8 | `xz/src/deck/links/touch.zig:10-28`; `xz/src/os/input.zig:1-29` | The input event's layout and codes are private to the touch decoder | Into `xz/src/os/input.zig` | S | 1 |
+| I9 | `xz/src/deck/threads/Controls.zig:761-763`; `xz/src/os/input.zig:86-99`; `xz/src/deck/links/TouchDevice.zig:64-69` | The touch panel's device is opened and closed in the controls thread's turn; a pointing device's node is opened and closed by the thread's ring's worker, since the kernel can wait at either | The ring's worker, as for a pointing device | S | 4 |
 
 ## Interface state and behaviour
 
@@ -114,7 +116,7 @@ day, M days, L a week or more or several projects.
 | R4 | `xz/src/deck/threads/Draw.zig:313-317, 394-459`; `core/src/draw/pace.zig:36-39` | Every refresh rebuilds the list, every vertex and the stream and paints 800 by 480, changed or not; a frame cannot be skipped because the last frame's flip is the only wake | A vertical-blank event as the idle wake; a frame built only when what is drawn would differ | M | 7 |
 | R6 | `xz/src/deck/display/xdj_xz/Display.zig:70-91, 144` | Only the largest times since the open are kept; no usual cost of a frame is known | A largest a beat that resets | S | 1 |
 | R7 | `xz/src/deck/lights/Backlight.zig:53-62`; `xz/src/deck/threads/Draw.zig:398, 472-475` | The backlight's file is opened, written and closed inside a frame | Kept open; written after the frame is given | S | 6 |
-| R9 | `xz/src/deck/display/xdj_xz/Painter.zig:42-43, 50`; `core/src/scene/screen.zig:18-20`; `xz/src/deck/display/xdj_xz/Display.zig:228-231` | The painter's 448, 1,600 and 4 restate the scene's sums by hand | Derived from the list's type | S | 1 |
+| R9 | `xz/src/deck/display/xdj_xz/Painter.zig:52`; `core/src/scene/decks.zig:88` | The painter's 4 waveform sources restate the scene's count by hand; its commands and glyphs follow the scene's list | Derived from the scene's count | S | 1 |
 | R10 | `xz/src/deck/threads/screen_model.zig:44-86`; `xz/src/deck/control/jog_view.zig:57` | Two derivations of what a display shows of a deck, at two times | One view from Core, the deck's audit's finding | L | the deck's |
 | R11 | `core/src/draw/display.zig:32-37`; `xz/src/deck/threads/Draw.zig:284, 297, 330, 370, 396, 548` | The contract checks five names; its one user calls six more | The contract is what the thread uses | S | 7 |
 | R12 | `xz/src/deck/machine/root.zig:29, 182-183`; `xz/src/deck/threads/Draw.zig:471-475`; `xz/src/deck/display/xdj_xz/kms/Card.zig:298` | There is no standby with the program running: dark is a step of the stop, never undone, and the CRTC stays on | Stated; a wake is the standby design's | | |
@@ -135,7 +137,7 @@ comes; no period of the program's is a requirement of any controller.
 | L4 | `Controls.zig:712, 730` (in `look`, called from `onTick` at `:673`); `xz/src/deck/links/Link.zig:151-156, 186-192` | The outputs' state and the mixer's writability are asked by system call every 10 ms | The node's writable event, armed while the machine waits | S | 1 |
 | L5 | `xz/src/deck/threads/Controls.zig` (`run`'s timer, `onTick`); `config.control.tick_ms` | A 10 ms tick for as long as the thread runs: 100 wakes a second | None for the period, a limit: the decks' threads run from before the controls thread starts until their fade at the stop, and each tick hands their published values to the step, the machine and the lights (the plan's gap 12). What a tick asks by system call goes with L4, and its looking for a device with L9 | | none |
 | L7 | `xz/src/deck/links/Reader.zig` (`expect`, `fresh`, `lost`); `xz/src/deck/threads/deck.zig` (the jog's read); `core/src/jog/tracker.zig` | A reply's sequence is followed twice: by the reader, and for a jog again by Core's tracker | The reader says a gap with the record | S | 1 |
-| L9 | `Controls.zig:644-645` (every tick, 10 ms), `:669` with `config.zig:389` (touch, 1,000 ms); `deck.zig:580-585` with `config.zig:281` (jog, 1,000 ms) | A node that went away is opened again by trying, every 10 ms, 1 s and 1 s | The uevent | S | 4 |
+| L9 | `Controls.zig:1065-1066` (every tick, 10 ms); `threads/deck.zig:532, 569, 580` with `config.zig:279` (jog, 1,000 ms) | A link's node that went away is opened again by trying, every 10 ms and 1 s. The controls thread's input devices are found by the kernel's event | The uevent | S | 4 |
 | L11 | `lifecycle.zig:170-175`; `xz/src/os/sched.zig:46-51`; `xz/src/deck/app/Thread.zig:119` | Memory is locked once, before any thread: stacks and io_uring rings come after and are present but not locked. The unit has no swap | Each stack locked after its touch | S | 1 |
 | L13 | `linux/xz/docs/mculink/status.toml:188-192` (`mculink.gated-pace`, state `todo`); `xz/docs/mculink/spec/README.md:94, 162-204`; `xz/src/board/links.zig:29-30` | The mixer's and jogs' transfers run back to back, 2,231 and 1,548 to 1,672 a second; a period a link is proposed | The kernel project's; the interface needs each control's change within one audio turn and no more | | the kernel's |
 
@@ -234,7 +236,7 @@ Each is one thing done or held twice across the projects, for a decision.
 | B2 | When a setting is saved | the controller, 5 s after; the desktop, at once | S5; the desktop's side in step 8 |
 | B3 | Input | the controller's typed inputs to a pure step; the desktop's text lines to an owner with effects inline | U14, step 8 |
 | B5 | A view of a deck for a display | the screen's model and the jog's view (R10) | R10, the deck's plan |
-| B7 | Finding a device that came back | uevents for drives; timed retries for links and touch (L9) | L9, step 4 |
+| B7 | Finding a device that came back | uevents for drives and for the controls thread's input devices; timed retries for links (L9) | L9, step 4 |
 | B8 | Telling a thread to stop | a counter each thread waits on; the draw thread waits on its own while the panel is dark, and while lit looks at a flag once a turn | the idle wake in step 7 |
 | B9 | Plans for this surface | ZLKTR-XZ's foundation plan, Core's deck transport and library's spec, and this audit's plan: four documents order work on the controls thread, the step, the lights and a drive's transfers | the plan's decision 12 |
 | B10 | A jog's controller emulated | xz-emu's model of the jog (`machine/jog.c`), which the deck's tests run against; ZLKTR-Periphery's, which runs the controller's own input and reply routines on a synthetic Cortex-M7 and compares a demo with them. They agree on a reply's direction, touch, count and period; neither is checked against the other, and the second has not run the display task, so it says nothing yet of the jog's face or its levels | No step of the plan; it is the emulator's work and ZLKTR-Periphery's: a case that feeds both one sequence of inputs and compares the replies; the owner of each to say which the deck's tests take |

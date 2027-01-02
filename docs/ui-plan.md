@@ -1,8 +1,8 @@
 # The interface: order of work
 
 **Proposed.** Built of it: in step 3, Core's `ui` for the menu, the browser, the decks'
-panels and the pairing box, with ZLKTR-XZ's controls step as its caller; in step 4, Core's
-model of the pointer and its cursor's drawing; in step 6,
+panels and the pairing box, with ZLKTR-XZ's controls step as its caller; in step 4, the pointer:
+Core's model and cursor and ZLKTR-XZ's reader of pointing devices; in step 6,
 ZLKTR-XZ's lights module as the writer of the erp controller's lights and the LEDs. The work that takes the projects from
 what [the audit](ui-audit.md) found to the contracts in [spec/ui.md](spec/ui.md),
 [spec/settings-store.md](spec/settings-store.md) and ZLKTR-XZ's
@@ -50,7 +50,7 @@ Settled, kept for the rows that cite them by number:
 
 | | What | Blocks | Cleared by |
 |---|---|---|---|
-| 1 | Nothing in the audit was built or run | every finding marked as read and not seen; every measurement below | the checks each step names |
+| 1 | Nothing in the audit was built or run, but for the pointer's row of its verdict | every finding marked as read and not seen; every measurement below | the checks each step names |
 | 2 | The decks' key lights' level is fixed in the driver. From the firmware's analysis it has two levels that differ; neither has been looked at | `lights.brightness` on the decks' panel | the kernel's task `mculink.light-level`; a new kernel key; the unit's confirmation |
 | 3 | A deck's light block is stated from the firmware's analysis, field by field, and has not been looked at on the unit; nor has any value of a level field | the lights' table | one sitting: the confirmation ZLKTR-XZ's `links.md` lists |
 | 4 | The emulator has a keyboard and a pointer as two devices, shown by the kernel's cases `usb.keyboard` and `usb.pointer`; one device with several interfaces, as the keyboard with a pointer built in is on the unit, is not modelled | a machine test of a node that has keys and none the key table maps | a host test of the opening rule with made capability bits; the unit |
@@ -97,7 +97,7 @@ or an eye can tell. The deck's work reviews each change to a file both use.
 | Bounds: the three effects lists checked at compile time; a refused load or eject told; stacks locked; ring sizes into `config.zig` | U12, U13, L11, K2, K6 | the step's tests |
 | The draw thread: liveness at the main beat; a cost a beat | R2, R6, R9 | the display area |
 | The controls thread: one read of a report a wake; standby the step's effect; dark held once; link states by the node's event | U8, U9, U10, L4 | the links and far areas |
-| The event's own time; the input event's layout in `os` | I5, I8 | the far area |
+| A touch's report at the event's own time | I5 | the far area |
 
 ### 2. One settings value
 
@@ -130,18 +130,25 @@ touches to them ([spec/ui.md](spec/ui.md)). Left:
 
 Core, then ZLKTR-XZ, on step 3, in two halves.
 
-**The pointer**, which waits on no decision. Built in Core: the pointer's model (the inputs
+**The pointer**, built. In Core: the pointer's model (the inputs
 `motion`, `button`, `wheel`, `device` and `tick`; the cursor, its hiding and `ui.due`; a
 click as a touch's press; a wheel on the browser and the menu) and its drawing
 (`ui.cursor`, and the arrow `scene.screen.build` draws last) ([spec/ui.md](spec/ui.md)).
-Its speed is a constant until decision 7 says where the row `pointer.speed` is kept. Left,
-in ZLKTR-XZ:
+In ZLKTR-XZ: the controls thread finds the touch panel's device and each pointing device by
+one look at its start and by the kernel's event after; a pointing device's node is opened
+and closed by the thread's ring's worker and read with the kernel's stamps, its buttons'
+levels afresh after a loss; the step is given the motion summed, for motion alone no more
+often than once in `motion_ms`, a button and the wheel at once, and a `tick` when `ui.due`
+says; and the cursor's place is handed to the screen, whose painter's commands and glyphs
+follow the screen's list (its `docs/components/deck/spec/controls.md` and `links.md`).
+The speed is a constant until decision 7 says where the row `pointer.speed` is kept. Left:
 
 | Work | Closes | Checks |
 |---|---|---|
-| A pointing device and the touch panel found by one look at start and by uevent after; a pointer's buttons' levels read afresh after a loss | I1 for a pointer, I2, I4, L9 and B7 for input devices | a machine case: plugged, pulled, plugged |
-| A link's node that went away opened again at its uevent | L9 and B7 for the links | the links area: a node unbound and bound again |
-| Motion, buttons and the wheel to `ui.Input`, motion no more often than once in `motion_ms`; a `tick` when `ui.due` says; the cursor handed to the screen, and the painter's limits following the screen's list, which is the cursor's 31 commands longer | I1 for a pointer, R9 | a motion and a click to a picture; the motions given the step counted |
+| A link's node that went away opened again at its uevent | L9 and B7 | the links area: a node unbound and bound again |
+| A loss handled in the touch's decoder; the touch panel's device opened and closed by the ring's worker, as a pointing device's is | I4, I9 | the far area |
+| A motion through the controls thread and the draw thread to a picture | | the display area on the emulator |
+| The unit's keyboard with its pointer: found, moved, a click, the wheel, pulled and plugged again | | the unit |
 | Attached while two decks play | | the unit, the decks' counters and the motions given the step a second |
 
 **The keys**, proposed, on decision 11:

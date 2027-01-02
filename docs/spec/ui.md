@@ -356,8 +356,8 @@ another `Values`, not the settings in force.
 ## Work and storage
 
 The rows for the focus and publication are proposed with them. A pointing device's row is
-the rule its caller keeps, by Core's constant; the caller is proposed
-([the plan](../ui-plan.md), step 4).
+the rule its caller keeps, by Core's constant: ZLKTR-XZ's controls thread keeps it (its
+`docs/components/deck/spec/controls.md`, "A pointing device's reports").
 
 | Bound | |
 |---|---|
@@ -390,6 +390,7 @@ of this module waits.
 | the model and an input fit their bounds, the model's size and each field's offset are the numbers written out, and no struct of the three has a byte of padding | compile time |
 | an input that leaves more effects than the list holds | the list's assertion, in a build with safety checks |
 | the controller's controls through `ui.step` to what its screen is told | ZLKTR-XZ's tests of `src/deck/control/step.zig` and its machine areas |
+| a pointing device's reports a millisecond apart, by their own times, are a `motion` each `motion_ms`; a button goes at once after the motion summed before it; a motion, a click and the device's going reach what the screen is told | ZLKTR-XZ's tests of its controls thread, a host, and its far area on the emulator with the emulator's pointing device |
 
 Proposed:
 
@@ -401,7 +402,7 @@ Proposed:
 | the same inputs give the same model on a controller and a desktop | one recorded sequence replayed by both programs' tests |
 | the frame for a model is the same list every time | the scene's tests |
 | a key, a pointer's motion and a click through the controls thread to a picture | the controller's display area on the emulator, with an emulated keyboard and pointer |
-| motions given the step a second with the pointer moving, and no button or wheel used, are at most 63 | the controller's count of them, the emulator and the unit |
+| motions given the step a second with the pointer moving, and no button or wheel used, are at most 63 | the controller's count of them, the unit |
 | a keyboard and a pointing device attached, removed and attached again while both decks play | the unit, with the decks' counters |
 
 ## Gaps
